@@ -49,7 +49,7 @@
 
 **Architecture:** One universal React/Expo client calls a native Rust application. Knowledge, source context, annotated text, Inspector, Capture, learning sessions, settings and resource ownership are shared capabilities, not separately rebuilt services for each screen.
 
-**Execution profile:** GPT 6.1 Sol, medium reasoning, as selected by the maintainer. This is the development executor, not the application's LLM provider or learner model. Use the installed coding harness; do not build a second agent platform to execute this plan.
+**Execution:** Use the installed coding harness and its own model routing; this plan does not fix the executor model. The executor is not the application's LLM provider or learner model. Do not build a second agent platform to execute this plan.
 
 **Authority:** [AGENTS.md](../../AGENTS.md), [SPEC.md](../product/SPEC.md), [required feature catalogue](../product/FEATURES.md). [STATE.md](STATE.md) holds the current unit, source and review status. The [reference guide](../product/REFERENCE.md) locates v2 and requested screenshots. These documents override old unbounded continuation instructions.
 

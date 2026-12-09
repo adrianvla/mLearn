@@ -14,7 +14,7 @@ logged in `.mlearn/RESUME.md` with what is needed and why, and skipped; they
 are never reported as success. Language- or exam-specific names (JLPT, stars,
 N-levels, pitch terms) do not appear in core UI, settings or code; they come
 from the active language plugin's data under neutral core names. Resource,
-serial-build, local-commit (no push/merge) and fixture-preservation rules below
+build-lane, local-commit (no push/merge) and fixture-preservation rules below
 remain in force. No M12+.
 
 ## Active authorization — structural UI conformance, 2026-11-10
@@ -56,7 +56,7 @@ surface before it is called done. Implementers do not grade themselves.
 Commits: no Co-Authored-By or other AI attribution trailers.
 
 Resource constraints from the 16 GB Mac incidents above remain in force:
-serial builds, no emulators, bounded output. The critic model may be the
+one build lane, no emulators, bounded output. The critic model may be the
 strongest vision-capable model available; use it only at checkpoints.
 
 ## Active authorization — implement M10 then M11, 2026-10-27
@@ -85,7 +85,7 @@ bound to `3ffc28fb7599bbf4945787b9ca8b23c84ea04761`.
   failures at each milestone, including independent review with blockers repaired.
   Commit/push small coherent exact-source checkpoints. Reviewers and agents do
   not grant maintainer acceptance.
-- Keep disk/memory admission, bounded serial local builds and prompt resource
+- Keep disk/memory admission, the single local build lane and prompt resource
   cleanup mandatory. Do not keep unnecessary devices alive, restart workloads
   on recovery, repeat infrastructure investigations without new evidence, or
   resume the old hosted-iOS diagnostic campaign.
@@ -114,9 +114,15 @@ Restoring the stopped session had restarted an owned Android emulator.
   applications or persistent test servers when resuming. Inspect surviving
   jobs first; stop only unnecessary processes whose ownership is established.
   Do not register persistent launch monitors that replay these workloads.
-- Keep local work serial when substantial: one build, inference run or targeted
-  device verification at a time. Use one Cargo build job locally. Prefer the
-  existing GitHub Actions workflows for broad native integration checks.
+- Editing, reading and planning may run in parallel across independent work
+  items. Heavy local work goes through one build lane: at most one build,
+  test suite, inference run or targeted device verification at a time, queued
+  rather than run concurrently. Cargo may use its default parallelism inside
+  that lane while memory pressure stays normal; drop to fewer jobs when it
+  does not. Parallel agents are bounded by memory admission, not by how many
+  work items are available: before adding one, check free memory and swap,
+  and stop adding when either is under pressure. Prefer the existing GitHub
+  Actions workflows for broad native integration checks.
   Local device runs must be targeted and shut down afterward without erasing
   profiles, evidence, compiled artifacts or unrelated/user-owned processes.
 - Record memory pressure, OmO/workload RSS and swap before, during and after
