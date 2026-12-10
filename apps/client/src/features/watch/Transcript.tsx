@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { SourceRecord, TranscriptPage, AnalysisBatch, AnalyzedToken, Cue } from '@mlearn/contracts';
@@ -27,7 +27,7 @@ export function cueTime(milliseconds: number) {
 
 /** Bounded source navigation. Cue text/timestamps are never rewritten for display. */
 export function Transcript({ client, source, open, onOpenChange, onSeek, analysis, onAnalysis, onInspect, hovered,
-  vocabulary, onVocabularyChange, floatingControls, children }: PropsWithChildren<{
+  vocabulary, onVocabularyChange, floatingControls, menuRef, moreActions = [], children }: PropsWithChildren<{
   client: RuntimeClient;
   source: SourceRecord;
   open: boolean;
@@ -40,6 +40,9 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   vocabulary: boolean;
   onVocabularyChange: (vocabulary: boolean) => void;
   floatingControls?: (focusTarget: () => View | null) => ReactNode;
+  /** The player's one menu also carries the source's other actions. */
+  menuRef?: RefObject<View | null>;
+  moreActions?: ComponentProps<typeof Menu>['actions'];
 }>) {
   const router = useRouter();
   const [draft, setDraft] = useState('');
@@ -216,11 +219,12 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {dictionaryFeedback}
   </>;
   return <View>
-    <Menu ref={trigger} label="Transcript" icon="transcript" disabled={!source.subtitleRevision} actions={[
-      { id: 'transcript', label: 'Transcript', current: open && !vocabulary,
+    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label="More" icon="transcript" actions={[
+      { id: 'transcript', label: 'Transcript', current: open && !vocabulary, disabled: !source.subtitleRevision,
         onPress: () => { onVocabularyChange(false); onOpenChange(true); } },
-      { id: 'vocabulary', label: 'Vocabulary', current: open && vocabulary,
+      { id: 'vocabulary', label: 'Vocabulary', current: open && vocabulary, disabled: !source.subtitleRevision,
         onPress: () => { onVocabularyChange(true); onOpenChange(true); } },
+      ...moreActions,
     ]} />
     <Dialog open={open} onOpenChange={onOpenChange} title={vocabulary ? 'Vocabulary' : 'Transcript'} presentation="sidebar" modal={false}
     description={vocabulary ? dictionaryPending ? 'Loading words…'

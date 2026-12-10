@@ -126,11 +126,10 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {children}
                                 </ScrollView>
                                 {footer ? <ScrollView testID="inspector-footer"
-                                    horizontal={desktop}
                                     onFocus={revealScrollFocus}
                                     onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
                                     style={[styles.footer, { maxHeight: Math.max(64, Math.min(maxHeight / 2, maxHeight - headerHeight - 64)) }]}
-                                    contentContainerStyle={[styles.footerContent, !desktop && styles.footerWrap]} keyboardShouldPersistTaps="handled">
+                                    contentContainerStyle={[styles.footerContent, styles.footerWrap]} keyboardShouldPersistTaps="handled">
                                     {footer}
                                 </ScrollView> : null}
                                 {popover ? <ScrollView onFocus={revealScrollFocus} style={[styles.popover(solid), { top: headerHeight, bottom: footerHeight,

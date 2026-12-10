@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
+import { openKnowledge } from '../inspector-knowledge';
 
 // PLAN M05 Review: inspect and capture from a book; change typography/orientation; revisit the
 // exact passage; review the capture and Return. Demonstrate the same target's claim change in
@@ -91,7 +92,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     const warm = analyses();
     expect(warm).toBeGreaterThan(0);
     await page.getByRole('button', { name: /^Children: / }).first().click();
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
     await inspector.getByRole('button', { name: /^Close Inspect/ }).click();

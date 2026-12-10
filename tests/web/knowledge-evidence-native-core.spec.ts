@@ -6,6 +6,7 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import type { KnowledgeKey, ReviewMode, ReviewSession } from '@mlearn/contracts';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
+import { openKnowledge } from './inspector-knowledge';
 
 test('active native Review survives management roundtrips without replacing its encounter', async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -174,7 +175,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     // When: the same Inspector opens the bounded native evidence, including
     // a conflicting explicit claim and the corrected physical attempt.
     await word.click();
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} unknown`, exact: true }).click();
     await expect(inspector.getByText(`${capability.label} · claimed unknown`, { exact: true })).toBeVisible();
@@ -201,7 +202,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     await expect(evidence.getByRole('button', { name: /^Attempt \d+ details$/ })).toHaveCount(16);
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
 
     // Then: restart and either theme retain the same projection and source;
@@ -217,7 +218,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
       await page.goto(`/reader?id=${document.source.id}`);
       const current = page.getByTestId('reader-document-ready').getByRole('button', { name: `Children: ${summary.knowledge.claim}`, exact: true });
       await current.click();
-      await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+      await openKnowledge(inspector);
       await inspector.getByRole('button', { name: capability.label, exact: true }).click();
       await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
       await expect(evidence.getByRole('button', { name: /^Attempt \d+ details$/ })).toHaveCount(16);

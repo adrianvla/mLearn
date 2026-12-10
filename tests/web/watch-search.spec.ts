@@ -28,7 +28,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { if (directory) await rm(directory, { recursive: true, force: true }); });
 
 async function transcript(page: Page) {
-  await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Transcript', exact: true }).click();
   return page.getByRole('dialog', { name: 'Transcript', exact: true });
 }
@@ -138,7 +138,8 @@ for (const departure of ['Home', 'Back', 'Cancel source update'] as const) test(
     });
     try {
       await page.setViewportSize({ width: 1100, height: 760 });
-      await page.getByRole('button', { name: 'Playback options', exact: true }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Playback options', exact: true }).click();
       const options = page.getByRole('dialog', { name: 'Playback and subtitles', exact: true });
       await options.getByRole('textbox', { name: 'Subtitle offset in milliseconds', exact: true }).fill('375');
       const held = once(events, 'held', { signal: AbortSignal.timeout(5000) });
@@ -168,7 +169,8 @@ for (const departure of ['Home', 'Back', 'Cancel source update'] as const) test(
       expect(JSON.parse((await (await reloaded).json()).value)).toMatchObject({
         type: 'source', window: { source: { subtitleOffsetMs: 375, positionMs: 3000, playbackRate: 1.5 } },
       });
-      await page.getByRole('button', { name: 'Subtitle synchronization', exact: true }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Subtitle synchronization', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Subtitle offset: 375 milliseconds', exact: true })).toHaveText('0.38');
       await page.screenshot({ path: info.outputPath('watch-update-cancelled-390.png') });
       await watchSeek(page);
@@ -193,7 +195,8 @@ for (const departure of ['Home', 'Back', 'Cancel source update'] as const) test(
       await decodedVideo(page);
       await expect(page.locator('video')).toHaveJSProperty('currentTime', 11);
       await expect(page.locator('video')).toHaveJSProperty('playbackRate', 1.5);
-      await page.getByRole('button', { name: 'Subtitle synchronization', exact: true }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Subtitle synchronization', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Subtitle offset: 375 milliseconds', exact: true })).toHaveText('0.38');
       await page.screenshot({ path: info.outputPath('watch-update-restored-390.png') });
       expect(nativeCore.metadata().providerRequests).toBe(0);

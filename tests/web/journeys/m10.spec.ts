@@ -4,6 +4,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { selectionAction } from '../collection-actions';
 import { test, expect, installPackage } from './fixture';
+import { openKnowledge } from '../inspector-knowledge';
 
 // PLAN M10 Review: use mixed captured/manual/import-fixture material; filter and bulk-edit a large
 // set; inspect status basis and a graph relation; make a change and see source annotations and
@@ -73,7 +74,7 @@ test('M10 dense Knowledge and Material management', async ({ page, nativeCore },
   const description = await client.describeLanguage(packageId);
   const capability = description.capabilities.find(value => value.id === description.annotationCapability);
   if (!capability) throw new Error('The package names no annotation capability');
-  await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+  await openKnowledge(inspector);
   await inspector.getByRole('button', { name: capability.label, exact: true }).click();
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
   await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
@@ -152,8 +153,7 @@ test('M10 dense Knowledge and Material management', async ({ page, nativeCore },
   await page.goto(`/reader?id=${book.source.id}`);
   await document.getByRole('button', { name: /^Children: / }).click();
   // From the source, the word opens its saved Material with the change.
-  await inspector.getByRole('button', { name: 'Inspector actions', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Open saved Children', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Open saved Children', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Meaning', exact: true })).toHaveValue(meaning);
   await page.goto('/');
   await page.getByTestId('home-open-review').click();

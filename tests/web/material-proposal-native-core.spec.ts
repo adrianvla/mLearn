@@ -314,8 +314,8 @@ test('source proposals retain edits and atomically recover acceptance after a lo
     const document = await client.openDocument(resolve('tests/fixtures/reader/continuity.txt'), 'org.mlearn.english');
     await page.goto(`/reader?id=${document.source.id}`);
     await page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: untracked', exact: true }).click();
-    await page.getByRole('button', { name: 'Inspector actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Propose Material', exact: true }).click();
+    await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+    await page.getByRole('button', { name: 'Propose Material', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Material proposals', exact: true });
     await expect(dialog.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');
     const provenance = dialog.getByText(`Source reference · ${document.source.id}`, { exact: false });

@@ -46,12 +46,14 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
       await installPackage(page);
       // Without a voice provider the Inspector says so in place instead of pretending to speak.
       let inspector = await openWatchWord(page, nativeCore, directory);
+      await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
       await inspector.getByRole('button', { name: 'Play pronunciation', exact: true }).click();
       await expect(inspector.getByTestId('pronunciation-no-voice')).toBeVisible();
       await page.screenshot({ path: info.outputPath('m08-no-voice.png') });
 
       await setUpVoice(page, speech.url);
       inspector = await openWatchWord(page, nativeCore, directory);
+      await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
       await inspector.getByRole('button', { name: 'Play pronunciation', exact: true }).click();
       await expect(inspector.getByRole('button', { name: 'Stop pronunciation', exact: true })).toBeVisible();
       expect(speech.requests.some(request => request.path === '/v1/audio/speech' && request.body.includes('"voice":"river"'))).toBe(true);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage } from './fixture';
+import { openKnowledge } from '../inspector-knowledge';
 
 // PLAN M11 Review: open a source-filtered practice, suspend it, calibrate a different scope, resume
 // the first task, exercise valid and unsupported grammar tasks, and inspect the difference between
@@ -93,7 +94,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const description = await client.describeLanguage(packageId);
   const capability = description.capabilities.find(value => value.id === description.annotationCapability);
   if (!capability) throw new Error('The package names no annotation capability');
-  await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+  await openKnowledge(inspector);
   await inspector.getByRole('button', { name: capability.label, exact: true }).click();
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
   await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).first().click();

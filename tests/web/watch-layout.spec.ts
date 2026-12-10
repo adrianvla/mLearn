@@ -80,9 +80,16 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     }));
     expect(attached).toMatchObject({ type: 'source' });
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
-    const translator = page.getByRole('button', { name: 'Live word translator', exact: true });
-    await expect(translator).toBeEnabled();
-    await page.getByRole('button', { name: 'Subtitle synchronization', exact: true }).click();
+    const toggleTranslator = async () => {
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      // An open translator is announced as the current menu item.
+      await page.getByRole('menuitem', { name: /^Live word translator(, current)?$/ }).click();
+    };
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Live word translator', exact: true })).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Subtitle synchronization', exact: true }).click();
     const synchronization = page.getByRole('button', { name: /^Subtitle offset:/ });
     await expect(synchronization).toBeVisible();
     await page.screenshot({ path: info.outputPath('standalone-synchronization.png') });
@@ -129,7 +136,7 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     expect(nextCue.x).toBeGreaterThan(sourceOverlays.x + sourceOverlays.width / 2);
     await dismiss.click();
     await expect(synchronization).toBeHidden();
-    await translator.click();
+    await toggleTranslator();
     const overlay = page.getByTestId('live-word-cards');
     const cards = overlay.getByRole('button', { name: / · / });
     await expect(cards).toHaveCount(4);
@@ -202,8 +209,9 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     expect(focused.x).toBeGreaterThanOrEqual(container.x);
     expect(focused.x + focused.width).toBeLessThanOrEqual(container.x + container.width);
     if (width === 1200) {
-      await page.getByRole('button', { name: 'Subtitle synchronization', exact: true }).click();
-      const transcriptTrigger = page.getByRole('button', { name: 'Transcript', exact: true });
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Subtitle synchronization', exact: true }).click();
+      const transcriptTrigger = page.getByRole('button', { name: 'More', exact: true });
       await transcriptTrigger.focus();
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menu')).toBeVisible();
@@ -221,14 +229,20 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(sidebar).toBeVisible();
       await transcriptTrigger.click();
       await page.keyboard.press('End');
+      await expect(page.getByRole('menuitem', { name: 'Playback options', exact: true })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(transcriptTrigger).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: 'Transcript, current', exact: true })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Vocabulary', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
       const vocabulary = page.getByRole('dialog', { name: 'Vocabulary', exact: true });
       await expect(vocabulary).toBeVisible();
       await expect(overlay).toBeVisible();
-      await translator.click();
+      await toggleTranslator();
       await expect(overlay).toBeHidden();
-      await translator.click();
+      await toggleTranslator();
       await expect(overlay).toBeVisible();
       await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible();
       await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
@@ -308,13 +322,14 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(vocabulary.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
       await page.screenshot({ path: info.outputPath('vocabulary-after-sync-close.png') });
       await vocabulary.getByRole('button', { name: 'Close', exact: true }).click();
-      const playbackTrigger = page.getByRole('button', { name: 'Playback options', exact: true });
+      const playbackTrigger = page.getByRole('button', { name: 'More', exact: true });
       await playbackTrigger.click();
+      await page.getByRole('menuitem', { name: 'Playback options', exact: true }).click();
       await expect(playback).toBeVisible();
       await playback.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(playbackTrigger).toBeFocused();
     } else {
-      const transcriptTrigger = page.getByRole('button', { name: 'Transcript', exact: true });
+      const transcriptTrigger = page.getByRole('button', { name: 'More', exact: true });
       await transcriptTrigger.click();
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();

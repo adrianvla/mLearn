@@ -363,7 +363,7 @@ try {
   await observeSourceView('document.querySelector(\'[aria-label="Live word translator"]\').getAttribute("aria-expanded")==="false"');
   await click('Live word translator');
   await observedSourceView('The live dictionary control must announce its collapsed state');
-  await click('Children: untracked');await text('child');await click('Knowledge: Untracked');await click('Meaning');
+  await click('Children: untracked');await text('child');await click('Inspect');await click('Knowledge');await click('Meaning');
   await click('Claim Meaning known');await text('claimed known');await closeInspector();
   await click('Children: mixed');await closeInspector();
   await script('document.querySelector("video").currentTime=20');
@@ -524,16 +524,16 @@ try {
   await observedSourceView('Transcript must reuse real native token analysis');
   await click('came: untracked');
   await text('come');
-  await click('Knowledge: Untracked');await click('Meaning');
-  await observeSourceView('!!document.querySelector(\'[aria-label="Knowledge: Mixed"]\')&&document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · claimed known")');
+  await click('Inspect');await click('Knowledge');await click('Meaning');
+  await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · claimed known")');
   await click('Claim Meaning known');
   await observedSourceView('Transcript claim must update authoritative Knowledge');
   await closeInspector();
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
   await click('came: mixed');
   await text('come');
-  await click('Knowledge: Mixed');await click('Meaning');
-  await observeSourceView('!!document.querySelector(\'[aria-label="Knowledge: Untracked"]\')&&document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
+  await click('Inspect');await click('Knowledge');await click('Meaning');
+  await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
   await click('Withdraw Meaning claim');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
   await closeInspector();
@@ -720,7 +720,7 @@ try {
   }
   // Keep the accepted maximum text scale through the minimum native viewport.
   // A fixed expanded footer previously left no complete dictionary line visible.
-  await click('Knowledge: Untracked');await click('Meaning');
+  await click('Inspect');await click('Knowledge');await click('Meaning');
   await script(`window.__m01CompactCheck=new Promise(resolve=>{
    const panel=document.querySelector('[data-testid="inspector-panel"]');
    const body=panel.querySelector('[data-testid="inspector-body"]');
@@ -750,7 +750,7 @@ try {
    await rpc('POST',windowPath,{...originalRect,width:420,height:560});
    const compact=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0],pending=window.__m01CompactCheck;delete window.__m01CompactCheck;pending.then(done);',args:[]});
    assert.equal(compact.pass,true,JSON.stringify(compact));
-   await click('Knowledge: Untracked');
+   await click('Knowledge');
    await screenshot('watch-enlarged-minimum-inspector');
   } finally {
    await rpc('POST',windowPath,originalRect);

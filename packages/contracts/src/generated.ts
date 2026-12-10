@@ -452,7 +452,13 @@ export type MaterialWriteResult = { "status": "saved", material: Material, reuse
 
 export type CaptureAvailability = { "state": "eligible" } | { "state": "existing", materialId: MaterialId, excluded: boolean, } | { "state": "excluded" };
 
-export type MaterialEligibility = { target: MaterialTarget, availability: CaptureAvailability, };
+export type MaterialEligibility = { target: MaterialTarget, availability: CaptureAvailability,
+/**
+ * External flashcard stores that already hold this target, whatever its local state.
+ */
+externalStorage: Array<ExternalStorageRef>, };
+
+export type ExternalStorageRef = { providerId: string, label: string, };
 
 export type CaptureExclusion = { commandId: string, target: MaterialTarget, excluded: boolean, };
 

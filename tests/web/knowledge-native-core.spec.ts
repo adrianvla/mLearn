@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
+import { openKnowledge } from './inspector-knowledge';
 
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
@@ -148,7 +149,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const claimed = next.find(entry => entry.capabilities.includes(capability.id));
     if (!claimed) throw new Error('Next page has no target supporting the claimed capability');
     await page.getByTestId(`knowledge-target-${claimed.summary.targetId}`).getByRole('button').click();
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await page.screenshot({ path: info.outputPath('knowledge-capability-picker.png') });
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
@@ -215,7 +216,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
     await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeDisabled();
@@ -226,11 +227,11 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await word.click();
     await expect(inspector).toBeVisible();
     await expect(inspector.getByRole('button', { name: 'Explain', exact: true })).toHaveCount(0);
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: `Capture ${target.summary.headword}`, exact: true }).click();
     await inspector.getByRole('button', { name: `Open saved ${target.summary.headword}: revision 1`, exact: true }).click();
 
@@ -273,12 +274,11 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       }
       try {
         await page.getByTestId(`knowledge-target-${target.summary.targetId}`).getByRole('button').click();
-        if (width === 1080) await expect(inspector.getByRole('button', { name: 'Inspector actions', exact: true })).toBeDisabled();
+        if (width === 1080) await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toBeDisabled();
       } finally {
         releaseLookup();
         if (width === 1080) await page.unrouteAll({ behavior: 'wait' });
       }
-      await inspector.getByRole('button', { name: 'Inspector actions', exact: true }).click();
       const materialReentry = page.waitForResponse(response => {
         if (response.url() !== `${backend.url}/invoke` || response.request().method() !== 'POST') return false;
         const payload = response.request().postDataJSON();
@@ -287,7 +287,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         return request.type === 'collection' && request.query.surface === 'material';
       });
       const [materialReentryReceipt] = await Promise.all([
-        materialReentry, page.getByText(`Open saved ${target.summary.headword}`, { exact: true }).click(),
+        materialReentry, inspector.getByRole('button', { name: `Open saved ${target.summary.headword}`, exact: true }).click(),
       ]);
       await materialReentryReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Material', exact: true, includeHidden: true })).toBeAttached();
@@ -414,8 +414,6 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       if (width === 1080) {
         await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
         await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-      } else {
-        await inspector.getByRole('button', { name: 'Inspector actions', exact: true }).click();
       }
       const entered = page.waitForResponse(response => {
         if (response.url() !== `${backend.url}/invoke` || response.request().method() !== 'POST') return false;
@@ -426,7 +424,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       });
       const [sourceReceipt] = await Promise.all([entered, width === 1080
         ? inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true }).click()
-        : page.getByRole('menuitem', { name: 'Open saved Children', exact: true }).click()]);
+        : inspector.getByRole('button', { name: 'Open saved Children', exact: true }).click()]);
       await sourceReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');

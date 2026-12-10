@@ -151,8 +151,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure', 
     await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
     expect((await client.resumeDocument(document.source.id)).source.appearance.fontSize).toBe(original + 2);
     await page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true }).click();
-    await inspector.getByRole('button', { name: 'Inspector actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Open saved Children', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Open saved Children', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');
     expect(new URL(page.url()).searchParams.get('sourceId')).toBe(document.source.id);

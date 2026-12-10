@@ -31,7 +31,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto(`/watch?id=${opened.source.id}`);
       await page.reload();
-      await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
       await expect(start).toBeEnabled();
       for (const width of [1080, 390]) {

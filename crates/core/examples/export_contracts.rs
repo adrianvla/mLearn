@@ -191,6 +191,7 @@ fn main() {
         MaterialWriteResult::decl(),
         CaptureAvailability::decl(),
         MaterialEligibility::decl(),
+        ExternalStorageRef::decl(),
         CaptureExclusion::decl(),
         MaterialCaptureBatch::decl(),
         MaterialCaptureResult::decl(),

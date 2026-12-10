@@ -75,6 +75,8 @@ pub(crate) fn eligibility(
     Ok(MaterialEligibility {
         target: target.clone(),
         availability,
+        // No external storage provider is connected yet; integrations add memberships here.
+        external_storage: Vec::new(),
     })
 }
 

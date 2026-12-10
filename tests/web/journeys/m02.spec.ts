@@ -86,7 +86,8 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await expect(subtitles).not.toContainText('\\an8');
 
     // Subtitle limitations are stated, not hidden.
-    await page.getByRole('button', { name: 'Playback options', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Playback options', exact: true }).click();
     const options = page.getByRole('dialog', { name: 'Playback and subtitles', exact: true });
     await expect(options.getByTestId('subtitle-limitations')).toHaveText(/text and timing.*styling, positioning and effects/);
 
@@ -97,7 +98,7 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await expect.poll(async () => (await stored(walk.id)).subtitleOffsetMs).toBe(0);
     await page.screenshot({ path: info.outputPath('m02-limitations.png') });
     await options.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Transcript', exact: true }).click();
     await page.getByTestId('transcript-search-input').fill('bridge');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
@@ -117,7 +118,8 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
 
     // Source language is per source: this video changes language, the other keeps English.
-    await page.getByRole('button', { name: 'Playback options', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Playback options', exact: true }).click();
     await options.getByRole('combobox', { name: /^Source language/ }).click();
     await page.getByRole('option', { name: /Japanese/ }).click();
     await expect.poll(async () => (await stored(walk.id)).packageId).toBe('org.mlearn.japanese');
@@ -134,7 +136,8 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await promisify(execFile)(path.resolve('target/debug/examples/multitrack_webm'), [corpusVideo, tracked]);
     const multitrack = await execute(nativeCore, { type: 'open_source', path: tracked, packageId: 'org.mlearn.english' });
     await page.goto(`/watch?id=${multitrack.window.source.id}`);
-    await page.getByRole('button', { name: 'Playback options', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Playback options', exact: true }).click();
     const trackOptions = page.getByRole('dialog', { name: 'Playback and subtitles', exact: true });
     await expect(trackOptions.getByText('Subtitles in this video', { exact: true })).toBeVisible();
     await expect(trackOptions.getByText('These subtitles are pictures, so they can’t be shown as text.', { exact: true })).toBeVisible();

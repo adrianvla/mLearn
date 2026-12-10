@@ -3,6 +3,7 @@ import { test, expect, type Locator } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
+import { openKnowledge } from './inspector-knowledge';
 
 test('Word Sync keeps its primary setup action visible and retains optional scope edits', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('compact-setup-profile') });
@@ -213,7 +214,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await search.fill('Past simple negative');
     await search.press('Enter');
     await page.getByTestId(`knowledge-target-${targetId}`).getByText('Past simple negative', { exact: true }).click();
-    await page.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(page);
     await page.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = page.getByTestId('knowledge-evidence');
     await expect(evidence).toBeVisible();

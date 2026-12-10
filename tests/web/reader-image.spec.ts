@@ -892,6 +892,8 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(second).toHaveText(/Using this meaning$/);
   await expect(first).toHaveAttribute('aria-pressed', 'false');
+  // A further context for an existing card is a secondary action behind Inspect.
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
   await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
   const footer = page.getByTestId('inspector-footer');
   await expect(footer.getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeInViewport({ ratio: 1 });
@@ -915,6 +917,7 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px`
   // Then there is no choice to make, and a capture keeps that whole sense rather than the summary.
   await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toBeVisible();
   await expect(inspector.getByRole('button', { name: /^Select sense/ })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
   await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
   await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeVisible();
   const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
@@ -947,18 +950,15 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await page.screenshot({ path: testInfo.outputPath(`inspector-details-${width}.png`) });
   await details.click();
   const footer = page.getByTestId('inspector-footer');
-  const knowledge = footer.getByRole('button', { name: /^Knowledge/ });
-  await expect(knowledge).toBeVisible();
-  // Capture is a primary Inspector action, not content below a long entry.
-  await expect(footer.getByRole('button', { name: 'Capture this context: 東京', exact: true })).toBeInViewport();
+  // The golden footer: a word with no claim, Review evidence or inference shows no knowledge state,
+  // and the saved card and Explain are the only actions.
+  await expect(footer.getByRole('button', { name: /^Knowledge/ })).toHaveCount(0);
+  const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
+  await expect(card).toHaveText('mLearn card');
+  await expect(card).toBeInViewport();
   const actions = footer.getByRole('button');
-  await expect(actions).toHaveCount(4);
-  await expect(footer.getByRole('button', { name: 'Capture options', exact: true })).toHaveCount(0);
-  const more = footer.getByRole('button', { name: 'Inspector actions', exact: true });
-  await expect(more).toBeVisible();
-  await expect(actions.last()).toHaveAccessibleName('Inspector actions');
-  const geometry = await actions.evaluateAll(nodes => nodes.filter(node =>
-    !['Capture options', 'Inspector actions'].includes(node.getAttribute('aria-label') ?? '')).map(node => {
+  await expect(actions).toHaveCount(2);
+  const geometry = await actions.evaluateAll(nodes => nodes.map(node => {
     const rect = node.getBoundingClientRect();
     const style = getComputedStyle(node);
     return { top: rect.top, radius: style.borderRadius, material: style.backgroundImage };
@@ -970,28 +970,12 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   }
   const overflow = await footer.evaluate(node => node.scrollWidth > node.clientWidth);
   expect(overflow).toBe(false);
-  await more.click();
-  await expect(page.getByRole('menuitem', { name: 'Open saved 東京', exact: true })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Exclude capture 東京', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(more).toBeFocused();
-  await more.click();
-  await page.getByRole('menuitem', { name: 'Edit before capture', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Capture Material', exact: true });
-  await expect(editor).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(editor).toBeHidden();
-  await expect(more).toBeFocused();
   const explain = footer.getByRole('button', { name: 'Explain', exact: true });
   await expect(explain).toBeInViewport({ ratio: 1 });
-  const mediaActions = [
-    footer.getByRole('button', { name: 'Capture this context: 東京', exact: true }),
-    explain,
-  ];
-  for (const action of mediaActions) {
+  for (const action of [explain]) {
     const background = (await action.evaluate(node => getComputedStyle(node).backgroundColor))
       .match(/\d+(?:\.\d+)?/g)?.map(Number);
-    const foreground = (await action.getByText(/^(Capture|Capture context|Explain)$/)
+    const foreground = (await action.getByText(/^Explain$/)
       .evaluate(node => getComputedStyle(node).color)).match(/\d+(?:\.\d+)?/g)?.map(Number);
     expect(background).toHaveLength(3);
     expect(foreground).toHaveLength(3);
@@ -1003,7 +987,12 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
     expect(ink).toBeGreaterThan(surface);
     expect((ink + 0.05) / (surface + 0.05)).toBeGreaterThanOrEqual(4.5);
   }
-  for (const action of [knowledge, explain, more]) {
+  // While the entry is inspected, the secondary capture and source actions join the footer within its bounds.
+  await details.click();
+  const secondary = ['Capture this context: 東京', 'Exclude capture 東京', 'Edit before capture', 'Copy selected text',
+    'Copy context', 'Propose Material'].map(name => footer.getByRole('button', { name, exact: true }));
+  for (const action of [card, explain, ...secondary]) {
+    await expect(action).toBeVisible();
     await action.focus();
     const trailing = await action.boundingBox();
     const viewport = await footer.boundingBox();
@@ -1014,19 +1003,21 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
     expect(Math.round((trailing.x + trailing.width) * scale))
       .toBeLessThanOrEqual(Math.round((viewport.x + viewport.width) * scale));
   }
-  await more.click();
-  for (const label of ['Copy selected text', 'Copy context', 'Propose Material']) {
-    await expect(page.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
-  }
+  // Each dialog returns focus to the action that opened it.
+  const edit = footer.getByRole('button', { name: 'Edit before capture', exact: true });
+  await edit.click();
+  const editor = page.getByRole('dialog', { name: 'Capture Material', exact: true });
+  await expect(editor).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(more).toBeFocused();
-  await more.click();
-  await page.getByRole('menuitem', { name: 'Propose Material', exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(edit).toBeFocused();
+  const propose = footer.getByRole('button', { name: 'Propose Material', exact: true });
+  await propose.click();
   const proposals = page.getByRole('dialog', { name: 'Material proposals', exact: true });
   await expect(proposals).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(proposals).toBeHidden();
-  await expect(more).toBeFocused();
+  await expect(propose).toBeFocused();
   if (width === 1080) {
     await page.setViewportSize({ width: 393, height: 900 });
     const close = page.getByRole('button', { name: 'Close Inspector', exact: true });
@@ -1045,7 +1036,9 @@ test(`Escape dismisses Knowledge before its Inspector at ${width}px`, async ({ p
   const word = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
   await word.click();
   const inspector = page.getByTestId('inspector-panel');
-  const knowledge = inspector.getByRole('button', { name: /^Knowledge/ });
+  // An unassessed word has no knowledge state; its claims are reached through Inspect.
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const knowledge = inspector.getByRole('button', { name: 'Knowledge', exact: true });
   await knowledge.click();
   const claim = inspector.getByRole('button', { name: 'Claim Reading known', exact: true });
   await claim.focus();
@@ -1064,9 +1057,9 @@ test('nested capture focus wrap reveals its action without moving the source', a
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
-  const author = inspector.getByRole('button', { name: 'Inspector actions', exact: true });
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const author = inspector.getByRole('button', { name: 'Edit before capture', exact: true });
   await author.click();
-  await page.getByRole('menuitem', { name: 'Edit before capture', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Capture Material', exact: true });
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeFocused();
@@ -1092,26 +1085,12 @@ test('nested capture focus wrap reveals its action without moving the source', a
   await expect(author).toBeFocused();
 });
 
-test('source Inspector capture options remain readable on their shared menu material', async ({ page }, testInfo) => {
+test('source Inspector secondary capture actions remain readable on the media panel', async ({ page }, testInfo) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
-  await page.getByRole('button', { name: 'Inspector actions', exact: true }).click();
-  const action = page.getByRole('menuitem', { name: 'Open saved 東京', exact: true });
-  await expect(action).toBeVisible();
-  const foreground = (await page.getByRole('menuitem', { name: 'Exclude capture 東京', exact: true })
-    .getByText('Exclude capture 東京', { exact: true }).evaluate(node => getComputedStyle(node).color))
-    .match(/\d+(?:\.\d+)?/g)?.map(Number);
-  expect(foreground).toHaveLength(3);
-  const background = (await page.getByTestId('menu-surface').evaluate(node => getComputedStyle(node).backgroundColor))
-    .match(/\d+(?:\.\d+)?/g)?.map(Number);
-  expect(background).toHaveLength(3);
-  const luminance = (rgb: number[]) => rgb.map(value => {
-    const channel = value / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-  const a = luminance(foreground!), b = luminance(background!);
-  expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
-  expect((await new AxeBuilder({ page }).include('[data-testid="inspector-panel"]').include('[role="menu"]')
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Exclude capture 東京', exact: true })).toBeVisible();
+  expect((await new AxeBuilder({ page }).include('[data-testid="inspector-panel"]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('image-reader-capture-contrast.png') });
 });

@@ -37,7 +37,7 @@ function fixture(count: number) {
   const client: Parameters<typeof captureSourcePage>[0] = {
     async analyzeTranscript() { return batch; },
     async materialEligibility(targets) {
-      return targets.map(target => ({ target, availability: { state: 'eligible' } }));
+      return targets.map(target => ({ target, availability: { state: 'eligible' }, externalStorage: [] }));
     },
     async inspectTargets(sourceId, subtitleRevision, packageRevision, targetIds) {
       dictionary.push(targetIds);
@@ -101,7 +101,7 @@ test('source capture skips saved/excluded targets and retains only failed origin
   client.materialEligibility = async targets => targets.map(target => ({
     target, availability: target.targetId === 'word0' ? { state: 'excluded' }
       : target.targetId === 'word1' ? { state: 'existing', materialId: 'existing', excluded: false }
-        : { state: 'eligible' },
+        : { state: 'eligible' }, externalStorage: [],
   }));
   client.captureMaterials = async ({ commands }) => {
     captured.push(commands);
@@ -158,7 +158,7 @@ test('source practice includes unsaved eligible targets at native cue positions 
   const client: Parameters<typeof prepareSourcePractice>[0] = {
     async materialEligibility(targets) {
       return targets.map(target => ({ target, availability: target.targetId === 'unsaved' ? { state: 'eligible' }
-        : { state: 'existing', materialId: target.targetId, excluded: target.targetId === 'excluded' } }));
+        : { state: 'existing', materialId: target.targetId, excluded: target.targetId === 'excluded' }, externalStorage: [] }));
     },
     async cuePosition(...args) { positions.push(args); return 900; },
     async sourcePractice(packageId, packageRevision, targets) {
@@ -189,7 +189,7 @@ test('source practice preserves the Reader image selection and original region p
       regionId: 'region', contextStart: 20, selectionStart: 4, selectionEnd: 10 } };
   const command = await prepareSourcePractice({
     async materialEligibility(targets) { return targets.map(target => ({
-      target, availability: { state: 'existing', materialId: 'saved', excluded: false },
+      target, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
     })); },
     async sourcePractice(packageId, packageRevision, targets) {
       return targets.map(target => ({ ...target, packageId, packageRevision, capabilities: [`${packageId}:meaning`] }));
@@ -213,7 +213,7 @@ test('source practice cancellation admits no session after an in-flight position
     targetId: 'word', source: cueAnchor(source, { index: 0, startMs: 1500, endMs: 4000, text: 'word' }, { start: 0, end: 4 }, 1000) } };
   const pending = prepareSourcePractice({
     async materialEligibility(targets) { return targets.map(target => ({
-      target, availability: { state: 'existing', materialId: 'saved', excluded: false },
+      target, availability: { state: 'existing', materialId: 'saved', excluded: false }, externalStorage: [],
     })); },
     async cuePosition() { entered(); await completion; return 1000; },
     async sourcePractice() { throw new Error('Cancelled preparation must not run a native batch.'); },
@@ -513,7 +513,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           return;
         }
         if (mode === 'vocabulary-focus') {
-          await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+          await page.getByRole('button', { name: 'More', exact: true }).click();
           await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
           const inspected = page.evaluate(() => new Promise<void>((resolve, reject) => {
             const timeout = setTimeout(() => reject(new Error('Source inspection was not published')), 3000);
@@ -524,7 +524,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           await page.getByRole('button', { name: 'Hovered words', exact: true }).click();
           await expect(page.getByRole('button', { name: 'word0', exact: true })).toHaveCount(0);
           await page.evaluate(() => Reflect.get(window, 'sourceInspection').anchor.restoreFocus());
-          await expect(page.getByRole('button', { name: 'Transcript', exact: true })).toBeFocused();
+          await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused();
           return;
         }
         if (mode === 'transcript') {

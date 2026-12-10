@@ -35,15 +35,15 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     // Repeating the word capture offers the saved item instead of a second one.
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await expect(inspector.getByRole('button', { name: 'Capture children', exact: true })).toHaveCount(0);
+    await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('mLearn card');
+    await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Capture this context: children', exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: 'Inspector actions', exact: true }).click();
-    await expect(page.getByRole('menuitem', { name: 'Open saved children', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
     await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
 
     // Capture the whole subtitle segment, then capture it again: a duplicate is resolved explicitly.
     for (const attempt of [1, 2]) {
-      await page.getByRole('button', { name: 'Capture subtitle', exact: true }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Capture subtitle', exact: true }).click();
       const capture = page.getByRole('dialog', { name: 'Capture source', exact: true });
       await expect(capture.getByTestId('material-phrase')).toHaveValue('The children walked home along the river.');
       await capture.getByRole('button', { name: 'Save Material', exact: true }).click();
@@ -60,8 +60,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
 
     // Edit the captured word, then return to the exact source occurrence.
     await subtitles.getByRole('button', { name: /^children: / }).click();
-    await inspector.getByRole('button', { name: 'Inspector actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Open saved children', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Open saved children', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByTestId('material-notes').fill('Plural of child.');
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -72,7 +71,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
 
     // Bulk capture whose receipt is lost after the runtime committed it: the retry repeats no write.
-    await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
     let lost = false;
     await page.route(`${nativeCore.url}/invoke`, async route => {
@@ -107,7 +106,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     const second = await execute(nativeCore, { type: 'open_source', path: harbour, packageId: 'org.mlearn.english' });
     await execute(nativeCore, { type: 'attach_subtitles', sourceId: second.window.source.id, path: path.join(directory, 'Harbour.srt') });
     await page.goto(`/watch?id=${second.window.source.id}`);
-    await page.getByRole('button', { name: 'Transcript', exact: true }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
     const phrases = async () => (await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true }))
       .items.map(item => item.content.phrase.toLowerCase());

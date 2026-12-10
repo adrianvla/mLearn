@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native-unistyles';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -28,15 +29,14 @@ const running = (generation: ConversationGeneration | null) =>
   generation?.status === 'pending' || generation?.status === 'streaming';
 
 /** Presentation lifetime only; the shared native generation owner owns the job. */
-export function SourceActions({ client, source, tone = 'content', explanationDisabledReason, disabled = false, secondaryActionsMenuLabel, additionalActions = [], menuRef, onReturnToSource, onOpenMaterial }: {
+export function SourceActions({ client, source, tone = 'content', explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, showSecondary = true }: {
   readonly client: RuntimeClient;
   readonly source: SourceAnchor;
   readonly tone?: 'content' | 'media';
   readonly explanationDisabledReason?: string;
   readonly disabled?: boolean;
-  readonly secondaryActionsMenuLabel?: string;
-  readonly additionalActions?: ComponentProps<typeof Menu>['actions'];
-  readonly menuRef?: (node: View | null) => void;
+  /** Copy and proposal actions are shown only while this is true. */
+  readonly showSecondary?: boolean;
   readonly onReturnToSource?: () => void;
   readonly onOpenMaterial?: (id: string) => void;
 }) {
@@ -264,8 +264,8 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       if (mounted.current) { setFeedback('Copied.'); setError(null); }
     } catch (cause) { report(cause, 'The text wasn’t copied.'); }
   }
-  return <View>
-    <Row wrap={tone !== 'media'}>
+  return <View style={styles.root}>
+    <Row>
       <Dialog open={open} onOpenChange={changeOpen} title="Explain selected text"
         trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' && !narrow ? 'conversation' : undefined}
@@ -302,23 +302,14 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
           }} />
         </Row>
       </Dialog>
-      {secondaryActionsMenuLabel ? <Menu ref={node => { proposalTrigger.current = node; menuRef?.(node); }} label={secondaryActionsMenuLabel} icon="more"
-        disabled={disabled} actions={[
-          ...additionalActions,
-          { id: 'copy-selected-text', label: 'Copy selected text', disabled: !selected,
-            onPress: () => void copy(selected) },
-          { id: 'copy-context', label: 'Copy context', disabled: !source.text,
-            onPress: () => void copy(source.text) },
-          { id: 'propose-material', label: 'Propose Material', disabled: !selected,
-            onPress: () => setProposalsOpen(true) },
-        ]} /> : <>
+      {showSecondary ? <>
       <Button label="Copy selected text" variant={variant} size="compact" disabled={disabled || !selected}
         onPress={() => void copy(selected)} />
       <Button label="Copy context" variant={variant} size="compact" disabled={disabled || !source.text}
         onPress={() => void copy(source.text)} />
       <Button ref={proposalTrigger} label="Propose Material" variant={variant} size="compact" disabled={disabled || !selected}
         onPress={() => setProposalsOpen(true)} />
-      </>}
+      </> : null}
     </Row>
     <MaterialProposalReview client={client} open={proposalsOpen} onOpenChange={setProposalsOpen}
       focusTarget={() => proposalTrigger.current} seed={null} source={source}
@@ -329,3 +320,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     {!open && error ? <FailureNotice tone={tone} message={error.message} detail={error.detail} /> : null}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  root: { flexShrink: 1, maxWidth: '100%' },
+});

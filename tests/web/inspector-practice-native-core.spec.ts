@@ -5,6 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes, initialTheme } from '../../packages/theme/src/theme';
+import { openKnowledge } from './inspector-knowledge';
 
 test('Inspector Practice retries its exact canonical admission with honest assistance and source return', async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -27,7 +28,7 @@ test('Inspector Practice retries its exact canonical admission with honest assis
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.reload();
       await page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: untracked', exact: true }).click();
-      await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+      await openKnowledge(inspector);
       await page.getByRole('button', { name: 'Meaning', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Practice Meaning', exact: true })).toBeVisible();
       for (const width of [1080, 390]) {
@@ -128,8 +129,7 @@ test('enlarged source Inspector keeps focused Practice readable in short viewpor
         const word = page.getByTestId('reader-document-ready').getByRole('button', { name: 'zygomorphous: untracked', exact: true });
         await word.click();
         const inspector = page.getByTestId('inspector-panel');
-        const knowledge = inspector.getByRole('button', { name: /^Knowledge:/ });
-        await knowledge.click();
+        const knowledge = await openKnowledge(inspector);
         const practice = inspector.getByRole('button', { name: /^Practice / });
         await practice.focus();
         await expect(practice).toBeInViewport({ ratio: 1 });

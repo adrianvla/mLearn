@@ -30,23 +30,29 @@ test('Inspector graph navigation keeps source identity separate from active targ
       window.originalAnchor = anchor;
       window.mount = scenario => {
         window.graphKnowledgeScenario = scenario === 'knowledge';
+        // An unclaimed word carrying only the learner model's inference, or only Review evidence.
+        const seed = scenario === 'inferred' ? { assessed: null, prediction: 0.8 }
+          : scenario === 'assessed' ? { assessed: true, prediction: null } : null;
         const calls = [], claims = [];
         let releaseSlow, pendingSlow, failure = true, command = 0;
         const projection = targetId => {
           const changes = claims.filter(change => change.key.targetId === targetId);
-          const claim = changes.length ? changes.at(-1).known : true;
+          const claim = changes.length ? changes.at(-1).known : seed ? null : true;
+          const assessed = seed?.assessed ?? null;
           return { key: { packageId: 'package', targetId, capability: 'meaning' },
-            claim, assessed: null, prediction: null, revision: changes.length,
-            status: claim === null ? 'untracked' : claim ? 'claimed_known' : 'claimed_unknown' };
+            claim, assessed, prediction: seed?.prediction ?? null, revision: changes.length,
+            status: claim !== null ? (claim ? 'claimed_known' : 'claimed_unknown')
+              : assessed !== null ? (assessed ? 'assessed_known' : 'assessed_unknown') : 'untracked' };
         };
+        const aggregate = item => item.claim === true ? 'claimed_known' : item.claim === false ? 'claimed_unknown' : 'untracked';
         const lookup = targetId => ({
           packageRevision: revision,
           entry: { targetId, headword: 'headword ' + targetId, definition: 'meaning ' + targetId,
             summary: null, reading: null, presentation: null, senses: null,
             attribution: 'fixture', capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }] },
-          knowledge: { claim: window.graphKnowledgeScenario ? projection(targetId).status
+          knowledge: { claim: window.graphKnowledgeScenario || seed ? aggregate(projection(targetId))
               : targetId === 'alternative' ? 'claimed_known' : 'untracked',
-            projections: window.graphKnowledgeScenario ? [projection(targetId)] : [] }
+            projections: window.graphKnowledgeScenario || seed ? [projection(targetId)] : [] }
         });
         const client = {
           inspectTarget: (packageId, targetId, packageRevision) => {
@@ -170,7 +176,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge'] as const) {
+    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'assessed'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
         page.setDefaultTimeout(3000);
@@ -201,11 +207,30 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).targetId, 'alternative');
             await expect(page.getByTestId('context')).toHaveText('original context');
+          } else if (scenario === 'inferred') {
+            // Then an inference is offered with a question mark, and pressing it asserts it as a claim.
+            const known = page.locator('footer').getByRole('button', { name: 'Knowledge', exact: true });
+            await expect(known).toHaveText('Known?');
+            await known.click();
+            await expect(known).toHaveText('Known');
+            const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
+            assert.deepEqual(claims.map((change: { key: object; known: boolean }) => ({ ...change.key, known: change.known })),
+              [{ packageId: 'package', targetId: 'alternative', capability: 'meaning', known: true }]);
+          } else if (scenario === 'assessed') {
+            // Then Review evidence reads Known without a mark, and pressing it opens claims without asserting one.
+            const known = page.locator('footer').getByRole('button', { name: 'Knowledge', exact: true });
+            await expect(known).toHaveText('Known');
+            await known.click();
+            await expect(page.getByRole('button', { name: 'Claim Meaning known', exact: true })).toBeVisible();
+            const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
+            assert.equal(claims.length, 0);
           } else if (scenario === 'identity') {
             // When: a related target is inspected and claimed.
             await page.getByRole('button', { name: 'Graph: deep', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword deep');
-            await expect(page.getByRole('button', { name: 'Knowledge', exact: true })).toHaveText('Untracked');
+            // A word with no claim, Review evidence or inference shows no state; its claims stay under Inspect.
+            await expect(page.locator('footer').getByRole('button', { name: 'Knowledge', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Knowledge', exact: true })).toHaveText('Knowledge');
             await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
             await page.getByRole('button', { name: 'Claim Meaning known', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeEnabled();

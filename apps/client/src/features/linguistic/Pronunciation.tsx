@@ -12,16 +12,19 @@ export type PronunciationProps = {
     /** The consumer owns its disclosure control; all alternatives remain visible. */
     readonly expanded?: boolean;
     readonly size?: 'default' | 'compact';
+    /** Show only package labels, for places that already draw the reading as ruby. */
+    readonly labelsOnly?: boolean;
 };
 
 /** Static package metadata; no language categories, lookup, or learner state. */
-export function Pronunciation({ presentation, reading, expanded = false, size = 'default' }: PronunciationProps) {
-    if (!presentation?.contours.length && !presentation?.labels.length && !presentation?.readings.length && !reading) return null;
+export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false }: PronunciationProps) {
+    if (labelsOnly ? !presentation?.labels.length
+        : !presentation?.contours.length && !presentation?.labels.length && !presentation?.readings.length && !reading) return null;
     // Entries can repeat one pattern under several senses; a learner sees each distinct pattern once.
     const contours = presentation?.contours.filter((contour, index, all) => all.findIndex(other =>
         drawnContour(other) === drawnContour(contour)) === index) ?? [];
     return <View style={styles.metadata}>
-        {contours.length ? contours.map(contour =>
+        {labelsOnly ? null : contours.length ? contours.map(contour =>
             <View key={contour.id} style={styles.alternative}>
                 <PronunciationReading contour={contour} pill compact={size === 'compact'} />
                 {expanded ? <Text variant="detail" tone="media" muted selectable>{contour.label} · {contour.attribution}</Text> : null}
@@ -31,7 +34,7 @@ export function Pronunciation({ presentation, reading, expanded = false, size = 
                 accessibilityLabel={span.text}>
                 <Badge label={span.text} variant="reading" size={size} selectable />
             </View>)}
-        {expanded ? presentation?.readings.map(span =>
+        {expanded && !labelsOnly ? presentation?.readings.map(span =>
             <Text key={`source-${span.start}-${span.end}`} variant="detail" tone="media" muted selectable>{span.text} · {span.attribution}</Text>
         ) : null}
         {presentation?.labels.map(label => <View key={label.id} style={styles.alternative}

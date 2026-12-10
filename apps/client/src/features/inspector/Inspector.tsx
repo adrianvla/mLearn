@@ -41,6 +41,9 @@ type InspectorProps = {
     onBeforeNavigate?: () => Promise<void>;
     readOnlySourceReason?: string;
 };
+type KnownState = { readonly label: string; readonly tone: 'neutral' | 'positive' | 'negative';
+    readonly icon: 'circle' | 'checkCircle' | 'closeCircle'; readonly inferred: boolean | null };
+
 export function Inspector(props: InspectorProps) {
     const { inspection, packageId } = props;
     // Source/package replacement ends the navigation and pending request lifetime,
@@ -261,26 +264,40 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const activeProjection = knowledge.find(projection =>
         projection.key.packageId === packageId && projection.key.targetId === entry?.targetId
         && projection.key.capability === expandedCapability);
-    const claim = result ? ({
-        unavailable: { label: 'Knowledge unavailable', tone: 'neutral', icon: 'circle' },
-        untracked: { label: 'Untracked', tone: 'neutral', icon: 'circle' },
-        claimed_known: { label: 'Known', tone: 'positive', icon: 'checkCircle' },
-        claimed_unknown: { label: 'Unknown', tone: 'negative', icon: 'closeCircle' },
-        mixed: { label: 'Mixed', tone: 'neutral', icon: 'circle' },
-    } as const)[result.knowledge.claim] : null;
+    // The Known control reports the projection behind the word's colour in text. An asserted claim or Review
+    // evidence is stated plainly; the learner model's inference carries "?" and one press asserts it as a claim.
+    // A word with neither shows no state.
+    const annotation = knowledge.find(projection => projection.key.packageId === packageId
+        && projection.key.targetId === entry?.targetId && projection.key.capability === annotationCapability);
+    const stated = (known: boolean): KnownState => known
+        ? { label: 'Known', tone: 'positive', icon: 'checkCircle', inferred: null }
+        : { label: 'Unknown', tone: 'negative', icon: 'closeCircle', inferred: null };
+    const claim: KnownState | null = !result ? null : result.knowledge.claim === 'unavailable'
+        ? { label: 'Knowledge unavailable', tone: 'neutral', icon: 'circle', inferred: null }
+        : annotation?.claim != null ? stated(annotation.claim)
+        : annotation?.assessed != null ? stated(annotation.assessed)
+        : annotation?.prediction != null ? { label: annotation.prediction >= 0.5 ? 'Known?' : 'Unknown?', tone: 'neutral',
+            icon: 'circle', inferred: annotation.prediction >= 0.5 }
+        : null;
+    const openClaims = () => { setEvidenceCapability(null); setExpandedCapability(value => value ? null
+        : practiceRetry?.capability ?? entry?.capabilities.find(cap => cap.id === annotationCapability)?.id
+            ?? entry?.capabilities[0]?.id ?? null); };
     const narrow = useWindowDimensions().width < 720;
-    const actionsTrigger = useRef<View>(null);
+    const actionTriggers = useRef(new Map<string, View | null>());
+    // The claims popover sits between header and footer; secondary actions step aside so it stays readable.
+    const showSecondary = showDetails && expandedCapability === null;
     const moreActions = (captureActions: ComponentProps<typeof Menu>['actions'] = []) => {
         const actions = [...captureActions, ...(materialContent && !readOnlySourceReason ? [{
             id: 'edit-before-capture', label: 'Edit before capture', disabled: busy,
             onPress: () => setCaptureOpen(true),
         }] : [])];
-        return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media"
-            secondaryActionsMenuLabel="Inspector actions" additionalActions={actions}
-            menuRef={node => { actionsTrigger.current = node; }}
-            disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
-            onOpenMaterial={id => void openMaterial(id)} />
-            : <Menu ref={actionsTrigger} label="Inspector actions" icon="more" actions={actions} disabled={busy} />;
+        // Each action keeps its own button so a dialog it opens returns focus to it.
+        const inline = showSecondary ? <Row>{actions.map(action => <Button key={action.id} label={action.label} variant="media" size="compact"
+            ref={node => { actionTriggers.current.set(action.id, node); }}
+            disabled={busy || action.disabled} onPress={action.onPress} />)}</Row> : null;
+        return inspection.sourceAnchor ? <>{inline}<SourceActions client={client} source={inspection.sourceAnchor} tone="media"
+            showSecondary={showSecondary} disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
+            onOpenMaterial={id => void openMaterial(id)} /></> : inline;
     };
     return (
         <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
@@ -349,15 +366,19 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 tone={claim.tone}
                 icon={narrow ? undefined : claim.icon}
                 accessibilityLabel="Knowledge"
-                accessibilityValue={{ text: claim.label }}
+                accessibilityValue={{ text: claim.inferred === null ? claim.label : `${claim.label} inferred` }}
+                accessibilityHint={claim.inferred === null ? undefined : 'Confirms this'}
                 accessibilityState={{ expanded: expandedCapability !== null }}
                 disabled={busy || result?.knowledge.claim === 'unavailable' || annotationCapability === undefined}
-                onPress={() => { setEvidenceCapability(null); setExpandedCapability(value => value ? null
-                    : practiceRetry?.capability ?? entry.capabilities.find(cap => cap.id === annotationCapability)?.id
-                        ?? entry.capabilities[0]?.id ?? null); }} /> : null}
+                onPress={() => {
+                    const inferred = claim.inferred;
+                    if (inferred !== null && annotationCapability) void commit(client.prepareClaim(
+                        { packageId, targetId: entry.targetId, capability: annotationCapability }, inferred));
+                    else openClaims();
+                }} /> : null}
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
                     key={JSON.stringify([inspection.sourceAnchor, entry.targetId, selectedSense])}
-                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreActions}
+                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreActions} showSecondary={showSecondary}
                     candidates={[{ key: entry.targetId, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} /> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
@@ -385,11 +406,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 <Text selectable variant="inspectionBody" tone="media">{entry.summary ?? entry.definition}</Text>
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={entry.reading} expanded={showPronunciation} />
-                {entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="media"
+                {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="media"
                     accessibilityState={{ expanded: showPronunciation }}
                     onPress={() => setShowPronunciation(value => !value)} /> : null}
-                <PronunciationPlayback key={entry.targetId} client={client} speech={host.available ? host.speech : undefined}
-                    text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
+                {showDetails ? <PronunciationPlayback key={entry.targetId} client={client} speech={host.available ? host.speech : undefined}
+                    text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} /> : null}
                 </Row>
                 {!history.length && inspection.targets.length > 1 ? <>
                 <Button size="compact" label={`Dictionary alternatives (${inspection.targets.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"
@@ -429,6 +450,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         <Badge label={entry.partOfSpeech} />
                     </View> : null}
                     {showDetails ? <>
+                    {!claim ? <Button ref={knowledgeTrigger} size="compact" label="Knowledge" variant="media"
+                        disabled={busy || annotationCapability === undefined}
+                        accessibilityState={{ expanded: expandedCapability !== null }} onPress={openClaims} /> : null}
                     <Button ref={graphTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
                         icon={showGraph ? 'chevronDown' : 'chevronRight'}
                         accessibilityState={{ expanded: showGraph }} onPress={() => setShowGraph(value => !value)} />
@@ -447,7 +471,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     </> : null}
                     </> : null}
                 {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture Material"
-                    focusTarget={() => actionsTrigger.current}>
+                    focusTarget={() => actionTriggers.current.get('edit-before-capture') ?? knowledgeTrigger.current}>
                     <MaterialEditor key={JSON.stringify([inspection.sourceAnchor, entry.targetId, selectedSense])} client={client} authoredMedia={host.available ? host.authoredMedia : null} initial={materialContent}
                         onSaved={() => setCaptureRefresh(value => value + 1)} />
                 </Dialog> : null}

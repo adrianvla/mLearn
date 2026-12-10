@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
+import { openKnowledge } from './inspector-knowledge';
 
 test('Inspector graph refreshes native claims without transferring Knowledge or losing its source', async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -53,7 +54,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
 
     // When the same Inspector commits a real claim, its already-open graph
     // must refresh automatically, rather than keeping its earlier native page.
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
@@ -65,7 +66,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
       && value.key.capability === capability.id)?.claim).toBe(true);
     expect(changed.knowledge.filter(value => value.key.targetId !== targetId)
       .every(value => value.claim === null)).toBe(true);
-    await inspector.getByRole('button', { name: /^Knowledge:/ }).click();
+    await openKnowledge(inspector);
 
     // Delay only a real native receipt. Stop must cancel that exact handle,
     // preserve the displayed page/source, and admit an explicit replacement.
@@ -133,7 +134,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
       name: `Inspect ${related.entity.label} target ${related.entity.targetId}`, exact: true,
     }).first().click();
     await expect(inspector.getByRole('button', { name: 'Return to source entry', exact: true })).toBeFocused();
-    await expect(inspector.getByRole('button', { name: 'Knowledge: Untracked', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: /^Knowledge:/ })).toHaveCount(0);
     await expect(inspector.getByText('Source selection: run', { exact: true })).toBeVisible();
     await inspector.getByRole('button', { name: 'Return to source entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
