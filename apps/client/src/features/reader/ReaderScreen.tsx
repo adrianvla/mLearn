@@ -203,7 +203,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         onLocate={hit => { if (imageMode) imageReader.cancel(); return reader.locate(hit.anchor); }}
         onReturn={point => imageMode ? imageReader.navigate(point) : reader.navigate(point)}
         onOpenDocument={() => void depart(() => router.push({ pathname: '/reader', params: { packageId: source.packageId } }))} /> : null;
-    const imageLookupFailed = imageMode && imageReader.pages.some(item => item.error === notices.lookupFailed.message);
+    const imageLookupFailed = imageMode && imageReader.pages.some(item => item.lookupFailed);
     const recognizedWithoutWords = imageMode && !analyzing && !imageReader.pending && !words.length
         && imageReader.pages.some(item => item.page?.regions.some(region => !region.readingOf && region.text.trim()));
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}

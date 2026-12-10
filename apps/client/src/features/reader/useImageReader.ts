@@ -34,6 +34,7 @@ export type ImageReaderPage = {
     readonly analyzing: boolean;
     readonly analysisOffset: number;
     readonly error: string;
+    readonly lookupFailed: boolean;
 };
 export type RecognitionState = 'idle' | 'working' | 'stopped' | 'not_installed' | 'unavailable' | 'failed';
 type ImageHost = Pick<Extract<ReturnType<typeof useRuntime>, { available: true }>, 'client' | 'ocr'>;
@@ -131,7 +132,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         update(page.resourceId, item => ({ ...item,
             batch: item.page?.ocrRevision === page.ocrRevision && item.analysisOffset === offset ? item.batch : null,
             analyzing: selected.ids.length > 0,
-            analysisOffset: offset, error: selected.total && !selected.ids.length ? tooLarge : '' }));
+            analysisOffset: offset, error: selected.total && !selected.ids.length ? tooLarge : '', lookupFailed: false }));
         if (!selected.ids.length) return;
         try {
             const batch = await host.client.analyzeOcr(page, selected.ids);
@@ -140,14 +141,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                     ? { ...item, batch, analyzing: false } : item);
         } catch {
             if (scope.current === owner && analyses.current.get(page.resourceId) === token)
-                update(page.resourceId, item => ({ ...item, analyzing: false, error: notices.lookupFailed.message }));
+                update(page.resourceId, item => ({ ...item, analyzing: false, error: notices.lookupFailed.message, lookupFailed: true }));
         }
     }
     async function receive(raw: OcrPage, original = false) {
         if (!host) return;
         const owner = scope.current;
         analyses.current.delete(raw.resourceId);
-        update(raw.resourceId, item => ({ ...item, page: raw, batch: null, analyzing: canInterpret && !original, error: '' }));
+        update(raw.resourceId, item => ({ ...item, page: raw, batch: null, analyzing: canInterpret && !original, error: '', lookupFailed: false }));
         try {
             const interpreted = canInterpret && !original ? await host.client.postprocessOcr(raw) : raw;
             if (!owner || scope.current !== owner) return;
@@ -155,7 +156,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             await analyze(interpreted);
         } catch {
             if (scope.current === owner)
-                update(raw.resourceId, item => ({ ...item, error: notices.lookupFailed.message, analyzing: false }));
+                update(raw.resourceId, item => ({ ...item, error: notices.lookupFailed.message, lookupFailed: true, analyzing: false }));
         }
     }
     useEffect(() => {
@@ -181,7 +182,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                         const page = original ?? await host.client.readOcr(source.id, descriptor.resourceId);
                         if (page && page.contentRevision !== source.contentRevision)
                             throw new RuntimeError('protocol', 'Cached recognition belongs to a different source revision.');
-                        loaded.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '' });
+                        loaded.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '', lookupFailed: false });
                     }
                 }
                 return loaded;
@@ -286,7 +287,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                     const descriptor = await host.client.imagePage(source.id, target);
                     const uri = await displayImage(descriptor.resourceId);
                     const page = await host.client.readOcr(source.id, descriptor.resourceId);
-                    spread.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '' });
+                    spread.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '', lookupFailed: false });
                 }
                 return spread;
             });
