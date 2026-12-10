@@ -74,8 +74,10 @@ function WatchWorkspace() {
     const [hovered, setHovered] = useState<ReadonlySet<string>>(new Set());
     const [playerAudioTracks, setPlayerAudioTracks] = useState(0);
     useEffect(() => { setHovered(new Set()); }, [id]);
+    // The Inspector stays over the video, beside a docked transcript or vocabulary sidebar.
+    const withRegion = (value: Inspection): Inspection => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
     function inspect(value: Inspection) {
-        setInspection(value);
+        setInspection(withRegion(value));
         setHovered(previous => value.targets.every(target => previous.has(target)) ? previous
             : new Set([...previous, ...value.targets]));
     }
@@ -148,9 +150,9 @@ function WatchWorkspace() {
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            setInspection({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), targets: token.targets,
+            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), targets: token.targets,
                 packageRevision: batch.packageRevision, sourceAnchor: returnedSelection,
-                anchor: { ...bounds, measure, restoreFocus: () => node.focus() } });
+                anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
     }, [batch, returnedSelection]);
     const saveFailed = useRef(false);
@@ -791,7 +793,7 @@ function WatchWorkspace() {
                      client={host.client} batch={batch} source={window.source} cueKey={cueKey} focusFallback={liveWordTrigger}
                      onClose={() => setLiveWordsOpen(false)} onInspect={value => {
                         void pauseAndSave().catch(() => {});
-                        setInspection(value);
+                        setInspection(withRegion(value));
                      }} />
             </View> : null}
             {sourceSynchronization ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>

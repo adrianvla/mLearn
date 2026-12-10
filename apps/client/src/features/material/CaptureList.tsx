@@ -232,6 +232,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             size={actionSize} disabled={disabled || pending} onPress={() => begin([candidate])} /> : null}
           {!actions && status?.state === 'existing' ? <Button label={cards ? 'Saved' : `Open saved ${candidate.content.phrase}`}
             accessibilityLabel={`Open saved ${candidate.content.phrase}`} variant={cards ? 'pill' : secondary} surface={tone} size="compact"
+            tone={cards ? 'positive' : undefined} icon={cards ? 'checkCircle' : undefined}
             disabled={disabled}
             onPress={() => onOpenMaterial?.(status.materialId)} /> : null}
           {!item && status?.state === 'existing' && !excluded ? <Button label={actions && width < 720 ? 'Capture' : compact ? 'Capture context' : `Capture this context: ${candidate.content.phrase}`}

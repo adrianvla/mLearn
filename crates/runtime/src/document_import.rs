@@ -352,7 +352,7 @@ pub(super) fn prepare(
     };
     let source_path = journal.source_path(root)?;
     let title = path
-        .file_name()
+        .file_stem()
         .ok_or_else(|| Failure::Operation("Document filename is missing".into()))?
         .to_string_lossy()
         .into_owned();

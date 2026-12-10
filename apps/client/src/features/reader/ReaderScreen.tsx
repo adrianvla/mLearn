@@ -163,7 +163,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         reader.appearance({ ...source.appearance, ...change });
     }
     function inspect(value: Inspection) {
-        setInspection(value);
+        // The Inspector stays over the page, beside the page rail and any open side panel.
+        const left = showRail ? 160 : 0;
+        const right = panel ? Math.min(360, viewport.width * 0.4) : 0;
+        setInspection({ ...value, anchor: { ...value.anchor, region: { x: left, width: viewport.width - left - right } } });
         setHovered(previous => value.targets.every(target => previous.has(target)) ? previous
             : new Set([...previous, ...value.targets]));
     }

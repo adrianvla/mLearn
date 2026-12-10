@@ -224,8 +224,9 @@ impl Runtime {
                     .find_source(&id)
                     .map_err(|e| e.to_string())?
                     .map(|s| self.resolve_source_paths(s));
+                // A file's own name, without its technical extension, titles the source.
                 let title = path
-                    .file_name()
+                    .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("Video")
                     .to_owned();

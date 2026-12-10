@@ -50,7 +50,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         return () => { active = false; stop?.(); };
     }, [anchor, width, height, theme.textScale, theme.spacing.medium]);
     const desktop = Platform.OS === 'web' && width >= 720;
-    const panelWidth = Math.min(600, width - 24);
+    const regionX = anchor.region?.x ?? 0;
+    const regionWidth = Math.min(anchor.region?.width ?? width, width - regionX);
+    const panelWidth = Math.min(600, regionWidth - 24);
     const above = Math.max(0, bounds.y - 24);
     const below = Math.max(0, height - bounds.y - bounds.height - 24);
     // Keep at least one readable body/action region when enlarged text leaves
@@ -92,7 +94,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 },
                                 anchored ? {
                                     position: 'absolute',
-                                    left: Math.max(12, Math.min(width - panelWidth - 12, bounds.x + bounds.width / 2 - panelWidth / 2)),
+                                    left: Math.max(regionX + 12, Math.min(regionX + regionWidth - panelWidth - 12, bounds.x + bounds.width / 2 - panelWidth / 2)),
                                     ...(placeAbove
                                         ? { bottom: height - bounds.y + 12 }
                                         : { top: bounds.y + bounds.height + 12 }),

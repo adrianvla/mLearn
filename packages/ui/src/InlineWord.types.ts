@@ -6,6 +6,8 @@ export type TextAnchor = TextBounds & {
     measure: (publish: (bounds: TextBounds) => void) => void;
     subscribe?: (onLayout: () => void) => () => void;
     restoreFocus: () => void;
+    /** Horizontal content area the inspection panel stays within, e.g. beside a docked sidebar. */
+    region?: { readonly x: number; readonly width: number };
 };
 export type InspectionMode = 'click' | 'immediate' | 'delayed' | 'modifier';
 /** Accepted display values for a document/WebView, not a second theme owner. */

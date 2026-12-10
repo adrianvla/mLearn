@@ -109,8 +109,8 @@ test('normal Messenger UI consumes actual native content and prepared language o
     expect(document.type).toBe('document');
     await page.goto('/');
     // Continuation is one source action, separate from opening another document.
-    await page.getByRole('button', { name: 'Continue continuity.txt', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'continuity.txt', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue continuity', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'continuity', exact: true })).toBeVisible();
     await page.goto('/');
     for (const width of [1080, 390]) {
       await page.setViewportSize({ width, height: 844 });

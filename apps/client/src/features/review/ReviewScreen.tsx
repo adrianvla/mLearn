@@ -28,13 +28,17 @@ function practiceScope(mode: ReviewMode): string | null {
     case 'authored_practice': return '1 authored Material';
     case 'target_practice':
       return `${mode.items.length} selected ${mode.items.length === 1 ? 'target' : 'targets'}`;
-    case 'collection_practice': return 'Frozen collection selection';
+    case 'collection_practice': return 'Selected Knowledge items';
     case 'calibration':
       return `${mode.items.length} selected calibration ${mode.items.length === 1 ? 'target' : 'targets'}`;
     case 'continuous':
     case 'finite': return null;
   }
 }
+
+const sessionStateLabel: Record<ReviewSession['state'], string> = {
+  active: 'In progress', paused: 'Paused', complete: 'Finished', stopped: 'Stopped', unavailable: 'Unavailable',
+};
 
 function savedScope(value: ReviewSession): string {
   const { mode } = value;
@@ -426,15 +430,16 @@ function ReviewWorkspace({ client, media, speech }: {
       const sourceLabel = source ? sourceKindLabel[source.locator.kind] : null;
       const context = sourceLabel ? `${savedScopeLabel} · ${sourceLabel}` : savedScopeLabel;
       const detail = selected ? context : sourceLabel;
-      const progress = value.total === null ? `${value.completed} completed` : `${value.completed} / ${value.total}`;
+      const progress = value.total === null ? `${value.completed} done` : `${value.completed} of ${value.total} done`;
+      const state = sessionStateLabel[value.state];
       const action = continuing ? `Continue ${savedPurpose}` : 'Open session';
       return <View key={value.id} style={styles.sessionRow}>
         <View style={styles.sessionCopy}>
           <Text variant="listTitle">{selected ? savedPurpose : savedScopeLabel}</Text>
-          <Text variant="caption" muted>{value.state} · {progress}</Text>
+          <Text variant="caption" muted>{state} · {progress}</Text>
           {detail ? <Text variant="caption" muted>{detail}</Text> : null}
         </View>
-        <Button label={action} accessibilityLabel={`${action}: ${continuing ? '' : `${savedPurpose} · `}${context}, ${value.state}, ${progress}${continuing ? '' : `, session ${index + 1}`}`}
+        <Button label={action} accessibilityLabel={`${action}: ${continuing ? '' : `${savedPurpose} · `}${context}, ${state}, ${progress}${continuing ? '' : `, session ${index + 1}`}`}
           variant={continuing ? 'primary' : 'quiet'} disabled={blocked} onPress={() => void open(value.id, continuing)} />
       </View>;
     })}
