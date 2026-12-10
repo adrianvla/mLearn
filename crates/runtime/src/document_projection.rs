@@ -90,10 +90,14 @@ pub(super) fn project(
         });
     }
     if contents.is_empty() {
+        // Generated contents sample the whole source evenly within storage's 4096 rows.
+        let text_blocks = blocks.iter().filter(|block| block.image.is_none()).count();
+        let stride = text_blocks.div_ceil(4096).max(1);
         contents.extend(
             blocks
                 .iter()
                 .filter(|block| block.image.is_none())
+                .step_by(stride)
                 .map(|block| DocumentNavigation {
                     label: block.page.map_or_else(
                         || {

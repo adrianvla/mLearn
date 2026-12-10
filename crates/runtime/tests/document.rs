@@ -892,3 +892,29 @@ fn pdf_page_locations_use_original_registry_indices_without_automatic_ocr_of_aut
     );
     assert_eq!(cached["page"], Value::Null);
 }
+
+#[test]
+fn a_long_plain_text_book_opens_with_generated_contents_within_storage_bounds() {
+    // Given a plain-text book with more paragraphs than storage admits contents rows.
+    let directory = tempfile::tempdir().unwrap();
+    let book = directory.path().join("long.txt");
+    let text = (0..4097)
+        .map(|index| format!("Paragraph {index}."))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    std::fs::write(&book, text).unwrap();
+    let mut runtime = open(&directory.path().join("profile"));
+    // When it is opened.
+    let opened = call(
+        &mut runtime,
+        json!({ "type": "open_document", "path": book, "packageId": "org.mlearn.english" }),
+    );
+    // Then every paragraph is stored and contents remain readable.
+    assert_eq!(opened["window"]["source"]["totalBlocks"], 4097);
+    let id = opened["window"]["source"]["id"].clone();
+    let contents = call(
+        &mut runtime,
+        json!({ "type": "document_contents", "sourceId": id, "after": null }),
+    );
+    assert!(!contents["page"]["items"].as_array().unwrap().is_empty());
+}

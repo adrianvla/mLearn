@@ -111,8 +111,12 @@ impl StyleCache {
             return Ok(self.linked[path].clone());
         }
         let (rules, _) = self.sheet(path, archive, &mut Vec::new())?;
-        self.charge(rules.len())?;
-        self.linked.insert(path.to_owned(), rules.clone());
+        // Only packaged sheets are remembered (at most the archive's entries); a
+        // missing link is a cheap map miss on every visit.
+        if archive.files.contains_key(path) {
+            self.charge(rules.len())?;
+            self.linked.insert(path.to_owned(), rules.clone());
+        }
         Ok(rules)
     }
     /// A sheet outside the package or missing from it cannot be applied by any reading
@@ -292,7 +296,6 @@ impl Styles {
         cache: &mut StyleCache,
     ) -> Result<Self, Error> {
         let mut styles = Self::default();
-        let mut linked = std::collections::HashSet::new();
         for node in chapter.descendants("*") {
             let rules = match node.name.as_str() {
                 "link"
@@ -301,9 +304,8 @@ impl Styles {
                     }) =>
                 {
                     match archive::resolve(resource, node.attr("href")?) {
-                        Ok(path) if linked.insert(path.clone()) => {
-                            cache.linked_sheet(&path, archive)?
-                        }
+                        // A repeated link applies again at its later cascade position.
+                        Ok(path) => cache.linked_sheet(&path, archive)?,
                         _ => continue,
                     }
                 }

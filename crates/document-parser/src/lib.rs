@@ -8,22 +8,25 @@ mod types;
 mod writing;
 mod xml;
 use epub::parse_epub;
-pub use pdf::{ParsedPdfPage, PdfMetadata, PdfReader, PDF_GUEST};
+pub use pdf::{PDF_GUEST, ParsedPdfPage, PdfMetadata, PdfReader};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Cursor, Read},
     path::Path,
     sync::{
-        atomic::{AtomicU64, Ordering},
         Arc,
+        atomic::{AtomicU64, Ordering},
     },
 };
 pub use types::*;
 pub use writing::WritingMode;
 // Bumped whenever the canonical projection changes, so a re-import gets a new
 // document identity instead of colliding with the stored immutable projection.
-pub const PARSER_REVISION: &str = "mlearn-document-2";
+pub const PARSER_REVISION: &str = "mlearn-document-1";
+/// EPUB's projection changed (book-sized bounds, imported/aliased writing mode,
+/// per-character ruby); text and PDF projections did not, so they keep their identity.
+pub const EPUB_PARSER_REVISION: &str = "mlearn-document-2";
 
 #[cfg(test)]
 mod tests;
@@ -122,7 +125,10 @@ pub fn parse_cancellable(
     check(bytes.len(), limits.input_bytes, "input bytes")?;
     let mut document = Document {
         content_revision: format!("{:x}", Sha256::digest(bytes)),
-        parser_revision: PARSER_REVISION,
+        parser_revision: match format {
+            Format::Epub => EPUB_PARSER_REVISION,
+            Format::Text | Format::Pdf => PARSER_REVISION,
+        },
         format,
         progression: None,
         spine: Vec::new(),

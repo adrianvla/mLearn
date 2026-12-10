@@ -456,3 +456,23 @@ fn an_unreadable_sheet_imported_everywhere_is_skipped_without_failing_the_book()
             .all(|block| block.writing_mode == Some(WritingMode::VerticalRl))
     );
 }
+
+#[test]
+fn a_repeated_stylesheet_link_applies_again_at_its_later_position() {
+    // Given links A, B, A where A is vertical and B horizontal for the same class.
+    let chapter = r#"<html class="v"><head><link rel="stylesheet" href="a.css"/><link rel="stylesheet" href="b.css"/><link rel="stylesheet" href="a.css"/></head><body><p>A</p></body></html>"#;
+    let bytes = styled_epub(
+        &[("body.xhtml", chapter)],
+        &[
+            ("a.css", ".v { writing-mode: vertical-rl; }"),
+            ("b.css", ".v { writing-mode: horizontal-tb; }"),
+        ],
+    );
+    // When the chapter is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then the last link, A, decides the cascade.
+    assert_eq!(
+        document.blocks[0].writing_mode,
+        Some(WritingMode::VerticalRl)
+    );
+}
