@@ -79,6 +79,7 @@ pub(super) struct StyleCache {
     linked: std::collections::HashMap<String, Vec<SharedRule>>,
     /// Distinct sheet files decoded across the book.
     decoded: std::collections::HashSet<String>,
+    unreadable: std::collections::HashSet<String>,
     bytes: usize,
     /// Rules copied out of sheets (cache reuse included), bounded across the book.
     materialized: usize,
@@ -90,6 +91,7 @@ impl StyleCache {
             flattened: Default::default(),
             linked: Default::default(),
             decoded: Default::default(),
+            unreadable: Default::default(),
             bytes: 0,
             materialized: 0,
             control,
@@ -130,7 +132,12 @@ impl StyleCache {
         if ancestry.iter().any(|ancestor| ancestor == path) {
             return Ok((Vec::new(), true));
         }
+        if self.unreadable.contains(path) {
+            return Ok((Vec::new(), false));
+        }
         let Ok(source) = archive.text(path) else {
+            // Decoded once: a missing or non-UTF-8 sheet is not rescanned on every import.
+            self.unreadable.insert(path.to_owned());
             return Ok((Vec::new(), false));
         };
         if self.decoded.insert(path.to_owned()) {

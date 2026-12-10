@@ -400,3 +400,59 @@ fn many_linked_roots_sharing_one_import_cycle_stay_within_the_sheet_budget() {
             .all(|block| block.writing_mode == Some(WritingMode::VerticalRl))
     );
 }
+
+#[test]
+fn an_unreadable_sheet_imported_everywhere_is_skipped_without_failing_the_book() {
+    // Given 300 chapters linking a sheet that imports a non-UTF-8 sheet many times.
+    let chapter = r#"<html class="v"><head><link rel="stylesheet" href="a.css"/></head><body><p>A</p></body></html>"#;
+    let names: Vec<String> = (0..300).map(|index| format!("c{index}.xhtml")).collect();
+    let imports = format!(
+        "{} .v {{ writing-mode: vertical-rl; }}",
+        r#"@import "bad.css";"#.repeat(64)
+    );
+    let mut entries: Vec<(String, Vec<u8>)> = vec![
+        ("a.css".into(), imports.into_bytes()),
+        ("bad.css".into(), vec![0xff; 4096]),
+    ];
+    let manifest: String = (0..300)
+        .map(|index| {
+            format!(
+                r#"<item id="c{index}" href="c{index}.xhtml" media-type="application/xhtml+xml"/>"#
+            )
+        })
+        .collect();
+    let spine: String = (0..300)
+        .map(|index| format!(r#"<itemref idref="c{index}"/>"#))
+        .collect();
+    let opf = format!(
+        r#"<package xmlns="http://www.idpf.org/2007/opf"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
+    );
+    let mut all: Vec<(String, Vec<u8>)> = vec![
+        ("META-INF/container.xml".into(), br#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf"/></rootfiles></container>"#.to_vec()),
+        ("EPUB/book.opf".into(), opf.into_bytes()),
+    ];
+    all.extend(
+        names
+            .iter()
+            .map(|name| (format!("EPUB/{name}"), chapter.as_bytes().to_vec())),
+    );
+    all.extend(
+        entries
+            .drain(..)
+            .map(|(name, body)| (format!("EPUB/{name}"), body)),
+    );
+    let borrowed: Vec<_> = all
+        .iter()
+        .map(|(name, body)| (name.as_str(), body.as_slice(), CompressionMethod::Stored))
+        .collect();
+    let bytes = archive(&borrowed);
+    // When the book is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then the unreadable sheet is skipped and the readable rules still apply.
+    assert!(
+        document
+            .blocks
+            .iter()
+            .all(|block| block.writing_mode == Some(WritingMode::VerticalRl))
+    );
+}
