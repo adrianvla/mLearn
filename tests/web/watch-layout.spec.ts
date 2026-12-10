@@ -209,6 +209,11 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(page.getByRole('menu')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(transcriptTrigger).toBeFocused();
+      // A click with no pointer-down models the activation delivered by AT.
+      await transcriptTrigger.dispatchEvent('click', { detail: 0 });
+      await expect(page.getByRole('menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(transcriptTrigger).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Transcript', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
@@ -220,6 +225,11 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await page.keyboard.press('Enter');
       const vocabulary = page.getByRole('dialog', { name: 'Vocabulary', exact: true });
       await expect(vocabulary).toBeVisible();
+      await expect(overlay).toBeVisible();
+      await translator.click();
+      await expect(overlay).toBeHidden();
+      await translator.click();
+      await expect(overlay).toBeVisible();
       await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible();
       await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
       await expect(page.getByTestId('inspector-panel')).toBeVisible();

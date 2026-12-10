@@ -144,7 +144,6 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
                     <DictionaryCard key={card.id} meaning={card.result.summary.summary}
                         focusFallback={focusFallback}
                         reading={card.result.summary.reading ?? card.result.summary.headword}
-                        contours={card.result.summary.presentation?.contours}
                         onActivate={anchor => void inspect(card, anchor)} /> :
                     <View key={card.id} style={styles.unavailable}>
                         <FailureNotice tone="media" message={`No dictionary entry for ${card.sourceForm} right now.`} detail={card.result.message}>

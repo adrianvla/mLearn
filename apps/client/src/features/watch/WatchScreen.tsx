@@ -112,6 +112,7 @@ function WatchWorkspace() {
     const [captureOpen, setCaptureOpen] = useState(false);
     const [subtitleCapture, setSubtitleCapture] = useState<SourceAnchor | null>(null);
     const liveWordTrigger = useRef<View>(null);
+    const captureTrigger = useRef<View>(null);
     const synchronizationTrigger = useRef<View>(null);
     const offsetTrigger = useRef<View>(null);
     const playbackTrigger = useRef<View>(null);
@@ -606,6 +607,9 @@ function WatchWorkspace() {
         </MediaOverlay>
     ) : null;
     const sourceSynchronization = sidebarInset === 0 ? renderSynchronizationControls(() => synchronizationTrigger.current) : null;
+    const liveWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
+        : batch ? null : !subtitleRevision ? 'Add subtitles to translate words.'
+        : analysisError ? 'Retry subtitle analysis to translate words.' : 'Waiting for subtitle analysis…';
     const sourceActions = <>
                     {Platform.OS === 'web' && window ? <Select label="Playback rate" variant="media"
                       value={String(window.source.playbackRate)} disabled={busy}
@@ -623,29 +627,33 @@ function WatchWorkspace() {
                         onPress={() => {
                           void pauseAndSave().then(() => router.push({ pathname: '../materials', params: { sourceId: id } })).catch(() => {});
                         }} />
-                      <Dialog open={captureOpen} onOpenChange={value => {
-                        setCaptureOpen(value);
-                        if (value) {
+                      <Button ref={captureTrigger} label={cues.length ? 'Capture subtitle' : 'Capture frame'} icon="camera"
+                        iconOnly variant="media" size="compact" accessibilityState={{ expanded: captureOpen }} onPress={() => {
                           void pauseAndSave().catch(() => {});
-                           const point = latest.current.position;
-                           const clock = point + window.source.subtitleOffsetMs;
-                           const cue = window.cues.find(item => item.startMs <= clock && clock < item.endMs);
-                           setSubtitleCapture(cue
-                             ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, point)
-                             : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
-                               packageVersion: window.source.packageVersion, text: '',
-                               locator: { kind: 'video', subtitleRevision: window.source.subtitleRevision, cueIndex: null,
-                                 selectionStart: 0, selectionEnd: 0, positionMs: Math.round(point),
-                                 subtitleOffsetMs: window.source.subtitleOffsetMs, playbackRate: window.source.playbackRate } });
-                        }
-                        }} title="Capture source"
-                         trigger={<Button label={cues.length ? 'Capture subtitle' : 'Capture frame'} icon="camera" iconOnly variant="media" size="compact" />}>
+                          const point = latest.current.position;
+                          const clock = point + window.source.subtitleOffsetMs;
+                          const cue = window.cues.find(item => item.startMs <= clock && clock < item.endMs);
+                          setSubtitleCapture(cue
+                            ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, point)
+                            : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
+                              packageVersion: window.source.packageVersion, text: '',
+                              locator: { kind: 'video', subtitleRevision: window.source.subtitleRevision, cueIndex: null,
+                                selectionStart: 0, selectionEnd: 0, positionMs: Math.round(point),
+                                subtitleOffsetMs: window.source.subtitleOffsetMs, playbackRate: window.source.playbackRate } });
+                          setCaptureOpen(true);
+                        }} />
+                      <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture source"
+                        focusTarget={() => captureTrigger.current}>
                         {subtitleCapture ? <MaterialEditor key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
                            initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: subtitleCapture.text || window.source.title, context: subtitleCapture.text, source: subtitleCapture }} /> : null}
                        </Dialog>
                       <Button ref={liveWordTrigger} label="Live word translator" icon="globe" iconOnly variant="media" size="compact"
-                        accessibilityState={{ expanded: liveWordsOpen }} disabled={!batch || transcriptOpen}
+                        accessibilityState={{ expanded: liveWordsOpen && !liveWordsUnavailable }} disabled={!!liveWordsUnavailable}
+                        accessibilityHint={liveWordsUnavailable ?? undefined}
                         onPress={() => setLiveWordsOpen(value => !value)} />
+                      {liveWordsUnavailable ? <View style={styles.preferenceFeedback}>
+                        <Text variant="caption" tone="media">{liveWordsUnavailable}</Text>
+                      </View> : null}
                       {window.source.subtitleRevision ? <Button ref={synchronizationTrigger} label="Subtitle synchronization" icon="sync" iconOnly
                         variant="media" size="compact" accessibilityState={{ expanded: synchronizationOpen }}
                         onPress={() => setSynchronizationOpen(value => !value)} /> : null}
@@ -660,17 +668,16 @@ function WatchWorkspace() {
                           else setTranscriptBatch(null);
                         }}
                         onSeek={seekTranscript}>{transcriptOpen ? inspector : null}</Transcript>
-                      <Dialog open={playbackOpen} onOpenChange={value => {
-                        setPlaybackOpen(value);
-                        if (value) {
+                      <Button ref={playbackTrigger} label="Playback options" icon="settings" iconOnly variant="media" size="compact"
+                        accessibilityState={{ expanded: playbackOpen && playbackOpener.current === 'toolbar' }} onPress={() => {
+                          playbackOpener.current = 'toolbar';
                           setOffsetDraft(String(window.source.subtitleOffsetMs));
                           setPlaybackError(null);
                           void pauseAndSave().catch(() => {});
-                        }
-                        }} title="Playback and subtitles"
-                         focusTarget={() => playbackOpener.current === 'offset' ? offsetTrigger.current : playbackTrigger.current}
-                         trigger={<Button ref={playbackTrigger} label="Playback options" icon="settings" iconOnly variant="media" size="compact"
-                           onPress={() => { playbackOpener.current = 'toolbar'; }} />}>
+                          setPlaybackOpen(true);
+                        }} />
+                      <Dialog open={playbackOpen} onOpenChange={setPlaybackOpen} title="Playback and subtitles"
+                         focusTarget={() => playbackOpener.current === 'offset' ? offsetTrigger.current : playbackTrigger.current}>
                         {Platform.OS !== 'web' ? <><Text>Playback rate · {window.source.playbackRate}×</Text>
                         <Row>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate =>
                           <Button key={rate} label={`${rate}×`} accessibilityLabel={`Playback rate ${rate}`}
@@ -735,7 +742,7 @@ function WatchWorkspace() {
                       </Dialog>
                     </> : null}
     </>;
-    const showLiveWords = liveWordsOpen && batch && window && host.available && !transcriptOpen;
+    const showLiveWords = liveWordsOpen && batch && window && host.available && !sourceCovered;
     const overlayInset = showLiveWords || sourceSynchronization ? overlayHeight + 8 : 0;
     return (
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
