@@ -490,3 +490,16 @@ fn manifest_items_aliasing_one_file_are_rejected() {
     // Then the alias is refused instead of multiplying retained paths.
     assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
 }
+
+#[test]
+fn authored_ids_beyond_the_identifier_bound_are_refused() {
+    // Given a paragraph whose authored ID exceeds the stored identifier bound.
+    let chapter = format!(
+        r#"<html><body><p id="{}">A<span id="s">B</span></p></body></html>"#,
+        "x".repeat(449)
+    );
+    // When the chapter is parsed.
+    let result = parse(&minimal_epub(&chapter), Format::Epub, Limits::default());
+    // Then it is refused before the ID is copied into anchors.
+    assert!(matches!(result, Err(Error::Limit(_))), "{result:?}");
+}

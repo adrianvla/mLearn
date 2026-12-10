@@ -69,11 +69,17 @@ fn structural(name: &str) -> bool {
             | "dd"
     )
 }
-fn node_id(node: &Node) -> String {
-    node.attrs
-        .get("id")
-        .cloned()
-        .unwrap_or_else(|| format!("xml-byte:{}", node.start))
+/// Authored IDs become block identity and are copied into every anchor, so they are
+/// bounded before use; 448 bytes leaves room for a `::text-byte:N` suffix within
+/// storage's 512-byte identifier bound.
+fn node_id(node: &Node) -> Result<String, Error> {
+    match node.attrs.get("id") {
+        Some(id) => {
+            check(id.len(), 448, "authored ID bytes")?;
+            Ok(id.clone())
+        }
+        None => Ok(format!("xml-byte:{}", node.start)),
+    }
 }
 impl Flow<'_> {
     fn push(&mut self, mut value: Block) -> Result<(), Error> {
@@ -174,9 +180,9 @@ impl Flow<'_> {
             return Ok(offset.saturating_add(length));
         }
         let id = if offset == 0 {
-            node_id(node)
+            node_id(node)?
         } else {
-            format!("{}::text-byte:{offset}", node_id(node))
+            format!("{}::text-byte:{offset}", node_id(node)?)
         };
         self.push(block(
             self.resource,
@@ -243,7 +249,7 @@ impl Flow<'_> {
         }
         let mut image = block(
             self.resource,
-            node_id(node),
+            node_id(node)?,
             "image",
             node.attrs
                 .get("alt")
