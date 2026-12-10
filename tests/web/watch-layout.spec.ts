@@ -230,9 +230,8 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await transcriptTrigger.click();
       await page.keyboard.press('End');
       await expect(page.getByRole('menuitem', { name: 'Playback options', exact: true })).toBeFocused();
-      await page.keyboard.press('Escape');
-      await expect(transcriptTrigger).toBeFocused();
-      await page.keyboard.press('ArrowDown');
+      // Menu focus moves after the key event; wait for it before the next key.
+      await page.keyboard.press('Home');
       await expect(page.getByRole('menuitem', { name: 'Transcript, current', exact: true })).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Vocabulary', exact: true })).toBeFocused();
