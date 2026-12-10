@@ -136,8 +136,11 @@ impl StyleCache {
             return Ok((Vec::new(), false));
         }
         let Ok(source) = archive.text(path) else {
-            // Decoded once: a missing or non-UTF-8 sheet is not rescanned on every import.
-            self.unreadable.insert(path.to_owned());
+            // A present but non-UTF-8 sheet is validated once, not on every import; a
+            // missing one is a cheap map miss and is not remembered.
+            if archive.files.contains_key(path) {
+                self.unreadable.insert(path.to_owned());
+            }
             return Ok((Vec::new(), false));
         };
         if self.decoded.insert(path.to_owned()) {
