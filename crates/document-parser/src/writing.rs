@@ -69,36 +69,59 @@ fn selector(input: &mut Parser<'_, '_>) -> Option<Selector> {
 }
 /// Stylesheets parsed once per book: chapters share sheets, so each sheet is decoded
 /// and flattened (imports first, as in the cascade) once, within one book-wide budget.
-#[derive(Default)]
 pub(super) struct StyleCache {
+    /// Only complete flattenings: a result cut short by an import cycle depends on
+    /// the path that reached it and must not be reused from another chapter.
     flattened: std::collections::HashMap<String, Vec<Rule>>,
     sheets: usize,
     bytes: usize,
+    /// Rules copied out of sheets (cache reuse included), bounded across the book.
+    materialized: usize,
+    control: ParseControl,
 }
 impl StyleCache {
+    pub(super) fn new(control: ParseControl) -> Self {
+        Self {
+            flattened: Default::default(),
+            sheets: 0,
+            bytes: 0,
+            materialized: 0,
+            control,
+        }
+    }
+    fn charge(&mut self, rules: usize) -> Result<(), Error> {
+        self.materialized = self.materialized.saturating_add(rules);
+        check(self.materialized, 65_536, "CSS rule work")
+    }
     /// A sheet outside the package or missing from it cannot be applied by any reading
-    /// system; it is skipped like a browser skips it, not a book failure.
+    /// system; it is skipped like a browser skips it, not a book failure. Returns the
+    /// rules and whether an import cycle was cut beneath this sheet.
     fn sheet(
         &mut self,
         path: &str,
         archive: &archive::Archive,
         ancestry: &mut Vec<String>,
-    ) -> Result<Vec<Rule>, Error> {
+    ) -> Result<(Vec<Rule>, bool), Error> {
+        self.control.check()?;
         if let Some(rules) = self.flattened.get(path) {
-            return Ok(rules.clone());
+            let rules = rules.clone();
+            self.charge(rules.len())?;
+            return Ok((rules, false));
         }
         if ancestry.iter().any(|ancestor| ancestor == path) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), true));
         }
         let Ok(source) = archive.text(path) else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), false));
         };
         ancestry.push(path.to_owned());
-        let rules = self.flatten(path, source, archive, ancestry);
+        let flattened = self.flatten(path, source, archive, ancestry);
         ancestry.pop();
-        let rules = rules?;
-        self.flattened.insert(path.to_owned(), rules.clone());
-        Ok(rules)
+        let (rules, pruned) = flattened?;
+        if !pruned {
+            self.flattened.insert(path.to_owned(), rules.clone());
+        }
+        Ok((rules, pruned))
     }
     fn flatten(
         &mut self,
@@ -106,7 +129,7 @@ impl StyleCache {
         source: &str,
         archive: &archive::Archive,
         ancestry: &mut Vec<String>,
-    ) -> Result<Vec<Rule>, Error> {
+    ) -> Result<(Vec<Rule>, bool), Error> {
         self.sheets = self.sheets.saturating_add(1);
         self.bytes = self.bytes.saturating_add(source.len());
         check(self.sheets, 256, "CSS stylesheets")?;
@@ -116,10 +139,15 @@ impl StyleCache {
             "CSS source bytes",
         )?;
         let mut flattened = Vec::new();
+        let mut pruned = false;
         let mut input = ParserInput::new(source);
         for rule in StyleSheetParser::new(&mut Parser::new(&mut input), &mut Rules) {
+            self.control.check()?;
             match rule {
-                Ok(rules) => flattened.extend(rules),
+                Ok(rules) => {
+                    self.charge(rules.len())?;
+                    flattened.extend(rules);
+                }
                 Err((_, text))
                     if text
                         .trim_start()
@@ -129,7 +157,9 @@ impl StyleCache {
                     let (target, applies) =
                         import_target(text).ok_or(Error::Unsupported("CSS stylesheet import"))?;
                     if let (true, Ok(imported)) = (applies, archive::resolve(path, &target)) {
-                        flattened.extend(self.sheet(&imported, archive, ancestry)?);
+                        let (rules, cut) = self.sheet(&imported, archive, ancestry)?;
+                        pruned |= cut;
+                        flattened.extend(rules);
                     }
                 }
                 Err((error, text))
@@ -142,7 +172,7 @@ impl StyleCache {
             }
             check(flattened.len(), 128, "writing-mode rules")?;
         }
-        Ok(flattened)
+        Ok((flattened, pruned))
     }
 }
 /// The archive path named by `@import "x"`, `@import url(x)` or `@import url("x")`, and
@@ -240,17 +270,21 @@ impl Styles {
                 {
                     match archive::resolve(resource, node.attr("href")?) {
                         Ok(path) if linked.insert(path.clone()) => {
-                            cache.sheet(&path, archive, &mut Vec::new())?
+                            cache.sheet(&path, archive, &mut Vec::new())?.0
                         }
                         _ => continue,
                     }
                 }
-                "style" => cache.flatten(
-                    resource,
-                    &node.text(),
-                    archive,
-                    &mut vec![resource.to_owned()],
-                )?,
+                "style" => {
+                    cache
+                        .flatten(
+                            resource,
+                            &node.text(),
+                            archive,
+                            &mut vec![resource.to_owned()],
+                        )?
+                        .0
+                }
                 _ => continue,
             };
             check(

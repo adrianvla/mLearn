@@ -8,7 +8,7 @@ pub(super) fn parse_epub(
     document: &mut Document,
     control: &ParseControl,
 ) -> Result<(), Error> {
-    let archive = read_archive(bytes, limits)?;
+    let archive = read_archive(bytes, limits, control)?;
     if archive.files.contains_key("META-INF/encryption.xml") {
         return Err(Error::Unsupported(
             "EPUB resource encryption or font obfuscation",
@@ -69,7 +69,7 @@ pub(super) fn parse_epub(
     document.progression = spine.attrs.get("page-progression-direction").cloned();
     let mut seen_spine = BTreeSet::new();
     let mut authored_anchors = BTreeMap::new();
-    let mut style_cache = writing::StyleCache::default();
+    let mut style_cache = writing::StyleCache::new(control.clone());
     for reference in spine.elements() {
         control.check()?;
         if reference.name != "itemref" {

@@ -618,13 +618,15 @@ function WatchWorkspace() {
     const captureAnalysisPending = cues.some(cue => !batch?.cues.some(item => item.cue.index === cue.index && item.cue.text === cue.text));
     function openCapture() {
         if (!window) return;
+        // The displayed cue, the one the menu state was computed for; never a cue the
+        // playhead reached between render and press without its analysis.
+        const cue = cues[0];
+        const analysis = cue && batch?.cues.find(item => item.cue.index === cue.index && item.cue.text === cue.text);
+        if (cue && !analysis) return;
         void pauseAndSave().catch(() => {});
         const point = latest.current.position;
-        const clock = point + window.source.subtitleOffsetMs;
-        const cue = window.cues.find(item => item.startMs <= clock && clock < item.endMs);
         // Snapshot once per opening: the anchor keeps the exact source bytes, the draft the cue as read.
-        setCaptureText(cue ? displayedText(cue.text, batch?.cues.find(item => item.cue.index === cue.index
-            && item.cue.text === cue.text)?.tokens ?? []) : '');
+        setCaptureText(cue && analysis ? displayedText(cue.text, analysis.tokens) : '');
         setSubtitleCapture(cue
           ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, point)
           : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,

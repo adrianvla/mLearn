@@ -61,7 +61,11 @@ impl Archive {
         Ok(std::str::from_utf8(bytes)?)
     }
 }
-pub(super) fn read_archive(bytes: &[u8], limits: Limits) -> Result<Archive, Error> {
+pub(super) fn read_archive(
+    bytes: &[u8],
+    limits: Limits,
+    control: &ParseControl,
+) -> Result<Archive, Error> {
     // Narrow ZIP32 policy preflight; ZIP parsing/CRC/decompression stay in zip.
     // zip 9 has no public entry-budget option before metadata allocation.
     let tail_start = bytes.len().saturating_sub(65_557);
@@ -124,6 +128,7 @@ pub(super) fn read_archive(bytes: &[u8], limits: Limits) -> Result<Archive, Erro
     let mut files = BTreeMap::new();
     let mut expanded = 0usize;
     for index in 0..zip.len() {
+        control.check()?;
         let mut file = zip.by_index(index)?;
         let name = file.name()?.into_owned();
         let path = entry_path(&name)?;

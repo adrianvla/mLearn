@@ -314,3 +314,27 @@ fn public_xhtml_doctype_is_read_and_an_internal_subset_is_not() {
         "{rejected:?}"
     );
 }
+
+#[test]
+fn a_sheet_reached_through_a_cycle_keeps_its_imports_for_later_chapters() {
+    // Given chapter one entering a cycle at a.css and chapter two linking b.css directly.
+    let one = r#"<html class="v"><head><link rel="stylesheet" href="a.css"/></head><body><p>A</p></body></html>"#;
+    let two = r#"<html class="v"><head><link rel="stylesheet" href="b.css"/></head><body><p>B</p></body></html>"#;
+    let bytes = styled_epub(
+        &[("one.xhtml", one), ("two.xhtml", two)],
+        &[
+            (
+                "a.css",
+                r#"@import "b.css"; .v { writing-mode: vertical-rl; }"#,
+            ),
+            ("b.css", r#"@import "a.css";"#),
+        ],
+    );
+    // When the book is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then the second chapter still receives a.css through b.css's import.
+    assert_eq!(
+        document.blocks[1].writing_mode,
+        Some(WritingMode::VerticalRl)
+    );
+}
