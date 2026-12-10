@@ -66,6 +66,39 @@ fn selector(input: &mut Parser<'_, '_>) -> Option<Selector> {
     }
     Some(value)
 }
+/// A stylesheet outside the package or missing from it cannot be applied by any
+/// reading system; it is skipped like a browser skips it, not a book failure.
+fn packaged_sheet(archive: &archive::Archive, base: &str, href: &str) -> Option<(String, String)> {
+    let path = archive::resolve(base, href).ok()?;
+    let source = archive.text(&path).ok()?.to_owned();
+    Some((path, source))
+}
+#[derive(Default)]
+struct SheetBudget {
+    sheets: usize,
+    bytes: usize,
+}
+/// The archive path named by `@import "x"`, `@import url(x)` or `@import url("x")`.
+fn import_target(text: &str) -> Option<String> {
+    let mut input = ParserInput::new(text);
+    let mut parser = Parser::new(&mut input);
+    if !matches!(parser.next().ok()?, Token::AtKeyword(name) if name.eq_ignore_ascii_case("import"))
+    {
+        return None;
+    }
+    match parser.next().ok()?.clone() {
+        Token::QuotedString(value) | Token::UnquotedUrl(value) => Some(value.to_string()),
+        Token::Function(name) if name.eq_ignore_ascii_case("url") => parser
+            .parse_nested_block(|input| {
+                input
+                    .expect_string()
+                    .map(|value| value.to_string())
+                    .map_err(Into::<ParseError<'_, ()>>::into)
+            })
+            .ok(),
+        _ => None,
+    }
+}
 struct Rules;
 impl<'i> AtRuleParser<'i> for Rules {
     type Prelude = ();
@@ -114,61 +147,80 @@ impl Styles {
         archive: &archive::Archive,
     ) -> Result<Self, Error> {
         let mut styles = Self::default();
-        let mut source_bytes = 0usize;
-        let mut sheets = 0usize;
+        let mut budget = SheetBudget::default();
+        let mut seen = std::collections::HashSet::new();
         for node in chapter.descendants("*") {
-            let source = match node.name.as_str() {
+            match node.name.as_str() {
                 "link"
                     if node.attrs.get("rel").is_some_and(|rel| {
                         rel.split_whitespace().any(|value| value == "stylesheet")
                     }) =>
                 {
-                    let path = archive::resolve(resource, node.attr("href")?)?;
-                    Some(archive.text(&path)?.to_owned())
-                }
-                "style" => Some(node.text()),
-                _ => None,
-            };
-            if let Some(source) = source {
-                sheets = sheets.saturating_add(1);
-                source_bytes = source_bytes.saturating_add(source.len());
-                check(sheets, 32, "CSS stylesheets")?;
-                check(
-                    source_bytes,
-                    Limits::default().entry_bytes,
-                    "CSS source bytes",
-                )?;
-                let mut input = ParserInput::new(&source);
-                for rule in StyleSheetParser::new(&mut Parser::new(&mut input), &mut Rules) {
-                    match rule {
-                        Ok(rules) => {
-                            check(
-                                styles.rules.len().saturating_add(rules.len()),
-                                128,
-                                "writing-mode rules",
-                            )?;
-                            styles.rules.extend(rules);
-                        }
-                        Err((_, text))
-                            if text
-                                .trim_start()
-                                .to_ascii_lowercase()
-                                .starts_with("@import") =>
-                        {
-                            return Err(Error::Unsupported("CSS stylesheet imports"));
-                        }
-                        Err((error, text))
-                            if matches!(error.kind, ParseErrorKind::Custom(()))
-                                || text.to_ascii_lowercase().contains("writing-mode") =>
-                        {
-                            return Err(Error::Unsupported("complex CSS writing-mode rule"))
-                        }
-                        Err(_) => {}
+                    if let Some((path, source)) =
+                        packaged_sheet(archive, resource, node.attr("href")?)
+                        && seen.insert(path.clone())
+                    {
+                        styles.sheet(&path, &source, archive, &mut budget, &mut seen)?;
                     }
                 }
+                "style" => styles.sheet(resource, &node.text(), archive, &mut budget, &mut seen)?,
+                _ => {}
             }
         }
         Ok(styles)
+    }
+    /// Imported sheets precede the importing sheet's own rules, as in the cascade.
+    fn sheet(
+        &mut self,
+        path: &str,
+        source: &str,
+        archive: &archive::Archive,
+        budget: &mut SheetBudget,
+        seen: &mut std::collections::HashSet<String>,
+    ) -> Result<(), Error> {
+        budget.sheets = budget.sheets.saturating_add(1);
+        budget.bytes = budget.bytes.saturating_add(source.len());
+        check(budget.sheets, 32, "CSS stylesheets")?;
+        check(
+            budget.bytes,
+            Limits::default().entry_bytes,
+            "CSS source bytes",
+        )?;
+        let mut input = ParserInput::new(source);
+        for rule in StyleSheetParser::new(&mut Parser::new(&mut input), &mut Rules) {
+            match rule {
+                Ok(rules) => {
+                    check(
+                        self.rules.len().saturating_add(rules.len()),
+                        128,
+                        "writing-mode rules",
+                    )?;
+                    self.rules.extend(rules);
+                }
+                Err((_, text))
+                    if text
+                        .trim_start()
+                        .to_ascii_lowercase()
+                        .starts_with("@import") =>
+                {
+                    let target =
+                        import_target(text).ok_or(Error::Unsupported("CSS stylesheet import"))?;
+                    if let Some((imported, source)) = packaged_sheet(archive, path, &target)
+                        && seen.insert(imported.clone())
+                    {
+                        self.sheet(&imported, &source, archive, budget, seen)?;
+                    }
+                }
+                Err((error, text))
+                    if matches!(error.kind, ParseErrorKind::Custom(()))
+                        || text.to_ascii_lowercase().contains("writing-mode") =>
+                {
+                    return Err(Error::Unsupported("complex CSS writing-mode rule"));
+                }
+                Err(_) => {}
+            }
+        }
+        Ok(())
     }
     pub(super) fn mode(
         &self,

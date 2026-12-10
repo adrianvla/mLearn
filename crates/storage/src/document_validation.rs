@@ -80,10 +80,10 @@ pub(crate) fn projection(
     for entry in &record.fidelity {
         bounded(entry, 512)?;
     }
-    if blocks.len() > 1024
+    if blocks.len() > 32_768
         || blocks.len() != byte_offset(record.total_blocks)?
-        || contents.len() > 1024
-        || resources.len() > 128
+        || contents.len() > 4096
+        || resources.len() > 2048
         || record.total_pages > 1024
     {
         return Err(invalid(
@@ -183,7 +183,7 @@ pub(crate) fn projection(
             }
         }
     }
-    if aggregate > 2 * 1024 * 1024 {
+    if aggregate > 16 * 1024 * 1024 {
         return Err(invalid("Document text and readings exceed aggregate bound"));
     }
     let validate_position = |value: &DocumentPosition| {

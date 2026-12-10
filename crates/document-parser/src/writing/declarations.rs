@@ -20,7 +20,11 @@ impl<'i> DeclarationParser<'i> for Declarations {
         input: &mut Parser<'i, 't>,
         _: &ParserState,
     ) -> Result<Self::Declaration, ParseError<'i, DeclarationError>> {
-        if !name.eq_ignore_ascii_case("writing-mode") {
+        // EPUB3 Japanese books commonly declare it only through the EPUB/WebKit aliases.
+        if !["writing-mode", "-epub-writing-mode", "-webkit-writing-mode"]
+            .iter()
+            .any(|alias| name.eq_ignore_ascii_case(alias))
+        {
             return Err(input.new_custom_error(DeclarationError::Unrelated));
         }
         let mode = match input
@@ -72,7 +76,7 @@ pub(super) fn declarations(input: &mut Parser<'_, '_>) -> Result<Option<(Writing
                     ParseErrorKind::Custom(DeclarationError::Unsupported)
                 ) =>
             {
-                return Err(())
+                return Err(());
             }
             Ok(_) | Err(_) => {}
         }

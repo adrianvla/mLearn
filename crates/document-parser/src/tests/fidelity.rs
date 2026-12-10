@@ -174,3 +174,48 @@ fn caller_cannot_raise_native_admission_ceilings() {
     // Then runtime callers cannot opt out of bounded parsing.
     assert!(matches!(result, Err(Error::Limit(_))));
 }
+
+#[test]
+fn imported_epub_aliased_writing_mode_reaches_the_chapter() {
+    // Given a linked sheet whose vertical mode lives in an imported sheet under the EPUB alias.
+    let bytes = archive(&[
+        ("META-INF/container.xml", br#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf"/></rootfiles></container>"#, CompressionMethod::Stored),
+        ("EPUB/book.opf", br#"<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="body" href="body.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="body"/></spine></package>"#, CompressionMethod::Stored),
+        ("EPUB/body.xhtml", br#"<html class="vrtl"><head><link rel="stylesheet" href="style/book.css"/></head><body><p>A</p></body></html>"#, CompressionMethod::Stored),
+        ("EPUB/style/book.css", br#"@import "standard.css"; p { color: black; }"#, CompressionMethod::Stored),
+        ("EPUB/style/standard.css", br#".vrtl { -webkit-writing-mode: vertical-rl; -epub-writing-mode: vertical-rl; }"#, CompressionMethod::Stored),
+    ]);
+    // When the chapter is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then the imported authored mode applies instead of failing the whole book.
+    assert_eq!(
+        document.blocks[0].writing_mode,
+        Some(WritingMode::VerticalRl)
+    );
+}
+
+#[test]
+fn per_character_ruby_keeps_one_reading_per_base() {
+    // Given per-character ruby, as published Japanese books write compounds.
+    let source = "<html><body><p>一<ruby>処<rt>しょ</rt>刑<rt>けい</rt></ruby>場</p></body></html>";
+    // When the chapter is parsed.
+    let document = parse(&minimal_epub(source), Format::Epub, Limits::default()).unwrap();
+    // Then the text is the bases alone and each base owns its own reading.
+    let block = &document.blocks[0];
+    assert_eq!(block.text, "一処刑場");
+    assert_eq!(
+        block.readings,
+        [
+            Reading {
+                start: ByteOffset(3),
+                end: ByteOffset(6),
+                text: "しょ".into()
+            },
+            Reading {
+                start: ByteOffset(6),
+                end: ByteOffset(9),
+                text: "けい".into()
+            },
+        ]
+    );
+}

@@ -35,7 +35,7 @@ fn archive_rejects_bombs_before_inflating_declared_expansion() {
 #[test]
 fn archive_rejects_entry_count_before_central_directory_collection() {
     // Given a real archive exceeding the entry budget.
-    let names: Vec<_> = (0..128).map(|index| format!("entry-{index}")).collect();
+    let names: Vec<_> = (0..2048).map(|index| format!("entry-{index}")).collect();
     let entries: Vec<_> = names
         .iter()
         .map(|name| (name.as_str(), b"x".as_slice(), CompressionMethod::Stored))
@@ -43,7 +43,7 @@ fn archive_rejects_entry_count_before_central_directory_collection() {
     let bytes = archive(&entries);
     // When the standard footer is admitted before ZipArchive construction.
     let result = parse(&bytes, Format::Epub, Limits::default());
-    // Then the declared 129 entries fail the 128-entry policy.
+    // Then the declared 2049 entries fail the 2048-entry policy.
     assert!(matches!(result, Err(Error::Limit("archive entries"))));
 }
 
@@ -52,7 +52,7 @@ fn archive_rejects_oversized_entry_and_aggregate_expanded_bytes() {
     // Given stored entries that cannot rely on compression-ratio rejection.
     let bytes = archive(&[(
         "large",
-        &vec![b'a'; 512 * 1024 + 1],
+        &vec![b'a'; 8 * 1024 * 1024 + 1],
         CompressionMethod::Stored,
     )]);
     // When per-entry admission runs.
