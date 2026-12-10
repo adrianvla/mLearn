@@ -304,9 +304,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Row>
                         <Button size="compact" label="Known" accessibilityLabel={`Claim ${activeCapability.label} known`}
                             variant="pill" tone="positive" surface="media" disabled={busy}
+                            accessibilityState={{ selected: activeProjection?.claim === true }}
                             onPress={() => void commit(client.prepareClaim({ packageId, targetId: entry.targetId, capability: activeCapability.id }, true))} />
                         <Button size="compact" label="Unknown" accessibilityLabel={`Claim ${activeCapability.label} unknown`}
                             variant="pill" tone="negative" surface="media" disabled={busy}
+                            accessibilityState={{ selected: activeProjection?.claim === false }}
                             onPress={() => void commit(client.prepareClaim({ packageId, targetId: entry.targetId, capability: activeCapability.id }, false))} />
                         <Button size="compact" label="Withdraw" accessibilityLabel={`Withdraw ${activeCapability.label} claim`}
                             variant="media" disabled={busy || activeProjection?.claim == null}

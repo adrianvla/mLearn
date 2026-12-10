@@ -10,7 +10,7 @@ export function InlineWordContent({ segments, variant = 'body', status, level, s
     const { theme } = useUnistyles();
     return <View style={contentStyles.flow}>
         {segments.map((segment, index) => segment.reading ?
-            <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}. ${segment.reading.attribution}`} style={contentStyles.ruby}>
+            <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
                     variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> :
                     <NativeText style={contentStyles.reading(variant, status)}>{segment.reading.text}</NativeText>}
@@ -21,7 +21,7 @@ export function InlineWordContent({ segments, variant = 'body', status, level, s
                 variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> :
                 <NativeText key={index} style={contentStyles.source(variant, status)}>{segment.text}</NativeText>
         )}
-        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}
+        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </View>;
 }
 
@@ -64,10 +64,10 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
       style={[styles.target, layout === 'tile' ? styles.tile : undefined]}>
     {layout === 'tile' ? <View style={styles.tileWord}>
       {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
-      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}
+      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </View> : <>
       {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
-      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}
+      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </>}</Pressable>;
 }
 const styles = StyleSheet.create(theme => ({

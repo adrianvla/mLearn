@@ -20,7 +20,7 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
     const foreground = color ?? (variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : variant === 'bodyRuby' ? theme.colors.muted
         : variant === 'subtitle' ? theme.media.text : theme.media.muted);
     return <View testID="pronunciation-reading" style={styles.word(pill, compact)} accessible
-        accessibilityLabel={`${contour.reading}. ${contour.label}. ${contour.attribution}`}>
+        accessibilityLabel={`${contour.reading}. ${contour.label}`}>
         {contour.units.map((unit, index) => <View key={index} style={styles.unit}>
             <HeightLine variant={textVariant} pill={pill} height={unit.height} previous={contour.units[index - 1]?.height ?? unit.height} />
             <NativeText style={[styles.text(textVariant), { color: foreground }]}>{unit.text}</NativeText>

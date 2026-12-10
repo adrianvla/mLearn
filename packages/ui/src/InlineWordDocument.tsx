@@ -21,7 +21,7 @@ export function DocumentWord({ text, presentation, display, status, sourceStart,
     readonly hiddenText?: boolean;
     readonly onActivate: InlineWordProps['onActivate'];
 }) {
-    const readings = presentation?.readings.map(reading => `${reading.text}. ${reading.attribution}`).join('; ');
+    const readings = presentation?.readings.map(reading => reading.text).join('; ');
     const content = <DocumentWordContent segments={readingSegments(text, presentation?.readings ?? [])}
         documentFlow={display} sourceStart={sourceStart} highlighted={highlighted} hiddenText={hiddenText} />;
     return <InlineWordElement text={text} status={status} onActivate={onActivate} documentFlow={display}

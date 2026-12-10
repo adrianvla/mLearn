@@ -26,14 +26,14 @@ function ThemedWordContent({ segments, variant = 'body', status, level, starColl
     }}>
         <span style={{ minWidth: 0, width: '100%', maxWidth: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{segment.reading.base ?? segment.text}</span><rp>(</rp><rt style={{
             ...ruby, ...rubyWeb, display: 'block', maxWidth: '100%', lineHeight: `${ruby.lineHeight}px`,
-        }} title={segment.reading.attribution}>
+        }}>
             {segment.contour ? <PronunciationReading contour={segment.contour}
                 variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> : segment.reading.text}
         </rt><rp>)</rp>
     </ruby> : segment.contour ? <PronunciationReading key={index} contour={segment.contour}
         color={status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : undefined}
         variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> : segment.text)}
-        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}</span>;
+        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</span>;
 }
 
 export function InlineWordControl(props: InlineWordProps) {

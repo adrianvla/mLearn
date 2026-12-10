@@ -17,26 +17,33 @@ export type PronunciationProps = {
 /** Static package metadata; no language categories, lookup, or learner state. */
 export function Pronunciation({ presentation, reading, expanded = false, size = 'default' }: PronunciationProps) {
     if (!presentation?.contours.length && !presentation?.labels.length && !presentation?.readings.length && !reading) return null;
+    // Entries can repeat one pattern under several senses; a learner sees each distinct pattern once.
+    const contours = presentation?.contours.filter((contour, index, all) => all.findIndex(other =>
+        drawnContour(other) === drawnContour(contour)) === index) ?? [];
     return <View style={styles.metadata}>
-        {presentation?.contours.length ? presentation.contours.map(contour =>
+        {contours.length ? contours.map(contour =>
             <View key={contour.id} style={styles.alternative}>
                 <PronunciationReading contour={contour} pill compact={size === 'compact'} />
                 {expanded ? <Text variant="detail" tone="media" muted selectable>{contour.label} · {contour.attribution}</Text> : null}
             </View>
         ) : reading ? <Badge label={reading} variant="reading" size={size} selectable /> :
             presentation?.readings.map(span => <View key={`${span.start}-${span.end}`} accessible
-                accessibilityLabel={`${span.text}. ${span.attribution}`}>
+                accessibilityLabel={span.text}>
                 <Badge label={span.text} variant="reading" size={size} selectable />
             </View>)}
         {expanded ? presentation?.readings.map(span =>
             <Text key={`source-${span.start}-${span.end}`} variant="detail" tone="media" muted selectable>{span.text} · {span.attribution}</Text>
         ) : null}
         {presentation?.labels.map(label => <View key={label.id} style={styles.alternative}
-            accessible accessibilityLabel={`${label.label}. ${label.attribution}`}>
+            accessible accessibilityLabel={label.label}>
             <Badge label={label.label} color={label.color} variant="label" tone="media" size={size} selectable />
             {expanded ? <Text variant="detail" tone="media" muted selectable>{label.attribution}</Text> : null}
         </View>)}
     </View>;
+}
+
+function drawnContour(contour: NonNullable<LinguisticPresentation['contours']>[number]) {
+    return JSON.stringify([contour.reading, contour.units.map(unit => [unit.text, unit.height]), contour.followingHeight]);
 }
 
 const styles = StyleSheet.create(theme => ({
