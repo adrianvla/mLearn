@@ -338,3 +338,31 @@ fn a_sheet_reached_through_a_cycle_keeps_its_imports_for_later_chapters() {
         Some(WritingMode::VerticalRl)
     );
 }
+
+#[test]
+fn a_cyclic_shared_sheet_is_parsed_once_for_a_long_book() {
+    // Given 300 chapters that all link one sheet of a two-sheet import cycle.
+    let chapter = r#"<html class="v"><head><link rel="stylesheet" href="a.css"/></head><body><p>A</p></body></html>"#;
+    let names: Vec<String> = (0..300).map(|index| format!("c{index}.xhtml")).collect();
+    let chapters: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), chapter)).collect();
+    let bytes = styled_epub(
+        &chapters,
+        &[
+            (
+                "a.css",
+                r#"@import "b.css"; .v { writing-mode: vertical-rl; }"#,
+            ),
+            ("b.css", r#"@import "a.css";"#),
+        ],
+    );
+    // When the book is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then every chapter carries the mode without exhausting the stylesheet budget.
+    assert_eq!(document.blocks.len(), 300);
+    assert!(
+        document
+            .blocks
+            .iter()
+            .all(|block| block.writing_mode == Some(WritingMode::VerticalRl))
+    );
+}

@@ -627,8 +627,12 @@ function WatchWorkspace() {
         const point = latest.current.position;
         // Snapshot once per opening: the anchor keeps the exact source bytes, the draft the cue as read.
         setCaptureText(cue && analysis ? displayedText(cue.text, analysis.tokens) : '');
+        // The anchor time must lie inside the captured cue even if playback crossed its end.
+        const clock = point + window.source.subtitleOffsetMs;
+        const cuePoint = cue && (clock < cue.startMs || clock >= cue.endMs)
+            ? Math.max(0, cue.startMs - window.source.subtitleOffsetMs) : point;
         setSubtitleCapture(cue
-          ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, point)
+          ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, cuePoint)
           : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
             packageVersion: window.source.packageVersion, text: '',
             locator: { kind: 'video', subtitleRevision: window.source.subtitleRevision, cueIndex: null,

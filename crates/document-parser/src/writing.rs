@@ -73,6 +73,9 @@ pub(super) struct StyleCache {
     /// Only complete flattenings: a result cut short by an import cycle depends on
     /// the path that reached it and must not be reused from another chapter.
     flattened: std::collections::HashMap<String, Vec<Rule>>,
+    /// Results for sheets linked from chapters. Entered with no ancestry, a linked
+    /// sheet's result (cycles included) depends on that sheet alone.
+    linked: std::collections::HashMap<String, Vec<Rule>>,
     sheets: usize,
     bytes: usize,
     /// Rules copied out of sheets (cache reuse included), bounded across the book.
@@ -83,6 +86,7 @@ impl StyleCache {
     pub(super) fn new(control: ParseControl) -> Self {
         Self {
             flattened: Default::default(),
+            linked: Default::default(),
             sheets: 0,
             bytes: 0,
             materialized: 0,
@@ -92,6 +96,16 @@ impl StyleCache {
     fn charge(&mut self, rules: usize) -> Result<(), Error> {
         self.materialized = self.materialized.saturating_add(rules);
         check(self.materialized, 65_536, "CSS rule work")
+    }
+    fn linked_sheet(&mut self, path: &str, archive: &archive::Archive) -> Result<Vec<Rule>, Error> {
+        if let Some(count) = self.linked.get(path).map(Vec::len) {
+            self.charge(count)?;
+            return Ok(self.linked[path].clone());
+        }
+        let (rules, _) = self.sheet(path, archive, &mut Vec::new())?;
+        self.charge(rules.len())?;
+        self.linked.insert(path.to_owned(), rules.clone());
+        Ok(rules)
     }
     /// A sheet outside the package or missing from it cannot be applied by any reading
     /// system; it is skipped like a browser skips it, not a book failure. Returns the
@@ -103,10 +117,9 @@ impl StyleCache {
         ancestry: &mut Vec<String>,
     ) -> Result<(Vec<Rule>, bool), Error> {
         self.control.check()?;
-        if let Some(rules) = self.flattened.get(path) {
-            let rules = rules.clone();
-            self.charge(rules.len())?;
-            return Ok((rules, false));
+        if let Some(count) = self.flattened.get(path).map(Vec::len) {
+            self.charge(count)?;
+            return Ok((self.flattened[path].clone(), false));
         }
         if ancestry.iter().any(|ancestor| ancestor == path) {
             return Ok((Vec::new(), true));
@@ -119,6 +132,7 @@ impl StyleCache {
         ancestry.pop();
         let (rules, pruned) = flattened?;
         if !pruned {
+            self.charge(rules.len())?;
             self.flattened.insert(path.to_owned(), rules.clone());
         }
         Ok((rules, pruned))
@@ -270,7 +284,7 @@ impl Styles {
                 {
                     match archive::resolve(resource, node.attr("href")?) {
                         Ok(path) if linked.insert(path.clone()) => {
-                            cache.sheet(&path, archive, &mut Vec::new())?.0
+                            cache.linked_sheet(&path, archive)?
                         }
                         _ => continue,
                     }
