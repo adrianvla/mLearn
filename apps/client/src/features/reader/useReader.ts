@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
     DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { blockPosition, byteLength, positionKey } from './documentFlow';
+import { blockKey, blockPosition, byteLength, nextPassageOffset, positionKey, type VisiblePassage } from './documentFlow';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 type Session = ReturnType<RuntimeClient['beginSourceSession']>;
@@ -30,7 +30,9 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const [saveError, setSaveError] = useState('');
     const [reload, setReload] = useState(0);
     const [analysisReload, setAnalysisReload] = useState(0);
-    const [admission, setAdmission] = useState<DocumentPosition | null>(null);
+    const passages = useRef<VisiblePassage[]>([]);
+    const projections = useRef(new Map<string, DocumentAnalysisBatch>());
+    const fillVisible = useRef<(() => void) | null>(null);
     const scope = useRef<object | null>(null);
     const session = useRef<Session | null>(null);
     const operation = useRef<object | null>(null);
@@ -73,7 +75,9 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const first = value.blocks[0];
         const target = point ?? value.source.position ?? (first ? blockPosition(value.source, first) : null);
         current.current = value; visible.current = target;
-        setWindow(value); setPosition(target); setAdmission(target); setBatch(null);
+        passages.current = [];
+        projections.current = new Map();
+        setWindow(value); setPosition(target); setBatch(null);
     }
 
     useFocusEffect(useCallback(() => {
@@ -131,30 +135,80 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         };
     }, [client, id, materialId, proposalId, reviewSessionId, reviewEncounterId, reload, persist]));
 
-    const identity = window ? JSON.stringify([window.source.id, window.source.contentRevision,
-        window.source.parserRevision, window.source.packageId, window.source.packageVersion]) : '';
     const imageMode = window?.source.format === 'images' || window?.source.format === 'pdf'
         && (originalPages ?? returnedPage !== null);
-    const admissionKey = positionKey(admission);
+    function publishAnalysis(value: DocumentWindow, entries: Map<string, DocumentAnalysisBatch>) {
+        const ordered = new Map(value.blocks.map((block, index) => [blockKey(block.resource, block.id), index]));
+        const results = [...entries.values()];
+        const latest = results.at(-1);
+        if (!latest) return;
+        const order = (block: { resource: string; blockId: string }) => ordered.get(blockKey(block.resource, block.blockId)) ?? 0;
+        const blocks = results.flatMap(item => item.blocks).sort((a, b) => order(a) - order(b) || a.start - b.start);
+        const knowledge = new Map(results.flatMap(item => item.knowledge.map(entry => [JSON.stringify(entry.key), entry] as const)));
+        setBatch({ ...latest, blocks, knowledge: [...knowledge.values()], annotations: results.flatMap(item => item.annotations) });
+    }
     useEffect(() => {
         const value = current.current;
         const owned = session.current;
         const active = scope.current;
         if (!value || !active || !owned?.isCurrent() || pending) return;
-        if (imageMode) { setAnalysisPending(false); return; }
+        if (imageMode) { setAnalysisPending(false); setAnalysisError(''); return; }
+        const loaded: DocumentWindow = value;
         let live = true;
-        setAnalysisPending(true); setAnalysisError('');
-        void client.analyzeDocument(value.source.id, admission).then(result => {
-            if (live && scope.current === active && owned.isCurrent()
-                && result.sourceId === value.source.id && result.contentRevision === value.source.contentRevision
-                && result.parserRevision === value.source.parserRevision && result.packageId === value.source.packageId
-                && result.packageVersion === value.source.packageVersion) setBatch(result);
-        }).catch((cause: unknown) => {
-            if (live && scope.current === active && !(cause instanceof RuntimeError && cause.code === 'cancelled'))
-                setAnalysisError(message(cause));
-        }).finally(() => { if (live && scope.current === active) setAnalysisPending(false); });
-        return () => { live = false; };
-    }, [client, identity, admissionKey, pending, analysisReload, imageMode]);
+        let running = false;
+        const entries = projections.current;
+        const failed = new Map<string, string>();
+        const valid = () => live && scope.current === active && owned.isCurrent() && projections.current === entries;
+        function nextPassage(): DocumentPosition | null {
+            const slices = [...entries.values()].flatMap(result => result.blocks).sort((a, b) => a.start - b.start);
+            for (const passage of passages.current) {
+                const { resource, blockId, parserRevision } = passage;
+                if (failed.has(blockKey(resource, blockId))) continue;
+                const offset = nextPassageOffset(passage, slices);
+                if (offset !== null) return { resource, blockId, parserRevision, offset };
+            }
+            return null;
+        }
+        async function fill() {
+            if (running || !valid()) return;
+            running = true;
+            try {
+                // The native request intentionally admits only one 1 KiB passage.
+                // Keep one request in flight, taking the latest viewport after each reply.
+                for (let point = nextPassage(); point && valid(); point = nextPassage()) {
+                    const { resource, blockId } = point;
+                    setAnalysisPending(true);
+                    try {
+                        const result = await client.analyzeDocument(loaded.source.id, point);
+                        if (!valid()) return;
+                        const { source } = loaded;
+                        const slice = result.blocks.find(block => block.resource === resource && block.blockId === blockId);
+                        if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
+                            || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion
+                            || slice.start > point.offset || slice.start + byteLength(slice.text) <= point.offset) {
+                            failed.set(blockKey(point.resource, point.blockId), 'No analysis for this passage.');
+                            continue;
+                        }
+                        entries.set(positionKey({ ...point, offset: slice.start }), result);
+                        publishAnalysis(loaded, entries);
+                    } catch (cause) {
+                        if (!valid() || cause instanceof RuntimeError && cause.code === 'cancelled') return;
+                        failed.set(blockKey(point.resource, point.blockId), message(cause));
+                    }
+                }
+            } finally {
+                running = false;
+                if (valid()) {
+                    const error = passages.current.map(point => failed.get(blockKey(point.resource, point.blockId))).find(Boolean);
+                    setAnalysisError(error ?? '');
+                    setAnalysisPending(false);
+                }
+            }
+        }
+        fillVisible.current = () => { void fill(); };
+        fillVisible.current();
+        return () => { live = false; fillVisible.current = null; };
+    }, [client, window?.blocks, pending, analysisReload, imageMode]);
 
     async function change(read: () => Promise<DocumentWindow | LocatedDocument>, point?: DocumentPosition | null): Promise<boolean> {
         const active = scope.current;
@@ -208,14 +262,15 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             setPending(false); setAnalysisPending(false);
         }
     }
-    function onPosition(point: DocumentPosition, checkpoint: boolean) {
+    function onPosition(point: DocumentPosition, checkpoint: boolean, viewport?: VisiblePassage[]) {
         const value = current.current;
         if (!scope.current || !value || point.parserRevision !== value.source.parserRevision
             || !value.blocks.some(block => block.resource === point.resource && block.id === point.blockId)) return;
         visible.current = point; setPosition(point);
-        const covered = batch?.blocks.some(block => block.resource === point.resource && block.blockId === point.blockId
-            && block.start <= point.offset && block.start + byteLength(block.text) > point.offset);
-        if (!covered) setAdmission(previous => positionKey(previous) === positionKey(point) ? previous : point);
+        if (viewport) {
+            passages.current = viewport;
+            fillVisible.current?.();
+        }
         if (checkpoint) void persist().catch(() => { /* saveError is shown next to Reader progress. */ });
     }
     function appearance(value: DocumentAppearance) {
@@ -245,18 +300,24 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         }
     }
     async function refreshKnowledge() {
-        const value = batch;
+        const value = current.current;
         const active = scope.current;
         const owned = session.current;
-        const first = value?.blocks[0];
-        if (!value || !active || !first || !owned?.isCurrent() || imageMode) return;
+        const entries = projections.current;
+        if (!value || !active || !owned?.isCurrent() || imageMode) return;
         // The existing native analysis owner caches immutable tokenization under
         // source/package/chunk identity and refreshes Knowledge on every read.
         // Reuse that owner rather than reimplementing its status merge in React.
-        const refreshed = await client.analyzeDocument(value.sourceId, { parserRevision: value.parserRevision,
-            resource: first.resource, blockId: first.blockId, offset: first.start });
-        if (scope.current === active && owned.isCurrent())
-            setBatch(previous => previous === value ? refreshed : previous);
+        const visibleBlocks = new Set(passages.current.map(point => blockKey(point.resource, point.blockId)));
+        for (const [key, result] of [...entries]) {
+            const first = result.blocks[0];
+            if (!first || !visibleBlocks.has(blockKey(first.resource, first.blockId))) continue;
+            const refreshed = await client.analyzeDocument(result.sourceId, { parserRevision: result.parserRevision,
+                resource: first.resource, blockId: first.blockId, offset: first.start });
+            if (scope.current !== active || !owned.isCurrent() || projections.current !== entries) return;
+            entries.set(key, refreshed);
+        }
+        publishAnalysis(value, entries);
     }
     return { window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
         error, analysisError, contentsError, saveError, persist, navigate, locate, cancel, onPosition, appearance,

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchHit, DocumentWritingMode } from '@mlearn/contracts';
@@ -79,33 +79,22 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
     const options = <Button ref={optionsRef} label="View options" icon={imageMode || !wide ? 'settings' : undefined} iconOnly={imageMode || !wide}
         variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />;
     // Page layout acts on page images; a plain-text source has none, so its toolbar keeps room for the title.
-    const layout = imageMode || wide && pageImages ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
-    // Narrow windows keep Home, title, page turns and Vocabulary in the first row and give the
-    // remaining controls one full-width scrolling row, so nothing overlaps or wraps unpredictably.
-    // The page position stays only in the status strip there, so it is never shown twice.
-    return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar]}>
-        <View style={[styles.leading, !wide && styles.narrowLeading, { paddingLeft: leadingInset }]}>
-            {wide ? <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
-                variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} /> : null}
+    const layout = imageMode || roomy && pageImages ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} />
+        : pageImages ? <Text variant="detail" muted accessibilityLabel="Page layout: images only">Images only</Text> : null;
+    // Reflow in source order rather than placing any control in a horizontal scroller.
+    return <View testID="reader-toolbar" style={[styles.toolbar, { paddingLeft: leadingInset }]}>
+        <View style={[styles.leading, !wide && styles.narrowLeading]}>
+            <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
+                variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} />
             <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
             <View style={[styles.title, !wide && styles.narrowTitle]}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
                 testID="reader-title">{title}</Text></View>
             {/* The status strip always shows the position; the toolbar repeats it only where there is room. */}
             {position && roomy ? <Text variant="detail" muted testID="reader-toolbar-position">{position}</Text> : null}
-            {!wide ? navigation : null}
         </View>
-        <Actions wide={wide}>
-            {wide ? <>{writing}{appearance}{layout}{options}</> : <>{appearance}{options}{writing}{layout}</>}
-        </Actions>
-        {/* Page turns and Vocabulary stay in reach; the controls before them scroll when space runs out. */}
-        {wide ? <View style={styles.trailing}>{navigation}</View> : null}
+        {writing}{appearance}{layout}{options}
+        <View style={styles.trailing}>{navigation}</View>
     </View>;
-}
-
-/** Narrow windows keep navigation beside the title; the remaining controls scroll in the same row. */
-function Actions({ wide, children }: { readonly wide: boolean; readonly children: ReactNode }) {
-    return <ScrollView horizontal style={[styles.actionsViewport, !wide && styles.narrowActions]} contentContainerStyle={styles.actions}
-        keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{children}</ScrollView>;
 }
 
 /** Bottom strip: position, inspection trigger, annotations and the real
@@ -233,6 +222,17 @@ export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose,
 /** Less frequent source actions: search, contents, source language and the
  * PDF text/page view. Image sources show it above their recognized text.
  */
+export function ReaderSourceLanguage({ source, reader }: {
+    readonly source: DocumentRecord;
+    readonly reader: ReturnType<typeof useReader>;
+}) {
+    return <SettingRow label="Source language"><Select testID="reader-language-select" label="Source language" size="compact"
+        value={source.packageId} disabled={reader.pending}
+        options={reader.languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Unnamed language',
+            testID: `reader-language-${plugin.id}` }))}
+        onValueChange={packageId => { if (packageId !== source.packageId) void reader.setLanguage(packageId); }} /></SettingRow>;
+}
+
 export function ReaderOptionsPanel({ client, source, reader, imageMode, focused, onClose, onInspect, onTogglePdf, onLocate, onReturn, onOpenDocument }: {
     readonly client: RuntimeClient;
     readonly source: DocumentRecord;
@@ -263,11 +263,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
             {<Button label="Open another document" variant="secondary" size="compact" disabled={reader.pending}
                 onPress={onOpenDocument} />}
         </Row>
-        <SettingRow label="Source language"><Select testID="reader-language-select" label="Source language" size="compact"
-            value={source.packageId} disabled={reader.pending}
-            options={reader.languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Unnamed language',
-                testID: `reader-language-${plugin.id}` }))}
-            onValueChange={packageId => { if (packageId !== source.packageId) void reader.setLanguage(packageId); }} /></SettingRow>
+        <ReaderSourceLanguage source={source} reader={reader} />
         {outdated ? <Button label="Use updated language" variant="secondary" size="compact" disabled={reader.pending}
             onPress={() => void reader.setLanguage(source.packageId)} /> : null}
         {!imageMode ? <View style={styles.group}>
@@ -299,18 +295,14 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
 }
 
 const styles = StyleSheet.create(theme => ({
-    toolbar: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small,
-        paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.small,
+    toolbar: { flexShrink: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
+        paddingRight: theme.spacing.small, paddingVertical: theme.spacing.small,
         borderBottomWidth: 1, borderColor: theme.colors.border, _web: { userSelect: 'none' } },
-    narrowToolbar: { flexWrap: 'wrap', rowGap: theme.spacing.small / 2, paddingVertical: theme.spacing.small / 2 },
-    narrowActions: { flexGrow: 1, flexBasis: '100%', minWidth: 0 },
-    leading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, flexGrow: 1, minWidth: 0 },
+    leading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, flexGrow: 1, flexBasis: 136, minWidth: 0 },
     narrowLeading: { flexBasis: '100%' },
     title: { flexShrink: 1, minWidth: 0 },
     narrowTitle: { minWidth: 48 },
-    actionsViewport: { flexGrow: 0, flexShrink: 1, minWidth: 0 },
     trailing: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },
-    actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
     segmented: { flexDirection: 'row', gap: 1 },
     status: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact,
         paddingHorizontal: theme.spacing.medium, minHeight: 36,

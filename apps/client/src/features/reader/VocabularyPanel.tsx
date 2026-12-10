@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { useRouter } from 'expo-router';
@@ -73,12 +73,13 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
 /** The Reader's right-hand Vocabulary region. Filtering and ordering are view
  * state; capture, exclusion and Practice use the shared Material owners.
  */
-export function VocabularyPanel({ client, source, words, hovered, status, pages, onAnalyze, onInspect, onLocate, onClose }: {
+export function VocabularyPanel({ client, source, words, hovered, status, languageRecovery, pages, onAnalyze, onInspect, onLocate, onClose }: {
     readonly client: RuntimeClient;
     readonly source: DocumentRecord;
     readonly words: readonly VocabularyWord[];
     readonly hovered: ReadonlySet<string>;
     readonly status: string | null;
+    readonly languageRecovery?: ReactNode;
     readonly pages?: readonly ImageReaderPage[];
     readonly onAnalyze?: (page: OcrPage, offset: number) => Promise<void>;
     readonly onInspect: (inspection: Inspection) => void;
@@ -160,6 +161,7 @@ export function VocabularyPanel({ client, source, words, hovered, status, pages,
         {!visible.length ? <Text muted accessibilityLiveRegion="polite">
             {status ?? (filter === 'hovered' ? 'Words you inspect appear here.' : 'No words here yet.')}
         </Text> : null}
+        {languageRecovery}
         {filtered.length > pageSize ? <Row>
             <Button label="Previous words" variant="secondary" size="compact" disabled={first === 0}
                 onPress={() => setOffset(Math.max(0, first - pageSize))} />

@@ -6,6 +6,18 @@ export const byteLength = (text: string) => encoder.encode(text).length;
 export const byteSlice = (text: string, start: number, end?: number) => decoder.decode(encoder.encode(text).subarray(start, end));
 export const blockKey = (resource: string, blockId: string) => JSON.stringify([resource, blockId]);
 export const positionKey = (position: DocumentPosition | null) => position ? JSON.stringify(position) : '';
+export type VisiblePassage = DocumentPosition & { readonly end: number };
+
+export function nextPassageOffset(passage: VisiblePassage, slices: readonly DocumentAnalyzedBlock[]) {
+    let offset = passage.offset;
+    for (const slice of slices) {
+        if (slice.resource !== passage.resource || slice.blockId !== passage.blockId) continue;
+        if (slice.start > offset) break;
+        offset = Math.max(offset, slice.start + byteLength(slice.text));
+        if (offset >= passage.end) return null;
+    }
+    return offset;
+}
 export function blockPosition(source: DocumentRecord, block: DocumentBlock, offset = 0): DocumentPosition {
     return { parserRevision: source.parserRevision, resource: block.resource, blockId: block.id, offset };
 }

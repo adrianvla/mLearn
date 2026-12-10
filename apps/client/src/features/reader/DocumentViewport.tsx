@@ -9,6 +9,7 @@ import { Text } from '@mlearn/ui/text';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPreferences';
 import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView } from './DocumentCanvas';
+import type { VisiblePassage } from './documentFlow';
 import { useSourceAnchor } from './useSourceAnchor';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
@@ -22,7 +23,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     readonly target: DocumentPosition | null;
     readonly returned: SourceAnchor | null;
     readonly inspecting: boolean;
-    readonly onPosition: (position: DocumentPosition, checkpoint: boolean) => void;
+    readonly onPosition: (position: DocumentPosition, checkpoint: boolean, passages: VisiblePassage[]) => void;
     readonly onInspect: (resource: string, blockId: string, start: number, anchor: TextAnchor) => void;
     readonly onThumbnail: (resourceId: string, thumbnail: SourceThumbnail) => void;
     readonly onNavigate: (direction: 'previous' | 'next') => void;
@@ -95,12 +96,12 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 fontFamily: theme.typography.body._web.fontFamily, textScale: theme.textScale, caption: theme.typography.detail }}
             dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,
                 style: { flex: 1 }, contentInsetAdjustmentBehavior: 'never' }}
-            onPosition={async (key, point, checkpoint) => {
+            onPosition={async (key, point, checkpoint, passages) => {
                 if (key !== active.current) return;
                 // The native window/footer arrives before the isolated DOM has
                 // laid out any source. Only its visible-block report is ready.
                 setRenderedIdentity(key);
-                handlers.current.onPosition(point, checkpoint);
+                handlers.current.onPosition(point, checkpoint, passages);
             }}
             onInspect={async (key, selectedOccurrence, resource, blockId, start, bounds) => {
                 if (key !== active.current) return;

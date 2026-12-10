@@ -21,7 +21,7 @@ import { ImageViewport, type PageNotice } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
 import { ImageRecognition } from './ImageRecognition';
 import { SourceEntryScreen } from '../source-entry';
-import { ImagePageTools, ReaderAppearancePanel, ReaderOptionsPanel, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
+import { ImagePageTools, ReaderAppearancePanel, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
 
@@ -67,6 +67,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const [thumbnails, setThumbnails] = useState<Record<string, SourceThumbnail>>({});
     const [panel, setPanel] = useState<ReaderPanel | null>(wide ? 'vocabulary' : null);
     const [railOpen, setRailOpen] = useState(wide);
+    const [narrowRailOpen, setNarrowRailOpen] = useState(false);
     const [navigationFailed, setNavigationFailed] = useState(false);
     const [cropMode, setCropMode] = useState(false);
     const [magnifier, setMagnifier] = useState(false);
@@ -97,7 +98,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         imageMode && focused, reader.returnedPage,
         reader.languages.some(plugin => plugin.id === source?.packageId && plugin.capabilities.includes('image.ocr.postprocess.v1')),
         reader.navigate);
-    const showRail = wide && railOpen;
+    const showRail = wide ? railOpen : narrowRailOpen;
     const optionsToggle = useRef<View>(null);
     const known = useRef({ thumbnails, recognized, spread: imageReader.indices });
     known.current = { thumbnails, recognized, spread: imageReader.indices };
@@ -114,7 +115,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 // numbered placeholder; opening the page reports the failure.
                 try {
                     if (!known.current.thumbnails[resourceId]) {
-                        const uri = await host.ocr.uri(sourceId, resourceId);
+                        const uri = await imageReader.displayImage(resourceId, () => live);
                         const size = await new Promise<{ width: number; height: number }>((resolve, reject) =>
                             Image.getSize(uri, (width, height) => resolve({ width, height }), reject));
                         if (live) setThumbnails(previous => previous[resourceId] ? previous : { ...previous, [resourceId]: { uri, ...size } });
@@ -200,9 +201,13 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         onLocate={hit => { if (imageMode) imageReader.cancel(); return reader.locate(hit.anchor); }}
         onReturn={point => imageMode ? imageReader.navigate(point) : reader.navigate(point)}
         onOpenDocument={() => void depart(() => router.push({ pathname: '/reader', params: { packageId: source.packageId } }))} /> : null;
+    const recognizedWithoutWords = imageMode && !analyzing && !imageReader.pending && !words.length
+        && imageReader.pages.some(item => item.page?.regions.some(region => !region.readingOf && region.text.trim()));
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
             status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
-                : analyzing && !words.length ? 'Looking up words…' : null}
+                : analyzing && !words.length ? 'Looking up words…'
+                : recognizedWithoutWords ? 'Text recognized, but no words were found with the current language.' : null}
+            languageRecovery={recognizedWithoutWords ? <ReaderSourceLanguage source={source} reader={reader} /> : null}
             pages={imageMode ? imageReader.pages : undefined} onAnalyze={imageReader.analyze}
             onInspect={inspect} onClose={() => setPanel(null)}
             onLocate={anchor => {
@@ -252,22 +257,23 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : currentBlock ? currentBlock.image ? currentBlock.image.alt || 'Image' : currentBlock.text || null : null;
     return <View style={styles.screen(insets.top, insets.bottom)}>
         <ReaderToolbar title={title} position={position} imageMode={imageMode} pageImages={source?.format !== 'text'} wide={wide} roomy={roomy} optionsRef={optionsToggle}
-            leadingInset={host.available ? Math.max(0, (host.windowControlsWidth ?? 0) - theme.spacing.small) : 0}
-            railOpen={railOpen} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
+            leadingInset={host.available ? Math.max(host.windowControlsWidth ?? 0, theme.spacing.small) : theme.spacing.small}
+            railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
             disabled={!source || reader.pending} homeDisabled={departing}
             writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}
             previousDisabled={imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous}
             nextDisabled={imageMode ? imageNavigationDisabled('next') : reader.pending || !next}
-            onRail={() => setRailOpen(value => !value)}
+            onRail={() => { if (wide) setRailOpen(value => !value); else { setPanel(null); setNarrowRailOpen(value => !value); } }}
             onHome={() => router.dismissTo('/')}
             onWritingMode={writingMode => changeAppearance({ writingMode })}
-            onAppearance={() => togglePanel('appearance')} onOptions={() => togglePanel('options')}
-            onPanel={() => togglePanel('vocabulary')}
+            onAppearance={() => { setNarrowRailOpen(false); togglePanel('appearance'); }}
+            onOptions={() => { setNarrowRailOpen(false); togglePanel('options'); }}
+            onPanel={() => { setNarrowRailOpen(false); togglePanel('vocabulary'); }}
             onBeforeLayout={() => setInspection(null)}
             onPrevious={() => { setInspection(null); if (imageMode) void imageReader.go('previous'); else if (previous) void reader.navigate(previous); }}
             onNext={() => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); }} />
         <View style={styles.workspace}>
-            {showRail && sourceWindow ? <ScrollView style={styles.rail} contentContainerStyle={styles.railContent} testID="reader-page-rail">
+            {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]} contentContainerStyle={styles.railContent} testID="reader-page-rail">
                 {sourceWindow.blocks.map(block => <SourcePreview key={JSON.stringify([block.resource, block.id])}
                     text={block.image ? block.image.alt || 'Page image' : block.text || 'Text unavailable'}
                     thumbnail={block.image ? thumbnails[block.image.resourceId] : undefined}
@@ -276,11 +282,12 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                         : reader.position?.resource === block.resource && reader.position.blockId === block.id}
                     marked={imageMode && !!block.image && recognized.has(block.image.resourceId)}
                     disabled={reader.pending} onPress={() => {
+                        if (!wide) setNarrowRailOpen(false);
                         const target = blockPosition(sourceWindow.source, block);
                         void (imageMode ? imageReader.navigate(target) : reader.navigate(target));
                     }} />)}
             </ScrollView> : null}
-            <View style={styles.canvas}>
+            <View style={styles.canvas} testID="reader-canvas">
                 {sourceWindow && focused && imageMode && imageReader.settings ? <ImageViewport source={sourceWindow.source}
                     pages={imageReader.pages} settings={imageReader.settings} returned={highlighted ?? reader.returned} cropMode={cropMode}
                     magnifier={magnifier} inspectionMode={inspectionMode}
@@ -357,12 +364,13 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
 const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,
         backgroundColor: theme.colors.background }),
-    workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
+    workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
     rail: { width: 160, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderColor: theme.colors.border },
     railContent: { padding: theme.spacing.small, gap: theme.spacing.small },
-    canvas: { flex: 1, minWidth: 0, minHeight: 0 },
+    overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, backgroundColor: theme.colors.surface },
+    canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
-    panel: { width: 360, flexGrow: 0, flexShrink: 0, borderLeftWidth: 1, borderColor: theme.colors.border,
+    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, borderLeftWidth: 1, borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface },
     overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
         borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },

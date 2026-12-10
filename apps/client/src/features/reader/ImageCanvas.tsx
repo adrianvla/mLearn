@@ -237,7 +237,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                         return <div key={region.id} data-ocr-region={region.id}
                             style={{ ...geometry.style, whiteSpace: 'pre', lineHeight: 1,
                                 ...textStyle(region, geometry.width, geometry.height) }}>
-                            {analyzed?.tokens.map(token => {
+                             {analyzed?.tokens.some(token => token.targets.length) ? analyzed.tokens.map(token => {
                                 const selected = selection?.resourceId === page.resourceId && selection.ocrRevision === page.page?.ocrRevision
                                     && selection.regionId === region.id && token.end > selection.start && token.start < selection.end;
                                 return token.targets.length ? <DocumentWord key={token.start} text={token.text} presentation={null}
@@ -246,7 +246,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                                     onActivate={value => activate(page.resourceId, region.id, token.start, value)} />
                                     : <span key={token.start} style={{ color: 'transparent' }}><InlineWordContent
                                         segments={[{ text: token.text }]} documentFlow={display} sourceStart={token.start} highlighted={selected} /></span>;
-                            })}
+                             }) : <span style={{ color: display.lens.color, background: display.lens.background }}>{region.text}</span>}
                         </div>;
                     }) : null}
                     {settings.showOverlay && shown.natural[page.resourceId] && !cropMode

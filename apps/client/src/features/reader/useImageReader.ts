@@ -69,9 +69,23 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const preparedPages = useRef<ImageReaderPage[] | null>(null);
     const navigating = useRef(false);
     const settingsFlight = useRef(false);
+    const displayFlight = useRef<Promise<void>>(Promise.resolve());
     const sourceKey = source ? JSON.stringify([source.id, source.contentRevision, source.packageId, source.packageVersion]) : '';
     const callbacks = useRef({ navigate: onNavigate }); callbacks.current = { navigate: onNavigate };
     const provider = providers?.find(value => value.availability === 'ready') ?? null;
+
+    async function displayImage(resourceId: string, live: () => boolean = () => true) {
+        const owner = scope.current;
+        if (!host || !source || !owner) throw new RuntimeError('cancelled', 'Image display was cancelled.');
+        // The desktop conversion slot is shared by the visible spread and the rail.
+        // Each caller queues only its next page, not the rest of the spread or rail.
+        const read = displayFlight.current.then(() => {
+            if (scope.current !== owner || !live()) throw new RuntimeError('cancelled', 'Image display was cancelled.');
+            return host.ocr.uri(source.id, resourceId);
+        });
+        displayFlight.current = read.then(() => undefined, () => undefined);
+        return read;
+    }
 
     useEffect(() => {
         if (!host || !source || !enabled) return;
@@ -159,7 +173,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                     if (retained) loaded.push(retained);
                     else {
                         const descriptor = await host.client.imagePage(source.id, index);
-                        const uri = await host.ocr.uri(source.id, descriptor.resourceId);
+                        const uri = await displayImage(descriptor.resourceId, () => live);
                         const original = frozen?.resourceId === descriptor.resourceId ? frozen : null;
                         const page = original ?? await host.client.readOcr(source.id, descriptor.resourceId);
                         if (page && page.contentRevision !== source.contentRevision)
@@ -265,7 +279,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
                 const spread: ImageReaderPage[] = [];
                 for (const target of pageSpread(index, source.totalPages ?? 0, settings.paired, settings.firstPageSingle)) {
                     const descriptor = await host.client.imagePage(source.id, target);
-                    const uri = await host.ocr.uri(source.id, descriptor.resourceId);
+                    const uri = await displayImage(descriptor.resourceId);
                     const page = await host.client.readOcr(source.id, descriptor.resourceId);
                     spread.push({ descriptor, uri, page, batch: null, analyzing: false, analysisOffset: 0, error: '' });
                 }
@@ -298,7 +312,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const recognizingIndex = recognizing ? pages.findIndex(item => item.descriptor.resourceId === recognizing) : -1;
     return { pages, settings, provider, pending, saving, recognizing, recognition, notice, indices,
         progress: recognizingIndex >= 0 ? { current: recognizingIndex + 1, total: pages.length } : null,
-        changeSettings, recognize, go, navigate, refreshKnowledge, analyze, receive,
+         changeSettings, recognize, go, navigate, refreshKnowledge, analyze, receive, displayImage,
         cancel: () => operation.current?.controller.abort(),
         stop: () => { if (operation.current) { stopping.current = true; operation.current.controller.abort(); } },
         retry: () => {

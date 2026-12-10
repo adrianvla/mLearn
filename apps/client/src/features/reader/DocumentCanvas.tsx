@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type Ref } from 'react';
 import { useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentBlock, DocumentFlow, DocumentPosition } from '@mlearn/contracts';
 import { DocumentFigure, DocumentWord, InlineDocumentBlock, InlineWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
-import { blockKey, byteLength, documentSegments } from './documentFlow';
+import { blockKey, byteLength, documentSegments, type VisiblePassage } from './documentFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 
 export type DocumentCanvasRef = {
@@ -39,7 +39,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
     readonly selection: Selection | null;
     readonly images: DocumentImageView[];
     readonly display: DocumentDisplay;
-    readonly onPosition: (identity: string, position: DocumentPosition, checkpoint: boolean) => Promise<void>;
+    readonly onPosition: (identity: string, position: DocumentPosition, checkpoint: boolean, passages: VisiblePassage[]) => Promise<void>;
     readonly onInspect: (identity: string, occurrence: number, resource: string, blockId: string, tokenStart: number, bounds: TextBounds) => Promise<void>;
     readonly onMeasured: (identity: string, occurrence: number, request: number, bounds: TextBounds) => Promise<void>;
     readonly onImageError: (identity: string, resourceId: string) => Promise<void>;
@@ -80,19 +80,24 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         switch (appearance.writingMode) {
             case 'auto': return block.writingMode ?? 'horizontal-tb';
             case 'horizontal': return 'horizontal-tb';
-            case 'vertical': return 'vertical-rl';
+            // Keep explicitly horizontal content readable within the vertical track.
+            case 'vertical': return block.writingMode === 'horizontal-tb' ? 'horizontal-tb' : 'vertical-rl';
         }
     }
+    const firstFlow = appearance.writingMode === 'vertical' ? 'vertical-rl'
+        : blocks[0] ? flow(blocks[0]) : 'horizontal-tb';
     function visibleRect(rect: DOMRect, box: DOMRect) {
         return rect.width > 0 && rect.height > 0 && rect.bottom > box.top + 1 && rect.top < box.bottom - 1
             && rect.right > box.left + 1 && rect.left < box.right - 1;
     }
-    /** Find the first actually visible source scalar, not the first token or
+    /** Find a visible source boundary, not the first token or
      * display column. Range subdivision avoids one DOM node per character.
      * Reading text is excluded by traversing source-marked leaves only.
      */
-    function firstVisibleText(node: Element, box: DOMRect): { offset: number; element: HTMLElement } | null {
-        for (const leaf of node.querySelectorAll<HTMLElement>('[data-source-start]')) {
+    function visibleText(node: Element, box: DOMRect, edge: 'start' | 'end'): number | null {
+        const leaves = [...node.querySelectorAll<HTMLElement>('[data-source-start]')];
+        if (edge === 'end') leaves.reverse();
+        for (const leaf of leaves) {
             const text = leaf.firstChild;
             if (!(text instanceof globalThis.Text)) continue;
             const offsets = [0];
@@ -107,10 +112,10 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             if (!end || !intersects(start, end)) continue;
             while (end - start > 1) {
                 const middle = Math.floor((start + end) / 2);
-                if (intersects(start, middle)) end = middle;
+                if (edge === 'start' ? intersects(start, middle) : !intersects(middle, end)) end = middle;
                 else start = middle;
             }
-            return { offset: Number(leaf.dataset.sourceStart) + byteLength(text.data.slice(0, offsets[start])), element: leaf };
+            return Number(leaf.dataset.sourceStart) + byteLength(text.data.slice(0, offsets[edge === 'start' ? start : end]));
         }
         return null;
     }
@@ -122,17 +127,23 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             const container = viewport.current;
             if (!container) return;
             const box = container.getBoundingClientRect();
+            let leading: DocumentPosition | undefined;
+            const passages: VisiblePassage[] = [];
             for (const block of blocks) {
                 const node = nodes.current.get(blockKey(block.resource, block.id));
                 if (!node || !visibleRect(node.getBoundingClientRect(), box)) continue;
-                const found = firstVisibleText(node, box);
-                const point = { parserRevision, resource: block.resource, blockId: block.id, offset: found?.offset ?? 0 };
-                lastPosition.current = point;
-                const commit = pendingCheckpoint.current; pendingCheckpoint.current = false;
-                void callback.current(identity, point, commit);
-                return;
+                const start = block.image ? null : visibleText(node, box, 'start');
+                const point = { parserRevision, resource: block.resource, blockId: block.id, offset: start ?? 0 };
+                leading ??= point;
+                const end = start === null ? null : visibleText(node, box, 'end');
+                if (end !== null && end > point.offset) passages.push({ ...point, end });
             }
+            const commit = pendingCheckpoint.current;
             pendingCheckpoint.current = false;
+            if (leading) {
+                lastPosition.current = leading;
+                void callback.current(identity, leading, commit, passages);
+            }
         });
     }
     function restore(point: DocumentPosition | null) {
@@ -161,9 +172,8 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             break;
         }
         const box = container.getBoundingClientRect();
-        const source = blocks.find(item => item.resource === point.resource && item.id === point.blockId);
         container.scrollTop += rect.top - box.top - 24;
-        container.scrollLeft += source && flow(source) === 'vertical-rl'
+        container.scrollLeft += firstFlow === 'vertical-rl'
             ? rect.right - box.right + 24 : rect.left - box.left - 24;
     }
     const layoutKey = JSON.stringify([identity, blocks.map(block => [block.resource, block.id]), appearance, display.textScale,
@@ -192,7 +202,6 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         void onInspect(identity, occurrence, resource, blockId, start,
             { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height });
     }
-    const firstFlow = blocks[0] ? flow(blocks[0]) : 'horizontal-tb';
     return <div ref={viewport} role="document" aria-label="Document text" tabIndex={0}
         onScroll={() => report(false)} onPointerUp={() => report(true)} onKeyUp={() => report(true)}
         onBlur={() => report(true)}
@@ -215,11 +224,11 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         }}
         style={{ position: 'absolute', inset: 0, overflow: 'auto', background: display.background,
             color: display.color, padding: 24, boxSizing: 'border-box', overscrollBehavior: 'contain',
-            writingMode: firstFlow, display: 'flex', flexDirection: 'column', gap: 24 }}>
+             writingMode: firstFlow, display: 'flex', flexDirection: 'column', alignItems: 'start', gap: 24 }}>
         {blocks.map(block => <div key={blockKey(block.resource, block.id)}
             ref={node => { const key = blockKey(block.resource, block.id); if (node) nodes.current.set(key, node); else nodes.current.delete(key); }}
             style={{ flexShrink: 0, minWidth: 0,
-                width: flow(block) === 'horizontal-tb' ? '100%' : 'max-content',
+                 width: flow(block) === 'horizontal-tb' ? (firstFlow === 'horizontal-tb' ? '100%' : 'fit-content') : 'max-content',
                 maxWidth: flow(block) === 'horizontal-tb' ? '100%' : undefined, writingMode: flow(block),
                 height: flow(block) === 'horizontal-tb' ? undefined : '100%' }}>
             {block.image ? (() => {
