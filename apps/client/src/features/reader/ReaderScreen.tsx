@@ -203,13 +203,19 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         onLocate={hit => { if (imageMode) imageReader.cancel(); return reader.locate(hit.anchor); }}
         onReturn={point => imageMode ? imageReader.navigate(point) : reader.navigate(point)}
         onOpenDocument={() => void depart(() => router.push({ pathname: '/reader', params: { packageId: source.packageId } }))} /> : null;
+    const imageLookupFailed = imageMode && imageReader.pages.some(item => item.error === notices.lookupFailed.message);
     const recognizedWithoutWords = imageMode && !analyzing && !imageReader.pending && !words.length
         && imageReader.pages.some(item => item.page?.regions.some(region => !region.readingOf && region.text.trim()));
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
             status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
                 : analyzing && !words.length ? 'Looking up words…'
-                : recognizedWithoutWords ? 'Text recognized, but no words were found with the current language.' : null}
-            languageRecovery={recognizedWithoutWords ? <ReaderSourceLanguage source={source} reader={reader} /> : null}
+                : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
+                    : imageLookupFailed ? notices.lookupFailed.message
+                    : 'Text recognized, but no words were found with the current language.' : null}
+            languageRecovery={recognizedWithoutWords ? languageUpdated
+                ? <Button label="Use installed language version" variant="secondary" size="compact" disabled={reader.pending}
+                    onPress={() => void reader.setLanguage(source.packageId)} />
+                : imageLookupFailed ? null : <ReaderSourceLanguage source={source} reader={reader} /> : null}
             pages={imageMode ? imageReader.pages : undefined} onAnalyze={imageReader.analyze}
             onInspect={inspect} onClose={() => setPanel(null)}
             onLocate={anchor => {
