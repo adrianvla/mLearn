@@ -3,7 +3,7 @@
  */
 export type ReaderNotice = {
     readonly message: string;
-    readonly action: 'retry' | 'install' | null;
+    readonly action: 'retry' | 'install' | 'update' | null;
 };
 
 export const notices = {
@@ -16,6 +16,7 @@ export const notices = {
     recognitionNotInstalled: { message: 'Text recognition isn’t installed for this language.', action: 'install' },
     recognitionUnavailable: { message: 'Text recognition isn’t available on this device.', action: null },
     lookupFailed: { message: 'Words on this page couldn’t be looked up.', action: 'retry' },
+    languageUpdated: { message: 'An updated language package is installed.', action: 'update' },
     saveFailed: { message: 'Your reading position wasn’t saved.', action: 'retry' },
     contentsFailed: { message: 'Contents couldn’t be loaded.', action: 'retry' },
     correctionFailed: { message: 'The correction wasn’t saved.', action: 'retry' },

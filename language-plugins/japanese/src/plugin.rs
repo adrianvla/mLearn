@@ -128,7 +128,8 @@ fn compatible(pos: &[String], lexical: &[String]) -> bool {
         "副詞" => p.contains("adverb"),
         "助詞" => p.contains("particle"),
         "助動詞" => p.contains("auxiliary"),
-        "連体詞" => p.contains("pre-noun adjectival"),
+        // JMdict files some adnominals (同じ) as nouns acting prenominally.
+        "連体詞" => p.contains("pre-noun adjectival") || p.contains("acting prenominally"),
         "接続詞" => p.contains("conjunction"),
         "感動詞" => p.contains("interjection"),
         "接頭辞" => p.contains("prefix"),
@@ -453,6 +454,16 @@ mlearn_language_sdk::export_plugin!(handle, initialize);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adnominal_tokens_match_nouns_acting_prenominally() {
+        // Given Sudachi's adnominal class for 同じ in 同じ道 and JMdict's prenominal sense.
+        let pos = ["連体詞".to_owned(), "*".to_owned()];
+        let lexical = ["noun or verb acting prenominally".to_owned()];
+        // Then the dictionary entry is admitted for the token; unrelated classes are not.
+        assert!(compatible(&pos, &lexical));
+        assert!(!compatible(&pos, &["adverb (fukushi)".to_owned()]));
+    }
     #[test]
     fn canonical_package_metadata_does_not_require_legacy_source_structures() {
         let metadata = json!({

@@ -186,6 +186,8 @@ pub(super) fn token(
     let category = token.pos.first().map(String::as_str).unwrap_or("");
     let ruby = (!token.oov
         && !written.chars().all(char::is_whitespace)
+        // A Latin-script word keeps its own spelling; a kana loanword reading is not its pronunciation guide.
+        && !written.is_ascii()
         // Sudachi's キゴウ class reading names the symbol, not its pronunciation.
         && !matches!(category, "補助記号" | "記号")
         && !reading.is_empty()
@@ -378,6 +380,33 @@ mod tests {
                 "label":"JLPT N3","rank":3,"attribution":LEVEL_SOURCE
             })
         );
+    }
+    #[test]
+    fn latin_script_words_get_no_kana_ruby() {
+        // Given an English word inside Japanese text that Sudachi reads as a loanword.
+        let token = Token {
+            start: 0,
+            end: 5,
+            surface: "small".into(),
+            display_text: None,
+            lemma: "small".into(),
+            normalized: "スモール".into(),
+            reading: "スモール".into(),
+            pos: vec![
+                "名詞".into(),
+                "普通名詞".into(),
+                "一般".into(),
+                "*".into(),
+                "*".into(),
+                "*".into(),
+            ],
+            oov: false,
+        };
+        // Then no kana reading is drawn over its own spelling.
+        let value = super::token(&token, &[], &|_| Ok(None)).unwrap();
+        assert!(value.is_none_or(|value| value["readings"]
+            .as_array()
+            .is_none_or(|readings| readings.is_empty())));
     }
     #[test]
     fn inflected_surface_ruby_does_not_borrow_lemma_accent() {

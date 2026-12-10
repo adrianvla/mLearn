@@ -11,12 +11,12 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { ImageLayoutControls } from './ImageReaderControls';
 import { ReaderSearch } from './ReaderSearch';
-import { notices } from './readerNotice';
+import { notices, type ReaderNotice } from './readerNotice';
 import type { useImageReader } from './useImageReader';
 import type { useReader } from './useReader';
 
 export type ReaderPanel = 'vocabulary' | 'appearance' | 'options';
-type Strip = { readonly message: string; readonly detail?: string | null; readonly action: 'retry' | 'install' | null;
+type Strip = { readonly message: string; readonly detail?: string | null; readonly action: ReaderNotice['action'];
     readonly onAction: () => void };
 
 const triggers: readonly { value: InspectionMode; label: string }[] = [
@@ -129,7 +129,7 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
         </ScrollView>
         {notice ? <View style={styles.notice}>
             <FailureNotice message={notice.message} detail={notice.detail} testID="reader-status-notice">
-                {notice.action ? <Button label={notice.action === 'install' ? 'Install' : 'Retry'} variant="secondary" size="compact"
+                {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed language version' : 'Retry'} variant="secondary" size="compact"
                     onPress={notice.onAction} /> : null}
             </FailureNotice>
         </View> : <View style={styles.state}><Text variant="detail" muted numberOfLines={1} accessibilityLiveRegion="polite"

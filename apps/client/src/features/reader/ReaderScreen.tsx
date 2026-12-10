@@ -190,9 +190,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : null;
     // While the shown spread is being recognized the strip reports only that
     // progress; a page notice returns once recognition settles.
+    const languageUpdated = !!source && reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
+        : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, onAction: () => void reader.setLanguage(source.packageId) }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
         : null;
     const languageControls = source ? <ReaderOptionsPanel client={client} source={source} reader={reader} imageMode={imageMode}
