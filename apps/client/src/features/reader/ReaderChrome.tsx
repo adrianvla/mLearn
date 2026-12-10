@@ -251,6 +251,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
     readonly onOpenDocument: () => void;
 }) {
     const [after, setAfter] = useState<number | null>(null);
+    const [notesOpen, setNotesOpen] = useState(false);
     useEffect(() => { if (!imageMode) void reader.loadContents(null); }, [imageMode, source.id, source.parserRevision]);
     const outdated = reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
     return <View style={styles.panel} testID="reader-options-panel">
@@ -292,8 +293,9 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
             </Row> : null}
         </View> : null}
         {source.fidelity.length ? <View style={styles.group}>
-            <Text variant="groupTitle">Source notes</Text>
-            <Text variant="detail" muted selectable testID="reader-fidelity">{source.fidelity.join('\n\n')}</Text>
+            <Button label="Format details" variant="disclosure" size="compact" accessibilityState={{ expanded: notesOpen }}
+                onPress={() => setNotesOpen(open => !open)} />
+            {notesOpen ? <Text variant="detail" muted selectable testID="reader-fidelity">{source.fidelity.join('\n\n')}</Text> : null}
         </View> : null}
     </View>;
 }

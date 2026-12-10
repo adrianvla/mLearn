@@ -163,8 +163,8 @@ pub(super) fn parse_epub(
             }
         }
     }
-    document.fidelity.push("XHTML heading/paragraph/list/blockquote subset; authored simple ruby; mixed text/images and inline SVG; no CSS layout, scripting, DRM or complex ruby");
-    document.fidelity.push("Authored writing-mode inherits tag/class/ID compound and inline rules; complex/conditional writing-mode CSS rejected; links retain text, not interactive destinations; emphasis and publisher layout unavailable");
+    document.fidelity.push("XHTML heading/paragraph/list/blockquote subset; authored ruby, one reading per base; mixed text/images and inline SVG; no CSS layout, scripting, DRM or grouped (rtc) ruby");
+    document.fidelity.push("Authored writing-mode (including -epub-/-webkit- aliases and packaged @import sheets) inherits tag/class/ID compound and inline rules; complex/conditional writing-mode CSS rejected; links retain text, not interactive destinations; emphasis and publisher layout unavailable");
     document
         .fidelity
         .push("ZIP32 only with a terminal footer; ZIP64/multidisk archives explicitly unsupported");
