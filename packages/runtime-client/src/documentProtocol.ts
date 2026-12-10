@@ -2,6 +2,8 @@ import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSear
 import { isAnalyzedToken, isKnowledgeProjection } from './watchProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 
+/** Mirrors the native storage admission bound for one document (a published book). */
+const MAX_DOCUMENT_BLOCKS = 32_768;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 function object(value: unknown): value is Record<string, unknown> {
@@ -34,7 +36,7 @@ export function isDocumentPosition(value: unknown): value is DocumentPosition {
 export function isDocumentRecord(value: unknown): value is DocumentRecord {
   return object(value) && text(value.id) && text(value.title, 4096) && text(value.documentPath, 4096)
     && text(value.contentRevision) && text(value.parserRevision) && text(value.packageId) && text(value.packageVersion)
-    && typeof value.format === 'string' && ['text', 'epub', 'pdf', 'images'].includes(value.format) && uint(value.totalBlocks) && value.totalBlocks <= 1024
+    && typeof value.format === 'string' && ['text', 'epub', 'pdf', 'images'].includes(value.format) && uint(value.totalBlocks) && value.totalBlocks <= MAX_DOCUMENT_BLOCKS
     && uint(value.totalPages) && value.totalPages <= 1024
     && (value.format === 'pdf' || value.format === 'images' ? value.totalPages > 0 : value.totalPages === 0)
     && nullable(value.position, isDocumentPosition)
@@ -90,7 +92,7 @@ function analyzedBlock(value: unknown) {
 function isDocumentSearchPage(value: unknown): value is DocumentSearchPage {
   if (!object(value) || !text(value.sourceId) || !text(value.contentRevision) || !text(value.parserRevision)
     || value.scope !== 'text' && value.scope !== 'recognized_pages' || !text(value.text, 1024)
-    || !uint(value.scanned) || !uint(value.total) || value.total > 1024 || value.scanned > value.total
+    || !uint(value.scanned) || !uint(value.total) || value.total > MAX_DOCUMENT_BLOCKS || value.scanned > value.total
     || !uint(value.unavailable) || value.unavailable > value.scanned || !Array.isArray(value.hits)
     || value.hits.length > 16 || encoder.encode(JSON.stringify(value)).length > 196608) return false;
   const scope = value.scope;
