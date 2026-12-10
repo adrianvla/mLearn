@@ -23,7 +23,7 @@ import { LiveWordCards } from './LiveWordCards';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { cueAnchor, displayedText, emptyMaterial, MaterialEditor } from '../material';
+import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
@@ -112,6 +112,7 @@ function WatchWorkspace() {
     const [synchronizationOpen, setSynchronizationOpen] = useState(false);
     const [liveWordsOpen, setLiveWordsOpen] = useState(false);
     const [captureOpen, setCaptureOpen] = useState(false);
+    const captureEditor = useRef<MaterialEditorHandle>(null);
     const [subtitleCapture, setSubtitleCapture] = useState<SourceAnchor | null>(null);
     // The golden player bar keeps one menu; capture, translator, sync and playback live in it.
     const moreTrigger = useRef<View>(null);
@@ -644,9 +645,13 @@ function WatchWorkspace() {
                             icon="subtitles" iconOnly size="compact" variant="media" disabled={busy} onPress={() => void attach()} />
                     ) : null}
                     {window && host.available ? <>
-                      <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture source"
-                        focusTarget={() => moreTrigger.current}>
-                        {subtitleCapture ? <MaterialEditor key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
+                      <Dialog open={captureOpen} title="Capture source" focusTarget={() => moreTrigger.current}
+                        onOpenChange={open => {
+                          if (open) setCaptureOpen(true);
+                          else if (captureEditor.current) captureEditor.current.requestLeave(() => setCaptureOpen(false));
+                          else setCaptureOpen(false);
+                        }}>
+                        {subtitleCapture ? <MaterialEditor ref={captureEditor} key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
                            initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: capturedCueText || window.source.title, context: capturedCueText, source: subtitleCapture }} /> : null}
                        </Dialog>
                       <Transcript menuRef={moreTrigger} moreActions={[

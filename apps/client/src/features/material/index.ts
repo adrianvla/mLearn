@@ -1,5 +1,5 @@
 export { MaterialScreen } from './MaterialScreen';
-export { MaterialEditor } from './MaterialEditor';
+export { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 export { MaterialProposalReview } from './MaterialProposalReview';
 export { AttachmentPlayer } from './AttachmentPlayer';
 export type { MaterialMediaHost } from './media';

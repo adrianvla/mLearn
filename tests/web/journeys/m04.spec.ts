@@ -113,7 +113,11 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await page.getByRole('menuitem', { name: 'Capture subtitle', exact: true }).click();
     const capture = page.getByRole('dialog', { name: 'Capture source', exact: true });
     await expect(capture.getByTestId('material-phrase')).toHaveValue('昨日の俺と同じだと思うなよ！');
+    // Closing with unsaved edits asks before discarding them.
+    await capture.getByTestId('material-phrase').fill('昨日の俺');
     await capture.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(capture.getByRole('alert').filter({ hasText: 'Save changes before leaving this Material?' })).toBeVisible();
+    await capture.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(capture).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Home', exact: true }).click();
