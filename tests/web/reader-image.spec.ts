@@ -880,6 +880,7 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await page.screenshot({ path: testInfo.outputPath('inspector-sense-selection.png') });
   expect(selector.y).toBeLessThan(heading.y + heading.height);
   expect(selector.y + selector.height).toBeGreaterThan(heading.y);
+  expect(selector.x).toBeGreaterThanOrEqual(heading.x + heading.width);
   await expect(second).toHaveText(/^Use this meaning$/);
   await first.focus();
   await page.keyboard.press('Enter');

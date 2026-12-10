@@ -250,10 +250,12 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         }
     }
     const activeCapability = entry?.capabilities.find(cap => cap.id === expandedCapability);
+    // With a single meaning there is nothing to choose, so a capture keeps that whole sense.
+    const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
     const materialContent = entry && result ? {
         ...emptyMaterial(packageId), targetId: entry.targetId, packageRevision: result.packageRevision,
-        sense: selectedSense, phrase: history.length ? entry.headword : inspection.sourceForm, reading: entry.reading ?? '',
-        meaning: selectedSense?.definitions.join('; ') ?? entry.summary ?? entry.definition,
+        sense: capturedSense, phrase: history.length ? entry.headword : inspection.sourceForm, reading: entry.reading ?? '',
+        meaning: capturedSense?.definitions.join('; ') ?? entry.summary ?? entry.definition,
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
     const activeProjection = knowledge.find(projection =>
