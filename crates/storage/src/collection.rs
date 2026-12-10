@@ -259,6 +259,21 @@ pub(crate) fn compile_collection(
     })
 }
 
+/// The searched text when it applies to the whole query (alone or as a direct
+/// conjunct), normalized like the stored labels.
+fn exact_query(filter: &CollectionFilter) -> Option<String> {
+    let text = match filter {
+        CollectionFilter::Text { text } => Some(text),
+        CollectionFilter::All { filters } => filters.iter().find_map(|filter| match filter {
+            CollectionFilter::Text { text } => Some(text),
+            _ => None,
+        }),
+        _ => None,
+    }?;
+    let text = text.trim().to_lowercase();
+    (!text.is_empty()).then_some(text)
+}
+
 fn item(
     db: &Connection,
     surface: CollectionSurface,
@@ -496,6 +511,18 @@ fn read_collection_page(
             query.sort,
         ))?)
     );
+    // A text search in default order lists entries whose label is exactly the
+    // query first. The rank prefixes the identity, so it is part of the keyset value.
+    let sort = match (exact_query(&query.filter), query.sort) {
+        (Some(text), CollectionSort::Default) => {
+            values.push(Value::Text(text));
+            format!(
+                "(CASE WHEN lower({label})=?{} THEN '0' ELSE '1' END)||{id}",
+                values.len()
+            )
+        }
+        _ => sort.to_owned(),
+    };
     let continuation = if let Some(cursor) = &cursor {
         let due = matches!(
             query.sort,

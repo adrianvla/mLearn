@@ -1991,3 +1991,59 @@ fn due_sort_preserves_numeric_and_missing_membership_across_pages() {
         assert!(returning.previous.is_none());
     }
 }
+
+#[test]
+fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
+    // Given thirty entries that all contain the searched text, where only the
+    // last one by identity is labelled exactly with it.
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
+    store
+        .begin_collection_catalog(PACKAGE, "revision-one", &description(), 30)
+        .unwrap();
+    let items = (0..30)
+        .map(|index| {
+            let mut value = target(index);
+            if index == 29 {
+                value.summary.headword = "Élément".into();
+            }
+            value
+        })
+        .collect();
+    store
+        .put_collection_catalog_page(
+            PACKAGE,
+            "revision-one",
+            0,
+            None,
+            &CollectionCatalogPage {
+                items,
+                next: None,
+                total: 30,
+            },
+        )
+        .unwrap();
+    let search = CollectionFilter::All {
+        filters: vec![CollectionFilter::Text {
+            text: " élément ".into(),
+        }],
+    };
+    let id = |item: &CollectionItem| match item {
+        CollectionItem::Target { target, .. } => target.summary.target_id.clone(),
+        other => panic!("Expected a Knowledge target: {other:?}"),
+    };
+
+    // When reading the default order and following its continuation.
+    let first = ready(&store, &query(CollectionSurface::Knowledge, search.clone()));
+    let mut second_query = query(CollectionSurface::Knowledge, search);
+    second_query.after = first.next.clone();
+    let second = ready(&store, &second_query);
+
+    // Then the exact label leads, and paging returns every match exactly once.
+    assert_eq!(first.count, 30);
+    assert_eq!(id(&first.items[0]), "entry-029");
+    let ids: Vec<_> = first.items.iter().chain(&second.items).map(id).collect();
+    assert_eq!(ids.len(), 30);
+    assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), 30);
+    assert_eq!(second.next, None);
+}
