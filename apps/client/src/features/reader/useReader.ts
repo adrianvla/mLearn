@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
     DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { blockKey, blockPosition, byteLength, nextPassageOffset, positionKey, type VisiblePassage } from './documentFlow';
+import { blockKey, blockPosition, byteLength, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 type Session = ReturnType<RuntimeClient['beginSourceSession']>;
@@ -33,6 +33,8 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     const passages = useRef<VisiblePassage[]>([]);
     const projections = useRef(new Map<string, DocumentAnalysisBatch>());
     const fillVisible = useRef<(() => void) | null>(null);
+    // Bumped by a Knowledge refresh: analyses requested before it carry stale status.
+    const knowledgeGeneration = useRef(0);
     const scope = useRef<object | null>(null);
     const session = useRef<Session | null>(null);
     const operation = useRef<object | null>(null);
@@ -137,11 +139,18 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
 
     const imageMode = window?.source.format === 'images' || window?.source.format === 'pdf'
         && (originalPages ?? returnedPage !== null);
+    // Until the viewport reports its passages, the landing position is the visible passage.
+    function visiblePassages(value: DocumentWindow): readonly VisiblePassage[] {
+        if (passages.current.length) return passages.current;
+        const point = visible.current;
+        const block = point && value.blocks.find(item => item.resource === point.resource && item.id === point.blockId);
+        return point && block ? [{ ...point, end: byteLength(block.text) }] : [];
+    }
     function publishAnalysis(value: DocumentWindow, entries: Map<string, DocumentAnalysisBatch>) {
         const ordered = new Map(value.blocks.map((block, index) => [blockKey(block.resource, block.id), index]));
         const results = [...entries.values()];
         const latest = results.at(-1);
-        if (!latest) return;
+        if (!latest) { setBatch(null); return; }
         const order = (block: { resource: string; blockId: string }) => ordered.get(blockKey(block.resource, block.blockId)) ?? 0;
         const blocks = results.flatMap(item => item.blocks).sort((a, b) => order(a) - order(b) || a.start - b.start);
         const knowledge = new Map(results.flatMap(item => item.knowledge.map(entry => [JSON.stringify(entry.key), entry] as const)));
@@ -159,13 +168,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const entries = projections.current;
         const failed = new Map<string, string>();
         const valid = () => live && scope.current === active && owned.isCurrent() && projections.current === entries;
-        // Until the viewport reports its passages, the landing position is the visible passage.
-        function viewport(): readonly VisiblePassage[] {
-            if (passages.current.length) return passages.current;
-            const point = visible.current;
-            const block = point && loaded.blocks.find(item => item.resource === point.resource && item.id === point.blockId);
-            return point && block ? [{ ...point, end: byteLength(block.text) }] : [];
-        }
+        const viewport = () => visiblePassages(loaded);
         function nextPassage(): DocumentPosition | null {
             const slices = [...entries.values()].flatMap(result => result.blocks).sort((a, b) => a.start - b.start);
             for (const passage of viewport()) {
@@ -186,8 +189,10 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                     const { resource, blockId } = point;
                     setAnalysisPending(true);
                     try {
+                        const generation = knowledgeGeneration.current;
                         const result = await client.analyzeDocument(loaded.source.id, point);
                         if (!valid()) return;
+                        if (generation !== knowledgeGeneration.current) continue;
                         const { source } = loaded;
                         const slice = result.blocks.find(block => block.resource === resource && block.blockId === blockId);
                         if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
@@ -315,18 +320,27 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         // The existing native analysis owner caches immutable tokenization under
         // source/package/chunk identity and refreshes Knowledge on every read.
         // Reuse that owner rather than reimplementing its status merge in React.
-        const visibleBlocks = new Set(passages.current.map(point => blockKey(point.resource, point.blockId)));
-        for (const [key, result] of [...entries]) {
-            const first = result.blocks[0];
-            if (!first || !visibleBlocks.has(blockKey(first.resource, first.blockId))) continue;
-            const refreshed = await client.analyzeDocument(result.sourceId, { parserRevision: result.parserRevision,
-                resource: first.resource, blockId: first.blockId, offset: first.start });
-            if (scope.current !== active || !owned.isCurrent() || projections.current !== entries) return;
-            // Re-insert last: publishAnalysis lets later entries win, so refreshed Knowledge beats off-screen passages.
-            entries.delete(key);
-            entries.set(key, refreshed);
+        knowledgeGeneration.current += 1;
+        const stillCurrent = () => scope.current === active && owned.isCurrent() && projections.current === entries;
+        // Results touching nothing visible are dropped so they are analysed again, with current status, when shown.
+        const { keep, drop } = refreshedResults(entries, visiblePassages(value));
+        for (const key of drop) entries.delete(key);
+        try {
+            for (const key of keep) {
+                const result = entries.get(key);
+                const first = result?.blocks[0];
+                if (!result || !first) continue;
+                const refreshed = await client.analyzeDocument(result.sourceId, { parserRevision: result.parserRevision,
+                    resource: first.resource, blockId: first.blockId, offset: first.start });
+                if (!stillCurrent()) return;
+                // Re-insert last: publishAnalysis lets later entries win, so refreshed Knowledge beats off-screen passages.
+                entries.delete(key);
+                entries.set(key, refreshed);
+            }
+        } finally {
+            // Publish even after a failed read, so dropped passages never keep their pre-claim status on screen.
+            if (stillCurrent()) { publishAnalysis(value, entries); fillVisible.current?.(); }
         }
-        publishAnalysis(value, entries);
     }
     return { window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
         error, analysisError, contentsError, saveError, persist, navigate, locate, cancel, onPosition, appearance,

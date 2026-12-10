@@ -8,6 +8,17 @@ export const blockKey = (resource: string, blockId: string) => JSON.stringify([r
 export const positionKey = (position: DocumentPosition | null) => position ? JSON.stringify(position) : '';
 export type VisiblePassage = DocumentPosition & { readonly end: number };
 
+/** Analysis results a Knowledge refresh re-reads: any result touching a visible block. The rest are dropped. */
+export function refreshedResults<T extends { readonly blocks: readonly { readonly resource: string; readonly blockId: string }[] }>(
+    entries: ReadonlyMap<string, T>, visible: readonly VisiblePassage[]): { readonly keep: string[]; readonly drop: string[] } {
+    const shown = new Set(visible.map(point => blockKey(point.resource, point.blockId)));
+    const keep: string[] = [];
+    const drop: string[] = [];
+    for (const [key, result] of entries)
+        (result.blocks.some(block => shown.has(blockKey(block.resource, block.blockId))) ? keep : drop).push(key);
+    return { keep, drop };
+}
+
 export function nextPassageOffset(passage: VisiblePassage, slices: readonly DocumentAnalyzedBlock[]) {
     let offset = passage.offset;
     for (const slice of slices) {

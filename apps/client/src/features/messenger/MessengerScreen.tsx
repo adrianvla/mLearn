@@ -342,7 +342,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onInspect={(token, anchor) => {
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
-                    setInspection({ sourceForm: token.text, targets: token.targets, anchor, sourceAnchor,
+                    setInspection({ sourceForm: token.displayText ?? token.text, targets: token.targets, anchor, sourceAnchor,
                       context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision, showContext: true });
                   }} />}
               </View>

@@ -79,9 +79,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [retry, setRetry] = useState<ClaimChange | null>(null);
     const [lookupVersion, setLookupVersion] = useState(0);
     const [expandedCapability, setExpandedCapability] = useState<string | null>(null);
-    // The claim popover opens on the capability that colours words in text; without the
-    // package description the entry's first capability is the fallback.
-    const [annotationCapability, setAnnotationCapability] = useState<string | null>(null);
+    // The claim popover opens on the capability that colours words in text. Knowledge stays
+    // unavailable until the description arrives; if it cannot be read the first capability opens.
+    const [annotationCapability, setAnnotationCapability] = useState<string | null | undefined>(undefined);
     useEffect(() => {
         let live = true;
         client.describeLanguage(packageId).then(value => { if (live) setAnnotationCapability(value.annotationCapability); },
@@ -349,7 +349,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 accessibilityLabel="Knowledge"
                 accessibilityValue={{ text: claim.label }}
                 accessibilityState={{ expanded: expandedCapability !== null }}
-                disabled={busy || result?.knowledge.claim === 'unavailable'}
+                disabled={busy || result?.knowledge.claim === 'unavailable' || annotationCapability === undefined}
                 onPress={() => { setEvidenceCapability(null); setExpandedCapability(value => value ? null
                     : practiceRetry?.capability ?? entry.capabilities.find(cap => cap.id === annotationCapability)?.id
                         ?? entry.capabilities[0]?.id ?? null); }} /> : null}

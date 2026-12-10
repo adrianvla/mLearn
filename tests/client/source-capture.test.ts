@@ -436,7 +436,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             ? { path: args.path, namespace: 'capture-owner' } : undefined);
         builder.onLoad({ filter: /.*/, namespace: 'capture-owner' }, () => ({
           loader: 'ts', resolveDir: resolve('.'), contents: `
-            export { cueAnchor, emptyMaterial } from './apps/client/src/features/material/content';
+            export { cueAnchor, displayedText, emptyMaterial } from './apps/client/src/features/material/content';
             export { CaptureList } from './apps/client/src/features/material/CaptureList';
             export { SourceCapture } from './apps/client/src/features/material/SourceCapture';
             export { useSourcePractice } from './apps/client/src/features/material/useSourcePractice';

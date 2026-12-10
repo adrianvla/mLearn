@@ -17,7 +17,7 @@ import type { useReader } from './useReader';
 
 export type ReaderPanel = 'vocabulary' | 'appearance' | 'options';
 type Strip = { readonly message: string; readonly detail?: string | null; readonly action: ReaderNotice['action'];
-    readonly onAction: () => void };
+    readonly onAction: () => void; readonly onRetry?: () => void };
 
 const triggers: readonly { value: InspectionMode; label: string }[] = [
     { value: 'click', label: 'Click' }, { value: 'immediate', label: 'Hover' },
@@ -134,6 +134,7 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
             <FailureNotice message={notice.message} detail={notice.detail} testID="reader-status-notice">
                 {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed language version' : 'Retry'} variant="secondary" size="compact"
                     onPress={notice.onAction} /> : null}
+                {notice.onRetry ? <Button label="Retry" variant="secondary" size="compact" onPress={notice.onRetry} /> : null}
             </FailureNotice>
         </View> : <View style={styles.state}><Text variant="detail" muted numberOfLines={1} accessibilityLiveRegion="polite"
             testID="reader-status-text">{status}</Text></View>}

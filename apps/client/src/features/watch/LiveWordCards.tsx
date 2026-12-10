@@ -61,7 +61,7 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
             // next word. The initial dictionary alternative is not a sense rank.
             const target = token.targets[0];
             if (target && candidates.size < 6 && !candidates.has(target))
-                candidates.set(target, { sourceForm: token.text, context: cue.cue.text, alternatives: token.targets,
+                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: cue.cue.text, alternatives: token.targets,
                     sourceAnchor: cueAnchor(source, cue.cue, token, Math.max(0, cue.cue.startMs - source.subtitleOffsetMs)) });
         }
     }

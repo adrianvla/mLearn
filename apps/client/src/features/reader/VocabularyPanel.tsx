@@ -38,7 +38,7 @@ export function documentWords(source: DocumentRecord, batch: DocumentAnalysisBat
             && item.tokenStart === token.start)?.status ?? 'untracked';
         words.push({ targets: token.targets, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
             candidate: { key: targetId, knowledgeStatus: status, presentation: token.presentation,
-                content: { ...emptyMaterial(source.packageId), targetId, phrase: token.text, packageRevision: batch.packageRevision,
+                content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text, packageRevision: batch.packageRevision,
                     context: block.text, source: documentAnchor(source, block, token) } } });
     }
     return words;
@@ -61,7 +61,7 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
                     && annotation.tokenStart === token.start)?.status ?? 'pending';
                 words.push({ targets: token.targets, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
                     candidate: { key: targetId, knowledgeStatus: status, presentation: token.presentation,
-                        content: { ...emptyMaterial(source.packageId), targetId, phrase: token.text,
+                        content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text,
                             packageRevision: item.batch.packageRevision, context: imageContext(item.page, region),
                             source: imageAnchor(source, item.page, item.descriptor.pageIndex, region, token) } } });
             }

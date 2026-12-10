@@ -194,7 +194,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
-        : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId) }
+        : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId), onRetry: reader.retryAnalysis }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
         : null;
     const languageControls = source ? <ReaderOptionsPanel client={client} source={source} reader={reader} imageMode={imageMode}
@@ -212,8 +212,9 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
                     : imageLookupFailed ? notices.lookupFailed.message
                     : 'Text recognized, but no words were found with the current language.' : null}
-            languageRecovery={imageMode && imageReader.outdated && !imageReader.recognizing ? <>
-                <Text variant="caption" muted>This language has its own text recognition.</Text>
+            languageRecovery={imageMode && imageReader.outdated && !imageReader.recognizing
+                && imageReader.provider?.packageId === source.packageId ? <>
+                <Text variant="caption" muted>This language has its own text recognition. Corrections stay with the earlier recognition.</Text>
                 <Button label="Recognize again" variant="secondary" size="compact" disabled={imageReader.pending}
                     onPress={imageReader.recognizeAgain} />
             </> : recognizedWithoutWords ? languageUpdated
@@ -319,7 +320,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                             || item.batch.packageId !== sourceWindow.source.packageId
                             || item.batch.packageVersion !== sourceWindow.source.packageVersion) return;
                         reader.onPosition(item.descriptor.position, true);
-                        inspect({ sourceForm: token.text, context: imageContext(item.page, region), targets: token.targets, anchor,
+                        inspect({ sourceForm: token.displayText ?? token.text, context: imageContext(item.page, region), targets: token.targets, anchor,
                             sourceAnchor: imageAnchor(sourceWindow.source, item.page, item.descriptor.pageIndex, region, token),
                             packageRevision: item.batch.packageRevision });
                     }} /> : sourceWindow && focused && !imageMode ? <DocumentViewport window={sourceWindow} batch={reader.batch}
@@ -338,7 +339,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                             && item.tokens.some(token => token.start === start));
                         const token = block?.tokens.find(item => item.start === start);
                         if (!batch || !block || !token?.targets.length || reader.pending) return;
-                        inspect({ sourceForm: token.text, context: block.text, targets: token.targets, anchor,
+                        inspect({ sourceForm: token.displayText ?? token.text, context: block.text, targets: token.targets, anchor,
                             sourceAnchor: documentAnchor(sourceWindow.source, block, token), packageRevision: batch.packageRevision });
                     }} /> : <View style={styles.empty}>
                     {reader.error ? <>

@@ -15,7 +15,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
 import type { Inspection } from '../inspector';
-import { cueAnchor, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type CaptureCandidate } from '../material';
+import { cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type CaptureCandidate } from '../material';
 import { useRouter } from 'expo-router';
 
 const known = (status: CaptureCandidate['knowledgeStatus']) => status === 'claimed_known' || status === 'assessed_known';
@@ -144,7 +144,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     try {
       const position = await client.cuePosition(source.id, source.subtitleRevision, cue.index);
       if (current.current !== identity || owner !== generation.current) return;
-      onInspect({ sourceForm: token.text, context: cue.text, targets: token.targets, anchor,
+      onInspect({ sourceForm: token.displayText ?? token.text, context: cue.text, targets: token.targets, anchor,
         sourceAnchor: cueAnchor(source, cue, token, position), packageRevision: prepared?.packageRevision,
         showContext: true, onChanged: refreshAnalysis });
     } catch (cause) {
@@ -163,7 +163,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     seen.add(targetId);
     // The bulk action resolves each selected cue's native media time on demand.
     captureCandidates.push({ key: targetId, knowledgeStatus: status, presentation: token.presentation, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
-      targetId, packageRevision: prepared?.packageRevision ?? null, phrase: token.text, context: analyzed.cue.text,
+      targetId, packageRevision: prepared?.packageRevision ?? null, phrase: token.displayText ?? token.text, context: displayedText(analyzed.cue.text, analyzed.tokens),
       source: cueAnchor(source, analyzed.cue, token, Math.max(0, analyzed.cue.startMs - source.subtitleOffsetMs)) } });
   }
   // "Unknown first" orders, it does not hide: known words keep their place after the rest (stable sort).

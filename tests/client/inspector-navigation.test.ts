@@ -43,7 +43,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           packageRevision: revision,
           entry: { targetId, headword: 'headword ' + targetId, definition: 'meaning ' + targetId,
             summary: null, reading: null, presentation: null, senses: null,
-            attribution: 'fixture', capabilities: [{ id: 'meaning', label: 'Meaning' }] },
+            attribution: 'fixture', capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }] },
           knowledge: { claim: window.graphKnowledgeScenario ? projection(targetId).status
               : targetId === 'alternative' ? 'claimed_known' : 'untracked',
             projections: window.graphKnowledgeScenario ? [projection(targetId)] : [] }
@@ -61,7 +61,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             }
             return Promise.resolve(lookup(targetId));
           },
-          describeLanguage: async () => ({ language: 'fixture', label: 'Fixture', capabilities: [{ id: 'meaning', label: 'Meaning' }],
+          // The annotation capability is deliberately not the entry's first capability.
+          describeLanguage: async () => ({ language: 'fixture', label: 'Fixture',
+            capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }],
             annotationCapability: 'meaning', attribution: 'Fixture' }),
           prepareClaim: (key, known) => ({ commandId: 'claim-' + command++, key, known }),
           changeClaim: async change => { claims.push(change); },
