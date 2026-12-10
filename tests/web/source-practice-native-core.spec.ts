@@ -72,7 +72,8 @@ test('visible unsaved source words use canonical Practice and retain their exact
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Sessions', exact: true }).click();
-    await page.getByRole('button', { name: `Open Word Practice ${session.id}`, exact: true }).click();
+    // The later Word Sync is the continuation; the suspended practice is reopened by its purpose.
+    await page.getByRole('button', { name: /^Open session: Word Practice · / }).click();
     await page.getByRole('button', { name: 'Resume', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
     expect((await client.reviewSession(session.id)).mode).toEqual(session.mode);

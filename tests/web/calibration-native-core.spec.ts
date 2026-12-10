@@ -44,7 +44,9 @@ test('Word Sync preserves actual calibrated responses through restart and Undo',
       }
       await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Sessions', exact: true }).click();
-      const reopen = page.getByRole('button', { name: `Open Word Sync ${started.id}`, exact: true });
+      // The only session is the continuation row, named by its purpose rather than an identifier.
+      const reopen = page.getByRole('button', { name: /^Continue Word Sync: / });
+      await expect(reopen).toHaveCount(1);
       await expect(reopen).toBeVisible();
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });

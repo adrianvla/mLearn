@@ -443,7 +443,8 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   await page.screenshot({ path: info.outputPath('adjust.png'), fullPage: true });
   await page.evaluate(() => { window.__reviewTest.fail = true; });
   await page.keyboard.press('4'); await page.keyboard.press('4');
-  await expect(page.getByRole('alert')).toHaveText('Your Review progress wasn’t saved.');
+  // The mock has no dictionary, so the revealed card's pronunciation notice is a second alert.
+  await expect(page.getByRole('alert').filter({ hasText: 'Review progress' })).toHaveText('Your Review progress wasn’t saved.');
   await page.screenshot({ path: info.outputPath('failed-save.png'), fullPage: true });
   await page.getByRole('button', { name: 'Retry Review save', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeVisible();

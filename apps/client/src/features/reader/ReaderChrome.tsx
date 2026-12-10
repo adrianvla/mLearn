@@ -81,8 +81,10 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
     // Page layout acts on page images; a plain-text source has none, so its toolbar keeps room for the title.
     const layout = imageMode || roomy && pageImages ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} />
         : pageImages ? <Text variant="detail" muted accessibilityLabel="Page layout: images only">Images only</Text> : null;
-    // Reflow in source order rather than placing any control in a horizontal scroller.
-    return <View testID="reader-toolbar" style={[styles.toolbar, { paddingLeft: leadingInset }]}>
+    const actions = <>{writing}{appearance}{layout}{options}</>;
+    // Wide windows reflow in source order. Narrow windows keep page turns and Vocabulary beside the
+    // title and give the remaining controls one scrolling row, so the toolbar stays two rows high.
+    return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar, { paddingLeft: leadingInset }]}>
         <View style={[styles.leading, !wide && styles.narrowLeading]}>
             <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
                 variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} />
@@ -91,9 +93,11 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
                 testID="reader-title">{title}</Text></View>
             {/* The status strip always shows the position; the toolbar repeats it only where there is room. */}
             {position && roomy ? <Text variant="detail" muted testID="reader-toolbar-position">{position}</Text> : null}
+            {!wide ? <View style={styles.trailing}>{navigation}</View> : null}
         </View>
-        {writing}{appearance}{layout}{options}
-        <View style={styles.trailing}>{navigation}</View>
+        {wide ? <>{actions}<View style={styles.trailing}>{navigation}</View></>
+            : <ScrollView horizontal style={styles.narrowActions} contentContainerStyle={styles.actions}
+                keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{actions}</ScrollView>}
     </View>;
 }
 
@@ -299,7 +303,10 @@ const styles = StyleSheet.create(theme => ({
         paddingRight: theme.spacing.small, paddingVertical: theme.spacing.small,
         borderBottomWidth: 1, borderColor: theme.colors.border, _web: { userSelect: 'none' } },
     leading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, flexGrow: 1, flexBasis: 136, minWidth: 0 },
+    narrowToolbar: { rowGap: theme.spacing.small / 2, paddingVertical: theme.spacing.small / 2 },
     narrowLeading: { flexBasis: '100%' },
+    narrowActions: { flexGrow: 1, flexBasis: '100%', minWidth: 0 },
+    actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
     title: { flexShrink: 1, minWidth: 0 },
     narrowTitle: { minWidth: 48 },
     trailing: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },

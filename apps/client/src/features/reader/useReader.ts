@@ -159,9 +159,16 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const entries = projections.current;
         const failed = new Map<string, string>();
         const valid = () => live && scope.current === active && owned.isCurrent() && projections.current === entries;
+        // Until the viewport reports its passages, the landing position is the visible passage.
+        function viewport(): readonly VisiblePassage[] {
+            if (passages.current.length) return passages.current;
+            const point = visible.current;
+            const block = point && loaded.blocks.find(item => item.resource === point.resource && item.id === point.blockId);
+            return point && block ? [{ ...point, end: byteLength(block.text) }] : [];
+        }
         function nextPassage(): DocumentPosition | null {
             const slices = [...entries.values()].flatMap(result => result.blocks).sort((a, b) => a.start - b.start);
-            for (const passage of passages.current) {
+            for (const passage of viewport()) {
                 const { resource, blockId, parserRevision } = passage;
                 if (failed.has(blockKey(resource, blockId))) continue;
                 const offset = nextPassageOffset(passage, slices);
@@ -199,7 +206,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             } finally {
                 running = false;
                 if (valid()) {
-                    const error = passages.current.map(point => failed.get(blockKey(point.resource, point.blockId))).find(Boolean);
+                    const error = viewport().map(point => failed.get(blockKey(point.resource, point.blockId))).find(Boolean);
                     setAnalysisError(error ?? '');
                     setAnalysisPending(false);
                 }
