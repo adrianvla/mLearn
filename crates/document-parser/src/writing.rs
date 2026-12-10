@@ -18,9 +18,10 @@ pub enum WritingMode {
 
 #[derive(Default)]
 pub(super) struct Styles {
-    rules: Vec<Rule>,
+    rules: Vec<SharedRule>,
 }
-#[derive(Clone)]
+/// Rules are shared, never deep-copied, when a cached sheet is reused.
+type SharedRule = std::rc::Rc<Rule>;
 struct Rule {
     selector: Selector,
     mode: WritingMode,
@@ -72,11 +73,12 @@ fn selector(input: &mut Parser<'_, '_>) -> Option<Selector> {
 pub(super) struct StyleCache {
     /// Only complete flattenings: a result cut short by an import cycle depends on
     /// the path that reached it and must not be reused from another chapter.
-    flattened: std::collections::HashMap<String, Vec<Rule>>,
+    flattened: std::collections::HashMap<String, Vec<SharedRule>>,
     /// Results for sheets linked from chapters. Entered with no ancestry, a linked
     /// sheet's result (cycles included) depends on that sheet alone.
-    linked: std::collections::HashMap<String, Vec<Rule>>,
-    sheets: usize,
+    linked: std::collections::HashMap<String, Vec<SharedRule>>,
+    /// Distinct sheet files decoded across the book.
+    decoded: std::collections::HashSet<String>,
     bytes: usize,
     /// Rules copied out of sheets (cache reuse included), bounded across the book.
     materialized: usize,
@@ -87,7 +89,7 @@ impl StyleCache {
         Self {
             flattened: Default::default(),
             linked: Default::default(),
-            sheets: 0,
+            decoded: Default::default(),
             bytes: 0,
             materialized: 0,
             control,
@@ -97,7 +99,11 @@ impl StyleCache {
         self.materialized = self.materialized.saturating_add(rules);
         check(self.materialized, 65_536, "CSS rule work")
     }
-    fn linked_sheet(&mut self, path: &str, archive: &archive::Archive) -> Result<Vec<Rule>, Error> {
+    fn linked_sheet(
+        &mut self,
+        path: &str,
+        archive: &archive::Archive,
+    ) -> Result<Vec<SharedRule>, Error> {
         if let Some(count) = self.linked.get(path).map(Vec::len) {
             self.charge(count)?;
             return Ok(self.linked[path].clone());
@@ -115,7 +121,7 @@ impl StyleCache {
         path: &str,
         archive: &archive::Archive,
         ancestry: &mut Vec<String>,
-    ) -> Result<(Vec<Rule>, bool), Error> {
+    ) -> Result<(Vec<SharedRule>, bool), Error> {
         self.control.check()?;
         if let Some(count) = self.flattened.get(path).map(Vec::len) {
             self.charge(count)?;
@@ -127,6 +133,9 @@ impl StyleCache {
         let Ok(source) = archive.text(path) else {
             return Ok((Vec::new(), false));
         };
+        if self.decoded.insert(path.to_owned()) {
+            check(self.decoded.len(), 256, "CSS stylesheets")?;
+        }
         ancestry.push(path.to_owned());
         let flattened = self.flatten(path, source, archive, ancestry);
         ancestry.pop();
@@ -143,13 +152,12 @@ impl StyleCache {
         source: &str,
         archive: &archive::Archive,
         ancestry: &mut Vec<String>,
-    ) -> Result<(Vec<Rule>, bool), Error> {
-        self.sheets = self.sheets.saturating_add(1);
+    ) -> Result<(Vec<SharedRule>, bool), Error> {
+        // Reparses (cycles reached from different linked roots) are bounded by bytes.
         self.bytes = self.bytes.saturating_add(source.len());
-        check(self.sheets, 256, "CSS stylesheets")?;
         check(
             self.bytes,
-            Limits::default().entry_bytes,
+            Limits::default().entry_bytes.saturating_mul(4),
             "CSS source bytes",
         )?;
         let mut flattened = Vec::new();
@@ -160,7 +168,7 @@ impl StyleCache {
             match rule {
                 Ok(rules) => {
                     self.charge(rules.len())?;
-                    flattened.extend(rules);
+                    flattened.extend(rules.into_iter().map(SharedRule::new));
                 }
                 Err((_, text))
                     if text

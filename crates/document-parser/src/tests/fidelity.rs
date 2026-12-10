@@ -366,3 +366,37 @@ fn a_cyclic_shared_sheet_is_parsed_once_for_a_long_book() {
             .all(|block| block.writing_mode == Some(WritingMode::VerticalRl))
     );
 }
+
+#[test]
+fn many_linked_roots_sharing_one_import_cycle_stay_within_the_sheet_budget() {
+    // Given 100 chapters, each linking its own root sheet that imports a shared two-sheet cycle.
+    let names: Vec<String> = (0..100).map(|index| format!("c{index}.xhtml")).collect();
+    let bodies: Vec<String> = (0..100)
+        .map(|index| format!(r#"<html class="v"><head><link rel="stylesheet" href="r{index}.css"/></head><body><p>A</p></body></html>"#))
+        .collect();
+    let roots: Vec<String> = (0..100).map(|index| format!("r{index}.css")).collect();
+    let chapters: Vec<(&str, &str)> = names
+        .iter()
+        .zip(&bodies)
+        .map(|(name, body)| (name.as_str(), body.as_str()))
+        .collect();
+    let mut sheets: Vec<(&str, &str)> = roots
+        .iter()
+        .map(|root| (root.as_str(), r#"@import "a.css";"#))
+        .collect();
+    sheets.push((
+        "a.css",
+        r#"@import "b.css"; .v { writing-mode: vertical-rl; }"#,
+    ));
+    sheets.push(("b.css", r#"@import "a.css";"#));
+    let bytes = styled_epub(&chapters, &sheets);
+    // When the book is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then every chapter carries the imported mode.
+    assert!(
+        document
+            .blocks
+            .iter()
+            .all(|block| block.writing_mode == Some(WritingMode::VerticalRl))
+    );
+}
