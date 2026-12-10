@@ -165,7 +165,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
       || vocabulary && filter === 'hovered' && !token.targets.some(target => hovered.has(target))) continue;
     seen.add(targetId);
     // The bulk action resolves each selected cue's native media time on demand.
-    captureCandidates.push({ key: targetId, knowledgeStatus: status, presentation: token.presentation, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
+    captureCandidates.push({ key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
       targetId, packageRevision: prepared?.packageRevision ?? null, phrase: token.displayText ?? token.text, context: displayedText(analyzed.cue.text, analyzed.tokens),
       source: cueAnchor(source, analyzed.cue, token, Math.max(0, analyzed.cue.startMs - source.subtitleOffsetMs)) } });
   }

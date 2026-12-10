@@ -20,6 +20,8 @@ export type CaptureCandidate = {
   readonly resolveCuePosition?: boolean;
   readonly knowledgeStatus?: string;
   readonly presentation?: AnalyzedToken['presentation'];
+  /** The exact source slice the presentation's reading offsets index; its readings carry the shown base. */
+  readonly surface?: string;
 };
 type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
 
@@ -235,7 +237,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         }} /> : null;
       const content = <View style={actions ? styles.action : cards ? styles.card : styles.item(tone === 'media')}>
         {!actions ? <View style={styles.wordHeading(cards)}>
-        {onInspect && cards ? <LinguisticWord text={candidate.content.phrase} presentation={candidate.presentation} variant="listTitle"
+        {onInspect && cards ? <LinguisticWord text={candidate.surface ?? candidate.content.phrase} presentation={candidate.presentation} variant="listTitle"
           activation={{ status: candidate.knowledgeStatus ?? 'pending', onActivate: anchor => onInspect(candidate, anchor) }} />
           : onInspect ? <InlineWord text={candidate.content.phrase} status={candidate.knowledgeStatus ?? 'pending'}
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />

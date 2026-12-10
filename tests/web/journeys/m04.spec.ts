@@ -119,6 +119,13 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await expect(capture.getByRole('alert').filter({ hasText: 'Save changes before leaving this Material?' })).toBeVisible();
     await capture.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(capture).toHaveCount(0);
+    // A vocabulary card keeps the reading the subtitle authored for its word.
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
+    const vocabulary = page.getByRole('dialog', { name: 'Vocabulary', exact: true });
+    await expect(vocabulary.getByText('きのう', { exact: true }).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(vocabulary).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByTestId('home-open-review').click();
