@@ -242,7 +242,7 @@ test('Material collections preserve exact counts and native order through paging
     await page.getByRole('button', { name: 'Search Material', exact: true }).click();
     await expect(page.getByText('0 of 0 items', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Include excluded', exact: true }).click();
-    await expect(page.getByText('1 of 1 items', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 of 1 item', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit entry-24', exact: true })).toBeVisible();
     await backend.crashRestart();
     expect(await client.collectionSelectionPage(selections[0].id)).toEqual(frozen);
@@ -261,7 +261,7 @@ test('Material collections preserve exact counts and native order through paging
     await page.getByRole('combobox', { name: /^Condition 2 Material state:/ }).click();
     await page.getByRole('option', { name: 'Excluded', exact: true }).click();
     await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
-    await expect(page.getByText('1 of 1 items', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 of 1 item', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit entry-24', exact: true })).toBeAttached();
     await page.getByRole('button', { name: 'Filters', exact: true }).click();
     await page.getByRole('button', { name: 'Condition 2 negated', exact: true }).click();

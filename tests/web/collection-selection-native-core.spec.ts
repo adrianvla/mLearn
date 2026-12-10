@@ -46,7 +46,7 @@ test('management selection survives paging, edits, a lost receipt and native res
     await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
     await page.getByRole('textbox', { name: 'Search Material', exact: true }).fill('entry-07');
     await page.getByRole('button', { name: 'Search Material', exact: true }).click();
-    await expect(page.getByText('1 of 1 items', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 of 1 item', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Select entry-07', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await client.updateMaterial(client.prepareMaterialEdit(saved[0], { ...saved[0].content, notes: 'later edit' }, false));
     await selectionAction(page, 'Refresh selections');

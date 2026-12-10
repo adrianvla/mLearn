@@ -35,7 +35,7 @@ async function pageTools(page: Page) {
   return tools;
 }
 
-async function start(page: Page, home = false, orientation: 'topToBottom' | 'vertical-rl' | null = null, pdf = false, withSenses = false, theme = initialTheme, status = 'untracked', recognized = true) {
+async function start(page: Page, home = false, orientation: 'topToBottom' | 'vertical-rl' | null = null, pdf = false, withSenses: boolean | 'one' = false, theme = initialTheme, status = 'untracked', recognized = true) {
   await page.addInitScript(({ theme, orientation, pdf, withSenses, status }) => {
     const source: DocumentWindow = {
       source: { id: 'scan-book', title: 'Original image collection', documentPath: '/owned/collection.images',
@@ -365,7 +365,9 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             }
             case 'inspect_target': return JSON.stringify({ type: 'entry', packageVersion: '1', packageRevision: 'a'.repeat(64),
               entry: { targetId: 'line-0', headword: '東京', reading: 'とうきょう', partOfSpeech: 'noun', definition: 'Tokyo',
-                summary: 'Tokyo', senses: withSenses ? [
+                summary: 'Tokyo', senses: withSenses === 'one' ? [
+                  { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+                ] : withSenses ? [
                   { heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] },
                   { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
                 ] : null, attribution: 'Fixture dictionary', capabilities: [{ id: 'reading', label: 'Reading' }] },
@@ -902,6 +904,25 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
     source: { sourceId: 'scan-book' },
   } }] } });
   await page.screenshot({ path: testInfo.outputPath('inspector-saved-actions.png') });
+});
+
+test(`Inspector captures the only meaning of a single-sense entry at ${width}px`, async ({ page }) => {
+  // Given an entry whose dictionary offers exactly one sense.
+  await page.setViewportSize({ width, height: 900 });
+  await start(page, false, null, false, 'one');
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  // Then there is no choice to make, and a capture keeps that whole sense rather than the summary.
+  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: /^Select sense/ })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeVisible();
+  const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
+  expect(captures).toHaveLength(1);
+  expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
+    sense: { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    meaning: 'Tokyo metropolitan area',
+  } }] } });
 });
 
 test(`Inspector footer keeps primary actions visible and secondary actions reachable at ${width}px`, async ({ page }, testInfo) => {

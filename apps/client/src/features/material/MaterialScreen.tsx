@@ -321,7 +321,7 @@ export function MaterialScreen() {
       {compact ? <Button label="View options" variant="quiet" size="compact"
         icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
         onPress={() => setViewOptions(value => !value)} /> : null}
-      {page ? <Text variant="caption" muted>{page.items.length} of {page.count} items</Text> : null}
+      {page ? <Text variant="caption" muted>{page.items.length} of {page.count} {page.count === 1 ? 'item' : 'items'}</Text> : null}
       <Button label="Refresh Material" icon="sync" iconOnly variant="quiet" size="compact" disabled={pending}
         onPress={() => { setAfter(null); setReload(value => value + 1); }} />
       <Button ref={proposalTrigger} label="Review proposals" variant="quiet" size="compact" onPress={() => {
