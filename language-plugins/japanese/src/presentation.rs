@@ -176,14 +176,11 @@ fn build(
     Ok((Some(value), levels))
 }
 
-/// Latin letters of any width (small, café, ＳＭＡＬＬ); digits and symbols alone are not words here.
-fn latin_word(written: &str) -> bool {
-    written.chars().any(char::is_alphabetic)
-        && written.chars().all(|c| {
-            !c.is_alphabetic()
-                || c.is_ascii_alphabetic()
-                || matches!(c, '\u{00c0}'..='\u{024f}' | '\u{ff21}'..='\u{ff3a}' | '\u{ff41}'..='\u{ff5a}')
-        })
+/// Ruby is a guide to Japanese script; Latin words, digits and symbols keep their own spelling.
+fn has_japanese(written: &str) -> bool {
+    written.chars().any(|c| {
+        matches!(c, '\u{3005}' | '\u{3006}' | '\u{3007}' | '\u{20000}'..='\u{2ffff}' | '\u{3041}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff66}'..='\u{ff9f}')
+    })
 }
 
 pub(super) fn token(
@@ -196,8 +193,7 @@ pub(super) fn token(
     let category = token.pos.first().map(String::as_str).unwrap_or("");
     let ruby = (!token.oov
         && !written.chars().all(char::is_whitespace)
-        // A Latin-script word keeps its own spelling; a kana loanword reading is not its pronunciation guide.
-        && !latin_word(written)
+        && has_japanese(written)
         // Sudachi's キゴウ class reading names the symbol, not its pronunciation.
         && !matches!(category, "補助記号" | "記号")
         && !reading.is_empty()
@@ -392,7 +388,7 @@ mod tests {
         );
     }
     #[test]
-    fn latin_script_words_get_no_kana_ruby() {
+    fn non_japanese_words_get_no_kana_ruby() {
         // Given Latin-script words inside Japanese text that Sudachi reads as loanwords, and a digit.
         let token = |surface: &str, reading: &str| Token {
             start: 0,
@@ -418,7 +414,7 @@ mod tests {
                 .and_then(|value| value["readings"].as_array().map(Vec::len))
                 .unwrap_or(0)
         };
-        // Then no kana reading is drawn over a Latin spelling of any width, while the digit keeps its reading.
+        // Then kana ruby is drawn only over Japanese script, never over Latin letters or digits.
         for (surface, reading) in [
             ("small", "スモール"),
             ("café", "カフェ"),
@@ -426,7 +422,8 @@ mod tests {
         ] {
             assert_eq!(readings(&token(surface, reading)), 0, "{surface}");
         }
-        assert!(readings(&token("3", "サン")) > 0);
+        assert_eq!(readings(&token("3", "サン")), 0);
+        assert!(readings(&token("東京", "トウキョウ")) > 0);
     }
     #[test]
     fn inflected_surface_ruby_does_not_borrow_lemma_accent() {

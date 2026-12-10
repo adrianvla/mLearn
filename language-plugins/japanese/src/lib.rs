@@ -152,7 +152,8 @@ fn without_notation(
 }
 
 fn is_kana(c: char) -> bool {
-    matches!(c, '\u{3041}'..='\u{309f}' | '\u{30a0}'..='\u{30ff}')
+    // Hiragana and katakana letters plus the prolonged-sound and iteration marks; not ・ or ゠.
+    matches!(c, '\u{3041}'..='\u{3096}' | '\u{309d}'..='\u{309f}' | '\u{30a1}'..='\u{30fa}' | '\u{30fc}'..='\u{30ff}')
 }
 
 /// The author's reading names its whole base run, so a run Sudachi split into
@@ -200,6 +201,97 @@ fn merge_authored_run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sudachi::input_text::Yomigana;
+
+    fn morpheme(text: &str, start: usize, end: usize, reading: &str) -> Token {
+        Token {
+            start,
+            end,
+            surface: text[start..end].into(),
+            display_text: None,
+            lemma: text[start..end].into(),
+            normalized: text[start..end].into(),
+            reading: reading.into(),
+            pos: vec!["名詞".into()],
+            oov: false,
+        }
+    }
+
+    #[test]
+    fn authored_run_with_a_kana_prefix_keeps_sudachi_morphemes() {
+        // Given お茶(ちゃ) where Sudachi's first morpheme お茶 starts before the authored base 茶.
+        let text = "お茶(ちゃ)";
+        let span = Yomigana {
+            base: 3..6,
+            reading: 7..13,
+            end: 14,
+        };
+        let mut tokens = vec![morpheme(text, 0, 6, "オチャ"), morpheme(text, 6, 14, "")];
+        // When applying the authored reading.
+        merge_authored_run(&mut tokens, text, &span, std::slice::from_ref(&span));
+        // Then お茶 is not merged under the reading ちゃ.
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|t| t.reading.as_str())
+                .collect::<Vec<_>>(),
+            ["オチャ", ""]
+        );
+    }
+
+    #[test]
+    fn kana_excludes_the_middle_dot_and_double_hyphen() {
+        assert!(is_kana('ち') && is_kana('ー') && is_kana('ゝ'));
+        assert!(!is_kana('・') && !is_kana('゠') && !is_kana('漢'));
+    }
+
+    #[test]
+    fn authored_run_continuing_into_kanji_is_not_merged() {
+        // Given 烈 / 空(れっくう)王, where Sudachi's last morpheme continues past the notation into kanji.
+        let text = "烈空(れっくう)王";
+        let span = Yomigana {
+            base: 0..6,
+            reading: 7..19,
+            end: 20,
+        };
+        let mut tokens = vec![
+            morpheme(text, 0, 3, "レツ"),
+            morpheme(text, 3, 23, "クウオウ"),
+        ];
+        // When applying the authored reading.
+        merge_authored_run(&mut tokens, text, &span, std::slice::from_ref(&span));
+        // Then no reading combines the authored kana with kanji.
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|t| t.reading.as_str())
+                .collect::<Vec<_>>(),
+            ["レツ", "クウオウ"]
+        );
+    }
+
+    #[test]
+    fn authored_run_ending_in_kana_merges_under_the_authored_reading() {
+        // Given 烈 / 空(れっくう) as two morphemes covering exactly the authored base.
+        let text = "烈空(れっくう)";
+        let span = Yomigana {
+            base: 0..6,
+            reading: 7..19,
+            end: 20,
+        };
+        let mut tokens = vec![morpheme(text, 0, 3, "レツ"), morpheme(text, 3, 20, "クウ")];
+        // When applying the authored reading.
+        merge_authored_run(&mut tokens, text, &span, std::slice::from_ref(&span));
+        // Then one unit carries the authored reading and clean display text.
+        assert_eq!(tokens.len(), 1);
+        assert_eq!(
+            (
+                tokens[0].reading.as_str(),
+                tokens[0].display_text.as_deref()
+            ),
+            ("れっくう", Some("烈空"))
+        );
+    }
 
     #[test]
     fn rejects_wrong_dictionary_before_parsing() {
