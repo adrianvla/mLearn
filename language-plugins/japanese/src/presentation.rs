@@ -176,6 +176,16 @@ fn build(
     Ok((Some(value), levels))
 }
 
+/// Latin letters of any width (small, café, ＳＭＡＬＬ); digits and symbols alone are not words here.
+fn latin_word(written: &str) -> bool {
+    written.chars().any(char::is_alphabetic)
+        && written.chars().all(|c| {
+            !c.is_alphabetic()
+                || c.is_ascii_alphabetic()
+                || matches!(c, '\u{00c0}'..='\u{024f}' | '\u{ff21}'..='\u{ff3a}' | '\u{ff41}'..='\u{ff5a}')
+        })
+}
+
 pub(super) fn token(
     token: &Token,
     targets: &[String],
@@ -187,7 +197,7 @@ pub(super) fn token(
     let ruby = (!token.oov
         && !written.chars().all(char::is_whitespace)
         // A Latin-script word keeps its own spelling; a kana loanword reading is not its pronunciation guide.
-        && !written.is_ascii()
+        && !latin_word(written)
         // Sudachi's キゴウ class reading names the symbol, not its pronunciation.
         && !matches!(category, "補助記号" | "記号")
         && !reading.is_empty()
@@ -383,15 +393,15 @@ mod tests {
     }
     #[test]
     fn latin_script_words_get_no_kana_ruby() {
-        // Given an English word inside Japanese text that Sudachi reads as a loanword.
-        let token = Token {
+        // Given Latin-script words inside Japanese text that Sudachi reads as loanwords, and a digit.
+        let token = |surface: &str, reading: &str| Token {
             start: 0,
-            end: 5,
-            surface: "small".into(),
+            end: surface.len(),
+            surface: surface.into(),
             display_text: None,
-            lemma: "small".into(),
-            normalized: "スモール".into(),
-            reading: "スモール".into(),
+            lemma: surface.into(),
+            normalized: reading.into(),
+            reading: reading.into(),
             pos: vec![
                 "名詞".into(),
                 "普通名詞".into(),
@@ -402,11 +412,21 @@ mod tests {
             ],
             oov: false,
         };
-        // Then no kana reading is drawn over its own spelling.
-        let value = super::token(&token, &[], &|_| Ok(None)).unwrap();
-        assert!(value.is_none_or(|value| value["readings"]
-            .as_array()
-            .is_none_or(|readings| readings.is_empty())));
+        let readings = |token: &Token| {
+            super::token(token, &[], &|_| Ok(None))
+                .unwrap()
+                .and_then(|value| value["readings"].as_array().map(Vec::len))
+                .unwrap_or(0)
+        };
+        // Then no kana reading is drawn over a Latin spelling of any width, while the digit keeps its reading.
+        for (surface, reading) in [
+            ("small", "スモール"),
+            ("café", "カフェ"),
+            ("ＳＭＡＬＬ", "スモール"),
+        ] {
+            assert_eq!(readings(&token(surface, reading)), 0, "{surface}");
+        }
+        assert!(readings(&token("3", "サン")) > 0);
     }
     #[test]
     fn inflected_surface_ruby_does_not_borrow_lemma_accent() {

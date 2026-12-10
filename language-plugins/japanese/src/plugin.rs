@@ -60,11 +60,9 @@ fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
     characters::count(metadata).map(|_| ())
 }
 fn capabilities() -> Vec<Capability> {
-    // The annotation capability comes first: Inspector opens it, so a claim
-    // made there is the one that recolours the word in the text.
     [
-        ("meaning", "Meaning"),
         ("written-recognition", "Written recognition"),
+        ("meaning", "Meaning"),
         ("reading", "Reading"),
         ("listening", "Listening recognition"),
     ]

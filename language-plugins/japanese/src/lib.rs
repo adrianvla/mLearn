@@ -119,33 +119,70 @@ impl JapaneseEngine {
             })
             .collect();
         for span in &spans {
-            apply_authored_reading(&mut tokens, text, span);
+            merge_authored_run(&mut tokens, text, span, &spans);
+        }
+        for token in &mut tokens {
+            let shown = without_notation(text, token.start, token.end, &spans);
+            if shown != token.surface {
+                token.display_text = Some(shown);
+            }
         }
         Ok(tokens)
     }
 }
 
+/// The source text of `start..end` with every authored reading notation removed.
+fn without_notation(
+    text: &str,
+    start: usize,
+    end: usize,
+    spans: &[sudachi::input_text::Yomigana],
+) -> String {
+    let mut shown = String::new();
+    let mut cursor = start;
+    for span in spans {
+        let (notation_start, notation_end) = (span.base.end.max(cursor), span.end.min(end));
+        if notation_start < notation_end {
+            shown.push_str(&text[cursor..notation_start]);
+            cursor = notation_end;
+        }
+    }
+    shown.push_str(&text[cursor..end]);
+    shown
+}
+
+fn is_kana(c: char) -> bool {
+    matches!(c, '\u{3041}'..='\u{309f}' | '\u{30a0}'..='\u{30ff}')
+}
+
 /// The author's reading names its whole base run, so a run Sudachi split into
-/// several morphemes becomes one unit carrying that reading.
-fn apply_authored_reading(
+/// several morphemes becomes one unit carrying that reading. Only a run that
+/// starts at the base, carries this one reading and ends in kana is merged;
+/// anything else keeps Sudachi's morphemes and readings.
+fn merge_authored_run(
     tokens: &mut Vec<Token>,
     text: &str,
     span: &sudachi::input_text::Yomigana,
+    spans: &[sudachi::input_text::Yomigana],
 ) {
     let first = tokens.partition_point(|token| token.end <= span.base.start);
     let last = first + tokens[first..].partition_point(|token| token.start < span.end);
-    if first >= last {
+    if last < first + 2 {
         return;
     }
     let (start, end) = (tokens[first].start, tokens[last - 1].end);
-    if start > span.base.start || end < span.end {
+    if start != span.base.start || end < span.end || !text[span.end..end].chars().all(is_kana) {
         return;
     }
-    let display = format!("{}{}", &text[start..span.base.end], &text[span.end..end]);
-    if last - first == 1 {
-        tokens[first].display_text = Some(display);
+    if spans
+        .iter()
+        .filter(|other| other.base.start < end && other.end > start)
+        .count()
+        != 1
+    {
         return;
     }
+    let display = without_notation(text, start, end, spans);
     let merged = Token {
         start,
         end,
