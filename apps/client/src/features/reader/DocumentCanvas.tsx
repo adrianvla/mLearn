@@ -253,7 +253,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
                             && item.tokenStart === token.start)?.status ?? 'untracked';
                         // Authored readings wrap occurrences; inferred readings are
                         // displayed only on a whole uncovered token.
-                        return <DocumentWord key={phrase.start} text={phrase.text} display={display} highlighted={selected}
+                        return <DocumentWord key={phrase.start} text={phrase.text} label={token.text} display={display} highlighted={selected}
                             presentation={phrase.text === token.text
                                 ? segment.reading && token.presentation ? { ...token.presentation, readings: [] } : token.presentation
                                 : undefined}

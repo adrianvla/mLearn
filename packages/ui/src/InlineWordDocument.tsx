@@ -11,8 +11,10 @@ export type SourceThumbnail = {
     readonly height: number;
 };
 
-export function DocumentWord({ text, presentation, display, status, sourceStart, highlighted, hiddenText = false, onActivate }: {
+export function DocumentWord({ text, label, presentation, display, status, sourceStart, highlighted, hiddenText = false, onActivate }: {
     readonly text: string;
+    /** The whole word when this element shows only part of it (publisher ruby splits a word). */
+    readonly label?: string;
     readonly presentation?: LinguisticPresentation | null;
     readonly display: InlineDocumentFlow;
     readonly status: string;
@@ -29,7 +31,7 @@ export function DocumentWord({ text, presentation, display, status, sourceStart,
         level={hiddenText ? undefined : presentation?.levels?.find(value => value.scaleId === display.inlineLevelScale)}
         starCollapse={display.starCollapse}
         color={hiddenText ? 'transparent' : display.color} knownColor={hiddenText ? 'transparent' : display.knownColor}
-        accessibilityLabel={`${text}: ${status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
+        accessibilityLabel={`${label ?? text}: ${status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
         {content}
     </InlineWordElement>;
 }
