@@ -41,7 +41,7 @@ name: Reader imports real PDF text and retains original empty-page identity
 - extendedWaitUntil:
     visible:
       id: reader-title
-      text: m05-journey.pdf
+      text: m05-journey
     timeout: 60000
 - tapOn: Contents
 - tapOn: Page 1

@@ -46,7 +46,7 @@ name: Reader opens local EPUB and preserves authored source readings
 - extendedWaitUntil:
     visible:
       id: reader-title
-      text: m05-journey.epub
+      text: m05-journey
     timeout: 60000
 - tapOn: Contents
 - tapOn: A small journey

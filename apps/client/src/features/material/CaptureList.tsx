@@ -23,7 +23,6 @@ export type CaptureCandidate = {
 };
 type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
 
-/** One bounded availability read and one capture owner for every source surface. */
 /** Names a duplicate choice by its saved context, shortened, numbered when contexts alone cannot tell choices apart. */
 function existingChoice(phrase: string, ids: readonly string[], index: number, contexts: ReadonlyMap<string, string>): string {
   const shorten = (text: string) => text.length > 40 ? `${text.slice(0, 39)}…` : text;
@@ -32,6 +31,7 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
 }
 
+/** One bounded availability read and one capture owner for every source surface. */
 export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, captureAllLabel = 'Save all for review' }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];

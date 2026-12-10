@@ -410,10 +410,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                                     <Badge label={label.split(' (')[0]} />
                                 </View>) : sense.heading ? <Badge label={sense.heading} /> : null}
                             </View>
-                            <Button label={`Select sense ${senseIndex + 1} for capture`} variant="media" size="compact"
-                                icon={selectedSense === sense ? 'checkCircle' : 'circle'} iconOnly
+                            {(entry.senses?.length ?? 0) > 1 ? <Button label={selectedSense === sense ? 'Using this meaning' : 'Use this meaning'}
+                                accessibilityLabel={`Select sense ${senseIndex + 1} for capture`} variant="media" size="compact"
                                 accessibilityState={{ selected: selectedSense === sense }}
-                                onPress={() => setSelectedSense(sense)} />
+                                onPress={() => setSelectedSense(sense)} /> : null}
                         </View>
                         {sense.definitions.map((definition, definitionIndex) => (
                             <View key={definitionIndex} style={styles.definitionRow}>

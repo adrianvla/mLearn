@@ -880,13 +880,14 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await page.screenshot({ path: testInfo.outputPath('inspector-sense-selection.png') });
   expect(selector.y).toBeLessThan(heading.y + heading.height);
   expect(selector.y + selector.height).toBeGreaterThan(heading.y);
-  expect(selector.width).toBeLessThan(selector.height * 2);
+  await expect(second).toHaveText(/^Use this meaning$/);
   await first.focus();
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await second.focus();
   await page.keyboard.press('Enter');
   await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(second).toHaveText(/Using this meaning$/);
   await expect(first).toHaveAttribute('aria-pressed', 'false');
   await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
   const footer = page.getByTestId('inspector-footer');
