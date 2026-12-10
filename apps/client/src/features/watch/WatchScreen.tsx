@@ -612,6 +612,10 @@ function WatchWorkspace() {
     const liveWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
         : batch ? null : !subtitleRevision ? 'Add subtitles to translate words.'
         : analysisError ? 'Retry subtitle analysis to translate words.' : 'Waiting for subtitle analysis…';
+    // The cue as the learner reads it; the anchor keeps the exact source bytes.
+    const capturedLocator = subtitleCapture?.locator;
+    const capturedCueText = subtitleCapture ? displayedText(subtitleCapture.text, capturedLocator?.kind === 'video'
+        ? batch?.cues.find(item => item.cue.index === capturedLocator.cueIndex && item.cue.text === subtitleCapture.text)?.tokens ?? [] : []) : '';
     function openCapture() {
         if (!window) return;
         void pauseAndSave().catch(() => {});
@@ -643,7 +647,7 @@ function WatchWorkspace() {
                       <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture source"
                         focusTarget={() => moreTrigger.current}>
                         {subtitleCapture ? <MaterialEditor key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
-                           initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: subtitleCapture.text || window.source.title, context: subtitleCapture.text, source: subtitleCapture }} /> : null}
+                           initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: capturedCueText || window.source.title, context: capturedCueText, source: subtitleCapture }} /> : null}
                        </Dialog>
                       <Transcript menuRef={moreTrigger} moreActions={[
                         { id: 'material', label: 'Material from this source', onPress: () => {

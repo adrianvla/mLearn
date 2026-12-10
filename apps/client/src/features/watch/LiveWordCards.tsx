@@ -8,7 +8,7 @@ import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import type { Inspection } from '../inspector';
-import { cueAnchor } from '../material';
+import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 
@@ -61,7 +61,7 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
             // next word. The initial dictionary alternative is not a sense rank.
             const target = token.targets[0];
             if (target && candidates.size < 6 && !candidates.has(target))
-                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: cue.cue.text, alternatives: token.targets,
+                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: token.targets,
                     sourceAnchor: cueAnchor(source, cue.cue, token, Math.max(0, cue.cue.startMs - source.subtitleOffsetMs)) });
         }
     }

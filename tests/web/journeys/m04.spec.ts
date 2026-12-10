@@ -95,7 +95,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
   try {
     const video = path.join(directory, 'Rival.webm');
     await copyFile(path.join(homedir(), 'mlearn-test-corpus', 'HERO_-_Blender_Open_Movie-full_movie.webm'), video);
-    await writeFile(path.join(directory, 'Rival.srt'), '1\n00:00:00,000 --> 00:00:30,000\n昨日の俺と同じだと思うなよ！\n');
+    await writeFile(path.join(directory, 'Rival.srt'), '1\n00:00:00,000 --> 00:00:30,000\n昨日(きのう)の俺(おれ)と同じだと思うなよ！\n');
     await installPackage(page, /Japanese/);
     const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId: 'org.mlearn.japanese' });
     await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: path.join(directory, 'Rival.srt') });
@@ -108,6 +108,13 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
       await expect(inspector.getByRole('button', { name: `Open saved ${word}: revision 1`, exact: true })).toBeVisible();
       await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
     }
+    // A whole-subtitle capture starts from the cue as it reads, without authored reading notation.
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Capture subtitle', exact: true }).click();
+    const capture = page.getByRole('dialog', { name: 'Capture source', exact: true });
+    await expect(capture.getByTestId('material-phrase')).toHaveValue('昨日の俺と同じだと思うなよ！');
+    await capture.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(capture).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByTestId('home-open-review').click();
