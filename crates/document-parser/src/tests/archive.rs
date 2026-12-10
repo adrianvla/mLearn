@@ -146,3 +146,14 @@ fn forged_zip_footer_counts_and_corrupt_payload_are_rejected() {
         Err(Error::Io(_)) | Err(Error::Zip(_))
     ));
 }
+
+#[test]
+fn entry_names_beyond_the_stored_identifier_bound_are_refused() {
+    // Given a packaged entry whose name exceeds storage's 512-byte identifier bound.
+    let long = format!("EPUB/{}.xhtml", "x".repeat(512));
+    let bytes = archive(&[(long.as_str(), b"<html/>", CompressionMethod::Stored)]);
+    // When the book is read.
+    let result = parse(&bytes, Format::Epub, Limits::default());
+    // Then it is refused before any block copies the name.
+    assert!(matches!(result, Err(Error::Limit(_))), "{result:?}");
+}

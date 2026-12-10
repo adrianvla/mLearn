@@ -131,6 +131,8 @@ pub(super) fn read_archive(
         control.check()?;
         let mut file = zip.by_index(index)?;
         let name = file.name()?.into_owned();
+        // Every block copies its resource path; storage admits identifiers up to 512 bytes.
+        check(name.len(), 512, "archive entry name bytes")?;
         let path = entry_path(&name)?;
         if file.is_symlink() {
             return Err(Error::Unsupported("archive symlink"));
