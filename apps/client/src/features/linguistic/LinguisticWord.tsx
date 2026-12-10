@@ -20,8 +20,9 @@ export function LinguisticWord({ text, presentation, variant = 'body', activatio
         level={activation ? undefined : level} starCollapse={starCollapse} />;
     if (!activation) return content;
     const readings = presentation?.readings.map(reading => reading.text).join('; ');
+    const shown = segments.map(segment => segment.reading?.base ?? segment.text).join('');
     return <InlineWord {...activation} text={text} level={level} starCollapse={starCollapse} variant={variant === 'subtitle' ? 'subtitle' : 'body'}
-        accessibilityLabel={`${text}: ${activation.status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
+        accessibilityLabel={`${shown}: ${activation.status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
         {content}
     </InlineWord>;
 }

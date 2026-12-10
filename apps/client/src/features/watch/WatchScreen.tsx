@@ -120,6 +120,7 @@ function WatchWorkspace() {
     const [offsetDraft, setOffsetDraft] = useState('0');
     const [playbackError, setPlaybackError] = useState<Failure | null>(null);
     const [languages, setLanguages] = useState<PluginSummary[]>([]);
+    const languageUpdated = !!window && languages.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion);
     const [sourceReload, setSourceReload] = useState(0);
     const [analysisReload, setAnalysisReload] = useState(0);
     const latest = useRef({
@@ -162,7 +163,8 @@ function WatchWorkspace() {
     } | null>(null);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     useEffect(() => {
-        if (!host.available || !playbackOpen) return;
+        // A failed analysis may only mean an updated package is installed; that recovery needs the list.
+        if (!host.available || !playbackOpen && !analysisError) return;
         let active = true;
         void host.client.snapshot().then(snapshot => {
             if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
@@ -170,7 +172,7 @@ function WatchWorkspace() {
             if (active) setPlaybackError(failure(cause, 'Playback settings couldn’t be loaded.'));
         });
         return () => { active = false; };
-    }, [host, playbackOpen]);
+    }, [host, playbackOpen, analysisError]);
     useFocusEffect(useCallback(() => {
         if (!host.available)
             return;
@@ -695,7 +697,7 @@ function WatchWorkspace() {
                               void changeSource(client => client.setSourceLanguage(window.source.id, plugin.id), true);
                             }
                           }} />
-                        {languages.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion) ? <>
+                        {languageUpdated ? <>
                           <Text variant="caption" muted>An updated language package is installed.</Text>
                           <Button label="Use installed language version" variant="secondary" disabled={busy}
                             onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
@@ -842,7 +844,10 @@ function WatchWorkspace() {
                     style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, (!window.source.subtitlePath || analysisError || (analysisPending && !batch)) ? styles.feedback : null]}>
                     {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
-                    {analysisError ? <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
+                    {analysisError && languageUpdated ? <FailureNotice tone="media" message="An updated language package is installed.">
+                        <Button label="Use installed language version" variant="secondary" disabled={busy}
+                            onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
+                    </FailureNotice> : analysisError ? <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
                         <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
                     </FailureNotice> : null}
                 </View>

@@ -235,15 +235,19 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           {!compact ? exclusion : null}
         </Row>
         {!actions && result?.state === 'saved' ? <Text tone={tone} accessibilityLiveRegion="polite" testID="capture-receipt">
-          {cards ? result.reused ? 'Saved earlier' : 'Saved for review' : `${result.reused ? 'Reused' : 'Saved'} · ${result.materialId} · revision ${result.committedRevision}`}</Text> : null}
+          {result.reused ? 'Saved earlier' : 'Saved for review'}</Text> : null}
         {item && (!result || result.state === 'failed') ? <>{result?.state === 'failed' ? <FailureNotice tone={tone} message="This word wasn’t saved." detail={result.message} /> : null}
           <Button label={`Retry capture ${candidate.content.phrase}`} variant={primary} disabled={disabled || pending} onPress={() => void capture([item])} /></> : null}
-        {result?.state === 'duplicate' ? <>
+        {result?.state === 'duplicate' ? <View style={styles.choice}>
           <Text tone={tone}>Choose existing Material or keep this context distinct.</Text>
-          {result.materialIds.map(id => <Button key={id} label={`Use existing ${id}`} variant={secondary} disabled={disabled || pending}
-            onPress={() => void reuse(candidate, id)} />)}
-          <Button label={`Keep distinct ${candidate.content.phrase}`} variant={primary} disabled={disabled || pending} onPress={() => begin([candidate], true)} />
-        </> : null}
+          <View style={styles.choices}>
+            {result.materialIds.map((id, index) => <Button key={id} size="compact" surface={tone}
+              label={`Use existing: ${candidate.content.phrase}${result.materialIds.length > 1 ? ` (${index + 1})` : ''}`}
+              variant={secondary} disabled={disabled || pending} onPress={() => void reuse(candidate, id)} />)}
+            <Button label="Keep distinct" accessibilityLabel={`Keep distinct ${candidate.content.phrase}`} size="compact" surface={tone}
+              variant={primary} disabled={disabled || pending} onPress={() => begin([candidate], true)} />
+          </View>
+        </View> : null}
       </View>;
       return cards ? <Panel key={candidate.key} inset="compact" material="card">{content}</Panel>
         : <View key={candidate.key}>{content}</View>;
@@ -256,6 +260,8 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
 }
 const styles = StyleSheet.create(theme => ({
   action: { gap: theme.spacing.small },
+  choice: { gap: theme.spacing.small, minWidth: 0, flexBasis: '100%' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, minWidth: 0 },
   list: { gap: theme.spacing.compact, minWidth: 0 },
   batchActions: { alignSelf: 'flex-end' },
   cardHeader: (wide: boolean) => ({ gap: theme.spacing.compact,
