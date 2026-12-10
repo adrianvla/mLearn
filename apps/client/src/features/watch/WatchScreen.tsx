@@ -698,7 +698,7 @@ function WatchWorkspace() {
                             }
                           }} />
                         {languageUpdated ? <>
-                          <Text variant="caption" muted>An updated language package is installed.</Text>
+                          <Text variant="caption" muted>Another version of this language package is installed.</Text>
                           <Button label="Use installed language version" variant="secondary" disabled={busy}
                             onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
                         </> : null}
@@ -844,9 +844,10 @@ function WatchWorkspace() {
                     style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, (!window.source.subtitlePath || analysisError || (analysisPending && !batch)) ? styles.feedback : null]}>
                     {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
-                    {analysisError && languageUpdated ? <FailureNotice tone="media" message="An updated language package is installed.">
+                    {analysisError && languageUpdated ? <FailureNotice tone="media" message="Another version of this language package is installed." detail={analysisError.detail}>
                         <Button label="Use installed language version" variant="secondary" disabled={busy}
                             onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
+                        <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
                     </FailureNotice> : analysisError ? <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
                         <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
                     </FailureNotice> : null}

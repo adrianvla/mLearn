@@ -61,6 +61,8 @@ test('Inspector graph navigation keeps source identity separate from active targ
             }
             return Promise.resolve(lookup(targetId));
           },
+          describeLanguage: async () => ({ language: 'fixture', label: 'Fixture', capabilities: [{ id: 'meaning', label: 'Meaning' }],
+            annotationCapability: 'meaning', attribution: 'Fixture' }),
           prepareClaim: (key, known) => ({ commandId: 'claim-' + command++, key, known }),
           changeClaim: async change => { claims.push(change); },
           graphNeighborhood: async query => ({

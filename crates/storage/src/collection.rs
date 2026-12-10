@@ -511,13 +511,14 @@ fn read_collection_page(
             query.sort,
         ))?)
     );
-    // A text search in default order lists entries whose label is exactly the
-    // query first. The rank prefixes the identity, so it is part of the keyset value.
-    let sort = match (exact_query(&query.filter), query.sort) {
-        (Some(text), CollectionSort::Default) => {
+    // A Knowledge text search in default order lists entries whose label is exactly
+    // the query first. The rank prefixes the identity, so it is part of the keyset
+    // value. Only Knowledge labels are lowercased in Rust; SQLite lower() is ASCII-only.
+    let sort = match (exact_query(&query.filter), query.sort, query.surface) {
+        (Some(text), CollectionSort::Default, CollectionSurface::Knowledge) => {
             values.push(Value::Text(text));
             format!(
-                "(CASE WHEN lower({label})=?{} THEN '0' ELSE '1' END)||{id}",
+                "(CASE WHEN {label}=?{} THEN '0' ELSE '1' END)||{id}",
                 values.len()
             )
         }

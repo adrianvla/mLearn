@@ -322,6 +322,8 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             const refreshed = await client.analyzeDocument(result.sourceId, { parserRevision: result.parserRevision,
                 resource: first.resource, blockId: first.blockId, offset: first.start });
             if (scope.current !== active || !owned.isCurrent() || projections.current !== entries) return;
+            // Re-insert last: publishAnalysis lets later entries win, so refreshed Knowledge beats off-screen passages.
+            entries.delete(key);
             entries.set(key, refreshed);
         }
         publishAnalysis(value, entries);

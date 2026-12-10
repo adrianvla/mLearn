@@ -65,6 +65,9 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const failedTurn = useRef<'previous' | 'next' | null>(null);
     const retry = useRef<{ readonly owner: object; readonly request: OcrRequest } | null>(null);
     const attempted = useRef(new Set<string>());
+    // Pages recognized by another provider are recognized again only when the learner asks:
+    // a new revision would hide corrections made on the current one.
+    const [upgrade, setUpgrade] = useState(false);
     const analyses = useRef(new Map<string, object>());
     const preparedPages = useRef<ImageReaderPage[] | null>(null);
     const navigating = useRef(false);
@@ -92,7 +95,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         const owner = {}; scope.current = owner;
         attempted.current = new Set();
         setSettings(null); setProviders(null); setPages([]); setNotice(null); setPending(true);
-        setRecognizing(null); setRecognitionFailed(false); setStopped(false);
+        setRecognizing(null); setRecognitionFailed(false); setStopped(false); setUpgrade(false);
         const background = AppState.addEventListener('change', state => {
             if (state !== 'active') operation.current?.controller.abort();
         });
@@ -261,10 +264,11 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     // explicit retry; a page whose work was cancelled restarts when shown again.
     useEffect(() => {
         if (!enabled || pending || recognizing || !provider || operation.current) return;
-        const next = pages.find(item => (!item.page || item.page.provider.id !== provider.id)
+        const next = pages.find(item => (!item.page || upgrade && item.page.provider.id !== provider.id)
             && !attempted.current.has(item.descriptor.resourceId));
         if (next) void recognize(next.descriptor.resourceId);
-    }, [enabled, pending, recognizing, provider?.id, pages]);
+    }, [enabled, pending, recognizing, provider?.id, pages, upgrade]);
+    const outdated = !!provider && pages.some(item => item.page && item.page.provider.id !== provider.id);
 
     async function go(direction: 'previous' | 'next') {
         if (!host || !source || !settings || !indices.length || navigating.current) return;
@@ -311,7 +315,11 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         : providers && !provider && unrecognized ? providers.length ? 'not_installed' : 'unavailable'
         : 'idle';
     const recognizingIndex = recognizing ? pages.findIndex(item => item.descriptor.resourceId === recognizing) : -1;
-    return { pages, settings, provider, pending, saving, recognizing, recognition, notice, indices,
+    return { pages, settings, provider, pending, saving, recognizing, recognition, notice, indices, outdated,
+        recognizeAgain: () => {
+            for (const item of pages) if (item.page && item.page.provider.id !== provider?.id) attempted.current.delete(item.descriptor.resourceId);
+            setUpgrade(true);
+        },
         progress: recognizingIndex >= 0 ? { current: recognizingIndex + 1, total: pages.length } : null,
          changeSettings, recognize, go, navigate, refreshKnowledge, analyze, receive, displayImage,
         cancel: () => operation.current?.controller.abort(),

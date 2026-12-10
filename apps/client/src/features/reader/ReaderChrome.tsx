@@ -79,8 +79,7 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
     const options = <Button ref={optionsRef} label="View options" icon={imageMode || !wide ? 'settings' : undefined} iconOnly={imageMode || !wide}
         variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />;
     // Page layout acts on page images; a plain-text source has none, so its toolbar keeps room for the title.
-    const layout = imageMode || roomy && pageImages ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} />
-        : pageImages ? <Text variant="detail" muted accessibilityLabel="Page layout: images only">Images only</Text> : null;
+    const layout = imageMode || roomy && pageImages ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
     const actions = <>{writing}{appearance}{layout}{options}</>;
     // Wide windows reflow in source order. Narrow windows keep page turns and Vocabulary beside the
     // title and give the remaining controls one scrolling row, so the toolbar stays two rows high.
@@ -268,7 +267,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
                 onPress={onOpenDocument} />}
         </Row>
         <ReaderSourceLanguage source={source} reader={reader} />
-        {outdated ? <Button label="Use updated language" variant="secondary" size="compact" disabled={reader.pending}
+        {outdated ? <Button label="Use installed language version" variant="secondary" size="compact" disabled={reader.pending}
             onPress={() => void reader.setLanguage(source.packageId)} /> : null}
         {!imageMode ? <View style={styles.group}>
             <Text variant="groupTitle">Contents</Text>

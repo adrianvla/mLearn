@@ -194,7 +194,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
-        : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, onAction: () => void reader.setLanguage(source.packageId) }
+        : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId) }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
         : null;
     const languageControls = source ? <ReaderOptionsPanel client={client} source={source} reader={reader} imageMode={imageMode}
@@ -212,7 +212,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
                     : imageLookupFailed ? notices.lookupFailed.message
                     : 'Text recognized, but no words were found with the current language.' : null}
-            languageRecovery={recognizedWithoutWords ? languageUpdated
+            languageRecovery={imageMode && imageReader.outdated && !imageReader.recognizing ? <>
+                <Text variant="caption" muted>This language has its own text recognition.</Text>
+                <Button label="Recognize again" variant="secondary" size="compact" disabled={imageReader.pending}
+                    onPress={imageReader.recognizeAgain} />
+            </> : recognizedWithoutWords ? languageUpdated
                 ? <Button label="Use installed language version" variant="secondary" size="compact" disabled={reader.pending}
                     onPress={() => void reader.setLanguage(source.packageId)} />
                 : imageLookupFailed ? null : <ReaderSourceLanguage source={source} reader={reader} /> : null}
