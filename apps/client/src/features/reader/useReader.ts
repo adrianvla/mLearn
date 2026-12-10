@@ -320,7 +320,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         // The existing native analysis owner caches immutable tokenization under
         // source/package/chunk identity and refreshes Knowledge on every read.
         // Reuse that owner rather than reimplementing its status merge in React.
-        knowledgeGeneration.current += 1;
+        const generation = ++knowledgeGeneration.current;
         const stillCurrent = () => scope.current === active && owned.isCurrent() && projections.current === entries;
         // Results touching nothing visible are dropped so they are analysed again, with current status, when shown.
         const { keep, drop } = refreshedResults(entries, visiblePassages(value));
@@ -332,7 +332,8 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                 if (!result || !first) continue;
                 const refreshed = await client.analyzeDocument(result.sourceId, { parserRevision: result.parserRevision,
                     resource: first.resource, blockId: first.blockId, offset: first.start });
-                if (!stillCurrent()) return;
+                // A newer refresh owns the entries now; an older reply must not overwrite its status.
+                if (!stillCurrent() || generation !== knowledgeGeneration.current) return;
                 // Re-insert last: publishAnalysis lets later entries win, so refreshed Knowledge beats off-screen passages.
                 entries.delete(key);
                 entries.set(key, refreshed);
