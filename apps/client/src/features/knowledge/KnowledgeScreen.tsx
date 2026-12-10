@@ -298,8 +298,9 @@ export function KnowledgeScreen() {
           {page.items.map(item => {
             if (item.kind !== 'target') return null;
             const target = item.target;
-            const projection = item.knowledge.find(value => target.capabilities.includes(value.key.capability)
-              && value.key.capability === description?.annotationCapability);
+            const annotationCapability = description?.annotationCapability;
+            const supportsColumn = !!annotationCapability && target.capabilities.includes(annotationCapability);
+            const projection = supportsColumn ? item.knowledge.find(value => value.key.capability === annotationCapability) : undefined;
             return <View key={target.summary.targetId} testID={`knowledge-target-${target.summary.targetId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>
               <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={target.summary.headword} presentation={target.summary.presentation}
@@ -331,7 +332,8 @@ export function KnowledgeScreen() {
                   onPress={() => selection.toggle({ kind: 'target', targetId: target.summary.targetId })} /> : null}
                 {layout === 'list' ? <>
                   {compact && capabilityLabel ? <Text variant="caption" muted>{capabilityLabel}</Text> : null}
-                  <Badge label={projection?.status.replaceAll('_', ' ') ?? 'Knowledge unavailable'} />
+                  {supportsColumn ? <Badge label={projection?.status.replaceAll('_', ' ') ?? 'Knowledge unavailable'} />
+                    : <Text variant="caption">—</Text>}
                 </> : null}
               </View> : null}
             </View>;

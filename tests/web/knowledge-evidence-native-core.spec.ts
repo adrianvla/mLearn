@@ -53,7 +53,9 @@ test('active native Review survives management roundtrips without replacing its 
         await page.getByRole('button', { name: 'Home', exact: true }).click();
       }
       await page.getByTestId('home-open-review').click();
-      await page.getByRole('button', { name: `Open Review ${started.id}`, exact: true }).click();
+      await expect(page.getByText('1-item Review', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: new RegExp(started.id) })).toHaveCount(0);
+      await page.getByRole('button', { name: /^Continue Review: 1-item Review/ }).click();
       await expect(page.getByTestId('review-answer')).toBeVisible();
       expect((await client.reviewSession(started.id)).encounter).toEqual(revealed.encounter);
       expect(await client.reviewSessions()).toHaveLength(1);
@@ -65,7 +67,7 @@ test('active native Review survives management roundtrips without replacing its 
         await page.getByRole('button', { name: 'Home', exact: true }).click();
       }
       await page.getByTestId('home-open-review').click();
-      await page.getByRole('button', { name: `Open Review ${started.id}`, exact: true }).click();
+      await page.getByRole('button', { name: /^Continue Review: 1-item Review/ }).click();
       await expect(page.getByTestId('review-answer')).toBeVisible();
     }
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
@@ -75,7 +77,13 @@ test('active native Review survives management roundtrips without replacing its 
     await expect(page.getByText('Review paused', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Resume', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(page.getByText('Review paused', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Sessions', exact: true }).click();
+    await page.getByRole('button', { name: /^Continue Review: 1-item Review/ }).click();
+    await expect(page.getByTestId('review-answer')).toBeVisible();
     const resumed = await client.reviewSession(started.id);
+    expect(resumed.state).toBe('active');
     expect(resumed.encounter).toEqual(revealed.encounter);
     expect(resumed.completed).toBe(0);
     expect(backend.metadata().providerRequests).toBe(0);

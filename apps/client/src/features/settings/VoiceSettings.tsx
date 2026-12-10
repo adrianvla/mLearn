@@ -121,19 +121,18 @@ export function VoiceSettings({ client, speech }: { readonly client: RuntimeClie
       {saved ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">Saved.</Text> : null}
       {notice('save')}
     </View>
-    <SettingRow label="Session key (not saved)" description={<Text variant="detail" muted>
-      {settings?.sessionCredentialReady ? 'A key is set until mLearn closes.' : 'No key set. Some speech services need one.'}</Text>}>
-      <View style={styles.control}>
-        <TextField label="Session key" value={credential} onChangeText={setCredential} secureTextEntry
-          autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={settings !== null && busy === null} maxLength={4096} />
-        <Row>
-          <Button label="Set" accessibilityLabel="Set session key" variant="secondary" busy={busy === 'key'}
-            disabled={!settings || busy !== null || !credential} onPress={() => setKey(false)} />
-          <Button label="Clear" accessibilityLabel="Clear session key" variant="quiet"
-            disabled={!settings?.sessionCredentialReady || busy !== null} onPress={() => setKey(true)} />
-        </Row>
-      </View>
-    </SettingRow>
+    <View style={styles.field}>
+      <TextField label="Session key" value={credential} onChangeText={setCredential} secureTextEntry
+        autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={settings !== null && busy === null} maxLength={4096} />
+      <Text variant="detail" muted>{settings?.sessionCredentialReady
+        ? 'A key is set until mLearn closes. It is never saved.' : 'No key set. Some speech services need one. It is never saved.'}</Text>
+      <Row>
+        <Button label="Set" accessibilityLabel="Set session key" variant="secondary" busy={busy === 'key'}
+          disabled={!settings || busy !== null || !credential} onPress={() => setKey(false)} />
+        <Button label="Clear" accessibilityLabel="Clear session key" variant="quiet"
+          disabled={!settings?.sessionCredentialReady || busy !== null} onPress={() => setKey(true)} />
+      </Row>
+    </View>
     {notice('key')}
     <SettingRow label="Test voice" description={<>
       {!speech ? <Text variant="detail" muted>Voice playback isn’t available on this device.</Text>
@@ -163,5 +162,4 @@ const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.medium, minWidth: 0 },
   field: { gap: theme.spacing.tiny, minWidth: 0 },
   actions: { gap: theme.spacing.compact },
-  control: { gap: theme.spacing.compact, flexBasis: 240, flexGrow: 1, maxWidth: 360, minWidth: 0 },
 }));

@@ -227,8 +227,8 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
     </Panel> : null}
     <View style={styles.save}>
       <Row><Button ref={saveTrigger} label={base ? 'Save changes' : 'Save Material'} testID="material-save" busy={pending}
-        disabled={!!retry || mediaPending || navigationPending} onPress={() => submit()} />
-        {dirty ? <Text variant="caption" muted>Unsaved changes</Text> : null}
+        disabled={!!retry || mediaPending || navigationPending || !!base && !dirty} onPress={() => submit()} />
+        {dirty ? <Text variant="caption" muted>Unsaved changes</Text> : base ? <Text variant="caption" muted>No unsaved changes</Text> : null}
       </Row>
       {receipt ? <Text accessibilityLiveRegion="polite" testID="material-result">{receipt}</Text> : null}
       {error ? <FailureNotice testID="material-error" message={error.message} detail={error.detail}>{retryActions}</FailureNotice>

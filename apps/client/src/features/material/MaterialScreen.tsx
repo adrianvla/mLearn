@@ -378,7 +378,7 @@ export function MaterialScreen() {
             {listStatus}
             {opening ? openStatus(opening.id) : null}
             {editor.material?.content.source ? <>
-              <Button label="Return to source" busy={returning?.location === 'editor' && returning.pending}
+              <Button label="Return to source" variant="secondary" size="compact" busy={returning?.location === 'editor' && returning.pending}
                 disabled={!!returning?.pending} onPress={() => {
                   if (editor.material) void returnSource(editor.material, 'editor');
                 }} />

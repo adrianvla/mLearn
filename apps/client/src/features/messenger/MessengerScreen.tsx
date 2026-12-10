@@ -191,6 +191,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
     return (await client.prepareConversationContext(chat)).speaker;
   }
   const chats = messenger.chats.filter(value => filter === 'all' || value.kind === filter);
+  const filtered = filter !== 'all' || !!messenger.listQuery.trim();
+  const noConversations = messenger.listsReady && !filtered && chats.length === 0;
   const selectedTrace = traceId ?? [...messenger.messages].reverse().find(message => message.generationId)?.generationId ?? null;
   return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={styles.workspace}
     behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS !== 'web'}>
@@ -231,7 +233,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               variant="navigation" size="row" accessibilityState={{ selected: messenger.id === value.id }} disabled={messenger.busy}
               onPress={() => select(value.id)} />;
           })}
-          {!chats.length ? <Text muted variant="caption">No matching conversations.</Text> : null}
+          {messenger.listsReady && !chats.length
+            ? <Text muted variant="caption">{filtered ? 'No matching conversations.' : 'No conversations.'}</Text> : null}
         </> : <>
           {messenger.contacts.map(contact => <View key={contact.id} style={styles.person}>
             <ContactEditor key={`${contact.id}:${contact.revision}`} actions={actions} contact={contact} onSaved={messenger.contactChanged}
@@ -405,7 +408,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         </View>}
       </> : !messenger.pending ? <View style={styles.empty}>
         <ActionFeedback actions={actions} origin="history" />
-        {messenger.error && messenger.origin === 'history' ? <Button label="Reload conversation" variant="secondary" onPress={messenger.reload} /> : null}</View> : null}
+        {messenger.error && messenger.origin === 'history' ? <Button label="Reload conversation" variant="secondary" onPress={messenger.reload} />
+          : noConversations && !messenger.id ? <ConversationEditor actions={actions} conversation={null}
+            people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
+            trigger={<Button label="Start a conversation" disabled={messenger.busy} />} /> : null}
+      </View> : null}
     </View> : null}
     {inspection && chat ? <Inspector inspection={inspection} packageId={chat.packageId} client={client}
       onBeforeNavigate={messenger.persistDraft}
@@ -442,5 +449,6 @@ const styles = StyleSheet.create(theme => ({
     borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.surfaces.secondary },
   authoredBubble: { backgroundColor: theme.surfaces.authored, borderBottomLeftRadius: theme.radius * 2, borderBottomRightRadius: theme.radius / 2 },
   composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, borderTopWidth: 1, borderColor: theme.colors.border },
-  empty: { flex: 1, justifyContent: 'center', padding: theme.spacing.large, gap: theme.spacing.small },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.large,
+    gap: theme.spacing.small, backgroundColor: theme.shell.content },
 }));

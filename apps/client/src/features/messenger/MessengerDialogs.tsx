@@ -108,6 +108,8 @@ export function ConversationEditor({ actions, conversation, people, languages, o
       } });
     }
   }
+  const missing = !title.trim() ? 'Add a title.' : !packageId ? 'Choose a language.'
+    : !participants.length ? available.length ? 'Add at least one person.' : 'Add a person under People first.' : null;
   return <Dialog open={open} onOpenChange={value => {
     if (actions.busy) return;
     if (value) {
@@ -157,7 +159,8 @@ export function ConversationEditor({ actions, conversation, people, languages, o
       }} /> : null}
     </> : null}
     <ActionFeedback actions={actions} origin="conversation-editor" />
-    <Button label={conversation ? 'Save conversation' : kind === 'room' ? 'Create conversation' : 'Create Thread'} disabled={!title.trim() || !packageId || !participants.length || actions.busy} onPress={save} />
+    <Button label={conversation ? 'Save conversation' : kind === 'room' ? 'Create conversation' : 'Create Thread'} disabled={!!missing || actions.busy} onPress={save} />
+    {missing ? <Text variant="caption" muted>{missing}</Text> : null}
   </Dialog>;
 }
 

@@ -30,6 +30,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [origin, setOrigin] = useState('rail');
   const [retry, setRetry] = useState<Action | null>(null);
   const [listQuery, setListQuery] = useState('');
+  const [listsReady, setListsReady] = useState(false);
   const [archived, setArchived] = useState(false);
   const [historyQuery, setHistoryQuery] = useState('');
   const [listAttempt, setListAttempt] = useState(0);
@@ -60,12 +61,14 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   useEffect(() => {
     let active = true;
     ++listEpoch.current;
+    setListsReady(false);
     Promise.all([client.conversationContacts(listQuery, archived), client.conversations(listQuery)])
       .then(([people, conversations]) => {
         if (!active) return;
         setContacts(people.items); setContactNext(people.next);
         setChats(conversations.items); setChatNext(conversations.next);
         setPreviews(conversations.previews);
+        setListsReady(true);
       }).catch(cause => { if (active) { setOrigin('rail'); setError(failure(cause, 'Your conversations couldn’t be loaded.')); } });
     return () => { active = false; ++listEpoch.current; };
   }, [client, listQuery, archived, listAttempt]);
@@ -307,7 +310,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   }, []);
   return {
     contacts, participants, chats, previews, contactNext, chatNext, languages, conversation, messages, older, draft, generation,
-    analysis, analysisError, pending, busy, error, origin, retry, id, listQuery, setListQuery, archived, setArchived,
+    analysis, analysisError, pending, busy, error, origin, retry, id, listQuery, setListQuery, listsReady, archived, setArchived,
     historyQuery, setHistoryQuery, select, send, say, changeDraft, persistDraft, act, refreshCurrent, setVisibleMessages,
     retryAnalysis: () => setAnalysisAttempt(value => value + 1),
     refreshLists: () => setListAttempt(value => value + 1),

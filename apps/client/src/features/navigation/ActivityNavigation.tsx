@@ -7,20 +7,25 @@ import { Menu } from '@mlearn/ui/menu';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 
 type Destination = 'knowledge' | 'material' | 'review';
+type Back = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean };
+
+export function ActivityBackButton({ label, onPress, disabled }: Back) {
+  return <Button label={label} icon="arrowLeft" iconOnly variant="quiet" size="compact"
+    disabled={disabled} onPress={onPress} />;
+}
 
 /** Collection peers stay in context; other activities remain available without a global rail. */
 export function ActivityNavigation({ active, packageId, back, children }: {
   readonly active: Destination;
   readonly packageId?: string;
-  readonly back?: { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean };
+  readonly back?: Back;
   readonly children: ReactNode;
 }) {
   const router = useRouter();
   const compact = useWindowDimensions().width < 700;
   const home = () => active === 'review' ? router.dismissTo('/') : router.navigate('/');
   return <View style={styles.navigation}>
-    <Button label={back?.label ?? 'Home'} icon="arrowLeft" iconOnly variant="quiet" size="compact"
-      disabled={back?.disabled} onPress={back?.onPress ?? home} />
+    <ActivityBackButton {...(back ?? { label: 'Home', onPress: home })} />
     {children}
     {!compact && active !== 'review' ? <View style={styles.collections}>
       <SegmentedControl value={active} options={[

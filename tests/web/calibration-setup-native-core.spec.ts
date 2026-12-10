@@ -20,7 +20,7 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await expect(start).toBeInViewport({ ratio: 1 });
-        const back = await page.getByRole('button', { name: 'Back to Review', exact: true }).boundingBox();
+        const back = await page.getByRole('button', { name: 'Back to Home', exact: true }).boundingBox();
         const heading = await page.getByRole('heading', { name: 'Word Sync', exact: true }).boundingBox();
         if (!back || !heading) throw new Error('Word Sync navigation has no visible bounds');
         expect(heading.y + heading.height / 2).toBeGreaterThanOrEqual(back.y);
@@ -47,6 +47,13 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
     await page.getByRole('button', { name: 'More destinations', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Home', exact: true }).click();
     await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await page.getByTestId('home-open-sync').click();
+    await page.getByRole('button', { name: 'Back to Home', exact: true }).click();
+    await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await page.getByTestId('home-open-review').click();
+    await page.getByRole('button', { name: 'Word Sync', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to Review', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Start Review', exact: true })).toBeVisible();
     expect(await client.reviewSessions()).toEqual([]);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {

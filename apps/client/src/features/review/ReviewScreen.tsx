@@ -12,7 +12,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { ReviewAudio } from '../review-media';
-import { ActivityNavigation } from '../navigation';
+import { ActivityBackButton, ActivityNavigation } from '../navigation';
 import { RatingMatrix } from './RatingMatrix';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
@@ -36,6 +36,16 @@ function practiceScope(mode: ReviewMode): string | null {
   }
 }
 
+function savedScope(value: ReviewSession): string {
+  const { mode } = value;
+  if (mode.kind === 'finite') return `${mode.limit}-item Review`;
+  return practiceScope(mode) ?? 'Ongoing Review';
+}
+
+const sourceKindLabel = {
+  message: 'Conversation', image: 'Image', document: 'Reading', video: 'Video',
+};
+
 /** Why an answer counts as assisted, in the learner's words. */
 const assistanceLabel: Record<ReviewAssistance, string> = {
   inspector: 'looked up in the Inspector', source: 'checked in the source',
@@ -57,7 +67,7 @@ function ReviewWorkspace({ client, media, speech }: {
   readonly speech: SpeechHost | undefined;
 }) {
   const router = useRouter();
-  const params = useLocalSearchParams<{ sessionId?: string; activity?: string; packageId?: string; materialId?: string }>();
+  const params = useLocalSearchParams<{ sessionId?: string; activity?: string; packageId?: string; materialId?: string; origin?: string }>();
   const navigation = useNavigation();
   const [sessions, setSessions] = useState<ReviewSession[]>([]);
   const [session, setSession] = useState<ReviewSession | null>(null);
@@ -256,17 +266,19 @@ function ReviewWorkspace({ client, media, speech }: {
       && (session.encounter.conditions.delivery === 'pending' || session.encounter.conditions.delivery === 'started')),
   ({ data }) => { void depart(() => navigation.dispatch(data.action)); });
 
-  async function open(id: string) {
+  async function open(id: string, continuing: boolean) {
     if (flight.current || failedCommand.current || loading || returnLock.current) return;
     const active = scope.current;
     const read = {}; readOwner.current = read;
     setLoading(true); setReadError(null);
     try {
       const value = await client.reviewSession(id);
-      if (active && scope.current === active && readOwner.current === read) {
-        publish(value);
-        router.setParams({ sessionId: value.id });
-      }
+      if (!active || scope.current !== active || readOwner.current !== read) return;
+      if (continuing && value.state === 'paused') {
+        const resumed = await execute(client.prepareReviewMutation(value, { kind: 'resume' }));
+        if (!resumed || scope.current !== active) return;
+      } else publish(value);
+      router.setParams({ sessionId: value.id });
     } catch (cause) {
       if (scope.current === active && readOwner.current === read) setReadError(failure(cause, 'Your Review sessions couldn’t be loaded.'));
     } finally {
@@ -393,6 +405,11 @@ function ReviewWorkspace({ client, media, speech }: {
   const selectedScope = session ? practiceScope(session.mode) : null;
   const calibrationSetup = params.activity === 'calibration';
   const authoringSetup = params.activity === 'authoring';
+  const blockedBack = pending || returning || failed !== null;
+  const home = () => router.dismissTo('/');
+  const wordSyncBack = params.origin === 'review'
+    ? { label: 'Back to Review', onPress: () => router.canGoBack() ? router.back() : router.setParams({ activity: '', sessionId: '', origin: '' }) }
+    : { label: 'Back to Home', onPress: home };
   const purpose = session?.mode.kind === 'calibration' || !session && calibrationSetup
     ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
   const requestedSession = typeof params.sessionId === 'string' && params.sessionId.length > 0;
@@ -400,30 +417,35 @@ function ReviewWorkspace({ client, media, speech }: {
   const continuation = sessions.find(value => value.state === 'active' || value.state === 'paused' || value.state === 'unavailable');
   const recentSessions = !session && !requestedSession && sessions.length ? <Stack>
     <Text variant="section" accessibilityRole="header">{continuation ? 'Continue learning' : 'Recent sessions'}</Text>
-    {[...(continuation ? [continuation] : []), ...sessions.filter(value => value.id !== continuation?.id)].map(value => {
+    {[...(continuation ? [continuation] : []), ...sessions.filter(value => value.id !== continuation?.id)].map((value, index) => {
       const selected = practiceScope(value.mode);
       const savedPurpose = value.mode.kind === 'calibration' ? 'Word Sync' : selected ? 'Word Practice' : 'Review';
       const continuing = value.id === continuation?.id;
+      const savedScopeLabel = savedScope(value);
+      const source = value.encounter?.source ?? (value.mode.kind === 'practice' && value.mode.items.length === 1 ? value.mode.items[0]?.source : null);
+      const sourceLabel = source ? sourceKindLabel[source.locator.kind] : null;
+      const context = sourceLabel ? `${savedScopeLabel} · ${sourceLabel}` : savedScopeLabel;
+      const detail = selected ? context : sourceLabel;
+      const progress = value.total === null ? `${value.completed} completed` : `${value.completed} / ${value.total}`;
+      const action = continuing ? `Continue ${savedPurpose}` : 'Open session';
       return <View key={value.id} style={styles.sessionRow}>
         <View style={styles.sessionCopy}>
-          <Text variant="listTitle">{savedPurpose}</Text>
-          <Text variant="caption" muted>{value.state} · {value.total === null
-            ? `${value.completed} completed` : `${value.completed} / ${value.total}`}</Text>
-          {selected ? <Text variant="caption" muted>{selected}</Text> : null}
+          <Text variant="listTitle">{selected ? savedPurpose : savedScopeLabel}</Text>
+          <Text variant="caption" muted>{value.state} · {progress}</Text>
+          {detail ? <Text variant="caption" muted>{detail}</Text> : null}
         </View>
-        <Button label={continuing ? `Continue ${savedPurpose}` : 'Open session'}
-          accessibilityLabel={`Open ${savedPurpose} ${value.id}`}
-          variant={continuing ? 'primary' : 'quiet'} disabled={blocked} onPress={() => void open(value.id)} />
+        <Button label={action} accessibilityLabel={`${action}: ${continuing ? '' : `${savedPurpose} · `}${context}, ${value.state}, ${progress}${continuing ? '' : `, session ${index + 1}`}`}
+          variant={continuing ? 'primary' : 'quiet'} disabled={blocked} onPress={() => void open(value.id, continuing)} />
       </View>;
     })}
   </Stack> : null;
   return <AppShell header={<Row>
     {session || requestedSession ? <>
-      <Button label="Home" variant="quiet" disabled={pending || returning || failed !== null}
-        onPress={() => router.dismissTo('/')} />
+      <ActivityBackButton {...(calibrationSetup ? wordSyncBack : { label: 'Home', onPress: home })}
+        disabled={blockedBack} />
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>
     </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})}
-      {...(calibrationSetup || authoringSetup ? { back: {
+      {...(calibrationSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
         label: 'Back to Review', disabled: blocked, onPress: () => router.setParams({ activity: '', materialId: '' }),
       } } : {})}>
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>
@@ -461,7 +483,7 @@ function ReviewWorkspace({ client, media, speech }: {
             pathname: '/knowledge', ...(packageId ? { params: { packageId } } : {}),
           })} />
           <Button label="Word Sync" variant="secondary" disabled={blocked} onPress={() => router.push({
-            pathname: '/review', params: { activity: 'calibration', ...(packageId ? { packageId } : {}) },
+            pathname: '/review', params: { activity: 'calibration', origin: 'review', ...(packageId ? { packageId } : {}) },
           })} /></Row>
         </View>
         </>}
@@ -548,8 +570,10 @@ function ReviewWorkspace({ client, media, speech }: {
       {pending ? <Text accessibilityLiveRegion="polite">Saving {purpose}…</Text> : null}
       {error ? <Panel><FailureNotice message={error.message} detail={error.detail}>
         {failed ? <Button label="Retry Review save" busy={pending} onPress={() => {
+          const active = scope.current;
           void execute(failed).then(value => {
-            if (value && scope.current && failed.kind === 'start') router.setParams({ sessionId: value.id });
+            if (value && active && scope.current === active
+              && (failed.kind === 'start' || failed.kind === 'resume' && !requestedSession)) router.setParams({ sessionId: value.id });
             return failed.kind === 'submit' || failed.kind === 'correct' ? advance(value) : undefined;
           });
         }} /> : null}</FailureNotice></Panel> : null}

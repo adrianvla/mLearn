@@ -1,1 +1,1 @@
-export { ActivityNavigation } from './ActivityNavigation';
+export { ActivityBackButton, ActivityNavigation } from './ActivityNavigation';

@@ -56,7 +56,8 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
 
   // Resume the first task exactly where it was suspended.
   await page.getByRole('button', { name: 'Sessions', exact: true }).click();
-  await page.getByRole('button', { name: `Open Word Practice ${practice.id}`, exact: true }).click();
+  // The later Word Sync is the continuation; the suspended practice is reopened by its purpose.
+  await page.getByRole('button', { name: /^Open session: Word Practice · / }).click();
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   await expect(page.getByTestId('review-cue')).toBeVisible();
   expect((await client.reviewSession(practice.id)).encounter).toEqual(cue);

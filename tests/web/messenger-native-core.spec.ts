@@ -17,6 +17,13 @@ test('Messenger directory search preserves touch targets and compact desktop lay
   try {
     await attachRuntimeBrowserQa(page, backend.url);
     await page.goto('/messenger');
+    await expect(page.getByText('No conversations.', { exact: true })).toBeVisible();
+    const start = page.getByRole('button', { name: 'Start a conversation', exact: true });
+    await start.click();
+    const editor = page.getByRole('dialog', { name: 'New conversation', exact: true });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
     await page.getByRole('button', { name: 'People', exact: true }).click();
     await page.getByRole('button', { name: 'New person', exact: true }).click();
     const person = page.getByRole('dialog', { name: 'New person', exact: true });
@@ -33,6 +40,7 @@ test('Messenger directory search preserves touch targets and compact desktop lay
         });
         await search.fill('query');
         await expect(search).toHaveValue('query');
+        if (tab === 'Chats') await expect(page.getByText('No matching conversations.', { exact: true })).toBeVisible();
         const bounds = await search.boundingBox();
         if (!bounds) throw new Error('Directory search has no layout bounds');
         expect(bounds.x).toBeGreaterThanOrEqual(0);
