@@ -46,6 +46,18 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
   const [exclusionRetry, setExclusionRetry] = useState<CaptureExclusion | null>(null);
+  // Duplicate choices are told apart by the context each existing Material was saved with.
+  const [existingContexts, setExistingContexts] = useState<ReadonlyMap<string, string>>(new Map());
+  const unknownDuplicates = entries.flatMap(entry => entry.result?.state === 'duplicate' ? entry.result.materialIds : [])
+    .filter(id => !existingContexts.has(id)).join('\n');
+  useEffect(() => {
+    if (!unknownDuplicates) return;
+    let live = true;
+    void Promise.all(unknownDuplicates.split('\n').map(id => client.material(id).then(
+      item => [id, item?.content.context.trim() ?? ''] as const, () => [id, ''] as const)))
+      .then(pairs => { if (live) setExistingContexts(previous => new Map([...previous, ...pairs])); });
+    return () => { live = false; };
+  }, [client, unknownDuplicates]);
   const owner = useRef<object | null>(null);
   const lock = useRef(false);
   const identity = JSON.stringify(candidates.map(({ key, content, resolveCuePosition }) => ({ key, content, resolveCuePosition })));
@@ -242,7 +254,8 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           <Text tone={tone}>Choose existing Material or keep this context distinct.</Text>
           <View style={styles.choices}>
             {result.materialIds.map((id, index) => <Button key={id} size="compact" surface={tone}
-              label={`Use existing: ${candidate.content.phrase}${result.materialIds.length > 1 ? ` (${index + 1})` : ''}`}
+              label={`Use existing: ${candidate.content.phrase}${existingContexts.get(id) ? ` · ${existingContexts.get(id)}`
+                : result.materialIds.length > 1 ? ` (${index + 1})` : ''}`}
               variant={secondary} disabled={disabled || pending} onPress={() => void reuse(candidate, id)} />)}
             <Button label="Keep distinct" accessibilityLabel={`Keep distinct ${candidate.content.phrase}`} size="compact" surface={tone}
               variant={primary} disabled={disabled || pending} onPress={() => begin([candidate], true)} />
