@@ -29,6 +29,8 @@ pub(super) fn parse_epub(
         .next()
         .ok_or_else(|| invalid("missing manifest"))?;
     let mut items = BTreeMap::new();
+    // One manifest item per packaged file: entries stay bounded by the archive.
+    let mut manifest_paths = BTreeSet::new();
     for item in manifest.elements() {
         if item.name != "item" {
             continue;
@@ -37,6 +39,9 @@ pub(super) fn parse_epub(
         let path = resolve(&opf_path, item.attr("href")?)?;
         if !archive.files.contains_key(&path) {
             return Err(invalid("missing manifest resource"));
+        }
+        if !manifest_paths.insert(path.clone()) {
+            return Err(invalid("duplicate manifest resource"));
         }
         if items.insert(id.to_owned(), (item, path)).is_some() {
             return Err(invalid("duplicate manifest ID"));
@@ -118,7 +123,7 @@ pub(super) fn parse_epub(
         authored_anchors.extend(
             anchors
                 .into_iter()
-                .map(|(id, target)| ((path.clone(), id), target)),
+                .map(|(id, target)| ((document.spine.len() - 1, id), target)),
         );
         if let Some(item) = document.spine.last_mut() {
             item.writing_mode = mode;
@@ -165,7 +170,8 @@ pub(super) fn parse_epub(
                     })
                     .transpose()?;
                 let (block_id, offset) = if let Some(fragment) = &fragment {
-                    authored_anchors.get(&(resource.clone(), fragment.clone())).cloned()
+                    document.spine.iter().position(|item| item.resource == resource)
+                        .and_then(|chapter| authored_anchors.get(&(chapter, fragment.clone()))).cloned()
                         .ok_or_else(|| invalid(format!("Contents target has no preserved source anchor: {resource}#{fragment}")))?
                 } else {
                     let block = document

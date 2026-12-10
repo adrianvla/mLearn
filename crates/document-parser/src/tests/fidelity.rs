@@ -476,3 +476,17 @@ fn a_repeated_stylesheet_link_applies_again_at_its_later_position() {
         Some(WritingMode::VerticalRl)
     );
 }
+
+#[test]
+fn manifest_items_aliasing_one_file_are_rejected() {
+    // Given two manifest IDs naming the same packaged chapter.
+    let bytes = archive(&[
+        ("META-INF/container.xml", br#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf"/></rootfiles></container>"#, CompressionMethod::Stored),
+        ("EPUB/book.opf", br#"<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="a" href="body.xhtml" media-type="application/xhtml+xml"/><item id="b" href="body.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>"#, CompressionMethod::Stored),
+        ("EPUB/body.xhtml", b"<html><body><p>A</p></body></html>", CompressionMethod::Stored),
+    ]);
+    // When the book is parsed.
+    let result = parse(&bytes, Format::Epub, Limits::default());
+    // Then the alias is refused instead of multiplying retained paths.
+    assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
+}
