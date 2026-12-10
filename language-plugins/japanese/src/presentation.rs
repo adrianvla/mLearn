@@ -181,18 +181,19 @@ pub(super) fn token(
     targets: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Option<Value>, String> {
+    let written = token.display_text.as_ref().unwrap_or(&token.surface);
     let reading = hiragana(&token.reading);
     let category = token.pos.first().map(String::as_str).unwrap_or("");
     let ruby = (!token.oov
-        && !token.surface.chars().all(char::is_whitespace)
+        && !written.chars().all(char::is_whitespace)
         // Sudachi's キゴウ class reading names the symbol, not its pronunciation.
         && !matches!(category, "補助記号" | "記号")
         && !reading.is_empty()
         && reading != "*"
-        && reading != hiragana(&token.surface))
+        && reading != hiragana(written))
     .then_some((reading.as_str(), READING_SOURCE));
     let standalone = !token.oov
-        && (token.surface == token.lemma || token.pos.get(4).is_some_and(|part| part == "*"))
+        && (*written == token.lemma || token.pos.get(4).is_some_and(|part| part == "*"))
         && !matches!(category, "助詞" | "助動詞" | "補助記号" | "記号" | "空白");
     if ruby.is_none() && !standalone {
         return Ok(None);
@@ -221,7 +222,7 @@ pub(super) fn token(
             return Ok(value);
         }
         let mut forms = BTreeSet::new();
-        if token.surface != token.lemma {
+        if *written != token.lemma {
             forms.insert(token.lemma.clone());
         }
         // Sudachi can retain kana even when JMdict has an equivalent written
@@ -240,7 +241,7 @@ pub(super) fn token(
                 variants
                     .into_iter()
                     .filter(|variant| {
-                        hiragana(&variant.reading) == reading && variant.written != token.surface
+                        hiragana(&variant.reading) == reading && variant.written != *written
                     })
                     .map(|variant| variant.written),
             );
@@ -266,21 +267,12 @@ pub(super) fn token(
         .map(|value| Some(Rc::new(value)))
         .map_err(|e| e.to_string())
     };
-    let (mut value, _) = build(&token.surface, readings, ruby, tag, &lookup_surface)?;
-    if ruby.is_some() && token.processed_surface != token.surface {
-        let mut original = token.surface.chars();
-        // Use only an actual input-preprocessed subsequence. Other normalization
-        // (case, width, spelling) must not replace authored source glyphs.
-        if !token.processed_surface.is_empty()
-            && token
-                .processed_surface
-                .chars()
-                .all(|character| original.by_ref().any(|source| source == character))
-        {
-            if let Some(value) = &mut value {
-                value["readings"][0]["base"] = json!(token.processed_surface);
-            }
-        }
+    let (mut value, _) = build(written, readings, ruby, tag, &lookup_surface)?;
+    // Automatic presentation still addresses raw token bytes. Only the explicit
+    // notation edit (never width/case normalization) can supply a different base.
+    if let (Some(clean), Some(value), Some(_)) = (&token.display_text, &mut value, ruby) {
+        value["readings"][0]["base"] = json!(clean);
+        value["readings"][0]["end"] = json!(token.surface.len());
     }
     Ok(value)
 }
@@ -319,7 +311,7 @@ mod tests {
             start: 0,
             end: 3,
             surface: "（".into(),
-            processed_surface: "（".into(),
+            display_text: None,
             lemma: "（".into(),
             normalized: "(".into(),
             reading: "キゴウ".into(),
@@ -393,7 +385,7 @@ mod tests {
             start: 0,
             end: 6,
             surface: "食べ".into(),
-            processed_surface: "食べ".into(),
+            display_text: None,
             lemma: "食べる".into(),
             normalized: "食べる".into(),
             reading: "タベ".into(),
@@ -416,6 +408,7 @@ mod tests {
         assert_eq!(value["contours"], json!([]));
         let annotated = Token {
             surface: "食(た)べ".into(),
+            display_text: Some("食べ".into()),
             end: "食(た)べ".len(),
             ..token
         };
@@ -455,7 +448,7 @@ mod tests {
             start: 0,
             end: 9,
             surface: "つまり".into(),
-            processed_surface: "つまり".into(),
+            display_text: None,
             lemma: "つまり".into(),
             normalized: "詰まり".into(),
             reading: "ツマリ".into(),

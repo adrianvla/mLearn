@@ -578,7 +578,7 @@ export type CollectionSelectionMembership = { item: CollectionItemId, selected: 
 
 export type LanguageDescription = { language: string, label: string, capabilities: Array<Capability>, annotationCapability: string, attribution: string, levelScales?: Array<LevelScale>, catalog?: CollectionDescription, };
 
-export type AnalyzedToken = { start: number, end: number, text: string, targets: Array<string>, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, };
+export type AnalyzedToken = { start: number, end: number, text: string, targets: Array<string>, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, };
 
 export type CueAnalysis = { cue: Cue, tokens: Array<AnalyzedToken>, };
 

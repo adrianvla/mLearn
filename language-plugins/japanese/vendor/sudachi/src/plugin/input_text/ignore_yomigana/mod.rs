@@ -108,7 +108,7 @@ impl IgnoreYomiganaPlugin {
 
     fn make_regex(&self) -> SudachiResult<Regex> {
         let pattern = format!(
-            "{kanji}({lbr}{reading}{{1,{count}}}{rbr})",
+            "((?:{kanji}|々)+)({lbr}({reading}{{1,{count}}}){rbr})",
             kanji = self.kanji_pattern(),
             lbr = Self::any_of_pattern(self.left_bracket_set.iter()),
             reading = self.reading_pattern(),
@@ -157,8 +157,23 @@ impl InputTextPlugin for IgnoreYomiganaPlugin {
 
         let data = input.current();
         for m in regex.captures_iter(data) {
-            let grp = m.get(1).unwrap(); //must be here
-            edit.replace_ref(grp.range(), "");
+            let base = m.get(1).unwrap();
+            let notation = m.get(2).unwrap();
+            let reading = m.get(3).unwrap();
+            let original = |range: Range<usize>| {
+                input.get_original_index(range.start)..input.get_original_index(range.end)
+            };
+            let base = original(base.range());
+            let reading = original(reading.range());
+            // A normalization expansion need not have an original glyph at every boundary.
+            if !base.is_empty() && !reading.is_empty() {
+                edit.yomigana.push(crate::input_text::Yomigana {
+                    base,
+                    reading,
+                    end: input.get_original_index(notation.end()),
+                });
+                edit.replace_ref(notation.range(), "");
+            }
         }
 
         Ok(edit)

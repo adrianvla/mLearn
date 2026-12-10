@@ -79,6 +79,23 @@ test('whole-source capture batches eligible known words with canonical source an
   assert.equal(locator.playbackRate, 1.25);
 });
 
+test('capture stores display text but anchors the untouched UTF-8 selection', async () => {
+  const { client, batch, captured } = fixture(1);
+  const raw = '思(おも)う';
+  const end = new TextEncoder().encode(raw).length;
+  const line = batch.cues[0];
+  line.cue.text = raw + '。';
+  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', targets: ['think'] },
+    { start: end, end: end + 3, text: '。', targets: [] }];
+  await captureSourcePage(client, source, null, new AbortController().signal);
+  const { phrase, context, source: anchor } = captured[0][0].content;
+  assert.equal(phrase, '思う');
+  assert.equal(context, '思う。');
+  assert.equal(anchor?.text, raw + '。');
+  assert.ok(anchor?.locator.kind === 'video');
+  assert.deepEqual([anchor.locator.selectionStart, anchor.locator.selectionEnd], [0, end]);
+});
+
 test('source capture skips saved/excluded targets and retains only failed original commands', async () => {
   const { client, captured } = fixture(14);
   client.materialEligibility = async targets => targets.map(target => ({

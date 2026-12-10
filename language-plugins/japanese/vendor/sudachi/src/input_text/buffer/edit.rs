@@ -31,12 +31,16 @@ enum ReplaceTgt<'a> {
 }
 
 pub struct InputEditor<'a> {
+    pub(crate) yomigana: Vec<crate::input_text::Yomigana>,
     replaces: &'a mut Vec<ReplaceOp<'a>>,
 }
 
 impl<'a> InputEditor<'a> {
     pub(super) fn new(replaces: &'a mut Vec<ReplaceOp<'a>>) -> InputEditor<'a> {
-        InputEditor { replaces }
+        InputEditor {
+            replaces,
+            yomigana: Vec::new(),
+        }
     }
 
     /// Replace range with a &str

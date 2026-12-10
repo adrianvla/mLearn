@@ -200,8 +200,8 @@ mod tests {
         assert_eq!(
             entry["capabilities"],
             json!([
-                {"id":format!("{PACKAGE}:written-recognition"),"label":"Written recognition"},
                 {"id":format!("{PACKAGE}:meaning"),"label":"Meaning"},
+                {"id":format!("{PACKAGE}:written-recognition"),"label":"Written recognition"},
                 {"id":format!("{PACKAGE}:reading"),"label":"Reading"}
             ])
         );

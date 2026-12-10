@@ -42,14 +42,15 @@ impl From<SudachiError> for EngineError {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Token {
     /// Half-open byte range in the original input, not normalized text.
     pub start: usize,
     pub end: usize,
     pub surface: String,
-    /// The same morpheme after package-owned input preprocessing.
-    pub processed_surface: String,
+    /// The surface without authored reading notation such as `思(おも)う`.
+    #[serde(rename = "displayText", skip_serializing_if = "Option::is_none")]
+    pub display_text: Option<String>,
     pub lemma: String,
     pub normalized: String,
     pub reading: String,
@@ -101,22 +102,62 @@ impl JapaneseEngine {
         self.tokenizer.reset().push_str(text);
         self.tokenizer.do_tokenize()?;
         self.result.collect_results(&mut self.tokenizer)?;
-        Ok(self
+        let spans = self.result.input().yomigana().to_vec();
+        let mut tokens: Vec<Token> = self
             .result
             .iter()
             .map(|m| Token {
                 start: m.begin(),
                 end: m.end(),
                 surface: m.surface().to_string(),
-                processed_surface: m.current_surface().to_string(),
+                display_text: None,
                 lemma: m.dictionary_form().to_owned(),
                 normalized: m.normalized_form().to_owned(),
                 reading: m.reading_form().to_owned(),
                 pos: m.part_of_speech().to_vec(),
                 oov: m.is_oov(),
             })
-            .collect())
+            .collect();
+        for span in &spans {
+            apply_authored_reading(&mut tokens, text, span);
+        }
+        Ok(tokens)
     }
+}
+
+/// The author's reading names its whole base run, so a run Sudachi split into
+/// several morphemes becomes one unit carrying that reading.
+fn apply_authored_reading(
+    tokens: &mut Vec<Token>,
+    text: &str,
+    span: &sudachi::input_text::Yomigana,
+) {
+    let first = tokens.partition_point(|token| token.end <= span.base.start);
+    let last = first + tokens[first..].partition_point(|token| token.start < span.end);
+    if first >= last {
+        return;
+    }
+    let (start, end) = (tokens[first].start, tokens[last - 1].end);
+    if start > span.base.start || end < span.end {
+        return;
+    }
+    let display = format!("{}{}", &text[start..span.base.end], &text[span.end..end]);
+    if last - first == 1 {
+        tokens[first].display_text = Some(display);
+        return;
+    }
+    let merged = Token {
+        start,
+        end,
+        surface: text[start..end].to_owned(),
+        lemma: display.clone(),
+        normalized: display.clone(),
+        reading: format!("{}{}", &text[span.reading.clone()], &text[span.end..end]),
+        pos: tokens[first].pos.clone(),
+        oov: false,
+        display_text: Some(display),
+    };
+    tokens.splice(first..last, [merged]);
 }
 
 #[cfg(test)]

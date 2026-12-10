@@ -6,5 +6,5 @@ export type { MaterialMediaHost } from './media';
 export { CaptureList, type CaptureCandidate } from './CaptureList';
 export { SourceCapture } from './SourceCapture';
 export { useSourcePractice } from './useSourcePractice';
-export { cueAnchor, emptyMaterial } from './content';
+export { cueAnchor, displayedText, emptyMaterial } from './content';
 export { useCandidateMeanings, type MeaningLookup } from './useCandidateMeanings';

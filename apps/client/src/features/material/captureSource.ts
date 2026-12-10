@@ -1,6 +1,6 @@
 import type { MaterialCaptureResult, MaterialCreate, SourceRecord } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { cueAnchor, emptyMaterial } from './content';
+import { cueAnchor, displayedText, emptyMaterial } from './content';
 
 type CaptureClient = Pick<RuntimeClient, 'analyzeTranscript' | 'materialEligibility' | 'inspectTargets' |
   'prepareMaterial' | 'captureMaterials'>;
@@ -29,10 +29,11 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
   const next = batch.cues.at(-1)?.cue.index;
   if (next === undefined || after !== null && next <= after)
     throw new RuntimeError('protocol', 'Source capture page did not advance.');
-  const candidates = new Map<string, { cue: typeof batch.cues[number]['cue']; token: typeof batch.cues[number]['tokens'][number] }>();
+  type Line = typeof batch.cues[number];
+  const candidates = new Map<string, { cue: Line['cue']; tokens: Line['tokens']; token: Line['tokens'][number] }>();
   for (const { cue, tokens } of batch.cues) for (const token of tokens) {
     const target = token.targets[0];
-    if (target && !candidates.has(target)) candidates.set(target, { cue, token });
+    if (target && !candidates.has(target)) candidates.set(target, { cue, tokens, token });
   }
   let saved = 0;
   const targets = [...candidates.keys()];
@@ -52,11 +53,11 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
       if (!candidate) throw new RuntimeError('protocol', 'Missing source capture candidate.');
       const entry = dictionary.items.find(item => item.state === 'available' && item.summary.targetId === id);
       if (!entry || entry.state !== 'available')
-        throw new RuntimeError('operation', `Dictionary entry unavailable for ${candidate.token.text}; retry capture.`);
+        throw new RuntimeError('operation', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
       return client.prepareMaterial({
         ...emptyMaterial(source.packageId), targetId: id, packageRevision: batch.packageRevision,
-        phrase: candidate.token.text, meaning: entry.summary.summary, reading: entry.summary.reading ?? '',
-        context: candidate.cue.text,
+        phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, reading: entry.summary.reading ?? '',
+        context: displayedText(candidate.cue.text, candidate.tokens),
         source: cueAnchor(source, candidate.cue, candidate.token, Math.max(0, candidate.cue.startMs - source.subtitleOffsetMs)),
       });
     });

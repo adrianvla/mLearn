@@ -60,9 +60,11 @@ fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
     characters::count(metadata).map(|_| ())
 }
 fn capabilities() -> Vec<Capability> {
+    // The annotation capability comes first: Inspector opens it, so a claim
+    // made there is the one that recolours the word in the text.
     [
-        ("written-recognition", "Written recognition"),
         ("meaning", "Meaning"),
+        ("written-recognition", "Written recognition"),
         ("reading", "Reading"),
         ("listening", "Listening recognition"),
     ]
@@ -163,8 +165,9 @@ fn candidates(
             for candidate in values {
                 // An inflected surface reading is not a lemma reading. Preserve
                 // reading ambiguity there instead of forcing an invented reading.
-                let uninflected =
-                    token.surface == token.lemma || token.pos.get(4).is_some_and(|p| p == "*");
+                let uninflected = token.display_text.as_ref().unwrap_or(&token.surface)
+                    == &token.lemma
+                    || token.pos.get(4).is_some_and(|p| p == "*");
                 let reading_matches =
                     !uninflected || hiragana(&token.reading) == hiragana(&candidate.reading);
                 if reading_matches
@@ -207,6 +210,9 @@ fn project(
         let presentation = presentation::token(&token, &targets, lookup)?;
         let mut value =
             json!({"start":token.start,"end":token.end,"text":token.surface,"targets":targets});
+        if let Some(clean) = token.display_text {
+            value["displayText"] = json!(clean);
+        }
         value["nearbyMeaning"] = json!(
             !token.oov
                 && matches!(
@@ -559,7 +565,7 @@ mod tests {
             start: 0,
             end: 6,
             surface: "生物".into(),
-            processed_surface: "生物".into(),
+            display_text: None,
             lemma: "生物".into(),
             normalized: "生物".into(),
             reading: "セイブツ".into(),
@@ -589,7 +595,7 @@ mod tests {
     fn keiyoushi_excludes_same_reading_taru_homographs() {
         let adjective = Token {
             surface: "いい".into(),
-            processed_surface: "いい".into(),
+            display_text: None,
             lemma: "いい".into(),
             normalized: "良い".into(),
             reading: "イイ".into(),
@@ -610,7 +616,7 @@ mod tests {
     fn normalized_spelling_precedes_homographs_without_losing_alternatives() {
         let negative = Token {
             surface: "ない".into(),
-            processed_surface: "ない".into(),
+            display_text: None,
             lemma: "ない".into(),
             normalized: "無い".into(),
             reading: "ナイ".into(),
@@ -642,7 +648,7 @@ mod tests {
             start: 0,
             end: 12,
             surface: "ｶﾞｯﾂ".into(),
-            processed_surface: "ガッツ".into(),
+            display_text: None,
             lemma: "ガッツ".into(),
             normalized: "ガッツ".into(),
             reading: "ガッツ".into(),

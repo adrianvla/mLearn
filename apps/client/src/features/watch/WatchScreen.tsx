@@ -23,7 +23,7 @@ import { LiveWordCards } from './LiveWordCards';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { cueAnchor, emptyMaterial, MaterialEditor } from '../material';
+import { cueAnchor, displayedText, emptyMaterial, MaterialEditor } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
@@ -147,7 +147,7 @@ function WatchWorkspace() {
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            setInspection({ sourceForm: token.text, context: returnedSelection.text, targets: token.targets,
+            setInspection({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), targets: token.targets,
                 packageRevision: batch.packageRevision, sourceAnchor: returnedSelection,
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } });
         });
@@ -828,7 +828,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         void pauseAndSave().catch(() => {});
-                                        inspect({ sourceForm: token.text, context: cue.text, targets: token.targets, anchor,
+                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), targets: token.targets, anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, latest.current.position),
                                             packageRevision: batch?.packageRevision });
                                     }} />

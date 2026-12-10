@@ -17,14 +17,16 @@ mod review;
 use morphology::candidates;
 const PACKAGE: &str = "org.mlearn.english";
 fn capabilities() -> Vec<Capability> {
+    // The annotation capability comes first: Inspector opens it, so a claim
+    // made there is the one that recolours the word in the text.
     vec![
-        Capability {
-            id: "org.mlearn.english:written-recognition".into(),
-            label: "Written recognition".into(),
-        },
         Capability {
             id: "org.mlearn.english:meaning".into(),
             label: "Meaning".into(),
+        },
+        Capability {
+            id: "org.mlearn.english:written-recognition".into(),
+            label: "Written recognition".into(),
         },
         Capability {
             id: "org.mlearn.english:listening".into(),
@@ -94,6 +96,7 @@ fn handle(call: Call) -> Result<Value, String> {
                             end: start as u32,
                             text: text[end..start].into(),
                             targets: vec![],
+                            display_text: None,
                             presentation: None,
                             nearby_meaning: None,
                         });
@@ -116,6 +119,7 @@ fn handle(call: Call) -> Result<Value, String> {
                         end: end as u32,
                         text: word.into(),
                         targets,
+                        display_text: None,
                         presentation: None,
                         nearby_meaning: None,
                     });
@@ -126,6 +130,7 @@ fn handle(call: Call) -> Result<Value, String> {
                         end: text.len() as u32,
                         text: text[end..].into(),
                         targets: vec![],
+                        display_text: None,
                         presentation: None,
                         nearby_meaning: None,
                     });
