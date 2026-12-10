@@ -156,7 +156,7 @@ export type OcrCandidate = { text: string, confidence: number | null, };
 
 export type OcrAvailability = "ready" | "unavailable";
 
-export type OcrProvider = { id: string, label: string, revision: string, availability: OcrAvailability, languages: Array<string>, scripts: Array<string>, languageProvenance: string, reason: string | null, };
+export type OcrProvider = { id: string, label: string, revision: string, availability: OcrAvailability, languages: Array<string>, scripts: Array<string>, languageProvenance: string, reason: string | null, packageId?: string, };
 
 export type OcrRegion = { id: string, text: string, quad: OcrQuad, candidates: Array<OcrCandidate>, language: string | null, orientation: string | null, readingOf: string | null, contextRegionIds?: Array<string> | null, };
 

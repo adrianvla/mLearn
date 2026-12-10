@@ -395,6 +395,7 @@ fn provider_for(
         scripts: binding.profile.scripts.clone(),
         language_provenance: format!("Authenticated package {}", binding.package_id),
         reason,
+        package_id: Some(binding.package_id.clone()),
     }
 }
 #[derive(Deserialize)]

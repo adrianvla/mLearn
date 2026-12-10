@@ -246,7 +246,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                                     onActivate={value => activate(page.resourceId, region.id, token.start, value)} />
                                     : <span key={token.start} style={{ color: 'transparent' }}><InlineWordContent
                                         segments={[{ text: token.text }]} documentFlow={display} sourceStart={token.start} highlighted={selected} /></span>;
-                             }) : <span style={{ color: display.lens.color, background: display.lens.background }}>{region.text}</span>}
+                             }) : <span style={{ color: 'transparent' }}>{region.text}</span>}
                         </div>;
                     }) : null}
                     {settings.showOverlay && shown.natural[page.resourceId] && !cropMode

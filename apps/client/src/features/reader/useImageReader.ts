@@ -4,7 +4,7 @@ import type { DocumentPosition, DocumentRecord, ImagePageDescriptor, ImageReader
     OcrPage, OcrProvider, OcrRect, OcrRequest } from '@mlearn/contracts';
 import { RuntimeError } from '@mlearn/runtime-client';
 import type { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { imageAnalysisWindow, pageSpread } from './imageFlow';
+import { imageAnalysisWindow, pageSpread, recognitionProvider } from './imageFlow';
 import { notices, type ReaderNotice } from './readerNotice';
 import { failure } from '../failure';
 
@@ -72,7 +72,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const displayFlight = useRef<Promise<void>>(Promise.resolve());
     const sourceKey = source ? JSON.stringify([source.id, source.contentRevision, source.packageId, source.packageVersion]) : '';
     const callbacks = useRef({ navigate: onNavigate }); callbacks.current = { navigate: onNavigate };
-    const provider = providers?.find(value => value.availability === 'ready') ?? null;
+    const provider = recognitionProvider(providers, source?.packageId);
 
     async function displayImage(resourceId: string, live: () => boolean = () => true) {
         const owner = scope.current;
@@ -261,7 +261,8 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     // explicit retry; a page whose work was cancelled restarts when shown again.
     useEffect(() => {
         if (!enabled || pending || recognizing || !provider || operation.current) return;
-        const next = pages.find(item => !item.page && !attempted.current.has(item.descriptor.resourceId));
+        const next = pages.find(item => (!item.page || item.page.provider.id !== provider.id)
+            && !attempted.current.has(item.descriptor.resourceId));
         if (next) void recognize(next.descriptor.resourceId);
     }, [enabled, pending, recognizing, provider?.id, pages]);
 
