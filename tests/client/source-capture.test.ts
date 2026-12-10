@@ -254,7 +254,7 @@ test('shared source practice retries the original admission after an uncertain r
             const request = JSON.parse(raw);
             if (request.type === 'material_eligibility') return JSON.stringify({
               type: 'material_eligibility', items: request.targets.map(target => ({
-                target, availability: { state: 'existing', materialId: target.targetId === 'other' ? 'saved-other' : 'saved', excluded: false }
+                target, availability: { state: 'existing', materialId: target.targetId === 'other' ? 'saved-other' : 'saved', excluded: false }, externalStorage: []
               }))
             });
             if (request.type !== 'review') throw new Error('Unexpected request: ' + request.type);
@@ -374,7 +374,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             if (request.type === 'material_eligibility') {
               if (mode === 'availability' && reads++ === 0) throw new Error('Availability unavailable');
               return JSON.stringify({ type: 'material_eligibility', items: request.targets.map(target => ({
-                target, availability: receipts.size ? { state: 'existing', materialId: 'saved', excluded: false } : { state: 'eligible' }
+                target, availability: receipts.size ? { state: 'existing', materialId: 'saved', excluded: false } : { state: 'eligible' }, externalStorage: []
               })) });
             }
             if (request.type === 'capture_materials') {

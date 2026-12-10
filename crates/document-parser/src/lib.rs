@@ -21,7 +21,9 @@ use std::{
 };
 pub use types::*;
 pub use writing::WritingMode;
-pub const PARSER_REVISION: &str = "mlearn-document-1";
+// Bumped whenever the canonical projection changes, so a re-import gets a new
+// document identity instead of colliding with the stored immutable projection.
+pub const PARSER_REVISION: &str = "mlearn-document-2";
 
 #[cfg(test)]
 mod tests;
@@ -132,7 +134,7 @@ pub fn parse_cancellable(
     };
     match format {
         Format::Text => parse_text(bytes, limits, &mut document)?,
-        Format::Epub => parse_epub(bytes, limits, &mut document)?,
+        Format::Epub => parse_epub(bytes, limits, &mut document, control)?,
         Format::Pdf => pdf::parse_pdf(bytes, limits, &mut document, control)?,
     }
     let total = document.blocks.iter().try_fold(0usize, |total, block| {

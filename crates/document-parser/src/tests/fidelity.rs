@@ -219,3 +219,98 @@ fn per_character_ruby_keeps_one_reading_per_base() {
         ]
     );
 }
+
+fn styled_epub(chapters: &[(&str, &str)], sheets: &[(&str, &str)]) -> Vec<u8> {
+    let manifest: String = chapters
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _))| {
+            format!(r#"<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>"#)
+        })
+        .collect();
+    let spine: String = (0..chapters.len())
+        .map(|index| format!(r#"<itemref idref="c{index}"/>"#))
+        .collect();
+    let opf = format!(
+        r#"<package xmlns="http://www.idpf.org/2007/opf"><manifest>{manifest}</manifest><spine>{spine}</spine></package>"#
+    );
+    let mut entries: Vec<(String, Vec<u8>)> = vec![
+        ("META-INF/container.xml".into(), br#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf"/></rootfiles></container>"#.to_vec()),
+        ("EPUB/book.opf".into(), opf.into_bytes()),
+    ];
+    entries.extend(
+        chapters
+            .iter()
+            .map(|(name, body)| (format!("EPUB/{name}"), body.as_bytes().to_vec())),
+    );
+    entries.extend(
+        sheets
+            .iter()
+            .map(|(name, body)| (format!("EPUB/{name}"), body.as_bytes().to_vec())),
+    );
+    let borrowed: Vec<_> = entries
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice(), CompressionMethod::Stored))
+        .collect();
+    archive(&borrowed)
+}
+
+#[test]
+fn print_only_imports_do_not_set_the_reading_mode() {
+    // Given a vertical rule imported only for print.
+    let chapter = r#"<html class="v"><head><link rel="stylesheet" href="book.css"/></head><body><p>A</p></body></html>"#;
+    let bytes = styled_epub(
+        &[("body.xhtml", chapter)],
+        &[
+            ("book.css", r#"@import url("print.css") print;"#),
+            ("print.css", ".v { writing-mode: vertical-rl; }"),
+        ],
+    );
+    // When the chapter is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then the on-screen mode stays unauthored.
+    assert_eq!(document.blocks[0].writing_mode, None);
+}
+
+#[test]
+fn import_cycles_end_and_shared_sheets_apply_to_every_chapter() {
+    // Given two chapters linking the same sheet, which imports a sheet importing it back.
+    let chapter = r#"<html class="v"><head><link rel="stylesheet" href="a.css"/></head><body><p>A</p></body></html>"#;
+    let bytes = styled_epub(
+        &[("one.xhtml", chapter), ("two.xhtml", chapter)],
+        &[
+            ("a.css", r#"@import "b.css";"#),
+            (
+                "b.css",
+                r#"@import "a.css"; .v { -epub-writing-mode: vertical-rl; }"#,
+            ),
+        ],
+    );
+    // When the book is parsed.
+    let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
+    // Then the cycle terminates and both chapters carry the imported mode.
+    assert_eq!(
+        document
+            .blocks
+            .iter()
+            .map(|block| block.writing_mode)
+            .collect::<Vec<_>>(),
+        [Some(WritingMode::VerticalRl), Some(WritingMode::VerticalRl)]
+    );
+}
+
+#[test]
+fn public_xhtml_doctype_is_read_and_an_internal_subset_is_not() {
+    // Given the XHTML 1.1 public identifier and an internal subset declaring an entity.
+    let public = r#"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd"><html><body><p>A</p></body></html>"#;
+    let subset = r#"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "x.dtd" [<!ENTITY e "x">]><html><body><p>&e;</p></body></html>"#;
+    // When each chapter is parsed.
+    let accepted = parse(&minimal_epub(public), Format::Epub, Limits::default()).unwrap();
+    let rejected = parse(&minimal_epub(subset), Format::Epub, Limits::default());
+    // Then only the identifier-only form is admitted.
+    assert_eq!(accepted.blocks[0].text, "A");
+    assert!(
+        matches!(rejected, Err(Error::Unsupported(_))),
+        "{rejected:?}"
+    );
+}

@@ -62,7 +62,8 @@ test('Material responses reject malformed nested values and invalid UTF-8 coordi
     { type: 'material', material: { ...material, content: { ...content, sense: { ...content.sense, definitions: [] } } } },
     { type: 'material_written', outcome: { status: 'duplicate', items: [] } },
     { type: 'material_captured', results: [{ state: 'saved', commandId: 'command', materialId: 'material', committedRevision: 0, reused: true }] },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'existing', materialId: 'material', excluded: 'no' } }] },
+    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'existing', materialId: 'material', excluded: 'no' }, externalStorage: [] }] },
+    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'eligible' }, externalStorage: [{ providerId: 7, label: 'Store' }] }] },
   ]) {
     // Then no generated Material type is admitted.
     assert.equal(isMaterialResponse(value), false);
@@ -115,7 +116,7 @@ test('Material reads validate requested record cursor and target identities', as
   const responses = [
     { type: 'material', material },
     { type: 'materials', page: { items: [material], next: 'wrong-cursor' } },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'other' }, availability: { state: 'eligible' } }] },
+    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'other' }, availability: { state: 'eligible' }, externalStorage: [] }] },
   ];
   const client = createRuntimeClient({ commandId: () => 'id', execute: async () => JSON.stringify(responses.shift()) });
   // When scoped requests receive another record/cursor/target.
@@ -164,7 +165,7 @@ test('obsolete queued Return is fenced while queued create edit and exclusion re
       case 'create_material': return JSON.stringify(saved);
       case 'update_material': return JSON.stringify({ ...saved, outcome: { ...saved.outcome, material: { ...material, revision: 4 }, committedRevision: 4 } });
       case 'set_capture_exclusion': return JSON.stringify({ type: 'capture_exclusion_changed', item: {
-        target: { packageId: 'package', targetId: 'target' }, availability: { state: 'excluded' } } });
+        target: { packageId: 'package', targetId: 'target' }, availability: { state: 'excluded' }, externalStorage: [] } });
       default: throw new Error('Obsolete Return reached the native transport');
     }
   } });

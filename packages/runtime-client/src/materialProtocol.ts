@@ -69,7 +69,8 @@ function material(value: unknown) {
 export { material as isMaterial };
 function target(value: unknown) { return object(value) && text(value.packageId) && text(value.targetId); }
 function eligibility(value: unknown) {
-  if (!object(value) || !target(value.target) || !object(value.availability)) return false;
+  if (!object(value) || !target(value.target) || !object(value.availability)
+    || !list(value.externalStorage, 8, ref => object(ref) && text(ref.providerId, 128) && text(ref.label, 128))) return false;
   switch (value.availability.state) {
     case 'eligible': case 'excluded': return true;
     case 'existing': return text(value.availability.materialId) && typeof value.availability.excluded === 'boolean';

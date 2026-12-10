@@ -10,8 +10,9 @@ pub(super) fn collect_blocks(
     document: &mut Document,
     archive: &Archive,
     anchors: &mut BTreeMap<String, (String, usize)>,
+    style_cache: &mut writing::StyleCache,
 ) -> Result<Option<WritingMode>, Error> {
-    let styles = writing::Styles::read(node, resource, archive)?;
+    let styles = writing::Styles::read(node, resource, archive, style_cache)?;
     let root = node
         .elements()
         .next()

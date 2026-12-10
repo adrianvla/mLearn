@@ -144,7 +144,7 @@ async function start(page: Page, reviewReturn = false) {
                 summary: { targetId, headword: targetId, reading: null, summary: 'Fixture meaning', presentation: null } })) });
             case 'material_eligibility': return JSON.stringify({ type: 'material_eligibility',
               items: [{ target: { packageId: 'package', targetId: 'tokyo' },
-                availability: { state: 'existing', materialId: material.id, excluded: false } }] });
+                availability: { state: 'existing', materialId: material.id, excluded: false }, externalStorage: [] }] });
             case 'materials': return JSON.stringify({ type: 'materials', page: { items: [material], next: null } });
             case 'material': return JSON.stringify({ type: 'material', material });
             case 'review_sessions': return JSON.stringify({ type: 'review_sessions', sessions: [review] });

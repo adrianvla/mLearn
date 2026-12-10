@@ -114,7 +114,13 @@ pub(crate) fn projection(
         }
         // Several stable resources may reference the same original PDF file.
         // These are locations, not newly allocated copies of its binary payload.
-        if resource.byte_length > 8 * 1024 * 1024 {
+        // A reflowable book's resources locate the whole original file (up to the
+        // 64 MiB import bound); PDF and image payloads keep the 8 MiB page bound.
+        let resource_bytes = match record.format {
+            DocumentFormat::Text | DocumentFormat::Epub => 64 * 1024 * 1024,
+            DocumentFormat::Pdf | DocumentFormat::Images => 8 * 1024 * 1024,
+        };
+        if resource.byte_length > resource_bytes {
             return Err(invalid("Document resource exceeds input bound"));
         }
     }

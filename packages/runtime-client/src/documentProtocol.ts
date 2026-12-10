@@ -4,6 +4,8 @@ import { isSourceAnchor } from './sourceProtocol';
 
 /** Mirrors the native storage admission bound for one document (a published book). */
 const MAX_DOCUMENT_BLOCKS = 32_768;
+/** The largest original a document resource may locate (reflowable books; storage bounds PDF and images lower). */
+const MAX_DOCUMENT_RESOURCE_BYTES = 64 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 function object(value: unknown): value is Record<string, unknown> {
@@ -139,7 +141,7 @@ export function isDocumentResponse(value: unknown): value is DocumentResponse {
     case 'document_resource': {
       const item = value.location;
       return object(item) && text(item.sourceId) && text(item.resourceId) && text(item.path, 4096)
-        && text(item.mimeType, 128) && uint(item.byteLength) && item.byteLength <= 8388608;
+        && text(item.mimeType, 128) && uint(item.byteLength) && item.byteLength <= MAX_DOCUMENT_RESOURCE_BYTES;
     }
     case 'document_analysis': {
       const batch = value.batch;

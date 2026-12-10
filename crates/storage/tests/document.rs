@@ -679,9 +679,20 @@ fn malformed_or_oversized_admission_never_persists_a_partial_projection() {
                     4097
                 ]
             }
-            12 => resources = vec![resources[0].clone(); 2049],
+            12 => {
+                resources = (0..2049)
+                    .map(|index| DocumentResourceLocation {
+                        resource_id: if index == 0 {
+                            "chapter-one".into()
+                        } else {
+                            format!("extra-{index}")
+                        },
+                        ..resources[0].clone()
+                    })
+                    .collect()
+            }
             13 => (record, blocks, resources) = fixture(32_769),
-            14 => resources[0].byte_length = 8 * 1024 * 1024 + 1,
+            14 => resources[0].byte_length = 64 * 1024 * 1024 + 1,
             15 => blocks[0].page = Some(0),
             16 => blocks[0].id = "x".repeat(513),
             17 => record.appearance.line_height = f64::NAN,
@@ -800,4 +811,27 @@ fn recent_documents_are_capped_without_profile_or_learning_state_reads() {
     // Then only sixteen source records are returned.
     assert_eq!(recents.len(), 16);
     assert!(recents.iter().all(|record| record.total_blocks == 1));
+}
+
+#[test]
+fn reflowable_books_locate_large_originals_while_pdf_pages_keep_the_page_bound() {
+    // Given a 9 MiB original behind an EPUB and behind a PDF.
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let (record, blocks, mut resources) = fixture(1);
+    resources[0].byte_length = 9 * 1024 * 1024;
+    let (mut pdf, mut pdf_blocks, mut pdf_resources) = fixture(1);
+    pdf.id = "pdf-one".into();
+    pdf.format = DocumentFormat::Pdf;
+    pdf.total_pages = 1;
+    pdf.progression = None;
+    pdf_blocks[0].page = Some(0);
+    pdf_resources[0].source_id = pdf.id.clone();
+    pdf_resources[0].byte_length = 9 * 1024 * 1024;
+    // When each is admitted.
+    let epub = store.import_document(&record, &blocks, &[], &resources);
+    let rejected = store.import_document(&pdf, &pdf_blocks, &[], &pdf_resources);
+    // Then the book is stored and the PDF page resource is refused.
+    assert!(epub.is_ok(), "{epub:?}");
+    assert!(rejected.is_err());
 }

@@ -6,6 +6,7 @@ pub(super) fn parse_epub(
     bytes: &[u8],
     limits: Limits,
     document: &mut Document,
+    control: &ParseControl,
 ) -> Result<(), Error> {
     let archive = read_archive(bytes, limits)?;
     if archive.files.contains_key("META-INF/encryption.xml") {
@@ -68,7 +69,9 @@ pub(super) fn parse_epub(
     document.progression = spine.attrs.get("page-progression-direction").cloned();
     let mut seen_spine = BTreeSet::new();
     let mut authored_anchors = BTreeMap::new();
+    let mut style_cache = writing::StyleCache::default();
     for reference in spine.elements() {
+        control.check()?;
         if reference.name != "itemref" {
             continue;
         }
@@ -103,7 +106,15 @@ pub(super) fn parse_epub(
             }
         }
         let mut anchors = BTreeMap::new();
-        let mode = collect_blocks(&chapter, path, limits, document, &archive, &mut anchors)?;
+        let mode = collect_blocks(
+            &chapter,
+            path,
+            limits,
+            document,
+            &archive,
+            &mut anchors,
+            &mut style_cache,
+        )?;
         authored_anchors.extend(
             anchors
                 .into_iter()
@@ -113,11 +124,13 @@ pub(super) fn parse_epub(
             item.writing_mode = mode;
         }
     }
+    let mut navigation_files = BTreeSet::new();
     for (item, path) in items.values() {
         if item
             .attrs
             .get("properties")
             .is_some_and(|value| value.split_whitespace().any(|value| value == "nav"))
+            && navigation_files.insert(path.clone())
         {
             let nav = parse_xml(archive.text(path)?, limits)?;
             for link in nav
@@ -129,6 +142,15 @@ pub(super) fn parse_epub(
                 })
                 .flat_map(|node| node.descendants("a"))
             {
+                control.check()?;
+                // Bounded before allocation: storage admits 4096 entries of at most 4 KiB labels.
+                check(
+                    document.navigation.len().saturating_add(1),
+                    4096,
+                    "contents entries",
+                )?;
+                let label = link.text();
+                check(label.len(), 4096, "contents label bytes")?;
                 let href = link.attr("href")?;
                 let resource = resolve(path, href)?;
                 if !archive.files.contains_key(&resource) {
@@ -154,7 +176,7 @@ pub(super) fn parse_epub(
                     (block.id.clone(), 0)
                 };
                 document.navigation.push(Navigation {
-                    label: link.text(),
+                    label,
                     resource,
                     fragment,
                     block_id,

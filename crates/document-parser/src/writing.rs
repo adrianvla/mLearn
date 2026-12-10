@@ -20,12 +20,13 @@ pub enum WritingMode {
 pub(super) struct Styles {
     rules: Vec<Rule>,
 }
+#[derive(Clone)]
 struct Rule {
     selector: Selector,
     mode: WritingMode,
     important: bool,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Selector {
     tag: Option<String>,
     ids: Vec<String>,
@@ -66,28 +67,95 @@ fn selector(input: &mut Parser<'_, '_>) -> Option<Selector> {
     }
     Some(value)
 }
-/// A stylesheet outside the package or missing from it cannot be applied by any
-/// reading system; it is skipped like a browser skips it, not a book failure.
-fn packaged_sheet(archive: &archive::Archive, base: &str, href: &str) -> Option<(String, String)> {
-    let path = archive::resolve(base, href).ok()?;
-    let source = archive.text(&path).ok()?.to_owned();
-    Some((path, source))
-}
+/// Stylesheets parsed once per book: chapters share sheets, so each sheet is decoded
+/// and flattened (imports first, as in the cascade) once, within one book-wide budget.
 #[derive(Default)]
-struct SheetBudget {
+pub(super) struct StyleCache {
+    flattened: std::collections::HashMap<String, Vec<Rule>>,
     sheets: usize,
     bytes: usize,
 }
-/// The archive path named by `@import "x"`, `@import url(x)` or `@import url("x")`.
-fn import_target(text: &str) -> Option<String> {
+impl StyleCache {
+    /// A sheet outside the package or missing from it cannot be applied by any reading
+    /// system; it is skipped like a browser skips it, not a book failure.
+    fn sheet(
+        &mut self,
+        path: &str,
+        archive: &archive::Archive,
+        ancestry: &mut Vec<String>,
+    ) -> Result<Vec<Rule>, Error> {
+        if let Some(rules) = self.flattened.get(path) {
+            return Ok(rules.clone());
+        }
+        if ancestry.iter().any(|ancestor| ancestor == path) {
+            return Ok(Vec::new());
+        }
+        let Ok(source) = archive.text(path) else {
+            return Ok(Vec::new());
+        };
+        ancestry.push(path.to_owned());
+        let rules = self.flatten(path, source, archive, ancestry);
+        ancestry.pop();
+        let rules = rules?;
+        self.flattened.insert(path.to_owned(), rules.clone());
+        Ok(rules)
+    }
+    fn flatten(
+        &mut self,
+        path: &str,
+        source: &str,
+        archive: &archive::Archive,
+        ancestry: &mut Vec<String>,
+    ) -> Result<Vec<Rule>, Error> {
+        self.sheets = self.sheets.saturating_add(1);
+        self.bytes = self.bytes.saturating_add(source.len());
+        check(self.sheets, 256, "CSS stylesheets")?;
+        check(
+            self.bytes,
+            Limits::default().entry_bytes,
+            "CSS source bytes",
+        )?;
+        let mut flattened = Vec::new();
+        let mut input = ParserInput::new(source);
+        for rule in StyleSheetParser::new(&mut Parser::new(&mut input), &mut Rules) {
+            match rule {
+                Ok(rules) => flattened.extend(rules),
+                Err((_, text))
+                    if text
+                        .trim_start()
+                        .to_ascii_lowercase()
+                        .starts_with("@import") =>
+                {
+                    let (target, applies) =
+                        import_target(text).ok_or(Error::Unsupported("CSS stylesheet import"))?;
+                    if let (true, Ok(imported)) = (applies, archive::resolve(path, &target)) {
+                        flattened.extend(self.sheet(&imported, archive, ancestry)?);
+                    }
+                }
+                Err((error, text))
+                    if matches!(error.kind, ParseErrorKind::Custom(()))
+                        || text.to_ascii_lowercase().contains("writing-mode") =>
+                {
+                    return Err(Error::Unsupported("complex CSS writing-mode rule"));
+                }
+                Err(_) => {}
+            }
+            check(flattened.len(), 128, "writing-mode rules")?;
+        }
+        Ok(flattened)
+    }
+}
+/// The archive path named by `@import "x"`, `@import url(x)` or `@import url("x")`, and
+/// whether it applies on screen (no media list, or `all`/`screen`).
+fn import_target(text: &str) -> Option<(String, bool)> {
     let mut input = ParserInput::new(text);
     let mut parser = Parser::new(&mut input);
     if !matches!(parser.next().ok()?, Token::AtKeyword(name) if name.eq_ignore_ascii_case("import"))
     {
         return None;
     }
-    match parser.next().ok()?.clone() {
-        Token::QuotedString(value) | Token::UnquotedUrl(value) => Some(value.to_string()),
+    let target = match parser.next().ok()?.clone() {
+        Token::QuotedString(value) | Token::UnquotedUrl(value) => value.to_string(),
         Token::Function(name) if name.eq_ignore_ascii_case("url") => parser
             .parse_nested_block(|input| {
                 input
@@ -95,9 +163,23 @@ fn import_target(text: &str) -> Option<String> {
                     .map(|value| value.to_string())
                     .map_err(Into::<ParseError<'_, ()>>::into)
             })
-            .ok(),
-        _ => None,
+            .ok()?,
+        _ => return None,
+    };
+    let mut media = Vec::new();
+    while let Ok(token) = parser.next() {
+        if !matches!(token, Token::Semicolon) {
+            media.push(token.clone());
+        }
     }
+    let applies = match media.as_slice() {
+        [] => true,
+        [Token::Ident(value)] => {
+            value.eq_ignore_ascii_case("all") || value.eq_ignore_ascii_case("screen")
+        }
+        _ => false,
+    };
+    Some((target, applies))
 }
 struct Rules;
 impl<'i> AtRuleParser<'i> for Rules {
@@ -145,82 +227,40 @@ impl Styles {
         chapter: &Node,
         resource: &str,
         archive: &archive::Archive,
+        cache: &mut StyleCache,
     ) -> Result<Self, Error> {
         let mut styles = Self::default();
-        let mut budget = SheetBudget::default();
-        let mut seen = std::collections::HashSet::new();
+        let mut linked = std::collections::HashSet::new();
         for node in chapter.descendants("*") {
-            match node.name.as_str() {
+            let rules = match node.name.as_str() {
                 "link"
                     if node.attrs.get("rel").is_some_and(|rel| {
                         rel.split_whitespace().any(|value| value == "stylesheet")
                     }) =>
                 {
-                    if let Some((path, source)) =
-                        packaged_sheet(archive, resource, node.attr("href")?)
-                        && seen.insert(path.clone())
-                    {
-                        styles.sheet(&path, &source, archive, &mut budget, &mut seen)?;
+                    match archive::resolve(resource, node.attr("href")?) {
+                        Ok(path) if linked.insert(path.clone()) => {
+                            cache.sheet(&path, archive, &mut Vec::new())?
+                        }
+                        _ => continue,
                     }
                 }
-                "style" => styles.sheet(resource, &node.text(), archive, &mut budget, &mut seen)?,
-                _ => {}
-            }
+                "style" => cache.flatten(
+                    resource,
+                    &node.text(),
+                    archive,
+                    &mut vec![resource.to_owned()],
+                )?,
+                _ => continue,
+            };
+            check(
+                styles.rules.len().saturating_add(rules.len()),
+                128,
+                "writing-mode rules",
+            )?;
+            styles.rules.extend(rules);
         }
         Ok(styles)
-    }
-    /// Imported sheets precede the importing sheet's own rules, as in the cascade.
-    fn sheet(
-        &mut self,
-        path: &str,
-        source: &str,
-        archive: &archive::Archive,
-        budget: &mut SheetBudget,
-        seen: &mut std::collections::HashSet<String>,
-    ) -> Result<(), Error> {
-        budget.sheets = budget.sheets.saturating_add(1);
-        budget.bytes = budget.bytes.saturating_add(source.len());
-        check(budget.sheets, 32, "CSS stylesheets")?;
-        check(
-            budget.bytes,
-            Limits::default().entry_bytes,
-            "CSS source bytes",
-        )?;
-        let mut input = ParserInput::new(source);
-        for rule in StyleSheetParser::new(&mut Parser::new(&mut input), &mut Rules) {
-            match rule {
-                Ok(rules) => {
-                    check(
-                        self.rules.len().saturating_add(rules.len()),
-                        128,
-                        "writing-mode rules",
-                    )?;
-                    self.rules.extend(rules);
-                }
-                Err((_, text))
-                    if text
-                        .trim_start()
-                        .to_ascii_lowercase()
-                        .starts_with("@import") =>
-                {
-                    let target =
-                        import_target(text).ok_or(Error::Unsupported("CSS stylesheet import"))?;
-                    if let Some((imported, source)) = packaged_sheet(archive, path, &target)
-                        && seen.insert(imported.clone())
-                    {
-                        self.sheet(&imported, &source, archive, budget, seen)?;
-                    }
-                }
-                Err((error, text))
-                    if matches!(error.kind, ParseErrorKind::Custom(()))
-                        || text.to_ascii_lowercase().contains("writing-mode") =>
-                {
-                    return Err(Error::Unsupported("complex CSS writing-mode rule"));
-                }
-                Err(_) => {}
-            }
-        }
-        Ok(())
     }
     pub(super) fn mode(
         &self,

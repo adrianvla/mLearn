@@ -388,7 +388,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 await new Promise<void>(resolve => { eligibilityControl.release = resolve; });
               }
               return JSON.stringify({ type: 'material_eligibility', items: [{
-                target: { packageId: 'package', targetId: 'line-0' }, availability: { state: 'existing', materialId: 'saved-tokyo', excluded: false } }] });
+                target: { packageId: 'package', targetId: 'line-0' }, availability: { state: 'existing', materialId: 'saved-tokyo', excluded: false }, externalStorage: [] }] });
             }
             case 'prepare_source_practice': {
               if (!Array.isArray(request.targets)) throw new Error('Missing source Practice targets');

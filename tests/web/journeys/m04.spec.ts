@@ -123,7 +123,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
     const vocabulary = page.getByRole('dialog', { name: 'Vocabulary', exact: true });
-    await expect(vocabulary.getByText('きのう', { exact: true }).first()).toBeVisible();
+    await expect(vocabulary.getByRole('button', { name: /^昨日: / }).first()).toContainText('きのう');
     await page.keyboard.press('Escape');
     await expect(vocabulary).toHaveCount(0);
 

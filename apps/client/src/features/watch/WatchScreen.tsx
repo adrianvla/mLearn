@@ -114,6 +114,7 @@ function WatchWorkspace() {
     const [captureOpen, setCaptureOpen] = useState(false);
     const captureEditor = useRef<MaterialEditorHandle>(null);
     const [subtitleCapture, setSubtitleCapture] = useState<SourceAnchor | null>(null);
+    const [captureText, setCaptureText] = useState('');
     // The golden player bar keeps one menu; capture, translator, sync and playback live in it.
     const moreTrigger = useRef<View>(null);
     const offsetTrigger = useRef<View>(null);
@@ -613,16 +614,17 @@ function WatchWorkspace() {
     const liveWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
         : batch ? null : !subtitleRevision ? 'Add subtitles to translate words.'
         : analysisError ? 'Retry subtitle analysis to translate words.' : 'Waiting for subtitle analysis…';
-    // The cue as the learner reads it; the anchor keeps the exact source bytes.
-    const capturedLocator = subtitleCapture?.locator;
-    const capturedCueText = subtitleCapture ? displayedText(subtitleCapture.text, capturedLocator?.kind === 'video'
-        ? batch?.cues.find(item => item.cue.index === capturedLocator.cueIndex && item.cue.text === subtitleCapture.text)?.tokens ?? [] : []) : '';
+    // A subtitle capture starts from the cue as read, which needs its analysis.
+    const captureAnalysisPending = cues.some(cue => !batch?.cues.some(item => item.cue.index === cue.index && item.cue.text === cue.text));
     function openCapture() {
         if (!window) return;
         void pauseAndSave().catch(() => {});
         const point = latest.current.position;
         const clock = point + window.source.subtitleOffsetMs;
         const cue = window.cues.find(item => item.startMs <= clock && clock < item.endMs);
+        // Snapshot once per opening: the anchor keeps the exact source bytes, the draft the cue as read.
+        setCaptureText(cue ? displayedText(cue.text, batch?.cues.find(item => item.cue.index === cue.index
+            && item.cue.text === cue.text)?.tokens ?? []) : '');
         setSubtitleCapture(cue
           ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, point)
           : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
@@ -652,13 +654,14 @@ function WatchWorkspace() {
                           else setCaptureOpen(false);
                         }}>
                         {subtitleCapture ? <MaterialEditor ref={captureEditor} key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
-                           initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: capturedCueText || window.source.title, context: capturedCueText, source: subtitleCapture }} /> : null}
+                           initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: captureText || window.source.title, context: captureText, source: subtitleCapture }} /> : null}
                        </Dialog>
                       <Transcript menuRef={moreTrigger} moreActions={[
                         { id: 'material', label: 'Material from this source', onPress: () => {
                           void pauseAndSave().then(() => router.push({ pathname: '../materials', params: { sourceId: id } })).catch(() => {});
                         } },
-                        { id: 'capture', label: cues.length ? 'Capture subtitle' : 'Capture frame', onPress: openCapture },
+                        { id: 'capture', label: !cues.length ? 'Capture frame' : captureAnalysisPending ? 'Capture subtitle · Waiting for subtitle analysis…' : 'Capture subtitle',
+                          disabled: cues.length > 0 && captureAnalysisPending, onPress: openCapture },
                         { id: 'live-words', label: liveWordsUnavailable ? `Live word translator · ${liveWordsUnavailable}` : 'Live word translator',
                           current: liveWordsOpen && !liveWordsUnavailable, disabled: !!liveWordsUnavailable,
                           onPress: () => setLiveWordsOpen(value => !value) },
