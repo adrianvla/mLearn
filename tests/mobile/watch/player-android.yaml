@@ -60,7 +60,7 @@ appId: net.kikan.mlearn.v3dev
 - takeScreenshot: native-paused-seek
 - tapOn: Home
 - scrollUntilVisible:
-    element: Continue m01-watch.mp4
+    element: Continue m01-watch
     direction: UP
     timeout: 60000
     centerElement: true
@@ -71,11 +71,11 @@ appId: net.kikan.mlearn.v3dev
     clearState: false
     permissions: {}
 - scrollUntilVisible:
-    element: Continue m01-watch.mp4
+    element: Continue m01-watch
     direction: DOWN
     timeout: 60000
     centerElement: true
-- tapOn: Continue m01-watch.mp4
+- tapOn: Continue m01-watch
 - extendedWaitUntil:
     visible: 'Children: mixed'
     timeout: 15000

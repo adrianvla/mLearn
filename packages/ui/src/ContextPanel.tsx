@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
-import { Platform, View, ScrollView, useWindowDimensions } from 'react-native';
+import { useCallback, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from './Text';
@@ -31,6 +31,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
     const [portal, setPortal] = useState<HTMLElement | null>(null);
+    // Opening moves focus to the word title, not to Close, so Close is not drawn as the primary control.
+    const titleTarget = useRef<NativeText>(null);
     const contentRef = useCallback((node: View | null) => {
         setPortal(Platform.OS === 'web' && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null);
     }, []);
@@ -50,8 +52,10 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         return () => { active = false; stop?.(); };
     }, [anchor, width, height, theme.textScale, theme.spacing.medium]);
     const desktop = Platform.OS === 'web' && width >= 720;
-    const regionX = anchor.region?.x ?? 0;
-    const regionWidth = Math.min(anchor.region?.width ?? width, width - regionX);
+    // A region applies only to the anchored desktop panel; compact layouts use the full width.
+    const region = desktop ? anchor.region : undefined;
+    const regionX = region?.x ?? 0;
+    const regionWidth = Math.min(region?.width ?? width, width - regionX);
     const panelWidth = Math.min(600, regionWidth - 24);
     const above = Math.max(0, bounds.y - 24);
     const below = Math.max(0, height - bounds.y - bounds.height - 24);
@@ -72,7 +76,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <Primitive.Content asChild onEscapeKeyDown={event => {
+                        <Primitive.Content asChild onOpenAutoFocus={event => {
+                            event.preventDefault(); titleTarget.current?.focus();
+                        }} onEscapeKeyDown={event => {
                             if (popover && onPopoverClose) {
                                 event.preventDefault();
                                 onPopoverClose();
@@ -105,7 +111,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
-                                                <Text selectable numberOfLines={2} variant="inspectionTitle" tone="media">{title}</Text>
+                                                <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={2} variant="inspectionTitle" tone="media">{title}</Text>
                                             </Primitive.Title>
                                         </View>
                                         <View style={styles.headerActions}>

@@ -7,7 +7,8 @@ import type { ResolvedTheme } from '@mlearn/theme';
 type TextRole = keyof ResolvedTheme['typography'];
 type Props = Omit<NativeTextProps, 'style' | 'onPress' | 'onLongPress'> & { variant?: TextRole; muted?: boolean; tone?: 'content' | 'media' | 'success'; align?: 'left' | 'center' | 'right'; tabIndex?: -1 | 0 };
 export const Text = forwardRef<NativeText, Props>(function Text({ variant = 'body', muted = false, tone = 'content', align = 'left', tabIndex, ...props }, ref) {
-  return <NativeText {...props} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref} style={styles.text(variant, muted, tone, align)} />;
+  return <NativeText {...props} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
+    style={[styles.text(variant, muted, tone, align), tabIndex === -1 && styles.focusTarget]} />;
 });
 const styles = StyleSheet.create((theme) => ({
   text: (variant: TextRole, muted: boolean, tone: 'content' | 'media' | 'success', align: 'left' | 'center' | 'right') => ({
@@ -16,4 +17,6 @@ const styles = StyleSheet.create((theme) => ({
     textAlign: align,
     ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
   }),
+  // A tabIndex -1 heading only receives programmatic focus when a panel opens; it is not a control to outline.
+  focusTarget: { _web: { outlineStyle: 'none' } },
 }));

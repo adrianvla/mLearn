@@ -85,11 +85,11 @@ name: Watch Inspector Knowledge and native source resume
     file: watch/preferences.yaml
 - tapOn: Home
 - scrollUntilVisible:
-    element: Continue m01-watch.mp4
+    element: Continue m01-watch
     direction: DOWN
     timeout: 30000
     centerElement: false
-- tapOn: Continue m01-watch.mp4
+- tapOn: Continue m01-watch
 - extendedWaitUntil:
     visible: 'Children: mixed'
     timeout: 15000

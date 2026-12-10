@@ -24,6 +24,14 @@ export type CaptureCandidate = {
 type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
 
 /** One bounded availability read and one capture owner for every source surface. */
+/** Names a duplicate choice by its saved context, shortened, numbered when contexts alone cannot tell choices apart. */
+function existingChoice(phrase: string, ids: readonly string[], index: number, contexts: ReadonlyMap<string, string>): string {
+  const shorten = (text: string) => text.length > 40 ? `${text.slice(0, 39)}…` : text;
+  const context = shorten(contexts.get(ids[index] ?? '') ?? '');
+  const repeated = ids.filter(other => shorten(contexts.get(other) ?? '') === context).length > 1;
+  return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
+}
+
 export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, captureAllLabel = 'Save all for review' }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];
@@ -230,14 +238,14 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : primary}
             tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact && (!actions || width >= 720) ? 'plusCircle' : undefined}
             size={actionSize} disabled={disabled || pending} onPress={() => begin([candidate])} /> : null}
-          {!actions && status?.state === 'existing' ? <Button label={cards ? 'Saved' : `Open saved ${candidate.content.phrase}`}
-            accessibilityLabel={`Open saved ${candidate.content.phrase}`} variant={cards ? 'pill' : secondary} surface={tone} size="compact"
-            tone={cards ? 'positive' : undefined} icon={cards ? 'checkCircle' : undefined}
+          {!actions && status?.state === 'existing' && cards ? <Badge label="Saved" variant="label" size="compact" tone={tone} /> : null}
+          {!actions && status?.state === 'existing' ? <Button label={cards ? 'Open' : `Open saved ${candidate.content.phrase}`}
+            accessibilityLabel={`Open saved ${candidate.content.phrase}`} variant={cards ? quiet : secondary} surface={tone} size="compact"
             disabled={disabled}
             onPress={() => onOpenMaterial?.(status.materialId)} /> : null}
           {!item && status?.state === 'existing' && !excluded ? <Button label={actions && width < 720 ? 'Capture' : compact ? 'Capture context' : `Capture this context: ${candidate.content.phrase}`}
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
-            icon={actions && width >= 720 ? 'plusCircle' : undefined} tone={actions ? 'info' : undefined} surface={tone}
+            icon={compact && (!actions || width >= 720) ? 'plusCircle' : undefined} tone={compact ? 'info' : undefined} surface={tone}
             size={actionSize} variant={compact ? 'pill' : secondary} disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
           {actions && result?.state === 'saved' ? <Button label={result.reused ? 'Reused' : 'Saved'}
             accessibilityLabel={`Open saved ${candidate.content.phrase}`}
@@ -255,8 +263,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           <Text tone={tone}>Choose existing Material or keep this context distinct.</Text>
           <View style={styles.choices}>
             {result.materialIds.map((id, index) => <Button key={id} size="compact" surface={tone}
-              label={`Use existing: ${candidate.content.phrase}${existingContexts.get(id) ? ` · ${existingContexts.get(id)}`
-                : result.materialIds.length > 1 ? ` (${index + 1})` : ''}`}
+              label={existingChoice(candidate.content.phrase, result.materialIds, index, existingContexts)}
               variant={secondary} disabled={disabled || pending} onPress={() => void reuse(candidate, id)} />)}
             <Button label="Keep distinct" accessibilityLabel={`Keep distinct ${candidate.content.phrase}`} size="compact" surface={tone}
               variant={primary} disabled={disabled || pending} onPress={() => begin([candidate], true)} />

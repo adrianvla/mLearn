@@ -164,9 +164,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     }
     function inspect(value: Inspection) {
         // The Inspector stays over the page, beside the page rail and any open side panel.
-        const left = showRail ? 160 : 0;
-        const right = panel ? Math.min(360, viewport.width * 0.4) : 0;
-        setInspection({ ...value, anchor: { ...value.anchor, region: { x: left, width: viewport.width - left - right } } });
+        // Only the wide layout docks the rail and panel; narrow layouts overlay them.
+        const left = wide && showRail ? 160 : 0;
+        const right = wide && panel ? Math.min(360, viewport.width * 0.4) : 0;
+        setInspection({ ...value, anchor: { ...value.anchor, ...(wide ? { region: { x: left, width: viewport.width - left - right } } : {}) } });
         setHovered(previous => value.targets.every(target => previous.has(target)) ? previous
             : new Set([...previous, ...value.targets]));
     }

@@ -143,11 +143,11 @@ appId: net.kikan.mlearn.v3dev
     clearState: false
     permissions: {}
 - scrollUntilVisible:
-    element: Continue m01-watch.mp4
+    element: Continue m01-watch
     direction: DOWN
     timeout: 30000
     centerElement: false
-- tapOn: Continue m01-watch.mp4
+- tapOn: Continue m01-watch
 - extendedWaitUntil:
     visible: Playback options
     timeout: 60000
