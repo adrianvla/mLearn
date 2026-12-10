@@ -64,7 +64,8 @@ const styles = StyleSheet.create(theme => ({
         },
     }),
     content: (variant: 'cards' | 'synchronization') => ({
-        flexShrink: 1, minWidth: 0,
+        // Cards fill the band, so their measured width is the space available rather than their own size.
+        flexGrow: variant === 'cards' ? 1 : 0, flexShrink: 1, minWidth: 0,
         paddingVertical: variant === 'synchronization' ? 5 : 0,
         paddingHorizontal: variant === 'synchronization' ? theme.spacing.small + theme.spacing.tiny / 2 : 0,
     }),
