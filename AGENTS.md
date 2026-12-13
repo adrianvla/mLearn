@@ -317,6 +317,48 @@ The agent host is a 16 GB MacBook Air with limited disk.
   XCFrameworks and native binaries are build outputs, never committed.
 - Do not commit `.mlearn/`, corpus media, profiles or secrets.
 
+## Visual review with the maintainer
+
+`tools/review/` is how the maintainer reviews UI from a phone or laptop: a page
+showing golden and current screens, where they draw boxes on problems and tag
+each with a type and a scope. It replaces asking UI questions in text.
+
+**At the end of a run that changed UI**, publish a review:
+
+1. Make `.mlearn/review/<YYYYMMDD-HHMM>-<topic>/`. For each changed surface,
+   capture the real running app in the golden's state and save
+   `<id>-golden.png` (a copy of the golden) and `<id>-current.png`.
+2. Write `manifest.json` there:
+   ```json
+   { "run": "<dir name>", "title": "<what changed, few words>",
+     "pairs": [{ "id": "reader-epub", "title": "Reader: EPUB", "golden": "reader-epub-golden.png",
+                 "current": "reader-epub-current.png", "summary": "<what changed, what is still off>" }],
+     "questions": [{ "id": 1, "text": "<product decision>", "options": ["<a>", "<b>"], "default": "<your recommendation>" }] }
+   ```
+   Questions are only for product decisions you could not settle from the
+   sources of truth. Always give a recommended default.
+3. Start it in the background:
+   `nohup node tools/review/serve.mjs <dir> --notify > <dir>/server.log 2>&1 &`
+   It sends the link through ntfy (Tailscale address when available), takes the
+   next free port if 7790 is busy, and stops itself after 24 hours. It is the
+   only server you may leave running after a run; never restart one on resume.
+
+**At the start of every run**, read `feedback.json` in the newest
+`.mlearn/review/*/` that has one (also when its status is still "draft").
+It holds:
+- `questions`: the chosen option per question; a non-empty `note` overrides it.
+- `pairs.<id>.verdict`: "ok", "needs-work" or "skip".
+- `pairs.<id>.regions`: boxes with `on` ("golden" or "current"), position as
+  fractions of the image (`x`, `y`, `w`, `h`), `category` (missing, extra,
+  position, spacing, typography, color, state, text, bug), `scope` and `note`.
+
+Crop each box from its image to see exactly what was marked. Group the marks by
+category before fixing anything: several marks usually share one cause. For
+scope "everywhere", fix the shared owner (text role, surface role, a
+`@mlearn/ui` component, a layout owner), never the one screen, then check every
+surface that uses it. Record in RESUME.md which review you applied, and publish
+a new review of the result.
+
 ## When blocked, and when done
 
 - Never stop to ask a question. Write what you need and why to
