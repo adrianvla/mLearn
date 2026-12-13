@@ -1,6 +1,6 @@
 use crate::{ProfileStore, StorageError};
 use mlearn_core::{StarCollapse, ViewPreferences};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
 
 pub(super) fn migrate(tx: &rusqlite::Transaction<'_>) -> Result<(), StorageError> {
@@ -22,10 +22,17 @@ pub(super) fn migrate_collapse(tx: &rusqlite::Transaction<'_>) -> Result<(), Sto
 /// Separates "never chosen" (the language's own scale applies) from an explicit
 /// "no level marks". A scale saved before this column existed was a choice.
 pub(super) fn migrate_choice(tx: &rusqlite::Transaction<'_>) -> Result<(), StorageError> {
-    tx.execute_batch(
-        "ALTER TABLE view_preferences ADD COLUMN inline_level_scale_chosen INTEGER NOT NULL DEFAULT 0 CHECK(inline_level_scale_chosen IN (0,1));
-         UPDATE view_preferences SET inline_level_scale_chosen=1 WHERE inline_level_scale IS NOT NULL;",
+    let has_choice: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('view_preferences') WHERE name='inline_level_scale_chosen')",
+        [],
+        |row| row.get(0),
     )?;
+    if !has_choice {
+        tx.execute_batch(
+            "ALTER TABLE view_preferences ADD COLUMN inline_level_scale_chosen INTEGER NOT NULL DEFAULT 0 CHECK(inline_level_scale_chosen IN (0,1));
+             UPDATE view_preferences SET inline_level_scale_chosen=1 WHERE inline_level_scale IS NOT NULL;",
+        )?;
+    }
     tx.pragma_update(None, "user_version", 24)?;
     Ok(())
 }
