@@ -63,9 +63,10 @@ jobs:
           npm run build:plugin
           npm run build:documents
           cargo build --locked -p mlearn-runtime --example runtime_browser_qa
-      # tar keeps the runtime executable's mode, which artifact upload drops.
+      # tar keeps the runtime executable's mode, which artifact upload drops. The development
+      # trust anchor and catalog key are generated per run by build:plugin for the test catalog.
       - name: Package browser fixtures
-        run: tar -cf web-fixtures.tar apps/client/dist target/plugin-cdn target/debug/examples/runtime_browser_qa
+        run: tar -cf web-fixtures.tar apps/client/dist target/plugin-cdn target/debug/examples/runtime_browser_qa .mlearn/dev-trust.json .mlearn/dev-publisher.pem
       - uses: actions/upload-artifact@v4
         with:
           name: web-fixtures
