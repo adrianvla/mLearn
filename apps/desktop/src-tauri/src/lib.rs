@@ -4,6 +4,8 @@ use mlearn_runtime::{BoundedReadError, Runtime, RuntimeExecutor, catalog::Catalo
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
+#[cfg(debug_assertions)]
+mod dev_ready;
 mod media;
 mod media_capture;
 mod ocr;
@@ -346,6 +348,8 @@ pub fn run() {
             let server = media_listener.start_with_authored(resolver, Some(authored))?;
             app.manage(Mutex::new(server));
             app.manage(state);
+            #[cfg(debug_assertions)]
+            app.manage(dev_ready::DevReady::default());
             let config = app
                 .config()
                 .app
@@ -397,7 +401,9 @@ pub fn run() {
             ocr::cancel_ocr_model_install,
             ocr::ocr_model_install_status,
             ocr::remove_ocr_model,
-            ocr::test_ocr_model
+            ocr::test_ocr_model,
+            #[cfg(debug_assertions)]
+            dev_ready::report_dev_ready
         ])
         .build(tauri::generate_context!())
         .expect("mLearn desktop host failed to start")

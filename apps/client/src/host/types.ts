@@ -22,4 +22,6 @@ export type Host = { available: true; client: RuntimeClient; media:MediaHost; do
   speech?: SpeechHost;
   initialTheme?: import('@mlearn/contracts').ThemeDocument;
   subscribeWindowMaterial?:(handler:(active:boolean)=>void)=>Promise<()=>void>;
+  /** Development builds: tells the host the first screen is usable, for launch tooling. */
+  reportReady?:()=>Promise<void>;
 } | { available: false; label: string; reason: string };

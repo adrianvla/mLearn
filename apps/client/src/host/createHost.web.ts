@@ -28,6 +28,7 @@ export function createHost(): Host {
     available: true,
     label: 'Tauri desktop',
     copyText:text=>invoke<void>('copy_text',{text}),
+    ...(__DEV__ ? { reportReady:()=>invoke<void>('report_dev_ready') } : {}),
     windowControlsWidth,
     initialTheme: window.__MLEARN_INITIAL_THEME__,
     documents:{
