@@ -637,6 +637,7 @@ fn target(index: u32) -> CollectionTarget {
                 labels: vec![],
                 contours: vec![],
                 levels: Some(vec![level(index < 35)]),
+                properties: None,
             }),
         },
         kind: format!("{PACKAGE}:lexeme"),

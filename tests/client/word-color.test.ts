@@ -24,6 +24,11 @@ test('layers blend by weight and only properties a word carries count', () => {
   const label = { id: 'org.example:pos:noun', label: 'noun', color: '#0000ff', attribution: 'Fixture' };
   assert.equal(wordColor(both, word([contour('#ff0000')], [label]), 'untracked', '#000000'), 'rgb(128, 0, 128)');
   assert.equal(wordColor(both, word([], [label]), 'untracked', '#000000'), 'rgb(0, 0, 255)');
+  // Properties color a word without being labels; each layer reads only its own kind.
+  const byProperty: TextColoring = { layers: [{ property: 'property:org.example:pos', weight: 1 }], knownFade: 0, ink: 1 };
+  assert.equal(wordColor(byProperty, { ...word([]), properties: [label] }, 'untracked', '#000000'), 'rgb(0, 0, 255)');
+  assert.equal(wordColor(byProperty, word([], [label]), 'untracked', '#000000'), undefined);
+  assert.equal(wordColor(both, { ...word([]), properties: [label] }, 'untracked', '#000000'), undefined);
 });
 
 test('ambiguous or absent properties leave the neutral text color', () => {

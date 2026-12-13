@@ -482,7 +482,7 @@ export type ContourUnit = { text: string, height: number, };
 
 export type PronunciationContour = { id: string, reading: string, units: Array<ContourUnit>, followingHeight: number | null, label: string, color: string | null, attribution: string, };
 
-export type LinguisticPresentation = { readings: Array<ReadingSpan>, labels: Array<LinguisticLabel>, contours: Array<PronunciationContour>, levels?: Array<InlineLevel>, };
+export type LinguisticPresentation = { readings: Array<ReadingSpan>, labels: Array<LinguisticLabel>, contours: Array<PronunciationContour>, levels?: Array<InlineLevel>, properties?: Array<LinguisticLabel>, };
 
 export type AggregateClaim = "unavailable" | "untracked" | "claimed_known" | "claimed_unknown" | "mixed";
 

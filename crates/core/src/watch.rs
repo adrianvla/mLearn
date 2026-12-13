@@ -82,7 +82,8 @@ model!(InlineLevel {
 });
 // A package's default word coloring. Each layer names a presentation property
 // whose color it contributes: "contour" (the word's pronunciation contour) or
-// "label:<id prefix>" (a declared label). Layer colors blend by weight; Knowledge
+// "label:<id prefix>" (a declared label) or "property:<id prefix>" (a declared
+// property). Layer colors blend by weight; Knowledge
 // a learner has shown fades the blend toward the neutral text color by
 // `known_fade`; `ink` is the share of the blend kept in the final text color.
 model!(TextColorLayer {
@@ -111,8 +112,10 @@ model!(ContourUnit {
     height: f64
 });
 model!(PronunciationContour { id:String,reading:String,units:Vec<ContourUnit>,following_height:Option<f64>,label:String,color:Option<String>,attribution:String });
+// `properties` classify a word for coloring (such as part of speech) and are not shown as labels.
 model!(LinguisticPresentation { readings:Vec<ReadingSpan>,labels:Vec<LinguisticLabel>,contours:Vec<PronunciationContour>,
-    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] levels:Option<Vec<InlineLevel>> });
+    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] levels:Option<Vec<InlineLevel>>,
+    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] properties:Option<Vec<LinguisticLabel>> });
 // `text` stays the exact source slice; `display_text` omits authored reading notation.
 model!(AnalyzedToken { start:u32,end:u32,text:String,targets:Vec<String>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] display_text:Option<String>,

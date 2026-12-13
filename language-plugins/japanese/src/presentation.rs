@@ -106,11 +106,34 @@ fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {
     Some(value)
 }
 
+/// v2's part-of-speech palette (language-overrides/ja.metadata.json) over Sudachi's
+/// top-level category. Symbols stay uncolored.
+fn part_of_speech(category: &str) -> Option<Value> {
+    let (slug, label, color) = match category {
+        "名詞" => ("noun", "Noun", "#ebccfd"),
+        "代名詞" => ("pronoun", "Pronoun", "#f1ccfd"),
+        "動詞" => ("verb", "Verb", "#d6cefd"),
+        "形容詞" => ("adjective", "Adjective", "#def6ff"),
+        "形状詞" => ("adjectival-noun", "Adjectival noun", "#def6ff"),
+        "連体詞" => ("prenominal", "Prenominal", "#def6ff"),
+        "副詞" => ("adverb", "Adverb", "#b8cdf5"),
+        "助詞" => ("particle", "Particle", "#f5d7b8"),
+        "助動詞" => ("auxiliary-verb", "Auxiliary verb", "#ffefd1"),
+        "接尾辞" => ("suffix", "Suffix", "#aac8c4"),
+        "感動詞" => ("interjection", "Interjection", "#eacbcb"),
+        _ => return None,
+    };
+    Some(
+        json!({"id":format!("{PACKAGE}:part-of-speech:{slug}"),"label":label,"color":color,"attribution":READING_SOURCE}),
+    )
+}
+
 fn build(
     written: &str,
     readings: BTreeSet<String>,
     ruby: Option<(&str, &str)>,
     tag: Option<&str>,
+    property: Option<Value>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<(Option<Value>, BTreeSet<u32>), String> {
     let mut contours = BTreeMap::new();
@@ -140,7 +163,7 @@ fn build(
             }
         }
     }
-    if ruby.is_none() && levels.is_empty() && contours.is_empty() {
+    if ruby.is_none() && levels.is_empty() && contours.is_empty() && property.is_none() {
         return Ok((None, levels));
     }
     if levels.iter().any(|level| !(1..=5).contains(level)) {
@@ -173,6 +196,9 @@ fn build(
     if let Some(level) = inline_levels {
         value["levels"] = json!([level]);
     }
+    if let Some(property) = property {
+        value["properties"] = json!([property]);
+    }
     Ok((Some(value), levels))
 }
 
@@ -203,7 +229,8 @@ pub(super) fn token(
     let standalone = !token.oov
         && (*written == token.lemma || token.pos.get(4).is_some_and(|part| part == "*"))
         && !matches!(category, "助詞" | "助動詞" | "補助記号" | "記号" | "空白");
-    if ruby.is_none() && !standalone {
+    let property = (!token.oov).then(|| part_of_speech(category)).flatten();
+    if ruby.is_none() && !standalone && property.is_none() {
         return Ok(None);
     }
     // Never lend a lemma's accent to an inflected surface or a coincidentally
@@ -275,7 +302,7 @@ pub(super) fn token(
         .map(|value| Some(Rc::new(value)))
         .map_err(|e| e.to_string())
     };
-    let (mut value, _) = build(written, readings, ruby, tag, &lookup_surface)?;
+    let (mut value, _) = build(written, readings, ruby, tag, property, &lookup_surface)?;
     // Automatic presentation still addresses raw token bytes. Only the explicit
     // notation edit (never width/case normalization) can supply a different base.
     if let (Some(clean), Some(value), Some(_)) = (&token.display_text, &mut value, ruby) {
@@ -305,6 +332,7 @@ pub(super) fn entry(
         written,
         readings.clone(),
         ruby.map(|reading| (reading, "JMdict / EDRDG; CC-BY-SA-4.0")),
+        None,
         None,
         lookup,
     )
@@ -340,6 +368,33 @@ mod tests {
         );
     }
     #[test]
+    fn particles_carry_only_their_part_of_speech_for_coloring() {
+        let particle = Token {
+            start: 0,
+            end: 3,
+            surface: "は".into(),
+            display_text: None,
+            lemma: "は".into(),
+            normalized: "は".into(),
+            reading: "ワ".into(),
+            pos: vec!["助詞".into(), "係助詞".into()],
+            oov: false,
+        };
+        let value = token(&particle, &[], &|_| Ok(None)).unwrap().unwrap();
+        assert_eq!(
+            value["properties"],
+            json!([{"id":"org.mlearn.japanese:part-of-speech:particle","label":"Particle",
+                "color":"#f5d7b8","attribution":READING_SOURCE}])
+        );
+        assert_eq!(value["labels"], json!([]));
+        assert_eq!(value["contours"], json!([]));
+        let unknown = Token {
+            oov: true,
+            ..particle
+        };
+        assert!(token(&unknown, &[], &|_| Ok(None)).unwrap().is_none());
+    }
+    #[test]
     fn contours_preserve_morae_variants_and_following_context() {
         assert_eq!(morae("きょう"), ["きょ", "う"]);
         assert_eq!(morae("がっこう"), ["が", "っ", "こ", "う"]);
@@ -366,6 +421,7 @@ mod tests {
         let value = build(
             "今日",
             BTreeSet::from(["きょう".into()]),
+            None,
             None,
             None,
             &|_| {

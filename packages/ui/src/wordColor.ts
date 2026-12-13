@@ -19,8 +19,9 @@ function layerColor(property: string, presentation: LinguisticPresentation): Rgb
         const colors = new Set(presentation.contours.flatMap(contour => contour.color ? [contour.color.toLowerCase()] : []));
         return colors.size === 1 ? parse([...colors][0]) : null;
     }
-    const prefix = property.startsWith('label:') ? property.slice('label:'.length) : null;
-    return prefix ? parse(presentation.labels.find(label => label.id.startsWith(prefix) && label.color)?.color) : null;
+    const [kind, prefix] = [property.slice(0, property.indexOf(':')), property.slice(property.indexOf(':') + 1)];
+    const declared = kind === 'label' ? presentation.labels : kind === 'property' ? presentation.properties ?? [] : [];
+    return parse(declared.find(value => value.id.startsWith(prefix) && value.color)?.color);
 }
 
 /**

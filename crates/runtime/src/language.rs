@@ -103,9 +103,13 @@ fn valid_text_coloring(package: &str, coloring: &TextColoring) -> bool {
             fraction(layer.weight)
                 && layer.weight > 0.0
                 && (layer.property == "contour"
-                    || layer.property.strip_prefix("label:").is_some_and(|prefix| {
-                        prefix.starts_with(&namespace) && prefix.len() <= 512
-                    }))
+                    || layer
+                        .property
+                        .strip_prefix("label:")
+                        .or_else(|| layer.property.strip_prefix("property:"))
+                        .is_some_and(|prefix| {
+                            prefix.starts_with(&namespace) && prefix.len() <= 512
+                        }))
         })
 }
 
@@ -268,6 +272,8 @@ mod tests {
         assert!(valid(&coloring("contour", 1.0, 0.8)));
         assert!(valid(&coloring("label:org.example:pos", 0.5, 0.0)));
         assert!(!valid(&coloring("label:org.other:pos", 0.5, 0.8)));
+        assert!(valid(&coloring("property:org.example:pos", 0.5, 0.8)));
+        assert!(!valid(&coloring("property:org.other:pos", 0.5, 0.8)));
         assert!(!valid(&coloring("script", 1.0, 0.8)));
         assert!(!valid(&coloring("contour", 0.0, 0.8)));
         assert!(!valid(&coloring("contour", 1.0, f64::NAN)));

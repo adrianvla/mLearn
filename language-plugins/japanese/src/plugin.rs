@@ -372,9 +372,11 @@ fn handle(call: Call) -> Result<Value, String> {
         "language.describe.v1" => Ok(
             json!({"language":"ja","label":"Japanese","capabilities":capabilities(),"annotationCapability":format!("{PACKAGE}:meaning"),"attribution":format!("{ATTRIBUTION}\n{}\n{}", characters::ATTRIBUTION, characters::COMPONENT_ATTRIBUTION),
                 "levelScales":[{"id":format!("{PACKAGE}:jlpt-vocabulary"),"label":"JLPT vocabulary","attribution":"Reference JLPT vocabulary list, 1788f9c7; not an official syllabus"}],
-                // v2's coloured prosody: the pitch-accent class colour, faded 82% toward
-                // plain text once the learner has shown the word, kept at 40% ink.
-                "textColoring":{"layers":[{"property":"contour","weight":1.0}],"knownFade":0.82,"ink":0.4},
+                // v2's coloured prosody: the pitch-accent class colour blended with the
+                // part-of-speech colour, faded 82% toward plain text once the learner has
+                // shown the word, kept at 40% ink.
+                "textColoring":{"layers":[{"property":"contour","weight":1.0},
+                    {"property":format!("property:{PACKAGE}:part-of-speech"),"weight":0.5}],"knownFade":0.82,"ink":0.4},
                 "catalog":catalog::description()}),
         ),
         "collection.targets.v1" => serde_json::to_value(catalog::page(
