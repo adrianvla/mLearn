@@ -328,7 +328,23 @@ The agent host is a 16 GB MacBook Air with limited disk.
 - Keep RESUME.md short and current: what is done, what is blocked and on what,
   what is next. It is a checkpoint, not a report archive.
 - When you finish the task, or everything left is blocked on the maintainer,
-  send one short status line (no code, no secrets):
-  `curl -s -H "Priority: high" -d "<status>" "ntfy.sh/$NTFY_TOPIC"`
+  send a notification with the same report you print at the end: a title with
+  the verdict, and a body readable on a watch.
+
+  ```sh
+  curl -s -H "Priority: high" \
+    -H "Title: mLearn: <done | blocked | failed> - <task in a few words>" \
+    --data-binary @- "ntfy.sh/${NTFY_TOPIC:?NTFY_TOPIC is not set}" <<'EOF'
+  <item>: PASS|FAIL <commit> - <one line: what changed for the user>
+  <item>: ...
+  Needs you: <decisions or blockers, one line each, or "nothing">
+  Next: <next action, or "none">
+  EOF
+  ```
+
+  One line per item, plain text, under 3,000 characters. Commit hashes and
+  measured numbers are fine; no code, file contents, paths outside the repo,
+  secrets or private text. If the notification fails, note it in RESUME.md and
+  continue.
 - Legacy code worth removing: flag it in RESUME.md rather than silently deleting
   it.
