@@ -1,4 +1,4 @@
-import { InlineWord, InlineWordContent } from '@mlearn/ui/inline-word';
+import { InlineWord, InlineWordContent, levelFor } from '@mlearn/ui/inline-word';
 import type { LinguisticWordProps } from './LinguisticWord.types';
 import { readingSegments, segmentContour } from '@mlearn/ui/reading-segments';
 import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPreferences';
@@ -11,7 +11,7 @@ export function LinguisticWord({ text, presentation, variant = 'body', activatio
     const scale = useInlineLevelScale();
     const starCollapse = useStarCollapse();
     const coloring = useScopedTextColoring();
-    const level = presentation?.levels?.find(value => value.scaleId === scale);
+    const level = levelFor(presentation?.levels, scale);
     // Source ruby selects a reading, not an arbitrary pronunciation alternative.
     // Ambiguous variants remain fully available in Inspector.
     const segments = readingSegments(text, presentation?.readings ?? [])

@@ -5,7 +5,6 @@ mod conversation;
 mod conversation_generation;
 mod conversation_read;
 mod conversation_world;
-mod speech;
 mod document;
 mod document_read;
 mod document_search;
@@ -34,11 +33,12 @@ mod review_read;
 mod review_receipts;
 mod review_state;
 mod review_target_practice;
+mod speech;
 mod view_preferences;
 mod watch;
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
@@ -71,7 +71,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 23 {
+        if version > 24 {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -148,6 +148,9 @@ impl ProfileStore {
         }
         if version < 23 {
             speech::migrate(&transaction)?;
+        }
+        if version < 24 {
+            view_preferences::migrate_choice(&transaction)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
@@ -231,7 +234,10 @@ impl ProfileStore {
     }
     /// Deactivates an installed package. Learner records keyed by the package are kept.
     pub fn remove_plugin(&mut self, id: &str) -> Result<bool, StorageError> {
-        Ok(self.connection.execute("DELETE FROM plugins WHERE id=?1", [id])? > 0)
+        Ok(self
+            .connection
+            .execute("DELETE FROM plugins WHERE id=?1", [id])?
+            > 0)
     }
     pub fn activate_plugin(&mut self, id: &str, manifest: &str) -> Result<(), StorageError> {
         self.connection.execute("INSERT INTO plugins(id,manifest) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET manifest=excluded.manifest", params![id, manifest])?;

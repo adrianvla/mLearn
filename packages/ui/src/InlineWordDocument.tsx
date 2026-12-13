@@ -5,6 +5,7 @@ import type { InlineDocumentFlow, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
 import { readingSegments } from './readingSegments';
 import { wordColor } from './wordColor';
+import { levelFor } from './levelFor';
 
 export type SourceThumbnail = {
     readonly uri: string;
@@ -31,7 +32,7 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
         documentFlow={display} sourceStart={sourceStart} highlighted={highlighted} hiddenText={hiddenText} />;
     return <InlineWordElement text={text} status={status} onActivate={onActivate} documentFlow={display}
         inspectionMode={display.inspectionMode}
-        level={hiddenText ? undefined : presentation?.levels?.find(value => value.scaleId === display.inlineLevelScale)}
+        level={hiddenText ? undefined : levelFor(presentation?.levels, display.inlineLevelScale)}
         starCollapse={display.starCollapse}
         color={hiddenText ? 'transparent' : tint ?? display.color} knownColor={hiddenText ? 'transparent' : tint ?? display.knownColor}
         accessibilityLabel={`${label ?? text}: ${status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>

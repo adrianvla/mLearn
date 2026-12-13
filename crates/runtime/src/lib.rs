@@ -334,22 +334,36 @@ impl Runtime {
             }
             Request::SaveInlineLevelScale {
                 scale_id,
+                language_default,
                 expected_revision,
                 command_id,
             } => {
-                let revision = self
-                    .store
-                    .save_inline_level_scale(scale_id.as_deref(), expected_revision, &command_id)
-                    .map_err(|e| {
-                        Failure::Protocol(
-                            if matches!(e, StorageError::Conflict) {
-                                "conflict"
-                            } else {
-                                "invalid_settings"
-                            },
-                            e.to_string(),
-                        )
-                    })?;
+                if language_default && scale_id.is_some() {
+                    return Err(Failure::Protocol(
+                        "invalid_settings",
+                        "A language default carries no scale".into(),
+                    ));
+                }
+                let saved = if language_default {
+                    self.store
+                        .reset_inline_level_scale(expected_revision, &command_id)
+                } else {
+                    self.store.save_inline_level_scale(
+                        scale_id.as_deref(),
+                        expected_revision,
+                        &command_id,
+                    )
+                };
+                let revision = saved.map_err(|e| {
+                    Failure::Protocol(
+                        if matches!(e, StorageError::Conflict) {
+                            "conflict"
+                        } else {
+                            "invalid_settings"
+                        },
+                        e.to_string(),
+                    )
+                })?;
                 Ok(Response::Saved { revision })
             }
             Request::SaveStarCollapse {

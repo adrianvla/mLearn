@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { InlineLevel, LinguisticPresentation, PronunciationContour, StarCollapse, TextColoring } from '@mlearn/contracts';
+import type { LevelScaleChoice } from './levelFor';
 
 export type TextBounds = { x: number; y: number; width: number; height: number };
 export type TextAnchor = TextBounds & {
@@ -15,7 +16,7 @@ export type InlineDocumentFlow = {
     readonly color: string;
     readonly knownColor: string;
     readonly selectionColor?: string;
-    readonly inlineLevelScale?: string | null;
+    readonly inlineLevelScale?: LevelScaleChoice;
     readonly starCollapse?: StarCollapse;
     readonly inspectionMode?: InspectionMode;
     /** The active package's word coloring; absent keeps the neutral and known colors. */

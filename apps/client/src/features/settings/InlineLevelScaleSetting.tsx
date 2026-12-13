@@ -74,8 +74,11 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
       setBusy(false);
     }
   }
+  const chosen = snapshot.viewPreferences?.inlineLevelScaleChosen ?? false;
   const selected = snapshot.viewPreferences?.inlineLevelScale ?? null;
-  const options = [{ value: 'none', label: 'No level marks' }, ...scales.map(scale => ({ value: scale.id, label: scale.label }))];
+  const current = chosen ? selected ?? 'none' : 'language';
+  const options = [{ value: 'language', label: 'Language default' }, { value: 'none', label: 'No level marks' },
+    ...scales.map(scale => ({ value: scale.id, label: scale.label }))];
   if (selected && !scales.some(scale => scale.id === selected))
     options.push({ value: selected, label: 'Unavailable scale' });
   function feedback(target: 'scale' | 'collapse') {
@@ -86,11 +89,14 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
   }
   return <><SettingRow label="Level marks" description={<Text variant="detail" muted>
       {!loading && !loadError && !scales.length ? 'Installed languages don’t provide a level scale.' : 'Marks words by level while reading.'}</Text>}>
-    <Select label="Level marks" value={selected ?? 'none'} options={options}
+    <Select label="Level marks" value={current} options={options}
       disabled={loading || !!loadError || busy || pending !== null}
       onValueChange={value => {
-        const scale = value === 'none' ? null : value;
-        if (scale !== selected) void save(client.prepareInlineLevelScale(scale, snapshot.viewPreferences?.revision ?? 0));
+        if (value === current) return;
+        const revision = snapshot.viewPreferences?.revision ?? 0;
+        void save(value === 'language'
+          ? client.prepareInlineLevelScale(null, revision, true)
+          : client.prepareInlineLevelScale(value === 'none' ? null : value, revision));
       }} />
     {loading ? <Text variant="detail" muted>Loading level scales…</Text> : null}
     {busy ? <Text variant="detail" muted accessibilityLiveRegion="polite">Saving…</Text> : null}

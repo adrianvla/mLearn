@@ -19,6 +19,17 @@ pub(super) fn migrate_collapse(tx: &rusqlite::Transaction<'_>) -> Result<(), Sto
     Ok(())
 }
 
+/// Separates "never chosen" (the language's own scale applies) from an explicit
+/// "no level marks". A scale saved before this column existed was a choice.
+pub(super) fn migrate_choice(tx: &rusqlite::Transaction<'_>) -> Result<(), StorageError> {
+    tx.execute_batch(
+        "ALTER TABLE view_preferences ADD COLUMN inline_level_scale_chosen INTEGER NOT NULL DEFAULT 0 CHECK(inline_level_scale_chosen IN (0,1));
+         UPDATE view_preferences SET inline_level_scale_chosen=1 WHERE inline_level_scale IS NOT NULL;",
+    )?;
+    tx.pragma_update(None, "user_version", 24)?;
+    Ok(())
+}
+
 fn validate_scale(scale: Option<&str>) -> Result<(), StorageError> {
     if scale.is_some_and(|id| {
         id.len() > 512
@@ -35,15 +46,16 @@ fn validate_scale(scale: Option<&str>) -> Result<(), StorageError> {
 
 impl ProfileStore {
     pub fn view_preferences(&self) -> Result<ViewPreferences, StorageError> {
-        let (revision, inline_level_scale, collapse): (u32, Option<String>, String) =
+        let (revision, inline_level_scale, chosen, collapse): (u32, Option<String>, bool, String) =
             self.connection.query_row(
-                "SELECT revision,inline_level_scale,star_collapse FROM view_preferences WHERE id=1",
+                "SELECT revision,inline_level_scale,inline_level_scale_chosen,star_collapse FROM view_preferences WHERE id=1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )?;
         let value = ViewPreferences {
             revision,
             inline_level_scale,
+            inline_level_scale_chosen: chosen,
             star_collapse: serde_json::from_value(serde_json::Value::String(collapse))?,
         };
         validate_scale(value.inline_level_scale.as_deref())?;
@@ -61,8 +73,23 @@ impl ProfileStore {
         let digest = Sha256::digest(serde_json::to_vec(&(expected, scale))?).to_vec();
         self.commit_view_preference(expected, command_id, digest, |tx, next| {
             tx.execute(
-                "UPDATE view_preferences SET revision=?1,inline_level_scale=?2 WHERE id=1",
+                "UPDATE view_preferences SET revision=?1,inline_level_scale=?2,inline_level_scale_chosen=1 WHERE id=1",
                 params![next, scale],
+            )
+        })
+    }
+
+    /// Returns level marks to the active language's own scale.
+    pub fn reset_inline_level_scale(
+        &mut self,
+        expected: u32,
+        command_id: &str,
+    ) -> Result<u32, StorageError> {
+        let digest = Sha256::digest(serde_json::to_vec(&("language_default", expected))?).to_vec();
+        self.commit_view_preference(expected, command_id, digest, |tx, next| {
+            tx.execute(
+                "UPDATE view_preferences SET revision=?1,inline_level_scale=NULL,inline_level_scale_chosen=0 WHERE id=1",
+                params![next],
             )
         })
     }

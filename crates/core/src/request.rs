@@ -434,6 +434,9 @@ pub enum Request {
     SaveInlineLevelScale {
         #[serde(rename = "scaleId")]
         scale_id: Option<String>,
+        /// Return to the active language's own scale; `scale_id` must then be null.
+        #[serde(rename = "languageDefault", default)]
+        language_default: bool,
         #[serde(rename = "expectedRevision")]
         expected_revision: u32,
         #[serde(rename = "commandId")]

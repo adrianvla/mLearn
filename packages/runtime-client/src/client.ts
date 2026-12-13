@@ -336,12 +336,14 @@ export function createRuntimeClient(transport: Transport) {
       const view=response.snapshot.viewPreferences;
       if(view!==undefined&&view!==null&&(!Number.isInteger(view.revision)||view.revision<0||view.revision>4294967295
         ||!['auto','always','never'].includes(view.starCollapse)
+        ||typeof view.inlineLevelScaleChosen!=='boolean'
         ||view.inlineLevelScale!==null&&(typeof view.inlineLevelScale!=='string'||view.inlineLevelScale.length>512||!view.inlineLevelScale.includes(':'))))
         throw new RuntimeError('protocol','Malformed native view preferences.');
       return response.snapshot;
     },
-    prepareInlineLevelScale(scaleId:string|null,expectedRevision:number):Extract<Request,{type:'save_inline_level_scale'}> {
-      return {type:'save_inline_level_scale',scaleId,expectedRevision,commandId:transport.commandId()};
+    prepareInlineLevelScale(scaleId:string|null,expectedRevision:number,languageDefault=false):Extract<Request,{type:'save_inline_level_scale'}> {
+      if(languageDefault&&scaleId!==null) throw new RuntimeError('protocol','A language default carries no scale.');
+      return {type:'save_inline_level_scale',scaleId,languageDefault,expectedRevision,commandId:transport.commandId()};
     },
     async saveInlineLevelScale(command:Extract<Request,{type:'save_inline_level_scale'}>):Promise<number> {
       const response=await request(command);

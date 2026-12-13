@@ -55,6 +55,10 @@ pub enum StarCollapse {
 pub struct ViewPreferences {
     pub revision: u32,
     pub inline_level_scale: Option<String>,
+    /// False until the learner picks marks: the active language's own scale applies.
+    /// True with no scale is an explicit "no level marks".
+    #[serde(default)]
+    pub inline_level_scale_chosen: bool,
     #[serde(default)]
     pub star_collapse: StarCollapse,
 }
