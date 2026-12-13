@@ -456,6 +456,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             export const Row = View;
             export const Panel = View;
             export const Platform = { OS: 'web' };
+            export { levelFor } from './packages/ui/src/levelFor';
             export const useRuntime = () => ({ available: false });
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight });
             export const dialogSidebarBreakpoint = 720;
