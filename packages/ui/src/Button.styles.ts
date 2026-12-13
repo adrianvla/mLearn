@@ -42,7 +42,7 @@ export default StyleSheet.create(theme => ({
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center', alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
-      borderRadius: variant === 'preview' ? 999 : variant === 'pill' ? theme.radius + 4 : variant === 'status' ? theme.radius / 2 : theme.radius,
+      borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
       borderWidth: borderless ? 0 : 1,
       borderColor: tone === 'warning' ? pills.warning.top : selected && variant === 'secondary' ? theme.colors.accent
         : variant === 'navigation' && !selected ? 'transparent'
@@ -67,7 +67,7 @@ export default StyleSheet.create(theme => ({
           backgroundImage: `linear-gradient(${pills[tone].top}, ${pills[tone].surface})`,
           boxShadow: 'inset 0 1px 0 #FFFFFF08',
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
-          ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 10, borderRadius: theme.radius + 2 } : {}),
+          ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 10 } : {}),
         } : {}),
         ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0,
           backgroundColor: theme.media.translucentPanel, backdropFilter: theme.media.backdrop } : {}),

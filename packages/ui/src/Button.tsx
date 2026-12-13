@@ -22,9 +22,11 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   tooltip?: string;
   /** Position inside a row of buttons that share one outline. */
   joined?: 'start' | 'middle' | 'end';
+  /** Secondary chrome: muted until the pointer reaches it. */
+  recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, ...props }, ref) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
@@ -38,7 +40,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : variant === 'select' || variant === 'mediaSelect' || variant === 'status' ? 14 : size === 'default' && variant !== 'navigation' ? 20 : 18;
-  const foreground = buttonForeground(theme, variant, tone, selected, surface);
+  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered;
+  const foreground = muted ? variant === 'status' ? theme.colors.muted : theme.media.muted
+    : buttonForeground(theme, variant, tone, selected, surface);
   const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status';
   const hint = useTooltip(target, tooltip ?? (iconOnly || blocked && props.accessibilityHint ? name : undefined),
     blocked ? props.accessibilityHint : undefined);
@@ -66,7 +70,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
         {description ? <Text numberOfLines={1} style={styles.rowDetail}>{description}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.rowDetail}>{detail}</Text> : null}
       </View> : <>
-        {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' ? 1 : undefined} style={styles.label(variant, size, tone, selected, surface)}>{busy ? `${label}…` : label}</Text> : null}
+        {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
       </>}
       {icon && resolvedIconPosition === 'trailing' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}

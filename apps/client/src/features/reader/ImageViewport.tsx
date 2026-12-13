@@ -66,7 +66,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             page: item.page, batch: item.batch ? { regions: item.batch.regions, annotations: item.batch.annotations } : null }))}
         settings={settings} cropMode={cropMode} magnifier={magnifier} selection={selected}
         display={{ background: theme.media.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
-            selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily,
+            selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily, pageRadius: theme.radius,
             lens: { color: theme.media.text, background: theme.media.chrome, border: theme.media.border,
                 caption: theme.typography.detail } }}
         dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,

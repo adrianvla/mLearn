@@ -12,7 +12,7 @@ export type ImageCanvasPage = { readonly resourceId: string; readonly index: num
     readonly page: OcrPage | null; readonly batch: Pick<OcrAnalysisBatch, 'regions' | 'annotations'> | null };
 export type ImageSelection = { readonly resourceId: string; readonly ocrRevision: number; readonly regionId: string;
     readonly start: number; readonly end: number };
-type Display = InlineDocumentFlow & { readonly background: string; readonly fontFamily: string;
+type Display = InlineDocumentFlow & { readonly background: string; readonly fontFamily: string; readonly pageRadius: number;
     readonly lens: Parameters<typeof DocumentImageLens>[0]['display'] };
 type Natural = { readonly width: number; readonly height: number };
 /** The spread on screen: it stays until every page of its successor is decoded. */
@@ -181,7 +181,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                     height: Math.max(size.height, frame.height) }}>
                 <div data-source-image={page.resourceId}
                     style={{ position: 'absolute', left: frame.x, top: frame.y, width: frame.width, height: frame.height,
-                    overflow: 'hidden', touchAction: cropMode ? 'none' : 'auto', cursor: cropMode ? 'crosshair' : 'auto',
+                    overflow: 'hidden', borderRadius: display.pageRadius, touchAction: cropMode ? 'none' : 'auto', cursor: cropMode ? 'crosshair' : 'auto',
                     pointerEvents: current ? 'auto' : 'none' }}
                     onPointerDown={event => {
                         if (!cropMode || event.button !== 0) return;

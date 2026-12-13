@@ -54,7 +54,7 @@ export const Menu = forwardRef<View, {
     if (open) chosen.current = false;
   }}>
     <Primitive.Trigger ref={triggerRef} asChild disabled={blocked}>
-      <Button label={label} icon={icon} iconOnly variant={variant} size="compact" disabled={blocked}
+      <Button label={label} icon={icon} iconOnly variant={variant} recessive={variant === 'media'} size="compact" disabled={blocked}
         // Use the same click path for pointer and AT activation on web.
         // Suppress Radix's pointer-down toggle, not its menu keyboard handling.
         onPointerDown={web ? event => { if (event.nativeEvent.button === 0) event.preventDefault(); } : undefined}

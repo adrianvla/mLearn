@@ -22,7 +22,9 @@ function ThemedWordContent({ segments, variant = 'body', status, level, starColl
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
         color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-        ...(variant === 'subtitle' ? { textShadow: `0 1px 4px ${theme.media.background}` } : {}),
+        // A close dark outline keeps subtitles legible over bright frames; the soft shadow lifts them.
+        ...(variant === 'subtitle' ? { textShadow: [0, 0, 1].map(blur => `0 0 ${blur + 1.5}px ${theme.media.background}`)
+            .concat(`0 1px 4px ${theme.media.background}`).join(', ') } : {}),
     }}>{segments.map((segment, index) => segment.reading ? <ruby key={index} style={{
         display: 'inline-flex', flexDirection: 'column-reverse', alignItems: 'center', maxWidth: '100%', verticalAlign: 'bottom',
     }}>

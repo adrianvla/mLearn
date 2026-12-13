@@ -1,6 +1,6 @@
 import { InlineWord, InlineWordContent } from '@mlearn/ui/inline-word';
 import type { LinguisticWordProps } from './LinguisticWord.types';
-import { readingSegments } from '@mlearn/ui/reading-segments';
+import { readingSegments, segmentContour } from '@mlearn/ui/reading-segments';
 import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPreferences';
 
 export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord.types';
@@ -10,12 +10,10 @@ export function LinguisticWord({ text, presentation, variant = 'body', activatio
     const scale = useInlineLevelScale();
     const starCollapse = useStarCollapse();
     const level = presentation?.levels?.find(value => value.scaleId === scale);
-    const segments = readingSegments(text, presentation?.readings ?? []).map(segment => {
-        const contours = presentation?.contours.filter(contour => contour.reading === (segment.reading?.text ?? segment.text));
-        // Source ruby selects a reading, not an arbitrary pronunciation alternative.
-        // Ambiguous variants remain fully available in Inspector.
-        return { ...segment, contour: contours?.length === 1 ? contours[0] : undefined };
-    });
+    // Source ruby selects a reading, not an arbitrary pronunciation alternative.
+    // Ambiguous variants remain fully available in Inspector.
+    const segments = readingSegments(text, presentation?.readings ?? [])
+        .map(segment => ({ ...segment, contour: segmentContour(segment, presentation?.contours ?? []) }));
     const content = <InlineWordContent segments={segments} variant={variant} status={activation?.status}
         level={activation ? undefined : level} starCollapse={starCollapse} />;
     if (!activation) return content;

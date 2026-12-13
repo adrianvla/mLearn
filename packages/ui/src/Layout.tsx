@@ -1,5 +1,5 @@
-import type { PropsWithChildren, ReactNode } from 'react';
-import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
@@ -37,14 +37,34 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
     </View>
   </View>;
 }
-export function Panel({ children, inset = 'standard', material = 'glass' }: PropsWithChildren<{
+const interactive = 'button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]';
+/** On web a press that lands on a control inside the panel belongs to that control. */
+function pressedInside(event: GestureResponderEvent) {
+  const target: unknown = (event.nativeEvent as unknown as { target?: unknown }).target;
+  const owner: unknown = event.currentTarget;
+  if (Platform.OS !== 'web' || !(target instanceof Element) || !(owner instanceof Element)) return false;
+  const control = target.closest(interactive);
+  return control !== null && control !== owner && owner.contains(control);
+}
+
+export function Panel({ children, inset = 'standard', material = 'glass', onPress, accessibilityLabel, testID }: PropsWithChildren<{
   readonly inset?: 'standard' | 'compact' | 'spacious';
   readonly material?: 'glass' | 'solid' | 'card';
+  /** The panel's own action; controls inside it keep theirs. */
+  readonly onPress?: () => void;
+  readonly accessibilityLabel?: string;
+  readonly testID?: string;
 }>) {
-  return <View style={styles.panel(inset, material)}>
+  const [hovered, setHovered] = useState(false);
+  const content = <>
     {material === 'card' ? <View pointerEvents="none" style={styles.cardTint} /> : null}
     {children}
-  </View>;
+  </>;
+  if (!onPress) return <View testID={testID} style={styles.panel(inset, material)}>{content}</View>;
+  return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
+    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
+    onPress={event => { if (!pressedInside(event)) onPress(); }}
+    style={[styles.panel(inset, material), hovered && styles.panelHover]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
 export function Section({ title, children }: PropsWithChildren<{ readonly title: string }>) {
@@ -114,6 +134,7 @@ const styles = StyleSheet.create((theme) => ({
     borderRadius: theme.radius + 4, borderWidth: 1, borderColor: theme.colors.border,
     padding: inset === 'compact' ? material === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
       : inset === 'spacious' ? theme.spacing.large : theme.spacing.medium, gap: theme.spacing.compact }),
+  panelHover: { borderColor: theme.controls.outline },
   cardTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     borderRadius: theme.radius + 4, backgroundColor: theme.surfaces.card },
   stack: { gap: theme.spacing.compact },

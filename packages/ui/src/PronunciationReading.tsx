@@ -51,7 +51,8 @@ function HeightLine({ height, previous, variant, pill, fade = false }: {
         return Math.round(low + (high - low) * height);
     }).join(',')})`;
     return <View pointerEvents="none" style={styles.graph(variant, pill)}>
-        <Svg width="100%" height="100%" viewBox="0 0 1 32" preserveAspectRatio="none" aria-hidden>
+        {/* The rise/fall stroke sits on the unit's edge; unclipped, it is as wide as the level stroke. */}
+        <Svg width="100%" height="100%" viewBox="0 0 1 32" preserveAspectRatio="none" aria-hidden style={{ overflow: 'visible' }}>
         <Defs>
             <LinearGradient id={`${id}height`} gradientUnits="userSpaceOnUse" x1={0} y1={1} x2={0} y2={31}>
                 <Stop offset="0" stopColor={palette.high} />

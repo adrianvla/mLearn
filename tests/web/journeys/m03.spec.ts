@@ -35,7 +35,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     // Repeating the word capture offers the saved item instead of a second one.
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await expect(inspector.getByRole('button', { name: 'Capture children', exact: true })).toHaveCount(0);
-    await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('mLearn card');
+    await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('Flashcard');
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Capture this context: children', exact: true })).toBeVisible();
     await inspector.getByRole('button', { name: /^Close Inspect/ }).click();

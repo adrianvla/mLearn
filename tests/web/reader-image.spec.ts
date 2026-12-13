@@ -482,10 +482,12 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   const footer = page.getByTestId('reader-status');
   await expect(footer.getByRole('button', { name: 'Reading annotations: On', exact: true })).toHaveCount(1);
   await expect(footer.getByRole('combobox', { name: /^Show tooltip on:/ })).toHaveCount(1);
-  for (const name of ['Crop: Off', 'OCR reading filter: Off', 'Press Z to open magnifier'])
-    await expect(footer.getByRole('button', { name, exact: true })).toHaveCount(0);
+  // Crop and the magnifier key live where their effect is seen; OCR diagnostics are not chrome.
+  await expect(footer.getByRole('button', { name: 'Crop: Off', exact: true })).toHaveCount(1);
+  await expect(footer.getByText('Press Z to open magnifier', { exact: true })).toBeVisible();
+  await expect(footer.getByRole('button', { name: 'OCR reading filter: Off', exact: true })).toHaveCount(0);
   const tools = await pageTools(page);
-  for (const name of ['Read a selected area', 'Cover printed readings', 'Magnifier'])
+  for (const name of ['Cover printed readings', 'Magnifier'])
     await expect(tools.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'false');
   await page.screenshot({ path: testInfo.outputPath('reader-toolbar.png') });
   const options = await readerOptions(page);
@@ -724,7 +726,7 @@ for (const width of [1080, 393]) {
 test(`dragged crop recognizes that original area in place without a dialog at ${width}px`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
-  await (await pageTools(page)).getByRole('button', { name: 'Read a selected area', exact: true }).click();
+  await page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true }).click();
   const image = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
   if (!image) throw new Error('Original image geometry is unavailable');
   await page.mouse.move(image.x + image.width * 0.6, image.y + image.height * 0.6);
@@ -734,7 +736,7 @@ test(`dragged crop recognizes that original area in place without a dialog at ${
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(canvas(page).getByRole('button', { name: '区域: untracked', exact: true })).toBeVisible();
   await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
-  await expect((await pageTools(page)).getByRole('button', { name: 'Read a selected area', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true })).toHaveAttribute('aria-pressed', 'false');
   const calls = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image'));
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ request: { sourceId: 'scan-book', resourceId: 'image-0',
@@ -846,7 +848,7 @@ test('original image targets open shared Inspector and RTL pairing preserves ori
   await page.getByRole('option', { name: 'Double Page', exact: true }).click();
   await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
   await page.getByRole('combobox', { name: /^Page order:/ }).click();
-  await page.getByRole('option', { name: 'Pages R→L', exact: true }).click();
+  await page.getByRole('option', { name: 'Right to left', exact: true }).click();
   const first = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
   const second = await page.getByRole('img', { name: 'Page 2', exact: true }).boundingBox();
   expect(first).not.toBeNull(); expect(second).not.toBeNull();
@@ -955,7 +957,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   // and the saved card and Explain are the only actions.
   await expect(footer.getByRole('button', { name: /^Knowledge/ })).toHaveCount(0);
   const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
-  await expect(card).toHaveText('mLearn card');
+  await expect(card).toHaveText('Flashcard');
   await expect(card).toBeInViewport();
   const actions = footer.getByRole('button');
   await expect(actions).toHaveCount(2);
@@ -1209,7 +1211,8 @@ test(`page word operations reuse shared capture and Inspector and locate the exa
   await expect(receipt).toBeVisible();
   await page.setViewportSize(viewport);
   await expect(receipt).toBeVisible();
-  await words.getByRole('button', { name: 'Locate 東京', exact: true }).click();
+  // The card itself locates its word; its padding is outside every control it holds.
+  await words.getByLabel('Locate 東京', { exact: true }).click({ position: { x: 6, y: 6 } });
   if (viewport.name === 'narrow') await expect(words).toBeHidden();
   else await expect(words).toBeVisible();
   const original = page.locator('[data-ocr-region="line-0"] [data-source-start="0"][data-source-end="6"]');

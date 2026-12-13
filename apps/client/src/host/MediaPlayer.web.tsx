@@ -12,6 +12,7 @@ function timeLabel(seconds: number) {
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 /** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
+const thumbWidth = (compact: boolean) => compact ? 10 : 4;
 function MediaRange({ label, value, maximum, onChange, valueText, compact = false }: {
     readonly label: string;
     readonly value: number;
@@ -24,7 +25,10 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
     const ratio = maximum ? Math.min(1, Math.max(0, value / maximum)) : 0;
     return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
         <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
-        <View pointerEvents="none" style={[styles.thumb(compact), { left: `${ratio * 100}%` }]} />
+        {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
+        <View pointerEvents="none" style={styles.thumbLane(compact)}>
+            <View style={[styles.thumb(compact), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
+        </View>
         <input type="range" aria-label={label} min={0} max={maximum} step="any"
             value={value} disabled={!maximum} aria-valuetext={valueText}
             onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -209,7 +213,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
                 iconOnly variant="media" size="compact" disabled={!playback.duration} onPress={togglePlayback} />
             <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
-                iconOnly variant="media" size="compact"
+                iconOnly variant="media" size="compact" recessive
                 onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
             <MediaRange label="Volume" compact value={playback.volume} maximum={1}
                 onChange={value => { if (ref.current) ref.current.volume = value; }} />
@@ -217,7 +221,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             <View style={styles.spacer} />
             {controls}
             <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
-                iconOnly variant="media" size="compact" onPress={toggleFullscreen} />
+                iconOnly variant="media" size="compact" recessive onPress={toggleFullscreen} />
         </View>
     </View></View>;
 }
@@ -237,7 +241,9 @@ const styles = StyleSheet.create(theme => ({
         backgroundColor: compact ? 'transparent' : theme.media.badge }),
     filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: compact ? 5 : 0,
         backgroundColor: compact ? theme.media.badge : theme.media.muted }),
-    thumb: (compact: boolean) => ({ position: 'absolute', width: compact ? 10 : 4, height: compact ? 30 : 6,
-        marginLeft: compact ? -5 : -3, borderWidth: 1, borderColor: theme.media.muted, backgroundColor: theme.media.badge,
+    thumbLane: (compact: boolean) => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center',
+        left: compact ? 6 : 3, right: compact ? 6 : 3 }),
+    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 18 : 6,
+        borderWidth: 1, borderColor: theme.media.muted, backgroundColor: compact ? theme.media.muted : theme.media.badge,
         borderRadius: compact ? 5 : 1 }),
 }));

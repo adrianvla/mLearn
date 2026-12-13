@@ -255,7 +255,6 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // A narrow panel covers the page; a tool that acts on the page reveals it.
     const revealPage = () => { if (!wide) setPanel(null); };
     const pageTools = imageMode ? <ImagePageTools disabled={toolsDisabled}
-        crop={cropMode} onCrop={() => { setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode); }}
         magnifier={magnifier} onMagnifier={() => { setInspection(null); setCropMode(false); if (!magnifier) revealPage(); setMagnifier(!magnifier); }}
         annotations={imageReader.settings?.showOverlay ?? true}
         covers={imageReader.settings ? !imageReader.settings.showAnnotations : false}
@@ -273,10 +272,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
     const title = !source ? '' : source.title.trim() || (source.format === 'images'
         ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
-    const statusPosition = imageMode ? position
-        : currentBlock ? currentBlock.image ? currentBlock.image.alt || 'Image' : currentBlock.text || null : null;
     return <View style={styles.screen(insets.top, insets.bottom)}>
-        <ReaderToolbar title={title} position={position} imageMode={imageMode} pageImages={source?.format !== 'text'} wide={wide} roomy={roomy} optionsRef={optionsToggle}
+        <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
             leadingInset={host.available ? Math.max(host.windowControlsWidth ?? 0, theme.spacing.small) : theme.spacing.small}
             railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
             disabled={!source || reader.pending} homeDisabled={departing}
@@ -364,7 +361,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 {vocabularyPanel}{sidePanel}{recognitionPanel}
             </ScrollView> : null}
         </View>
-        <ReaderStatusStrip position={statusPosition} status={status}
+        <ReaderStatusStrip position={position} status={status}
             inspectionMode={inspectionMode} onInspectionMode={setInspectionMode}
             annotations={imageMode ? imageReader.settings?.showOverlay ?? true : annotations}
             onAnnotations={() => {
@@ -372,6 +369,9 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 if (!imageMode) setAnnotations(value => !value);
                 else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
             }}
+            crop={imageMode ? { active: cropMode, disabled: toolsDisabled, onToggle: () => {
+                setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
+            } } : null}
             controlsDisabled={!source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving))}
             notice={strip} />
         {inspection && source && host.available ? <Inspector inspection={inspection} packageId={source.packageId} client={client}

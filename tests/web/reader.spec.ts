@@ -207,14 +207,14 @@ test('mixed writing modes do not overlap and next navigates within the loaded so
 
   await page.getByRole('button', { name: 'Next passage', exact: true }).click();
 
-  await expect(page.getByTestId('reader-position')).toHaveText('🌱 東京へ歩く。');
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   const requests = await page.evaluate(() => window.__readerRequests);
   expect(requests.some(request => request.type === 'document_window'
     && request.position?.blockId === position('seed').blockId)).toBe(true);
   await expect(page.getByRole('button', { name: 'Previous passage', exact: true })).toBeEnabled();
 });
 
-test('a pageless source counts passages and its controls explain themselves on hover', async ({ page }) => {
+test('a pageless source counts passages, shows no page layout and names its controls on hover', async ({ page }) => {
   // The toolbar repeats the position only when it has room beside the page layout controls.
   await page.setViewportSize({ width: 1280, height: 900 });
   await start(page);
@@ -225,9 +225,7 @@ test('a pageless source counts passages and its controls explain themselves on h
   await expect(page.getByTestId('tooltip')).toHaveText('Next passage');
   await page.getByTestId('reader-canvas').hover();
   await expect(page.getByTestId('tooltip')).toHaveCount(0);
-
-  await page.getByTestId('reader-layout-reason').hover();
-  await expect(page.getByTestId('tooltip')).toHaveText('Page layout applies to page images.');
+  await expect(page.getByRole('combobox', { name: 'Page layout' })).toHaveCount(0);
 });
 
 test('opening a captured document Material dismisses Inspector before exposing its editor', async ({ page }) => {
@@ -249,7 +247,7 @@ test('Review Return preserves its admitted passage after the Material source is 
   await page.getByRole('button', { name: 'Return to source', exact: true }).click();
 
   await expect(page.getByTestId('reader-title')).toHaveText(source.source.title);
-  await expect(page.getByTestId('reader-position')).toHaveText('🌱 東京へ歩く。');
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   const selected = page.getByRole('document', { name: 'Document text' })
     .locator('[data-source-start="5"][data-source-end="11"]');
   await expect(selected).toHaveText('東京');
@@ -276,7 +274,7 @@ test('source image navigation exposes a real bounded thumbnail without changing 
       const bounds = node.getBoundingClientRect();
       return bounds.width / bounds.height;
     }))).toEqual([2]);
-  await expect(page.getByTestId('reader-position')).toHaveText('Blue bridge');
+  await expect(page.getByTestId('reader-position')).toHaveText('4/4');
   await page.screenshot({ path: testInfo.outputPath('reader-source-preview.png') });
 });
 
@@ -284,7 +282,7 @@ test('narrow Reader reflows without losing the original source location or hidin
   await page.setViewportSize({ width: 393, height: 852 });
   await start(page);
   await page.getByRole('button', { name: 'Next passage', exact: true }).click();
-  await expect(page.getByTestId('reader-position')).toHaveText('🌱 東京へ歩く。');
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   await page.getByRole('combobox', { name: /^Writing direction:/ }).click();
   await page.getByRole('option', { name: 'Horizontal', exact: true }).click();
   await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
@@ -292,7 +290,7 @@ test('narrow Reader reflows without losing the original source location or hidin
   await page.screenshot({ path: testInfo.outputPath('reader-appearance-narrow.png') });
   await page.getByRole('button', { name: 'Larger text', exact: true }).click();
   await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();
-  await expect(page.getByTestId('reader-position')).toHaveText('🌱 東京へ歩く。');
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   await expect(page.getByTestId('reader-title')).toBeInViewport();
   await expect(page.getByTestId('reader-title')).toHaveText('Mixed source.epub');
   const document = page.getByRole('document', { name: 'Document text' });

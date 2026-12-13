@@ -29,7 +29,7 @@ export function Badge({ label, color, variant = 'partOfSpeech', tone = 'content'
 const styles = StyleSheet.create(theme => ({
   root: (variant: 'reading' | 'label' | 'partOfSpeech', compact: boolean) => ({
     maxWidth: '100%',
-    borderRadius: compact ? theme.radius + 2 : variant === 'partOfSpeech' ? 4 : theme.radius + 4,
+    borderRadius: variant === 'partOfSpeech' && !compact ? 4 : theme.radius,
     paddingVertical: compact ? 5 : variant === 'partOfSpeech' ? theme.spacing.tiny * 0.75 : theme.spacing.tiny,
     paddingHorizontal: compact ? 10 : variant === 'partOfSpeech' ? theme.spacing.small * 0.75 : theme.spacing.compact,
     _web: variant === 'reading' ? { backgroundImage: `linear-gradient(${theme.pills.neutral.top}, ${theme.pills.neutral.surface})` } : {},

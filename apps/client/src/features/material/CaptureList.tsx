@@ -200,7 +200,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   const actions = presentation === 'actions';
   const compact = cards || actions;
   const batchActions = <Row><Button label={cards ? captureAllLabel : 'Capture all eligible in this view'} accessibilityLabel="Capture all eligible in this view"
-      variant={cards ? 'quiet' : primary}
+      variant={cards ? 'pill' : primary}
       size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} />
       {failed.length ? <Button label={`Retry failed captures (${failed.length})`} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>
@@ -229,7 +229,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       ];
       const actionSize = actions && width >= 720 ? 'default' : 'compact';
       const checking = !status ? <Text tone={tone} muted variant="caption">Checking capture availability…</Text> : null;
-      const exclusion = status && candidate.content.targetId ? <Button label={cards ? excluded ? 'Include in study' : 'Exclude from study'
+      const exclusion = status && candidate.content.targetId ? <Button label={cards ? excluded ? 'Include' : 'Exclude'
         : excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`}
         accessibilityLabel={excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`}
         variant={cards ? 'pill' : quiet} surface={tone} size="compact" disabled={disabled || pending} onPress={() => {
@@ -243,8 +243,6 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />
           : <Text tone={tone} selectable>{candidate.content.phrase}</Text>}
         {cards ? <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{candidate.content.meaning}</Text></View> : null}
-        {cards && onLocate ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" iconOnly variant={quiet} size="compact"
-          surface={tone} onPress={() => onLocate(candidate)} /> : null}
         {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'} /> : null}
         {!cards ? checking : null}</View> : null}
         {compact ? checking : null}
@@ -257,16 +255,18 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : primary}
             tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact && (!actions || width >= 720) ? 'plusCircle' : undefined}
             size={actionSize} disabled={disabled || pending} onPress={() => begin([candidate])} /> : null}
-          {status?.state === 'existing' && result?.state !== 'saved' && (compact || !actions) ? <Button label={compact ? 'mLearn card' : `Open saved ${candidate.content.phrase}`}
+          {/* A saved card keeps the Flashcard name; its checked style says it exists. */}
+          {status?.state === 'existing' && result?.state !== 'saved' && (compact || !actions) ? <Button label={compact ? 'Flashcard' : `Open saved ${candidate.content.phrase}`}
             accessibilityLabel={`Open saved ${candidate.content.phrase}`} variant={compact ? 'pill' : secondary} surface={tone} size={actionSize}
+            accessibilityState={compact ? { selected: true } : undefined}
             disabled={disabled}
             onPress={() => onOpenMaterial?.(status.materialId)} /> : null}
           <ExternalStorage refs={eligibility(candidate)?.externalStorage ?? []} tone={tone} />
-          {!item && status?.state === 'existing' && !excluded && (!actions || showSecondary) ? <Button label={actions && width < 720 ? 'Capture' : compact ? 'Capture context' : `Capture this context: ${candidate.content.phrase}`}
+          {!item && status?.state === 'existing' && !excluded && (!actions || showSecondary) ? <Button label={actions && width < 720 ? 'Recapture' : compact ? 'Recapture context' : `Capture this context: ${candidate.content.phrase}`}
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
             icon={compact && (!actions || width >= 720) ? 'plusCircle' : undefined} tone={compact ? 'info' : undefined} surface={tone}
             size={actionSize} variant={compact ? 'pill' : secondary} disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
-          {actions && result?.state === 'saved' ? <Button label="mLearn card"
+          {actions && result?.state === 'saved' ? <Button label="Flashcard" accessibilityState={{ selected: true }}
             accessibilityLabel={`Open saved ${candidate.content.phrase}`}
             accessibilityValue={{ text: `revision ${result.committedRevision}` }} accessibilityLiveRegion="polite"
             variant="pill" size={actionSize} surface={tone} disabled={disabled || pending} onPress={() => onOpenMaterial?.(result.materialId)} /> : null}
@@ -289,7 +289,8 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           </View>
         </View> : null}
       </View>;
-      return cards ? <Panel key={candidate.key} inset="compact" material="card">{content}</Panel>
+      return cards ? <Panel key={candidate.key} inset="compact" material="card"
+        onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={`Locate ${candidate.content.phrase}`}>{content}</Panel>
         : <View key={candidate.key}>{content}</View>;
     })}
     {error ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
@@ -306,7 +307,9 @@ const styles = StyleSheet.create(theme => ({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, minWidth: 0 },
   list: { gap: theme.spacing.compact, minWidth: 0 },
   batchActions: { alignSelf: 'flex-end' },
+  // One header band: it continues the sidebar title's surface material above the darker card list.
   cardHeader: (wide: boolean) => ({ gap: theme.spacing.compact,
+    backgroundColor: wide ? theme.colors.surface : undefined,
     paddingHorizontal: wide ? theme.spacing.medium : 0,
     paddingBottom: wide ? theme.spacing.medium : 0,
     paddingTop: wide ? theme.spacing.medium : 0,

@@ -29,6 +29,12 @@ type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
 };
 const limitationNames: Record<SubtitleLimitation, string> = { styling: 'styling', positioning: 'positioning', effects: 'effects' };
+/** The top bar names the source, never its file: a title that is only the file name loses its extension. */
+function displayTitle(source: SourceWindow['source']) {
+    const file = source.mediaPath.split(/[\\/]/).pop() ?? '';
+    const extension = file.lastIndexOf('.');
+    return source.title === file && extension > 0 ? file.slice(0, extension) : source.title;
+}
 function listLimitations(values: readonly SubtitleLimitation[]) {
   const names = values.map(value => limitationNames[value]);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
@@ -650,7 +656,7 @@ function WatchWorkspace() {
                     </View> : null}
                     {window ? (
                         <Button label={window.source.subtitlePath ? 'Replace subtitles' : 'Open subtitles'}
-                            icon="subtitles" iconOnly size="compact" variant="media" disabled={busy} onPress={() => void attach()} />
+                            icon="subtitles" iconOnly size="compact" variant="media" recessive disabled={busy} onPress={() => void attach()} />
                     ) : null}
                     {window && host.available ? <>
                       <Dialog open={captureOpen} title="Capture source" focusTarget={() => moreTrigger.current}
@@ -767,7 +773,7 @@ function WatchWorkspace() {
                     <Button label="Home" icon="arrowLeft" size="compact" variant="media"
                         disabled={busy} onPress={() => router.dismissTo('/')} />
                     <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media">
-                        {window?.source.title ?? 'Watch'}
+                        {window ? displayTitle(window.source) : 'Watch'}
                     </Text></View>
                     {(opening || updating) && host.available ? (
                         <Button label={opening ? 'Cancel opening' : 'Cancel source update'} variant="secondary"

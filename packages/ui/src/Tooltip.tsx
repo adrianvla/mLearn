@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { Platform, View, useWindowDimensions, type PointerEvent } from 'react-native';
 import { Portal } from '@rn-primitives/portal';
-import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { Icon } from './Icon';
+import { StyleSheet } from 'react-native-unistyles';
 import { Text } from './Text';
 
 type Bounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
@@ -42,21 +41,6 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
   };
 }
 
-/** A constraint stated beside the controls it limits: an icon that explains on hover
- * and is read in full by assistive technology. */
-export function InfoHint({ text, testID }: { readonly text: string; readonly testID?: string }) {
-  const { theme } = useUnistyles();
-  const target = useRef<View>(null);
-  const hint = useTooltip(target, text);
-  return <>
-    <View ref={target} {...hint.handlers} accessible accessibilityRole="text" accessibilityLabel={text} testID={testID}
-      style={styles.hint}>
-      <Icon name="info" size={18} color={theme.colors.muted} />
-    </View>
-    {hint.tooltip}
-  </>;
-}
-
 function Bubble({ title, detail, anchor }: { readonly title: string; readonly detail?: string; readonly anchor: Bounds }) {
   const window = useWindowDimensions();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -76,7 +60,6 @@ function Bubble({ title, detail, anchor }: { readonly title: string; readonly de
 }
 
 const styles = StyleSheet.create(theme => ({
-  hint: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', _web: { cursor: 'help' } },
   bubble: {
     position: 'absolute', maxWidth: 280, gap: 2,
     paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny + 1,

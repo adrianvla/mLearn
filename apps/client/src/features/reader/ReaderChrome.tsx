@@ -25,14 +25,13 @@ const triggers: readonly { value: InspectionMode; label: string }[] = [
 ];
 const onOff = (value: boolean) => value ? 'On' : 'Off';
 
-export function ReaderToolbar({ title, position, imageMode, pageImages, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
+export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
     disabled, homeDisabled, writingMode, imageReader, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
     onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext }: {
     readonly title: string;
     readonly position: string | null;
     readonly imageMode: boolean;
     readonly wide: boolean;
-    readonly pageImages: boolean;
     /** Wide enough for labelled Home beside the full image page-layout controls. */
     readonly roomy: boolean;
     readonly optionsRef: RefObject<View | null>;
@@ -76,10 +75,11 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
     // Narrow windows show these two menus as icons so they stay in reach beside the page turns.
     const appearance = !imageMode ? <Button label="Themes & Settings" icon={wide ? undefined : 'palette'} iconOnly={!wide} variant="secondary" size="compact" disabled={disabled}
         accessibilityState={{ expanded: appearanceOpen }} onPress={onAppearance} /> : null;
-    const options = <Button ref={optionsRef} label="View options" icon={imageMode || !wide ? 'settings' : undefined} iconOnly={imageMode || !wide}
+    // One labelled View options in every source; only narrow windows reduce it to an icon.
+    const options = <Button ref={optionsRef} label="View options" icon={!wide ? 'settings' : undefined} iconOnly={!wide}
         variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />;
-    // Page layout acts on page images; a plain-text source has none, so its toolbar keeps room for the title.
-    const layout = imageMode || roomy && pageImages ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
+    // Page layout exists only for sources shown as page images.
+    const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
     const actions = <>{writing}{appearance}{layout}{options}</>;
     // Wide windows reflow in source order. Narrow windows keep page turns and Vocabulary beside the
     // title and give the remaining controls one scrolling row, so the toolbar stays two rows high.
@@ -102,18 +102,20 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
     </View>;
 }
 
-/** Bottom strip: position, inspection trigger, annotations and the real
- * reading state. Page tools (area recognition, magnifier, reading covers) live
- * in View options beside the recognized text they act on.
+/** Bottom strip: position, inspection trigger, annotations, area recognition and
+ * the magnifier key for page images, and the real reading state. The magnifier
+ * toggle and reading covers live in View options beside the recognized text.
  */
 export function ReaderStatusStrip({ position, status, inspectionMode, onInspectionMode, annotations, onAnnotations,
-    controlsDisabled, notice }: {
+    crop, controlsDisabled, notice }: {
     readonly position: string | null;
     readonly status: string;
     readonly inspectionMode: InspectionMode;
     readonly onInspectionMode: (value: InspectionMode) => void;
     readonly annotations: boolean;
     readonly onAnnotations: () => void;
+    /** Page images only: area recognition, toggled where its effect is seen. */
+    readonly crop: { readonly active: boolean; readonly disabled: boolean; readonly onToggle: () => void } | null;
     readonly controlsDisabled: boolean;
     readonly notice: Strip | null;
 }) {
@@ -129,8 +131,12 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
                         if (selected) onInspectionMode(selected.value);
                     }} />
             </View>
+            {crop ? <Button label={`Crop: ${onOff(crop.active)}`} variant="status" disabled={crop.disabled}
+                accessibilityHint="Drag over the page to recognize that area" accessibilityState={{ selected: crop.active }}
+                onPress={crop.onToggle} /> : null}
             <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />
+            {crop ? <Text variant="detail" muted>Press Z to open magnifier</Text> : null}
         </ScrollView>
         {notice ? <View style={styles.notice}>
             <FailureNotice message={notice.message} detail={notice.detail} testID="reader-status-notice">
@@ -146,9 +152,7 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
 /** Image page tools. Each is a toggle whose on state is visibly selected;
  * a disabled tool says why beside it.
  */
-export function ImagePageTools({ crop, onCrop, magnifier, onMagnifier, covers, onCovers, annotations, disabled }: {
-    readonly crop: boolean;
-    readonly onCrop: () => void;
+export function ImagePageTools({ magnifier, onMagnifier, covers, onCovers, annotations, disabled }: {
     readonly magnifier: boolean;
     readonly onMagnifier: () => void;
     readonly covers: boolean;
@@ -159,15 +163,12 @@ export function ImagePageTools({ crop, onCrop, magnifier, onMagnifier, covers, o
     return <View style={styles.group} testID="reader-page-tools">
         <Text variant="groupTitle">Page tools</Text>
         <Row>
-            <Button label="Read a selected area" variant={crop ? 'primary' : 'secondary'} size="compact" disabled={disabled}
-                accessibilityHint="Drag over the page to recognize that area" accessibilityState={{ selected: crop }} onPress={onCrop} />
             <Button label="Magnifier" variant={magnifier ? 'primary' : 'secondary'} size="compact" disabled={disabled}
                 accessibilityHint="You can also hold Z over the page" accessibilityState={{ selected: magnifier }} onPress={onMagnifier} />
             <Button label="Cover printed readings" variant={covers && annotations ? 'primary' : 'secondary'} size="compact"
                 disabled={disabled || !annotations} accessibilityState={{ selected: covers && annotations }} onPress={onCovers} />
         </Row>
         {!annotations ? <Text variant="detail" muted>Turn on reading annotations to cover printed readings.</Text> : null}
-        <Text variant="detail" muted>Hold Z over the page to magnify.</Text>
     </View>;
 }
 

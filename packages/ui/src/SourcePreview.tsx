@@ -33,7 +33,9 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
     {thumbnail ? <Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors />
       : <View style={styles.copy}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
-    {counter !== null ? <View style={styles.counter}><Text variant="detail" tone="media">{counter + 1}</Text></View> : null}
+    {counter !== null ? <View style={styles.counter}>
+      {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterMaterial} /> : null}
+      <Text variant="detail" tone="media">{counter + 1}</Text></View> : null}
     {marked ? <View style={styles.mark} testID="source-preview-recognized" /> : null}
   </Pressable>;
 }
@@ -45,9 +47,13 @@ const styles = StyleSheet.create(theme => ({
   image: (aspect: number) => ({ width: '100%', aspectRatio: aspect }),
   // Every text passage is the same page-shaped card, so the rail reads as pages.
   copy: { aspectRatio: 3 / 4, padding: theme.spacing.small, paddingBottom: theme.spacing.large },
+  // Glass over the page: the shared translucent media material with the standard border.
   counter: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
     minWidth: 22, alignItems: 'center', paddingHorizontal: theme.spacing.tiny + 1, borderRadius: theme.radius / 2,
-    backgroundColor: theme.media.metadata },
+    overflow: 'hidden', borderWidth: 1, borderColor: theme.media.border, backgroundColor: theme.media.chrome,
+    _web: { backgroundColor: 'transparent' } },
+  counterMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: theme.media.translucentPanel, _web: { backdropFilter: theme.media.backdrop } },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
     width: 8, height: 8, borderRadius: 4, backgroundColor: theme.pills.info.text },
   selected: { borderColor: theme.colors.accent, borderWidth: 2 },
