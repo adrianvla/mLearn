@@ -60,9 +60,9 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
     const unit = imageMode ? 'page' : 'passage';
     const navigation = <>
         <View style={styles.segmented} accessibilityRole="toolbar" accessibilityLabel={`Previous or next ${unit}`}>
-            <Button label={`Previous ${unit}`} icon="chevronLeft" iconOnly variant="secondary" size="compact"
+            <Button label={`Previous ${unit}`} icon="chevronLeft" iconOnly variant="secondary" size="compact" joined="start"
                 disabled={previousDisabled} onPress={onPrevious} />
-            <Button label={`Next ${unit}`} icon="chevronRight" iconOnly variant="secondary" size="compact"
+            <Button label={`Next ${unit}`} icon="chevronRight" iconOnly variant="secondary" size="compact" joined="end"
                 disabled={nextDisabled} onPress={onNext} />
         </View>
         <Button label={panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly size="compact"
@@ -88,10 +88,12 @@ export function ReaderToolbar({ title, position, imageMode, pageImages, wide, ro
             <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
                 variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} />
             <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
-            <View style={[styles.title, !wide && styles.narrowTitle]}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
-                testID="reader-title">{title}</Text></View>
             {/* The status strip always shows the position; the toolbar repeats it only where there is room. */}
-            {position && roomy ? <Text variant="detail" muted testID="reader-toolbar-position">{position}</Text> : null}
+            <View style={[styles.title, !wide && styles.narrowTitle]}>
+                <View style={styles.titleText}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
+                    testID="reader-title">{title}</Text></View>
+                {position && roomy ? <Text variant="caption" muted testID="reader-toolbar-position">{position}</Text> : null}
+            </View>
             {!wide ? <View style={styles.trailing}>{navigation}</View> : null}
         </View>
         {wide ? <>{actions}<View style={styles.trailing}>{navigation}</View></>
@@ -121,13 +123,13 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
             {position ? <View style={styles.position}><Text variant="detail" muted numberOfLines={1} testID="reader-position">{position}</Text></View> : null}
             <View style={styles.trigger}>
                 <Text variant="detail" muted>Show Tooltip On:</Text>
-                <Select label="Show tooltip on" size="compact" value={inspectionMode} options={triggers}
+                <Select label="Show tooltip on" variant="status" value={inspectionMode} options={triggers}
                     onValueChange={value => {
                         const selected = triggers.find(item => item.value === value);
                         if (selected) onInspectionMode(selected.value);
                     }} />
             </View>
-            <Button label={`Reading annotations: ${onOff(annotations)}`} variant="quiet" size="compact" disabled={controlsDisabled}
+            <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />
         </ScrollView>
         {notice ? <View style={styles.notice}>
@@ -309,16 +311,18 @@ const styles = StyleSheet.create(theme => ({
     narrowLeading: { flexBasis: '100%' },
     narrowActions: { flexGrow: 1, flexBasis: '100%', minWidth: 0 },
     actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
-    title: { flexShrink: 1, minWidth: 0 },
+    title: { flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small },
+    titleText: { flexShrink: 1, minWidth: 0 },
     narrowTitle: { minWidth: 48 },
     trailing: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },
-    segmented: { flexDirection: 'row', gap: 1 },
+    segmented: { flexDirection: 'row' },
+    // A flush status bar: plain items and dropdowns, no raised controls.
     status: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact,
-        paddingHorizontal: theme.spacing.medium, minHeight: 36,
+        paddingHorizontal: theme.spacing.small, minHeight: 28,
         borderTopWidth: 1, borderColor: theme.colors.border, _web: { userSelect: 'none' } },
     statusViewport: { flexGrow: 1, flexShrink: 1 },
-    statusItems: { alignItems: 'center', gap: theme.spacing.compact },
-    trigger: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny },
+    statusItems: { alignItems: 'center', gap: theme.spacing.small },
+    trigger: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny / 2 },
     state: { flexShrink: 0 },
     position: { maxWidth: 320 },
     notice: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },

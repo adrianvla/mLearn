@@ -15,10 +15,12 @@ function ThemedWordContent({ segments, variant = 'body', status, level, starColl
     const { _web: rubyWeb, ...ruby } = theme.typography[
         variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'
     ];
+    // A reading has its word's colour whether or not it carries a pitch contour.
+    const color = status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text;
     return <span style={{
         display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text,
+        color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
         ...(variant === 'subtitle' ? { textShadow: `0 1px 4px ${theme.media.background}` } : {}),
     }}>{segments.map((segment, index) => segment.reading ? <ruby key={index} style={{
@@ -27,7 +29,7 @@ function ThemedWordContent({ segments, variant = 'body', status, level, starColl
         <span style={{ minWidth: 0, width: '100%', maxWidth: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{segment.reading.base ?? segment.text}</span><rp>(</rp><rt style={{
             ...ruby, ...rubyWeb, display: 'block', maxWidth: '100%', lineHeight: `${ruby.lineHeight}px`,
         }}>
-            {segment.contour ? <PronunciationReading contour={segment.contour}
+            {segment.contour ? <PronunciationReading contour={segment.contour} color={color}
                 variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> : segment.reading.text}
         </rt><rp>)</rp>
     </ruby> : segment.contour ? <PronunciationReading key={index} contour={segment.contour}

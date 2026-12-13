@@ -179,7 +179,9 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             : imageReader.indices[imageReader.indices.length - 1] + 1 >= (source?.totalPages ?? 0));
     const position = imageMode
         ? imageReader.indices.length && source?.totalPages ? `${imageReader.indices[0] + 1}/${source.totalPages}` : null
-        : currentBlock?.page != null && source?.totalPages ? `${currentBlock.page + 1}/${source.totalPages}` : null;
+        : currentBlock?.page != null && source?.totalPages ? `${currentBlock.page + 1}/${source.totalPages}`
+        // A source without pages counts its passages in reading order.
+        : currentBlock && sourceWindow && source?.totalBlocks ? `${sourceWindow.firstOrdinal + visibleBlock + 1}/${source.totalBlocks}` : null;
     const words = useMemo(() => !source || panel !== 'vocabulary' ? []
         : imageMode ? imageWords(source, imageReader.pages) : documentWords(source, reader.batch),
     [source, panel, imageMode, imageReader.pages, reader.batch]);
@@ -292,7 +294,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             onNext={() => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); }} />
         <View style={styles.workspace}>
             {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]} contentContainerStyle={styles.railContent} testID="reader-page-rail">
-                {sourceWindow.blocks.map(block => <SourcePreview key={JSON.stringify([block.resource, block.id])}
+                {sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
+                    ordinal={sourceWindow.firstOrdinal + index}
                     text={block.image ? block.image.alt || 'Page image' : block.text || 'Text unavailable'}
                     thumbnail={block.image ? thumbnails[block.image.resourceId] : undefined}
                     page={block.page}
@@ -388,10 +391,11 @@ const styles = StyleSheet.create(theme => ({
     overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, backgroundColor: theme.colors.surface },
     canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
+    // The side panel sits on the window's base material, below its cards.
     panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, borderLeftWidth: 1, borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface },
+        backgroundColor: theme.colors.background },
     overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
-        borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+        borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.background },
     hidden: { display: 'none' },
     panelContent: { padding: theme.spacing.medium, gap: theme.spacing.compact },
 }));

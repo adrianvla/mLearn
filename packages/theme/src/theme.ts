@@ -92,6 +92,9 @@ export function resolveTheme(saved: ThemeDocument) {
       // page pixels. The blur remains shared with media and source inspection.
       panel: '#212121EB',
       translucentPanel: '#3C3C3C80',
+      // Translucent over bright pages: a denser tint keeps copy readable while
+      // the blurred page still shows through.
+      denseTranslucentPanel: '#262626B8',
       backdrop: 'blur(20px) saturate(2)',
       border: '#505050',
       footer: '#FFFFFF08',

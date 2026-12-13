@@ -243,12 +243,14 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />
           : <Text tone={tone} selectable>{candidate.content.phrase}</Text>}
         {cards ? <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{candidate.content.meaning}</Text></View> : null}
+        {cards && onLocate ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" iconOnly variant={quiet} size="compact"
+          surface={tone} onPress={() => onLocate(candidate)} /> : null}
         {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'} /> : null}
         {!cards ? checking : null}</View> : null}
         {compact ? checking : null}
         {cards ? <Pronunciation reading={candidate.content.reading} presentation={candidate.presentation} size="compact" labelsOnly /> : null}
         <Row>
-          {onLocate ? <Button label={`Locate ${candidate.content.phrase}`} icon="play" iconOnly={cards} variant={quiet} size="compact"
+          {onLocate && !cards ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" variant={quiet} size="compact"
             onPress={() => onLocate(candidate)} /> : null}
           {cards ? exclusion : null}
           {!item && status?.state === 'eligible' ? <Button label={compact ? 'Flashcard' : `Capture ${candidate.content.phrase}`}
@@ -305,7 +307,6 @@ const styles = StyleSheet.create(theme => ({
   list: { gap: theme.spacing.compact, minWidth: 0 },
   batchActions: { alignSelf: 'flex-end' },
   cardHeader: (wide: boolean) => ({ gap: theme.spacing.compact,
-    backgroundColor: wide ? theme.colors.surface : undefined,
     paddingHorizontal: wide ? theme.spacing.medium : 0,
     paddingBottom: wide ? theme.spacing.medium : 0,
     paddingTop: wide ? theme.spacing.medium : 0,

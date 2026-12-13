@@ -12,6 +12,8 @@ export function InlineWordContent({ segments, variant = 'body', status, level, s
         {segments.map((segment, index) => segment.reading ?
             <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
+                    color={status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success
+                        : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text}
                     variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> :
                     <NativeText style={contentStyles.reading(variant, status)}>{segment.reading.text}</NativeText>}
                 <NativeText style={contentStyles.source(variant, status)}>{segment.reading.base ?? segment.text}</NativeText>

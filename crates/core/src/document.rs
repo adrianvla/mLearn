@@ -129,6 +129,7 @@ model!(DocumentNavigation {
 });
 model!(DocumentWindow {
     source: DocumentRecord,
+    first_ordinal: u32,
     blocks: Vec<DocumentBlock>,
     previous: Option<DocumentPosition>,
     next: Option<DocumentPosition>,

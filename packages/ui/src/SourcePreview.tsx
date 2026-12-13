@@ -6,10 +6,12 @@ import type { SourceThumbnail } from './InlineWordDocument';
 export type { SourceThumbnail } from './InlineWordDocument';
 
 /** A source preview is itself the navigation target, not a second action card. */
-export function SourcePreview({ text, thumbnail, page, selected, marked = false, disabled, onPress }: {
+export function SourcePreview({ text, thumbnail, page, ordinal = null, selected, marked = false, disabled, onPress }: {
   readonly text: string;
   readonly thumbnail?: SourceThumbnail;
   readonly page: number | null;
+  /** Zero-based passage number, counted when the source has no pages. */
+  readonly ordinal?: number | null;
   readonly selected: boolean;
   readonly marked?: boolean;
   readonly disabled: boolean;
@@ -17,6 +19,7 @@ export function SourcePreview({ text, thumbnail, page, selected, marked = false,
 }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const counter = page ?? ordinal;
   const label = page === null ? `Read ${Array.from(text.slice(0, 160)).slice(0, 80).join('')}`
     : `Page ${page + 1}${marked ? ', text recognized' : ''}`;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
@@ -29,8 +32,8 @@ export function SourcePreview({ text, thumbnail, page, selected, marked = false,
       disabled && styles.disabled]}>
     {thumbnail ? <Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors />
-      : <View style={styles.copy(page !== null)}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
-    {page !== null ? <View style={styles.page}><Text variant="detail">{page + 1}</Text></View> : null}
+      : <View style={styles.copy}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
+    {counter !== null ? <View style={styles.counter}><Text variant="detail" tone="media">{counter + 1}</Text></View> : null}
     {marked ? <View style={styles.mark} testID="source-preview-recognized" /> : null}
   </Pressable>;
 }
@@ -40,11 +43,11 @@ const styles = StyleSheet.create(theme => ({
     borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
     backgroundColor: theme.surfaces.glass },
   image: (aspect: number) => ({ width: '100%', aspectRatio: aspect }),
-  copy: (hasPage: boolean) => ({ padding: theme.spacing.small,
-    paddingBottom: hasPage ? theme.spacing.large : theme.spacing.small }),
-  page: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
-    paddingHorizontal: theme.spacing.tiny, borderRadius: theme.radius / 2,
-    backgroundColor: theme.controls.selected },
+  // Every text passage is the same page-shaped card, so the rail reads as pages.
+  copy: { aspectRatio: 3 / 4, padding: theme.spacing.small, paddingBottom: theme.spacing.large },
+  counter: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
+    minWidth: 22, alignItems: 'center', paddingHorizontal: theme.spacing.tiny + 1, borderRadius: theme.radius / 2,
+    backgroundColor: theme.media.metadata },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
     width: 8, height: 8, borderRadius: 4, backgroundColor: theme.pills.info.text },
   selected: { borderColor: theme.colors.accent, borderWidth: 2 },

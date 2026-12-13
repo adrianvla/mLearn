@@ -170,6 +170,7 @@ impl ProfileStore {
         tx.commit()?;
         Ok(DocumentWindow {
             source,
+            first_ordinal: start,
             blocks,
             previous,
             next,

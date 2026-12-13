@@ -447,6 +447,7 @@ fn windows_and_contents_are_bounded_with_stable_original_neighbors() {
         .unwrap();
     // Then reads are bounded, original identities are continuous, and revision is explicit.
     assert_eq!(first.blocks, blocks[..8]);
+    assert_eq!((first.first_ordinal, second.first_ordinal), (0, 8));
     assert_eq!(first.previous, None);
     assert_eq!(first.next, Some(position("bridge-8", 0)));
     assert_eq!(second.blocks, blocks[8..16]);

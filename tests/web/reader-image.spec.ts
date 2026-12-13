@@ -43,6 +43,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
         position: { parserRevision: 'images-1', resource: 'image-0', blockId: 'page-0', offset: 0 },
         appearance: { writingMode: 'auto', font: 'source', fontSize: 24, lineHeight: 1.6, letterSpacing: 0 },
         totalBlocks: 3, totalPages: 3, progression: null, fidelity: [] },
+      firstOrdinal: 0,
       blocks: Array.from({ length: 3 }, (_, index) => ({ resource: `image-${index}`, id: `page-${index}`, kind: 'image',
         text: pdf ? ['東京', '大阪', '京都'][index] : '', readings: [], image: { resourceId: `image-${index}`, alt: `Original ${index + 1}` }, page: index, writingMode: null })),
       previous: null, next: null,
@@ -275,7 +276,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               if (!original || original.ocrRevision !== anchor.locator.ocrRevision) throw new Error('Missing immutable searched page');
               source.source.position = { parserRevision: 'images-1', resource: 'image-1', blockId: 'page-1', offset: 0 };
               return JSON.stringify({ type: 'image_material_source', anchor, page: original,
-                window: { ...source, blocks: source.blocks.slice(1) } });
+                window: { ...source, firstOrdinal: 1, blocks: source.blocks.slice(1) } });
             }
             case 'analyze_document': {
               if (++analysisCount === 1) firstAnalysis(); else secondAnalysis();
@@ -295,7 +296,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               const index = object(position) ? source.blocks.findIndex(block =>
                 block.resource === position.resource && block.id === position.blockId) : 0;
               if (index < 0) throw new Error('Requested source window is unavailable');
-              return JSON.stringify({ type: 'document', window: { ...source, blocks: source.blocks.slice(index) } });
+              return JSON.stringify({ type: 'document', window: { ...source, firstOrdinal: index, blocks: source.blocks.slice(index) } });
             }
             case 'checkpoint_document':
               if (!object(request.checkpoint) || !object(request.checkpoint.position)) throw new Error('Missing original position');

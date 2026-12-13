@@ -14,6 +14,7 @@ const source: DocumentWindow = {
     position: null, appearance: { writingMode: 'auto', font: 'source', fontSize: 24, lineHeight: 1.6, letterSpacing: 0 },
     progression: 'rtl', totalBlocks: 4, totalPages: 0, fidelity: ['Source-authored ruby and writing modes.'],
   },
+  firstOrdinal: 0,
   blocks: [
     { resource: 'chapter', id: 'opening', kind: 'h1', text: 'A small journey', readings: [], image: null, page: null, writingMode: 'vertical-rl' },
     { resource: 'chapter', id: 'seed', kind: 'p', text: '🌱 東京へ歩く。',
@@ -87,7 +88,7 @@ async function start(page: Page, reviewReturn = false) {
     const windowAt = (location: DocumentPosition | null) => {
       const index = location ? all.findIndex(block => block.resource === location.resource && block.id === location.blockId) : 0;
       if (index < 0) throw new Error('Missing original fixture block');
-      return { source: structuredClone(state.source), blocks: all.slice(index),
+      return { source: structuredClone(state.source), firstOrdinal: index, blocks: all.slice(index),
         previous: index ? { parserRevision: 'parser-1', resource: 'chapter', blockId: all[index - 1].id, offset: 0 } : null, next: null };
     };
     Object.assign(window, {
@@ -211,6 +212,22 @@ test('mixed writing modes do not overlap and next navigates within the loaded so
   expect(requests.some(request => request.type === 'document_window'
     && request.position?.blockId === position('seed').blockId)).toBe(true);
   await expect(page.getByRole('button', { name: 'Previous passage', exact: true })).toBeEnabled();
+});
+
+test('a pageless source counts passages and its controls explain themselves on hover', async ({ page }) => {
+  // The toolbar repeats the position only when it has room beside the page layout controls.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page);
+  await expect(page.getByTestId('reader-toolbar-position')).toHaveText('1/4');
+  await expect(page.getByTestId('reader-page-rail').getByText('1', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Next passage', exact: true }).hover();
+  await expect(page.getByTestId('tooltip')).toHaveText('Next passage');
+  await page.getByTestId('reader-canvas').hover();
+  await expect(page.getByTestId('tooltip')).toHaveCount(0);
+
+  await page.getByTestId('reader-layout-reason').hover();
+  await expect(page.getByTestId('tooltip')).toHaveText('Page layout applies to page images.');
 });
 
 test('opening a captured document Material dismisses Inspector before exposing its editor', async ({ page }) => {

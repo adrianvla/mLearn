@@ -1,7 +1,7 @@
 import type { ImageReaderSettings } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Select } from '@mlearn/ui/select';
-import { Text } from '@mlearn/ui/text';
+import { InfoHint } from '@mlearn/ui/tooltip';
 import type { useImageReader } from './useImageReader';
 
 const fits = [{ value: 'contain', label: 'Fit Page' }, { value: 'height', label: 'Fit Height' }, { value: 'width', label: 'Fit Width' }];
@@ -39,7 +39,7 @@ export function ImageLayoutControls({ reader, onBeforeAction }: {
             disabled={disabled || !paired} accessibilityHint={hint ?? (paired ? undefined : 'Available with Double Page.')}
             accessibilityState={{ selected: solo }}
             onPress={() => { if (settings) change({ firstPageSingle: !settings.firstPageSingle }); }} />
-        {!reader ? <Text variant="detail" muted accessibilityLabel={textReason}>Images only</Text>
-            : settings && !paired ? <Text variant="detail" muted>Double Page only</Text> : null}
+        {!reader ? <InfoHint text={textReason} testID="reader-layout-reason" />
+            : settings && !paired ? <InfoHint text="First page alone is available with Double Page." testID="reader-layout-reason" /> : null}
     </>;
 }

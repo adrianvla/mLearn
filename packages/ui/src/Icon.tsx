@@ -35,6 +35,9 @@ const paths = {
   closeCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-12-3 6 6m0-6-6 6',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v6m0-10v.01',
+  locate: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM12 2v3m0 14v3M2 12h3m14 0h3m-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  // Rising-tone marker after a reading (a four-point star), filled like play.
+  sparkle: 'M12 3c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8Z',
   close: 'm6 6 12 12M6 18 18 6',
   video: 'M3 5h12v14H3Zm12 5 6-4v12l-6-4',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3Zm13 6a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -54,8 +57,9 @@ export function Icon({ name, size = 20, color }: {
   readonly color: string;
 }) {
   const cue = name === 'previousCue' || name === 'nextCue';
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' || cue ? color : 'none'}
-    stroke={cue ? 'none' : color} opacity={cue ? 0.6 : 1}
+  const solid = cue || name === 'sparkle';
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' || solid ? color : 'none'}
+    stroke={solid ? 'none' : color} opacity={cue ? 0.6 : 1}
     strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"
     aria-hidden>
     <Path d={paths[name]} transform={name === 'previousCue' ? 'rotate(180 12 12)' : undefined} />

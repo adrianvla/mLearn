@@ -208,7 +208,7 @@ export type DocumentRecord = { id: string, title: string, documentPath: string, 
 
 export type DocumentNavigation = { label: string, position: DocumentPosition, };
 
-export type DocumentWindow = { source: DocumentRecord, blocks: Array<DocumentBlock>, previous: DocumentPosition | null, next: DocumentPosition | null, };
+export type DocumentWindow = { source: DocumentRecord, firstOrdinal: number, blocks: Array<DocumentBlock>, previous: DocumentPosition | null, next: DocumentPosition | null, };
 
 export type DocumentContentsPage = { sourceId: string, parserRevision: string, items: Array<DocumentNavigation>, nextOffset: number | null, };
 

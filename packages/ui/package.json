@@ -10,6 +10,7 @@
     "./icon": "./src/Icon.tsx",
     "./brand": "./src/brand.ts",
     "./select": "./src/Select.tsx",
+    "./tooltip": "./src/Tooltip.tsx",
     "./menu": "./src/Menu.tsx",
     "./segmented-control": "./src/SegmentedControl.tsx",
     "./text": "./src/Text.tsx",

@@ -3,6 +3,7 @@ import { Text as NativeText, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { PronunciationContour } from '@mlearn/contracts';
+import { Icon } from './Icon';
 
 type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionReading' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body' | 'listTitle' | 'entryTitle';
 
@@ -27,7 +28,8 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
         </View>)}
         {last && contour.followingHeight !== null ? <View style={pill ? styles.unit : { width: theme.typography[variant].fontSize / 2 }}>
             <HeightLine variant={textVariant} pill={pill} height={contour.followingHeight} previous={last.height} fade={!pill} />
-            {pill ? <NativeText style={[styles.text(textVariant), { color: foreground }]}>{'\u2726'}</NativeText> : null}
+            {pill ? <View style={styles.marker(textVariant)}>
+                <Icon name="sparkle" size={theme.typography[textVariant].fontSize} color={foreground} /></View> : null}
         </View> : null}
     </View>;
 }
@@ -81,6 +83,7 @@ const styles = StyleSheet.create(theme => ({
         },
     }),
     unit: { position: 'relative', flexShrink: 1 },
+    marker: (variant: Role) => ({ height: theme.typography[variant].lineHeight, justifyContent: 'center', paddingLeft: 1 }),
     text: (variant: Role) => ({
         ...theme.typography[variant], flexShrink: 1,
         textAlign: 'center',

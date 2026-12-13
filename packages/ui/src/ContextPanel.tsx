@@ -24,9 +24,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
     const { width, height } = viewport ?? window;
     const { theme } = useUnistyles();
-    // Bright content needs the readable dark backing, including message sources.
+    // Bright content needs a denser backing, including message sources; it stays translucent.
     const solid = opaque || theme.shell.light;
-    const material = solid ? theme.media.panel : theme.media.translucentPanel;
+    const material = solid ? theme.media.denseTranslucentPanel : theme.media.translucentPanel;
     const [bounds, setBounds] = useState<TextBounds>(anchor);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
