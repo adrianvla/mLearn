@@ -73,10 +73,12 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
 /** The Reader's right-hand Vocabulary region. Filtering and ordering are view
  * state; capture, exclusion and Practice use the shared Material owners.
  */
-export function VocabularyPanel({ client, source, words, hovered, status, languageRecovery, pages, onAnalyze, onInspect, onLocate, onClose }: {
+export function VocabularyPanel({ client, source, words, ready, hovered, status, languageRecovery, pages, onAnalyze, onInspect, onLocate, onClose }: {
     readonly client: RuntimeClient;
     readonly source: DocumentRecord;
     readonly words: readonly VocabularyWord[];
+    /** False while the Reader is opening or analysing: dictionary reads share that native guest and would be refused. */
+    readonly ready: boolean;
     readonly hovered: ReadonlySet<string>;
     readonly status: string | null;
     readonly languageRecovery?: ReactNode;
@@ -105,7 +107,7 @@ export function VocabularyPanel({ client, source, words, hovered, status, langua
     const scope = JSON.stringify([source.id, source.contentRevision, source.packageId, source.packageVersion]);
     // One package revision analyzed this view; its entries supply each card's nearby meaning.
     const packageRevision = visible[0]?.packageRevision ?? null;
-    const meanings = useCandidateMeanings(packageRevision ? ids => client.targetSummaries(source.packageId, packageRevision, ids) : null,
+    const meanings = useCandidateMeanings(packageRevision && ready ? ids => client.targetSummaries(source.packageId, packageRevision, ids) : null,
         JSON.stringify([source.packageId, packageRevision]), visible.map(word => word.candidate));
     const cards = visible.map(word => meanings.resolve(word.candidate) ?? word.candidate);
     const practice = useSourcePractice(client, cards, scope, sessionId => {

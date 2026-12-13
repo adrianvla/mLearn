@@ -211,6 +211,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const recognizedWithoutWords = imageMode && !analyzing && !imageReader.pending && !words.length
         && imageReader.pages.some(item => item.page?.regions.some(region => !region.readingOf && region.text.trim()));
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
+            ready={!analyzing && !reader.pending && !imageReader.pending}
             status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
                 : analyzing && !words.length ? 'Looking up words…'
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message

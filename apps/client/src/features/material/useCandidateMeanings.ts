@@ -7,12 +7,16 @@ import type { CaptureCandidate } from './CaptureList';
 export type MeaningLookup = (targetIds: string[]) => Promise<readonly DictionaryResult[]>;
 
 /**
- * Nearby meanings for a view's capture candidates, read in bounded batches. A changed scope or
- * candidate set replaces the previous result rather than mixing entries from another view.
+ * Nearby meanings for a view's capture candidates, read in bounded batches. A changed scope replaces
+ * the previous result rather than mixing entries from another view; within one scope the last entries
+ * stay shown while a grown candidate set waits for its read. A null lookup defers reading (the owner
+ * is still analysing with the same native guest) without discarding what was loaded.
  */
 export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string, candidates: readonly CaptureCandidate[]) {
   const identity = JSON.stringify([scope, candidates.map(candidate => candidate.key)]);
-  const [loaded, setLoaded] = useState<{ identity: string; items: readonly DictionaryResult[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ scope: string; identity: string; items: readonly DictionaryResult[] } | null>(null);
+  // The identity/reload pair already read, so re-enabling a deferred lookup does not read it again.
+  const read = useRef<string | null>(null);
   const [error, setError] = useState<{ identity: string; failure: Failure } | null>(null);
   const [reload, setReload] = useState(0);
   const current = useRef({ lookup, candidates });
@@ -20,7 +24,8 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
   const enabled = lookup !== null;
   useEffect(() => {
     const { lookup: load, candidates: selected } = current.current;
-    if (!load) return;
+    const attempt = JSON.stringify([identity, reload]);
+    if (!load || read.current === attempt) return;
     let active = true;
     setError(null);
     void (async () => {
@@ -31,13 +36,13 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
         if (!active) return;
         items.push(...batch);
       }
-      if (active) setLoaded({ identity, items });
+      if (active) { read.current = attempt; setLoaded({ scope, identity, items }); }
     })().catch((cause: unknown) => {
       if (active) setError({ identity, failure: failure(cause, 'Dictionary entries for these words couldn’t be loaded.') });
     });
     return () => { active = false; };
   }, [identity, enabled, reload]);
-  const items = loaded?.identity === identity ? loaded.items : [];
+  const items = loaded?.scope === scope ? loaded.items : [];
   const failed = error?.identity === identity ? error.failure : null;
   return {
     items,
