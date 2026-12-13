@@ -115,7 +115,7 @@ impl StyleCache {
     fn linked_sheet(
         &mut self,
         path: &str,
-        archive: &archive::Archive,
+        archive: &archive::Archive<'_>,
     ) -> Result<Vec<SharedRule>, Error> {
         if let Some(count) = self.linked.get(path).map(Vec::len) {
             self.charge(count)?;
@@ -124,7 +124,7 @@ impl StyleCache {
         let (rules, _) = self.sheet(path, archive, &mut Vec::new())?;
         // Only packaged sheets are remembered (at most the archive's entries); a
         // missing link is a cheap map miss on every visit.
-        if archive.files.contains_key(path) {
+        if archive.contains(path) {
             self.charge(rules.len())?;
             self.linked.insert(path.to_owned(), rules.clone());
         }
@@ -136,7 +136,7 @@ impl StyleCache {
     fn sheet(
         &mut self,
         path: &str,
-        archive: &archive::Archive,
+        archive: &archive::Archive<'_>,
         ancestry: &mut Vec<String>,
     ) -> Result<(Vec<SharedRule>, bool), Error> {
         self.control.check()?;
@@ -150,21 +150,22 @@ impl StyleCache {
         if self.unreadable.contains(path) {
             return Ok((Vec::new(), false));
         }
-        let Ok(source) = archive.text(path) else {
-            // A present but non-UTF-8 sheet is validated once, not on every import; a
-            // missing one is a cheap map miss and is not remembered.
-            if archive.files.contains_key(path) {
-                self.unreadable.insert(path.to_owned());
-            } else {
-                self.skip(path);
-            }
+        // A missing sheet is a cheap map miss and is not remembered. A present one is
+        // inflated under the archive limits (their failures end the parse); a non-UTF-8
+        // sheet is validated once, not on every import.
+        if !archive.contains(path) {
+            self.skip(path);
+            return Ok((Vec::new(), false));
+        }
+        let Ok(source) = String::from_utf8(archive.read(path)?) else {
+            self.unreadable.insert(path.to_owned());
             return Ok((Vec::new(), false));
         };
         if self.decoded.insert(path.to_owned()) {
             check(self.decoded.len(), 256, "CSS stylesheets")?;
         }
         ancestry.push(path.to_owned());
-        let flattened = self.flatten(path, source, archive, ancestry);
+        let flattened = self.flatten(path, &source, archive, ancestry);
         ancestry.pop();
         let (rules, pruned) = flattened?;
         if !pruned {
@@ -177,7 +178,7 @@ impl StyleCache {
         &mut self,
         path: &str,
         source: &str,
-        archive: &archive::Archive,
+        archive: &archive::Archive<'_>,
         ancestry: &mut Vec<String>,
     ) -> Result<(Vec<SharedRule>, bool), Error> {
         // Reparses (cycles reached from different linked roots) are bounded by bytes.
@@ -309,7 +310,7 @@ impl Styles {
     pub(super) fn read(
         chapter: &Node,
         resource: &str,
-        archive: &archive::Archive,
+        archive: &archive::Archive<'_>,
         cache: &mut StyleCache,
     ) -> Result<Self, Error> {
         let mut styles = Self::default();

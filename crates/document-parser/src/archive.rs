@@ -1,9 +1,18 @@
 use super::*;
+use std::cell::{Cell, RefCell};
 use zip::ZipArchive;
-// ZIP32 footer admission precedes the library's central-directory allocation.
-#[derive(Debug)]
-pub(super) struct Archive {
-    pub(super) files: BTreeMap<String, Vec<u8>>,
+/// An admitted package whose entries inflate only when read. Admission checks names and
+/// declared sizes for every entry; content is decompressed per resource (one spine
+/// chapter, sheet or image at a time), so peak memory follows the largest entry rather
+/// than the whole expanded book.
+pub(super) struct Archive<'a> {
+    zip: RefCell<ZipArchive<Cursor<&'a [u8]>>>,
+    /// Path -> (entry index, admitted declared size).
+    entries: BTreeMap<String, (usize, usize)>,
+    /// Actual bytes inflated so far. A navigation document that is also a spine item is
+    /// read twice, so the budget allows one entry beyond the admitted aggregate.
+    inflated: Cell<usize>,
+    budget: usize,
 }
 fn entry_path(name: &str) -> Result<String, Error> {
     if name.is_empty()
@@ -52,20 +61,36 @@ pub(super) fn resolve(base: &str, href: &str) -> Result<String, Error> {
     entry_path(&result)?;
     Ok(result)
 }
-impl Archive {
-    pub(super) fn text(&self, path: &str) -> Result<&str, Error> {
-        let bytes = self
-            .files
+impl Archive<'_> {
+    pub(super) fn contains(&self, path: &str) -> bool {
+        self.entries.contains_key(path)
+    }
+    /// Inflate one entry. A stream that yields more than its admitted declared size is a
+    /// forged header (ZIP bomb) and fails after at most one byte beyond that size.
+    pub(super) fn read(&self, path: &str) -> Result<Vec<u8>, Error> {
+        let &(index, size) = self
+            .entries
             .get(path)
             .ok_or_else(|| invalid(format!("missing resource: {path}")))?;
-        Ok(std::str::from_utf8(bytes)?)
+        let bytes = bounded_read(
+            self.zip.borrow_mut().by_index(index)?,
+            size,
+            "actual inflated bytes",
+        )?;
+        let inflated = self.inflated.get().saturating_add(bytes.len());
+        check(inflated, self.budget, "expanded bytes")?;
+        self.inflated.set(inflated);
+        Ok(bytes)
+    }
+    pub(super) fn text(&self, path: &str) -> Result<String, Error> {
+        String::from_utf8(self.read(path)?).map_err(|error| error.utf8_error().into())
     }
 }
-pub(super) fn read_archive(
-    bytes: &[u8],
+pub(super) fn read_archive<'a>(
+    bytes: &'a [u8],
     limits: Limits,
     control: &ParseControl,
-) -> Result<Archive, Error> {
+) -> Result<Archive<'a>, Error> {
     // Narrow ZIP32 policy preflight; ZIP parsing/CRC/decompression stay in zip.
     // zip 9 has no public entry-budget option before metadata allocation.
     let tail_start = bytes.len().saturating_sub(65_557);
@@ -125,11 +150,12 @@ pub(super) fn read_archive(
     if zip.has_overlapping_entries()? {
         return Err(invalid("overlapping ZIP entries"));
     }
-    let mut files = BTreeMap::new();
+    let mut entries = BTreeMap::new();
     let mut expanded = 0usize;
     for index in 0..zip.len() {
         control.check()?;
-        let mut file = zip.by_index(index)?;
+        // Metadata only: no decompressor is created while admitting entries.
+        let file = zip.by_index_raw(index)?;
         let name = file.name()?.into_owned();
         // Every block copies its resource path; storage admits identifiers up to 512 bytes.
         check(name.len(), 512, "archive entry name bytes")?;
@@ -155,22 +181,16 @@ pub(super) fn read_archive(
         {
             return Err(Error::Limit("ZIP expansion ratio"));
         }
-        check(
-            expanded.saturating_add(size),
-            limits.expanded_bytes,
-            "expanded bytes",
-        )?;
-        let bytes = bounded_read(
-            &mut file,
-            limits
-                .entry_bytes
-                .min(limits.expanded_bytes.saturating_sub(expanded)),
-            "actual inflated bytes",
-        )?;
-        expanded = expanded.saturating_add(bytes.len());
-        if !name.ends_with('/') && files.insert(path, bytes).is_some() {
+        expanded = expanded.saturating_add(size);
+        check(expanded, limits.expanded_bytes, "expanded bytes")?;
+        if !name.ends_with('/') && entries.insert(path, (index, size)).is_some() {
             return Err(invalid("duplicate ZIP resource"));
         }
     }
-    Ok(Archive { files })
+    Ok(Archive {
+        zip: RefCell::new(zip),
+        entries,
+        inflated: Cell::new(0),
+        budget: limits.expanded_bytes.saturating_add(limits.entry_bytes),
+    })
 }

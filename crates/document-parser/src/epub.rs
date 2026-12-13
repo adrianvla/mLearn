@@ -9,7 +9,7 @@ pub(super) fn parse_epub(
     control: &ParseControl,
 ) -> Result<(), Error> {
     let archive = read_archive(bytes, limits, control)?;
-    if archive.files.contains_key("META-INF/encryption.xml") {
+    if archive.contains("META-INF/encryption.xml") {
         return Err(Error::Unsupported(
             "EPUB resource encryption or font obfuscation",
         ));
@@ -17,13 +17,13 @@ pub(super) fn parse_epub(
     if archive.text("mimetype")? != "application/epub+zip" {
         return Err(invalid("EPUB mimetype"));
     }
-    let container = parse_xml(archive.text("META-INF/container.xml")?, limits)?;
+    let container = parse_xml(&archive.text("META-INF/container.xml")?, limits)?;
     let rootfile = container
         .descendants("rootfile")
         .next()
         .ok_or_else(|| invalid("missing EPUB rootfile"))?;
     let opf_path = resolve("", rootfile.attr("full-path")?)?;
-    let package = parse_xml(archive.text(&opf_path)?, limits)?;
+    let package = parse_xml(&archive.text(&opf_path)?, limits)?;
     let manifest = package
         .descendants("manifest")
         .next()
@@ -41,7 +41,7 @@ pub(super) fn parse_epub(
         // reference to a skipped item still fails as a missing spine item below.
         let Some(path) = resolve(&opf_path, href)
             .ok()
-            .filter(|path| archive.files.contains_key(path))
+            .filter(|path| archive.contains(path))
         else {
             document.warn(format!("skipped missing EPUB resource: {href}"));
             continue;
@@ -68,11 +68,7 @@ pub(super) fn parse_epub(
                 document.images.push(ImageResource {
                     resource: path.clone(),
                     media_type: media_type.to_owned(),
-                    bytes: archive
-                        .files
-                        .get(path)
-                        .ok_or_else(|| invalid("missing image"))?
-                        .clone(),
+                    bytes: archive.read(path)?,
                 });
             }
         }
@@ -107,7 +103,10 @@ pub(super) fn parse_epub(
             properties: item.attrs.get("properties").cloned().unwrap_or_default(),
             writing_mode: None,
         });
-        let chapter = parse_xml(archive.text(path)?, limits)?;
+        // One chapter is inflated and parsed at a time; its source and tree are released
+        // before the next spine item is read.
+        let source = archive.text(path)?;
+        let chapter = parse_xml(&source, limits)?;
         let mut ids = BTreeSet::new();
         for node in chapter.descendants("*") {
             if let Some(id) = node.attrs.get("id")
@@ -116,14 +115,13 @@ pub(super) fn parse_epub(
                 return Err(invalid("duplicate authored ID"));
             }
         }
-        let mut anchors = BTreeMap::new();
-        let mode = collect_blocks(
+        let (mode, anchors) = collect_blocks(
             &chapter,
+            &source,
             path,
             limits,
             document,
             &archive,
-            &mut anchors,
             &mut style_cache,
         )?;
         authored_anchors.extend(
@@ -146,7 +144,7 @@ pub(super) fn parse_epub(
             .is_some_and(|value| value.split_whitespace().any(|value| value == "nav"))
             && navigation_files.insert(path.clone())
         {
-            let nav = parse_xml(archive.text(path)?, limits)?;
+            let nav = parse_xml(&archive.text(path)?, limits)?;
             for link in nav
                 .descendants("nav")
                 .filter(|node| {
@@ -167,7 +165,7 @@ pub(super) fn parse_epub(
                 check(label.len(), 4096, "contents label bytes")?;
                 let href = link.attr("href")?;
                 let resource = resolve(path, href)?;
-                if !archive.files.contains_key(&resource) {
+                if !archive.contains(&resource) {
                     return Err(invalid("missing navigation resource"));
                 }
                 let fragment = href
