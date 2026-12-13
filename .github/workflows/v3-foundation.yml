@@ -16,13 +16,11 @@ concurrency:
   group: v3-foundation-${{ github.ref }}${{ inputs.web_check == 'messenger' && '-messenger' || '' }}
   cancel-in-progress: false
 jobs:
-  web:
+  web-build:
     runs-on: ubuntu-latest
-    # Run41971932567 completed 160/182 serial browser cases before the old
-    # 40-minute job budget expired, with no assertion failure. Allow the full
-    # cold package preparation, remaining cases and evidence upload to finish.
-    # Fixture/setup and individual assertion deadlines remain unchanged.
-    timeout-minutes: 60
+    # Unit checks and every browser fixture are built once and shared with the
+    # browser shards, which then only install the browser and run their cases.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Record exact source under test
@@ -31,6 +29,69 @@ jobs:
           git rev-parse HEAD HEAD^{tree} | tee verification/source.txt
           git status --porcelain=v1 | tee verification/start-status.txt
           git archive --format=tar HEAD -o verification/source.tar
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build:web
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - name: Prepare authenticated native browser fixtures
+        timeout-minutes: 15
+        env:
+          CARGO_BUILD_JOBS: '1'
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run prepare:language-data 2>&1 | tee verification/prepare-language-data.log
+          npm run build:plugin
+          npm run build:documents
+          cargo build --locked -p mlearn-runtime --example runtime_browser_qa
+      # tar keeps the runtime executable's mode, which artifact upload drops.
+      - name: Package browser fixtures
+        run: tar -cf web-fixtures.tar apps/client/dist target/plugin-cdn target/debug/examples/runtime_browser_qa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-fixtures
+          path: web-fixtures.tar
+          retention-days: 1
+          compression-level: 1
+      - name: Ensure checks did not modify tracked source
+        if: always()
+        run: git diff --exit-code HEAD
+      - name: Capture dependency audit without automatic fixes
+        if: always()
+        run: npm audit --json > npm-audit.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-inspection
+          path: |
+            apps/client/dist
+            npm-audit.json
+            package-lock.json
+            verification
+  web:
+    needs: web-build
+    name: web (${{ matrix.shard }}/${{ strategy.job-total }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The focused Messenger reproduction is one file; it runs on one shard.
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '[1]' || '[1, 2, 3, 4]') }}
+    runs-on: ubuntu-latest
+    # Run41971932567 completed 160/182 serial browser cases before a 40-minute
+    # budget expired; each shard runs about a quarter of the files.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record exact source under test
+        run: |
+          mkdir -p verification
+          git rev-parse HEAD HEAD^{tree} | tee verification/source.txt
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm }
       - run: npm ci
@@ -51,25 +112,10 @@ jobs:
           fc-list :lang=ja file > verification/cjk-fonts.txt
           fc-match 'Arial:lang=ja' > verification/cjk-font-match.txt
           test -s verification/cjk-fonts.txt
-      - run: npm test
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run build:web
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { cache-on-failure: true }
-      - name: Prepare authenticated native browser fixtures
-        timeout-minutes: 15
-        env:
-          CARGO_BUILD_JOBS: '1'
-        shell: bash
-        run: |
-          set -o pipefail
-          npm run prepare:language-data 2>&1 | tee verification/prepare-language-data.log
-          npm run build:plugin
-          npm run build:documents
-          cargo build --locked -p mlearn-runtime --example runtime_browser_qa
-      - run: npm run test:web -- --reporter=line
+      - uses: actions/download-artifact@v4
+        with: { name: web-fixtures }
+      - run: tar -xf web-fixtures.tar && rm web-fixtures.tar
+      - run: npm run test:web -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=line
         if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
       - name: Reproduce native-backed Messenger analysis
         if: github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger'
@@ -79,18 +125,12 @@ jobs:
       - name: Ensure checks did not modify tracked source
         if: always()
         run: git diff --exit-code HEAD
-      - name: Capture dependency audit without automatic fixes
-        if: always()
-        run: npm audit --json > npm-audit.json || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: web-inspection
+          name: web-results-${{ matrix.shard }}
           path: |
             test-results
-            apps/client/dist
-            npm-audit.json
-            package-lock.json
             verification
   rust:
     if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
