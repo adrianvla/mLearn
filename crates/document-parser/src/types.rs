@@ -167,6 +167,9 @@ pub struct Document {
     pub pages: Vec<Page>,
     pub fidelity: Vec<&'static str>,
     pub images: Vec<ImageResource>,
+    /// Distinct linked resources skipped as absent, for the import log (bounded; not projected).
+    #[serde(skip)]
+    pub warnings: Vec<String>,
 }
 
 /// Original immutable image bytes. Runtime persists these; React receives handles.

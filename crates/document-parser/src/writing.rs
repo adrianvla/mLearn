@@ -80,6 +80,8 @@ pub(super) struct StyleCache {
     /// Distinct sheet files decoded across the book.
     decoded: std::collections::HashSet<String>,
     unreadable: std::collections::HashSet<String>,
+    /// Linked or imported sheets that were absent, reported once per book (bounded).
+    missing: BTreeSet<String>,
     bytes: usize,
     /// Rules copied out of sheets (cache reuse included), bounded across the book.
     materialized: usize,
@@ -92,10 +94,19 @@ impl StyleCache {
             linked: Default::default(),
             decoded: Default::default(),
             unreadable: Default::default(),
+            missing: BTreeSet::new(),
             bytes: 0,
             materialized: 0,
             control,
         }
+    }
+    fn skip(&mut self, sheet: &str) {
+        if self.missing.len() < 64 {
+            self.missing.insert(sheet.to_owned());
+        }
+    }
+    pub(super) fn take_missing(&mut self) -> BTreeSet<String> {
+        std::mem::take(&mut self.missing)
     }
     fn charge(&mut self, rules: usize) -> Result<(), Error> {
         self.materialized = self.materialized.saturating_add(rules);
@@ -144,6 +155,8 @@ impl StyleCache {
             // missing one is a cheap map miss and is not remembered.
             if archive.files.contains_key(path) {
                 self.unreadable.insert(path.to_owned());
+            } else {
+                self.skip(path);
             }
             return Ok((Vec::new(), false));
         };
@@ -192,10 +205,14 @@ impl StyleCache {
                 {
                     let (target, applies) =
                         import_target(text).ok_or(Error::Unsupported("CSS stylesheet import"))?;
-                    if let (true, Ok(imported)) = (applies, archive::resolve(path, &target)) {
-                        let (rules, cut) = self.sheet(&imported, archive, ancestry)?;
-                        pruned |= cut;
-                        flattened.extend(rules);
+                    match (applies, archive::resolve(path, &target)) {
+                        (true, Ok(imported)) => {
+                            let (rules, cut) = self.sheet(&imported, archive, ancestry)?;
+                            pruned |= cut;
+                            flattened.extend(rules);
+                        }
+                        (true, Err(_)) => self.skip(&target),
+                        (false, _) => {}
                     }
                 }
                 Err((error, text))
@@ -303,10 +320,14 @@ impl Styles {
                         rel.split_whitespace().any(|value| value == "stylesheet")
                     }) =>
                 {
-                    match archive::resolve(resource, node.attr("href")?) {
+                    let href = node.attr("href")?;
+                    match archive::resolve(resource, href) {
                         // A repeated link applies again at its later cascade position.
                         Ok(path) => cache.linked_sheet(&path, archive)?,
-                        _ => continue,
+                        Err(_) => {
+                            cache.skip(href);
+                            continue;
+                        }
                     }
                 }
                 "style" => {

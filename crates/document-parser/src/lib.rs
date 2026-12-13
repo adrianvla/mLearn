@@ -8,15 +8,15 @@ mod types;
 mod writing;
 mod xml;
 use epub::parse_epub;
-pub use pdf::{PDF_GUEST, ParsedPdfPage, PdfMetadata, PdfReader};
+pub use pdf::{ParsedPdfPage, PdfMetadata, PdfReader, PDF_GUEST};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Cursor, Read},
     path::Path,
     sync::{
-        Arc,
         atomic::{AtomicU64, Ordering},
+        Arc,
     },
 };
 pub use types::*;
@@ -68,6 +68,14 @@ impl Limits {
             return Err(Error::Limit("expansion ratio ceiling"));
         }
         Ok(())
+    }
+}
+impl Document {
+    /// A book may reference thousands of absent images; the log keeps the first distinct ones.
+    fn warn(&mut self, message: String) {
+        if self.warnings.len() < 64 && !self.warnings.contains(&message) {
+            self.warnings.push(message);
+        }
     }
 }
 fn invalid(message: impl Into<String>) -> Error {
@@ -137,6 +145,7 @@ pub fn parse_cancellable(
         pages: Vec::new(),
         fidelity: Vec::new(),
         images: Vec::new(),
+        warnings: Vec::new(),
     };
     match format {
         Format::Text => parse_text(bytes, limits, &mut document)?,

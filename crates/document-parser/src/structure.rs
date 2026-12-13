@@ -203,12 +203,17 @@ impl Flow<'_> {
     fn image(&mut self, node: &Node) -> Result<(), Error> {
         let (resource, media_type, bytes) = match node.name.as_str() {
             "img" => {
-                let resource = resolve(self.resource, node.attr("src")?)?;
-                let bytes = self
-                    .archive
-                    .files
-                    .get(&resource)
-                    .ok_or_else(|| invalid("missing image resource"))?;
+                let src = node.attr("src")?;
+                let archive = self.archive;
+                // An image outside or absent from the package (e.g. an unbundled gaiji
+                // glyph) is skipped; the surrounding text still opens.
+                let Some((resource, bytes)) = resolve(self.resource, src)
+                    .ok()
+                    .and_then(|resource| archive.files.get(&resource).map(|bytes| (resource, bytes)))
+                else {
+                    self.document.warn(format!("skipped missing EPUB image: {src}"));
+                    return Ok(());
+                };
                 let media_type = self
                     .document
                     .images

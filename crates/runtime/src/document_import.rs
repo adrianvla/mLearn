@@ -298,7 +298,8 @@ pub(super) fn prepare(
     };
     let metadata = fs::metadata(&path).map_err(io_error)?;
     if !metadata.is_file()
-        || metadata.len() > u64::try_from(limit).map_err(|error| Failure::Operation(error.to_string()))?
+        || metadata.len()
+            > u64::try_from(limit).map_err(|error| Failure::Operation(error.to_string()))?
     {
         return Err(Failure::Operation(format!(
             "Select an ordinary document of at most {} MiB",
@@ -336,6 +337,9 @@ pub(super) fn prepare(
         error => Failure::Operation(error.to_string()),
     })?;
     cancellation.check()?;
+    for warning in &parsed.warnings {
+        eprintln!("document-import warning: {warning}");
+    }
     let identity = format!(
         "{extension}:{}:{}",
         parsed.content_revision, parsed.parser_revision

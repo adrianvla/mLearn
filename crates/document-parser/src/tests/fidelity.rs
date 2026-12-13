@@ -503,3 +503,89 @@ fn authored_ids_beyond_the_identifier_bound_are_refused() {
     // Then it is refused before the ID is copied into anchors.
     assert!(matches!(result, Err(Error::Limit(_))), "{result:?}");
 }
+
+#[test]
+fn absent_linked_resources_are_skipped_with_warnings_and_the_text_still_opens() {
+    let chapter = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="../../outside.css"/><link rel="stylesheet" href="style/absent.css"/><style>@import "absent-import.css";</style></head><body><p>Before the glyph<img src="../../../gaiji/1-89-54.png" alt="gaiji"/>after it.</p><p>Listed but absent<img src="img/absent.png" alt="figure"/></p></body></html>"#;
+    let container = br#"<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/book.opf"/></rootfiles></container>"#;
+    let book = |spine: &str| {
+        let opf = format!(
+            r#"<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="body" href="body.xhtml" media-type="application/xhtml+xml"/><item id="font" href="fonts/missing.otf" media-type="font/otf"/><item id="figure" href="img/absent.png" media-type="image/png"/><item id="gone" href="gone.xhtml" media-type="application/xhtml+xml"/></manifest><spine>{spine}</spine></package>"#
+        );
+        archive(&[
+            (
+                "META-INF/container.xml",
+                container,
+                CompressionMethod::Stored,
+            ),
+            ("EPUB/book.opf", opf.as_bytes(), CompressionMethod::Stored),
+            (
+                "EPUB/body.xhtml",
+                chapter.as_bytes(),
+                CompressionMethod::Deflated,
+            ),
+        ])
+    };
+    let document = parse(
+        &book(r#"<itemref idref="body"/>"#),
+        Format::Epub,
+        Limits::default(),
+    )
+    .unwrap();
+    let texts: Vec<_> = document
+        .blocks
+        .iter()
+        .map(|block| block.text.as_str())
+        .collect();
+    assert_eq!(
+        texts,
+        ["Before the glyph", "after it.", "Listed but absent"]
+    );
+    assert!(document.images.is_empty());
+    assert_eq!(
+        document.warnings,
+        [
+            "skipped missing EPUB resource: fonts/missing.otf",
+            "skipped missing EPUB resource: img/absent.png",
+            "skipped missing EPUB resource: gone.xhtml",
+            "skipped missing EPUB image: ../../../gaiji/1-89-54.png",
+            "skipped missing EPUB image: img/absent.png",
+            "skipped missing EPUB stylesheet: ../../outside.css",
+            "skipped missing EPUB stylesheet: EPUB/absent-import.css",
+            "skipped missing EPUB stylesheet: EPUB/style/absent.css",
+        ]
+    );
+    // Reading order itself is not optional: a spine item that is absent still fails.
+    assert!(matches!(
+        parse(&book(r#"<itemref idref="body"/><itemref idref="gone"/>"#), Format::Epub, Limits::default()),
+        Err(Error::Invalid(message)) if message == "missing spine item"
+    ));
+}
+
+#[test]
+fn aozora_sample_with_unpackaged_css_scripts_and_gaiji_opens() {
+    let document = parse(
+        include_bytes!("../../../../tests/fixtures/reader/aozora-missing-resources.epub"),
+        Format::Epub,
+        Limits::default(),
+    )
+    .unwrap();
+    assert!(
+        document
+            .blocks
+            .iter()
+            .any(|block| block.text.contains("転地してゐる義妹へ"))
+    );
+    assert!(
+        document
+            .warnings
+            .iter()
+            .any(|warning| warning.ends_with("../../aozora.css"))
+    );
+    assert!(
+        document
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("gaiji/1-89/1-89-54.png"))
+    );
+}

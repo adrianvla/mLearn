@@ -36,10 +36,16 @@ pub(super) fn parse_epub(
             continue;
         }
         let id = item.attr("id")?;
-        let path = resolve(&opf_path, item.attr("href")?)?;
-        if !archive.files.contains_key(&path) {
-            return Err(invalid("missing manifest resource"));
-        }
+        let href = item.attr("href")?;
+        // An absent font, image or sheet is skipped as a reading system skips it; a spine
+        // reference to a skipped item still fails as a missing spine item below.
+        let Some(path) = resolve(&opf_path, href)
+            .ok()
+            .filter(|path| archive.files.contains_key(path))
+        else {
+            document.warn(format!("skipped missing EPUB resource: {href}"));
+            continue;
+        };
         if !manifest_paths.insert(path.clone()) {
             return Err(invalid("duplicate manifest resource"));
         }
@@ -128,6 +134,9 @@ pub(super) fn parse_epub(
         if let Some(item) = document.spine.last_mut() {
             item.writing_mode = mode;
         }
+    }
+    for sheet in style_cache.take_missing() {
+        document.warn(format!("skipped missing EPUB stylesheet: {sheet}"));
     }
     let mut navigation_files = BTreeSet::new();
     for (item, path) in items.values() {
