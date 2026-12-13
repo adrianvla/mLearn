@@ -4,6 +4,7 @@ import type { DocumentAppearance, DocumentFlow, LinguisticPresentation } from '@
 import type { InlineDocumentFlow, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
 import { readingSegments } from './readingSegments';
+import { wordColor } from './wordColor';
 
 export type SourceThumbnail = {
     readonly uri: string;
@@ -24,13 +25,15 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
     readonly onActivate: InlineWordProps['onActivate'];
 }) {
     const readings = presentation?.readings.map(reading => reading.text).join('; ');
+    // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
+    const tint = !hiddenText && display.coloring ? wordColor(display.coloring, presentation, status, display.color) ?? display.color : undefined;
     const content = <DocumentWordContent segments={readingSegments(text, presentation?.readings ?? [])}
         documentFlow={display} sourceStart={sourceStart} highlighted={highlighted} hiddenText={hiddenText} />;
     return <InlineWordElement text={text} status={status} onActivate={onActivate} documentFlow={display}
         inspectionMode={display.inspectionMode}
         level={hiddenText ? undefined : presentation?.levels?.find(value => value.scaleId === display.inlineLevelScale)}
         starCollapse={display.starCollapse}
-        color={hiddenText ? 'transparent' : display.color} knownColor={hiddenText ? 'transparent' : display.knownColor}
+        color={hiddenText ? 'transparent' : tint ?? display.color} knownColor={hiddenText ? 'transparent' : tint ?? display.knownColor}
         accessibilityLabel={`${label ?? text}: ${status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
         {content}
     </InlineWordElement>;

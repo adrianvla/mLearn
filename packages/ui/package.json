@@ -24,6 +24,7 @@
     "./level-stars": "./src/LevelStars.tsx",
     "./document": "./src/Document.tsx",
     "./reading-segments": "./src/readingSegments.ts",
+    "./word-color": "./src/wordColor.ts",
     "./context-panel": "./src/ContextPanel.tsx",
     "./dictionary-card": "./src/DictionaryCard.tsx",
     "./media-overlay": "./src/MediaOverlay.tsx",

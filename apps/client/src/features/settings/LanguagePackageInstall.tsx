@@ -9,6 +9,7 @@ import { Row, Stack, SettingRow } from '@mlearn/ui/layout';
 import type { usePackageInstall } from './usePackageInstall';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { forgetTextColoring } from '../linguistic';
 
 /** The release part of a package version; data-build metadata is not shown to learners. */
 export function releaseVersion(version: string) {
@@ -36,6 +37,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
     setRemoval({ id, busy: true, error: null });
     try {
       await client.removePackage(id);
+      forgetTextColoring();
       await onRemoved();
       setRemoval(null);
     } catch (cause: unknown) {

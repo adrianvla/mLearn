@@ -67,6 +67,8 @@ test('permits document markup only in the actual specialist renderer and shared 
   assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <section>{children}</section>;'), []);
   assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <figure><img src={uri}/><figcaption>Source</figcaption></figure>; const canvas = document.createElement("canvas");'), []);
   assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <button>Read</button>;').length);
+  assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { wordColor } from './wordColor';"), []);
+  assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { useUnistyles } from 'react-native-unistyles';").length);
   assert.ok(checkSource('apps/client/src/features/reader/ReaderScreen.tsx', markup).length);
   assert.ok(checkSource('apps/client/src/features/reader/CanvasEscape.tsx', markup).length);
   assert.ok(checkSource('packages/reader-dom/src/Document.tsx', markup).length);

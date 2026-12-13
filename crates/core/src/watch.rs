@@ -80,8 +80,19 @@ model!(InlineLevel {
     rank: u32,
     attribution: String
 });
+// A package's default word coloring. Each layer names a presentation property
+// whose color it contributes: "contour" (the word's pronunciation contour) or
+// "label:<id prefix>" (a declared label). Layer colors blend by weight; Knowledge
+// a learner has shown fades the blend toward the neutral text color by
+// `known_fade`; `ink` is the share of the blend kept in the final text color.
+model!(TextColorLayer {
+    property: String,
+    weight: f64
+});
+model!(TextColoring { layers:Vec<TextColorLayer>,known_fade:f64,ink:f64 });
 model!(LanguageDescription { language:String,label:String,capabilities:Vec<Capability>,annotation_capability:String,attribution:String,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] level_scales:Option<Vec<LevelScale>>,
+    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] text_coloring:Option<TextColoring>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] catalog:Option<crate::CollectionDescription> });
 // Packages own linguistic meaning. These bounded display values contain neither
 // executable layout nor a core-maintained inventory of language-specific features.

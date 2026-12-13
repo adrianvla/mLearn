@@ -443,6 +443,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             export { useCandidateMeanings } from './apps/client/src/features/material/useCandidateMeanings';
           `,
         }));
+        builder.onResolve({ filter: /RuntimeProvider$/ }, args => ({ path: args.path, namespace: 'presentation' }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|expo-router|@mlearn\/ui\/.*)$/ }, args =>
           args.path === '@mlearn/ui/reading-segments'
             ? { path: resolve('packages/ui/src/readingSegments.ts') }
@@ -455,6 +456,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             export const Row = View;
             export const Panel = View;
             export const Platform = { OS: 'web' };
+            export const useRuntime = () => ({ available: false });
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight });
             export const dialogSidebarBreakpoint = 720;
             export const useRouter = () => ({ push() {} });

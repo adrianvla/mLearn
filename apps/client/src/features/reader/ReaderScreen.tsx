@@ -1,3 +1,4 @@
+import { TextColoringScope } from '../linguistic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -272,7 +273,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
     const title = !source ? '' : source.title.trim() || (source.format === 'images'
         ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
-    return <View style={styles.screen(insets.top, insets.bottom)}>
+    return <TextColoringScope packageId={source?.packageId}>
+        <View style={styles.screen(insets.top, insets.bottom)}>
         <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
             leadingInset={host.available ? Math.max(host.windowControlsWidth ?? 0, theme.spacing.small) : theme.spacing.small}
             railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
@@ -380,7 +382,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 if (imageMode) await imageReader.refreshKnowledge();
                 else await reader.refreshKnowledge();
             }} onClose={() => setInspection(null)} /> : null}
-    </View>;
+    </View></TextColoringScope>;
 }
 const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,

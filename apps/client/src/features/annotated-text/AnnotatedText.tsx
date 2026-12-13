@@ -4,15 +4,17 @@ import { StyleSheet } from 'react-native-unistyles';
 import { type InspectionMode, type TextAnchor, type TextBounds } from '@mlearn/ui/inline-word';
 import { Text } from '@mlearn/ui/text';
 import type { CueAnalysis, OccurrenceKnowledge, AnalyzedToken } from '@mlearn/contracts';
-import { LinguisticWord } from '../linguistic';
+import { LinguisticWord, TextColoringScope } from '../linguistic';
 /** Presentation only. One native batch owns analysis and all target projections. */
-export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspectionMode, variant = 'subtitle' }: {
+export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspectionMode, variant = 'subtitle', packageId }: {
     analysis: (Pick<CueAnalysis, 'tokens'> & { readonly cue?: Pick<CueAnalysis['cue'], 'index'> }) | null;
     rawText: string;
     annotations: (Pick<OccurrenceKnowledge, 'tokenStart' | 'status'> & { readonly cueIndex?: number })[];
     onInspect: (token: AnalyzedToken, anchor: TextAnchor) => void;
     inspectionMode?: InspectionMode;
     variant?: 'subtitle' | 'body';
+    /** The analysing package, whose declared coloring these words take. */
+    packageId?: string;
 }) {
     const paragraph = useRef<View>(null);
     if (!analysis)
@@ -45,9 +47,9 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
     } : undefined} />;
     }
     if (!native)
-        return <View ref={paragraph} testID="annotated-text" style={styles.paragraph}><Text
+        return <TextColoringScope packageId={packageId}><View ref={paragraph} testID="annotated-text" style={styles.paragraph}><Text
       accessible={false}
-      variant={variant} tone={variant === 'body' ? 'content' : 'media'} align={variant === 'body' ? 'left' : 'center'}>{analysis.tokens.map(token => segment(token, token.text, String(token.start)))}</Text></View>;
+      variant={variant} tone={variant === 'body' ? 'content' : 'media'} align={variant === 'body' ? 'left' : 'center'}>{analysis.tokens.map(token => segment(token, token.text, String(token.start)))}</Text></View></TextColoringScope>;
     // Yoga takes a ruby view's baseline from its first text (the reading).
     // Source-box bottoms align words and punctuation, not reading baselines.
     // Explicit rows preserve authored newlines, including blank lines.
@@ -60,9 +62,9 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
                 lines[lines.length - 1].push(segment(token, text, `${token.start}-${index}`));
         });
     }
-    return <View ref={paragraph} testID="annotated-text" style={styles.paragraph}>{lines.map((line, index) => <View
+    return <TextColoringScope packageId={packageId}><View ref={paragraph} testID="annotated-text" style={styles.paragraph}>{lines.map((line, index) => <View
         key={index}
-        style={styles.nativeLine(variant)}>{line}</View>)}</View>;
+        style={styles.nativeLine(variant)}>{line}</View>)}</View></TextColoringScope>;
 }
 const styles = StyleSheet.create(theme => ({
     paragraph: {

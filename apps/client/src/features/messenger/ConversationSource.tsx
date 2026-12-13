@@ -73,6 +73,7 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
       {selected ? <Text variant="heading" selectable>{selected}</Text> : null}
       {original ? <>
         <AnnotatedText variant="body" rawText={original.message.text} analysis={analyzed ?? null}
+          packageId={batch?.packageId}
           annotations={batch?.annotations.filter(value => value.messageId === original.message.id) ?? []}
           onInspect={(token, anchor) => {
             if (!batch || !analyzed) return;

@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import type { PackageInstallCommand, PackageInstallStatus } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
+import { forgetTextColoring } from '../linguistic';
 
 export function usePackageInstall(client: RuntimeClient | null, enabled: boolean, onInstalled: () => Promise<void>) {
   const [command, setCommand] = useState<PackageInstallCommand | null>(null);
@@ -125,6 +126,7 @@ export function usePackageInstall(client: RuntimeClient | null, enabled: boolean
     setReadVersion(value => value + 1);
     try {
       await client.installPackage(prepared);
+      forgetTextColoring();
     } catch (cause: unknown) {
       if (mounted.current && !(cause instanceof RuntimeError && cause.code === 'cancelled'))
         setInstallError(failure(cause, 'This language package wasn’t installed.'));

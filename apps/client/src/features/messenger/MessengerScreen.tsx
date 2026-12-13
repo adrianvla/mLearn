@@ -337,6 +337,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 ?? (message.participantId ? message.participantId : 'Assistant')}</Text> : null}
               <View style={[styles.bubble, message.role === 'user' && styles.authoredBubble]}>
                 {message.status === 'deleted' ? <Text muted>Message deleted</Text> : <AnnotatedText variant="body" rawText={message.text}
+                  packageId={messenger.analysis?.packageId}
                   analysis={message.status === 'complete' && shownAnalysis.has(message.id) ? analyzed ?? null : null}
                   annotations={messenger.analysis?.annotations.filter(annotation => annotation.messageId === message.id) ?? []}
                   onInspect={(token, anchor) => {

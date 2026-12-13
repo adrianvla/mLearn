@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { InlineLevel, PronunciationContour, StarCollapse } from '@mlearn/contracts';
+import type { InlineLevel, LinguisticPresentation, PronunciationContour, StarCollapse, TextColoring } from '@mlearn/contracts';
 
 export type TextBounds = { x: number; y: number; width: number; height: number };
 export type TextAnchor = TextBounds & {
@@ -18,6 +18,8 @@ export type InlineDocumentFlow = {
     readonly inlineLevelScale?: string | null;
     readonly starCollapse?: StarCollapse;
     readonly inspectionMode?: InspectionMode;
+    /** The active package's word coloring; absent keeps the neutral and known colors. */
+    readonly coloring?: TextColoring | null;
 };
 export type InlineWordProps = {
     readonly text: string;
@@ -43,6 +45,9 @@ export type InlineWordContentProps = {
     }[];
     readonly variant?: 'subtitle' | 'body' | 'listTitle' | 'entryTitle' | 'inspectionTitle';
     readonly status?: string;
+    /** The active package's coloring and this word's presentation; a resolved color replaces the status color. */
+    readonly coloring?: TextColoring | null;
+    readonly presentation?: LinguisticPresentation | null;
     readonly level?: InlineLevel;
     readonly starCollapse?: StarCollapse;
     readonly documentFlow?: InlineDocumentFlow;

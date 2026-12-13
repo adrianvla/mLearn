@@ -472,6 +472,10 @@ export type LinguisticLabel = { id: string, label: string, color: string | null,
 
 export type LevelScale = { id: string, label: string, attribution: string, };
 
+export type TextColorLayer = { property: string, weight: number, };
+
+export type TextColoring = { layers: Array<TextColorLayer>, knownFade: number, ink: number, };
+
 export type InlineLevel = { scaleId: string, level: string, label: string, rank: number, attribution: string, };
 
 export type ContourUnit = { text: string, height: number, };
@@ -582,7 +586,7 @@ export type CollectionSelectionPage = { items: Array<CollectionSelectionEntry>, 
 
 export type CollectionSelectionMembership = { item: CollectionItemId, selected: boolean, };
 
-export type LanguageDescription = { language: string, label: string, capabilities: Array<Capability>, annotationCapability: string, attribution: string, levelScales?: Array<LevelScale>, catalog?: CollectionDescription, };
+export type LanguageDescription = { language: string, label: string, capabilities: Array<Capability>, annotationCapability: string, attribution: string, levelScales?: Array<LevelScale>, textColoring?: TextColoring, catalog?: CollectionDescription, };
 
 export type AnalyzedToken = { start: number, end: number, text: string, targets: Array<string>, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, };
 

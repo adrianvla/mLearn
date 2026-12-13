@@ -1,3 +1,4 @@
+import { TextColoringScope } from '../linguistic';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -766,6 +767,7 @@ function WatchWorkspace() {
     const showLiveWords = liveWordsOpen && batch && window && host.available && !sourceCovered;
     const overlayInset = showLiveWords || sourceSynchronization ? overlayHeight + 8 : 0;
     return (
+        <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
             <View testID="watch-toolbar" style={[styles.toolbar, { top: insets.top, right: sidebarInset,
                 paddingLeft: host.available ? Math.max(16, host.windowControlsWidth ?? 0) : 16 }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
@@ -875,7 +877,7 @@ function WatchWorkspace() {
             </> : !error ? <View style={[styles.status, styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
                 <Text tone="media" accessibilityLiveRegion="polite">Opening source…</Text>
             </View> : null}
-        </View>
+        </View></TextColoringScope>
     );
 }
 const styles = StyleSheet.create(theme => ({

@@ -1,3 +1,4 @@
+import { useTextColoring } from '../linguistic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -36,6 +37,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
         tokens: block.tokens.map(token => token.presentation ? { ...token, presentation: { ...token.presentation, readings: [] } } : token) })) },
         [analysis, annotations]);
     const inlineLevelScale = useInlineLevelScale();
+    const coloring = useTextColoring(window.source.packageId);
     const starCollapse = useStarCollapse();
     const { theme } = useUnistyles();
     const container = useRef<View>(null);
@@ -89,7 +91,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     const content = useMemo(() => <DocumentCanvas ref={canvas} identity={identity} parserRevision={source.parserRevision}
             blocks={window.blocks} batch={batch} appearance={source.appearance} target={target} inspecting={inspecting}
             selection={selection} images={images}
-            display={{ background: theme.shell.canvas, color: theme.colors.text, knownColor: theme.feedback.success,
+            display={{ background: theme.shell.canvas, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
                 inlineLevelScale, starCollapse, inspectionMode,
                 selectionColor: theme.source.selection,
                 muted: theme.colors.muted, selection: theme.controls.selected,

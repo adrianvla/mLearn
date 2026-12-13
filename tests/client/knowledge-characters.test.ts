@@ -132,6 +132,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                 `; break;
               case '../linguistic':
                 contents = `${common}
+                  export const TextColoringScope = ({ children }) => <>{children}</>;
                   export const LinguisticWord = ({ text, activation }) =>
                     <button data-status={activation.status} onClick={event => {
                       const target = event.currentTarget;

@@ -11,7 +11,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { Badge } from '@mlearn/ui/badge';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, type Inspection } from '../inspector';
-import { LinguisticWord } from '../linguistic';
+import { LinguisticWord, TextColoringScope } from '../linguistic';
 import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
 import { ActivityNavigation } from '../navigation';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -196,7 +196,7 @@ export function KnowledgeScreen() {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
-  return <AppShell contentInset="none" header={<>
+  return <TextColoringScope packageId={packageId}><AppShell contentInset="none" header={<>
     <ActivityNavigation active="knowledge" packageId={packageId}>
       <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
     </ActivityNavigation>
@@ -355,7 +355,7 @@ export function KnowledgeScreen() {
           if (inspectionChanged.current) { setAfter(null); setReload(value => value + 1); }
         }} onChanged={async () => { inspectionChanged.current = true; }} /> : null}
     </>}
-  </AppShell>;
+  </AppShell></TextColoringScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

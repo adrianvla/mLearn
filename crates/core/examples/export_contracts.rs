@@ -198,6 +198,8 @@ fn main() {
         ReadingSpan::decl(),
         LinguisticLabel::decl(),
         LevelScale::decl(),
+        TextColorLayer::decl(),
+        TextColoring::decl(),
         InlineLevel::decl(),
         ContourUnit::decl(),
         PronunciationContour::decl(),
