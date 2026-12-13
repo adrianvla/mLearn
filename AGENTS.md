@@ -29,6 +29,12 @@ In order of authority when they conflict:
    for surfaces without a screenshot. Record its revision when you use it. Never
    edit it or point it at a live profile.
 
+`docs/product/BACKLOG.md` holds the maintainer's ideas for later. It is not a
+requirement and not a task: never build from it unless the prompt names an
+entry. When the maintainer says something is "for later", or a review note
+proposes a new feature rather than a fix, add it there (date, the idea in their
+words, where it came from) and do not implement it.
+
 `docs/implementation/STATE.md`, `VISUAL-PARITY.md`, `OVERNIGHT.md`,
 `FOUNDATION-REPAIR.md`, `M03-M07-REVIEW.md` and everything in `.mlearn/` are
 history. Read them for context; they do not grant or restrict anything.
@@ -62,6 +68,14 @@ Before direct Cargo checks of the runtime: `npm run build:documents`.
 Mobile: `npm run prepare:ios && npm run ios`, `npm run prepare:android && npm run android`
 (Expo development build, never Expo Go). Linux/Windows frame capture needs
 `ffmpeg`/`ffprobe` on `PATH`.
+
+Running the desktop app for a check: start `npm run dev:desktop` in the
+background with its output in a log under `.mlearn/`, then wait with a watcher
+for the line `MLEARN_READY` (printed once the window has loaded and the Rust
+runtime has started), with a timeout. Never wait with fixed sleeps or by
+guessing from Cargo/Expo output. On timeout, read the log and report the cause.
+If a window is already open from an earlier start, reuse it instead of starting
+a second one.
 
 The desktop dev profile is `~/Library/Application Support/net.kikan.mlearn.v3dev/`.
 Never change that identifier to the v2 one (`net.kikan.mlearn`), and never read or
@@ -250,6 +264,28 @@ test can reach every button.
 
 ## Tests
 
+**Which tests to run.**
+- Cheap checks always run, every time: `npm test`, `npm run typecheck`,
+  `npm run lint`, `npm run check:contracts` and the Rust owner tests of crates
+  you touched.
+- Expensive tests are selected: the Playwright web suite (`tests/web`, each
+  native test starts a real runtime), desktop E2E and mobile flows. Locally, run
+  only the ones affected by your change; CI runs all of them on push.
+- Every expensive spec carries surface tags in its title (`@reader`, `@watch`,
+  `@inspector`, `@messenger`, `@review`, `@knowledge`, `@material`,
+  `@settings`, `@home`, ...). `tests/web/affected.json` maps source paths to
+  tags. Run the affected ones with `npx playwright test --grep "@reader|@watch"`.
+  A change to shared owners (`packages/ui`, `packages/theme`, `crates/core`,
+  `crates/runtime`, `crates/storage`, the annotated-text or Inspector owners)
+  affects every tag that uses them; when unsure, include the tag. Until the map
+  exists, pick specs by surface by hand and say which you ran.
+- When you add an expensive test, tag it and update the map in the same commit.
+- Non-blocking checks (measurements, visual captures, known-flaky tests while
+  they are being fixed) are tagged `@nonblocking` and run in a separate CI job
+  that reports but cannot fail the run. A flaky test is fixed or deleted, not
+  left non-blocking indefinitely: record it in RESUME.md with a reason.
+
+**What to test.**
 - Add a test when it protects a distinct contract, a reproduced bug or a
   consequential boundary. No test-count or coverage targets; merge redundant
   tests without losing unique protection.
@@ -303,14 +339,29 @@ The agent host is a 16 GB MacBook Air with limited disk.
 - Never start or restart emulators, simulators or persistent servers on resume.
   Shut down device runs afterward. Stop only processes you started, by PID,
   never by name.
-- Keep command output bounded. Prefer the GitHub Actions workflows for broad
+- Keep command output bounded. Use the GitHub Actions workflows (see Git) for broad
   native integration checks.
 
 ## Git
 
-- Work on an `agent/**` branch. Commit locally in coherent, reviewable steps.
-  Never push, merge, force-push, rewrite published history or discard
-  uncommitted work.
+- Work on an `agent/**` branch. Commit in coherent, reviewable steps. You may
+  push that branch (plain `git push`) to run CI. Never push any other branch,
+  never force-push, merge, change a PR's state, rewrite published history or
+  discard uncommitted work.
+- Full suites run on GitHub Actions, not on the Air. The workflows in
+  `.github/workflows/` run on every push to `agent/**`: unit tests, typecheck,
+  lint, the full web suite, Rust tests, the contract check, desktop builds and
+  E2E, and mobile builds. Locally, run the cheap checks plus the affected
+  expensive tests (see Tests); push to get everything else checked.
+- Wait for CI with a watcher on `gh run watch <run-id> --exit-status` (find the
+  run with `gh run list --branch <branch> --commit <sha>`), never by polling.
+  On failure, read `gh run view <run-id> --log-failed` and fix the cause; save
+  artifacts with `gh run download <run-id> --dir .mlearn/ci-<run-id>` when you
+  need them. A CI failure that is not caused by your change (runner outage,
+  flaky infrastructure) is recorded in RESUME.md with the run link, not ignored
+  and not retried endlessly.
+- Push only work that builds and passes its affected local tests, and push
+  batches, not every commit, so CI runs stay meaningful.
 - Commit messages have no Co-Authored-By or other AI attribution.
 - npm and Cargo lockfiles are authoritative. Run `npm run codegen` and commit
   generated contracts when Rust boundary types change. Generated bindings,
@@ -350,7 +401,10 @@ It holds:
 - `pairs.<id>.verdict`: "ok", "needs-work" or "skip".
 - `pairs.<id>.regions`: boxes with `on` ("golden" or "current"), position as
   fractions of the image (`x`, `y`, `w`, `h`), `category` (missing, extra,
-  position, spacing, typography, color, state, text, bug), `scope` and `note`.
+  position, spacing, typography, color, state, text, bug, idea), `scope` and `note`.
+- `ideas`: free-text ideas for later. These, regions with category "idea", and
+  an `overall` note that proposes a new feature go to `docs/product/BACKLOG.md`
+  (with the screen and a crop description for marked ones). Never build them.
 
 Crop each box from its image to see exactly what was marked. Group the marks by
 category before fixing anything: several marks usually share one cause. For
