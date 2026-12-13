@@ -772,9 +772,10 @@ function WatchWorkspace() {
             <View testID="watch-toolbar" style={[styles.toolbar, { top: insets.top, right: sidebarInset,
                 paddingLeft: host.available ? Math.max(16, host.windowControlsWidth ?? 0) : 16 }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
-                    <Button label="Home" icon="arrowLeft" size="compact" variant="media"
+                    {/* Chrome over the video recedes until the learner reaches for it. */}
+                    <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
                         disabled={busy} onPress={() => router.dismissTo('/')} />
-                    <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media">
+                    <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
                         {window ? displayTitle(window.source) : 'Watch'}
                     </Text></View>
                     {(opening || updating) && host.available ? (

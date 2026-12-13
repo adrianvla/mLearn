@@ -72,11 +72,10 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
         onValueChange={value => {
             if (value === 'auto' || value === 'horizontal' || value === 'vertical') onWritingMode(value);
         }} /> : null;
-    // Narrow windows show these two menus as icons so they stay in reach beside the page turns.
-    const appearance = !imageMode ? <Button label="Themes & Settings" icon={wide ? undefined : 'palette'} iconOnly={!wide} variant="secondary" size="compact" disabled={disabled}
+    // Appearance (brush) and reader settings (cog) are two distinct icons in every width.
+    const appearance = !imageMode ? <Button label="Appearance" icon="brush" iconOnly variant="secondary" size="compact" disabled={disabled}
         accessibilityState={{ expanded: appearanceOpen }} onPress={onAppearance} /> : null;
-    // One labelled View options in every source; only narrow windows reduce it to an icon.
-    const options = <Button ref={optionsRef} label="View options" icon={!wide ? 'settings' : undefined} iconOnly={!wide}
+    const options = <Button ref={optionsRef} label="Reader settings" icon="settings" iconOnly
         variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />;
     // Page layout exists only for sources shown as page images.
     const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
@@ -88,11 +87,12 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
             <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
                 variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} />
             <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
-            {/* The status strip always shows the position; the toolbar repeats it only where there is room. */}
+            {/* The position is repeated beside the centred title so it is in reach at the top and bottom. */}
             <View style={[styles.title, !wide && styles.narrowTitle]}>
                 <View style={styles.titleText}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
                     testID="reader-title">{title}</Text></View>
-                {position && roomy ? <Text variant="caption" muted testID="reader-toolbar-position">{position}</Text> : null}
+                {position ? <View style={styles.toolbarPosition}><Text variant="caption" muted numberOfLines={1}
+                    testID="reader-toolbar-position">{position}</Text></View> : null}
             </View>
             {!wide ? <View style={styles.trailing}>{navigation}</View> : null}
         </View>
@@ -206,7 +206,7 @@ export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose,
 }) {
     const tenth = (value: number) => Math.round(value * 10) / 10;
     return <View style={styles.panel} testID="reader-appearance-panel">
-        <PanelHeading title="Themes & Settings" onClose={onClose} />
+        <PanelHeading title="Appearance" onClose={onClose} />
         <SettingRow label="Font"><Select label="Reader font" size="compact" value={appearance.font} disabled={disabled}
             options={[{ value: 'source', label: 'Source default' }, { value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }]}
             onValueChange={font => { if (font === 'source' || font === 'serif' || font === 'sans') onChange({ font }); }} /></SettingRow>
@@ -258,7 +258,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
     useEffect(() => { if (!imageMode) void reader.loadContents(null); }, [imageMode, source.id, source.parserRevision]);
     const outdated = reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
     return <View style={styles.panel} testID="reader-options-panel">
-        {onClose ? <PanelHeading title="View options" onClose={onClose} /> : null}
+        {onClose ? <PanelHeading title="Reader settings" onClose={onClose} /> : null}
         <Row>
             {focused ? <ReaderSearch key={JSON.stringify([source.id, source.contentRevision, source.parserRevision,
                 source.packageId, source.packageVersion, imageMode])} client={client} source={source}
@@ -312,8 +312,9 @@ const styles = StyleSheet.create(theme => ({
     narrowLeading: { flexBasis: '100%' },
     narrowActions: { flexGrow: 1, flexBasis: '100%', minWidth: 0 },
     actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
-    title: { flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small },
+    title: { flexShrink: 1, flexGrow: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: theme.spacing.small },
     titleText: { flexShrink: 1, minWidth: 0 },
+    toolbarPosition: { flexShrink: 0 },
     narrowTitle: { minWidth: 48 },
     trailing: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },
     segmented: { flexDirection: 'row' },

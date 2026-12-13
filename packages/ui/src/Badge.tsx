@@ -29,6 +29,9 @@ export function Badge({ label, color, variant = 'partOfSpeech', tone = 'content'
 const styles = StyleSheet.create(theme => ({
   root: (variant: 'reading' | 'label' | 'partOfSpeech', compact: boolean) => ({
     maxWidth: '100%',
+    // A reading and the labels beside it form one row of equal-height pills.
+    minHeight: variant === 'partOfSpeech' || compact ? undefined : theme.typography.inspectionReading.lineHeight + theme.spacing.tiny * 2,
+    justifyContent: 'center',
     borderRadius: variant === 'partOfSpeech' && !compact ? 4 : theme.radius,
     paddingVertical: compact ? 5 : variant === 'partOfSpeech' ? theme.spacing.tiny * 0.75 : theme.spacing.tiny,
     paddingHorizontal: compact ? 10 : variant === 'partOfSpeech' ? theme.spacing.small * 0.75 : theme.spacing.compact,

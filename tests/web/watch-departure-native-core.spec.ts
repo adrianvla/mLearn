@@ -48,7 +48,7 @@ test(`Watch ${action} returns to retained Home without resetting its Material so
     })).toHaveValue(draft);
     await page.getByRole('button', { name: 'Return to source', exact: true }).click();
     await expect(page.getByTestId('returned-source-selection')).toContainText('cat');
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
     await page.screenshot({ path: info.outputPath(`watch-before-home-${width}.png`) });
     await page.getByRole('button', { name: action, exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();

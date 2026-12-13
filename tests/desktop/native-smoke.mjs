@@ -45,16 +45,16 @@ async function closeInspector() {
       frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{
         const current=document.querySelector('[data-testid="inspector-panel"]');
         if(current!==panel){if(panel)resize.unobserve(panel);panel=current;if(panel)resize.observe(panel);}
-        const button=panel?.querySelector('[aria-label="Close Inspector"]');
-        if(!button||!panel.querySelector('[aria-label="Inspect"]:not([aria-disabled="true"]):not(:disabled)'))return;
+        const button=panel?.querySelector('[aria-label="Inspect"]:not([aria-disabled="true"]):not(:disabled)');
+        if(!button)return;
         const r=button.getBoundingClientRect();
         const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-        if(r.width&&r.height&&hit?.closest('[aria-label="Close Inspector"]')===button)
+        if(r.width&&r.height&&hit?.closest('[aria-label="Inspect"]')===button)
           finish({ready:true,rect:{x:r.x,y:r.y,width:r.width,height:r.height}});
       });});
     };
     const mutations=new MutationObserver(check),resize=new ResizeObserver(check);
-    const timer=setTimeout(()=>finish({error:'Inspector entry and Close target did not become ready'}),5000);
+    const timer=setTimeout(()=>finish({error:'Inspector entry did not become ready'}),5000);
     mutations.observe(document.body,{subtree:true,childList:true,attributes:true});check();
   `,args:[]});
   assert.equal(ready.ready,true,JSON.stringify(ready));
@@ -68,7 +68,10 @@ async function closeInspector() {
     observer.observe(document.documentElement,{subtree:true,childList:true});
   });return true;`);
   try {
-    await click('Close Inspector');
+    // The desktop Inspector has no close button; Escape dismisses it.
+    await rpc('POST',`/session/${session}/actions`,{actions:[
+      {type:'key',id:'dismiss-inspector',actions:[{type:'keyDown',value:'\uE00C'},{type:'keyUp',value:'\uE00C'}]},
+    ]});
     const closed=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0];window.__m01Dismiss.promise.then(done);',args:[]});
     assert.equal(closed,true,'Inspector must finish dismissing before the next source interaction');
   } finally {

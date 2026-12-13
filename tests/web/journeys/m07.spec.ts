@@ -31,7 +31,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   const inspector = page.getByTestId('inspector-panel');
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
   await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-  await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+  await page.keyboard.press('Escape');
 
   // Stop a held generation, then retry it explicitly.
   nativeCore.providerMode('hold');
@@ -126,7 +126,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
   await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await explanation.getByRole('button', { name: 'Close', exact: true }).click();
-  await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL(new RegExp(`/reader\\?.*${book.source.id}`));
   await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();
 });

@@ -8,7 +8,7 @@ import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runti
 
 async function openOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
-  if (!await panel.isVisible()) await page.getByRole('button', { name: 'View options', exact: true }).click();
+  if (!await panel.isVisible()) await page.getByRole('button', { name: 'Reader settings', exact: true }).click();
   return panel;
 }
 async function savePosition(page: Page) {
@@ -55,10 +55,10 @@ for (const width of [390, 1080]) test(`Reader Back retains failed checkpoint rec
       else await route.continue();
     });
     const appearanceFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Larger text', exact: true }).click();
     await appearanceFailed;
-    await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();
     const retry = page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true });
     await expect(retry).toBeVisible();
 
@@ -119,10 +119,10 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure', 
 
     // A real appearance change is dirty while native checkpoints are unavailable.
     const appearanceFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Larger text', exact: true }).click();
     await appearanceFailed;
-    await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();
     await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
     await page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
@@ -144,7 +144,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure', 
 
     // Explicit recovery saves the same dirty source before departure is retried.
     rejectCheckpoints = false;
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
     const persisted = page.waitForResponse(response => isCheckpoint(response.request()));
     await page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true }).click();
     await (await persisted).finished();

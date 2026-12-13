@@ -25,7 +25,7 @@ test('active native Review survives management roundtrips without replacing its 
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
@@ -118,7 +118,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     expect(materials.items).toHaveLength(1);
     const material = materials.items[0];
     expect(material.content.source?.sourceId).toBe(document.source.id);
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
     let key: KnowledgeKey | null = null;
     let latest: ReviewSession | null = null;
     for (let index = 0; index < 17; index++) {
@@ -203,7 +203,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
 
     // Then: restart and either theme retain the same projection and source;
     // only the bounded Inspector body scrolls and its dismissal returns focus.

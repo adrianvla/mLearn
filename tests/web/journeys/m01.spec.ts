@@ -77,7 +77,10 @@ test('M01 Watch to Inspector to Knowledge with exact resume and recoverable fail
     await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
     await expect(inspector.getByText(/claimed known/).first()).toBeVisible();
     await page.screenshot({ path: info.outputPath('m01-claimed.png') });
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    // Escape closes the open Knowledge popover first, then the Inspector.
+    await page.keyboard.press('Escape');
+    if (await inspector.isVisible()) await page.keyboard.press('Escape');
+    await expect(inspector).toBeHidden();
     await expect.poll(() => children.first().getAttribute('aria-label')).not.toBe(before);
     const after = await children.first().getAttribute('aria-label');
 

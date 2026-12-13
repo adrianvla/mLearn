@@ -26,7 +26,9 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
             <HeightLine variant={textVariant} pill={pill} height={unit.height} previous={contour.units[index - 1]?.height ?? unit.height} />
             <NativeText style={[styles.text(textVariant), { color: foreground }]}>{unit.text}</NativeText>
         </View>)}
-        {last && contour.followingHeight !== null ? <View style={pill ? styles.unit : { width: theme.typography[variant].fontSize / 2 }}>
+        {/* The following particle's height spans one whole mora over the next glyph without taking
+            layout space, and fades only near its end so it does not run into the next word's contour. */}
+        {last && contour.followingHeight !== null ? <View style={pill ? styles.unit : styles.tail(theme.typography[variant].fontSize)}>
             <HeightLine variant={textVariant} pill={pill} height={contour.followingHeight} previous={last.height} fade={!pill} />
             {pill ? <View style={styles.marker(textVariant)}>
                 <Icon name="sparkle" size={theme.typography[textVariant].fontSize} color={foreground} /></View> : null}
@@ -60,6 +62,7 @@ function HeightLine({ height, previous, variant, pill, fade = false }: {
             </LinearGradient>
             <LinearGradient id={`${id}fade`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={1} y2={0}>
                 <Stop offset="0" stopColor={color} />
+                <Stop offset="0.65" stopColor={color} />
                 <Stop offset="1" stopColor={color} stopOpacity={0} />
             </LinearGradient>
         </Defs>
@@ -84,6 +87,7 @@ const styles = StyleSheet.create(theme => ({
         },
     }),
     unit: { position: 'relative', flexShrink: 1 },
+    tail: (mora: number) => ({ position: 'absolute', left: '100%', top: 0, bottom: 0, width: mora }),
     marker: (variant: Role) => ({ height: theme.typography[variant].lineHeight, justifyContent: 'center', paddingLeft: 1 }),
     text: (variant: Role) => ({
         ...theme.typography[variant], flexShrink: 1,

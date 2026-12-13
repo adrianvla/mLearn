@@ -24,7 +24,7 @@ test('M10 dense Knowledge and Material management', async ({ page, nativeCore },
   await document.getByRole('button', { name: /^Children: / }).click();
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
   await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-  await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+  await page.keyboard.press('Escape');
   const total = 40;
   for (let index = 0; index < total; index++) {
     const saved = await client.createMaterial(client.prepareMaterial({
@@ -79,7 +79,10 @@ test('M10 dense Knowledge and Material management', async ({ page, nativeCore },
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
   await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('m10-status-basis.png') });
-  await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+  // Escape closes the open Knowledge popover first, then the Inspector.
+  await page.keyboard.press('Escape');
+  if (await inspector.isVisible()) await page.keyboard.press('Escape');
+  await expect(inspector).toBeHidden();
   await expect(document.getByRole('button', { name: /^Children: / })).not.toHaveAccessibleName(/untracked/);
   await page.goto('/knowledge');
   const prepare = page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true });

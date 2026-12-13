@@ -62,7 +62,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       disabled={blocked}
       style={({ pressed }) => [styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
         joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, blocked && styles.disabled]}>
-      {checked ? <Icon name="check" size={iconSize - 2} color={foreground} /> : null}
+      {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>
         <View style={styles.rowHeading}><Text numberOfLines={1} style={styles.rowTitle}>{label}</Text>

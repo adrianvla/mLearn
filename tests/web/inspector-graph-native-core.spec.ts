@@ -139,7 +139,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     await inspector.getByRole('button', { name: 'Return to source entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
     await expect(graph.getByText(`${capability.label}: claimed known`, { exact: true })).toHaveCount(1);
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^run:/ })).toBeFocused();
     await backend.crashRestart();
     const reopened = await client.inspectTarget(packageId, targetId, root.packageRevision);
@@ -270,7 +270,7 @@ test('packaged characters retain their identity from Knowledge through Material 
         await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
         await expect(graph.getByText(`Entity: ${nativeGraph.entity.id}`, { exact: false })).toBeVisible();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-sources.png`) });
-        await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+        await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
       }
     }

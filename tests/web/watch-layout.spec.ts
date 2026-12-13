@@ -46,7 +46,7 @@ test('enlarged Inspector clears the whole authored cue after caption reflow', as
         }).toBe(true);
         await page.screenshot({ path: info.outputPath(`cue-clearance-${theme.id}-${height}.png`) });
       }
-      await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+      await page.keyboard.press('Escape');
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -246,7 +246,7 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible();
       await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
       await expect(page.getByTestId('inspector-panel')).toBeVisible();
-      await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+      await page.keyboard.press('Escape');
       await expect(vocabulary).toBeVisible();
       await vocabulary.getByRole('button', { name: 'Capture cat', exact: true }).click();
       // This transport has no native media duration: preserve its real

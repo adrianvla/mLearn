@@ -30,7 +30,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved children: revision 1', exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
 
     // Repeating the word capture offers the saved item instead of a second one.
     await subtitles.getByRole('button', { name: /^children: / }).click();
@@ -38,7 +38,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('Flashcard');
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Capture this context: children', exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
 
     // Capture the whole subtitle segment, then capture it again: a duplicate is resolved explicitly.
     for (const attempt of [1, 2]) {
@@ -68,7 +68,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await page.getByRole('button', { name: 'Return to source', exact: true }).click();
     await expect(page.getByTestId('returned-source-selection')).toContainText('children');
     await page.screenshot({ path: info.outputPath('m03-returned.png') });
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
 
     // Bulk capture whose receipt is lost after the runtime committed it: the retry repeats no write.
     await page.getByRole('button', { name: 'More', exact: true }).click();

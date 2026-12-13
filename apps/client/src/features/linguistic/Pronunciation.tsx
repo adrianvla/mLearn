@@ -50,6 +50,6 @@ function drawnContour(contour: NonNullable<LinguisticPresentation['contours']>[n
 }
 
 const styles = StyleSheet.create(theme => ({
-    metadata: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: theme.spacing.small },
+    metadata: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
     alternative: { maxWidth: '100%', gap: theme.spacing.tiny },
 }));

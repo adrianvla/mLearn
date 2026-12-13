@@ -253,7 +253,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await expect(inspector.getByRole('button', { name: /^Close Inspect/ })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: info.outputPath('messenger-phone-inspector.png') });
     await page.setViewportSize({ width: 1212, height: 872 });
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 390, height: 844 });
     const narrowBack = await page.getByRole('button', { name: 'Chats and People', exact: true }).boundingBox();
     if (!narrowBack) throw new Error('Narrow conversation navigation has no visible bounds');

@@ -115,7 +115,7 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     const bounds = await inspector.boundingBox();
     expect(bounds && viewport && bounds.y + bounds.height <= viewport.height + 1).toBe(true);
     await page.screenshot({ path: info.outputPath('m02-alternatives.png') });
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
 
     // Source language is per source: this video changes language, the other keeps English.
     await page.getByRole('button', { name: 'More', exact: true }).click();

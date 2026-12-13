@@ -12,7 +12,7 @@ function timeLabel(seconds: number) {
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 /** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
-const thumbWidth = (compact: boolean) => compact ? 10 : 4;
+const thumbWidth = (compact: boolean) => compact ? 8 : 4;
 function MediaRange({ label, value, maximum, onChange, valueText, compact = false }: {
     readonly label: string;
     readonly value: number;
@@ -26,7 +26,7 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
     return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
         <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
         {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
-        <View pointerEvents="none" style={styles.thumbLane(compact)}>
+        <View pointerEvents="none" style={styles.thumbLane()}>
             <View style={[styles.thumb(compact), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
         </View>
         <input type="range" aria-label={label} min={0} max={maximum} step="any"
@@ -236,14 +236,13 @@ const styles = StyleSheet.create(theme => ({
     range: (compact: boolean) => ({ height: compact ? 32 : 12, width: compact ? 80 : '100%',
         justifyContent: 'center', paddingHorizontal: 3, marginRight: compact ? 8 : 0 }),
     rangeFocus: { borderRadius: 3, borderWidth: 1, borderColor: theme.media.text },
-    track: (compact: boolean) => ({ height: compact ? 26 : 4, borderWidth: 1, borderColor: theme.media.border,
-        borderRadius: compact ? 9 : 0, padding: compact ? 3 : 0,
-        backgroundColor: compact ? 'transparent' : theme.media.badge }),
-    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: compact ? 5 : 0,
-        backgroundColor: compact ? theme.media.badge : theme.media.muted }),
-    thumbLane: (compact: boolean) => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center',
-        left: compact ? 6 : 3, right: compact ? 6 : 3 }),
-    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 18 : 6,
+    // The compact (volume) thumb stands taller than its thin track, like a fader.
+    track: (compact: boolean) => ({ height: compact ? 14 : 4, borderWidth: compact ? 0 : 1, borderColor: theme.media.border,
+        borderRadius: compact ? 7 : 0, overflow: 'hidden', backgroundColor: theme.media.badge }),
+    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: 0,
+        backgroundColor: compact ? theme.media.border : theme.media.muted }),
+    thumbLane: () => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: 3, right: 3 }),
+    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 24 : 6,
         borderWidth: 1, borderColor: theme.media.muted, backgroundColor: compact ? theme.media.muted : theme.media.badge,
-        borderRadius: compact ? 5 : 1 }),
+        borderRadius: compact ? 4 : 1 }),
 }));

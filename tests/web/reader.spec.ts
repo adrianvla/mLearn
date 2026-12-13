@@ -285,11 +285,11 @@ test('narrow Reader reflows without losing the original source location or hidin
   await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   await page.getByRole('combobox', { name: /^Writing direction:/ }).click();
   await page.getByRole('option', { name: 'Horizontal', exact: true }).click();
-  await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('reader-appearance-narrow.png') });
   await page.getByRole('button', { name: 'Larger text', exact: true }).click();
-  await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();
   await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   await expect(page.getByTestId('reader-title')).toBeInViewport();
   await expect(page.getByTestId('reader-title')).toHaveText('Mixed source.epub');
@@ -298,8 +298,8 @@ test('narrow Reader reflows without losing the original source location or hidin
   await expect(document.locator('section').first()).toHaveCSS('font-size', '26px');
   const controls = [page.getByRole('button', { name: 'Home', exact: true }),
     page.getByRole('button', { name: 'Next passage', exact: true }),
-    page.getByRole('button', { name: 'Themes & Settings', exact: true }),
-    page.getByRole('button', { name: 'View options', exact: true }), document];
+    page.getByRole('button', { name: 'Appearance', exact: true }),
+    page.getByRole('button', { name: 'Reader settings', exact: true }), document];
   for (const control of controls) {
     const box = await control.boundingBox();
     expect(box).not.toBeNull();

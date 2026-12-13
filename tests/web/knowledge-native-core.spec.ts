@@ -10,7 +10,7 @@ import { openKnowledge } from './inspector-knowledge';
 
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
-  if (!await panel.isVisible()) await page.getByRole('button', { name: 'View options', exact: true }).click();
+  if (!await panel.isVisible()) await page.getByRole('button', { name: 'Reader settings', exact: true }).click();
   await panel.getByRole('button', { name: 'Save position', exact: true }).click();
 }
 
@@ -217,7 +217,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
     await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeDisabled();
     const target = entries.find(entry => entry.capabilities.includes(capability.id));
@@ -463,7 +463,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await known.click();
     await expect(inspector).toBeVisible();
     await page.screenshot({ path: info.outputPath('knowledge-phone-inspector.png') });
-    await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+    await page.keyboard.press('Escape');
     await expect(known).toBeFocused();
   } finally {
     await backend.close();

@@ -106,7 +106,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
       await page.getByTestId('subtitle-window').getByRole('button', { name: new RegExp(`^${word}: `) }).click();
       await inspector.getByRole('button', { name: `Capture ${word}`, exact: true }).click();
       await expect(inspector.getByRole('button', { name: `Open saved ${word}: revision 1`, exact: true })).toBeVisible();
-      await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+      await page.keyboard.press('Escape');
     }
     // A whole-subtitle capture starts from the cue as it reads, without authored reading notation.
     await page.getByRole('button', { name: 'More', exact: true }).click();

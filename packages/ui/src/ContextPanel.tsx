@@ -118,7 +118,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             <Primitive.Description asChild>
                                                 {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
                                             </Primitive.Description>
-                                            <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} />
+                                            {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
+                                            {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
                                 <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>

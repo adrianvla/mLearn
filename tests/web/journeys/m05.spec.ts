@@ -30,10 +30,10 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.getByRole('button', { name: /^Children: / }).first().click();
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
+    await page.keyboard.press('Escape');
 
     // Typography and orientation are reader settings that persist with the passage.
-    await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     const appearancePanel = page.getByTestId('reader-appearance-panel');
     const size = appearancePanel.getByLabel(/^Text size \d+$/);
     const before = await size.getAttribute('aria-label');
@@ -44,7 +44,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.getByRole('combobox', { name: /^Writing direction:/ }).click();
     await page.getByRole('option', { name: 'Vertical', exact: true }).click();
     await expect(page.getByRole('combobox', { name: /^Writing direction:/ })).toHaveAccessibleName('Writing direction: Vertical');
-    await page.getByRole('button', { name: 'View options', exact: true }).click();
+    await page.getByRole('button', { name: 'Reader settings', exact: true }).click();
     await page.getByTestId('reader-options-panel').getByRole('button', { name: 'Save position', exact: true }).click();
     await page.keyboard.press('Escape');
     await page.screenshot({ path: info.outputPath('m05-vertical.png') });
@@ -54,7 +54,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.goto(`/reader?id=${book.source.id}`);
     await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();
     await expect(page.getByRole('combobox', { name: /^Writing direction:/ })).toHaveAccessibleName('Writing direction: Vertical');
-    await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await expect(page.getByTestId('reader-appearance-panel').getByLabel(/^Text size \d+$/)).toHaveAttribute('aria-label', appearance ?? '');
     await page.keyboard.press('Escape');
 
@@ -95,9 +95,13 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
-    await inspector.getByRole('button', { name: /^Close Inspect/ }).click();
-    const readerLabel = await page.getByRole('button', { name: /^Children: / }).first().getAttribute('aria-label');
-    expect(readerLabel).not.toMatch(/untracked/);
+    // Escape closes the open Knowledge popover first, then the Inspector.
+    await page.keyboard.press('Escape');
+    if (await inspector.isVisible()) await page.keyboard.press('Escape');
+    await expect(inspector).toBeHidden();
+    const readerWord = page.getByRole('button', { name: /^Children: / }).first();
+    await expect(readerWord).not.toHaveAccessibleName(/untracked/);
+    const readerLabel = await readerWord.getAttribute('aria-label');
     await page.goto('/');
     await page.getByRole('button', { name: `Continue ${opened.window.source.title}`, exact: true }).click();
     await expect(page.getByTestId('subtitle-window').getByRole('button', { name: /^Children: / }))

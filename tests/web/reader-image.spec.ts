@@ -23,14 +23,14 @@ declare global { interface Window {
 async function readerOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
   if (await panel.isVisible()) return panel;
-  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'View options', exact: true }).click();
+  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true }).click();
   await expect(panel).toBeVisible();
   return panel;
 }
 
 async function pageTools(page: Page) {
   const tools = page.getByTestId('reader-page-tools');
-  if (!await tools.isVisible()) await page.getByTestId('reader-toolbar').getByRole('button', { name: 'View options', exact: true }).click();
+  if (!await tools.isVisible()) await page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true }).click();
   await expect(tools).toBeVisible();
   return tools;
 }
@@ -515,7 +515,7 @@ test(`Reader chrome preserves the dark reference materials at ${width}px`, async
   await expect(page.getByTestId('reader-title')).toBeInViewport({ ratio: 1 });
   const toolbar = page.getByTestId('reader-toolbar');
   const footer = page.getByTestId('reader-status');
-  await expect(page.getByTestId('reader-toolbar').getByRole('button', { name: 'View options', exact: true })).toBeVisible();
+  await expect(page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true })).toBeVisible();
   await expect(footer.getByRole('button', { name: /^Debug/ })).toHaveCount(0);
   const title = await toolbar.getByTestId('reader-title').boundingBox();
   const frame = await toolbar.boundingBox();
@@ -682,7 +682,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
 test(`recognition correction retains uncertain identity, refreshes alignment and exposes original evidence on ${viewport.name}`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
-  const debug = page.getByTestId('reader-toolbar').getByRole('button', { name: 'View options', exact: true });
+  const debug = page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true });
   await debug.click();
   const dialog = page.getByTestId('reader-recognition-panel');
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -693,7 +693,7 @@ test(`recognition correction retains uncertain identity, refreshes alignment and
   await dialog.getByRole('textbox', { name: 'Top left X', exact: true }).fill('15');
   await dialog.getByRole('button', { name: 'Save correction', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
-  await dialog.getByRole('button', { name: 'Close View options', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
   await expect(debug).toBeFocused();
   await debug.click();
   await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
@@ -715,7 +715,7 @@ test(`recognition correction retains uncertain identity, refreshes alignment and
   expect(corrections[0]).toMatchObject({ correction: { expectedRevision: 1,
     region: { text: '東京都', quad: { topLeft: { x: 0.15 } } } } });
   await page.screenshot({ path: testInfo.outputPath('recognition-correction-evidence.png') });
-  await dialog.getByRole('button', { name: 'Close View options', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
   await expect(page.getByTestId('reader-image-ready')).toBeVisible();
   await expect(canvas(page).getByRole('button', { name: '東京都: untracked', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'image_page_uri' && request.crop === null && request.resourceId === 'image-0').length)).toBe(1);
@@ -1108,8 +1108,8 @@ test('publisher concealment changes only its actual pixel region and keyboard re
   const source = await page.getByRole('img', { name: 'Page 1', exact: true }).getAttribute('src');
   const admitted = await page.evaluate(() => window.__imageReaderRequests.length);
   await (await pageTools(page)).getByRole('button', { name: 'Cover printed readings', exact: true }).click();
-  // Close View options so the compared page has the same layout as the original capture.
-  await page.getByTestId('reader-recognition-panel').getByRole('button', { name: 'Close View options', exact: true }).click();
+  // Close Reader settings so the compared page has the same layout as the original capture.
+  await page.getByTestId('reader-recognition-panel').getByRole('button', { name: 'Close Reader settings', exact: true }).click();
   const reveal = page.getByRole('button', { name: 'Reveal reading annotation', exact: true });
   await expect(reveal).toBeVisible();
   const concealed = await region.screenshot({ path: testInfo.outputPath('publisher-reading-concealed.png') });
