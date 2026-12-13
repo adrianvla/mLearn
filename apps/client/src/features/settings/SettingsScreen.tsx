@@ -259,7 +259,7 @@ const styles = StyleSheet.create(theme => ({
   heading: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   home: { flexShrink: 0 },
   title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
-  chrome: { userSelect: 'none' },
+  chrome: { _web: { userSelect: 'none' } },
   search: { width: '100%', paddingRight: theme.spacing.compact, marginBottom: theme.spacing.compact },
   content: { minWidth: 0, gap: theme.spacing.large },
   runtimeExample: { borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.large, gap: theme.spacing.medium },
