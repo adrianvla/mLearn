@@ -28,6 +28,10 @@ impl Runtime {
             Request::Speech { .. } => Err(Failure::Operation(
                 "Speech requires the shared native executor".into(),
             )),
+            Request::WatchTogether { .. } => Err(Failure::Protocol(
+                "requires_executor",
+                "Watch Together requires the shared native executor".into(),
+            )),
             Request::ImportImageCollection {
                 paths,
                 title,

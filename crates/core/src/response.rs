@@ -46,6 +46,9 @@ pub enum Response {
     Conversation {
         result: crate::ConversationResult,
     },
+    WatchTogether {
+        session: Option<crate::WatchTogetherSession>,
+    },
     Speech {
         result: crate::SpeechResult,
     },
