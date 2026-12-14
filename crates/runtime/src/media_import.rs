@@ -77,7 +77,7 @@ impl Runtime {
         self.finish_media_write(prepared, result)
     }
 
-    fn prepare_media_files(
+    pub(super) fn prepare_media_files(
         &self,
         imports: &[MaterialMediaImport],
     ) -> Result<PreparedFiles, Failure> {

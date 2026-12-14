@@ -22,6 +22,9 @@ pub enum Request {
     Speech {
         command: crate::SpeechCommand,
     },
+    Exchange {
+        command: crate::ExchangeCommand,
+    },
     ImagePage {
         #[serde(rename = "sourceId")]
         source_id: String,

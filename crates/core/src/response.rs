@@ -49,6 +49,9 @@ pub enum Response {
     Speech {
         result: crate::SpeechResult,
     },
+    Exchange {
+        result: crate::ExchangeResult,
+    },
     ConversationMaterialSource {
         conversation: crate::Conversation,
         message: crate::ConversationMessage,

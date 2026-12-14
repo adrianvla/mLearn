@@ -28,6 +28,9 @@ impl Runtime {
             Request::Speech { .. } => Err(Failure::Operation(
                 "Speech requires the shared native executor".into(),
             )),
+            Request::Exchange { .. } => Err(Failure::Operation(
+                "Exchange requires the shared native executor".into(),
+            )),
             Request::ImportImageCollection {
                 paths,
                 title,

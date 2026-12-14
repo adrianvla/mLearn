@@ -109,6 +109,7 @@ pub struct RuntimeExecutor {
     collections: crate::collection::CollectionOwner,
     bulk: crate::material_bulk::MaterialBulkOwner,
     speech: crate::speech::SpeechOwner,
+    exchange: crate::exchange::ExchangeOwner,
     pub(super) guest: GuestGate,
     operations: OperationLeases,
     admitted: AtomicUsize,
@@ -153,6 +154,7 @@ impl RuntimeExecutor {
             collections: crate::collection::CollectionOwner::default(),
             bulk: crate::material_bulk::MaterialBulkOwner::default(),
             speech: crate::speech::SpeechOwner::default(),
+            exchange: crate::exchange::ExchangeOwner::default(),
             guest: GuestGate::default(),
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
@@ -340,6 +342,9 @@ impl RuntimeExecutor {
             Request::Speech { command } => {
                 return self.speech.execute(&self.runtime, command);
             }
+            Request::Exchange { command } => {
+                return self.exchange.execute(&self.runtime, command);
+            }
             Request::Conversation { command } => match command {
                 command @ (mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
                 | mlearn_core::ConversationCommand::AnalyzeMessageSource { .. }) => {
@@ -496,7 +501,7 @@ impl RuntimeExecutor {
 }
 fn guest_bearing(request: &Request) -> bool {
     match request {
-        Request::Speech { .. } => false,
+        Request::Speech { .. } | Request::Exchange { .. } => false,
         Request::Conversation { command } => matches!(
             command,
             mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }

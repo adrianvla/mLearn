@@ -1,6 +1,7 @@
 mod collection;
 mod conversation;
 mod document;
+mod exchange;
 mod graph;
 mod learning_task;
 mod material;
@@ -18,6 +19,7 @@ mod watch;
 pub use collection::*;
 pub use conversation::*;
 pub use document::*;
+pub use exchange::*;
 pub use graph::*;
 pub use learning_task::*;
 pub use material::*;

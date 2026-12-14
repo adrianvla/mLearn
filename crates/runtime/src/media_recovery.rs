@@ -4,7 +4,7 @@ use crate::{
     material_media::asset_path,
     media_import::{PreparedFiles, io_failure},
 };
-use mlearn_core::{AuthoredMedia, MaterialWriteResult};
+use mlearn_core::AuthoredMedia;
 use std::{fs, io::Read, path::Path};
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -33,11 +33,11 @@ impl Runtime {
         Ok(())
     }
 
-    pub(super) fn finish_media_write(
+    pub(super) fn finish_media_write<T>(
         &self,
         prepared: PreparedFiles,
-        result: Result<MaterialWriteResult, Failure>,
-    ) -> Result<MaterialWriteResult, Failure> {
+        result: Result<T, Failure>,
+    ) -> Result<T, Failure> {
         if let Some(directory) = prepared.directory
             && let Err(cleanup) = self.recover_media_directory(&directory)
         {
