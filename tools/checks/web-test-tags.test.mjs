@@ -31,7 +31,7 @@ function testTitles(file, text) {
   return titles;
 }
 
-const tagsOf = title => title?.match(/(?<=\s)@[a-z-]+/g) ?? [];
+const tagsOf = title => title?.match(/(?<=\s)@[a-z0-9-]+/g) ?? [];
 const problem = title => title === null ? 'title is not a literal'
   : !tagsOf(title).some(tag => !selectors.includes(tag)) ? 'no surface tag'
   : tagsOf(title).find(tag => !known.has(tag)) ? `unknown tag ${tagsOf(title).find(tag => !known.has(tag))}` : null;
