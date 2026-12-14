@@ -315,6 +315,8 @@ export async function attachRuntimeBrowserQa(page, url) {
           });
           const result = await response.json();
           if (!response.ok || Object.hasOwn(result, 'error')) {
+            if (command === 'capture_external' && result.error && typeof result.error === 'object')
+              throw result.error;
             if (result.error && typeof result.error === 'object'
               && typeof result.error.code === 'string' && typeof result.error.message === 'string')
               throw result.error;

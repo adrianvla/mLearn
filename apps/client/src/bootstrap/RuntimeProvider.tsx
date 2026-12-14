@@ -3,6 +3,7 @@ import { createHost } from '../host/createHost';
 import {applyTheme} from '@mlearn/theme/runtime';
 import type { Host } from '../host/types';
 export type { Playback, SpeechHost } from '../host/speechCapture';
+export type { ExternalCaptureKind } from '../host/externalCapture';
 import { WindowChrome } from '../host/WindowChrome';
 import { UIProvider } from '@mlearn/ui/provider';
 import type { ViewPreferences } from '@mlearn/contracts';

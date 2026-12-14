@@ -12,11 +12,13 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { createOcrModelsHost } from './ocrModels';
 import { nativeControlFailure } from './nativeControlFailure';
 import { createBrowserSpeech } from './speechCapture';
+import { parseExternalCapture } from './externalCapture';
 
 declare global {
   interface Window {
     readonly __MLEARN_MEDIA_BASE__?: string;
     readonly __MLEARN_INITIAL_THEME__?: ThemeDocument;
+    readonly __MLEARN_SCREEN_CAPTURE__?: boolean;
   }
 }
 
@@ -28,6 +30,12 @@ export function createHost(): Host {
     available: true,
     label: 'Tauri desktop',
     copyText:text=>invoke<void>('copy_text',{text}),
+    externalCapture: {
+      screen: window.__MLEARN_SCREEN_CAPTURE__ === true,
+      capture: (kind, packageId) => invoke<unknown>('capture_external', { request: { kind, packageId } })
+        .then(parseExternalCapture, parseExternalCapture),
+      subscribeLookup: open => listen('external-definition-requested', () => open()),
+    },
     ...(__DEV__ ? { reportReady:()=>invoke<void>('report_dev_ready') } : {}),
     windowControlsWidth,
     initialTheme: window.__MLEARN_INITIAL_THEME__,

@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, type ExternalCaptureKind } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
 
-type ImportKind = 'video' | 'document' | 'images' | 'folder';
+type ImportKind = 'video' | 'document' | 'images' | 'folder' | ExternalCaptureKind;
 
 /** Own picker/staging/session lifetimes for Home drops and source entry screens. */
 export function useSourceImport(packageId: string) {
@@ -108,6 +108,29 @@ export function useSourceImport(packageId: string) {
     });
   }
 
+  async function openExternal(kind: ExternalCaptureKind) {
+    const external = host.available ? host.externalCapture : undefined;
+    if (!external) return;
+    await run(kind, async current => {
+      const outcome = await external.capture(kind, packageId);
+      if (!current()) return;
+      if (outcome.state === 'captured') {
+        router.push({ pathname: '/reader', params: { id: outcome.sourceId } });
+        return;
+      }
+      const messages = {
+        permission_denied: 'Allow mLearn in Screen & System Audio Recording in System Settings, then try again.',
+        cancelled: 'No screen region was captured.',
+        empty: 'Copy some text from the source, then try again.',
+        too_large: kind === 'screen' ? 'Select a smaller region, then try again.' : 'Copy a shorter passage, then try again.',
+        busy: 'mLearn is finishing another task. Try again in a moment.',
+        unavailable: kind === 'screen' ? 'Screen capture isn’t available right now.' : 'Copied text isn’t available right now.',
+        failed: 'This source couldn’t be opened.',
+      };
+      setError({ message: messages[outcome.state], detail: null });
+    });
+  }
+
   useFocusEffect(useCallback(() => {
     if (!host.available || !host.media.subscribeDrop) return;
     let active = true;
@@ -132,5 +155,5 @@ export function useSourceImport(packageId: string) {
     return () => { active = false; stop?.(); };
   }, [host, packageId]));
 
-  return { busy, opening, error, openVideo, openDocument, openImages, cancel };
+  return { busy, opening, error, openVideo, openDocument, openImages, openExternal, cancel };
 }

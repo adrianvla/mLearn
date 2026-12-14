@@ -49,6 +49,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const disabled = !host.available || !snapshot || pending || !selected || sourceImport.busy;
   const cancelLabel = sourceImport.opening === 'images' || sourceImport.opening === 'folder'
     ? 'Cancel image opening' : sourceImport.opening === 'document' ? 'Cancel document opening' : 'Cancel opening';
+  const external = kind === 'document' && host.available ? host.externalCapture : undefined;
   return <View style={styles.root(insets.bottom)}>
     <View style={styles.header(insets.top, host.available ? host.windowControlsWidth ?? 0 : 0)}>
       <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
@@ -84,7 +85,14 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
           </> : <Button label="Open local video" icon="video" variant="secondary" disabled={disabled}
             busy={sourceImport.opening === 'video'} onPress={() => void sourceImport.openVideo()} />}
         </Row></View>
-        {sourceImport.opening ? <Button label={cancelLabel} variant="secondary" onPress={sourceImport.cancel} /> : null}
+        {external ? <View style={styles.actions}><Row>
+          <Button label="Look up copied text" variant="secondary" disabled={disabled}
+            busy={sourceImport.opening === 'clipboard'} onPress={() => void sourceImport.openExternal('clipboard')} />
+          {external.screen ? <Button label="Capture screen region" variant="secondary" disabled={disabled}
+            busy={sourceImport.opening === 'screen'} onPress={() => void sourceImport.openExternal('screen')} /> : null}
+        </Row></View> : null}
+        {sourceImport.opening && sourceImport.opening !== 'clipboard' && sourceImport.opening !== 'screen'
+          ? <Button label={cancelLabel} variant="secondary" onPress={sourceImport.cancel} /> : null}
         {sourceImport.error ? <FailureNotice message={sourceImport.error.message} detail={sourceImport.error.detail} /> : null}
         {error ? <FailureNotice message={error.message} detail={error.detail}>
           <Button label="Retry source languages" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}

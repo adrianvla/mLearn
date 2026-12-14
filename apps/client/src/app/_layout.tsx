@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useUnistyles } from 'react-native-unistyles';
 import { RuntimeProvider } from '../bootstrap/RuntimeProvider';
+import { ExternalDefinitionEntry } from '../bootstrap/ExternalDefinitionEntry';
 
 export default function RootLayout() {
   const { theme } = useUnistyles();
@@ -8,5 +9,6 @@ export default function RootLayout() {
   return <RuntimeProvider><ThemeProvider value={{ ...navigationTheme,
     colors: { ...navigationTheme.colors, background: 'transparent' } }}>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }} />
+    <ExternalDefinitionEntry />
   </ThemeProvider></RuntimeProvider>;
 }

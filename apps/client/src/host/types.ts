@@ -3,6 +3,7 @@ import type { AuthoredMediaHost } from './authoredMedia';
 import type { ImageOcrHost } from './imageOcr';
 import type { OcrModelsHost } from './ocrModels';
 import type { SpeechHost } from './speechCapture';
+import type { ExternalCaptureHost } from './externalCapture';
 export type PickedImageCollection = {
   readonly paths: string[];
   readonly title: string;
@@ -20,6 +21,7 @@ export type Host = { available: true; client: RuntimeClient; media:MediaHost; do
   copyText:(text:string)=>Promise<void>;
   ocrModels?: OcrModelsHost;
   speech?: SpeechHost;
+  externalCapture?: ExternalCaptureHost;
   initialTheme?: import('@mlearn/contracts').ThemeDocument;
   subscribeWindowMaterial?:(handler:(active:boolean)=>void)=>Promise<()=>void>;
   /** Development builds: tells the host the first screen is usable, for launch tooling. */

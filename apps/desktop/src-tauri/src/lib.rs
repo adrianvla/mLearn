@@ -6,6 +6,7 @@ use tauri::Manager;
 
 #[cfg(debug_assertions)]
 mod dev_ready;
+mod external_capture;
 mod media;
 mod media_capture;
 mod ocr;
@@ -15,6 +16,7 @@ mod window_material;
 
 struct NativeState {
     clipboard: Mutex<Option<arboard::Clipboard>>,
+    external_capture: tokio::sync::Semaphore,
     captures: Arc<media_capture::Captures>,
     media_base: String,
     runtime: Arc<RuntimeExecutor>,
@@ -301,9 +303,13 @@ pub fn run() {
     // This script runs at document start, before the synchronous MediaHost.uri
     // consumer. Do not expose the capability to a navigated external document.
     let media_script = format!(
-        "if ({}.includes(location.origin)) Object.defineProperty(window, '__MLEARN_MEDIA_BASE__', {{value:{}}});",
+        "if ({}.includes(location.origin)) {{ Object.defineProperties(window, {{
+            __MLEARN_MEDIA_BASE__: {{value:{}}},
+            __MLEARN_SCREEN_CAPTURE__: {{value:{}}}
+        }}); }}",
         serde_json::json!(media::ORIGINS),
         serde_json::json!(media_listener.base_url()),
+        cfg!(target_os = "macos"),
     );
     tauri::Builder::default()
         .plugin(
@@ -332,6 +338,7 @@ pub fn run() {
             let material = Arc::new(Mutex::new(window_material::WindowMaterial::default()));
             let state = NativeState {
                 clipboard: Mutex::new(None),
+                external_capture: tokio::sync::Semaphore::new(1),
                 captures: Arc::new(media_capture::Captures::new()),
                 media_base: media_listener.base_url(),
                 runtime: Arc::new(RuntimeExecutor::new(runtime)),
@@ -367,10 +374,13 @@ pub fn run() {
                 .apply(&window, &snapshot)
                 .map_err(std::io::Error::other)?;
             window.show()?;
+            #[cfg(target_os = "macos")]
+            external_capture::register_shortcut(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             copy_text,
+            external_capture::capture_external,
             runtime_execute,
             begin_bounded_read,
             execute_bounded_read,
