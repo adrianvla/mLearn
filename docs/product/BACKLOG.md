@@ -19,3 +19,12 @@ Source: review note in `.mlearn/review/20261213-notify-test` (Reader EPUB).
 Watch has no inactivity hiding today; the top bar (Home and the source title)
 and the player bar stay visible. Source: review note in
 `.mlearn/review/20261213-review1` (Watch, mark on the title beside Home).
+
+## 2026-12-14 — Anki: detect decks and their fields instead of one configured deck
+
+> should autodetect. The problem is that users may have LOADS of decks, and each deck must have its own respective fields. So mLearn will instead of using 1 deck have a sensitivity list for decks, or classify them by language. Imagine the user has a chinese deck, 3 japanese decks and one chemistry deck. The one that will be excluded will be the chemistry deck. The chinese one will have its language set to "chinese" in mlearn and for the 3 japanese decks same thing. Then for each of the decks' note types (imagine 2 of the japanese decks share the same note type), you configure such a thing. Typing out fields by yourself is risky so a Select will do the job perfectly.
+
+Today Settings > Import and export holds one AnkiConnect address, one deck and one
+note type with three field names. Source: review mark (idea) in
+`.mlearn/review/20261214-0448-m16`, pair "desktop-anki", on the connection form
+(address, deck, note type and field inputs).
