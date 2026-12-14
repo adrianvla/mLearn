@@ -34,9 +34,10 @@ function testTitles(file, text) {
 }
 
 const tagsOf = title => title?.match(/(?<=\s)@[a-z][a-z0-9-]*/g) ?? [];
+const unknown = title => tagsOf(title).find(tag => !selector(tag) && !known.has(tag));
 const problem = title => title === null ? 'title is not a literal'
   : !tagsOf(title).some(tag => !selector(tag)) ? 'no surface tag'
-  : tagsOf(title).find(tag => !selector(tag) && !known.has(tag)) ? `unknown tag ${tagsOf(title).find(tag => !selector(tag) && !known.has(tag))}` : null;
+  : unknown(title) ? `unknown tag ${unknown(title)}` : null;
 
 test('title tags are recognized in literal, template and conditional titles', () => {
   const [tagged, conditional, untagged] = [
@@ -52,6 +53,8 @@ test('title tags are recognized in literal, template and conditional titles', ()
   assert.equal(problem('milestone journey @reader @m12'), null);
   assert.equal(problem('milestone alone @m12'), 'no surface tag');
   assert.equal(problem('not a milestone @reader @m1x'), 'unknown tag @m1x');
+  assert.equal(problem('milestone journey @m12 @review'), null);
+  assert.equal(problem('versioned @reader2 @review'), 'unknown tag @reader2');
 });
 
 test('every web test carries known surface tags and every mapped tag selects a test', () => {
