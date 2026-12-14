@@ -462,6 +462,8 @@ try {
       };return true;`,[offset,id,checkpoint]);
     try {
       await watchAction('Playback options');
+      await until(() => script('return !!document.querySelector(\'[data-testid="subtitle-offset-input"]\')'),
+        'Playback options mounted the native subtitle-offset editor');
       const input=await rpc('POST',`/session/${session}/element`,{using:'css selector',value:'[data-testid="subtitle-offset-input"]'});
       const inputId=input['element-6066-11e4-a52e-4f735466cecf'];
       // WebKit's clear can leave React's controlled value intact: the second
