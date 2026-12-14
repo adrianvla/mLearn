@@ -43,10 +43,10 @@ fn refused(runtime: &RuntimeExecutor, command: Value) -> Value {
 }
 
 fn import_all(runtime: &RuntimeExecutor, preview: &Value, language: Value, package: &str) -> Value {
-    let (mut offset, mut totals) = (0, json!({"created":0,"reused":0,"updated":0,"reviews":0,"issues":[]}));
+    let (mut offset, mut totals) = (0, json!({"created":0,"reused":0,"updated":0,"reviews":0,"knowledgeAdded":0,"knowledgePresent":0,"issues":[]}));
     loop {
         let progress = exchange(runtime, json!({"action":"import","source":preview["source"],"language":language,"packageId":package,"offset":offset}))["progress"].clone();
-        for key in ["created", "reused", "updated", "reviews"] {
+        for key in ["created", "reused", "updated", "reviews", "knowledgeAdded", "knowledgePresent"] {
             totals[key] = json!(totals[key].as_u64().unwrap() + progress["tally"][key].as_u64().unwrap());
         }
         totals["issues"].as_array_mut().unwrap().extend(progress["tally"]["issues"].as_array().unwrap().iter().cloned());
@@ -60,6 +60,17 @@ fn import_all(runtime: &RuntimeExecutor, preview: &Value, language: Value, packa
 fn materials(runtime: &RuntimeExecutor, query: &str) -> Vec<Value> {
     let reply: Value = serde_json::from_str(&runtime.execute(&json!({"type":"materials","query":{"after":null,"query":query,"sourceId":null,"includeExcluded":true}}).to_string())).unwrap();
     reply["page"]["items"].as_array().unwrap().clone()
+}
+
+const MEANING: &str = "org.mlearn.english:meaning";
+
+fn knowledge(runtime: &RuntimeExecutor, target: &str) -> Value {
+    let reply: Value = serde_json::from_str(&runtime.execute(&json!({"type":"knowledge","keys":[{"packageId":ENGLISH,"targetId":target,"capability":MEANING}]}).to_string())).unwrap();
+    reply["projections"][0].clone()
+}
+
+fn issue_pairs(issues: &Value) -> Vec<(String, String)> {
+    issues.as_array().unwrap().iter().map(|i| (i["reason"].as_str().unwrap().into(), i["subject"].as_str().unwrap().into())).collect()
 }
 
 fn tree_digest(root: &Path) -> String {
@@ -131,24 +142,57 @@ fn v2_profile_copy_imports_once_with_provenance_and_leaves_the_source_unchanged(
     let preview = exchange(&runtime, json!({"action":"inspect","path":source}))["preview"].clone();
     assert_eq!(preview["format"], "mlearn_v2");
     let groups = preview["groups"].as_array().unwrap();
-    assert_eq!(groups.iter().map(|g| (g["language"].as_str().unwrap(), g["items"].as_u64().unwrap())).collect::<Vec<_>>(), vec![("de", 1), ("en", 2)]);
-    let issues: Vec<(String, String)> = preview["issues"].as_array().unwrap().iter()
-        .map(|i| (i["reason"].as_str().unwrap().into(), i["subject"].as_str().unwrap().into())).collect();
-    for expected in [("unmapped", "settings"), ("unmapped", "conversations"), ("missing_media", "missing.png"), ("unmapped", "tags"), ("unmapped", "schedule")] {
+    assert_eq!(groups.iter().map(|g| (g["language"].as_str().unwrap(), g["items"].as_u64().unwrap(), g["knowledge"].as_u64().unwrap())).collect::<Vec<_>>(), vec![("de", 1, 1), ("en", 2, 9)]);
+    let issues = issue_pairs(&preview["issues"]);
+    for expected in [("unmapped", "settings"), ("unmapped", "conversations"), ("missing_media", "missing.png"), ("unmapped", "tags"), ("unmapped", "schedule"),
+        ("unmapped", "known words stored without their text"), ("unmapped", "word study exclusions"), ("unmapped", "word candidates")] {
         assert!(issues.contains(&(expected.0.into(), expected.1.into())), "{issues:?}");
     }
     assert!(materials(&runtime, "").is_empty(), "inspection must not write");
+    assert_eq!(knowledge(&runtime, "wn30:n:09411430:river")["imported"], Value::Null, "inspection must not write");
 
-    // Then importing the English group creates its items with media and origin.
+    // And the learner already asserted a word here that the source calls unknown.
+    let meadow = "wn30:n:08570634:meadow";
+    let asserted: Value = serde_json::from_str(&runtime.execute(&json!({"type":"change_claim","change":{"commandId":"meadow-known",
+        "key":{"packageId":ENGLISH,"targetId":meadow,"capability":MEANING},"claim":true}}).to_string())).unwrap();
+    assert_eq!(asserted["projection"]["claim"], true, "{asserted}");
+
+    // Then importing the English group creates its items with media and origin, and its word knowledge.
     let first = import_all(&runtime, &preview, json!("en"), ENGLISH);
     assert_eq!((first["created"].as_u64(), first["reused"].as_u64()), (Some(2), Some(0)), "{first}");
+    assert_eq!((first["knowledgeAdded"].as_u64(), first["knowledgePresent"].as_u64(), first["reviews"].as_u64()), (Some(9), Some(0), Some(2)), "{first}");
+    let issues = issue_pairs(&first["issues"]);
+    for expected in [("conflict", "meadow"), ("unmapped", "words this language doesn’t recognise"), ("unmapped", "words marked without saying which meaning")] {
+        assert!(issues.contains(&(expected.0.into(), expected.1.into())), "{issues:?}");
+    }
+    // An explicit statement naming one target becomes a claim; nothing becomes Review evidence.
+    let river_knowledge = knowledge(&runtime, "wn30:n:09411430:river");
+    assert_eq!((river_knowledge["claim"].clone(), river_knowledge["assessed"].clone()), (json!(true), Value::Null), "{river_knowledge}");
+    assert_eq!(river_knowledge["imported"], json!({"format":"mlearn_v2","kind":"assertion","status":"known","exact":true,"atMs":1733100000000_i64,"seen":22}));
+    // This profile's own claim is kept; the source's statement stays beside it.
+    let meadow_knowledge = knowledge(&runtime, meadow);
+    assert_eq!((meadow_knowledge["claim"].clone(), meadow_knowledge["imported"]["status"].clone()), (json!(true), json!("unknown")));
+    // What the source only inferred, or a status without a v3 equivalent, is never a claim.
+    let pebble = knowledge(&runtime, "wn30:n:09388023:pebble");
+    assert_eq!((pebble["claim"].clone(), pebble["imported"]["kind"].clone(), pebble["imported"]["seen"].clone()), (Value::Null, json!("inference"), json!(14)));
+    assert_eq!(pebble["imported"]["status"], "learning");
+    assert_eq!(pebble["assessed"], Value::Null);
+    let riverbank = knowledge(&runtime, "wn30:n:09415584:riverbank");
+    assert_eq!((riverbank["claim"].clone(), riverbank["imported"]["status"].clone()), (Value::Null, json!("learning")));
+    // A word with several meanings carries the statement to each of them without claiming any.
+    let shore = knowledge(&runtime, "wn30:v:02710981:shore");
+    assert_eq!((shore["claim"].clone(), shore["imported"]["exact"].clone(), shore["imported"]["status"].clone()), (Value::Null, json!(false), json!("known")));
     let river = materials(&runtime, "river").into_iter().find(|m| m["content"]["phrase"] == "river").unwrap();
     assert_eq!(river["content"]["meaning"], "a large natural stream of water");
     assert_eq!(river["content"]["examples"], json!(["The children walked home along the river."]));
     assert_eq!(river["media"].as_array().unwrap().iter().map(|m| m["mimeType"].as_str().unwrap()).collect::<Vec<_>>(), vec!["image/png", "audio/wav"]);
     let origins = exchange(&runtime, json!({"action":"origins","materialId":river["id"]}))["origins"].clone();
     assert_eq!(origins[0]["originId"], "mlearn-v2:card:a1f4c2e0-0000-4000-8000-000000000001");
-    assert_eq!(origins[0]["reviews"], json!([]), "a scheduler summary is not review history");
+    // The card's own answers become imported history: one per attempt, an undone answer left out.
+    assert_eq!(origins[0]["reviews"], json!([
+        {"answeredAtMs":1733000000000_i64,"rating":3,"intervalDays":3,"durationMs":4300},
+        {"answeredAtMs":1732900000000_i64,"rating":1,"intervalDays":0,"durationMs":8000},
+    ]));
     assert!(origins[0]["unmapped"].as_array().unwrap().contains(&json!("ease")));
 
     // A rerun duplicates nothing; a removed item is not resurrected by importing again.
@@ -156,6 +200,8 @@ fn v2_profile_copy_imports_once_with_provenance_and_leaves_the_source_unchanged(
     assert_eq!(again["groups"][1]["imported"], 2);
     let rerun = import_all(&runtime, &again, json!("en"), ENGLISH);
     assert_eq!((rerun["created"].as_u64(), rerun["reused"].as_u64()), (Some(0), Some(2)));
+    assert_eq!((rerun["knowledgeAdded"].as_u64(), rerun["knowledgePresent"].as_u64(), rerun["reviews"].as_u64()), (Some(0), Some(9), Some(0)), "{rerun}");
+    assert!(!issue_pairs(&rerun["issues"]).iter().any(|(reason, _)| reason == "conflict"), "{rerun}");
     let walk = materials(&runtime, "walk home").into_iter().find(|m| m["content"]["phrase"] == "walk home").unwrap();
     let removed: Value = serde_json::from_str(&runtime.execute(&json!({"type":"remove_material","command":{"commandId":"remove-walk","id":walk["id"],"expectedRevision":walk["revision"]}}).to_string())).unwrap();
     assert_eq!(removed["type"], "material_removed", "{removed}");
@@ -174,6 +220,26 @@ fn v2_profile_copy_imports_once_with_provenance_and_leaves_the_source_unchanged(
     // Importing a group into a package that is not installed is refused, not substituted.
     assert_eq!(refused(&runtime, json!({"action":"import","source":again["source"],"language":"de","packageId":"org.mlearn.german","offset":0}))["code"], "exchange_package");
     assert_eq!(tree_digest(&source), before, "the source copy is only read");
+
+    // An mLearn archive carries the imported knowledge with its original source into another profile.
+    let archive = work.path().join("knowledge.mlearn");
+    let exported = exchange(&runtime, json!({"action":"export","path":archive,"format":"mlearn_archive"}))["exported"].clone();
+    assert_eq!(exported["knowledge"], 9, "{exported}");
+    let mut zip = zip::ZipArchive::new(fs::File::open(&archive).unwrap()).unwrap();
+    let manifest: Value = serde_json::from_reader(zip.by_name("mlearn-exchange.json").unwrap()).unwrap();
+    let unresolved = manifest["knowledge"].as_array().unwrap().iter()
+        .find(|record| record["origin"] == "mlearn-v2:word:en:914cb64a1bfac4c6f9507c9d26b81ed91757fa051e3f8508140053834d1dda81").unwrap();
+    assert_eq!(unresolved["word"], Value::Null);
+    assert_eq!(unresolved["targets"], json!([]));
+    assert_eq!(unresolved["payload"]["events"][0]["source"], "knownWordsList");
+    let other = tempfile::tempdir().unwrap();
+    let elsewhere = open(other.path());
+    let restored = exchange(&elsewhere, json!({"action":"inspect","path":archive}))["preview"].clone();
+    let tally = import_all(&elsewhere, &restored, Value::Null, ENGLISH);
+    assert_eq!(tally["knowledgeAdded"].as_u64(), Some(9), "{tally}");
+    let river_elsewhere = knowledge(&elsewhere, "wn30:n:09411430:river");
+    assert_eq!((river_elsewhere["claim"].clone(), river_elsewhere["imported"]["format"].clone()), (json!(true), json!("mlearn_v2")));
+    assert_eq!(knowledge(&elsewhere, meadow)["claim"], false, "the archived statement applies where nothing contradicts it");
 }
 
 #[test]
@@ -214,7 +280,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     let apkg = work.path().join("export.apkg");
     let archive = work.path().join("export.zip");
     let exported = exchange(&runtime, json!({"action":"export","path":apkg,"format":"anki_package"}))["exported"].clone();
-    assert_eq!(exported, json!({"items":2,"media":1,"reviews":2}));
+    assert_eq!(exported, json!({"items":2,"media":1,"reviews":2,"knowledge":0}));
     exchange(&runtime, json!({"action":"export","path":archive,"format":"mlearn_archive"}));
     let second = tempfile::tempdir().unwrap();
     let other = open(second.path());

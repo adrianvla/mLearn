@@ -1,5 +1,6 @@
 pub mod anki_collection;
 pub mod anki_text;
+pub mod v2_journal;
 mod collection;
 mod collection_catalog;
 mod collection_selection;
@@ -12,6 +13,7 @@ mod document_read;
 mod document_search;
 mod document_validation;
 mod exchange;
+mod exchange_knowledge;
 mod exchange_read;
 mod exchange_settings;
 mod knowledge;
@@ -42,6 +44,7 @@ mod speech;
 mod view_preferences;
 mod watch;
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord};
+pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -77,7 +80,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 25 {
+        if version > 26 {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -160,6 +163,9 @@ impl ProfileStore {
         }
         if version < 25 {
             exchange::migrate(&transaction)?;
+        }
+        if version < 26 {
+            exchange_knowledge::migrate(&transaction)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;

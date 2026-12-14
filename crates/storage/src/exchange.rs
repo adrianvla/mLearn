@@ -84,7 +84,7 @@ pub struct ExchangeEntry {
     pub reviews: Vec<(String, String, ImportedReview)>,
 }
 
-fn format_name(format: ExchangeFormat) -> &'static str {
+pub(crate) fn format_name(format: ExchangeFormat) -> &'static str {
     match format {
         ExchangeFormat::MlearnV2 => "mlearn_v2",
         ExchangeFormat::MlearnArchive => "mlearn_archive",

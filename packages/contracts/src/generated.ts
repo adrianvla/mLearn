@@ -164,7 +164,11 @@ language: string | null,
 /**
  * The language package the source itself named; such a group imports only into it.
  */
-packageId: string | null, items: number, imported: number, };
+packageId: string | null, items: number, imported: number,
+/**
+ * Word knowledge the source recorded for this language (statuses and tracked words).
+ */
+knowledge: number, };
 
 export type ExchangePreview = {
 /**
@@ -172,7 +176,15 @@ export type ExchangePreview = {
  */
 source: string, format: ExchangeFormat, title: string, groups: Array<ExchangeGroup>, media: number, reviews: number, issues: Array<ExchangeIssue>, };
 
-export type ExchangeTally = { created: number, reused: number, updated: number, reviews: number, issues: Array<ExchangeIssue>, };
+export type ExchangeTally = { created: number, reused: number, updated: number, reviews: number,
+/**
+ * Word knowledge recorded by this import.
+ */
+knowledgeAdded: number,
+/**
+ * Word knowledge an earlier import already recorded, or that this profile already states.
+ */
+knowledgePresent: number, issues: Array<ExchangeIssue>, };
 
 export type ExchangeProgress = { processed: number, total: number,
 /**
@@ -180,13 +192,31 @@ export type ExchangeProgress = { processed: number, total: number,
  */
 next: number | null, tally: ExchangeTally, };
 
-export type ExchangeExported = { items: number, media: number, reviews: number, };
+export type ExchangeExported = { items: number, media: number, reviews: number, knowledge: number, };
 
 export type ImportedReview = { answeredAtMs: number,
 /**
  * The source scheduler's own button (Anki: 1 again .. 4 easy).
  */
 rating: number, intervalDays: number, durationMs: number, };
+
+export type ImportedKnowledgeKind = "assertion" | "inference";
+
+export type ImportedKnowledgeStatus = "known" | "learning" | "unknown";
+
+export type ImportedKnowledge = { format: ExchangeFormat, kind: ImportedKnowledgeKind,
+/**
+ * Absent when the source tracked the word without reducing it to a status.
+ */
+status: ImportedKnowledgeStatus | null,
+/**
+ * False when the source spoke of the word and this target is one of several it may mean.
+ */
+exact: boolean, atMs: number | null,
+/**
+ * How often the source saw the word, when it counted.
+ */
+seen: number | null, };
 
 export type MaterialOrigin = { format: ExchangeFormat, originId: string, importedAtMs: number, reviews: Array<ImportedReview>,
 /**
@@ -696,7 +726,7 @@ export type LexicalEntry = { targetId: string, headword: string, reading: string
 
 export type KnowledgeKey = { packageId: string, targetId: string, capability: string, };
 
-export type KnowledgeProjection = { key: KnowledgeKey, claim: boolean | null, assessed: boolean | null, prediction: number | null, revision: number, status: string, };
+export type KnowledgeProjection = { key: KnowledgeKey, claim: boolean | null, assessed: boolean | null, prediction: number | null, revision: number, status: string, imported?: ImportedKnowledge, };
 
 export type KnowledgeEvidenceCursor = { identity: string, before: number, revision: number, };
 

@@ -1,7 +1,8 @@
 //! The versioned mLearn Material archive: `mlearn-exchange.json` plus `media/<file>` entries.
-//! It keeps Material identities, full content, origins and imported history for a round trip.
+//! It keeps Material identities, full content, origins, imported history and imported word
+//! knowledge for a round trip.
 use crate::{
-    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedMedia, io, rejected},
+    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedKnowledge, StagedMedia, io, rejected},
     execution::Failure,
 };
 use mlearn_core::{
@@ -55,6 +56,8 @@ struct Manifest {
     format: String,
     version: u32,
     items: Vec<ArchiveItem>,
+    #[serde(default)]
+    knowledge: Vec<mlearn_storage::KnowledgeImport>,
 }
 
 pub(crate) fn is_archive(source: &mut Source) -> bool {
@@ -68,7 +71,11 @@ fn safe_file(file: &str) -> bool {
         && !file.starts_with('.')
 }
 
-pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> Result<Vec<StagedItem>, Failure> {
+pub(crate) fn read(
+    source: &mut Source,
+    staging: &Path,
+    issues: &mut Issues,
+) -> Result<(Vec<StagedItem>, Vec<StagedKnowledge>), Failure> {
     let manifest = source
         .text(MANIFEST, staging, MANIFEST_BYTES)?
         .ok_or_else(|| rejected("This file is not a supported export"))?;
@@ -79,7 +86,7 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
     if manifest.version != VERSION {
         return Err(rejected("This archive was made by a newer version of mLearn"));
     }
-    if manifest.items.len() > EXCHANGE_ITEMS {
+    if manifest.items.len() > EXCHANGE_ITEMS || manifest.knowledge.len() > EXCHANGE_ITEMS {
         return Err(rejected("The archive holds more items than one import accepts"));
     }
     let directory = staging.join("media");
@@ -139,5 +146,22 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
             peer_modified: None,
         });
     }
-    Ok(items)
+    let knowledge = manifest
+        .knowledge
+        .into_iter()
+        .map(|record| StagedKnowledge {
+            origin: record.origin,
+            format: record.format,
+            language: None,
+            package_id: Some(record.package_id),
+            word: record.word,
+            kind: record.kind,
+            status: record.status,
+            at_ms: record.at_ms,
+            seen: record.seen,
+            resolved: Some((record.language, record.capability, record.targets)),
+            payload: record.payload,
+        })
+        .collect();
+    Ok((items, knowledge))
 }
