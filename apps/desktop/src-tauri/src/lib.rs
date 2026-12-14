@@ -297,6 +297,35 @@ async fn pick_local_file(subtitles: bool) -> Result<Option<String>, String> {
     .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn pick_exchange_source(folder: bool) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picker = rfd::FileDialog::new();
+        let picked = if folder {
+            picker.pick_folder()
+        } else {
+            picker
+                .add_filter("mLearn or Anki export", &["zip", "apkg", "colpkg"])
+                .pick_file()
+        };
+        picked.map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pick_exchange_destination(name: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        rfd::FileDialog::new()
+            .set_file_name(&name)
+            .save_file()
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 pub fn run() {
     let mut media_listener =
         media::MediaListener::bind().expect("Cannot bind local media transport");
@@ -390,6 +419,8 @@ pub fn run() {
             cancel_review_validation,
             window_material_active,
             pick_local_file,
+            pick_exchange_source,
+            pick_exchange_destination,
             media_capture::pick_document,
             document_image_uri,
             cancel_source_open,

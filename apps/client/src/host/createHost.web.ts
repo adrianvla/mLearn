@@ -63,6 +63,14 @@ export function createHost(): Host {
       uri:(sourceId,resourceId,crop)=>invoke<string>('image_page_uri',{sourceId,resourceId,crop:crop ?? null}),
     }),
     ocrModels: createOcrModelsHost((command, args) => invoke<unknown>(command, args)),
+    exchange: {
+      supportsFolders: true,
+      async pickSource(folder) {
+        const path = await invoke<string | null>('pick_exchange_source', { folder });
+        return path ? { path, release: async () => {} } : null;
+      },
+      pickDestination: name => invoke<string | null>('pick_exchange_destination', { name }),
+    },
     speech: createBrowserSpeech(),
     authoredMedia:{
       capture:captureAuthoredMedia({
