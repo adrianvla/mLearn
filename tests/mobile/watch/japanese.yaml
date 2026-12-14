@@ -105,17 +105,23 @@ appId: net.kikan.mlearn.v3dev
 - launchApp:
     clearState: false
     permissions: {}
-# The newest video is in Watch's activity card, above older recent sources.
-# Establish the start of the activity list before searching down from Home.
+# The newest video sits immediately above Open video. Anchor below its row:
+# searching down from Read can scroll past the Watch card in one gesture.
 - scrollUntilVisible:
     element: Open document
     direction: UP
     timeout: 60000
 - scrollUntilVisible:
-    element: Continue m01-japanese
+    element:
+      id: home-open-watch
     direction: DOWN
     timeout: 60000
-    centerElement: true
+    centerElement: false
+- scrollUntilVisible:
+    element: Continue m01-japanese
+    direction: UP
+    timeout: 60000
+    centerElement: false
 - tapOn: Continue m01-japanese
 - extendedWaitUntil:
     visible: '今日: untracked.*'
