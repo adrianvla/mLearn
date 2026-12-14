@@ -39,8 +39,18 @@ public static class NativeMaterialQa {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", SetLastError = true)] static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+  // Handle, window class and owning process: keys reach the page only while the focus is inside WebView2.
+  static string Describe(IntPtr window) {
+    StringBuilder name = new StringBuilder(128);
+    uint process;
+    GetWindowThreadProcessId(window, out process);
+    return window + "/" + (GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : "?") + "/pid" + process;
+  }
 
   static void LogInputOwner(string stage, IntPtr expectedWindow) {
     // Native keyboard ownership can differ from the WebView's UIA/DOM focus.
@@ -49,7 +59,7 @@ public static class NativeMaterialQa {
     int error = available ? 0 : Marshal.GetLastWin32Error();
     Console.WriteLine("Native theme " + stage + ": targetWindow=" + expectedWindow +
       ", foreground=" + GetForegroundWindow() + ", guiAvailable=" + available + ", guiError=" + error +
-      ", active=" + info.Active + ", focus=" + info.Focus + ", caret=" + info.Caret + ", flags=" + info.Flags);
+      ", active=" + info.Active + ", focus=" + Describe(info.Focus) + ", caret=" + info.Caret + ", flags=" + info.Flags);
   }
 
   // Subscribe before triggering the action; no timing sleeps or readiness polls.
