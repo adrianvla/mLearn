@@ -97,13 +97,13 @@ fn capture_resumes_private_raw_input_and_retry_without_creating_an_attempt() {
     let (item, session) = typed(&mut store);
     let command = capture(&session);
     // When capture commits and a historical migration replay precedes restart/retry.
-    let commit = store.review_capture(&command, &output(&item), 100).unwrap();
+    let commit = store.review_capture(&command, &output(&item)).unwrap();
     drop(store);
     let existing = rusqlite::Connection::open(&path).unwrap();
     existing.pragma_update(None, "user_version", 19).unwrap();
     drop(existing);
     let mut store = ProfileStore::open(&path).unwrap();
-    let retry = store.review_capture(&command, &output(&item), 101).unwrap();
+    let retry = store.review_capture(&command, &output(&item)).unwrap();
     // Then raw input/identity survive, feedback and learner success remain private.
     assert_eq!(retry, commit);
     let encounter = retry.session.encounter.as_ref().unwrap();
@@ -146,7 +146,7 @@ fn validated_rows_not_retrospective_grades_own_assessment_and_correction() {
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     let (item, session) = typed(&mut store);
     let session = store
-        .review_capture(&capture(&session), &output(&item), 100)
+        .review_capture(&capture(&session), &output(&item))
         .unwrap()
         .session;
     let session = reveal(&mut store, &session);
@@ -231,14 +231,14 @@ fn malformed_validation_does_not_partially_capture_or_advance_the_question() {
     let mut malformed = output(&item);
     malformed.outcomes.pop();
     // When the native persistence boundary rejects that result.
-    let result = store.review_capture(&capture(&session), &malformed, 100);
+    let result = store.review_capture(&capture(&session), &malformed);
     // Then the same raw response remains retryable with no receipt or state mutation.
     assert!(result.is_err());
     assert_eq!(store.review_session(&session.id).unwrap(), session);
     assert!(store.review_receipt(&capture(&session)).unwrap().is_none());
     assert!(
         store
-            .review_capture(&capture(&session), &output(&item), 101)
+            .review_capture(&capture(&session), &output(&item))
             .is_ok(),
         "A failed capture transaction must permit the original retry"
     );
@@ -253,7 +253,7 @@ fn revealing_before_capture_keeps_accepted_answers_unassessed() {
     let session = reveal(&mut store, &session);
     // When its copied answer validates and receives Fluent retrospective grades.
     let session = store
-        .review_capture(&capture(&session), &output(&item), 120)
+        .review_capture(&capture(&session), &output(&item))
         .unwrap()
         .session;
     store
@@ -356,7 +356,7 @@ fn captured_unrated_response_closes_unanswered_disclosure_between_sessions() {
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     let (item, session) = typed(&mut store);
     let session = store
-        .review_capture(&capture(&session), &output(&item), 100)
+        .review_capture(&capture(&session), &output(&item))
         .unwrap()
         .session;
     let session = reveal(&mut store, &session);
@@ -474,7 +474,7 @@ fn assistance_worked_out_and_unlisted_results_remain_unassessed() {
             result.outcomes[0].result = ValidationResult::Unassessed;
         }
         session = store
-            .review_capture(&capture(&session), &result, 100)
+            .review_capture(&capture(&session), &result)
             .unwrap()
             .session;
         session = reveal(&mut store, &session);

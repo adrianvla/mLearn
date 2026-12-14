@@ -38,6 +38,42 @@ fn authored_admission_rejects_changed_private_content_and_retains_assistance() {
 }
 
 #[test]
+fn sessions_list_the_last_touched_first_within_one_clock_second() {
+    // Given two sessions paused in order within the same clock second.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let pause = |store: &mut ProfileStore, id: &str| {
+        let item = admission(store, id);
+        let session = start(store, id, &[item], ReviewMode::Continuous);
+        store
+            .review_apply(
+                &ReviewCommand::Pause {
+                    mutation: mutation(&session, &format!("pause-{id}")),
+                },
+                101,
+            )
+            .unwrap()
+            .session
+            .id
+    };
+    let earlier = pause(&mut store, "alpha");
+    let later = pause(&mut store, "zulu");
+    // Then the later one is listed first, also after a restart.
+    let order = |store: &ProfileStore| -> Vec<ReviewSessionId> {
+        store
+            .review_sessions()
+            .unwrap()
+            .into_iter()
+            .map(|session| session.id)
+            .collect()
+    };
+    assert_eq!(order(&store), [later.clone(), earlier.clone()]);
+    drop(store);
+    assert_eq!(order(&ProfileStore::open(&path).unwrap()), [later, earlier]);
+}
+
+#[test]
 fn frozen_membership_hidden_answers_and_exact_paused_restart() {
     // Given duplicate admission inputs and a finite user-selected limit.
     let dir = tempfile::tempdir().unwrap();

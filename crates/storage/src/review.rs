@@ -196,8 +196,8 @@ impl ProfileStore {
             message: None,
         };
         tx.execute(
-            "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,?3)",
-            params![session.id.0, serde_json::to_string(&session)?, now],
+            "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
+            params![session.id.0, serde_json::to_string(&session)?],
         )?;
         if matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
             crate::review_collection_practice::start(&tx, &session)?;
@@ -234,7 +234,7 @@ impl ProfileStore {
             ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
         };
         review_admission::next(&tx, &mut session, None)?;
-        let result = commit(&tx, &command, &session, now)?;
+        let result = commit(&tx, &command, &session)?;
         tx.commit()?;
         Ok(result)
     }
@@ -347,7 +347,7 @@ impl ProfileStore {
         }
         advance_revision(&mut session)?;
         review_state::apply(&tx, &mut session, command, admission, now)?;
-        let result = commit(&tx, command, &session, now)?;
+        let result = commit(&tx, command, &session)?;
         tx.commit()?;
         Ok(result)
     }

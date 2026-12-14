@@ -93,7 +93,7 @@ impl Runtime {
         work.cancellation.check()?;
         let commit = self
             .store
-            .review_capture(command, output, now()?)
+            .review_capture(command, output)
             .map_err(storage_failure)?;
         self.cancel_review_validation(&commit.session.id);
         Ok(Response::Review { commit })

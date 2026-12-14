@@ -136,7 +136,6 @@ impl ProfileStore {
         &mut self,
         command: &ReviewCommand,
         output: &ValidationOutput,
-        now: i64,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
@@ -205,7 +204,7 @@ impl ProfileStore {
             feedback: encounter.conditions.revealed.then(|| output.clone()),
         });
         review::advance_revision(&mut session)?;
-        let result = review_receipts::commit(&tx, command, &session, now)?;
+        let result = review_receipts::commit(&tx, command, &session)?;
         tx.commit()?;
         Ok(result)
     }
