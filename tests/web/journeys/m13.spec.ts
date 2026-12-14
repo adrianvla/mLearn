@@ -19,7 +19,7 @@ async function record(client: RuntimeClient, initial: ReviewSession, quality: At
       grades: encounter.targets.map(target => ({ targetId: target.id, quality, method: 'remembered', easy: false })),
     },
   }));
-  if (session.state === 'active') await client.review(client.prepareReviewMutation(session, { kind: 'stop' }));
+  expect(session.state).toBe('complete');
 }
 
 test('M13 Plan compares a gap, continued reading and deferral without changing admitted work @m13 @plan @reader @review @inspector', async ({ page, nativeCore }, info) => {
@@ -74,8 +74,8 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
   await expect(panel.getByText('Resume learning session', { exact: true })).toBeVisible();
   expect(await client.reviewSession(admitted.id)).toEqual(admitted);
   expect(await client.knowledgeEvidence({ key, after: null })).toEqual(before);
-  await client.review(client.prepareReviewMutation(admitted, { kind: 'stop' }));
-
+  // The learner finishes the admitted exercise; it ends like any single-item Practice.
+  await record(client, admitted, 'fluent');
   for (const grade of ['fluent', 'fluent', 'fluent', 'fluent', 'fluent', 'fluent'] as const)
     await record(client, (await practice(client, card.id)).session, grade);
   await nativeCore.crashRestart();
@@ -83,7 +83,7 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
   await expect(panel.getByText('Continue reading', { exact: true })).toBeVisible();
   await inspect();
   await expect(inspector.getByText(/^Practise for retention · /)).toBeVisible();
-  await expect(inspector.getByText(/9 independent responses/)).toBeVisible();
+  await expect(inspector.getByText(/10 independent responses/)).toBeVisible();
   await expect(inspector.getByTestId('decision-estimate')).not.toHaveText(weak);
   await page.setViewportSize({ width: 420, height: 860 });
   await expect(inspector.getByRole('heading', { name: 'Alternatives' })).toBeVisible();
