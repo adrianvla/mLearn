@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { OutcomeAttribution } from './OutcomeAttribution';
 import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
@@ -132,7 +133,7 @@ export function PlanScreen() {
         {outcomes.length > 1 ? <Select label="Outcome" value={outcome.id} onValueChange={setOutcomeId}
           options={outcomes.map(item => ({ value: item.id, label: item.label }))} />
           : <Text variant="section" accessibilityRole="header">{outcome.label}</Text>}
-        <Text variant="caption" muted selectable>{outcome.attribution}</Text>
+        <OutcomeAttribution key={outcome.id} attribution={outcome.attribution} />
         <Section title="Groups">
           <View style={styles.groups}>
             {outcome.groups.map(group => <Button key={group.id} label={group.label} variant="secondary" size="compact"
