@@ -388,14 +388,20 @@ each with a type and a scope. It replaces asking UI questions in text.
    ```
    Questions are only for product decisions you could not settle from the
    sources of truth. Always give a recommended default.
-3. Start it in the background:
-   `nohup node tools/review/serve.mjs <dir> --notify > <dir>/server.log 2>&1 &`
-   It sends the link through ntfy (Tailscale address when available), takes the
-   next free port if 7790 is busy, and stops itself after 24 hours. It is the
-   only server you may leave running after a run; never restart one on resume.
+3. Start it detached: `node tools/review/serve.mjs <dir> --notify --detach`
+   It moves itself into its own session (so cleaning up your background jobs
+   cannot stop it), writes its link to `<dir>/server.log`, sends the link
+   through ntfy (Tailscale address when available), takes the next free port if
+   7790 is busy, and stops itself after 24 hours. It is the only server you may
+   leave running after a run: never stop it during cleanup, and never restart
+   one on resume.
 
-**At the start of every run**, read `feedback.json` in the newest
-`.mlearn/review/*/` that has one (also when its status is still "draft").
+**At the start of every run, and before starting each task or DAG node of a
+long-running run**, read `feedback.json` in the newest `.mlearn/review/*/` that
+has one (also when its status is still "draft"). Feedback that arrives during a
+run is picked up at the next node boundary; never abandon a node halfway for it.
+Apply review feedback that has not been applied yet (RESUME.md records which
+reviews were applied).
 It holds:
 - `questions`: the chosen option per question; a non-empty `note` overrides it.
 - `pairs.<id>.verdict`: "ok", "needs-work" or "skip".
