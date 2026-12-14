@@ -8,6 +8,7 @@ import { createOcrClient } from './ocrClient';
 import { createConversationClient } from './conversationClient';
 import { createSpeechClient } from './speechClient';
 import { createWatchTogetherClient } from './watchTogetherClient';
+import { createExchangeClient } from './exchangeClient';
 import { createCollectionClient } from './collectionClient';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
@@ -211,6 +212,7 @@ export function createRuntimeClient(transport: Transport) {
     ...createConversationClient(request, () => transport.commandId(), execute),
     ...createSpeechClient(request, () => transport.commandId()),
     ...createWatchTogetherClient(request, command => execute(command)),
+    ...createExchangeClient(request, () => transport.commandId()),
     ...createMaterialClient(request, () => transport.commandId()),
     ...createMaterialBulkClient(execute, () => transport.commandId()),
     ...createMaterialProposalClient(request, () => transport.commandId(), execute),

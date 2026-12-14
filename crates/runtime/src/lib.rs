@@ -1,4 +1,7 @@
 mod analysis;
+mod anki_connect;
+#[cfg(test)]
+mod anki_connect_tests;
 mod capture;
 pub mod catalog;
 mod collection;
@@ -10,6 +13,13 @@ mod document_import;
 mod document_projection;
 mod document_recovery;
 mod document_transport;
+mod exchange;
+mod exchange_anki;
+mod exchange_archive;
+mod exchange_export;
+mod exchange_source;
+mod exchange_v2;
+mod exchange_write;
 mod execution;
 mod graph;
 mod guest;

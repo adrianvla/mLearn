@@ -1,0 +1,91 @@
+{
+  "flashcards": {
+    "a1f4c2e0-0000-4000-8000-000000000001": {
+      "id": "a1f4c2e0-0000-4000-8000-000000000001",
+      "content": {
+        "type": "word",
+        "front": "river",
+        "back": "a large natural stream of water",
+        "reading": "riv-er",
+        "example": "The children walked home along the river.",
+        "context": "walked home along the river",
+        "source": "River walk",
+        "pos": "noun",
+        "imageUrl": "flashcard-image://river.png",
+        "audioUrl": "flashcard-audio://walk.wav"
+      },
+      "state": "review",
+      "ease": 2.5,
+      "interval": 86400000,
+      "dueDate": 1733086400000,
+      "reviews": 3,
+      "lapses": 1,
+      "learningStep": 0,
+      "createdAt": 1733000000000,
+      "lastReviewed": 1733000000000,
+      "lastUpdated": 1733000000000,
+      "tags": [
+        "fixture"
+      ],
+      "language": "en"
+    },
+    "a1f4c2e0-0000-4000-8000-000000000002": {
+      "id": "a1f4c2e0-0000-4000-8000-000000000002",
+      "content": {
+        "type": "sentence",
+        "front": "walk home",
+        "back": "go home on foot",
+        "example": ""
+      },
+      "state": "review",
+      "ease": 2.5,
+      "interval": 86400000,
+      "dueDate": 1733086400000,
+      "reviews": 3,
+      "lapses": 1,
+      "learningStep": 0,
+      "createdAt": 1733000000000,
+      "lastReviewed": 1733000000000,
+      "lastUpdated": 1733000000000,
+      "tags": [
+        "fixture"
+      ],
+      "language": "en",
+      "suspended": true
+    },
+    "a1f4c2e0-0000-4000-8000-000000000003": {
+      "id": "a1f4c2e0-0000-4000-8000-000000000003",
+      "content": {
+        "type": "word",
+        "front": "Fluss",
+        "back": "river",
+        "imageUrl": "flashcard-image://missing.png"
+      },
+      "state": "review",
+      "ease": 2.5,
+      "interval": 86400000,
+      "dueDate": 1733086400000,
+      "reviews": 3,
+      "lapses": 1,
+      "learningStep": 0,
+      "createdAt": 1733000000000,
+      "lastReviewed": 1733000000000,
+      "lastUpdated": 1733000000000,
+      "tags": [
+        "fixture"
+      ],
+      "language": "de"
+    }
+  },
+  "wordCandidates": {},
+  "wordToCardMap": {},
+  "wordStatsMap": {},
+  "knownUntracked": {},
+  "ignoredWords": {},
+  "wordKnowledge": {},
+  "grammarKnowledge": {},
+  "meta": {},
+  "dailyStats": {},
+  "suggestedFlashcards": {},
+  "version": 9
+}
