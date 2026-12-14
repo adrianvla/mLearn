@@ -39,6 +39,8 @@ mod review;
 mod source_file;
 mod speech;
 mod watch;
+mod watch_together;
+mod watch_together_transport;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
 pub use execution::RuntimeExecutor;

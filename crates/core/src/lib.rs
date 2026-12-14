@@ -15,6 +15,7 @@ mod review_policy;
 mod source;
 mod speech;
 mod watch;
+mod watch_together;
 pub use collection::*;
 pub use conversation::*;
 pub use document::*;
@@ -35,6 +36,7 @@ pub use source::{SourceAnchor, SourceLocator};
 pub use speech::*;
 use std::collections::BTreeMap;
 pub use watch::*;
+pub use watch_together::*;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 

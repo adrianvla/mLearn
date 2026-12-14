@@ -19,6 +19,9 @@ pub enum Request {
     Conversation {
         command: crate::ConversationCommand,
     },
+    WatchTogether {
+        command: crate::WatchTogetherCommand,
+    },
     Speech {
         command: crate::SpeechCommand,
     },
