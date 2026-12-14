@@ -276,7 +276,8 @@ impl RuntimeExecutor {
             if !validation
                 && !matches!(
                     request,
-                    Request::GraphNeighborhood { .. }
+                    Request::AnalyzeSource { .. }
+                        | Request::GraphNeighborhood { .. }
                         | Request::PrepareSourcePractice { .. }
                         | Request::PreviewAuthoredPractice { .. }
                         | Request::PrepareCalibration { .. }
