@@ -17,6 +17,12 @@ use mlearn_core::{
     ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExternalStorageRef, MaterialId,
     MaterialOrigin, Response,
 };
+use mlearn_language_host::CodePolicy;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 /// Kept source fields under the names the import preview reported them by: v2 card fields are
 /// grouped ("schedule", "dates"); other formats keep the learner's own field names.
@@ -33,12 +39,6 @@ fn kept(format: ExchangeFormat, unmapped: &[String]) -> Vec<String> {
     }
     names
 }
-use mlearn_language_host::CodePolicy;
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
-};
 
 #[derive(Default)]
 pub(crate) struct ExchangeOwner {
