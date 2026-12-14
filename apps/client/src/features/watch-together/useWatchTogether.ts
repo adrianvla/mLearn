@@ -8,8 +8,6 @@ export type PlaybackState = { readonly playing: boolean; readonly positionMs: nu
 export type SharedPlayer = {
   readonly sourceId: string;
   readonly rate: number;
-  /** The player is paused for the learner's own reasons (inspecting, capturing, a dialog). */
-  readonly held: boolean;
   positionMs(): number;
   follow(state: PlaybackState): Promise<boolean>;
 };
@@ -44,9 +42,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
   const applied = useRef('');
   const resync = useRef(true);
   const outgoing = useRef<{ next: PlaybackState | null; running: boolean }>({ next: null, running: false });
-  const held = player?.held ?? false;
   const sourceId = player?.sourceId ?? null;
-  useEffect(() => { if (held) resync.current = true; }, [held]);
   useEffect(() => { resync.current = true; }, [sourceId]);
 
   const present = useCallback((next: WatchTogetherSession | null) => {
@@ -58,7 +54,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
   const reconcile = useCallback((next: WatchTogetherSession | null) => {
     const shared = next?.playback;
     const current = playerRef.current;
-    if (!next || !shared || !current || current.held || next.localSourceId !== current.sourceId) return;
+    if (!next || !shared || !current || next.localSourceId !== current.sourceId) return;
     const key = `${shared.revision}:${shared.own}`;
     const drifted = shared.playing && !shared.own && Math.abs(current.positionMs() - shared.positionMs) > DRIFT_MS;
     const catchUp = resync.current;

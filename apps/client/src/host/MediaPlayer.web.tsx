@@ -46,7 +46,7 @@ function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undef
     for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
 }
 
-export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
     const [controlHeight, setControlHeight] = useState(64);
@@ -77,10 +77,10 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         }; }
     }); }, [controlHeight, seekTo, follow]);
     const callbacks = useRef({
-        onProgress, onError, onUserPlayback, paused
+        onProgress, onError, onUserPlayback
     });
     callbacks.current = {
-        onProgress, onError, onUserPlayback, paused
+        onProgress, onError, onUserPlayback
     };
     const report = useCallback((playing: boolean) => {
         const video = ref.current;
@@ -93,7 +93,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
     }, [seekTo, report]);
     const togglePlayback = useCallback(() => {
         const video = ref.current;
-        if (!video || callbacks.current.paused)
+        if (!video)
             return;
         if (video.paused)
             void video.play().then(() => report(true), error => callbacks.current.onError('Playback couldn’t start. Press Play again.', String(error)));
@@ -125,7 +125,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         const fullscreenChange = () => setFullscreen(doc.fullscreenElement === doc.documentElement);
         const keydown = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.isComposing || composing || event.keyCode === 229 ||
-                event.altKey || event.ctrlKey || event.metaKey || event.repeat || callbacks.current.paused ||
+                event.altKey || event.ctrlKey || event.metaKey || event.repeat ||
                 !video.isConnected || !video.getClientRects().length)
                 return;
             const target = event.target;
@@ -175,10 +175,6 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         if (ref.current)
             ref.current.playbackRate = playbackRate;
     }, [playbackRate, uri]);
-    useEffect(() => {
-        if (paused)
-            ref.current?.pause();
-    }, [paused]);
     useEffect(() => {
         if (ref.current) applyAudioTrack(ref.current, audioTrack);
     }, [audioTrack, uri]);

@@ -172,11 +172,10 @@ function WatchWorkspace() {
         };
         follow: (state: PlaybackState) => Promise<boolean>;
     } | null>(null);
-    // Inspecting, capturing and dialogs pause only this learner's player, never the room.
-    const held = !!inspection || !!returnedSelection || busy || (transcriptOpen && sidebarInset === 0) || playbackOpen || captureOpen;
+    // Inspecting, capturing, explaining and dialogs never pause playback: the learner inspects in real time.
     const [togetherShown, setTogetherShown] = useState(true);
     const together = useWatchTogether(host.available ? host.client : null, routeFocused, window ? {
-        sourceId: window.source.id, rate: window.source.playbackRate, held,
+        sourceId: window.source.id, rate: window.source.playbackRate,
         positionMs: () => latest.current.position,
         follow: state => controller.current?.follow(state) ?? Promise.resolve(true),
     } : null);
@@ -849,7 +848,7 @@ function WatchWorkspace() {
                         controls={Platform.OS === 'web' ? sourceActions : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
                         audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
-                        paused={held} onUserPlayback={together.publish}
+                        onUserPlayback={together.publish}
                         onController={value => {
                             controller.current = value;
                             setSubtitleInset(value.subtitleBottomInset);
