@@ -49,7 +49,7 @@ pub(crate) struct Staged {
     pub id: String,
     pub format: ExchangeFormat,
     /// Owns the staged media; dropping the staged source removes them.
-    pub directory: tempfile::TempDir,
+    pub _directory: tempfile::TempDir,
     pub items: Vec<StagedItem>,
 }
 
@@ -66,6 +66,7 @@ impl Issues {
         let subject: String = subject.chars().take(128).collect();
         *self.0.entry((reason as u8, subject)).or_default() += 1;
     }
+    /// Failures first, then what was left out; each kind once with its count.
     pub fn into_list(self) -> Vec<ExchangeIssue> {
         let reasons = [
             ExchangeIssueReason::Unmapped,
@@ -75,15 +76,18 @@ impl Issues {
             ExchangeIssueReason::Rejected,
             ExchangeIssueReason::MissingField,
         ];
-        self.0
+        let mut list: Vec<ExchangeIssue> = self
+            .0
             .into_iter()
-            .take(200)
             .map(|((reason, subject), count)| ExchangeIssue {
                 reason: reasons[usize::from(reason)],
                 subject,
                 count,
             })
-            .collect()
+            .collect();
+        list.sort_by_key(|issue| issue.reason == ExchangeIssueReason::Unmapped);
+        list.truncate(200);
+        list
     }
 }
 

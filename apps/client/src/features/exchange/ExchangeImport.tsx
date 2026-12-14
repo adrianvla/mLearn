@@ -11,7 +11,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
 import { IssueList } from './IssueList';
-import { defaultPackage, exchangeFailure, formatLabel, groupLabel, tallyText, type PackageOption } from './copy';
+import { defaultPackage, exchangeFailure, formatLabel, groupLabel, items, tallyText, type PackageOption } from './copy';
 
 type GroupState = { packageId: string; processed: number; total: number; tally: ExchangeTally | null; running: boolean; error: Failure | null };
 const key = (group: ExchangeGroup) => `${group.language ?? ''}\u0000${group.packageId ?? ''}`;
@@ -102,7 +102,7 @@ export function ExchangeImport({ client, host, packages }: {
         const label = groupLabel(group, packages);
         const done = state.tally !== null && state.processed >= state.total;
         return <SettingRow key={key(group)} label={label} description={<>
-          <Text variant="detail" muted>{`${group.items} items${group.imported ? `, ${group.imported} already imported` : ''}`}</Text>
+          <Text variant="detail" muted>{`${items(group.items)}${group.imported ? `, ${group.imported} already imported` : ''}`}</Text>
           {state.running ? <Text variant="detail" accessibilityLiveRegion="polite">{`Importing ${state.processed} of ${state.total}…`}</Text> : null}
           {state.tally ? <Text variant="detail" tone={done ? 'success' : undefined} accessibilityLiveRegion="polite">{tallyText(state.tally)}</Text> : null}
           {state.tally ? <IssueList issues={state.tally.issues} /> : null}
@@ -112,7 +112,7 @@ export function ExchangeImport({ client, host, packages }: {
           {group.packageId ? null : <Select label={`Language for ${label}`} size="compact" value={state.packageId}
             placeholder="Choose language" options={packages} disabled={busy}
             onValueChange={packageId => update(group, value => ({ ...value, packageId }))} />}
-          <Button label={state.error ? 'Retry import' : done ? 'Import again' : `Import ${group.items} items`}
+          <Button label={state.error ? 'Retry import' : done ? 'Import again' : `Import ${items(group.items)}`}
             accessibilityLabel={`Import ${label}`} busy={state.running} disabled={busy || !state.packageId}
             onPress={() => void importGroup(group)} />
         </SettingRow>;

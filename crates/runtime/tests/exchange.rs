@@ -134,7 +134,7 @@ fn v2_profile_copy_imports_once_with_provenance_and_leaves_the_source_unchanged(
     assert_eq!(groups.iter().map(|g| (g["language"].as_str().unwrap(), g["items"].as_u64().unwrap())).collect::<Vec<_>>(), vec![("de", 1), ("en", 2)]);
     let issues: Vec<(String, String)> = preview["issues"].as_array().unwrap().iter()
         .map(|i| (i["reason"].as_str().unwrap().into(), i["subject"].as_str().unwrap().into())).collect();
-    for expected in [("unmapped", "settings"), ("unmapped", "conversations"), ("missing_media", "missing.png"), ("unmapped", "tags")] {
+    for expected in [("unmapped", "settings"), ("unmapped", "conversations"), ("missing_media", "missing.png"), ("unmapped", "tags"), ("unmapped", "schedule")] {
         assert!(issues.contains(&(expected.0.into(), expected.1.into())), "{issues:?}");
     }
     assert!(materials(&runtime, "").is_empty(), "inspection must not write");

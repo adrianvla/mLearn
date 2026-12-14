@@ -143,7 +143,7 @@ impl ExchangeOwner {
             reviews: items.iter().map(|item| item.reviews.len() as u32).sum(),
             issues: issues.into_list(),
         };
-        *lock(&self.staged)? = Some(Staged { id, format, directory, items });
+        *lock(&self.staged)? = Some(Staged { id, format, _directory: directory, items });
         Ok(preview)
     }
 
@@ -259,7 +259,7 @@ fn send(runtime: &Arc<Mutex<Runtime>>, after: Option<MaterialId>) -> Result<(Ank
                     .map_err(storage)?;
                 sent += 1;
             }
-            Err(PeerError::Rejected(_)) => {
+            Err(PeerError::Rejected) => {
                 issues.add(ExchangeIssueReason::Rejected, &content.phrase.chars().take(60).collect::<String>());
             }
             Err(error) => return Err(peer_failure(error)),

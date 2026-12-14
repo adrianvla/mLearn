@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { MaterialId, MaterialOrigin } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { formatLabel } from './copy';
 
@@ -13,6 +14,7 @@ export function MaterialOrigins({ client, materialId, revision }: {
 }) {
   const [origins, setOrigins] = useState<readonly MaterialOrigin[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [fields, setFields] = useState(false);
   useEffect(() => {
     let current = true;
     setFailed(false);
@@ -28,7 +30,12 @@ export function MaterialOrigins({ client, materialId, revision }: {
         <Text variant="caption">{`From ${formatLabel[origin.format]}, imported ${date(origin.importedAtMs)}`}</Text>
         {origin.reviews.length ? <Text variant="detail" muted>
           {`${origin.reviews.length} past reviews there${last ? `, last ${date(last.answeredAtMs)}` : ''}`}</Text> : null}
-        {origin.unmapped.length ? <Text variant="detail" muted>{`Kept from the source: ${origin.unmapped.join(', ')}`}</Text> : null}
+        {origin.unmapped.length ? <View style={styles.fields}>
+          <Text variant="detail" muted>{`${origin.unmapped.length} source ${origin.unmapped.length === 1 ? 'field' : 'fields'} kept with this item`}</Text>
+          <Button label={fields ? 'Hide' : 'Show'} accessibilityLabel={fields ? 'Hide source fields' : 'Show source fields'} variant="quiet" size="compact"
+            onPress={() => setFields(value => !value)} />
+        </View> : null}
+        {fields && origin.unmapped.length ? <Text variant="detail" muted selectable>{origin.unmapped.join(', ')}</Text> : null}
       </View>;
     })}
   </View>;
@@ -37,4 +44,5 @@ export function MaterialOrigins({ client, materialId, revision }: {
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.compact, minWidth: 0 },
   origin: { gap: theme.spacing.tiny, minWidth: 0 },
+  fields: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact, flexWrap: 'wrap' },
 }));
