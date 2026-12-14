@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WatchTogetherSession } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
-import { followSessionState } from './sessionReads';
+import { enterSession, followSessionState, leaveSession } from './sessionReads';
 
 export type PlaybackState = { readonly playing: boolean; readonly positionMs: number };
 export type SharedPlayer = {
@@ -110,6 +110,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
     setError(null);
     try {
       const next = await run(client);
+      enterSession();
       resync.current = true;
       applied.current = '';
       present(next);
@@ -126,6 +127,7 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
     setError(null);
     try {
       await client.leaveWatchTogether();
+      leaveSession();
       present(null);
       setNeedsPlay(false);
     } catch (cause) {
