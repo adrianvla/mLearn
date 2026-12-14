@@ -115,9 +115,11 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             </Primitive.Title>
                                         </View>
                                         <View style={styles.headerActions}>
-                                            <Primitive.Description asChild>
-                                                {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
-                                            </Primitive.Description>
+                                            {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
+                                            {Platform.OS !== 'web' && headerAction ? headerAction :
+                                                <Primitive.Description asChild>
+                                                    {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
+                                                </Primitive.Description>}
                                             {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
                                             {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
