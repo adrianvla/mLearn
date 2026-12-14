@@ -217,7 +217,15 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     let query = AssessmentQuery { package_id: PACKAGE.into(), outcome_id: id("list"), assessment_id: id("fixed") };
     let next: Vec<_> = store.prepare_assessment(&query).unwrap()[0].items.iter().map(|item| item.target_id.clone()).collect();
     assert_eq!(next, ["entry-011", "entry-012", "entry-013"]);
-    assert!(store.validate_assessment(&query, &sections).is_err());
+    // A stale draw still names pool members, but admission refuses to rehearse measured items.
+    let stale = ReviewStart {
+        command_id: "stale".into(), session_id: ReviewSessionId("stale".into()),
+        mode: ReviewMode::Assessment { query: query.clone(), sections: sections.clone() },
+    };
+    assert!(store.review_start(&stale, &admissions(&sections), 600).is_err());
+    let mut foreign = sections.clone();
+    foreign[0].items[0].target_id = "entry-000".into();
+    assert!(store.validate_assessment(&query, &foreign).is_err(), "an item outside the section's pool is rejected early");
 }
 
 #[test]

@@ -3,6 +3,7 @@
 use crate::{ProfileStore, StorageError, knowledge, plan, review_target_practice};
 use mlearn_core::*;
 use rusqlite::{Connection, params, params_from_iter, types::Value};
+use std::collections::BTreeSet;
 
 struct Pool {
     from: String,
@@ -33,14 +34,16 @@ fn pool(
     })
 }
 
+fn count(db: &Connection, sql: &str, values: &[Value]) -> Result<u32, StorageError> {
+    Ok(db.query_row(sql, params_from_iter(values), |row| row.get(0))?)
+}
+
 fn pool_holds(db: &Connection, pool: &Pool, items: u32) -> Result<bool, StorageError> {
-    let found: u32 = db.query_row(&format!("SELECT count(*) FROM (SELECT 1 {} LIMIT {items})", pool.from),
-        params_from_iter(&pool.values), |row| row.get(0))?;
-    Ok(found == items)
+    Ok(count(db, &format!("SELECT count(*) FROM (SELECT 1 {} LIMIT {items})", pool.from), &pool.values)? == items)
 }
 
 fn pool_size(db: &Connection, pool: &Pool) -> Result<u32, StorageError> {
-    Ok(db.query_row(&format!("SELECT count(DISTINCT t.target_id) {}", pool.from), params_from_iter(&pool.values), |row| row.get(0))?)
+    count(db, &format!("SELECT count(DISTINCT t.target_id) {}", pool.from), &pool.values)
 }
 
 pub(crate) fn unavailable(
@@ -65,22 +68,15 @@ pub(crate) fn unavailable(
     Ok(None)
 }
 
-struct Drawn {
-    outcome: OutcomeDefinition,
-    sections: Vec<AssessmentDraw>,
-    pools: Vec<u32>,
-}
-
-fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Drawn, StorageError> {
+fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>, StorageError> {
     let (revision, description, outcome) = plan::outcome(db, &query.package_id, &query.outcome_id)?;
     let blueprint = outcome
         .assessment(&query.assessment_id)
         .ok_or_else(|| StorageError::Invalid("This outcome does not define that assessment".into()))?;
-    let (mut sections, mut pools) = (Vec::new(), Vec::new());
+    let mut sections = Vec::new();
     for section in &blueprint.sections {
         let pool = pool(&description, &outcome, &query.package_id, section).map_err(StorageError::Invalid)?;
-        let size = pool_size(db, &pool)?;
-        if size < section.items {
+        if !pool_holds(db, &pool, section.items)? {
             return Err(StorageError::Invalid(format!("{} has too few items", section.label)));
         }
         // Items without any measurement come first, so repeated runs do not rehearse one sample.
@@ -100,10 +96,44 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Drawn, StorageError>
             }))
             .collect::<Result<_, StorageError>>()?;
         sections.push(AssessmentDraw { section: section.id.clone(), items });
-        pools.push(size);
+    }
+    Ok(sections)
+}
+
+fn changed() -> StorageError {
+    StorageError::Invalid("The assessment's items changed; prepare it again".into())
+}
+
+/// The sections match the blueprint and every item is still in its section's pool.
+/// Cheap early check; only admission redraws to enforce the held-out-first order.
+fn held(db: &Connection, query: &AssessmentQuery, sections: &[AssessmentDraw]) -> Result<(OutcomeDefinition, Vec<Pool>), StorageError> {
+    let (_, description, outcome) = plan::outcome(db, &query.package_id, &query.outcome_id)?;
+    let blueprint = outcome
+        .assessment(&query.assessment_id)
+        .ok_or_else(|| StorageError::Invalid("This outcome does not define that assessment".into()))?;
+    if blueprint.sections.len() != sections.len() {
+        return Err(changed());
+    }
+    let (mut seen, mut pools) = (BTreeSet::new(), Vec::new());
+    for (section, drawn) in blueprint.sections.iter().zip(sections) {
+        let pool = pool(&description, &outcome, &query.package_id, section).map_err(StorageError::Invalid)?;
+        let mut values = pool.values.clone();
+        for item in &drawn.items {
+            if item.package_id != query.package_id || item.capabilities != [section.capability.clone()]
+                || !seen.insert(item.target_id.as_str()) {
+                return Err(changed());
+            }
+            values.push(Value::Text(item.target_id.clone()));
+        }
+        let listed = (pool.values.len() + 1..=values.len()).map(|index| format!("?{index}")).collect::<Vec<_>>().join(",");
+        if drawn.section != section.id || drawn.items.len() != section.items as usize
+            || count(db, &format!("SELECT count(DISTINCT t.target_id) {} AND t.target_id IN ({listed})", pool.from), &values)? != section.items {
+            return Err(changed());
+        }
+        pools.push(pool);
     }
     let outcome = outcome.clone();
-    Ok(Drawn { outcome, sections, pools })
+    Ok((outcome, pools))
 }
 
 pub(crate) fn admit(
@@ -112,8 +142,9 @@ pub(crate) fn admit(
     sections: &[AssessmentDraw],
     admissions: &[ReviewAdmission],
 ) -> Result<u32, StorageError> {
-    if draw(db, query)?.sections != sections {
-        return Err(StorageError::Invalid("The assessment's items changed; prepare it again".into()));
+    // Authoritative: a stale draw would let a learner rehearse items already measured.
+    if draw(db, query)? != sections {
+        return Err(changed());
     }
     let items = ReviewMode::assessment_items(sections);
     let count = review_target_practice::admit(db, &items, &[], admissions)?;
@@ -123,11 +154,19 @@ pub(crate) fn admit(
     Ok(count)
 }
 
-pub(crate) fn start(db: &Connection, session: &ReviewSessionId, query: &AssessmentQuery, now: i64) -> Result<(), StorageError> {
-    let drawn = draw(db, query)?;
+/// Records the run after `admit` accepted these sections in the same transaction.
+pub(crate) fn start(
+    db: &Connection,
+    session: &ReviewSessionId,
+    query: &AssessmentQuery,
+    sections: &[AssessmentDraw],
+    now: i64,
+) -> Result<(), StorageError> {
+    let (outcome, pools) = held(db, query, sections)?;
+    let pools = pools.iter().map(|pool| pool_size(db, pool)).collect::<Result<Vec<_>, _>>()?;
     db.execute(
         "INSERT INTO assessment_runs(session_id,outcome,pools,started_at) VALUES(?1,?2,?3,?4)",
-        params![session.0, serde_json::to_string(&drawn.outcome)?, serde_json::to_string(&drawn.pools)?, now],
+        params![session.0, serde_json::to_string(&outcome)?, serde_json::to_string(&pools)?, now],
     )?;
     Ok(())
 }
@@ -153,16 +192,14 @@ pub(crate) fn resume(db: &Connection, session: &ReviewSessionId, now: i64) -> Re
 impl ProfileStore {
     pub fn prepare_assessment(&self, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
-        let drawn = draw(&tx, query)?;
+        let sections = draw(&tx, query)?;
         tx.commit()?;
-        Ok(drawn.sections)
+        Ok(sections)
     }
 
     pub fn validate_assessment(&self, query: &AssessmentQuery, sections: &[AssessmentDraw]) -> Result<(), StorageError> {
         let tx = self.connection.unchecked_transaction()?;
-        if draw(&tx, query)?.sections != sections {
-            return Err(StorageError::Invalid("The assessment's items changed; prepare it again".into()));
-        }
+        held(&tx, query, sections)?;
         review_target_practice::validate(&tx, &ReviewMode::assessment_items(sections), &[])?;
         tx.commit()?;
         Ok(())

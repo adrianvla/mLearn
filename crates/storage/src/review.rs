@@ -206,8 +206,8 @@ impl ProfileStore {
             ReviewMode::CollectionPractice { .. } => {
                 crate::review_collection_practice::start(&tx, &session)?;
             }
-            ReviewMode::Assessment { query, .. } => {
-                crate::assessment::start(&tx, &session.id, query, now)?;
+            ReviewMode::Assessment { query, sections } => {
+                crate::assessment::start(&tx, &session.id, query, sections, now)?;
             }
             _ => {}
         }
