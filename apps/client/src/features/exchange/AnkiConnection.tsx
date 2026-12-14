@@ -11,7 +11,7 @@ import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { Failure } from '../failure';
 import { IssueList } from './IssueList';
-import { exchangeFailure, peerMessage, tallyText, type PackageOption } from './copy';
+import { exchangeFailure, items, peerMessage, tallyText, type PackageOption } from './copy';
 
 type Form = Omit<AnkiSettings, 'revision'>;
 type Busy = 'load' | 'save' | 'check' | 'pull' | 'send' | null;
@@ -108,7 +108,7 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
     <View accessibilityLiveRegion="polite" testID="anki-status">
       {peer?.state === 'connected' ? <Text variant="detail" tone="success">Connected to Anki.</Text>
         : peer ? <Text variant="detail" muted>{peerMessage[peer.state === 'unavailable' ? peer.reason : 'not_configured'] ?? peerMessage.not_running}</Text> : null}
-      {status ? <Text variant="detail" muted>{`${status.linked} items linked with Anki stay available here when Anki is closed.`}</Text> : null}
+      {status?.linked ? <Text variant="detail" muted>{`${items(status.linked)} linked with Anki ${status.linked === 1 ? 'stays' : 'stay'} available here when Anki is closed.`}</Text> : null}
     </View>
     <SettingRow label="Get notes from Anki" description={<>
       <Text variant="detail" muted>Adds the deck’s notes as Material, with their review history. Notes already here are updated only if you haven’t edited them.</Text>
