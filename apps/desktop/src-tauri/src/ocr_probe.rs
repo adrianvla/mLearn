@@ -107,6 +107,7 @@ pub async fn run(
         .to_owned();
     let state = NativeState {
         clipboard: Mutex::new(None),
+        external_capture: tokio::sync::Semaphore::new(1),
         captures: Arc::new(crate::media_capture::Captures::new()),
         media_base: String::new(),
         runtime: runtime.clone(),
