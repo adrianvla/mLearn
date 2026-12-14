@@ -90,6 +90,26 @@ async function closeInspector() {
     await escapeUntilGone(knowledgePopover,'Escape must close the Knowledge popover before its Inspector');
   await escapeUntilGone('[data-testid="inspector-panel"]','Inspector must finish dismissing before the next source interaction');
 }
+// Failure evidence only: this document's last input, focus, media, cue and Inspector events.
+async function recordEvents() {
+  await script(`if(window.__smokeTrace)return true;
+    const trace=window.__smokeTrace=[];
+    const note=(kind,target)=>{
+      trace.push(Math.round(performance.now())+' '+kind+' '+(target?.closest?.('[aria-label]')?.getAttribute('aria-label')??target?.tagName??''));
+      if(trace.length>300)trace.shift();
+    };
+    for(const kind of ['pointerdown','pointerup','click','keydown','focusin','seeking','seeked','loadedmetadata','emptied','error'])
+      document.addEventListener(kind,event=>note(kind,event.target),true);
+    let panel=false,cue='';
+    new MutationObserver(()=>{
+      const open=!!document.querySelector('[data-testid="inspector-panel"]');
+      if(open!==panel){panel=open;note('inspector '+(open?'opened':'closed'));}
+      const captions=document.querySelector('[data-testid="subtitle-window"]');
+      const text=(captions?.textContent??'')+' words='+(captions?.querySelectorAll('button').length??0);
+      if(text!==cue){cue=text;note('cue '+text);}
+    }).observe(document.body,{subtree:true,childList:true,characterData:true});
+    return true;`);
+}
 // Subscribe before input. Native media properties do not all mutate the DOM.
 async function observeSourceView(condition) {
   await script(`window.__m02View={};window.__m02View.promise=new Promise(resolve=>{
@@ -123,6 +143,7 @@ async function launch() {
   session = result.sessionId;
   assert.ok(session, 'WebDriver session missing');
   await click('Settings');
+  await recordEvents();
 }
 async function openDeveloperSettings() {
   await click('On');
@@ -1019,6 +1040,7 @@ try {
     await screenshot('failure').catch(() => {});
     const body = await script('return document.body.innerText').catch(() => 'No DOM available');
     await writeFile('test-results/desktop/failure.txt', String(body));
+    await script('return window.__smokeTrace??null').then(trace=>writeFile('test-results/desktop/event-trace.json',JSON.stringify(trace,null,2))).catch(()=>{});
     await script(`return {
       viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY},
       regions:Array.from(document.querySelectorAll('[data-testid="inspector-panel"],[data-testid="inspector-panel"] button,[data-testid="annotated-text"],[data-testid="subtitle-window"],[data-testid="subtitle-window"] button')).map(node=>{
