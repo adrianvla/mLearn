@@ -5,7 +5,6 @@
 // then start the app with MLEARN_WATCH_TOGETHER_RELAY=127.0.0.1:7791.
 import { createServer } from 'node:net';
 import { randomInt } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 
 const LINE_BYTES = 8192;
 const MESSAGES_PER_SECOND = 30;
@@ -151,8 +150,11 @@ export async function startWatchRelay({ port = 0, host = '127.0.0.1' } = {}) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// Playwright loads this file through its CommonJS transform, so the script entry avoids
+// import.meta and top-level await.
+if (process.argv[1]?.endsWith('watch-relay.mjs')) {
   const flag = process.argv.indexOf('--port');
-  const relay = await startWatchRelay({ port: flag > 0 ? Number(process.argv[flag + 1]) : 7791 });
-  console.log(`Watch Together development relay on ${relay.address}`);
+  startWatchRelay({ port: flag > 0 ? Number(process.argv[flag + 1]) : 7791 })
+    .then(relay => console.log(`Watch Together development relay on ${relay.address}`))
+    .catch(error => { console.error(error); process.exitCode = 1; });
 }
