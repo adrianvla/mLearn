@@ -19,6 +19,7 @@ import { MaterialProposalReview } from './MaterialProposalReview';
 import { emptyMaterial } from './content';
 import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
 import { ActivityNavigation } from '../navigation';
+import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 
@@ -377,6 +378,7 @@ export function MaterialScreen() {
             </Row>
             {listStatus}
             {opening ? openStatus(opening.id) : null}
+            {editor.material ? <MaterialOrigins client={host.client} materialId={editor.material.id} revision={editor.material.revision} /> : null}
             {editor.material?.content.source ? <>
               <Button label="Return to source" variant="secondary" size="compact" busy={returning?.location === 'editor' && returning.pending}
                 disabled={!!returning?.pending} onPress={() => {
