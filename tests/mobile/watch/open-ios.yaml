@@ -83,8 +83,8 @@ appId: net.kikan.mlearn.v3dev
     timeout: 15000
 - takeScreenshot: '${VIDEO_NAME}-media-picker-before-selection'
 - tapOn:
-    # Select the document cell, not its non-control filename descendant.
-    id: '${VIDEO_NAME}, mp4'
+    # The full-width row's center falls outside the filename (run 49209405608).
+    text: '^${VIDEO_NAME}$'
     enabled: true
 - extendedWaitUntil:
     notVisible:

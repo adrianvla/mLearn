@@ -38,6 +38,9 @@ appId: net.kikan.mlearn.v3dev
 - runFlow:
     file: japanese-inspector.yaml
 - takeScreenshot: native-japanese-inspector-pitch-level
+- tapOn:
+    text: ^Inspect$
+    enabled: true
 - tapOn: Pronunciation details
 - extendedWaitUntil:
     visible: '(Heiban|Atamadaka|Nakadaka|Odaka) \[[0-9]+\].* · .+'
@@ -45,7 +48,7 @@ appId: net.kikan.mlearn.v3dev
 - takeScreenshot: native-japanese-pronunciation-details
 - tapOn: Close Inspector
 # Transcript consumes the same real analysis/presentation, not fixture UI.
-- tapOn: Transcript
+- tapOn: More
 - tapOn:
     id: menu-action-transcript
 - extendedWaitUntil:
@@ -59,11 +62,12 @@ appId: net.kikan.mlearn.v3dev
 - tapOn: Close Inspector
 - tapOn: Close
 - extendedWaitUntil:
-    visible:
-      text: Live word translator
-      enabled: true
+    visible: More
     timeout: 60000
-- tapOn: Live word translator
+- tapOn: More
+- tapOn:
+    id: menu-action-live-words
+    enabled: true
 # Match the actual dictionary meaning/reading button, not only its panel.
 - extendedWaitUntil:
     visible: '.*[Yy]esterday.* · .+'
@@ -74,8 +78,10 @@ appId: net.kikan.mlearn.v3dev
     file: japanese-inspector.yaml
 - takeScreenshot: native-japanese-live-card-inspector
 - tapOn: Close Inspector
-- tapOn: Live word translator
-- tapOn: Subtitle synchronization
+- tapOn: Hide live word translator
+- tapOn: More
+- tapOn:
+    id: menu-action-synchronization
 - extendedWaitUntil:
     visible: 'Subtitle offset(,.*)?'
     timeout: 15000
@@ -114,7 +120,9 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: '今日: untracked.*'
     timeout: 60000
-- tapOn: Playback options
+- tapOn: More
+- tapOn:
+    id: menu-action-playback
 - scrollUntilVisible:
     element: 'Current offset: 15000 ms'
     direction: DOWN
@@ -132,7 +140,9 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: '昨日: untracked.*'
     timeout: 60000
-- tapOn: Subtitle synchronization
+- tapOn: More
+- tapOn:
+    id: menu-action-synchronization
 - tapOn: Hide synchronization
 - assertNotVisible: 'Subtitle offset(,.*)?'
 # Japanese inspection must not alter the original source or its English claim.
