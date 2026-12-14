@@ -111,10 +111,22 @@ appId: net.kikan.mlearn.v3dev
 - tapOn:
     text: ^Inspect$
     enabled: true
-- scrollUntilVisible:
-    element: 'Knowledge(,.*)?'
-    direction: DOWN
-    centerElement: false
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element: 'Knowledge(,.*)?'
+          direction: DOWN
+          centerElement: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          from:
+            id: inspector-body
+          direction: UP
 - tapOn: 'Knowledge(,.*)?'
 - tapOn: Meaning
 - scrollUntilVisible:
