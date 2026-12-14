@@ -32,6 +32,28 @@ async function watchAction(label) {
   await click('More');
   await click(label);
 }
+// The claim controls exist only while the Knowledge popover is open.
+const knowledgePopover='[data-testid="inspector-panel"] [aria-label^="Claim "]';
+async function escapeUntilGone(selector, description) {
+  await script(`const selector=arguments[0];window.__m01Dismiss={};window.__m01Dismiss.promise=new Promise(resolve=>{
+    let settled=false;
+    const finish=pass=>{if(settled)return;settled=true;observer.disconnect();clearTimeout(timer);resolve(pass);};
+    const check=()=>{if(!document.querySelector(selector))finish(true);};
+    const observer=new MutationObserver(check);
+    const timer=setTimeout(()=>finish(false),5000);
+    window.__m01Dismiss.cancel=()=>finish(false);
+    observer.observe(document.documentElement,{subtree:true,childList:true});
+  });return true;`,[selector]);
+  try {
+    await rpc('POST',`/session/${session}/actions`,{actions:[
+      {type:'key',id:'dismiss-inspector',actions:[{type:'keyDown',value:'\uE00C'},{type:'keyUp',value:'\uE00C'}]},
+    ]});
+    const gone=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0];window.__m01Dismiss.promise.then(done);',args:[]});
+    assert.equal(gone,true,description);
+  } finally {
+    await script('window.__m01Dismiss.cancel();delete window.__m01Dismiss;return true;');
+  }
+}
 async function closeInspector() {
   // A newly reopened, above-cue panel grows upward when its real entry arrives.
   // Observe the completed entry and its layout before WebDriver chooses a point;
@@ -62,25 +84,11 @@ async function closeInspector() {
     mutations.observe(document.body,{subtree:true,childList:true,attributes:true});check();
   `,args:[]});
   assert.equal(ready.ready,true,JSON.stringify(ready));
-  await script(`window.__m01Dismiss={};window.__m01Dismiss.promise=new Promise(resolve=>{
-    let settled=false;
-    const finish=pass=>{if(settled)return;settled=true;observer.disconnect();clearTimeout(timer);resolve(pass);};
-    const check=()=>{if(!document.querySelector('[data-testid="inspector-panel"]'))finish(true);};
-    const observer=new MutationObserver(check);
-    const timer=setTimeout(()=>finish(false),5000);
-    window.__m01Dismiss.cancel=()=>finish(false);
-    observer.observe(document.documentElement,{subtree:true,childList:true});
-  });return true;`);
-  try {
-    // The desktop Inspector has no close button; Escape dismisses it.
-    await rpc('POST',`/session/${session}/actions`,{actions:[
-      {type:'key',id:'dismiss-inspector',actions:[{type:'keyDown',value:'\uE00C'},{type:'keyUp',value:'\uE00C'}]},
-    ]});
-    const closed=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0];window.__m01Dismiss.promise.then(done);',args:[]});
-    assert.equal(closed,true,'Inspector must finish dismissing before the next source interaction');
-  } finally {
-    await script('window.__m01Dismiss.cancel();delete window.__m01Dismiss;return true;');
-  }
+  // The desktop Inspector has no close button. Escape closes an open Knowledge
+  // popover first, then the Inspector itself.
+  if (await script('return !!document.querySelector(arguments[0])',[knowledgePopover]))
+    await escapeUntilGone(knowledgePopover,'Escape must close the Knowledge popover before its Inspector');
+  await escapeUntilGone('[data-testid="inspector-panel"]','Inspector must finish dismissing before the next source interaction');
 }
 // Subscribe before input. Native media properties do not all mutate the DOM.
 async function observeSourceView(condition) {
@@ -319,7 +327,9 @@ try {
       const controls=document.querySelector('[data-testid="media-controls"]');
       const r=error.getBoundingClientRect();return {text:error.textContent,besideControls:controls.contains(error),
         visible:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight};`);
-    assert.match(feedback.text, /mlearn_test_rate_write_rejected/);
+    // The notice is a plain sentence; the storage error itself stays off screen.
+    assert.ok(feedback.text.trim() && !feedback.text.includes('mlearn_test_rate_write_rejected'),
+      `A rejected rate must be reported in plain words: ${feedback.text}`);
     assert.ok(feedback.besideControls && feedback.visible, 'Rate failure must remain visible beside its initiating control');
     assert.equal((await native({type:'recent_sources'})).sources.find(source=>source.id===id).playbackRate, 1);
   } finally {
@@ -546,7 +556,8 @@ try {
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
   await click('came: mixed');
   await text('come');
-  await click('Inspect');await click('Knowledge');await click('Meaning');
+  // An asserted claim states its Knowledge in the footer; that control opens the claims.
+  await click('Knowledge: Known');await click('Meaning');
   await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
   await click('Withdraw Meaning claim');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
@@ -764,7 +775,8 @@ try {
    await rpc('POST',windowPath,{...originalRect,width:420,height:560});
    const compact=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0],pending=window.__m01CompactCheck;delete window.__m01CompactCheck;pending.then(done);',args:[]});
    assert.equal(compact.pass,true,JSON.stringify(compact));
-   await click('Knowledge');
+   // The open popover covers the Knowledge control beneath it.
+   await escapeUntilGone(knowledgePopover,'Escape must close the Knowledge popover at the minimum window');
    await screenshot('watch-enlarged-minimum-inspector');
   } finally {
    await rpc('POST',windowPath,originalRect);
@@ -858,7 +870,8 @@ try {
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Exact source position after native restart');
   await click('Children: mixed');await closeInspector();await click('Home');
   await rename(fixture,fixture+'.missing');
-  try {await resumeWatch();await text('reselect');await click('Reselect from Home');}
+  // The notice is a plain sentence; the native cause stays behind Details.
+  try {await resumeWatch();await click('Details');await text('reselect');await click('Reselect from Home');}
   finally {await rename(fixture+'.missing',fixture);}
   await resumeWatch();
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Missing-source recovery keeps progress');
@@ -884,7 +897,7 @@ try {
     video.getClientRects().length&&video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-20)<0.01)`);
   await resumeWatch();
   await observedSourceView('Raw-subtitle source must finish restoring its native position before the seek');
-  await text('English');await text('字幕');
+  await click('Details');await text('English');await text('字幕');
   await observeSourceView(`Array.from(document.querySelectorAll('video')).some(video=>
     video.getClientRects().length&&!video.seeking&&Math.abs(video.currentTime-2)<0.01)&&document.body.innerText.includes('日本語')`);
   await script('document.querySelector("video").currentTime=2');
