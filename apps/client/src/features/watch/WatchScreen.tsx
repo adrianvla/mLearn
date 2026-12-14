@@ -49,7 +49,7 @@ export function WatchScreen() {
     if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="video" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
     if (!host.available) return <AppShell header={<Row>
-        <Button label="Home" variant="quiet" onPress={() => router.dismissTo('/')} />
+        <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
         <Text variant="heading" accessibilityRole="header">Watch</Text>
     </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <WatchWorkspace />;

@@ -30,10 +30,14 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
       <ScrollView testID="app-shell-header" scrollEnabled={compact}
         style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
-      <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.shellContent(contentInset)}>{children}</View>
-      </ScrollView>
+      <View style={styles.shellScroll}>
+        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
+          keyboardShouldPersistTaps="handled">
+          <View style={styles.shellContent(contentInset)}>{children}</View>
+        </ScrollView>
+        {/* Content scrolling under the header fades out instead of meeting a hard edge. */}
+        {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.headerFade(!!navigation, windowMaterial)} /> : null}
+      </View>
     </View>
   </View>;
 }
@@ -106,7 +110,8 @@ const styles = StyleSheet.create((theme) => ({
     width: compact ? '100%' : 200, paddingHorizontal: theme.spacing.compact,
     paddingTop: compact ? theme.spacing.small : theme.spacing.section + theme.spacing.small,
     paddingBottom: theme.spacing.small, gap: theme.spacing.tiny,
-    flexDirection: compact ? 'row' : 'column', flexWrap: 'wrap',
+    // Only the compact strip wraps; a wrapping column sizes to its widest item and loses its right inset.
+    flexDirection: compact ? 'row' : 'column', flexWrap: compact ? 'wrap' : 'nowrap',
   }),
   main: (sidebar: boolean, windowMaterial: boolean) => ({
     flex: 1, minWidth: 0, minHeight: 0,
@@ -115,9 +120,14 @@ const styles = StyleSheet.create((theme) => ({
   }),
   shellHeader: (sidebar: boolean) => ({
     flexShrink: 0, gap: sidebar ? theme.spacing.tiny : theme.spacing.small, paddingHorizontal: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
-    paddingTop: sidebar ? theme.spacing.large : theme.spacing.section + theme.spacing.small,
-    paddingBottom: sidebar ? theme.spacing.large : theme.spacing.medium,
+    paddingTop: sidebar ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
+    paddingBottom: sidebar ? theme.spacing.small : theme.spacing.medium,
   }),
+  headerFade: (sidebar: boolean, windowMaterial: boolean) => {
+    const behind = sidebar ? theme.shell.content : windowMaterial && theme.shell.windowTint ? null : theme.colors.background;
+    return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium,
+      _web: behind ? { backgroundImage: `linear-gradient(180deg, ${behind}, transparent)` } : {} };
+  },
   headerViewport: (compact: boolean) => ({
     flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '35%' : undefined,
   }),

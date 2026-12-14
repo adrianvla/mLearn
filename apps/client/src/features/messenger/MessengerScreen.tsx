@@ -38,7 +38,7 @@ export function MessengerScreen() {
   const params = useLocalSearchParams<{ id?: string; messageId?: string; messageSequence?: string;
     materialId?: string; proposalId?: string; reviewSessionId?: string; reviewEncounterId?: string }>();
   if (!host.available) return <AppShell header={<Row>
-    <Button label="Home" variant="quiet" onPress={() => router.dismissTo('/')} />
+    <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
     <Text variant="heading" accessibilityRole="header">Conversation</Text>
   </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
   return <MessengerWorkspace client={host.client} initialId={typeof params.id === 'string' ? params.id : ''}

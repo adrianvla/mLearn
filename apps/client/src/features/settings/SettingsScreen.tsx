@@ -148,7 +148,7 @@ export function SettingsScreen() {
           <Text variant="heading" accessibilityRole="header" selectable={false}>
             {section === 'general' ? 'Settings' : current.label}</Text></View>
       </View>
-      <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} variant="quiet"
+      <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
         onPress={() => router.canGoBack() ? router.back() : router.replace('/')} /></View>
     </View>
   </>} navigation={<View style={styles.chrome}>
@@ -273,12 +273,12 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create(theme => ({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: theme.spacing.medium },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: theme.spacing.medium },
   heading: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   home: { flexShrink: 0 },
   title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   chrome: { _web: { userSelect: 'none' } },
-  search: { width: '100%', paddingRight: theme.spacing.compact, marginBottom: theme.spacing.compact },
+  search: { width: '100%', marginBottom: theme.spacing.compact },
   content: { minWidth: 0, gap: theme.spacing.large },
   runtimeExample: { borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.large, gap: theme.spacing.medium },
 }));
