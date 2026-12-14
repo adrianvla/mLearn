@@ -100,6 +100,14 @@ fn evidence_pages_preserve_physical_attempts_and_capability_identity_across_rest
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(ids.len(), 40);
     assert!(first.observations.last().unwrap().sequence > second.observations[0].sequence);
+    let estimate = store.decision_prediction(&item, &key("meaning"), 1050).unwrap().unwrap();
+    assert_eq!(estimate.measurements, 20, "worked-out responses cannot update the predictor");
+    assert_eq!(estimate.history, PredictionHistory::CompatibleCheckpoint);
+    let other_direction = ReviewAdmission {
+        probe: ReviewProbe { direction: ReviewDirection::Audio, ..item.probe.clone() },
+        ..item.clone()
+    };
+    assert!(store.decision_prediction(&other_direction, &key("meaning"), 1050).unwrap().is_none());
     store
         .change_claim(&ClaimChange {
             command_id: "claim".into(),
@@ -125,6 +133,32 @@ fn evidence_pages_preserve_physical_attempts_and_capability_identity_across_rest
     assert_eq!(claimed.projection.assessed, Some(true));
     assert_eq!(claimed.projection.status, "claimed_unknown");
     assert_eq!(claimed.observations[0], first.observations[0]);
+    assert_eq!(store.decision_prediction(&item, &key("meaning"), 1050).unwrap(), Some(estimate));
+}
+
+#[test]
+fn undo_and_correction_refilter_the_original_attempt_instead_of_learning_twice() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
+    let item = admission(&mut store, "corrected");
+    let items = std::slice::from_ref(&item);
+    let read = |store: &ProfileStore| store.decision_prediction(&item, &key("meaning"), 1100).unwrap();
+    let first = start(&mut store, "to-correct", items, practice(items));
+    let answered = reveal(&mut store, &first, "reveal-to-correct");
+    let completed = submit(&mut store, &answered, "submit-to-correct");
+    let original = read(&store).unwrap();
+    let undo = store.review_apply(&ReviewCommand::Undo { mutation: mutation(&completed, "undo-to-correct") }, 1020)
+        .unwrap().session;
+    assert!(read(&store).is_none());
+    report(&mut store, &item, 0);
+    let outcome = response(&undo, Some(AttemptQuality::Missed));
+    store.review_apply(&ReviewCommand::Correct { mutation: mutation(&undo, "correct-original"), response: outcome }, 1040)
+        .unwrap();
+    let corrected = read(&store).unwrap();
+    assert_eq!(corrected.measurements, 2);
+    assert!(corrected.chance < original.chance);
+    assert_eq!(store.knowledge(&[key("meaning")]).unwrap()[0].assessed, Some(true),
+        "the later independent response retains authority");
 }
 
 #[test]

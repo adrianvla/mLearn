@@ -33,6 +33,7 @@ mod ocr;
 mod ocr_validation;
 mod plan;
 mod plan_goals;
+mod prediction;
 mod review;
 mod review_admission;
 mod review_attempt;
@@ -55,6 +56,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
+
+const RETRIEVAL_CHECKPOINT_SCHEMA: u32 = 28;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -84,7 +87,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 27 {
+        if version > RETRIEVAL_CHECKPOINT_SCHEMA {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -173,6 +176,10 @@ impl ProfileStore {
         }
         if version < 27 {
             plan::migrate(&transaction)?;
+        }
+        if version < RETRIEVAL_CHECKPOINT_SCHEMA {
+            prediction::migrate(&transaction)?;
+            transaction.pragma_update(None, "user_version", RETRIEVAL_CHECKPOINT_SCHEMA)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;

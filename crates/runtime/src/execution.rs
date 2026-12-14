@@ -552,6 +552,7 @@ fn guest_bearing(request: &Request) -> bool {
         Request::Collection { .. }
         | Request::PrepareCalibration { .. }
         | Request::PlanGoals
+        | Request::LearningDecision { .. }
         | Request::SavePlanGoal { .. }
         | Request::RemovePlanGoal { .. }
         | Request::PlanCoverage { .. }

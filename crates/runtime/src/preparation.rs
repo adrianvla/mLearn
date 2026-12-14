@@ -602,6 +602,7 @@ impl Runtime {
             }
             request @ (Request::Collection { .. }
             | Request::PlanGoals
+            | Request::LearningDecision { .. }
             | Request::SavePlanGoal { .. }
             | Request::RemovePlanGoal { .. }
             | Request::PlanCoverage { .. }

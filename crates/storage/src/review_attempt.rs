@@ -53,7 +53,7 @@ pub(crate) fn submit(
             )),
         )?;
     }
-    review_evidence::observe(db, &attempt, encounter, response)?;
+    review_evidence::observe(db, &attempt, encounter, response, &admission, now)?;
     db.execute(
         "UPDATE review_sessions SET last_attempt=?2 WHERE id=?1",
         params![session.id.0, attempt.0],
@@ -101,6 +101,7 @@ pub(crate) fn undo(db: &Connection, session: &mut ReviewSession) -> Result<(), S
     if restored {
         review_evidence::write_schedule(db, &admission, previous.as_ref())?;
     }
+    crate::prediction::invalidate(db, &attempt)?;
     db.execute(
         "UPDATE review_attempts SET active=0,restored=?2 WHERE id=?1",
         params![attempt.0, restored],
@@ -179,17 +180,20 @@ pub(crate) fn correct(
             None => review_evidence::write_schedule(db, &admission, previous.as_ref())?,
         }
     }
+    // A peer may have checkpointed newer evidence after Undo. The corrected
+    // row re-enters at its original position, so discard that checkpoint too.
+    crate::prediction::invalidate(db, &attempt)?;
     db.execute(
         "DELETE FROM review_observations WHERE attempt_id=?1",
         [&attempt.0],
     )?;
     let mut original = encounter.clone();
     original.conditions = serde_json::from_str(&conditions)?;
-    review_evidence::observe(db, &attempt, &original, response)?;
     db.execute(
         "UPDATE review_attempts SET active=1,response=?2 WHERE id=?1",
         params![attempt.0, serde_json::to_string(response)?],
     )?;
+    review_evidence::observe(db, &attempt, &original, response, &admission, created)?;
     let suspended: Option<String> = db.query_row(
         "SELECT suspended FROM review_sessions WHERE id=?1",
         [&session.id.0],

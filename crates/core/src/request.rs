@@ -397,6 +397,12 @@ pub enum Request {
         query: crate::CalibrationQuery,
     },
     PlanGoals,
+    LearningDecision {
+        #[serde(rename = "packageId")]
+        package_id: String,
+        #[serde(rename = "outcomeId")]
+        outcome_id: Option<String>,
+    },
     SavePlanGoal {
         command: crate::PlanGoalSave,
     },

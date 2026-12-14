@@ -239,6 +239,9 @@ pub enum Response {
     PlanGoals {
         goals: Vec<crate::PlanGoal>,
     },
+    LearningDecision {
+        decision: crate::LearningDecision,
+    },
     PlanGoal {
         goal: crate::PlanGoal,
     },

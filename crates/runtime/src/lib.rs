@@ -48,6 +48,7 @@ mod ocr_source;
 mod operation_leases;
 mod packages;
 mod plan;
+mod learning_decision;
 mod review;
 mod source_file;
 mod speech;
@@ -257,6 +258,9 @@ impl Runtime {
             | Request::PlanCoverage { .. }
             | Request::PrepareAssessment { .. }
             | Request::AssessmentResult { .. }) => self.plan(request),
+            Request::LearningDecision { package_id, outcome_id } => {
+                self.learning_decision(&package_id, outcome_id.as_deref())
+            }
             Request::Collection { query } => self.collection_query(query, false),
             Request::RefreshMaterialCollection { query } => self.collection_query(query, true),
             Request::CreateCollectionSelection { command } => {
