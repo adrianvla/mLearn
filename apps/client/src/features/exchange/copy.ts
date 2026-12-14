@@ -32,16 +32,26 @@ export function exchangeFailure(cause: unknown, fallback: string): Failure {
   return failure(cause, fallback);
 }
 
-export function issueText(issue: ExchangeIssue): string {
-  const times = issue.count > 1 ? ` (${issue.count})` : '';
-  switch (issue.reason) {
-    case 'unmapped': return `${issue.subject}: not imported, kept with the item’s origin${times}`;
-    case 'missing_media': return `${issue.subject}: file missing from the source${times}`;
-    case 'invalid': return `${issue.subject}: couldn’t be read${times}`;
-    case 'conflict': return `${issue.subject}: changed here and in the source; your version was kept${times}`;
-    case 'rejected': return `${issue.subject}: refused by the destination${times}`;
-    case 'missing_field': return `${issue.subject}: has no phrase field as set above, so these notes weren’t imported${times}`;
+function reasonLabel(reason: ExchangeIssue['reason']): string {
+  switch (reason) {
+    case 'unmapped': return 'Kept, not used';
+    case 'missing_media': return 'Missing files';
+    case 'invalid': return 'Couldn’t be read';
+    case 'conflict': return 'Changed in both places, yours kept';
+    case 'rejected': return 'Refused';
+    case 'missing_field': return 'No phrase field';
   }
+}
+
+/** Issues as one line per reason, naming each subject once in the order reported. */
+export function issueGroups(issues: readonly ExchangeIssue[]) {
+  const groups = new Map<ExchangeIssue['reason'], string[]>();
+  for (const issue of issues) {
+    const subjects = groups.get(issue.reason) ?? [];
+    if (!subjects.includes(issue.subject)) subjects.push(issue.subject);
+    groups.set(issue.reason, subjects);
+  }
+  return [...groups].map(([reason, subjects]) => ({ reason, label: reasonLabel(reason), subjects }));
 }
 
 export function tallyText(tally: ExchangeTally): string {

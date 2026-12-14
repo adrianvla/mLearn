@@ -222,7 +222,11 @@ export type MaterialOrigin = { format: ExchangeFormat, originId: string, importe
 /**
  * Source fields kept with the origin because v3 has no owner for them.
  */
-unmapped: Array<string>, };
+unmapped: Array<string>,
+/**
+ * The same fields under learner-facing names ("schedule", "dates"), each once, in source order.
+ */
+kept: Array<string>, };
 
 export type AnkiSettings = { revision: number,
 /**

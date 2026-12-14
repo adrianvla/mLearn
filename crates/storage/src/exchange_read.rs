@@ -47,6 +47,8 @@ impl ProfileStore {
                     imported_at_ms,
                     reviews,
                     unmapped,
+                    // The exchange owner names fields for learners; storage only reads them back.
+                    kept: Vec::new(),
                 })
             })
             .collect()

@@ -82,10 +82,11 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     const preview = page.getByTestId('exchange-preview');
     await expect(preview.getByText(/^mLearn 2 profile · 2 media files\b/)).toBeVisible();
     await expect(preview.getByText('2 items and 9 words', { exact: true })).toBeVisible();
-    await expect(preview.getByText('missing.png: file missing from the source')).toBeVisible();
-    await preview.getByRole('button', { name: /^Show all \d+$/ }).click();
-    await expect(preview.getByText('settings: not imported, kept with the item’s origin')).toBeVisible();
-    await expect(preview.getByText('schedule: not imported, kept with the item’s origin (3)')).toBeVisible();
+    // What stays behind is one collapsed line; opened, it names each kind once.
+    await preview.getByRole('button', { name: /^Not imported \(\d+\)$/ }).click();
+    await expect(preview.getByText('Missing files: missing.png', { exact: true })).toBeVisible();
+    await expect(preview.getByText(/^Kept, not used: .*\bsettings\b/)).toBeVisible();
+    await expect(preview.getByText(/^Kept, not used: .*\bschedule\b/)).toBeVisible();
     expect((await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true })).items).toHaveLength(0);
 
     // Import the English group into the installed English package.
@@ -104,7 +105,11 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     const origins = page.getByTestId('material-origins');
     await expect(origins.getByText(/^From mLearn 2 profile, imported /)).toBeVisible();
     await expect(origins.getByText(/^2 past reviews there, last /)).toBeVisible();
-    await origins.getByRole('button', { name: 'Show source fields', exact: true }).click();
+    // Kept v2 fields read by their grouped names; the raw field names stay behind Details.
+    await expect(origins.getByText(/^Also kept: .*\bschedule\b/)).toBeVisible();
+    await expect(origins.getByText(/^Also kept: .*\bdates\b/)).toBeVisible();
+    await expect(origins.getByText(/(^|, )ease(,|$)/)).toHaveCount(0);
+    await origins.getByRole('button', { name: 'Source field details', exact: true }).click();
     await expect(origins.getByText(/(^|, )ease(,|$)/)).toBeVisible();
     await page.screenshot({ path: info.outputPath('m16-origins.png') });
 
@@ -148,10 +153,12 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     await page.getByLabel('AnkiConnect address', { exact: true }).fill(anki.url);
     await page.getByLabel('Deck', { exact: true }).fill('Vocabulary');
     await page.getByRole('button', { name: 'Save Anki settings', exact: true }).click();
-    await expect(page.getByTestId('anki-status').getByText('Connected to Anki.')).toBeVisible();
+    // The connection check itself shows the state.
+    await expect(page.getByTestId('anki-status')).toHaveAccessibleName('Connected');
     await page.getByRole('button', { name: 'Get notes', exact: true }).click();
     await expect(page.getByText(/^2 of 2 notes · 1 added · 0 already here · 1 past reviews kept$/)).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText('Cloze: has no phrase field as set above, so these notes weren’t imported')).toBeVisible();
+    await page.getByRole('button', { name: 'Details (1)', exact: true }).click();
+    await expect(page.getByText('No phrase field: Cloze', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Send to Anki', exact: true }).click();
     await expect(page.getByText('2 sent', { exact: true })).toBeVisible({ timeout: 60_000 });
     expect(anki.added.map(fields => (fields as { Front: string }).Front).sort()).toEqual(['river', 'walk home']);
@@ -161,9 +168,13 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
 
     // The peer goes away: local Material and links stay, and the state says so in place.
     await anki.close();
-    await page.getByRole('button', { name: 'Check connection', exact: true }).click();
-    await expect(page.getByTestId('anki-status').getByText('Anki isn’t reachable. Open Anki with AnkiConnect, then check again.')).toBeVisible();
-    await expect(page.getByTestId('anki-status').getByText('3 items linked with Anki stay available here when Anki is closed.')).toBeVisible();
+    await page.getByTestId('anki-status').click();
+    await expect(page.getByTestId('anki-status')).toHaveAccessibleName('Not connected');
+    // Why, and what stays usable, is on the button's tooltip rather than narrated below it.
+    await page.mouse.move(0, 0);
+    await page.getByTestId('anki-status').hover();
+    await expect(page.getByTestId('tooltip')).toContainText('Anki isn’t reachable. Open Anki with AnkiConnect, then check again.');
+    await expect(page.getByTestId('tooltip')).toContainText('3 items stay available here while Anki is closed.');
     expect((await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true })).items).toHaveLength(3);
     await page.screenshot({ path: info.outputPath('m16-peer-missing.png') });
 

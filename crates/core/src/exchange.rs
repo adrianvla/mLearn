@@ -187,6 +187,8 @@ pub struct MaterialOrigin {
     pub reviews: Vec<ImportedReview>,
     /// Source fields kept with the origin because v3 has no owner for them.
     pub unmapped: Vec<String>,
+    /// The same fields under learner-facing names ("schedule", "dates"), each once, in source order.
+    pub kept: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

@@ -15,8 +15,24 @@ use crate::{
 use mlearn_core::{
     AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
     ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExternalStorageRef, MaterialId,
-    Response,
+    MaterialOrigin, Response,
 };
+
+/// Kept source fields under the names the import preview reported them by: v2 card fields are
+/// grouped ("schedule", "dates"); other formats keep the learner's own field names.
+fn kept(format: ExchangeFormat, unmapped: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for field in unmapped {
+        let name = match format {
+            ExchangeFormat::MlearnV2 => exchange_v2::subject(field),
+            ExchangeFormat::MlearnArchive | ExchangeFormat::Anki => field,
+        };
+        if !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
+}
 use mlearn_language_host::CodePolicy;
 use std::{
     collections::BTreeMap,
@@ -76,7 +92,9 @@ impl ExchangeOwner {
                 exported: crate::exchange_export::export(runtime, &path, format, now_ms())?,
             },
             ExchangeCommand::Origins { material_id } => ExchangeResult::Origins {
-                origins: lock(runtime)?.store.material_origins(&material_id).map_err(storage)?,
+                origins: lock(runtime)?.store.material_origins(&material_id).map_err(storage)?
+                    .into_iter().map(|origin| MaterialOrigin { kept: kept(origin.format, &origin.unmapped), ..origin })
+                    .collect(),
             },
             ExchangeCommand::ReadAnki => ExchangeResult::AnkiSettings {
                 settings: lock(runtime)?.store.anki_settings().map_err(storage)?,

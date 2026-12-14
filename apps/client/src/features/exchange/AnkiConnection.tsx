@@ -14,6 +14,7 @@ import { IssueList } from './IssueList';
 import { exchangeFailure, items, peerMessage, tallyText, type PackageOption } from './copy';
 
 type Form = Omit<AnkiSettings, 'revision'>;
+const addressHelp = 'The address AnkiConnect listens on, usually http://127.0.0.1:8765.';
 type Busy = 'load' | 'save' | 'check' | 'pull' | 'send' | null;
 const fields: readonly { key: keyof Form; label: string }[] = [
   { key: 'endpoint', label: 'AnkiConnect address' }, { key: 'deck', label: 'Deck' }, { key: 'noteType', label: 'Note type' },
@@ -92,6 +93,16 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   const connected = peer?.state === 'connected';
   const ready = connected && !changed && !!settings?.deck && busy === null;
   const notice = (target: Busy) => error?.target === target ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null;
+  // The check button carries the connection state; why, and what stays usable, is in its tooltip.
+  const reason = peer?.state === 'unavailable' ? peer.reason : null;
+  const unreachable = reason !== null && reason !== 'not_configured';
+  const connection: { label: string; tone: 'positive' | 'negative' | 'neutral'; icon?: 'check' } = connected
+    ? { label: 'Connected', tone: 'positive', icon: 'check' }
+    : unreachable ? { label: 'Not connected', tone: 'negative' } : { label: 'Check connection', tone: 'neutral' };
+  const linked = status?.linked ? `${items(status.linked)} stay available here while Anki is closed.` : '';
+  const connectionDetail = [unreachable && reason ? peerMessage[reason] ?? peerMessage.not_running : '', linked]
+    .filter(Boolean).join(' ') || undefined;
+  const unready = changed ? 'Save the settings first.' : !connected ? 'Connect to Anki first.' : !settings?.deck ? 'Choose a deck first.' : undefined;
 
   return <View style={styles.root}>
     {notice('load')}
@@ -101,35 +112,35 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
           <Select label={label} value={form.deck} placeholder="Choose deck" disabled={busy !== null}
             options={peer.decks.map(deck => ({ value: deck, label: deck }))} onValueChange={deck => setForm({ ...form, deck })} /></View>
         : <TextField key={key} label={label} value={form[key]} editable={busy === null} autoCapitalize="none" autoCorrect={false}
+          help={key === 'endpoint' ? addressHelp : undefined}
           maxLength={key === 'endpoint' ? 2048 : 128} onChangeText={value => setForm({ ...form, [key]: value })} />)}
       <Row>
         <Button label="Save Anki settings" busy={busy === 'save'} disabled={!changed || busy !== null} onPress={() => void save()} />
-        <Button label="Check connection" variant="secondary" busy={busy === 'check'} disabled={busy !== null || changed} onPress={() => void check()} />
+        <Button testID="anki-status" label={connection.label} tone={connection.tone} icon={connection.icon} variant="secondary"
+          busy={busy === 'check'} disabled={busy !== null || changed} onPress={() => void check()}
+          tooltip={changed ? undefined : connectionDetail} accessibilityHint={changed ? 'Save the settings first.' : connectionDetail} />
       </Row>
       {notice('save')}{notice('check')}
     </View> : null}
-    <View accessibilityLiveRegion="polite" testID="anki-status">
-      {peer?.state === 'connected' ? <Text variant="detail" tone="success">Connected to Anki.</Text>
-        : peer ? <Text variant="detail" muted>{peerMessage[peer.state === 'unavailable' ? peer.reason : 'not_configured'] ?? peerMessage.not_running}</Text> : null}
-      {status?.linked ? <Text variant="detail" muted>{`${items(status.linked)} linked with Anki ${status.linked === 1 ? 'stays' : 'stay'} available here when Anki is closed.`}</Text> : null}
-    </View>
-    <SettingRow label="Get notes from Anki" description={<>
-      <Text variant="detail" muted>Adds the deck’s notes as Material, with their review history. Notes already here are updated only if you haven’t edited them.</Text>
+    <SettingRow label="Get notes from Anki" description={pulled || error?.target === 'pull' ? <>
       {pulled ? <Text variant="detail" accessibilityLiveRegion="polite">{`${pulled.processed} of ${pulled.total} notes · ${tallyText(pulled.tally)}`}</Text> : null}
       {pulled ? <IssueList issues={pulled.tally.issues} /> : null}
       {notice('pull')}
-    </>}>
-      <Select label="Language for notes from Anki" size="compact" value={packageId} placeholder="Choose language"
+    </> : undefined}>
+      <Select label="Language for notes from Anki" value={packageId} placeholder="Choose language"
         options={packages} disabled={busy !== null} onValueChange={setPackageId} />
-      <Button label="Get notes" variant="secondary" busy={busy === 'pull'} disabled={!ready || !packageId} onPress={() => void pull()} />
+      <Button label="Get notes" variant="secondary" busy={busy === 'pull'} disabled={!ready || !packageId} onPress={() => void pull()}
+        tooltip={ready && packageId ? 'Adds the deck’s notes as Material with their review history. Notes you edited here stay as they are.' : undefined}
+        accessibilityHint={!ready ? unready : !packageId ? 'Choose a language first.' : undefined} />
     </SettingRow>
-    <SettingRow label="Send Material to Anki" description={<>
-      <Text variant="detail" muted>Adds Material that isn’t in Anki yet as new notes in the chosen deck.</Text>
+    <SettingRow label="Send Material to Anki" description={sent || error?.target === 'send' ? <>
       {sent ? <Text variant="detail" accessibilityLiveRegion="polite">{`${sent.sent} sent`}</Text> : null}
       {sent ? <IssueList issues={sent.issues} /> : null}
       {notice('send')}
-    </>}>
-      <Button label="Send to Anki" variant="secondary" busy={busy === 'send'} disabled={!ready || !settings?.noteType} onPress={() => void send()} />
+    </> : undefined}>
+      <Button label="Send to Anki" variant="secondary" busy={busy === 'send'} disabled={!ready || !settings?.noteType} onPress={() => void send()}
+        tooltip={ready && settings?.noteType ? 'Adds Material that isn’t in Anki yet as new notes in the chosen deck.' : undefined}
+        accessibilityHint={!ready ? unready : !settings?.noteType ? 'Enter a note type first.' : undefined} />
     </SettingRow>
   </View>;
 }

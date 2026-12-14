@@ -24,11 +24,12 @@ const UNMAPPED_FILES: [(&str, &str); 5] = [
 ];
 
 /// The learner-facing name for a v2 card field without a v3 owner.
-fn subject(field: &str) -> &str {
+pub(crate) fn subject(field: &str) -> &str {
     match field {
         "state" | "ease" | "interval" | "dueDate" | "reviews" | "lapses" | "learningStep" | "lastReviewed"
         | "retentionCache" | "scheduleActionOwners" | "scheduleActionGenerations" | "suspended" | "buried" => "schedule",
         "createdAt" | "lastUpdated" => "dates",
+        "pos" => "part of speech",
         other => other,
     }
 }

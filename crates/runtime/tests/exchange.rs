@@ -194,6 +194,10 @@ fn v2_profile_copy_imports_once_with_provenance_and_leaves_the_source_unchanged(
         {"answeredAtMs":1732900000000_i64,"rating":1,"intervalDays":0,"durationMs":8000},
     ]));
     assert!(origins[0]["unmapped"].as_array().unwrap().contains(&json!("ease")));
+    // Learners see those fields by the names the import reported: grouped, each once.
+    let kept = origins[0]["kept"].as_array().unwrap();
+    assert!(kept.contains(&json!("schedule")) && !kept.contains(&json!("ease")));
+    assert_eq!(kept.iter().filter(|name| **name == json!("schedule")).count(), 1);
 
     // A rerun duplicates nothing; a removed item is not resurrected by importing again.
     let again = exchange(&runtime, json!({"action":"inspect","path":source}))["preview"].clone();
@@ -261,6 +265,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     assert_eq!(origins[0]["originId"], "anki:note:1700000000001");
     assert_eq!(origins[0]["reviews"].as_array().unwrap().iter().map(|r| r["rating"].as_u64().unwrap()).collect::<Vec<_>>(), vec![1, 3]);
     assert_eq!(origins[0]["unmapped"], json!(["Hint"]));
+    assert_eq!(origins[0]["kept"], json!(["Hint"]));
 
     // A newer package updates untouched items; an item edited here and in Anki is a conflict.
     let bank = materials(&runtime, "bank")[0].clone();

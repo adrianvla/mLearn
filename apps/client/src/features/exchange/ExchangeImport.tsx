@@ -94,14 +94,16 @@ export function ExchangeImport({ client, host, packages }: {
     <Row>
       <Button label="Choose file to import" icon="plus" variant="secondary" busy={busy && !preview} disabled={busy}
         onPress={() => void choose(false)} />
-      {host.supportsFolders ? <Button label="Choose profile folder" variant="quiet" disabled={busy}
+      {host.supportsFolders ? <Button label="Choose profile folder" variant="secondary" disabled={busy}
         onPress={() => void choose(true)} /> : null}
     </Row>
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
     {preview ? <View style={styles.preview} testID="exchange-preview">
-      <Text variant="section" accessibilityRole="header">{preview.title || formatLabel[preview.format]}</Text>
-      <Text variant="detail" muted>{[formatLabel[preview.format], `${preview.media} media files`,
-        preview.reviews ? `${preview.reviews} past reviews` : null].filter(Boolean).join(' · ')}</Text>
+      <View style={styles.heading}>
+        <Text variant="listTitle" accessibilityRole="header">{preview.title || formatLabel[preview.format]}</Text>
+        <Text variant="detail" muted>{[formatLabel[preview.format], `${preview.media} media files`,
+          preview.reviews ? `${preview.reviews} past reviews` : null].filter(Boolean).join(' · ')}</Text>
+      </View>
       {preview.groups.map(group => {
         const state = groups[key(group)];
         if (!state) return null;
@@ -115,20 +117,21 @@ export function ExchangeImport({ client, host, packages }: {
           {state.error ? <FailureNotice message={state.error.message} detail={state.error.detail} /> : null}
           {!packages.length ? <Text variant="detail" muted>Install a language in Plugins to import these items.</Text> : null}
         </>}>
-          {group.packageId ? null : <Select label={`Language for ${label}`} size="compact" value={state.packageId}
+          {group.packageId ? null : <Select label={`Language for ${label}`} value={state.packageId}
             placeholder="Choose language" options={packages} disabled={busy}
             onValueChange={packageId => update(group, value => ({ ...value, packageId }))} />}
-          <Button label={state.error ? 'Retry import' : done ? 'Import again' : `Import ${contents(group)}`}
+          <Button label={state.error ? 'Retry import' : done ? 'Import again' : 'Import'}
             accessibilityLabel={`Import ${label}`} busy={state.running} disabled={busy || !state.packageId}
             onPress={() => void importGroup(group)} />
         </SettingRow>;
       })}
-      <IssueList issues={preview.issues} title="Not imported from this file" />
+      <IssueList issues={preview.issues} title="Not imported" />
     </View> : null}
   </View>;
 }
 
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.medium, minWidth: 0 },
-  preview: { gap: theme.spacing.compact, minWidth: 0 },
+  preview: { gap: theme.spacing.small, minWidth: 0 },
+  heading: { gap: theme.spacing.tiny / 2, paddingTop: theme.spacing.small },
 }));
