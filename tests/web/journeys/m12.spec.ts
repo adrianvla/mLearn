@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto';
+import { createRuntimeClient } from '@mlearn/runtime-client';
+import { test, expect, installPackage } from './fixture';
+
+// PLAN M12 Review: choose a scope with overlap and an unavailable subgroup, inspect coverage,
+// complete a supported assessment, open the relevant practice and return, and see explicitly what
+// the available scoring and evidence cannot conclude.
+test('M12 Plan scope with overlap and an unavailable group, timed assessment, practice and return @m12 @plan @review @practice @knowledge @home', async ({ page, nativeCore }, info) => {
+  test.setTimeout(1_200_000);
+  page.setDefaultTimeout(20_000);
+  const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+  const packageId = 'org.mlearn.japanese';
+  await installPackage(page, /Japanese/);
+
+  // The package's outcome is offered from Home's Plan destination; coverage first needs its words.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
+  await expect(page.getByText('JLPT vocabulary (reference list)')).toBeVisible();
+  await expect(page.getByText(/not an official syllabus/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Prepare words', exact: true }).click();
+  await page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true }).click();
+  await expect(page.getByText(/^Preparing words · /)).toHaveCount(0, { timeout: 900_000 });
+  await expect(page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true })).toHaveCount(0);
+
+  // Choose overlapping levels and a group this package cannot supply; save a deadline and daily time.
+  await page.goto(`/plan?packageId=${packageId}`);
+  for (const group of ['JLPT N5 vocabulary', 'JLPT N4 vocabulary', 'JLPT N3 vocabulary', 'Grammar'])
+    await page.getByRole('button', { name: group, exact: true }).click();
+  await page.getByRole('textbox', { name: 'Deadline (YYYY-MM-DD)', exact: true }).fill('2027-07-04');
+  await page.getByRole('textbox', { name: 'Minutes per day', exact: true }).fill('20');
+  await page.getByRole('button', { name: 'Save scope', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save changes', exact: true })).toBeDisabled();
+  const [saved] = await client.planGoals();
+  expect(saved).toMatchObject({ packageId, deadline: '2027-07-04', dailyMinutes: 20, revision: 1 });
+
+  // Coverage counts shared words once and keeps the unavailable group out of every count.
+  const coverage = page.getByTestId('plan-coverage');
+  await expect(coverage.getByText(/in more than one group, counted once$/)).toBeVisible();
+  await expect(coverage.getByText('This package supplies no grammar items')).toBeVisible();
+  const inspected = await client.planCoverage(saved!);
+  expect(inspected.overlappingTargets).toBeGreaterThan(0);
+  const memberships = inspected.groups.map(group => group.targets);
+  expect(inspected.distinctTargets).toBeLessThan(memberships.reduce((sum, count) => sum + count, 0));
+  expect(inspected.distinctTargets).toBeGreaterThanOrEqual(Math.max(...memberships));
+  expect(inspected.groups.find(group => group.label === 'Grammar')).toMatchObject({ targets: 0,
+    availability: { state: 'unavailable', reason: { kind: 'unsupplied' } } });
+  const limits = page.getByTestId('plan-limits');
+  await expect(limits.getByText(/^Nothing can be concluded about Grammar/)).toBeVisible();
+  await expect(limits.getByText(/^This list comes from a community source, not an official syllabus/)).toBeVisible();
+  await expect(limits.getByText('No pass mark is defined, so readiness can’t be concluded.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('m12-coverage.png'), fullPage: true });
+
+  // A timed check runs closed-book under the shared learning session; a pause stops its clock.
+  await page.getByRole('button', { name: 'Start JLPT N5 timed vocabulary check', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Assessment', exact: true })).toBeVisible();
+  await expect(page.getByTestId('assessment-clock')).toHaveText(/^Time left \d:\d\d$/);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  for (let item = 0; item < 10; item++) {
+    await expect(page.getByTestId('review-cue')).toBeVisible();
+    await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+    await page.getByRole('button', { name: item < 3 ? /^(All )?Missed$/ : /^(All )?Fluent$/ }).click();
+    await expect(page.getByText(`${item + 1} / 10`)).toBeVisible();
+  }
+  await page.screenshot({ path: info.outputPath('m12-assessment-done.png') });
+  await page.getByRole('button', { name: 'Show results', exact: true }).click();
+
+  // Results link to the actual items, state what the scoring cannot conclude and open their practice.
+  const result = page.getByTestId('assessment-result');
+  await expect(result.getByText(/^7 of 10 correct$/)).toBeVisible();
+  const resultLimits = page.getByTestId('assessment-limits');
+  await expect(resultLimits.getByText('You graded each answer after seeing it; answers weren’t checked independently.')).toBeVisible();
+  await expect(resultLimits.getByText(/^JLPT N5 vocabulary: 10 items of [\d,]+ were asked/)).toBeVisible();
+  await expect(resultLimits.getByText(/they are not JLPT scores and do not predict a pass/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath('m12-result.png'), fullPage: true });
+  await result.getByRole('button', { name: 'Practise 3 missed items', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
+  await expect(page.getByTestId('review-cue')).toBeVisible();
+  const practice = (await client.reviewSessions()).find(session => session.mode.kind === 'target_practice');
+  expect(practice?.mode.kind === 'target_practice' && practice.mode.items.length).toBe(3);
+
+  // Return lands on the same result, which still distinguishes what can and cannot be concluded.
+  await page.getByRole('button', { name: 'Back to Plan', exact: true }).click();
+  await expect(result.getByText(/^7 of 10 correct$/)).toBeVisible();
+  await expect(resultLimits.getByText(/were asked/)).toBeVisible();
+});
