@@ -106,10 +106,15 @@ public static class NativeMaterialQa {
     return null;
   }
 
-  static void Invoke(AutomationElement root, string name) {
-    AutomationElement control = Find(root, name, InvokePattern.Pattern, false)
+  // A dialog trigger publishes ExpandCollapse instead of Invoke, and a tab publishes Toggle.
+  static AutomationElement FindAction(AutomationElement root, string name) {
+    return Find(root, name, InvokePattern.Pattern, false)
       ?? Find(root, name, TogglePattern.Pattern, false)
       ?? Find(root, name, ExpandCollapsePattern.Pattern, false);
+  }
+
+  static void Invoke(AutomationElement root, string name) {
+    AutomationElement control = FindAction(root, name);
     if (control == null) throw new InvalidOperationException("Missing native action: " + name);
     object action;
     if (control.Current.IsOffscreen && control.TryGetCurrentPattern(ScrollItemPattern.Pattern, out action))
@@ -164,7 +169,7 @@ public static class NativeMaterialQa {
   }
 
   static void OpenDeveloperSettings(AutomationElement window) {
-    Wait("Edit theme JSON action", window, delegate { return Find(window, "Edit theme JSON", InvokePattern.Pattern, false); },
+    Wait("Edit theme JSON action", window, delegate { return FindAction(window, "Edit theme JSON"); },
       delegate { Invoke(window, "Developer"); });
   }
 
