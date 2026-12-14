@@ -35,12 +35,37 @@ public static class NativeMaterialQa {
     public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
     public Rect CaretBounds;
   }
+  [StructLayout(LayoutKind.Sequential)]
+  struct KeyboardInput {
+    public ushort Key, ScanCode;
+    public uint Flags, Time;
+    public UIntPtr ExtraInfo;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct MouseInput {
+    public int X, Y;
+    public uint Data, Flags, Time;
+    public UIntPtr ExtraInfo;
+  }
+  // INPUT contains a union whose size and alignment are set by MOUSEINPUT.
+  [StructLayout(LayoutKind.Explicit)]
+  struct InputData {
+    [FieldOffset(0)] public KeyboardInput Keyboard;
+    [FieldOffset(0)] public MouseInput Mouse;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct Input {
+    public uint Type;
+    public InputData Data;
+  }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", SetLastError = true)] static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll", SetLastError = true)]
+  static extern uint SendInput(uint count, Input[] inputs, int size);
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
@@ -54,12 +79,34 @@ public static class NativeMaterialQa {
 
   static void LogInputOwner(string stage, IntPtr expectedWindow) {
     // Native keyboard ownership can differ from the WebView's UIA/DOM focus.
+    // Read the target window's own input queue so a launch that is not yet foreground is described too.
     GuiThreadInfo info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf(typeof(GuiThreadInfo)) };
-    bool available = GetGUIThreadInfo(0, ref info);
+    uint owner;
+    bool available = GetGUIThreadInfo(GetWindowThreadProcessId(expectedWindow, out owner), ref info);
     int error = available ? 0 : Marshal.GetLastWin32Error();
     Console.WriteLine("Native theme " + stage + ": targetWindow=" + expectedWindow +
       ", foreground=" + GetForegroundWindow() + ", guiAvailable=" + available + ", guiError=" + error +
       ", active=" + info.Active + ", focus=" + Describe(info.Focus) + ", caret=" + info.Caret + ", flags=" + info.Flags);
+  }
+
+  static Input Key(ushort key, bool up = false) {
+    return new Input { Type = 1, Data = new InputData {
+      Keyboard = new KeyboardInput { Key = key, Flags = up ? 2u : 0u }
+    }};
+  }
+
+  static void PasteTheme(IntPtr window) {
+    if (GetForegroundWindow() != window)
+      throw new InvalidOperationException("The owned test window lost native input before paste");
+    const ushort control = 0x11;
+    // Submit a single ordered native batch, checking admission instead of assuming
+    // that two separate SendKeys calls reached the focused WebView.
+    Input[] keys = { Key(control), Key('A'), Key('A', true), Key('V'), Key('V', true), Key(control, true) };
+    uint sent = SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(Input)));
+    int error = Marshal.GetLastWin32Error();
+    if (sent != keys.Length)
+      throw new InvalidOperationException("Windows admitted " + sent + "/" + keys.Length +
+        " theme keystrokes (Win32 error " + error + ")");
   }
 
   // Subscribe before triggering the action; no timing sleeps or readiness polls.
@@ -166,6 +213,7 @@ public static class NativeMaterialQa {
     });
     Console.WriteLine("Native mLearn HWND: " + window.Current.NativeWindowHandle);
     Wait("Home Settings action", window, delegate { return Find(window, "Settings", InvokePattern.Pattern); }, delegate {});
+    LogInputOwner("after launch", new IntPtr(window.Current.NativeWindowHandle));
     return window;
   }
 
@@ -199,6 +247,7 @@ public static class NativeMaterialQa {
     SetForegroundWindow(handle);
     if (GetForegroundWindow() != handle)
       throw new InvalidOperationException("The owned test window cannot receive native input");
+    LogInputOwner("before editor focus " + theme, handle);
     Wait("Theme JSON keyboard focus", dialog,
       delegate { return editor.Current.HasKeyboardFocus ? editor : null; },
       delegate { editor.SetFocus(); });
@@ -225,8 +274,7 @@ public static class NativeMaterialQa {
             Console.WriteLine("Native theme clipboard " + theme + ": expectedInput=" +
               String.Equals(Clipboard.GetText(), input, StringComparison.Ordinal));
             LogInputOwner("before select-all " + theme, handle);
-            SendKeys.SendWait("^a");
-            SendKeys.SendWait("^v");
+            PasteTheme(handle);
             LogInputOwner("after paste " + theme, handle);
           } catch (Exception error) { inputFailure = error; }
         });
@@ -307,6 +355,17 @@ public static class NativeMaterialQa {
         Save(window, slate, "Slate");
       }
       Save(window, dark, "Dark Quartz");
+      // The first edit after a restart lost native input in two runs while a single
+      // restart passed in three others. Restart repeatedly; any loss still ends Run.
+      for (int restart = 1; restart <= 4; restart++) {
+        Console.WriteLine("Native theme restart cycle " + restart + "/4");
+        Close(window, process);
+        process = null;
+        window = Start(application, output, delegate(Process launched) { process = launched; });
+        Settings(window);
+        if (restart % 2 == 1) Save(window, slate, "Slate");
+        else Save(window, dark, "Dark Quartz");
+      }
       Close(window, process);
       process = null;
       window = Start(application, output, delegate(Process launched) { process = launched; });
