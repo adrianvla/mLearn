@@ -12,7 +12,7 @@ function timeLabel(seconds: number) {
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 /** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
-const thumbWidth = (compact: boolean) => compact ? 8 : 4;
+const thumbWidth = (compact: boolean) => compact ? 10 : 4;
 function MediaRange({ label, value, maximum, onChange, valueText, compact = false }: {
     readonly label: string;
     readonly value: number;
@@ -26,7 +26,7 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
     return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
         <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
         {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
-        <View pointerEvents="none" style={styles.thumbLane()}>
+        <View pointerEvents="none" style={styles.thumbLane(compact)}>
             <View style={[styles.thumb(compact), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
         </View>
         <input type="range" aria-label={label} min={0} max={maximum} step="any"
@@ -248,16 +248,19 @@ const styles = StyleSheet.create(theme => ({
     },
     controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
     spacer: { flex: 1 },
-    range: (compact: boolean) => ({ height: compact ? 32 : 12, width: compact ? 80 : '100%',
-        justifyContent: 'center', paddingHorizontal: 3, marginRight: compact ? 8 : 0 }),
+    range: (compact: boolean) => ({ height: compact ? 32 : 12, width: compact ? 96 : '100%',
+        justifyContent: 'center', paddingHorizontal: compact ? 0 : 3, marginRight: compact ? 8 : 0 }),
     rangeFocus: { borderRadius: 3, borderWidth: 1, borderColor: theme.media.text },
-    // The compact (volume) thumb stands taller than its thin track, like a fader.
-    track: (compact: boolean) => ({ height: compact ? 14 : 4, borderWidth: compact ? 0 : 1, borderColor: theme.media.border,
-        borderRadius: compact ? 7 : 0, overflow: 'hidden', backgroundColor: theme.media.badge }),
-    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: 0,
-        backgroundColor: compact ? theme.media.border : theme.media.muted }),
-    thumbLane: () => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: 3, right: 3 }),
-    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 24 : 6,
-        borderWidth: 1, borderColor: theme.media.muted, backgroundColor: compact ? theme.media.muted : theme.media.badge,
-        borderRadius: compact ? 4 : 1 }),
+    // The volume fader (Watch golden): a recessed outlined well with a quiet inset level and a
+    // slim thumb standing just proud of the well.
+    track: (compact: boolean) => ({ height: compact ? 24 : 4, borderWidth: 1, borderColor: theme.media.border,
+        borderRadius: compact ? theme.radius : 0, overflow: 'hidden', padding: compact ? 2 : 0,
+        backgroundColor: compact ? theme.media.footer : theme.media.badge }),
+    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: compact ? theme.radius - 2 : 0,
+        backgroundColor: compact ? theme.media.badge : theme.media.muted }),
+    thumbLane: (compact: boolean) => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: compact ? 2 : 3, right: compact ? 2 : 3 }),
+    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 28 : 6,
+        borderWidth: 1, borderColor: theme.media.muted,
+        backgroundColor: compact ? theme.media.border : theme.media.badge,
+        borderRadius: compact ? 3 : 1 }),
 }));
