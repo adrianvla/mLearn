@@ -114,7 +114,8 @@ const styles = StyleSheet.create(theme => ({
   header: (top: number, controls: number) => ({
     flexDirection: 'row', alignItems: 'center',
     paddingTop: top + theme.spacing.small, paddingBottom: theme.spacing.small,
-    paddingLeft: controls ? controls + theme.spacing.section + theme.spacing.tiny : theme.spacing.compact,
+    // Beside the traffic lights exactly as the Reader and Watch toolbars sit, and flush without them.
+    paddingLeft: Math.max(controls, theme.spacing.compact),
     paddingRight: theme.spacing.compact, backgroundColor: theme.colors.surface,
     borderBottomWidth: 1, borderColor: theme.colors.border,
   }),
