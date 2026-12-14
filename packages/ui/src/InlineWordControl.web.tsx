@@ -2,6 +2,7 @@ import { useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
 import { PronunciationReading } from './PronunciationReading';
+import { wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
 
 export function InlineWordContent(props: InlineWordContentProps) {
@@ -9,31 +10,38 @@ export function InlineWordContent(props: InlineWordContentProps) {
     return <ThemedWordContent {...props} />;
 }
 
-function ThemedWordContent({ segments, variant = 'body', status, level, starCollapse }: InlineWordContentProps) {
+function ThemedWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
     const { theme } = useUnistyles();
     const { _web: sourceWeb, ...source } = theme.typography[variant];
     const { _web: rubyWeb, ...ruby } = theme.typography[
         variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'
     ];
+    // A reading has its word's colour whether or not it carries a pitch contour.
+    const neutral = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text;
+    // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
+    const color = coloring ? wordColor(coloring, presentation, status, neutral) ?? neutral
+        : status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : neutral;
     return <span style={{
         display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' ? theme.colors.text : theme.media.text,
+        color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-        ...(variant === 'subtitle' ? { textShadow: `0 1px 4px ${theme.media.background}` } : {}),
+        // A close dark outline keeps subtitles legible over bright frames; the soft shadow lifts them.
+        ...(variant === 'subtitle' ? { textShadow: [0, 0, 1].map(blur => `0 0 ${blur + 1.5}px ${theme.media.background}`)
+            .concat(`0 1px 4px ${theme.media.background}`).join(', ') } : {}),
     }}>{segments.map((segment, index) => segment.reading ? <ruby key={index} style={{
         display: 'inline-flex', flexDirection: 'column-reverse', alignItems: 'center', maxWidth: '100%', verticalAlign: 'bottom',
     }}>
         <span style={{ minWidth: 0, width: '100%', maxWidth: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{segment.reading.base ?? segment.text}</span><rp>(</rp><rt style={{
             ...ruby, ...rubyWeb, display: 'block', maxWidth: '100%', lineHeight: `${ruby.lineHeight}px`,
-        }} title={segment.reading.attribution}>
-            {segment.contour ? <PronunciationReading contour={segment.contour}
+        }}>
+            {segment.contour ? <PronunciationReading contour={segment.contour} color={color}
                 variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> : segment.reading.text}
         </rt><rp>)</rp>
     </ruby> : segment.contour ? <PronunciationReading key={index} contour={segment.contour}
-        color={status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : undefined}
+        color={color}
         variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> : segment.text)}
-        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}</span>;
+        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</span>;
 }
 
 export function InlineWordControl(props: InlineWordProps) {

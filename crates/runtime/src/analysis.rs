@@ -205,13 +205,20 @@ impl Runtime {
                 .map_or(0, |value| value.offset as usize)
                 .min(block.text.len() - 1);
             // A viewport moves among stable source chunks, not one fresh analysis per pixel.
-            let mut start = offset / 1024 * 1024;
-            while !block.text.is_char_boundary(start) {
-                start -= 1;
-            }
-            let mut end = (start + 1024).min(block.text.len());
-            while !block.text.is_char_boundary(end) {
-                end -= 1;
+            let boundary = |nominal: usize| {
+                let mut byte = nominal.min(block.text.len());
+                while !block.text.is_char_boundary(byte) {
+                    byte -= 1;
+                }
+                byte
+            };
+            let nominal = offset / 1024 * 1024;
+            let mut start = boundary(nominal);
+            let mut end = boundary(nominal + 1024);
+            // A scalar crossing the nominal boundary belongs wholly to the next chunk.
+            if offset >= end {
+                start = end;
+                end = boundary(nominal + 2048);
             }
             slices.push(DocumentSlice { block, start, end });
         }

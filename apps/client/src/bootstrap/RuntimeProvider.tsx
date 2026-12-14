@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useStat
 import { createHost } from '../host/createHost';
 import {applyTheme} from '@mlearn/theme/runtime';
 import type { Host } from '../host/types';
+export type { Playback, SpeechHost } from '../host/speechCapture';
 import { WindowChrome } from '../host/WindowChrome';
 import { UIProvider } from '@mlearn/ui/provider';
 import type { ViewPreferences } from '@mlearn/contracts';
@@ -12,6 +13,7 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
   const host = useMemo(createHost, []);
   const [windowMaterial, setWindowMaterial] = useState(false);
   const [viewPreferences, setViewPreferences] = useState<ViewPreferences | null>(null);
+  const [connected, setConnected] = useState(false);
   useLayoutEffect(() => {
     if (host.available && host.initialTheme) applyTheme(host.initialTheme);
   }, [host]);
@@ -21,10 +23,18 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
     let stop: (() => void) | undefined;
     host.subscribeWindowMaterial(value => { if (active) setWindowMaterial(value); })
       .then(unsubscribe => { if (active) stop = unsubscribe; else unsubscribe(); })
-      .catch(error => { console.error('Native window material unavailable', error); });
+      // Without native translucency the opaque theme background is the supported presentation;
+      // the host records the platform reason in its own log.
+      .catch(() => { if (active) setWindowMaterial(false); });
     return () => { active = false; stop?.(); };
   }, [host]);
-  useEffect(()=>{let active=true;if(host.available)host.client.snapshot().then(s=>{if(active){applyTheme(s.theme);setViewPreferences(s.viewPreferences??null);}}).catch(()=>{/* Screens expose runtime recovery beside their action. */});return()=>{active=false;};},[host]);
+  useEffect(()=>{let active=true;if(host.available)host.client.snapshot().then(s=>{if(active){applyTheme(s.theme);setViewPreferences(s.viewPreferences??null);setConnected(true);}}).catch(()=>{/* Screens expose runtime recovery beside their action. */});return()=>{active=false;};},[host]);
+  // Effects run after their commit, so this fires once the first screen has rendered with a
+  // runtime client that has answered; the host prints its readiness line once.
+  useEffect(() => {
+    if (!connected || !host.available || !host.reportReady) return;
+    host.reportReady().catch((error: unknown) => console.error('Development readiness was not reported', error));
+  }, [connected, host]);
   const view = useMemo(() => ({ value: viewPreferences, publish: setViewPreferences }), [viewPreferences]);
   return <RuntimeContext.Provider value={host}><ViewPreferencesContext.Provider value={view}><UIProvider windowMaterial={windowMaterial}>
     {children}<WindowChrome />

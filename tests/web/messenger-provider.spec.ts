@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import { test, openNativeConversation } from './messenger-native-fixture';
 
-test('an explicitly rejected provider endpoint can be corrected in the same dialog', async ({ page, nativeCore }) => {
+test('an explicitly rejected provider endpoint can be corrected in the same dialog @messenger @settings', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
@@ -35,7 +35,7 @@ test('an explicitly rejected provider endpoint can be corrected in the same dial
   expect(nativeCore.metadata().providerRequests).toBe(1);
 });
 
-test('a lost provider receipt keeps its exact configuration until acknowledged retry', async ({ page, nativeCore }) => {
+test('a lost provider receipt keeps its exact configuration until acknowledged retry @messenger @settings', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();

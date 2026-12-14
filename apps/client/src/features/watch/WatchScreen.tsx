@@ -1,41 +1,67 @@
+import { TextColoringScope } from '../linguistic';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useIsFocused, usePreventRemove } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import { Row } from '@mlearn/ui/layout';
+import { AppShell, Row } from '@mlearn/ui/layout';
 import { Dialog, dialogSidebarBreakpoint, dialogSidebarWidth } from '@mlearn/ui/dialog';
 import { TextField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
 import type { TextBounds } from '@mlearn/ui/inline-word';
-import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection } from '@mlearn/contracts';
+import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
+import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type Inspection } from '../inspector';
 import { Transcript } from './Transcript';
 import { LiveWordCards } from './LiveWordCards';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
-import { cueAnchor, emptyMaterial, MaterialEditor } from '../material';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { failure, type Failure } from '../failure';
+import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
 };
+const limitationNames: Record<SubtitleLimitation, string> = { styling: 'styling', positioning: 'positioning', effects: 'effects' };
+/** The top bar names the source, never its file: a title that is only the file name loses its extension. */
+function displayTitle(source: SourceWindow['source']) {
+    const file = source.mediaPath.split(/[\\/]/).pop() ?? '';
+    const extension = file.lastIndexOf('.');
+    return source.title === file && extension > 0 ? file.slice(0, extension) : source.title;
+}
+function listLimitations(values: readonly SubtitleLimitation[]) {
+  const names = values.map(value => limitationNames[value]);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+}
+
 export function WatchScreen() {
-    const params = useLocalSearchParams<{ id?: string; packageId?: string; materialId?: string; reviewSessionId?: string; reviewEncounterId?: string }>();
-    if (!params.id && !params.materialId && !params.reviewSessionId && !params.reviewEncounterId)
+    const host = useRuntime();
+    const router = useRouter();
+    const params = useLocalSearchParams<{ id?: string; packageId?: string; materialId?: string; proposalId?: string; reviewSessionId?: string; reviewEncounterId?: string }>();
+    if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="video" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
+    if (!host.available) return <AppShell header={<Row>
+        <Button label="Home" variant="quiet" onPress={() => router.dismissTo('/')} />
+        <Text variant="heading" accessibilityRole="header">Watch</Text>
+    </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <WatchWorkspace />;
 }
 function WatchWorkspace() {
     const host = useRuntime();
     const router = useRouter();
+    const navigation = useNavigation();
+    const routeFocused = useIsFocused();
     const params = useLocalSearchParams<{
         id: string;
         materialId?: string;
+        proposalId?: string;
         reviewSessionId?: string;
         reviewEncounterId?: string;
     }>();
@@ -51,13 +77,24 @@ function WatchWorkspace() {
     const [transcriptBatch, setTranscriptBatch] = useState<AnalysisBatch | null>(null);
     const [position, setPosition] = useState(0);
     const [inspection, setInspection] = useState<Inspection | null>(null);
+    // Words the learner inspected in this source feed the Vocabulary "Hovered words" view, as in the Reader.
+    const [hovered, setHovered] = useState<ReadonlySet<string>>(new Set());
+    const [playerAudioTracks, setPlayerAudioTracks] = useState(0);
+    useEffect(() => { setHovered(new Set()); }, [id]);
+    // The Inspector stays over the video, beside a docked transcript or vocabulary sidebar.
+    const withRegion = (value: Inspection): Inspection => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
+    function inspect(value: Inspection) {
+        setInspection(withRegion(value));
+        setHovered(previous => value.targets.every(target => previous.has(target)) ? previous
+            : new Set([...previous, ...value.targets]));
+    }
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);
     const restoredInspection = useRef<SourceAnchor | null>(null);
     const selectedSource = useRef(returnedSelection);
     selectedSource.current = returnedSelection;
-    const [error, setError] = useState('');
-    const [analysisError, setAnalysisError] = useState('');
+    const [error, setError] = useState<Failure | null>(null);
+    const [analysisError, setAnalysisError] = useState<Failure | null>(null);
     const [analysisPending, setAnalysisPending] = useState(false);
     const analysisStarted = useRef(0);
     useLayoutEffect(() => {
@@ -69,8 +106,11 @@ function WatchWorkspace() {
         });
         return () => cancelAnimationFrame(frame);
     }, [batch]);
-    const [saveError, setSaveError] = useState('');
+    const [saveError, setSaveError] = useState<Failure | null>(null);
     const [busy, setBusy] = useState(false);
+    const [replacement, setReplacement] = useState<{ from: string; to: string; owner: object | null } | null>(null);
+    const [opening, setOpening] = useState(false);
+    const [updating, setUpdating] = useState(false);
     const [transcriptOpen, setTranscriptOpen] = useState(false);
     const [vocabulary, setVocabulary] = useState(false);
     const sidebarInset = transcriptOpen && Platform.OS === 'web' && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
@@ -79,15 +119,17 @@ function WatchWorkspace() {
     const [synchronizationOpen, setSynchronizationOpen] = useState(false);
     const [liveWordsOpen, setLiveWordsOpen] = useState(false);
     const [captureOpen, setCaptureOpen] = useState(false);
+    const captureEditor = useRef<MaterialEditorHandle>(null);
     const [subtitleCapture, setSubtitleCapture] = useState<SourceAnchor | null>(null);
-    const liveWordTrigger = useRef<View>(null);
-    const synchronizationTrigger = useRef<View>(null);
+    const [captureText, setCaptureText] = useState('');
+    // The golden player bar keeps one menu; capture, translator, sync and playback live in it.
+    const moreTrigger = useRef<View>(null);
     const offsetTrigger = useRef<View>(null);
-    const playbackTrigger = useRef<View>(null);
     const playbackOpener = useRef<'toolbar' | 'offset'>('toolbar');
     const [offsetDraft, setOffsetDraft] = useState('0');
-    const [playbackError, setPlaybackError] = useState('');
+    const [playbackError, setPlaybackError] = useState<Failure | null>(null);
     const [languages, setLanguages] = useState<PluginSummary[]>([]);
+    const languageUpdated = !!window && languages.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion);
     const [sourceReload, setSourceReload] = useState(0);
     const [analysisReload, setAnalysisReload] = useState(0);
     const latest = useRef({
@@ -99,6 +141,7 @@ function WatchWorkspace() {
     const consumedReturn = useRef('');
     const activeSource = useRef(id);
     const focused = useRef<object | null>(null);
+    const departure = useRef<object | null>(null);
     activeSource.current = id;
     useEffect(() => {
         const node = returnedCue.current;
@@ -114,9 +157,9 @@ function WatchWorkspace() {
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            setInspection({ sourceForm: token.text, context: returnedSelection.text, targets: token.targets,
+            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), targets: token.targets,
                 packageRevision: batch.packageRevision, sourceAnchor: returnedSelection,
-                anchor: { ...bounds, measure, restoreFocus: () => node.focus() } });
+                anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
     }, [batch, returnedSelection]);
     const saveFailed = useRef(false);
@@ -129,15 +172,16 @@ function WatchWorkspace() {
     } | null>(null);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     useEffect(() => {
-        if (!host.available || !playbackOpen) return;
+        // A failed analysis may only mean an updated package is installed; that recovery needs the list.
+        if (!host.available || !playbackOpen && !analysisError) return;
         let active = true;
         void host.client.snapshot().then(snapshot => {
             if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
         }).catch((cause: unknown) => {
-            if (active) setPlaybackError(cause instanceof Error ? cause.message : String(cause));
+            if (active) setPlaybackError(failure(cause, 'Playback settings couldn’t be loaded.'));
         });
         return () => { active = false; };
-    }, [host, playbackOpen]);
+    }, [host, playbackOpen, analysisError]);
     useFocusEffect(useCallback(() => {
         if (!host.available)
             return;
@@ -147,6 +191,8 @@ function WatchWorkspace() {
         const current = host.client.beginSourceSession();
         session.current = current;
         setBusy(false);
+        setOpening(false);
+        setUpdating(false);
         setWindow(previous => previous?.source.id === id ? previous : null);
         setBatch(null);
         setInspection(null);
@@ -159,11 +205,14 @@ function WatchWorkspace() {
         setCaptureOpen(false);
         setSubtitleCapture(null);
         void current.ready.then(async () => {
-            if (typeof params.reviewSessionId === 'string' && typeof params.reviewEncounterId === 'string') {
-                const restored = await host.client.returnReviewSource(params.reviewSessionId, params.reviewEncounterId);
+            const restored = typeof params.proposalId === 'string'
+                ? await host.client.returnMaterialProposalSource(params.proposalId)
+                : typeof params.reviewSessionId === 'string' && typeof params.reviewEncounterId === 'string'
+                    ? await host.client.returnReviewSource(params.reviewSessionId, params.reviewEncounterId) : null;
+            if (restored) {
                 if (restored.type !== 'material_source' || restored.window.source.id !== id
                     || restored.anchor.locator.kind !== 'video')
-                    throw new Error('This Review encounter does not return to the selected video.');
+                    throw new Error('This source return does not match the selected video.');
                 if (active && current.isCurrent())
                     setReturnedSelection({ ...restored.anchor, locator: restored.anchor.locator });
                 return restored.window;
@@ -209,19 +258,20 @@ function WatchWorkspace() {
             }
         }).catch(e => {
             if (active && current.isCurrent())
-                setError(e.message);
+                setError(failure(e, 'This video couldn’t be opened.'));
         });
         return () => {
             active = false;
+            departure.current = null;
             setLiveWordsOpen(false);
             if (focused.current === owner) focused.current = null;
             const owned = session.current;
             void owned?.cancel().catch(e => {
                 if (mounted.current && session.current === owned)
-                    setError(e instanceof Error ? e.message : String(e));
+                    setError(failure(e, 'This video didn’t close cleanly. Open it again.'));
             });
         };
-    }, [host, id, params.materialId, params.reviewSessionId, params.reviewEncounterId, sourceReload]));
+    }, [host, id, params.materialId, params.proposalId, params.reviewSessionId, params.reviewEncounterId, sourceReload]));
     const bucket = Math.floor(position / 2000);
     const subtitleTime = position + (window?.source.subtitleOffsetMs ?? 0);
     const cues = window?.cues.filter(c => c.startMs <= subtitleTime && c.endMs > subtitleTime) ?? [];
@@ -244,7 +294,7 @@ function WatchWorkspace() {
                 setWindow(w);
         }).catch(e => {
             if (active && current?.isCurrent() && e.code !== 'cancelled')
-                setError(e.message);
+                setError(failure(e, 'Subtitles for this moment couldn’t be loaded.'));
         });
         return () => { active = false; };
     }, [host, id, ready, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey, sourceReload, sourceCovered]);
@@ -261,12 +311,12 @@ function WatchWorkspace() {
                 b.subtitleRevision === source.subtitleRevision &&
                 b.packageId === source.packageId && b.packageVersion === source.packageVersion) {
                 setBatch(b);
-                setAnalysisError('');
+                setAnalysisError(null);
             }
         }).catch(e => {
             if (active && current?.isCurrent() && e.code !== 'cancelled') {
                 setBatch(null);
-                setAnalysisError(e.message);
+                setAnalysisError(failure(e, 'Words in these subtitles couldn’t be analyzed.'));
             }
         }).finally(() => { if (active) setAnalysisPending(false); });
         return () => { active = false; setAnalysisPending(false); };
@@ -278,12 +328,12 @@ function WatchWorkspace() {
             await host.client.savePosition(id, Math.min(positionMs, durationMs), durationMs);
             saveFailed.current = false;
             if (mounted.current)
-                setSaveError('');
+                setSaveError(null);
         }
         catch (e) {
             saveFailed.current = true;
             if (mounted.current)
-                setSaveError(e instanceof Error ? e.message : String(e));
+                setSaveError(failure(e, 'Your place in this video wasn’t saved.'));
             throw e;
         }
     }
@@ -319,10 +369,12 @@ function WatchWorkspace() {
         let current = session.current;
         const ownsOperation = () => mounted.current && owner !== null && focused.current === owner && activeSource.current === id;
         setBusy(true);
-        setPlaybackError('');
+        setPlaybackError(null);
         try {
             await pauseAndSave();
             if (!ownsOperation()) return;
+            // A pending checkpoint must retain its recovery owner, not offer cancellation.
+            setUpdating(true);
             if (reanalyze) {
                 await current?.cancel();
                 if (!ownsOperation()) return;
@@ -341,9 +393,10 @@ function WatchWorkspace() {
                 if (ownsOperation() && current?.isCurrent()) setWindow(changed);
             }
         } catch (cause) {
-            if (ownsOperation()) setPlaybackError(cause instanceof Error ? cause.message : String(cause));
+            if (ownsOperation()) setPlaybackError(failure(cause, 'This playback setting wasn’t saved.'));
         } finally {
             if (ownsOperation()) {
+                setUpdating(false);
                 setBusy(false);
                 // Focus cleanup owns the current replacement too. Re-enter that
                 // lifetime only if cancellation invalidated it.
@@ -356,7 +409,7 @@ function WatchWorkspace() {
         const owner = focused.current;
         try { await host.client.cancelSourceOpen(); }
         catch (cause) {
-            if (focused.current === owner) setError(cause instanceof Error ? cause.message : String(cause));
+            if (focused.current === owner) setError(failure(cause, 'Opening couldn’t be stopped.'));
         } finally {
             if (owner !== null && focused.current === owner) {
                 setBusy(false);
@@ -366,7 +419,7 @@ function WatchWorkspace() {
     }
     function applyOffset(value: number) {
         if (!Number.isInteger(value)) {
-            setPlaybackError('Enter a whole number of milliseconds.');
+            setPlaybackError({ message: 'Enter a whole number of milliseconds.', detail: null });
             return;
         }
         void changeSource(client => client.setSubtitleOffset(id, value), true);
@@ -380,31 +433,59 @@ function WatchWorkspace() {
         void changeSource(client => client.alignSubtitleOffset(command), true);
     }
     function seekTranscript(positionMs: number) {
-        controller.current?.seekTo(positionMs);
+        const player = controller.current;
+        const previous = player?.pauseAndRead();
+        if (!player || !previous || !Number.isFinite(previous.positionMs)
+            || !Number.isFinite(previous.durationMs) || previous.durationMs <= 0) return null;
+        player.seekTo(positionMs);
         setInspection(null);
         setTranscriptOpen(false);
+        return previous.positionMs;
     }
-    async function back() {
+    async function depart(complete: () => void) {
+        if (busy || departure.current) return;
+        const request = {}; departure.current = request;
+        const owner = focused.current;
+        const current = session.current;
+        const ownsDeparture = () => mounted.current && focused.current === owner
+            && activeSource.current === id && departure.current === request;
+        let checkpointSaved = false;
         setBusy(true);
         try {
-            await session.current?.cancel();
             await pauseAndSave();
-            if (router.canGoBack()) router.back();
-            else router.replace('/');
+            checkpointSaved = true;
+            if (!ownsDeparture()) return;
+            await current?.cancel();
+            if (ownsDeparture()) complete();
         }
         catch (e) {
-            setSourceReload(v => v + 1);
-            throw e;
+            if (checkpointSaved && ownsDeparture()) {
+                setError(failure(e, 'This video couldn’t be closed. Try again.'));
+                if (current && !current.isCurrent()) setSourceReload(v => v + 1);
+            }
         }
         finally {
-            setBusy(false);
+            if (departure.current === request) {
+                if (ownsDeparture()) setBusy(false);
+                departure.current = null;
+            }
         }
     }
+    usePreventRemove(host.available && routeFocused, ({ data }) => {
+        void depart(() => navigation.dispatch(data.action));
+    });
+    useEffect(() => {
+        if (busy || !replacement) return;
+        setReplacement(null);
+        if (focused.current === replacement.owner && activeSource.current === replacement.from) {
+            router.replace({ pathname: '/watch', params: { id: replacement.to } });
+        }
+    }, [busy, replacement, router]);
     async function attach(droppedPath?: string) {
         if (!host.available)
             return;
         setBusy(true);
-        setError('');
+        setError(null);
         let replacing = false;
         try {
             await pauseAndSave();
@@ -425,7 +506,7 @@ function WatchWorkspace() {
             }
         }
         catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            setError(failure(e, 'These subtitles couldn’t be used.'));
         }
         finally {
             if (replacing)
@@ -442,30 +523,34 @@ function WatchWorkspace() {
             if (!active || busy)
                 return;
             if (paths.length !== 1) {
-                setError('Drop one video or subtitle file at a time.');
+                setError({ message: 'Drop one video or subtitle file at a time.', detail: null });
                 return;
             }
             const path = paths[0];
-            if (path.toLowerCase().endsWith('.srt')) {
+            if (/\.(srt|vtt|ass|ssa)$/i.test(path)) {
                 void attach(path);
                 return;
             }
             setBusy(true);
-            setError('');
+            setError(null);
+            const owner = focused.current;
             void (async () => {
                 try {
                     await session.current?.cancel();
                     await pauseAndSave();
-                    const opened = await host.client.openSource(path, window.source.packageId);
-                    router.replace({
-                        pathname: '/watch', params: {
-                            id: opened.source.id
-                        }
-                    });
-                    setSourceReload(v => v + 1);
+                    setOpening(true);
+                    let opened;
+                    try {
+                        opened = await host.client.openSource(path, window.source.packageId);
+                    } finally {
+                        setOpening(false);
+                    }
+                    // Dispatch after the busy render has cleared, so the
+                    // removal guard can admit this operation's own handoff.
+                    setReplacement({ from: id, to: opened.source.id, owner });
                 }
                 catch (e) {
-                    setError(e instanceof Error ? e.message : String(e));
+                    setError(failure(e, 'This video couldn’t be opened.'));
                     setSourceReload(v => v + 1);
                 }
                 finally {
@@ -477,9 +562,8 @@ function WatchWorkspace() {
                 stop = unsubscribe;
             else
                 unsubscribe();
-        }).catch(e => {
-            if (active)
-                setError(e.message);
+        }).catch(() => {
+            // Without host drag-and-drop the toolbar pickers remain the way to replace files.
         });
         return () => { active = false; stop?.(); };
     }, [host, id, !!window, window?.source.packageId, busy]));
@@ -507,6 +591,7 @@ function WatchWorkspace() {
     const inspector = inspection && window && host.available ? (
         <Inspector key={JSON.stringify([inspection.sourceAnchor, inspection.targets, inspection.initialTargetId])}
             inspection={inspection} packageId={window.source.packageId} client={host.client}
+            onBeforeNavigate={pauseAndSave}
             onChanged={changedInspection} onClose={() => { setInspection(null); setReturnedSelection(null); }} />
     ) : null;
     const overlayTop = insets.top + toolbarHeight + (Platform.OS === 'web' ? -2 : 8);
@@ -527,77 +612,94 @@ function WatchWorkspace() {
                 <Button label="Align next subtitle" icon="nextCue" iconOnly size="compact" variant="mediaSync"
                     disabled={busy} onPress={() => alignSubtitle('next')} />
             </>}>
-            {playbackError ? <><Text tone="media" variant="caption" accessibilityRole="alert">{playbackError}</Text>
+            {playbackError ? <><Text tone="media" variant="caption" accessibilityRole="alert">{playbackError.message}</Text>
                 <Button label="Refresh synchronization" size="compact" variant="media" disabled={busy}
                     onPress={() => void changeSource(client => client.sourceWindow(id, latest.current.position))} /></> : null}
         </MediaOverlay>
     ) : null;
-    const sourceSynchronization = sidebarInset === 0 ? renderSynchronizationControls(() => synchronizationTrigger.current) : null;
+    const sourceSynchronization = sidebarInset === 0 ? renderSynchronizationControls(() => moreTrigger.current) : null;
+    const liveWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
+        : batch ? null : !subtitleRevision ? 'Add subtitles to translate words.'
+        : analysisError ? 'Retry subtitle analysis to translate words.' : 'Waiting for subtitle analysis…';
+    // A subtitle capture starts from the cue as read, which needs its analysis.
+    const captureAnalysisPending = cues.some(cue => !batch?.cues.some(item => item.cue.index === cue.index && item.cue.text === cue.text));
+    function openCapture() {
+        if (!window) return;
+        // The displayed cue, the one the menu state was computed for; never a cue the
+        // playhead reached between render and press without its analysis.
+        const cue = cues[0];
+        const analysis = cue && batch?.cues.find(item => item.cue.index === cue.index && item.cue.text === cue.text);
+        if (cue && !analysis) return;
+        void pauseAndSave().catch(() => {});
+        const point = latest.current.position;
+        // Snapshot once per opening: the anchor keeps the exact source bytes, the draft the cue as read.
+        setCaptureText(cue && analysis ? displayedText(cue.text, analysis.tokens) : '');
+        // The anchor time must lie inside the captured cue even if playback crossed its end.
+        const clock = point + window.source.subtitleOffsetMs;
+        const cuePoint = cue && (clock < cue.startMs || clock >= cue.endMs)
+            ? Math.max(0, cue.startMs - window.source.subtitleOffsetMs) : point;
+        setSubtitleCapture(cue
+          ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, cuePoint)
+          : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
+            packageVersion: window.source.packageVersion, text: '',
+            locator: { kind: 'video', subtitleRevision: window.source.subtitleRevision, cueIndex: null,
+              selectionStart: 0, selectionEnd: 0, positionMs: Math.round(point),
+              subtitleOffsetMs: window.source.subtitleOffsetMs, playbackRate: window.source.playbackRate } });
+        setCaptureOpen(true);
+    }
     const sourceActions = <>
                     {Platform.OS === 'web' && window ? <Select label="Playback rate" variant="media"
                       value={String(window.source.playbackRate)} disabled={busy}
                       options={[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: `${rate}×` }))}
                       onValueChange={rate => void changeSource(client => client.setPlaybackRate(id, Number(rate)))} /> : null}
                     {Platform.OS === 'web' && playbackError && !playbackOpen ? <View style={styles.preferenceFeedback}>
-                      <Text testID="playback-preference-error" accessibilityRole="alert" variant="caption" tone="media">{playbackError}</Text>
+                      <Text testID="playback-preference-error" accessibilityRole="alert" variant="caption" tone="media">{playbackError.message}</Text>
                     </View> : null}
                     {window ? (
                         <Button label={window.source.subtitlePath ? 'Replace subtitles' : 'Open subtitles'}
-                            icon="subtitles" iconOnly size="compact" variant="media" disabled={busy} onPress={() => void attach()} />
+                            icon="subtitles" iconOnly size="compact" variant="media" recessive disabled={busy} onPress={() => void attach()} />
                     ) : null}
                     {window && host.available ? <>
-                      <Button label="Material from this source" icon="book" iconOnly variant="media" size="compact"
-                        onPress={() => {
-                          void pauseAndSave().then(() => router.push({ pathname: '../materials', params: { sourceId: id } })).catch(() => {});
-                        }} />
-                      <Dialog open={captureOpen} onOpenChange={value => {
-                        setCaptureOpen(value);
-                        if (value) {
-                          void pauseAndSave().catch(() => {});
-                           const point = latest.current.position;
-                           const clock = point + window.source.subtitleOffsetMs;
-                           const cue = window.cues.find(item => item.startMs <= clock && clock < item.endMs);
-                           setSubtitleCapture(cue
-                             ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, point)
-                             : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
-                               packageVersion: window.source.packageVersion, text: '',
-                               locator: { kind: 'video', subtitleRevision: window.source.subtitleRevision, cueIndex: null,
-                                 selectionStart: 0, selectionEnd: 0, positionMs: Math.round(point),
-                                 subtitleOffsetMs: window.source.subtitleOffsetMs, playbackRate: window.source.playbackRate } });
-                        }
-                       }} title="Capture source" description="Save source text and available media with their original location."
-                         trigger={<Button label={cues.length ? 'Capture subtitle' : 'Capture frame'} icon="camera" iconOnly variant="media" size="compact" />}>
-                        {subtitleCapture ? <MaterialEditor key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
-                           initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: subtitleCapture.text || window.source.title, context: subtitleCapture.text, source: subtitleCapture }} /> : null}
+                      <Dialog open={captureOpen} title="Capture source" focusTarget={() => moreTrigger.current}
+                        onOpenChange={open => {
+                          if (open) setCaptureOpen(true);
+                          else if (captureEditor.current) captureEditor.current.requestLeave(() => setCaptureOpen(false));
+                          else setCaptureOpen(false);
+                        }}>
+                        {subtitleCapture ? <MaterialEditor ref={captureEditor} key={JSON.stringify(subtitleCapture)} client={host.client} authoredMedia={host.authoredMedia}
+                           initial={{ ...emptyMaterial(subtitleCapture.packageId), phrase: captureText || window.source.title, context: captureText, source: subtitleCapture }} /> : null}
                        </Dialog>
-                      <Button ref={liveWordTrigger} label="Live word translator" icon="globe" iconOnly variant="media" size="compact"
-                        accessibilityState={{ expanded: liveWordsOpen }} disabled={!batch || transcriptOpen}
-                        onPress={() => setLiveWordsOpen(value => !value)} />
-                      {window.source.subtitleRevision ? <Button ref={synchronizationTrigger} label="Subtitle synchronization" icon="sync" iconOnly
-                        variant="media" size="compact" accessibilityState={{ expanded: synchronizationOpen }}
-                        onPress={() => setSynchronizationOpen(value => !value)} /> : null}
-                      <Transcript key={`${id}:${window.source.subtitleRevision}`} client={host.client}
+                      <Transcript menuRef={moreTrigger} moreActions={[
+                        { id: 'material', label: 'Material from this source', onPress: () => {
+                          void pauseAndSave().then(() => router.push({ pathname: '../materials', params: { sourceId: id } })).catch(() => {});
+                        } },
+                        { id: 'capture', label: !cues.length ? 'Capture frame' : captureAnalysisPending ? 'Capture subtitle · Waiting for subtitle analysis…' : 'Capture subtitle',
+                          disabled: cues.length > 0 && captureAnalysisPending, onPress: openCapture },
+                        { id: 'live-words', label: liveWordsUnavailable ? `Live word translator · ${liveWordsUnavailable}` : 'Live word translator',
+                          current: liveWordsOpen && !liveWordsUnavailable, disabled: !!liveWordsUnavailable,
+                          onPress: () => setLiveWordsOpen(value => !value) },
+                        ...(window.source.subtitleRevision ? [{ id: 'synchronization', label: 'Subtitle synchronization',
+                          current: synchronizationOpen, onPress: () => setSynchronizationOpen(value => !value) }] : []),
+                        { id: 'playback', label: 'Playback options', onPress: () => {
+                          playbackOpener.current = 'toolbar';
+                          setOffsetDraft(String(window.source.subtitleOffsetMs));
+                          setPlaybackError(null);
+                          void pauseAndSave().catch(() => {});
+                          setPlaybackOpen(true);
+                        } },
+                      ]} key={`${id}:${window.source.subtitleRevision}`} client={host.client}
                         source={window.source} open={transcriptOpen} vocabulary={vocabulary} onVocabularyChange={setVocabulary}
                         floatingControls={sidebarInset > 0 && synchronizationOpen && window.source.subtitleRevision ? focusTarget => <View
                           style={styles.sidebarSynchronization(overlayTop)}>{renderSynchronizationControls(focusTarget)}</View> : undefined}
-                        analysis={transcriptBatch} onAnalysis={setTranscriptBatch} onInspect={setInspection}
+                        analysis={transcriptBatch} onAnalysis={setTranscriptBatch} onInspect={inspect} hovered={hovered}
                         onOpenChange={value => {
                           setInspection(null); setTranscriptOpen(value);
                           if (value) void pauseAndSave().catch(() => {});
                           else setTranscriptBatch(null);
                         }}
                         onSeek={seekTranscript}>{transcriptOpen ? inspector : null}</Transcript>
-                      <Dialog open={playbackOpen} onOpenChange={value => {
-                        setPlaybackOpen(value);
-                        if (value) {
-                          setOffsetDraft(String(window.source.subtitleOffsetMs));
-                          setPlaybackError('');
-                          void pauseAndSave().catch(() => {});
-                        }
-                       }} title="Playback and subtitles" description="Changes are saved for this video."
-                         focusTarget={() => playbackOpener.current === 'offset' ? offsetTrigger.current : playbackTrigger.current}
-                         trigger={<Button ref={playbackTrigger} label="Playback options" icon="settings" iconOnly variant="media" size="compact"
-                           onPress={() => { playbackOpener.current = 'toolbar'; }} />}>
+                      <Dialog open={playbackOpen} onOpenChange={setPlaybackOpen} title="Playback and subtitles"
+                         focusTarget={() => playbackOpener.current === 'offset' ? offsetTrigger.current : moreTrigger.current}>
                         {Platform.OS !== 'web' ? <><Text>Playback rate · {window.source.playbackRate}×</Text>
                         <Row>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate =>
                           <Button key={rate} label={`${rate}×`} accessibilityLabel={`Playback rate ${rate}`}
@@ -615,11 +717,13 @@ function WatchWorkspace() {
                               void changeSource(client => client.setSourceLanguage(window.source.id, plugin.id), true);
                             }
                           }} />
-                        {languages.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion) ? <>
-                          <Text variant="caption" muted>An updated language package is installed.</Text>
+                        {languageUpdated ? <>
+                          <Text variant="caption" muted>Another version of this language package is installed.</Text>
                           <Button label="Use installed language version" variant="secondary" disabled={busy}
                             onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
                         </> : null}
+                        <MediaTracks client={host.client} source={window.source} busy={busy}
+                          playerAudioTracks={playerAudioTracks} onChange={changeSource} />
                         {Platform.OS === 'web' ? <>
                           <Text>Desktop inspection</Text>
                           <Row>{([
@@ -631,7 +735,7 @@ function WatchWorkspace() {
                             variant="secondary" disabled={busy}
                             accessibilityState={{ selected: window.source.inspectionTrigger === trigger }}
                             onPress={() => void changeSource(client => client.setInspectionTrigger(id, trigger))} />)}</Row>
-                          <Text variant="caption" muted>Click and keyboard activation remain available. Shift is held when entering a word.</Text>
+                           <Text variant="caption" muted>Hold Shift when entering a word.</Text>
                         </> : null}
                         {window.source.subtitleRevision ? <>
                           <Text>Subtitle synchronization</Text>
@@ -641,7 +745,7 @@ function WatchWorkspace() {
                             <Button label="Align next subtitle" icon="nextCue" disabled={busy}
                               onPress={() => alignSubtitle('next')} />
                           </Row>
-                          <Text variant="caption" muted>Saved for this source and subtitle association. Positive milliseconds show cues earlier; original subtitle timestamps stay intact.</Text>
+                           <Text variant="caption" muted>Positive values show cues earlier.</Text>
                           <TextField testID="subtitle-offset-input" label="Subtitle offset in milliseconds" value={offsetDraft}
                             onChangeText={setOffsetDraft} maxLength={12} autoCorrect={false} />
                           <Row>
@@ -651,28 +755,35 @@ function WatchWorkspace() {
                               onPress={() => { setOffsetDraft('0'); applyOffset(0); }} />
                           </Row>
                           <Text>Current offset: {window.source.subtitleOffsetMs} ms</Text>
+                          {window.source.subtitleLimitations.length ? <Text variant="caption" muted testID="subtitle-limitations">
+                            {`Only the text and timing of these subtitles are shown; their ${listLimitations(window.source.subtitleLimitations)} aren’t.`}</Text> : null}
                         </> : null}
-                        {playbackError ? <><Text accessibilityRole="alert">{playbackError}</Text>
+                        {playbackError ? <><Text accessibilityRole="alert">{playbackError.message}</Text>
                           <Button label="Refresh playback settings" variant="secondary" disabled={busy}
                             onPress={() => void changeSource(client => client.sourceWindow(id, latest.current.position))} /></> : null}
                       </Dialog>
                     </> : null}
     </>;
-    const showLiveWords = liveWordsOpen && batch && window && host.available && !transcriptOpen;
+    const showLiveWords = liveWordsOpen && batch && window && host.available && !sourceCovered;
     const overlayInset = showLiveWords || sourceSynchronization ? overlayHeight + 8 : 0;
     return (
+        <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
             <View testID="watch-toolbar" style={[styles.toolbar, { top: insets.top, right: sidebarInset,
                 paddingLeft: host.available ? Math.max(16, host.windowControlsWidth ?? 0) : 16 }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
-                    <Button label="Home" icon="arrowLeft" size="compact" variant="media"
-                        disabled={busy} onPress={() => void back().catch(() => {})} />
-                    <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media">
-                        {window?.source.title ?? 'Watch'}
+                    {/* Chrome over the video recedes until the learner reaches for it. */}
+                    <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
+                        disabled={busy} onPress={() => router.dismissTo('/')} />
+                    <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
+                        {window ? displayTitle(window.source) : 'Watch'}
                     </Text></View>
-                    {busy && host.available ? (
-                        <Button label="Cancel opening" variant="secondary"
-                            onPress={() => void cancelOpening()} />
+                    {(opening || updating) && host.available ? (
+                        <Button label={opening ? 'Cancel opening' : 'Cancel source update'} variant="secondary"
+                            onPress={() => {
+                                if (opening) void cancelOpening();
+                                else setSourceReload(value => value + 1);
+                            }} />
                     ) : null}
                     {returnedSelection ? <Text testID="returned-source-selection" tone="media" variant="caption" selectable>
                         {returnedSelection.locator.cueIndex === null
@@ -684,18 +795,14 @@ function WatchWorkspace() {
                         onPress={() => { setReturnedSelection(null); setInspection(null); }} /> : null}
                     {Platform.OS !== 'web' ? sourceActions : null}
                 </Row>
-                {error ? <>
-                    <Text tone="media" accessibilityRole="alert">{error}</Text>
-                    <Row>
-                        <Button label="Retry source" variant="secondary" onPress={() => { setError(''); setSourceReload(v => v + 1); }} />
-                        <Button label="Reselect subtitles" variant="secondary" disabled={busy} onPress={() => void attach()} />
-                        <Button label="Reselect from Home" variant="secondary" onPress={() => router.replace('/')} />
-                    </Row>
-                </> : null}
-                {saveError ? <>
-                    <Text tone="media" accessibilityRole="alert">Progress not saved: {saveError}</Text>
-                    <Button label="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
-                </> : null}
+                {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
+                    <Button label="Retry" accessibilityLabel="Retry source" variant="secondary" onPress={() => { setError(null); setSourceReload(v => v + 1); }} />
+                    <Button label="Reselect subtitles" variant="secondary" disabled={busy} onPress={() => void attach()} />
+                    <Button label="Reselect from Home" variant="secondary" disabled={busy} onPress={() => router.dismissTo('/')} />
+                </FailureNotice> : null}
+                {saveError ? <FailureNotice tone="media" message={saveError.message} detail={saveError.detail}>
+                    <Button label="Retry" accessibilityLabel="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
+                </FailureNotice> : null}
             </View>
             {showLiveWords || sourceSynchronization ? <View testID="watch-source-overlays"
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
@@ -703,10 +810,10 @@ function WatchWorkspace() {
                      { top: overlayTop, right: sidebarInset + 10 }]}>
             {showLiveWords && batch ? <View style={styles.liveWords}>
                 <LiveWordCards key={JSON.stringify([id, batch.subtitleRevision, batch.packageId, batch.packageVersion, batch.packageRevision])}
-                     client={host.client} batch={batch} source={window.source} cueKey={cueKey} focusFallback={liveWordTrigger}
+                     client={host.client} batch={batch} source={window.source} cueKey={cueKey} focusFallback={moreTrigger}
                      onClose={() => setLiveWordsOpen(false)} onInspect={value => {
                         void pauseAndSave().catch(() => {});
-                        setInspection(value);
+                        setInspection(withRegion(value));
                      }} />
             </View> : null}
             {sourceSynchronization ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>
@@ -718,12 +825,13 @@ function WatchWorkspace() {
                     <MediaSurface key={window.source.id} uri={host.media.uri(window.source)}
                         controls={Platform.OS === 'web' ? sourceActions : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
+                        audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
                         paused={!!inspection || !!returnedSelection || busy || (transcriptOpen && sidebarInset === 0) || playbackOpen || captureOpen}
                         onController={value => {
                             controller.current = value;
                             setSubtitleInset(value.subtitleBottomInset);
                         }}
-                        onProgress={progress} onError={setError} />
+                        onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
                     {cues.length ? <View pointerEvents="box-none" style={[styles.subtitle(toolbarHeight + overlayInset, subtitleInset), {
                         opacity: sourceCovered || (Platform.OS !== 'web' && inspection) ? 0 : 1,
                     }]}>
@@ -744,7 +852,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         void pauseAndSave().catch(() => {});
-                                        setInspection({ sourceForm: token.text, context: cue.text, targets: token.targets, anchor,
+                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), targets: token.targets, anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, latest.current.position),
                                             packageRevision: batch?.packageRevision });
                                     }} />
@@ -756,18 +864,21 @@ function WatchWorkspace() {
                 </View>
                 <View pointerEvents="box-none"
                     style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, (!window.source.subtitlePath || analysisError || (analysisPending && !batch)) ? styles.feedback : null]}>
-                    {!window.source.subtitlePath ? <Text tone="media">Open a plain UTF-8 SRT file to inspect subtitles.</Text> : null}
+                    {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
-                    {analysisError ? <>
-                        <Text tone="media" accessibilityRole="alert">{analysisError}</Text>
-                        <Button label="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
-                    </> : null}
+                    {analysisError && languageUpdated ? <FailureNotice tone="media" message="Another version of this language package is installed." detail={analysisError.detail}>
+                        <Button label="Use installed language version" variant="secondary" disabled={busy}
+                            onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
+                        <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
+                    </FailureNotice> : analysisError ? <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
+                        <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
+                    </FailureNotice> : null}
                 </View>
                 {!transcriptOpen ? inspector : null}
             </> : !error ? <View style={[styles.status, styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
                 <Text tone="media" accessibilityLiveRegion="polite">Opening source…</Text>
             </View> : null}
-        </View>
+        </View></TextColoringScope>
     );
 }
 const styles = StyleSheet.create(theme => ({

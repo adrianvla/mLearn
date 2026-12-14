@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
+import { expectFailure, failureNoticeStub } from './failure-notice-stub';
 
 test('the real cosmetic selector updates shared annotations without learning commands and retries the same write', { timeout: 30000 }, async () => {
   const bundle = await build({
@@ -14,7 +15,7 @@ test('the real cosmetic selector updates shared annotations without learning com
       import { ViewPreferencesContext } from './apps/client/src/bootstrap/ViewPreferences';
       import { LinguisticWord } from './apps/client/src/features/linguistic/LinguisticWord';
       import { createRuntimeClient } from './packages/runtime-client/src/client';
-      let saved = {revision:0,inlineLevelScale:null,starCollapse:'auto'}, next = 0, loseReply = true;
+      let saved = {revision:0,inlineLevelScale:null,inlineLevelScaleChosen:false,starCollapse:'auto'}, next = 0, loseReply = true;
       const commands = [];
       const scales = [
         {id:'p:exam',label:'Exam',attribution:'Exam author'},
@@ -34,7 +35,8 @@ test('the real cosmetic selector updates shared annotations without learning com
           if(request.type==='save_inline_level_scale'||request.type==='save_star_collapse'){
             // The first reply is lost after commit. Its retry returns the same receipt.
             if(saved.revision===request.expectedRevision) saved={...saved,revision:saved.revision+1,
-              ...(request.type==='save_star_collapse'?{starCollapse:request.collapse}:{inlineLevelScale:request.scaleId})};
+              ...(request.type==='save_star_collapse'?{starCollapse:request.collapse}
+                :{inlineLevelScale:request.scaleId,inlineLevelScaleChosen:!request.languageDefault})};
             if(loseReply){loseReply=false;throw new Error('Reply lost after commit');}
             return JSON.stringify({type:'saved',revision:saved.revision});
           }
@@ -61,7 +63,7 @@ test('the real cosmetic selector updates shared annotations without learning com
     plugins: [{
       name: 'native-control-adapters',
       setup(builder) {
-        builder.onResolve({ filter: /^@mlearn\/ui\/(button|layout|select|text|inline-word)$/ },
+        builder.onResolve({ filter: /^@mlearn\/ui\/(button|failure-notice|layout|select|text|inline-word)$/ },
           args => ({ path: args.path, namespace: 'controls' }));
         builder.onLoad({ filter: /.*/, namespace: 'controls' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
@@ -69,6 +71,8 @@ test('the real cosmetic selector updates shared annotations without learning com
             import { InlineWordElement, DocumentWordContent } from './packages/ui/src/InlineWordElement.web';
             export const InlineWord=props=><InlineWordElement {...props} color="#000" knownColor="#080"/>;
             export const InlineWordContent=DocumentWordContent;
+            export { levelFor } from './packages/ui/src/levelFor';
+            ${failureNoticeStub}
             export const SettingRow=({children})=><section>{children}</section>;
             export const Text=({children,accessibilityRole})=><span role={accessibilityRole}>{children}</span>;
             export const Button=({label,disabled,onPress})=><button disabled={disabled} onClick={onPress}>{label}</button>;
@@ -89,18 +93,19 @@ test('the real cosmetic selector updates shared annotations without learning com
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
-    const selector = page.getByRole('combobox', { name: 'Inline level scale' });
+  const selector = page.getByRole('combobox', { name: 'Level marks' });
     await expect(selector).toBeEnabled();
-    await expect(page.locator('[data-level-star]')).toHaveCount(0);
+    await expect(selector).toHaveValue('language');
+    await expect(page.locator('[data-level-star]')).toHaveCount(4);
     await selector.selectOption('p:exam');
-    await expect(page.getByRole('alert')).toHaveText('Reply lost after commit');
+    await expectFailure(page, 'This change wasn’t saved.', 'Reply lost after commit');
     await expect(selector).toBeDisabled();
-    await page.getByRole('button', { name: 'Retry saving inline level scale' }).click();
+    await page.getByRole('button', { name: 'Retry saving level marks' }).click();
     await expect(selector).toBeEnabled();
     await expect(page.locator('[data-level-star]')).toHaveCount(4);
     await selector.selectOption('p:course');
     await expect(page.locator('[data-level-star]')).toHaveCount(2);
-    const collapse = page.getByRole('combobox', { name: 'Star collapse' });
+    const collapse = page.getByRole('combobox', { name: 'Level mark display' });
     await collapse.selectOption('always');
     await expect(page.locator('[data-level-star]')).toHaveCount(1);
     await expect(page.locator('[data-level-stars-count]')).toHaveText('2');
@@ -114,10 +119,13 @@ test('the real cosmetic selector updates shared annotations without learning com
     await expect(page.locator('[data-level-star]')).toHaveCount(2);
     await selector.selectOption('none');
     await expect(page.locator('[data-level-star]')).toHaveCount(0);
+    await selector.selectOption('language');
+    await expect(page.locator('[data-level-star]')).toHaveCount(4);
     const commands: { type: string; commandId?: string }[] = await page.evaluate(() => Reflect.get(window, 'viewCommands')());
     assert.ok(commands.every(command => ['describe_language', 'save_inline_level_scale', 'save_star_collapse'].includes(command.type)));
     const writes = commands.filter(command => command.type === 'save_inline_level_scale');
-    assert.equal(writes.length, 4);
+    assert.equal(writes.length, 5);
+    assert.deepEqual(writes.map(write => Reflect.get(write, 'languageDefault')), [false, false, false, false, true]);
     assert.deepEqual(writes[0], writes[1]);
     assert.notEqual(writes[1].commandId, writes[2].commandId);
     assert.equal(commands.filter(command => command.type === 'save_star_collapse').length, 3);

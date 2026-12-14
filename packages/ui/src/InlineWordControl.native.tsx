@@ -3,25 +3,32 @@ import { Pressable, Text as NativeText, View, AccessibilityInfo, findNodeHandle 
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { PronunciationReading } from './PronunciationReading';
+import { wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
 
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
-export function InlineWordContent({ segments, variant = 'body', status, level, starCollapse }: InlineWordContentProps) {
+export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
     const { theme } = useUnistyles();
+    const neutral = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text;
+    // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
+    const computed = coloring ? wordColor(coloring, presentation, status, neutral) ?? neutral : undefined;
+    const tint = computed ? { color: computed } : null;
     return <View style={contentStyles.flow}>
         {segments.map((segment, index) => segment.reading ?
-            <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}. ${segment.reading.attribution}`} style={contentStyles.ruby}>
+            <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
+                    color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success
+                        : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text)}
                     variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> :
-                    <NativeText style={contentStyles.reading(variant, status)}>{segment.reading.text}</NativeText>}
-                <NativeText style={contentStyles.source(variant, status)}>{segment.reading.base ?? segment.text}</NativeText>
+                    <NativeText style={[contentStyles.reading(variant, status), tint]}>{segment.reading.text}</NativeText>}
+                <NativeText style={[contentStyles.source(variant, status), tint]}>{segment.reading.base ?? segment.text}</NativeText>
             </View> :
             segment.contour ? <PronunciationReading key={index} contour={segment.contour}
-                color={status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : undefined}
+                color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : undefined)}
                 variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> :
-                <NativeText key={index} style={contentStyles.source(variant, status)}>{segment.text}</NativeText>
+                <NativeText key={index} style={[contentStyles.source(variant, status), tint]}>{segment.text}</NativeText>
         )}
-        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}
+        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </View>;
 }
 
@@ -31,21 +38,21 @@ const contentStyles = StyleSheet.create(theme => ({
     source: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
         ...theme.typography[variant],
         flexShrink: 1,
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' ? theme.colors.text : theme.media.text,
+        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text,
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
         textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none',
         textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid',
     }),
     reading: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
         ...theme.typography[variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'],
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' ? theme.colors.text : theme.media.text,
+        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text,
     }),
 }));
 
 /** A real inline view keeps each word independently reachable by TalkBack/VoiceOver.
  * Nested NativeText onPress works by touch but collapses into its parent's AX node.
  */
-export function InlineWordControl({ text, children, accessibilityLabel, status, onActivate, variant = 'subtitle', level, starCollapse }: InlineWordProps) {
+export function InlineWordControl({ text, children, accessibilityLabel, status, onActivate, variant = 'subtitle', level, starCollapse, layout = 'inline' }: InlineWordProps) {
     const ref = useRef<View>(null);
     const restoreFocus = () => {
         const tag = findNodeHandle(ref.current);
@@ -61,14 +68,22 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? `${text}: ${status.replaceAll('_', ' ')}`}
       onPress={activate}
-      style={styles.target}>
-    {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
-    {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={`${level.label}. ${level.attribution}`} /> : null}</Pressable>;
+      style={[styles.target, layout === 'tile' ? styles.tile : undefined]}>
+    {layout === 'tile' ? <View style={styles.tileWord}>
+      {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
+      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
+    </View> : <>
+      {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
+      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
+    </>}</Pressable>;
 }
 const styles = StyleSheet.create(theme => ({
     target: {
         minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end'
-    }, word: (status: string, variant: 'subtitle' | 'body') => ({
+    },
+    tile: { width: '100%', minHeight: 72, padding: theme.spacing.small, justifyContent: 'center', alignItems: 'center' },
+    tileWord: { maxWidth: '100%', position: 'relative', alignItems: 'center' },
+    word: (status: string, variant: 'subtitle' | 'body') => ({
         ...theme.typography[variant],
         flexShrink: 1,
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),

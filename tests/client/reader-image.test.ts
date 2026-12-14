@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { imageAnalysisWindow, imageCrop, imageFrame, pageSpread } from '../../apps/client/src/features/reader/imageFlow';
+import { refreshedResults } from '../../apps/client/src/features/reader/documentFlow';
 
 test('pairing preserves the selected original page and visits every source once', () => {
     // Given an odd collection, with or without a single cover.
@@ -60,4 +61,17 @@ test('page analysis bounds actual UTF8 bytes and does not tokenize identified pu
     assert.equal(imageAnalysisWindow({ regions: unicode }, 0).ids.length, 1);
     const oversized = [{ ...regions[0], text: 'a'.repeat(4097) }];
     assert.deepEqual(imageAnalysisWindow({ regions: oversized }, 0), { ids: [], total: 1, next: null });
+});
+
+test('a Knowledge refresh keeps every analysis result that touches a visible block', () => {
+    // Given one result spanning an off-screen block and a visible one, and a result that is wholly off screen.
+    const block = (blockId: string) => ({ resource: 'chapter', blockId });
+    const entries = new Map([
+        ['spanning', { blocks: [block('above'), block('shown')] }],
+        ['hidden', { blocks: [block('below')] }],
+    ]);
+    const visible = [{ parserRevision: 'p', resource: 'chapter', blockId: 'shown', offset: 0, end: 10 }];
+    // Then the spanning result is refreshed and only the hidden one is dropped for re-analysis.
+    assert.deepEqual(refreshedResults(entries, visible), { keep: ['spanning'], drop: ['hidden'] });
+    assert.deepEqual(refreshedResults(entries, []), { keep: [], drop: ['spanning', 'hidden'] });
 });

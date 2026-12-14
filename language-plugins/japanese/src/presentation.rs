@@ -1,5 +1,6 @@
 use super::{hiragana, DictionaryVariant, PACKAGE};
 use crate::Token;
+use mlearn_core::InlineLevel;
 use mlearn_language_sdk::serde_json::{self, json, Value};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -11,6 +12,16 @@ use std::{
 const READING_SOURCE: &str = "SudachiDict Small 20260116; Apache-2.0";
 const PITCH_SOURCE: &str = "Uros Ozvatic / Kanjium; CC-BY-SA-4.0";
 const LEVEL_SOURCE: &str = "Reference JLPT vocabulary list, 1788f9c7; not an official syllabus";
+
+pub(super) fn vocabulary_level(level: u32) -> InlineLevel {
+    InlineLevel {
+        scale_id: format!("{PACKAGE}:jlpt-vocabulary"),
+        level: format!("N{level}"),
+        label: format!("JLPT N{level}"),
+        rank: level,
+        attribution: LEVEL_SOURCE.into(),
+    }
+}
 
 // Package-owned linguistic.v1 records. Compact wire keys are defined here,
 // independently of the source-bank structures understood only by conversion.
@@ -95,13 +106,36 @@ fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {
     Some(value)
 }
 
+/// v2's part-of-speech palette (language-overrides/ja.metadata.json) over Sudachi's
+/// top-level category. Symbols stay uncolored.
+fn part_of_speech(category: &str) -> Option<Value> {
+    let (slug, label, color) = match category {
+        "名詞" => ("noun", "Noun", "#ebccfd"),
+        "代名詞" => ("pronoun", "Pronoun", "#f1ccfd"),
+        "動詞" => ("verb", "Verb", "#d6cefd"),
+        "形容詞" => ("adjective", "Adjective", "#def6ff"),
+        "形状詞" => ("adjectival-noun", "Adjectival noun", "#def6ff"),
+        "連体詞" => ("prenominal", "Prenominal", "#def6ff"),
+        "副詞" => ("adverb", "Adverb", "#b8cdf5"),
+        "助詞" => ("particle", "Particle", "#f5d7b8"),
+        "助動詞" => ("auxiliary-verb", "Auxiliary verb", "#ffefd1"),
+        "接尾辞" => ("suffix", "Suffix", "#aac8c4"),
+        "感動詞" => ("interjection", "Interjection", "#eacbcb"),
+        _ => return None,
+    };
+    Some(
+        json!({"id":format!("{PACKAGE}:part-of-speech:{slug}"),"label":label,"color":color,"attribution":READING_SOURCE}),
+    )
+}
+
 fn build(
     written: &str,
     readings: BTreeSet<String>,
     ruby: Option<(&str, &str)>,
     tag: Option<&str>,
+    property: Option<Value>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Option<Value>, String> {
+) -> Result<(Option<Value>, BTreeSet<u32>), String> {
     let mut contours = BTreeMap::new();
     let mut levels = BTreeSet::new();
     for reading in readings {
@@ -129,18 +163,16 @@ fn build(
             }
         }
     }
-    if ruby.is_none() && levels.is_empty() && contours.is_empty() {
-        return Ok(None);
+    if ruby.is_none() && levels.is_empty() && contours.is_empty() && property.is_none() {
+        return Ok((None, levels));
+    }
+    if levels.iter().any(|level| !(1..=5).contains(level)) {
+        return Err("Invalid vocabulary level".into());
     }
     // v2's five declared JLPT levels rank hardest -> easiest as 1 -> 5.
     // Multiple source memberships retain all labels; inline stars show the hardest.
-    let inline_levels = levels.first().map(|level| {
-        json!({
-            "scaleId":format!("{PACKAGE}:jlpt-vocabulary"),"level":format!("N{level}"),
-            "label":format!("JLPT N{level}"),"rank":level,"attribution":LEVEL_SOURCE
-        })
-    });
-    let labels = levels.into_iter().map(|level| {
+    let inline_levels = levels.first().map(|level| vocabulary_level(*level));
+    let labels = levels.iter().copied().map(|level| {
         // Package-owned level display, measured from the reference label palette.
         let color = match level {
             1 => "#FF3C59", 2 => "#3C91FF", 3 => "#42D631",
@@ -164,7 +196,17 @@ fn build(
     if let Some(level) = inline_levels {
         value["levels"] = json!([level]);
     }
-    Ok(Some(value))
+    if let Some(property) = property {
+        value["properties"] = json!([property]);
+    }
+    Ok((Some(value), levels))
+}
+
+/// Ruby is a guide to Japanese script; Latin words, digits and symbols keep their own spelling.
+fn has_japanese(written: &str) -> bool {
+    written.chars().any(|c| {
+        matches!(c, '\u{3005}' | '\u{3006}' | '\u{3007}' | '\u{20000}'..='\u{2ffff}' | '\u{3041}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff66}'..='\u{ff9f}')
+    })
 }
 
 pub(super) fn token(
@@ -172,20 +214,23 @@ pub(super) fn token(
     targets: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Option<Value>, String> {
+    let written = token.display_text.as_ref().unwrap_or(&token.surface);
     let reading = hiragana(&token.reading);
     let category = token.pos.first().map(String::as_str).unwrap_or("");
     let ruby = (!token.oov
-        && !token.surface.chars().all(char::is_whitespace)
+        && !written.chars().all(char::is_whitespace)
+        && has_japanese(written)
         // Sudachi's キゴウ class reading names the symbol, not its pronunciation.
         && !matches!(category, "補助記号" | "記号")
         && !reading.is_empty()
         && reading != "*"
-        && reading != hiragana(&token.surface))
+        && reading != hiragana(written))
     .then_some((reading.as_str(), READING_SOURCE));
     let standalone = !token.oov
-        && (token.surface == token.lemma || token.pos.get(4).is_some_and(|part| part == "*"))
+        && (*written == token.lemma || token.pos.get(4).is_some_and(|part| part == "*"))
         && !matches!(category, "助詞" | "助動詞" | "補助記号" | "記号" | "空白");
-    if ruby.is_none() && !standalone {
+    let property = (!token.oov).then(|| part_of_speech(category)).flatten();
+    if ruby.is_none() && !standalone && property.is_none() {
         return Ok(None);
     }
     // Never lend a lemma's accent to an inflected surface or a coincidentally
@@ -212,7 +257,7 @@ pub(super) fn token(
             return Ok(value);
         }
         let mut forms = BTreeSet::new();
-        if token.surface != token.lemma {
+        if *written != token.lemma {
             forms.insert(token.lemma.clone());
         }
         // Sudachi can retain kana even when JMdict has an equivalent written
@@ -231,7 +276,7 @@ pub(super) fn token(
                 variants
                     .into_iter()
                     .filter(|variant| {
-                        hiragana(&variant.reading) == reading && variant.written != token.surface
+                        hiragana(&variant.reading) == reading && variant.written != *written
                     })
                     .map(|variant| variant.written),
             );
@@ -257,21 +302,12 @@ pub(super) fn token(
         .map(|value| Some(Rc::new(value)))
         .map_err(|e| e.to_string())
     };
-    let mut value = build(&token.surface, readings, ruby, tag, &lookup_surface)?;
-    if ruby.is_some() && token.processed_surface != token.surface {
-        let mut original = token.surface.chars();
-        // Use only an actual input-preprocessed subsequence. Other normalization
-        // (case, width, spelling) must not replace authored source glyphs.
-        if !token.processed_surface.is_empty()
-            && token
-                .processed_surface
-                .chars()
-                .all(|character| original.by_ref().any(|source| source == character))
-        {
-            if let Some(value) = &mut value {
-                value["readings"][0]["base"] = json!(token.processed_surface);
-            }
-        }
+    let (mut value, _) = build(written, readings, ruby, tag, property, &lookup_surface)?;
+    // Automatic presentation still addresses raw token bytes. Only the explicit
+    // notation edit (never width/case normalization) can supply a different base.
+    if let (Some(clean), Some(value), Some(_)) = (&token.display_text, &mut value, ruby) {
+        value["readings"][0]["base"] = json!(clean);
+        value["readings"][0]["end"] = json!(token.surface.len());
     }
     Ok(value)
 }
@@ -280,7 +316,7 @@ pub(super) fn entry(
     written: &str,
     variants: &[DictionaryVariant],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Option<Value>, String> {
+) -> Result<(Option<Value>, BTreeSet<u32>), String> {
     let readings = variants
         .iter()
         .filter(|variant| variant.written == written)
@@ -297,6 +333,7 @@ pub(super) fn entry(
         readings.clone(),
         ruby.map(|reading| (reading, "JMdict / EDRDG; CC-BY-SA-4.0")),
         None,
+        None,
         lookup,
     )
 }
@@ -310,7 +347,7 @@ mod tests {
             start: 0,
             end: 3,
             surface: "（".into(),
-            processed_surface: "（".into(),
+            display_text: None,
             lemma: "（".into(),
             normalized: "(".into(),
             reading: "キゴウ".into(),
@@ -329,6 +366,33 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+    #[test]
+    fn particles_carry_only_their_part_of_speech_for_coloring() {
+        let particle = Token {
+            start: 0,
+            end: 3,
+            surface: "は".into(),
+            display_text: None,
+            lemma: "は".into(),
+            normalized: "は".into(),
+            reading: "ワ".into(),
+            pos: vec!["助詞".into(), "係助詞".into()],
+            oov: false,
+        };
+        let value = token(&particle, &[], &|_| Ok(None)).unwrap().unwrap();
+        assert_eq!(
+            value["properties"],
+            json!([{"id":"org.mlearn.japanese:part-of-speech:particle","label":"Particle",
+                "color":"#f5d7b8","attribution":READING_SOURCE}])
+        );
+        assert_eq!(value["labels"], json!([]));
+        assert_eq!(value["contours"], json!([]));
+        let unknown = Token {
+            oov: true,
+            ..particle
+        };
+        assert!(token(&unknown, &[], &|_| Ok(None)).unwrap().is_none());
     }
     #[test]
     fn contours_preserve_morae_variants_and_following_context() {
@@ -359,6 +423,7 @@ mod tests {
             BTreeSet::from(["きょう".into()]),
             None,
             None,
+            None,
             &|_| {
                 Ok(Some(Rc::new(json!({
                     "accent":[{"drop":0,"pos":[]},{"drop":1,"pos":[]}],"jlpt":[3]
@@ -366,6 +431,7 @@ mod tests {
             },
         )
         .unwrap()
+        .0
         .unwrap();
         assert_eq!(value["contours"].as_array().unwrap().len(), 2);
         assert_eq!(value["labels"][0]["label"], "JLPT N3");
@@ -378,12 +444,50 @@ mod tests {
         );
     }
     #[test]
+    fn non_japanese_words_get_no_kana_ruby() {
+        // Given Latin-script words inside Japanese text that Sudachi reads as loanwords, and a digit.
+        let token = |surface: &str, reading: &str| Token {
+            start: 0,
+            end: surface.len(),
+            surface: surface.into(),
+            display_text: None,
+            lemma: surface.into(),
+            normalized: reading.into(),
+            reading: reading.into(),
+            pos: vec![
+                "名詞".into(),
+                "普通名詞".into(),
+                "一般".into(),
+                "*".into(),
+                "*".into(),
+                "*".into(),
+            ],
+            oov: false,
+        };
+        let readings = |token: &Token| {
+            super::token(token, &[], &|_| Ok(None))
+                .unwrap()
+                .and_then(|value| value["readings"].as_array().map(Vec::len))
+                .unwrap_or(0)
+        };
+        // Then kana ruby is drawn only over Japanese script, never over Latin letters or digits.
+        for (surface, reading) in [
+            ("small", "スモール"),
+            ("café", "カフェ"),
+            ("ＳＭＡＬＬ", "スモール"),
+        ] {
+            assert_eq!(readings(&token(surface, reading)), 0, "{surface}");
+        }
+        assert_eq!(readings(&token("3", "サン")), 0);
+        assert!(readings(&token("東京", "トウキョウ")) > 0);
+    }
+    #[test]
     fn inflected_surface_ruby_does_not_borrow_lemma_accent() {
         let token = Token {
             start: 0,
             end: 6,
             surface: "食べ".into(),
-            processed_surface: "食べ".into(),
+            display_text: None,
             lemma: "食べる".into(),
             normalized: "食べる".into(),
             reading: "タベ".into(),
@@ -406,6 +510,7 @@ mod tests {
         assert_eq!(value["contours"], json!([]));
         let annotated = Token {
             surface: "食(た)べ".into(),
+            display_text: Some("食べ".into()),
             end: "食(た)べ".len(),
             ..token
         };
@@ -434,6 +539,7 @@ mod tests {
             Ok(None)
         })
         .unwrap()
+        .0
         .unwrap();
         assert_eq!(value["readings"][0]["text"], "せいぶつ");
         assert_eq!(value["contours"], json!([]));
@@ -444,7 +550,7 @@ mod tests {
             start: 0,
             end: 9,
             surface: "つまり".into(),
-            processed_surface: "つまり".into(),
+            display_text: None,
             lemma: "つまり".into(),
             normalized: "詰まり".into(),
             reading: "ツマリ".into(),

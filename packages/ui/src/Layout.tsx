@@ -1,5 +1,5 @@
-import type { PropsWithChildren, ReactNode } from 'react';
-import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
@@ -7,9 +7,10 @@ import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
-export function AppShell({ header, navigation, children }: PropsWithChildren<{
+export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{
   readonly header: ReactNode;
   readonly navigation?: ReactNode;
+  readonly contentInset?: 'standard' | 'none';
 }>) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -20,7 +21,8 @@ export function AppShell({ header, navigation, children }: PropsWithChildren<{
   const top = Platform.OS === 'web' && compact ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
     {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(windowMaterial)} /> : null}
-    {navigation ? <ScrollView style={styles.navigationViewport(compact)}
+    {navigation ? <ScrollView
+      style={styles.navigationViewport(compact)}
       contentContainerStyle={styles.navigation(compact)} keyboardShouldPersistTaps="handled">
       {navigation}
     </ScrollView> : null}
@@ -28,21 +30,41 @@ export function AppShell({ header, navigation, children }: PropsWithChildren<{
       <ScrollView testID="app-shell-header" scrollEnabled={compact}
         style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
-      <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact)}
+      <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
         keyboardShouldPersistTaps="handled">
-        <View style={styles.shellContent}>{children}</View>
+        <View style={styles.shellContent(contentInset)}>{children}</View>
       </ScrollView>
     </View>
   </View>;
 }
-export function Panel({ children, inset = 'standard', material = 'glass' }: PropsWithChildren<{
+const interactive = 'button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]';
+/** On web a press that lands on a control inside the panel belongs to that control. */
+function pressedInside(event: GestureResponderEvent) {
+  const target: unknown = (event.nativeEvent as unknown as { target?: unknown }).target;
+  const owner: unknown = event.currentTarget;
+  if (Platform.OS !== 'web' || !(target instanceof Element) || !(owner instanceof Element)) return false;
+  const control = target.closest(interactive);
+  return control !== null && control !== owner && owner.contains(control);
+}
+
+export function Panel({ children, inset = 'standard', material = 'glass', onPress, accessibilityLabel, testID }: PropsWithChildren<{
   readonly inset?: 'standard' | 'compact' | 'spacious';
   readonly material?: 'glass' | 'solid' | 'card';
+  /** The panel's own action; controls inside it keep theirs. */
+  readonly onPress?: () => void;
+  readonly accessibilityLabel?: string;
+  readonly testID?: string;
 }>) {
-  return <View style={styles.panel(inset, material)}>
+  const [hovered, setHovered] = useState(false);
+  const content = <>
     {material === 'card' ? <View pointerEvents="none" style={styles.cardTint} /> : null}
     {children}
-  </View>;
+  </>;
+  if (!onPress) return <View testID={testID} style={styles.panel(inset, material)}>{content}</View>;
+  return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
+    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
+    onPress={event => { if (!pressedInside(event)) onPress(); }}
+    style={[styles.panel(inset, material), hovered && styles.panelHover]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
 export function Section({ title, children }: PropsWithChildren<{ readonly title: string }>) {
@@ -99,22 +121,28 @@ const styles = StyleSheet.create((theme) => ({
   headerViewport: (compact: boolean) => ({
     flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '35%' : undefined,
   }),
-  shellScroll: { flex: 1, minHeight: 0 },
-  shellBody: (sidebar: boolean) => ({ flexGrow: 1, paddingLeft: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
-    paddingRight: sidebar ? theme.spacing.section : theme.spacing.large, paddingTop: theme.spacing.medium, paddingBottom: theme.spacing.large, alignItems: 'center' }),
-  shellContent: { width: '100%', maxWidth: 1184, gap: theme.spacing.comfortable },
+  // Retained viewports must keep their offset through responsive reflow and portal dialogs.
+  shellScroll: { flex: 1, minHeight: 0, _web: { overflowAnchor: 'none' } },
+  shellBody: (sidebar: boolean, inset: 'standard' | 'none') => ({ flexGrow: 1,
+    paddingLeft: inset === 'none' ? 0 : sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
+    paddingRight: inset === 'none' ? 0 : sidebar ? theme.spacing.section : theme.spacing.large,
+    paddingTop: inset === 'none' ? 0 : theme.spacing.medium,
+    paddingBottom: theme.spacing.large, alignItems: 'center' }),
+  shellContent: (inset: 'standard' | 'none') => ({ width: '100%', maxWidth: inset === 'none' ? undefined : 1184, gap: inset === 'none' ? 0 : theme.spacing.comfortable }),
   panel: (inset: 'standard' | 'compact' | 'spacious', material: 'glass' | 'solid' | 'card') => ({
     backgroundColor: material === 'solid' || material === 'card' ? theme.colors.surface : theme.surfaces.glass,
     borderRadius: theme.radius + 4, borderWidth: 1, borderColor: theme.colors.border,
     padding: inset === 'compact' ? material === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
       : inset === 'spacious' ? theme.spacing.large : theme.spacing.medium, gap: theme.spacing.compact }),
+  panelHover: { borderColor: theme.controls.outline },
   cardTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     borderRadius: theme.radius + 4, backgroundColor: theme.surfaces.card },
   stack: { gap: theme.spacing.compact },
   section: { gap: theme.spacing.small },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   sectionMarker: { width: 2, height: theme.typography.groupTitle.fontSize, borderRadius: 1, backgroundColor: theme.colors.muted },
-  row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact }),
+  // A row nested in another wrapping row stays within it, so its own children wrap instead of overflowing.
+  row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact, maxWidth: '100%' }),
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, borderBottomWidth: 1, borderColor: theme.colors.border },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
 }));

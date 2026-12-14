@@ -171,7 +171,7 @@ impl<T: DictionaryAccess> MorphemeList<T> {
         &self.dict
     }
 
-    pub(crate) fn input(&self) -> Ref<InputBuffer> {
+    pub fn input(&self) -> Ref<InputBuffer> {
         Ref::map(self.input.deref().borrow(), |x| &x.input)
     }
 

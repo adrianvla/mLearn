@@ -3,6 +3,8 @@ import { test, expect, type Page } from '@playwright/test';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentPosition, DocumentWindow, Material, ReviewSession, SourceAnchor } from '@mlearn/contracts';
 import { initialTheme } from '../../packages/theme/src/theme';
 
+const canvas = (page: Page) => page.getByTestId(/^reader-(image|document)-/);
+
 // Real exported screens, DOM text geometry and shared controls. Only native IPC
 // is substituted here; the actual parser/storage/host flows have separate tests.
 const source: DocumentWindow = {
@@ -12,6 +14,7 @@ const source: DocumentWindow = {
     position: null, appearance: { writingMode: 'auto', font: 'source', fontSize: 24, lineHeight: 1.6, letterSpacing: 0 },
     progression: 'rtl', totalBlocks: 4, totalPages: 0, fidelity: ['Source-authored ruby and writing modes.'],
   },
+  firstOrdinal: 0,
   blocks: [
     { resource: 'chapter', id: 'opening', kind: 'h1', text: 'A small journey', readings: [], image: null, page: null, writingMode: 'vertical-rl' },
     { resource: 'chapter', id: 'seed', kind: 'p', text: '🌱 東京へ歩く。',
@@ -85,7 +88,7 @@ async function start(page: Page, reviewReturn = false) {
     const windowAt = (location: DocumentPosition | null) => {
       const index = location ? all.findIndex(block => block.resource === location.resource && block.id === location.blockId) : 0;
       if (index < 0) throw new Error('Missing original fixture block');
-      return { source: structuredClone(state.source), blocks: all.slice(index),
+      return { source: structuredClone(state.source), firstOrdinal: index, blocks: all.slice(index),
         previous: index ? { parserRevision: 'parser-1', resource: 'chapter', blockId: all[index - 1].id, offset: 0 } : null, next: null };
     };
     Object.assign(window, {
@@ -137,9 +140,12 @@ async function start(page: Page, reviewReturn = false) {
                 capabilities: [{ id: 'reading', label: 'Reading' }] },
               knowledge: { projections: [], claim: 'untracked' },
             });
+            case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
+              packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
+                summary: { targetId, headword: targetId, reading: null, summary: 'Fixture meaning', presentation: null } })) });
             case 'material_eligibility': return JSON.stringify({ type: 'material_eligibility',
               items: [{ target: { packageId: 'package', targetId: 'tokyo' },
-                availability: { state: 'existing', materialId: material.id, excluded: false } }] });
+                availability: { state: 'existing', materialId: material.id, excluded: false }, externalStorage: [] }] });
             case 'materials': return JSON.stringify({ type: 'materials', page: { items: [material], next: null } });
             case 'material': return JSON.stringify({ type: 'material', material });
             case 'review_sessions': return JSON.stringify({ type: 'review_sessions', sessions: [review] });
@@ -181,11 +187,11 @@ async function start(page: Page, reviewReturn = false) {
   }
   await page.goto('/reader?id=reader-source');
   await expect(page.getByTestId('reader-title')).toHaveText(source.source.title);
-  const token = page.getByRole('button', { name: '東京: untracked', exact: true });
+  const token = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
   await expect(token).toBeVisible();
 }
 
-test('mixed writing modes do not overlap and next navigates within the loaded source window', async ({ page }) => {
+test('mixed writing modes do not overlap and next navigates within the loaded source window @reader', async ({ page }) => {
   await start(page);
   const rectangles = await page.getByRole('document', { name: 'Document text' }).evaluate(node =>
     [...node.children].map(child => {
@@ -201,20 +207,33 @@ test('mixed writing modes do not overlap and next navigates within the loaded so
 
   await page.getByRole('button', { name: 'Next passage', exact: true }).click();
 
-  await expect(page.getByTestId('reader-position')).toContainText('seed');
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   const requests = await page.evaluate(() => window.__readerRequests);
   expect(requests.some(request => request.type === 'document_window'
     && request.position?.blockId === position('seed').blockId)).toBe(true);
   await expect(page.getByRole('button', { name: 'Previous passage', exact: true })).toBeEnabled();
 });
 
-test('opening a captured document Material dismisses Inspector before exposing its editor', async ({ page }) => {
+test('a pageless source counts passages, shows no page layout and names its controls on hover @reader', async ({ page }) => {
+  // The toolbar repeats the position only when it has room beside the page layout controls.
+  await page.setViewportSize({ width: 1280, height: 900 });
   await start(page);
-  await page.getByRole('button', { name: '東京: untracked', exact: true }).click();
+  await expect(page.getByTestId('reader-toolbar-position')).toHaveText('1/4');
+  await expect(page.getByTestId('reader-page-rail').getByText('1', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Next passage', exact: true }).hover();
+  await expect(page.getByTestId('tooltip')).toHaveText('Next passage');
+  await page.getByTestId('reader-canvas').hover();
+  await expect(page.getByTestId('tooltip')).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Page layout' })).toHaveCount(0);
+});
+
+test('opening a captured document Material dismisses Inspector before exposing its editor @reader @inspector @material', async ({ page }) => {
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   await expect(page.getByTestId('inspector-panel')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Capture options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Open saved 東京', exact: true }).click();
+  await page.getByRole('button', { name: 'Open saved 東京', exact: true }).click();
 
   await expect(page.getByTestId('material-phrase')).toHaveValue('東京');
   await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
@@ -222,13 +241,13 @@ test('opening a captured document Material dismisses Inspector before exposing i
   await expect(page.getByRole('button', { name: 'Return to source', exact: true })).toBeVisible();
 });
 
-test('Review Return preserves its admitted passage after the Material source is cleared', async ({ page }, testInfo) => {
+test('Review Return preserves its admitted passage after the Material source is cleared @reader @review @material', async ({ page }, testInfo) => {
   await start(page, true);
 
   await page.getByRole('button', { name: 'Return to source', exact: true }).click();
 
   await expect(page.getByTestId('reader-title')).toHaveText(source.source.title);
-  await expect(page.getByTestId('reader-position')).toContainText('chapter · seed');
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   const selected = page.getByRole('document', { name: 'Document text' })
     .locator('[data-source-start="5"][data-source-end="11"]');
   await expect(selected).toHaveText('東京');
@@ -236,9 +255,11 @@ test('Review Return preserves its admitted passage after the Material source is 
   await page.screenshot({ path: testInfo.outputPath('review-original-document-return.png') });
 });
 
-test('source image navigation exposes a real bounded thumbnail without changing the image aspect ratio', async ({ page }) => {
+test('source image navigation exposes a real bounded thumbnail without changing the image aspect ratio @reader', async ({ page }, testInfo) => {
   await start(page);
-  await page.getByRole('button', { name: 'Read chapter image', exact: true }).click();
+  const preview = page.getByRole('button', { name: 'Read Blue bridge', exact: true });
+  await preview.click();
+  await expect.soft(preview).toHaveAttribute('aria-pressed', 'true');
   const images = page.getByRole('img', { name: 'Blue bridge', exact: true });
   await expect(images).toHaveCount(2);
   const sizes = await images.evaluateAll(nodes => nodes.map(node => {
@@ -247,30 +268,45 @@ test('source image navigation exposes a real bounded thumbnail without changing 
   }));
   expect(sizes.some(size => size.source.startsWith('data:image/png;') && size.width <= 128
     && size.height <= 160 && size.width / size.height === 2)).toBe(true);
-  await expect(page.getByTestId('reader-position')).toContainText('image');
+  await expect.poll(() => images.evaluateAll(nodes => nodes
+    .filter(node => node.getAttribute('src')?.startsWith('data:image/png;'))
+    .map(node => {
+      const bounds = node.getBoundingClientRect();
+      return bounds.width / bounds.height;
+    }))).toEqual([2]);
+  await expect(page.getByTestId('reader-position')).toHaveText('4/4');
+  await page.screenshot({ path: testInfo.outputPath('reader-source-preview.png') });
 });
 
-test('narrow Reader reflows without losing the original source location or hiding navigation', async ({ page }, testInfo) => {
+test('narrow Reader reflows without losing the original source location or hiding navigation @reader @settings', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await start(page);
   await page.getByRole('button', { name: 'Next passage', exact: true }).click();
-  await expect(page.getByTestId('reader-position')).toContainText('seed');
-  await page.getByRole('button', { name: 'View options', exact: true }).click();
-  await page.getByRole('button', { name: 'Horizontal', exact: true }).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
+  await page.getByRole('combobox', { name: /^Writing direction:/ }).click();
+  await page.getByRole('option', { name: 'Horizontal', exact: true }).click();
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('reader-appearance-narrow.png') });
   await page.getByRole('button', { name: 'Larger text', exact: true }).click();
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.getByTestId('reader-position')).toContainText('seed');
+  await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('2/4');
+  await expect(page.getByTestId('reader-title')).toBeInViewport();
+  await expect(page.getByTestId('reader-title')).toHaveText('Mixed source.epub');
   const document = page.getByRole('document', { name: 'Document text' });
   await expect(document.locator('section').first()).toHaveCSS('writing-mode', 'horizontal-tb');
   await expect(document.locator('section').first()).toHaveCSS('font-size', '26px');
   const controls = [page.getByRole('button', { name: 'Home', exact: true }),
-    page.getByRole('button', { name: 'Next passage', exact: true }), document];
+    page.getByRole('button', { name: 'Next passage', exact: true }),
+    page.getByRole('button', { name: 'Appearance', exact: true }),
+    page.getByRole('button', { name: 'Reader settings', exact: true }), document];
   for (const control of controls) {
     const box = await control.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(393);
     expect(box!.height).toBeGreaterThan(0);
+    if (control !== document) expect(box!.height).toBeGreaterThanOrEqual(44);
   }
   await page.screenshot({ path: testInfo.outputPath('reader-narrow.png') });
 });

@@ -87,6 +87,10 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
         r#"{"type":"save_star_collapse","collapse":"unknown","expectedRevision":2,"commandId":"invalid"}"#
     )).unwrap();
     assert_eq!(invalid["code"], "invalid_request");
+    let contradictory: serde_json::Value = serde_json::from_str(&runtime.execute(
+        r#"{"type":"save_inline_level_scale","scaleId":"org.example:university","languageDefault":true,"expectedRevision":2,"commandId":"contradictory"}"#
+    )).unwrap();
+    assert_eq!(contradictory["code"], "invalid_settings");
     drop(runtime);
     let mut runtime =
         Runtime::open(directory.path(), CodePolicy::MobileBundled, None, vec![]).unwrap();
@@ -94,7 +98,7 @@ fn inline_scale_command_is_cosmetic_and_survives_runtime_restart() {
         serde_json::from_str(&runtime.execute(r#"{"type":"snapshot"}"#)).unwrap();
     assert_eq!(
         after["snapshot"]["viewPreferences"],
-        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","starCollapse":"always"})
+        serde_json::json!({"revision":2,"inlineLevelScale":"org.example:university","inlineLevelScaleChosen":true,"starCollapse":"always"})
     );
     after["snapshot"]["viewPreferences"] = before["snapshot"]["viewPreferences"].clone();
     assert_eq!(after, before);
@@ -149,6 +153,8 @@ fn damaged_package_does_not_block_settings_recents_or_other_installed_code() {
         subtitle_offset_revision: 0,
         playback_rate: 1.0,
         inspection_trigger: Default::default(),
+        subtitle_limitations: Vec::new(),
+        audio_track: None,
     };
     store.save_source(&source).unwrap();
     let stored_before = store.plugin_manifests().unwrap();

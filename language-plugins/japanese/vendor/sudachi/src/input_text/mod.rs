@@ -22,6 +22,14 @@ use std::ops::Range;
 pub use self::buffer::InputBuffer;
 pub use self::buffer::InputEditor;
 
+/// Original UTF-8 ranges captured before the Yomigana plugin deletes the notation.
+#[derive(Clone, Debug)]
+pub struct Yomigana {
+    pub base: Range<usize>,
+    pub reading: Range<usize>,
+    pub end: usize,
+}
+
 /// Provides fast indexed access into the input text
 pub trait InputTextIndex {
     /// Common character category inside the range. Indexed by chars.

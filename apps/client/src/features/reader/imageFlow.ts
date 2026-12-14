@@ -1,4 +1,10 @@
-import type { AnalyzedToken, DocumentRecord, OcrPage, OcrRegion, SourceAnchor } from '@mlearn/contracts';
+import type { AnalyzedToken, DocumentRecord, OcrPage, OcrProvider, OcrRegion, SourceAnchor } from '@mlearn/contracts';
+
+/** A package that selects its own recognition pipeline uses it; other packages use a generic provider. */
+export function recognitionProvider(providers: readonly OcrProvider[] | null, packageId: string | undefined): OcrProvider | null {
+    const ready = providers?.filter(value => value.availability === 'ready') ?? [];
+    return ready.find(value => value.packageId === packageId) ?? ready.find(value => !value.packageId) ?? null;
+}
 
 export type ImageFit = 'contain' | 'width' | 'height';
 export type PixelPoint = { readonly x: number; readonly y: number };

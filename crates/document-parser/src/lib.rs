@@ -21,7 +21,12 @@ use std::{
 };
 pub use types::*;
 pub use writing::WritingMode;
+// Bumped whenever the canonical projection changes, so a re-import gets a new
+// document identity instead of colliding with the stored immutable projection.
 pub const PARSER_REVISION: &str = "mlearn-document-1";
+/// EPUB's projection changed (book-sized bounds, imported/aliased writing mode,
+/// per-character ruby); text and PDF projections did not, so they keep their identity.
+pub const EPUB_PARSER_REVISION: &str = "mlearn-document-2";
 
 #[cfg(test)]
 mod tests;
@@ -63,6 +68,14 @@ impl Limits {
             return Err(Error::Limit("expansion ratio ceiling"));
         }
         Ok(())
+    }
+}
+impl Document {
+    /// A book may reference thousands of absent images; the log keeps the first distinct ones.
+    fn warn(&mut self, message: String) {
+        if self.warnings.len() < 64 && !self.warnings.contains(&message) {
+            self.warnings.push(message);
+        }
     }
 }
 fn invalid(message: impl Into<String>) -> Error {
@@ -120,7 +133,10 @@ pub fn parse_cancellable(
     check(bytes.len(), limits.input_bytes, "input bytes")?;
     let mut document = Document {
         content_revision: format!("{:x}", Sha256::digest(bytes)),
-        parser_revision: PARSER_REVISION,
+        parser_revision: match format {
+            Format::Epub => EPUB_PARSER_REVISION,
+            Format::Text | Format::Pdf => PARSER_REVISION,
+        },
         format,
         progression: None,
         spine: Vec::new(),
@@ -129,10 +145,11 @@ pub fn parse_cancellable(
         pages: Vec::new(),
         fidelity: Vec::new(),
         images: Vec::new(),
+        warnings: Vec::new(),
     };
     match format {
         Format::Text => parse_text(bytes, limits, &mut document)?,
-        Format::Epub => parse_epub(bytes, limits, &mut document)?,
+        Format::Epub => parse_epub(bytes, limits, &mut document, control)?,
         Format::Pdf => pdf::parse_pdf(bytes, limits, &mut document, control)?,
     }
     let total = document.blocks.iter().try_fold(0usize, |total, block| {

@@ -67,6 +67,8 @@ test('permits document markup only in the actual specialist renderer and shared 
   assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <section>{children}</section>;'), []);
   assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <figure><img src={uri}/><figcaption>Source</figcaption></figure>; const canvas = document.createElement("canvas");'), []);
   assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <button>Read</button>;').length);
+  assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { wordColor } from './wordColor';"), []);
+  assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { useUnistyles } from 'react-native-unistyles';").length);
   assert.ok(checkSource('apps/client/src/features/reader/ReaderScreen.tsx', markup).length);
   assert.ok(checkSource('apps/client/src/features/reader/CanvasEscape.tsx', markup).length);
   assert.ok(checkSource('packages/reader-dom/src/Document.tsx', markup).length);
@@ -113,6 +115,11 @@ test('accepted document appearance payloads do not authorize feature-local typog
     'otherOwner({ fontSize: 24 });',
   ]) assert.ok(checkSource(file, source).length, source);
   assert.ok(checkSource(feature, 'changeAppearance({ fontSize: 24 });').length);
+  const panel = 'apps/client/src/features/reader/ReaderChrome.tsx';
+  assert.deepEqual(checkSource(panel, 'onChange({ fontSize: value });'), []);
+  assert.ok(checkSource(panel, 'onChange({ fontSize: value, color: "red" });').length);
+  assert.ok(checkSource(panel, 'const style = { fontSize: 24 };').length);
+  assert.ok(checkSource(feature, 'onChange({ fontSize: 24 });').length);
 });
 
 test('only accepted shared-font display data crosses the document WebView boundary', () => {

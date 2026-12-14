@@ -3,11 +3,11 @@ use crate::{AnalyzedToken, KnowledgeProjection};
 use serde::{Deserialize, Serialize};
 
 macro_rules! model {
-    ($name:ident { $($field:ident : $ty:ty),* $(,)? }) => {
+    ($name:ident { $($(#[$attr:meta])* $field:ident : $ty:ty),* $(,)? }) => {
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "camelCase")]
         #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-        pub struct $name { $(pub $field: $ty),* }
+        pub struct $name { $($(#[$attr])* pub $field: $ty),* }
     };
 }
 
@@ -93,6 +93,10 @@ model!(OcrProvider {
     scripts: Vec<String>,
     language_provenance: String,
     reason: Option<String>,
+    // Set only for a package-selected pipeline; generic providers serve any package.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    package_id: Option<String>,
 });
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

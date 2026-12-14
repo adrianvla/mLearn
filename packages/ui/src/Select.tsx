@@ -18,7 +18,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   readonly onValueChange: (value: string) => void;
   readonly disabled?: boolean;
   readonly placeholder?: string;
-  readonly variant?: 'default' | 'media';
+  readonly variant?: 'default' | 'media' | 'status';
   readonly size?: 'default' | 'compact';
   readonly testID?: string;
 }) {
@@ -42,7 +42,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
       <Button testID={testID} label={selected?.label ?? placeholder} accessibilityLabel={label}
         role="combobox" accessibilityRole="combobox"
         accessibilityValue={{ text: selected?.label ?? placeholder }}
-        variant={variant === 'media' ? 'mediaSelect' : 'select'} size={variant === 'media' ? 'compact' : size}
+        variant={variant === 'media' ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={variant === 'media' ? 'compact' : size}
         icon="chevronDown" iconPosition="trailing"
         disabled={disabled || !options.length} />
     </Primitive.Trigger>

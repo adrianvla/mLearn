@@ -50,6 +50,7 @@ enum BufferState {
 pub struct InputBuffer {
     /// Original input data, output is done on this
     original: String,
+    yomigana: Vec<crate::input_text::Yomigana>,
     /// Normalized input data, analysis is done on this. Byte-based indexing.
     modified: String,
     /// Buffer for normalization, reusing allocations
@@ -92,6 +93,7 @@ impl InputBuffer {
         // extended buffers can be ignored during cleaning,
         // they will be cleaned before usage automatically
         self.original.clear();
+        self.yomigana.clear();
         self.modified.clear();
         self.m2o.clear();
         self.mod_chars.clear();
@@ -269,7 +271,12 @@ impl InputBuffer {
         // And the API forces user to return it by value
         let editor: InputEditor<'a> = self.make_editor();
         match func(self, editor) {
-            Ok(_) => self.commit(),
+            Ok(editor) => {
+                let spans = editor.yomigana;
+                self.commit()?;
+                self.yomigana.extend(spans);
+                Ok(())
+            }
             Err(e) => {
                 self.rollback();
                 Err(e)
@@ -288,6 +295,10 @@ impl InputBuffer {
 
 // RO Accessors
 impl InputBuffer {
+    pub fn yomigana(&self) -> &[crate::input_text::Yomigana] {
+        &self.yomigana
+    }
+
     /// Borrow original data
     pub fn original(&self) -> &str {
         debug_assert_ne!(self.state, BufferState::Clean);

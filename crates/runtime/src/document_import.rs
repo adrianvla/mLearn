@@ -18,6 +18,9 @@ use std::{
 };
 
 pub(super) const INPUT_BYTES: usize = 8 * 1024 * 1024;
+/// Reflowable books (TXT/EPUB) carry their images inside one file; PDFs keep the
+/// page-raster bound shared with recognition.
+const REFLOWABLE_BYTES: usize = 64 * 1024 * 1024;
 
 pub(super) fn io_error(error: std::io::Error) -> Failure {
     Failure::Operation(format!("Document file operation failed: {error}"))
@@ -274,15 +277,6 @@ pub(super) fn prepare(
         ));
     }
     let path = fs::canonicalize(selected).map_err(io_error)?;
-    let metadata = fs::metadata(&path).map_err(io_error)?;
-    if !metadata.is_file()
-        || metadata.len()
-            > u64::try_from(INPUT_BYTES).map_err(|error| Failure::Operation(error.to_string()))?
-    {
-        return Err(Failure::Operation(
-            "Select an ordinary document of at most 8 MiB".into(),
-        ));
-    }
     let (format, extension) = match path
         .extension()
         .and_then(|value| value.to_str())
@@ -298,6 +292,20 @@ pub(super) fn prepare(
             ));
         }
     };
+    let limit = match format {
+        parser::Format::Pdf => INPUT_BYTES,
+        parser::Format::Text | parser::Format::Epub => REFLOWABLE_BYTES,
+    };
+    let metadata = fs::metadata(&path).map_err(io_error)?;
+    if !metadata.is_file()
+        || metadata.len()
+            > u64::try_from(limit).map_err(|error| Failure::Operation(error.to_string()))?
+    {
+        return Err(Failure::Operation(format!(
+            "Select an ordinary document of at most {} MiB",
+            limit / (1024 * 1024)
+        )));
+    }
     let mut file = fs::File::open(&path).map_err(io_error)?;
     let mut bytes = Vec::new();
     let mut buffer = [0; 65536];
@@ -307,10 +315,11 @@ pub(super) fn prepare(
         if count == 0 {
             break;
         }
-        if bytes.len().saturating_add(count) > INPUT_BYTES {
-            return Err(Failure::Operation(
-                "Document exceeds the 8 MiB input limit".into(),
-            ));
+        if bytes.len().saturating_add(count) > limit {
+            return Err(Failure::Operation(format!(
+                "Document exceeds the {} MiB input limit",
+                limit / (1024 * 1024)
+            )));
         }
         bytes.extend_from_slice(&buffer[..count]);
     }
@@ -328,6 +337,9 @@ pub(super) fn prepare(
         error => Failure::Operation(error.to_string()),
     })?;
     cancellation.check()?;
+    for warning in &parsed.warnings {
+        eprintln!("document-import warning: {warning}");
+    }
     let identity = format!(
         "{extension}:{}:{}",
         parsed.content_revision, parsed.parser_revision
@@ -352,7 +364,7 @@ pub(super) fn prepare(
     };
     let source_path = journal.source_path(root)?;
     let title = path
-        .file_name()
+        .file_stem()
         .ok_or_else(|| Failure::Operation("Document filename is missing".into()))?
         .to_string_lossy()
         .into_owned();

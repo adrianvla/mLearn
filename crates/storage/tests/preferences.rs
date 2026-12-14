@@ -144,6 +144,7 @@ fn inline_scale_is_durable_idempotent_and_changes_no_learner_or_theme_tables() {
         mlearn_core::ViewPreferences {
             revision: 2,
             inline_level_scale: Some("org.example:course-b".into()),
+            inline_level_scale_chosen: true,
             star_collapse: mlearn_core::StarCollapse::Auto,
         }
     );
@@ -188,7 +189,7 @@ fn schema_ten_scale_and_retry_receipt_survive_collapse_migration() {
     drop(store);
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        "ALTER TABLE view_preferences DROP COLUMN star_collapse; PRAGMA user_version=10;",
+        "ALTER TABLE view_preferences DROP COLUMN star_collapse; ALTER TABLE view_preferences DROP COLUMN inline_level_scale_chosen; PRAGMA user_version=10;",
     )
     .unwrap();
     drop(db);
@@ -218,6 +219,77 @@ fn schema_ten_scale_and_retry_receipt_survive_collapse_migration() {
             .star_collapse,
         mlearn_core::StarCollapse::Always
     );
+}
+
+#[test]
+fn unchosen_level_marks_follow_the_language_and_no_marks_is_an_explicit_choice() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("profile.sqlite3");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let fresh = store.view_preferences().unwrap();
+    assert_eq!(
+        (fresh.inline_level_scale, fresh.inline_level_scale_chosen),
+        (None, false)
+    );
+    assert_eq!(
+        store.save_inline_level_scale(None, 0, "no-marks").unwrap(),
+        1
+    );
+    drop(store);
+    let mut store = ProfileStore::open(&path).unwrap();
+    let off = store.view_preferences().unwrap();
+    assert_eq!(
+        (off.inline_level_scale, off.inline_level_scale_chosen),
+        (None, true)
+    );
+    assert_eq!(
+        store
+            .reset_inline_level_scale(1, "language-default")
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        store
+            .reset_inline_level_scale(1, "language-default")
+            .unwrap(),
+        2
+    );
+    let reset = store.view_preferences().unwrap();
+    assert_eq!(
+        (reset.inline_level_scale, reset.inline_level_scale_chosen),
+        (None, false)
+    );
+    assert!(matches!(
+        store.reset_inline_level_scale(1, "stale-default"),
+        Err(StorageError::Conflict)
+    ));
+}
+
+#[test]
+fn schema_twenty_three_scale_stays_chosen_after_the_choice_migration() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("profile.sqlite3");
+    let mut store = ProfileStore::open(&path).unwrap();
+    store
+        .save_inline_level_scale(Some("org.example:course"), 0, "scale-before-choice")
+        .unwrap();
+    drop(store);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "ALTER TABLE view_preferences DROP COLUMN inline_level_scale_chosen; PRAGMA user_version=23;",
+    )
+    .unwrap();
+    drop(db);
+    let view = ProfileStore::open(&path)
+        .unwrap()
+        .view_preferences()
+        .unwrap();
+    assert_eq!(
+        view.inline_level_scale.as_deref(),
+        Some("org.example:course")
+    );
+    assert!(view.inline_level_scale_chosen);
+    assert_eq!(view.revision, 1);
 }
 
 #[test]

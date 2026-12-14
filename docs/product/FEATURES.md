@@ -67,6 +67,7 @@ The catalogue describes the intended product, not current implementation status.
 | INS-12 | Inspect a long or ambiguous entry | Content scrolls within usable bounds while primary actions remain reachable; missing lookup has a scoped retry | M02 |
 | INS-13 | Open nearby dictionary cards from a source | Real eligible-word summaries open the same Inspector; pending, retry and close are usable; bounded history is released on source/package changes; eligibility and known-meaning filtering use package declarations and native Knowledge, not fabricated translation or per-token backend work | M02 |
 | INS-14 | Select the curriculum scale for inline stars | One persisted cosmetic scale is shown at a time using package-owned levels; preserve v2 FrequencyStars palette, count, compact position and persisted Auto/Always/Never number-plus-star collapse (Auto uses the original 8px clearance). Switching or hiding the scale or changing collapse changes no goals, Knowledge, scheduling, practice membership or progress; absent curricula are not fabricated. This display preference does not implement M12 goal management | M07 |
+| INS-15 | Color annotated text from composable linguistic properties | One shared text-color renderer serves all annotated text (subtitles, transcript, documents, OCR text, messages, vocabulary cards); no surface computes its own colors. A word's color is composed from layers: a layer maps a property the active language package declares (such as pitch-accent class, part of speech or curriculum level) or native Knowledge state either to a color, which is blended with the other color layers by weight, or to a modifier applied to the blend (such as fading toward the neutral text color, white on dark surfaces). The approved Japanese screenshots show one such composition: the pitch-accent class color mixed with the part-of-speech color, faded as Knowledge rises. Package defaults and user settings choose the layers, weights and modifiers; no property, palette, weight or combination is hardcoded in core. Readings/ruby use their word's computed color unless a reading-contrast setting asks otherwise. Colors are computed when text is displayed, not on hover, update with Knowledge changes without retokenizing, and stay readable on content and media surfaces | M02 |
 
 ## Watch and subtitles
 
@@ -172,6 +173,28 @@ Reference entries: `ReaderRoute.tsx`, its navigation/sidebar/status/layout/resum
 | PRG-04 | Upgrade/rebuild learner projections safely | Exact replay where data remains, explicit checkpoint migration/approximation otherwise; no full-history fit on every interaction | M13 |
 | NAV-01 | Open useful recents/Resume from Home | Actual content and unfinished activities, direct entry without mandatory setup, honest missing-source state | M01 |
 | NAV-02 | Navigate Plan, Knowledge, Material and active tasks | Shared route/source context; no duplicate activity applications or automatic remount/reset when revisiting | M10 |
+
+The November 5 frontend candidate exposes implemented activities through a shared
+workspace navigation and real Home continuations. Open document/video actions
+lead to their existing import workflows. Collection search stays visible;
+compact view options and a Filters dialog retain their drafts and applied scope.
+Inspector keeps Knowledge, Capture and Explain together, with copying and
+proposal actions in Inspector actions. Reader keeps one toolbar row on desktop
+and a bounded two-row arrangement on narrow screens so its title and 44-point
+controls remain usable. Material source details and expert probe contract
+identities remain inspectable through disclosures while original context, cue,
+answer and self-report limits stay visible. These presentation changes preserve
+the capability and continuity requirements above.
+
+Material editing uses the approved reference modal without restarting the editing
+workflow between items. Compact Previous/Next controls and access to the current
+Material selection preserve the underlying Knowledge/Material filters, search,
+selection and scroll. Switching or closing must protect unsaved edits with
+Save / Discard / Cancel; pending writes and save failures retain the current
+item, draft and exact recovery command. Closing returns to the originating
+context. Existing Material identity, persistence and navigation remain the
+owners; no duplicate editor state or new navigation architecture is introduced.
+The same controls must remain responsive and keyboard-accessible.
 
 ## Conversations, people and world continuity
 

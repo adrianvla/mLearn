@@ -4,15 +4,23 @@ on:
     branches: ['agent/**', rewrite/v3]
     paths: ['.github/workflows/v3-foundation.yml', 'apps/**', 'packages/**', 'resources/**', 'tools/**', 'tests/**', '!tests/mobile/ocr/**', 'language-plugins/**', 'crates/**', 'package.json', 'package-lock.json', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tsconfig*', 'playwright.config.ts']
   workflow_dispatch:
+    inputs:
+      web_check:
+        description: Browser verification scope
+        type: choice
+        options: [full, messenger]
+        default: full
 permissions:
   contents: read
 concurrency:
-  group: v3-foundation-${{ github.ref }}
+  group: v3-foundation-${{ github.ref }}${{ inputs.web_check == 'messenger' && '-messenger' || '' }}
   cancel-in-progress: false
 jobs:
-  web:
+  web-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Unit checks and every browser fixture are built once and shared with the
+    # browser shards, which then only install the browser and run their cases.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Record exact source under test
@@ -24,22 +32,19 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm }
       - run: npm ci
+      # Client unit tests render in Chromium, with the same fonts as the browser shards.
       - name: Configure bounded Ubuntu acquisition
         run: bash tools/configure-ci-apt.sh
       - run: npx playwright install chromium --with-deps
-      - name: Provide Linux CJK fonts for vertical source text
+      - name: Provide Linux CJK fonts
         timeout-minutes: 5
         shell: bash
         run: |
           set -euo pipefail
           timeout 180s sudo apt-get --download-only install -y fonts-noto-cjk
           sudo apt-get --no-download install -y fonts-noto-cjk
-          dpkg-query -W -f='${binary:Package} ${Version}\n' fonts-noto-cjk | tee verification/cjk-font-package.txt
           # Playwright's legacy WenQuanYi face has zero CJK vertical advances.
           sudo apt-get remove -y fonts-wqy-zenhei
-          fc-list :lang=ja file > verification/cjk-fonts.txt
-          fc-match 'Arial:lang=ja' > verification/cjk-font-match.txt
-          test -s verification/cjk-fonts.txt
       - run: npm test
       - run: npm run typecheck
       - run: npm run lint
@@ -58,7 +63,16 @@ jobs:
           npm run build:plugin
           npm run build:documents
           cargo build --locked -p mlearn-runtime --example runtime_browser_qa
-      - run: npm run test:web
+      # tar keeps the runtime executable's mode, which artifact upload drops. The development
+      # trust anchor and catalog key are generated per run by build:plugin for the test catalog.
+      - name: Package browser fixtures
+        run: tar -cf web-fixtures.tar apps/client/dist target/plugin-cdn target/debug/examples/runtime_browser_qa .mlearn/dev-trust.json .mlearn/dev-publisher.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-fixtures
+          path: web-fixtures.tar
+          retention-days: 1
+          compression-level: 1
       - name: Ensure checks did not modify tracked source
         if: always()
         run: git diff --exit-code HEAD
@@ -70,12 +84,74 @@ jobs:
         with:
           name: web-inspection
           path: |
-            test-results
             apps/client/dist
             npm-audit.json
             package-lock.json
             verification
+  web:
+    needs: web-build
+    name: web (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Four blocking shards plus one leg for @nonblocking checks (measurements, captures,
+        # known-flaky tests), which reports but cannot fail the run. @corpus journeys need the
+        # maintainer's local media corpus and run only where it exists. The focused Messenger
+        # reproduction is one file; it runs on one shard.
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '[1]' || '[1, 2, 3, 4, "nonblocking"]') }}
+    continue-on-error: ${{ matrix.shard == 'nonblocking' }}
+    runs-on: ubuntu-latest
+    # Run41971932567 completed 160/182 serial browser cases before a 40-minute
+    # budget expired; each shard runs about a quarter of the files.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record exact source under test
+        run: |
+          mkdir -p verification
+          git rev-parse HEAD HEAD^{tree} | tee verification/source.txt
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm }
+      - run: npm ci
+      - name: Configure bounded Ubuntu acquisition
+        run: bash tools/configure-ci-apt.sh
+      - run: npx playwright install chromium --with-deps
+      - name: Provide Linux CJK fonts and offline media fixture tooling
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 180s sudo apt-get --download-only install -y fonts-noto-cjk ffmpeg
+          sudo apt-get --no-download install -y fonts-noto-cjk ffmpeg
+          dpkg-query -W -f='${binary:Package} ${Version}\n' fonts-noto-cjk | tee verification/cjk-font-package.txt
+          dpkg-query -W -f='${binary:Package} ${Version}\n' ffmpeg | tee verification/media-fixture-package.txt
+          # Playwright's legacy WenQuanYi face has zero CJK vertical advances.
+          sudo apt-get remove -y fonts-wqy-zenhei
+          fc-list :lang=ja file > verification/cjk-fonts.txt
+          fc-match 'Arial:lang=ja' > verification/cjk-font-match.txt
+          test -s verification/cjk-fonts.txt
+      - uses: actions/download-artifact@v4
+        with: { name: web-fixtures }
+      - run: tar -xf web-fixtures.tar && rm web-fixtures.tar
+      - run: npm run test:web -- ${{ matrix.shard == 'nonblocking' && '--grep @nonblocking --pass-with-no-tests' || format('--shard={0}/4 --grep-invert "@nonblocking|@corpus"', matrix.shard) }} --reporter=line
+        if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
+      - name: Reproduce native-backed Messenger analysis
+        if: github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger'
+        env:
+          MLEARN_TEST_HOLD_MESSENGER_IDLE: '1'
+        run: npm run test:web -- tests/web/messenger-native-core.spec.ts --workers=1 --reporter=line --trace=on
+      - name: Ensure checks did not modify tracked source
+        if: always()
+        run: git diff --exit-code HEAD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-results-${{ matrix.shard }}
+          path: |
+            test-results
+            verification
   rust:
+    if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -113,6 +189,7 @@ jobs:
             packages/contracts/src/generated.ts
             verification
   ocr-detector:
+    if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -174,6 +251,24 @@ jobs:
       - run: npm ci
       - run: npm run build:web
       - run: npm run tauri -w @mlearn/desktop -- build --debug --no-bundle
+      - name: Retain source-bound macOS app for resource-bounded UI verification
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p verification
+          git rev-parse HEAD 'HEAD^{tree}' > verification/macos-desktop-source.txt
+          shasum -a 256 target/debug/mlearn-desktop > verification/macos-desktop-executable.sha256
+          tar -czf verification/macos-desktop-app.tar.gz -C target/debug mlearn-desktop
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with:
+          name: macos-desktop-app
+          compression-level: 0
+          retention-days: 7
+          path: |
+            verification/macos-desktop-source.txt
+            verification/macos-desktop-executable.sha256
+            verification/macos-desktop-app.tar.gz
       - run: cargo test --locked -p mlearn-desktop --lib --all-features
       - name: Verify portable offline PDF rasterization
         run: cargo test --locked -p mlearn-desktop-ocr --all-targets

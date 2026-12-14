@@ -4,9 +4,19 @@ import type { DocumentAppearance, DocumentFlow, LinguisticPresentation } from '@
 import type { InlineDocumentFlow, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
 import { readingSegments } from './readingSegments';
+import { wordColor } from './wordColor';
+import { levelFor } from './levelFor';
 
-export function DocumentWord({ text, presentation, display, status, sourceStart, highlighted, hiddenText = false, onActivate }: {
+export type SourceThumbnail = {
+    readonly uri: string;
+    readonly width: number;
+    readonly height: number;
+};
+
+export function DocumentWord({ text, label, presentation, display, status, sourceStart, highlighted, hiddenText = false, onActivate }: {
     readonly text: string;
+    /** The whole word when this element shows only part of it (publisher ruby splits a word). */
+    readonly label?: string;
     readonly presentation?: LinguisticPresentation | null;
     readonly display: InlineDocumentFlow;
     readonly status: string;
@@ -15,14 +25,17 @@ export function DocumentWord({ text, presentation, display, status, sourceStart,
     readonly hiddenText?: boolean;
     readonly onActivate: InlineWordProps['onActivate'];
 }) {
-    const readings = presentation?.readings.map(reading => `${reading.text}. ${reading.attribution}`).join('; ');
+    const readings = presentation?.readings.map(reading => reading.text).join('; ');
+    // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
+    const tint = !hiddenText && display.coloring ? wordColor(display.coloring, presentation, status, display.color) ?? display.color : undefined;
     const content = <DocumentWordContent segments={readingSegments(text, presentation?.readings ?? [])}
         documentFlow={display} sourceStart={sourceStart} highlighted={highlighted} hiddenText={hiddenText} />;
     return <InlineWordElement text={text} status={status} onActivate={onActivate} documentFlow={display}
-        level={hiddenText ? undefined : presentation?.levels?.find(value => value.scaleId === display.inlineLevelScale)}
+        inspectionMode={display.inspectionMode}
+        level={hiddenText ? undefined : levelFor(presentation?.levels, display.inlineLevelScale)}
         starCollapse={display.starCollapse}
-        color={display.color} knownColor={display.knownColor}
-        accessibilityLabel={`${text}: ${status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
+        color={hiddenText ? 'transparent' : tint ?? display.color} knownColor={hiddenText ? 'transparent' : tint ?? display.knownColor}
+        accessibilityLabel={`${label ?? text}: ${status.replaceAll('_', ' ')}${readings ? `. ${readings}` : ''}`}>
         {content}
     </InlineWordElement>;
 }
@@ -35,7 +48,7 @@ export function DocumentFigure({ uri, alt, error, caption, muted, onLoad, onErro
     readonly muted: string;
     readonly onLoad: () => void;
     readonly onError: () => void;
-    readonly onThumbnail: (uri: string) => void;
+    readonly onThumbnail: (thumbnail: SourceThumbnail) => void;
 }) {
     return <figure style={{ margin: 0, writingMode: 'horizontal-tb', color: muted,
         fontFamily: caption._web.fontFamily, fontSize: caption.fontSize,
@@ -52,7 +65,7 @@ export function DocumentFigure({ uri, alt, error, caption, muted, onLoad, onErro
                 const context = canvas.getContext('2d');
                 if (!context) return;
                 context.drawImage(image, 0, 0, canvas.width, canvas.height);
-                onThumbnail(canvas.toDataURL('image/png'));
+                onThumbnail({ uri: canvas.toDataURL('image/png'), width: canvas.width, height: canvas.height });
             }} onError={onError}
             style={{ display: 'block', maxWidth: '100%', maxHeight: '80vh', objectFit: 'contain', margin: '0 auto' }} />
             : <figcaption role={error ? 'alert' : 'status'}>{error || 'Loading image…'}</figcaption>}

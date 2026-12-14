@@ -80,10 +80,10 @@ pub(crate) fn projection(
     for entry in &record.fidelity {
         bounded(entry, 512)?;
     }
-    if blocks.len() > 1024
+    if blocks.len() > 32_768
         || blocks.len() != byte_offset(record.total_blocks)?
-        || contents.len() > 1024
-        || resources.len() > 128
+        || contents.len() > 4096
+        || resources.len() > 2048
         || record.total_pages > 1024
     {
         return Err(invalid(
@@ -114,7 +114,13 @@ pub(crate) fn projection(
         }
         // Several stable resources may reference the same original PDF file.
         // These are locations, not newly allocated copies of its binary payload.
-        if resource.byte_length > 8 * 1024 * 1024 {
+        // A reflowable book's resources locate the whole original file (up to the
+        // 64 MiB import bound); PDF and image payloads keep the 8 MiB page bound.
+        let resource_bytes = match record.format {
+            DocumentFormat::Text | DocumentFormat::Epub => 64 * 1024 * 1024,
+            DocumentFormat::Pdf | DocumentFormat::Images => 8 * 1024 * 1024,
+        };
+        if resource.byte_length > resource_bytes {
             return Err(invalid("Document resource exceeds input bound"));
         }
     }
@@ -183,7 +189,7 @@ pub(crate) fn projection(
             }
         }
     }
-    if aggregate > 2 * 1024 * 1024 {
+    if aggregate > 16 * 1024 * 1024 {
         return Err(invalid("Document text and readings exceed aggregate bound"));
     }
     let validate_position = |value: &DocumentPosition| {

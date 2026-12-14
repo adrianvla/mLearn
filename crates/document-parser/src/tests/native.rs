@@ -207,18 +207,22 @@ fn malformed_and_over_budget_inputs_fail_before_source_publication() {
         parse(b"\xff", Format::Text, Limits::default()),
         Err(Error::Utf8(_))
     ));
-    assert!(parse(
-        &minimal_epub("<html><p>x</html>"),
-        Format::Epub,
-        Limits::default()
-    )
-    .is_err());
+    assert!(
+        parse(
+            &minimal_epub("<html><p>x</html>"),
+            Format::Epub,
+            Limits::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]
 fn xml_entities_and_line_breaks_preserve_base_text_coordinates() {
     // Given real XHTML containing a named entity, astral reference and line break.
-    let bytes = minimal_epub("<html><body><p id='line'>A&amp;B&#x1F331;<br/>C<ruby>取<rt>と</rt></ruby>り</p></body></html>");
+    let bytes = minimal_epub(
+        "<html><body><p id='line'>A&amp;B&#x1F331;<br/>C<ruby>取<rt>と</rt></ruby>り</p></body></html>",
+    );
     // When the ordinary XML parser builds canonical source text.
     let document = parse(&bytes, Format::Epub, Limits::default()).unwrap();
     // Then byte spans count decoded base characters, not entity spelling.
@@ -247,4 +251,17 @@ fn duplicate_ids_and_nested_ruby_are_rejected_instead_of_creating_ambiguous_anch
         // Then no ambiguous block identity or overlapping source reading is admitted.
         assert!(result.is_err());
     }
+}
+
+#[test]
+fn book_sized_chapter_beyond_the_former_block_ceiling_parses() {
+    // Given one chapter with more paragraphs than the former 1024-block ceiling.
+    let chapter = format!(
+        "<html><body>{}</body></html>",
+        "<p>その戦場に、死者はいない。</p>".repeat(1500)
+    );
+    // When the EPUB crosses the parser boundary with its default limits.
+    let document = parse(&minimal_epub(&chapter), Format::Epub, Limits::default()).unwrap();
+    // Then every paragraph is published.
+    assert_eq!(document.blocks.len(), 1500);
 }

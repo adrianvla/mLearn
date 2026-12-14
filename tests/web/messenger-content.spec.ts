@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import { test, openNativeConversation } from './messenger-native-fixture';
 
-test('People edits archive restoration and direct reuse preserve the existing history', async ({ page, nativeCore }) => {
+test('People edits archive restoration and direct reuse preserve the existing history @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep our conversation');
@@ -43,7 +43,7 @@ test('People edits archive restoration and direct reuse preserve the existing hi
   expect(nativeCore.metadata().providerRequests).toBe(2);
 });
 
-test('temporary Thread participant changes draft restart and discard retain independent People', async ({ page, nativeCore }) => {
+test('temporary Thread participant changes draft restart and discard retain independent People @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('button', { name: 'People', exact: true }).click();
@@ -55,7 +55,7 @@ test('temporary Thread participant changes draft restart and discard retain inde
   await expect(person).toBeHidden();
   await page.getByRole('button', { name: 'Chats', exact: true }).click();
   await page.getByRole('button', { name: 'New Thread', exact: true }).click();
-  const thread = page.getByRole('dialog', { name: 'New temporary Thread', exact: true });
+  const thread = page.getByRole('dialog', { name: 'New conversation', exact: true });
   await thread.getByRole('textbox', { name: 'Title', exact: true }).fill('Planning practice');
   await thread.getByRole('textbox', { name: 'Purpose', exact: true }).fill('Arrange a trip.');
   await thread.getByRole('button', { name: 'Coach', exact: true }).click();

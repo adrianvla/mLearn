@@ -21,15 +21,19 @@ export const Menu = forwardRef<View, {
   readonly icon: IconName;
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
-}>(function Menu({ label, icon, actions, disabled = false }, ref) {
+  readonly variant?: 'media' | 'quiet';
+}>(function Menu({ label, icon, actions, disabled = false, variant = 'media' }, ref) {
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
   const portal = useContext(DialogPortalContext);
   const chosen = useRef(false);
   const queued = useRef<Action | null>(null);
-  const trigger = useRef<View | null>(null);
-  const triggerRef = useCallback((node: View | null) => {
+  const trigger = useRef<Primitive.TriggerRef | null>(null);
+  const isOpen = useRef(false);
+  const blocked = disabled || actions.length === 0;
+  const web = Platform.OS === 'web';
+  const triggerRef = useCallback((node: Primitive.TriggerRef | null) => {
     trigger.current = node;
     if (typeof ref === 'function') ref(node);
     else if (ref) ref.current = node;
@@ -45,9 +49,20 @@ export const Menu = forwardRef<View, {
     trigger.current?.focus();
     action.onPress();
   }, []);
-  return <Primitive.Root onOpenChange={open => { if (open) chosen.current = false; }}>
-    <Primitive.Trigger asChild disabled={disabled}>
-      <Button ref={triggerRef} label={label} icon={icon} iconOnly variant="media" size="compact" disabled={disabled} />
+  return <Primitive.Root onOpenChange={open => {
+    isOpen.current = open;
+    if (open) chosen.current = false;
+  }}>
+    <Primitive.Trigger ref={triggerRef} asChild disabled={blocked}>
+      <Button label={label} icon={icon} iconOnly variant={variant} recessive={variant === 'media'} size="compact" disabled={blocked}
+        // Use the same click path for pointer and AT activation on web.
+        // Suppress Radix's pointer-down toggle, not its menu keyboard handling.
+        onPointerDown={web ? event => { if (event.nativeEvent.button === 0) event.preventDefault(); } : undefined}
+        onPress={web ? event => {
+          if (blocked || (event.nativeEvent instanceof MouseEvent && event.nativeEvent.ctrlKey)) return;
+          if (isOpen.current) trigger.current?.close();
+          else trigger.current?.open();
+        } : undefined} />
     </Primitive.Trigger>
     <Primitive.Portal container={portal ?? undefined}>
       <Primitive.Overlay style={styles.overlay}>

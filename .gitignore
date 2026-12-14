@@ -20,3 +20,5 @@ playwright-report/
 test-results/
 # Gradle output from the local Expo module (not its native sources).
 apps/client/modules/mlearn-native/android/build/
+
+__pycache__/

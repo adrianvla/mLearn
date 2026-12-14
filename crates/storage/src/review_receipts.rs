@@ -7,6 +7,8 @@ pub(crate) fn identity(command: &ReviewCommand) -> (&str, &ReviewSessionId) {
     match command {
         ReviewCommand::Start { start } => (&start.command_id, &start.session_id),
         ReviewCommand::Next { mutation }
+        | ReviewCommand::Stop { mutation }
+        | ReviewCommand::CaptureResponse { mutation, .. }
         | ReviewCommand::Reveal { mutation, .. }
         | ReviewCommand::Delivery { mutation, .. }
         | ReviewCommand::Assistance { mutation, .. }
@@ -51,11 +53,11 @@ pub(crate) fn commit(
     db: &Connection,
     command: &ReviewCommand,
     session: &ReviewSession,
-    now: i64,
 ) -> Result<ReviewCommit, StorageError> {
+    // `touched` orders sessions by last use; a sequence, unlike the clock, never ties.
     db.execute(
-        "UPDATE review_sessions SET projection=?2,touched=?3 WHERE id=?1",
-        params![session.id.0, serde_json::to_string(session)?, now],
+        "UPDATE review_sessions SET projection=?2,touched=(SELECT max(touched)+1 FROM review_sessions) WHERE id=?1",
+        params![session.id.0, serde_json::to_string(session)?],
     )?;
     if let Some(encounter) = &session.encounter {
         db.execute(

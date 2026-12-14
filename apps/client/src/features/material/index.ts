@@ -1,8 +1,10 @@
 export { MaterialScreen } from './MaterialScreen';
-export { MaterialEditor } from './MaterialEditor';
+export { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
+export { MaterialProposalReview } from './MaterialProposalReview';
 export { AttachmentPlayer } from './AttachmentPlayer';
 export type { MaterialMediaHost } from './media';
 export { CaptureList, type CaptureCandidate } from './CaptureList';
 export { SourceCapture } from './SourceCapture';
 export { useSourcePractice } from './useSourcePractice';
-export { cueAnchor, emptyMaterial } from './content';
+export { cueAnchor, displayedText, emptyMaterial } from './content';
+export { useCandidateMeanings, type MeaningLookup } from './useCandidateMeanings';

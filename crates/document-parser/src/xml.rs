@@ -1,5 +1,5 @@
 use super::*;
-use quick_xml::{events::Event, Reader, XmlVersion};
+use quick_xml::{Reader, XmlVersion, events::Event};
 #[derive(Debug)]
 pub(super) struct Node {
     pub(super) name: String,
@@ -124,7 +124,11 @@ pub(super) fn parse_xml(text: &str, limits: Limits) -> Result<Node, Error> {
                     .push(Piece::Text(value));
             }
             Event::DocType(doctype) => {
-                if doctype.xml10_content().trim() != "html" {
+                // A public XHTML identifier is never fetched; only an internal subset
+                // (`[ ... ]`) can declare entities.
+                let doctype = doctype.xml10_content();
+                let doctype = doctype.trim();
+                if doctype != "html" && !(doctype.starts_with("html ") && !doctype.contains('[')) {
                     return Err(Error::Unsupported("XML DTD/entity declarations"));
                 }
             }

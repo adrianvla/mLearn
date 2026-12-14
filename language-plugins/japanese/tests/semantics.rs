@@ -88,6 +88,49 @@ fn preserves_normalization_oov_and_ignored_yomigana_spans() -> Result<(), Box<dy
         (expanded.start, expanded.end, expanded.surface.as_str()),
         (43, 43, "")
     );
+    let authored = "（烈空(れっくう)）思(おも)う 時々（ときどき）";
+    let annotated = engine.analyze(authored)?;
+    assert_original_spans(authored, &annotated);
+    let authored_units: Vec<_> = annotated
+        .iter()
+        .filter_map(|token| {
+            token
+                .display_text
+                .as_deref()
+                .map(|text| (text, token.surface.as_str()))
+        })
+        .collect();
+    assert_eq!(
+        authored_units,
+        [
+            ("烈空", "烈空(れっくう)"),
+            ("思う", "思(おも)う"),
+            ("時々", "時々（ときどき）")
+        ]
+    );
+    let named = annotated
+        .iter()
+        .find(|token| token.display_text.as_deref() == Some("烈空"))
+        .ok_or("missing authored base")?;
+    assert_eq!(named.reading, "れっくう");
+    // Per-character readings, kana prefixes and trailing kanji keep clean text and real readings.
+    for (authored, shown) in [
+        ("東(ひがし)京(きょう)へ", "東京へ"),
+        ("お茶(ちゃ)を飲む", "お茶を飲む"),
+        ("烈空(れっくう)王だ", "烈空王だ"),
+    ] {
+        let tokens = engine.analyze(authored)?;
+        assert_original_spans(authored, &tokens);
+        let display: String = tokens
+            .iter()
+            .map(|token| token.display_text.as_deref().unwrap_or(&token.surface))
+            .collect();
+        assert_eq!(display, shown);
+        assert!(tokens.iter().all(|token| !token
+            .reading
+            .chars()
+            .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))));
+    }
     let kanji = tokens.last().ok_or("missing kanji")?;
     assert_eq!(
         (&*kanji.surface, &*kanji.lemma, &*kanji.reading),

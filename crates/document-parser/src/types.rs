@@ -1,4 +1,4 @@
-use crate::{WritingMode, invalid};
+use crate::{invalid, WritingMode};
 use serde::{Deserialize, Serialize};
 use std::io;
 /// Hard native admission ceilings. Callers may lower, never raise these limits.
@@ -20,14 +20,16 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            input_bytes: 8 * 1024 * 1024,
-            entries: 128,
-            entry_bytes: 512 * 1024,
-            expanded_bytes: 2 * 1024 * 1024,
+            // Sized for published books: a light novel is ~8 MiB with thousands of
+            // paragraphs; one entry stays within the storage per-resource bound.
+            input_bytes: 64 * 1024 * 1024,
+            entries: 2048,
+            entry_bytes: 8 * 1024 * 1024,
+            expanded_bytes: 160 * 1024 * 1024,
             expansion_ratio: 100,
             xml_depth: 32,
-            xml_events: 20_000,
-            blocks: 1024,
+            xml_events: 400_000,
+            blocks: 32_768,
             block_bytes: 64 * 1024,
             pdf_objects: 8192,
             pdf_pages: 64,
@@ -165,6 +167,9 @@ pub struct Document {
     pub pages: Vec<Page>,
     pub fidelity: Vec<&'static str>,
     pub images: Vec<ImageResource>,
+    /// Distinct linked resources skipped as absent, for the import log (bounded; not projected).
+    #[serde(skip)]
+    pub warnings: Vec<String>,
 }
 
 /// Original immutable image bytes. Runtime persists these; React receives handles.

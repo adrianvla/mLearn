@@ -1,25 +1,38 @@
+mod collection;
 mod conversation;
 mod document;
+mod graph;
+mod learning_task;
 mod material;
+mod material_bulk;
 mod material_media;
+mod material_proposal;
 mod ocr;
 mod request;
 mod response;
 mod review;
 mod review_policy;
 mod source;
+mod speech;
 mod watch;
+pub use collection::*;
 pub use conversation::*;
 pub use document::*;
+pub use graph::*;
+pub use learning_task::*;
 pub use material::*;
+pub use material_bulk::*;
 pub use material_media::*;
+pub use material_proposal::*;
 pub use ocr::*;
 pub use request::Request;
 pub use response::Response;
 pub use review::*;
-pub use review_policy::{review_compatible, review_schedule, REVIEW_POLICY_VERSION};
+pub use review_policy::REVIEW_POLICY_VERSION;
+pub use review_policy::{review_compatible, review_schedule};
 use serde::{Deserialize, Serialize};
 pub use source::{SourceAnchor, SourceLocator};
+pub use speech::*;
 use std::collections::BTreeMap;
 pub use watch::*;
 
@@ -42,6 +55,10 @@ pub enum StarCollapse {
 pub struct ViewPreferences {
     pub revision: u32,
     pub inline_level_scale: Option<String>,
+    /// False until the learner picks marks: the active language's own scale applies.
+    /// True with no scale is an explicit "no level marks".
+    #[serde(default)]
+    pub inline_level_scale_chosen: bool,
     #[serde(default)]
     pub star_collapse: StarCollapse,
 }

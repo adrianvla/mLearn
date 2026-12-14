@@ -31,6 +31,7 @@ pub(super) fn validate(
         || value.labels.len() > 16
         || value.contours.len() > 16
         || value.levels.as_deref().unwrap_or_default().len() > 16
+        || value.properties.as_deref().unwrap_or_default().len() > 16
     {
         return Err(invalid());
     }
@@ -76,17 +77,22 @@ pub(super) fn validate(
             return Err(invalid());
         }
     }
-    ids.clear();
-    for label in &value.labels {
-        if !label.id.starts_with(&prefix)
-            || label.id.len() > 512
-            || !ids.insert(&label.id)
-            || label.label.is_empty()
-            || label.label.len() > 512
-            || !color(&label.color)
-            || !attribution(&label.attribution)
-        {
-            return Err(invalid());
+    for labels in [
+        &value.labels[..],
+        value.properties.as_deref().unwrap_or_default(),
+    ] {
+        ids.clear();
+        for label in labels {
+            if !label.id.starts_with(&prefix)
+                || label.id.len() > 512
+                || !ids.insert(&label.id)
+                || label.label.is_empty()
+                || label.label.len() > 512
+                || !color(&label.color)
+                || !attribution(&label.attribution)
+            {
+                return Err(invalid());
+            }
         }
     }
     ids.clear();
@@ -167,6 +173,26 @@ mod tests {
         value["levels"][0]["scaleId"] = json!("org.example:unknown-course");
         let duplicate = value["levels"][0].clone();
         value["levels"].as_array_mut().unwrap().push(duplicate);
+        assert!(!admitted(value));
+    }
+    #[test]
+    fn coloring_properties_are_package_owned_and_validated_like_labels() {
+        let mut value = presentation();
+        value["properties"] = json!([{"id":"org.example:pos:noun","label":"Noun","color":"#ebccfd","attribution":"Analyzer"}]);
+        assert!(admitted(value.clone()));
+        let parsed: LinguisticPresentation = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), value);
+        for (field, invalid) in [
+            ("color", json!("url(unsafe)")),
+            ("id", json!("other:pos:noun")),
+            ("label", json!("")),
+        ] {
+            let mut value = value.clone();
+            value["properties"][0][field] = invalid;
+            assert!(!admitted(value));
+        }
+        let duplicate = value["properties"][0].clone();
+        value["properties"].as_array_mut().unwrap().push(duplicate);
         assert!(!admitted(value));
     }
     #[test]

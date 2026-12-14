@@ -6,6 +6,29 @@ export const byteLength = (text: string) => encoder.encode(text).length;
 export const byteSlice = (text: string, start: number, end?: number) => decoder.decode(encoder.encode(text).subarray(start, end));
 export const blockKey = (resource: string, blockId: string) => JSON.stringify([resource, blockId]);
 export const positionKey = (position: DocumentPosition | null) => position ? JSON.stringify(position) : '';
+export type VisiblePassage = DocumentPosition & { readonly end: number };
+
+/** Analysis results a Knowledge refresh re-reads: any result touching a visible block. The rest are dropped. */
+export function refreshedResults<T extends { readonly blocks: readonly { readonly resource: string; readonly blockId: string }[] }>(
+    entries: ReadonlyMap<string, T>, visible: readonly VisiblePassage[]): { readonly keep: string[]; readonly drop: string[] } {
+    const shown = new Set(visible.map(point => blockKey(point.resource, point.blockId)));
+    const keep: string[] = [];
+    const drop: string[] = [];
+    for (const [key, result] of entries)
+        (result.blocks.some(block => shown.has(blockKey(block.resource, block.blockId))) ? keep : drop).push(key);
+    return { keep, drop };
+}
+
+export function nextPassageOffset(passage: VisiblePassage, slices: readonly DocumentAnalyzedBlock[]) {
+    let offset = passage.offset;
+    for (const slice of slices) {
+        if (slice.resource !== passage.resource || slice.blockId !== passage.blockId) continue;
+        if (slice.start > offset) break;
+        offset = Math.max(offset, slice.start + byteLength(slice.text));
+        if (offset >= passage.end) return null;
+    }
+    return offset;
+}
 export function blockPosition(source: DocumentRecord, block: DocumentBlock, offset = 0): DocumentPosition {
     return { parserRevision: source.parserRevision, resource: block.resource, blockId: block.id, offset };
 }

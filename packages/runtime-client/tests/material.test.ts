@@ -19,6 +19,36 @@ function gate() {
 }
 function isProtocol(error: unknown) { return error instanceof RuntimeError && error.code === 'protocol'; }
 
+test('Material removal retains its retry command and rejects unrelated receipts', async () => {
+  // Given a lost removal receipt for a selected Material revision.
+  let response: unknown = { type: 'material_removed', outcome: { id: material.id, committedRevision: 4 } };
+  const submissions: string[] = [];
+  const client = createRuntimeClient({
+    commandId: () => 'remove-once',
+    execute: async raw => {
+      submissions.push(raw);
+      if (submissions.length === 1) throw new Error('removal receipt lost');
+      return JSON.stringify(response);
+    },
+  });
+  const command = client.prepareMaterialRemoval(material);
+
+  // When the admitted command is retried.
+  await assert.rejects(client.removeMaterial(command), /removal receipt lost/);
+  assert.deepEqual(await client.removeMaterial(command), { id: material.id, committedRevision: 4 });
+
+  // Then replay identity and exact revision are preserved.
+  assert.equal(submissions[0], submissions[1]);
+  for (const outcome of [
+    { id: 'foreign', committedRevision: 4 },
+    { id: material.id, committedRevision: 3 },
+    { id: material.id, committedRevision: 0 },
+  ]) {
+    response = { type: 'material_removed', outcome };
+    await assert.rejects(client.removeMaterial(command), isProtocol);
+  }
+});
+
 test('Material responses reject malformed nested values and invalid UTF-8 coordinates', () => {
   // Given valid native content with a replay receipt older than the current item.
   assert.equal(isMaterialResponse(saved), true);
@@ -32,7 +62,8 @@ test('Material responses reject malformed nested values and invalid UTF-8 coordi
     { type: 'material', material: { ...material, content: { ...content, sense: { ...content.sense, definitions: [] } } } },
     { type: 'material_written', outcome: { status: 'duplicate', items: [] } },
     { type: 'material_captured', results: [{ state: 'saved', commandId: 'command', materialId: 'material', committedRevision: 0, reused: true }] },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'existing', materialId: 'material', excluded: 'no' } }] },
+    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'existing', materialId: 'material', excluded: 'no' }, externalStorage: [] }] },
+    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'target' }, availability: { state: 'eligible' }, externalStorage: [{ providerId: 7, label: 'Store' }] }] },
   ]) {
     // Then no generated Material type is admitted.
     assert.equal(isMaterialResponse(value), false);
@@ -59,11 +90,11 @@ test('frozen message Return admits only the original conversation revision and t
   const response = {
     type: 'conversation_material_source',
     conversation: { id: 'conversation', revision: 3, kind: 'thread', title: 'Saved source',
-      purpose: '', packageId: 'package', participants: ['person'], discarded: true },
+      purpose: '', packageId: 'package', participants: ['person'], discarded: true, absent: [] },
     message: { id: 'message', conversationId: 'conversation', sequence: 1, revision: 2,
       role: 'assistant', participantId: 'person', replyTo: null, text: '日本語',
       contentRevision: 'a'.repeat(64), createdAtMs: 1000, status: 'complete',
-      generationId: 'generation', sources: [] },
+      generationId: 'generation', sources: [], witnesses: [], integratedFrom: null, delivery: null },
     anchor: { sourceId: 'conversation', contentRevision: 'a'.repeat(64), packageId: 'package',
       packageVersion: '1', text: '日本語', locator: { kind: 'message',
         conversationId: 'conversation', messageId: 'message', messageRevision: 2,
@@ -85,7 +116,7 @@ test('Material reads validate requested record cursor and target identities', as
   const responses = [
     { type: 'material', material },
     { type: 'materials', page: { items: [material], next: 'wrong-cursor' } },
-    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'other' }, availability: { state: 'eligible' } }] },
+    { type: 'material_eligibility', items: [{ target: { packageId: 'package', targetId: 'other' }, availability: { state: 'eligible' }, externalStorage: [] }] },
   ];
   const client = createRuntimeClient({ commandId: () => 'id', execute: async () => JSON.stringify(responses.shift()) });
   // When scoped requests receive another record/cursor/target.
@@ -134,7 +165,7 @@ test('obsolete queued Return is fenced while queued create edit and exclusion re
       case 'create_material': return JSON.stringify(saved);
       case 'update_material': return JSON.stringify({ ...saved, outcome: { ...saved.outcome, material: { ...material, revision: 4 }, committedRevision: 4 } });
       case 'set_capture_exclusion': return JSON.stringify({ type: 'capture_exclusion_changed', item: {
-        target: { packageId: 'package', targetId: 'target' }, availability: { state: 'excluded' } } });
+        target: { packageId: 'package', targetId: 'target' }, availability: { state: 'excluded' }, externalStorage: [] } });
       default: throw new Error('Obsolete Return reached the native transport');
     }
   } });

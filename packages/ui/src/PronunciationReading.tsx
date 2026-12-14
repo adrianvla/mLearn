@@ -3,8 +3,9 @@ import { Text as NativeText, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { PronunciationContour } from '@mlearn/contracts';
+import { Icon } from './Icon';
 
-type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionReading' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body';
+type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionReading' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body' | 'listTitle' | 'entryTitle';
 
 /** Draw package-supplied display heights; no linguistic categories are interpreted. */
 export function PronunciationReading({ contour, variant = 'inspectionReading', pill = false, color, compact = false }: {
@@ -17,17 +18,20 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
     const last = contour.units[contour.units.length - 1];
     const textVariant = pill ? compact ? 'compactPill' : 'pronunciationPill' : variant;
     const { theme } = useUnistyles();
-    const foreground = color ?? (variant === 'body' ? theme.colors.text : variant === 'bodyRuby' ? theme.colors.muted
+    const foreground = color ?? (variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : variant === 'bodyRuby' ? theme.colors.muted
         : variant === 'subtitle' ? theme.media.text : theme.media.muted);
     return <View testID="pronunciation-reading" style={styles.word(pill, compact)} accessible
-        accessibilityLabel={`${contour.reading}. ${contour.label}. ${contour.attribution}`}>
+        accessibilityLabel={`${contour.reading}. ${contour.label}`}>
         {contour.units.map((unit, index) => <View key={index} style={styles.unit}>
             <HeightLine variant={textVariant} pill={pill} height={unit.height} previous={contour.units[index - 1]?.height ?? unit.height} />
             <NativeText style={[styles.text(textVariant), { color: foreground }]}>{unit.text}</NativeText>
         </View>)}
-        {last && contour.followingHeight !== null ? <View style={pill ? styles.unit : { width: theme.typography[variant].fontSize / 2 }}>
+        {/* The following particle's height spans one whole mora over the next glyph without taking
+            layout space, and fades only near its end so it does not run into the next word's contour. */}
+        {last && contour.followingHeight !== null ? <View style={pill ? styles.unit : styles.tail(theme.typography[variant].fontSize)}>
             <HeightLine variant={textVariant} pill={pill} height={contour.followingHeight} previous={last.height} fade={!pill} />
-            {pill ? <NativeText style={[styles.text(textVariant), { color: foreground }]}>{'\u2726'}</NativeText> : null}
+            {pill ? <View style={styles.marker(textVariant)}>
+                <Icon name="sparkle" size={theme.typography[textVariant].fontSize} color={foreground} /></View> : null}
         </View> : null}
     </View>;
 }
@@ -49,7 +53,8 @@ function HeightLine({ height, previous, variant, pill, fade = false }: {
         return Math.round(low + (high - low) * height);
     }).join(',')})`;
     return <View pointerEvents="none" style={styles.graph(variant, pill)}>
-        <Svg width="100%" height="100%" viewBox="0 0 1 32" preserveAspectRatio="none" aria-hidden>
+        {/* The rise/fall stroke sits on the unit's edge; unclipped, it is as wide as the level stroke. */}
+        <Svg width="100%" height="100%" viewBox="0 0 1 32" preserveAspectRatio="none" aria-hidden style={{ overflow: 'visible' }}>
         <Defs>
             <LinearGradient id={`${id}height`} gradientUnits="userSpaceOnUse" x1={0} y1={1} x2={0} y2={31}>
                 <Stop offset="0" stopColor={palette.high} />
@@ -57,6 +62,7 @@ function HeightLine({ height, previous, variant, pill, fade = false }: {
             </LinearGradient>
             <LinearGradient id={`${id}fade`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={1} y2={0}>
                 <Stop offset="0" stopColor={color} />
+                <Stop offset="0.65" stopColor={color} />
                 <Stop offset="1" stopColor={color} stopOpacity={0} />
             </LinearGradient>
         </Defs>
@@ -81,6 +87,8 @@ const styles = StyleSheet.create(theme => ({
         },
     }),
     unit: { position: 'relative', flexShrink: 1 },
+    tail: (mora: number) => ({ position: 'absolute', left: '100%', top: 0, bottom: 0, width: mora }),
+    marker: (variant: Role) => ({ height: theme.typography[variant].lineHeight, justifyContent: 'center', paddingLeft: 1 }),
     text: (variant: Role) => ({
         ...theme.typography[variant], flexShrink: 1,
         textAlign: 'center',

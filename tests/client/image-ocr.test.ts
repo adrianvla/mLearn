@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { OcrPage, OcrProvider, OcrRequest } from '@mlearn/contracts';
 import { isOcrPage, RuntimeError } from '@mlearn/runtime-client';
 import { createImageOcrHost, type ImageOcrTransport } from '../../apps/client/src/host/imageOcr';
+import { recognitionProvider } from '../../apps/client/src/features/reader/imageFlow';
 
 const provider: OcrProvider = {
     id: 'test-provider', label: 'Test provider', revision: '1', availability: 'ready',
@@ -107,4 +108,16 @@ test('source display forwards the original crop and rejects non-raster or unboun
         await assert.rejects(host({ uri: async () => invalid }).uri(page.sourceId, page.resourceId),
             (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol');
     }
+});
+
+test('a package-selected recognition pipeline outranks a generic provider listed first', () => {
+    // Given a generic platform provider listed before a ready package pipeline.
+    const generic = { ...provider, id: 'platform' };
+    const tuned = { ...provider, id: 'package-pipeline', packageId: 'org.example.ja' };
+    const providers = [generic, tuned, { ...tuned, id: 'other-package', packageId: 'org.example.en' }];
+    // Then the source's own package pipeline is chosen, and other packages fall back to the generic one.
+    assert.equal(recognitionProvider(providers, 'org.example.ja')?.id, 'package-pipeline');
+    assert.equal(recognitionProvider(providers, 'org.example.fr')?.id, 'platform');
+    assert.equal(recognitionProvider([{ ...tuned, availability: 'unavailable' }, generic], 'org.example.ja')?.id, 'platform');
+    assert.equal(recognitionProvider(null, 'org.example.ja'), null);
 });

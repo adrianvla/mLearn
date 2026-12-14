@@ -12,6 +12,7 @@ function timeLabel(seconds: number) {
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 /** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
+const thumbWidth = (compact: boolean) => compact ? 8 : 4;
 function MediaRange({ label, value, maximum, onChange, valueText, compact = false }: {
     readonly label: string;
     readonly value: number;
@@ -24,7 +25,10 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
     const ratio = maximum ? Math.min(1, Math.max(0, value / maximum)) : 0;
     return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
         <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
-        <View pointerEvents="none" style={[styles.thumb(compact), { left: `${ratio * 100}%` }]} />
+        {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
+        <View pointerEvents="none" style={styles.thumbLane()}>
+            <View style={[styles.thumb(compact), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
+        </View>
         <input type="range" aria-label={label} min={0} max={maximum} step="any"
             value={value} disabled={!maximum} aria-valuetext={valueText}
             onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
@@ -33,7 +37,16 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
                 margin: 0, opacity: 0, cursor: 'pointer' }} />
     </View>;
 }
-export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, controls, onProgress, onError, onController }: MediaPlayerProps) {
+type AudioTrackList = { readonly length: number; readonly [index: number]: { enabled: boolean } };
+/** The audio tracks this engine can switch; engines without the API report none. */
+const audioTracks = (video: HTMLVideoElement) => (video as HTMLVideoElement & { audioTracks?: AudioTrackList }).audioTracks;
+function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undefined) {
+    const list = audioTracks(video);
+    if (ordinal == null || !list || ordinal >= list.length) return;
+    for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
+}
+
+export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onError, onController }: MediaPlayerProps) {
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
     const [controlHeight, setControlHeight] = useState(64);
@@ -46,6 +59,8 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         const video = ref.current;
         if (video && video.readyState >= 1) {
             video.currentTime = Math.min(pendingPositionMs.current / 1000, video.duration);
+            // Show the requested position now so repeated keyboard steps accumulate before `seeked`.
+            setPlayback(previous => ({ ...previous, position: video.currentTime }));
         }
     }, []);
     useEffect(() => { onController({
@@ -64,7 +79,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         if (!video || callbacks.current.paused)
             return;
         if (video.paused)
-            void video.play().catch(error => callbacks.current.onError(String(error)));
+            void video.play().catch(error => callbacks.current.onError('Playback couldn’t start. Press Play again.', String(error)));
         else
             video.pause();
     }, []);
@@ -74,11 +89,11 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             return;
         // Include source controls, subtitles and portaled Inspector UI, not video alone.
         if (!doc.fullscreenEnabled || !doc.documentElement.requestFullscreen || !doc.exitFullscreen) {
-            callbacks.current.onError('Fullscreen with source and Inspector overlays is unavailable on this host.');
+            callbacks.current.onError('Fullscreen isn’t available here.');
             return;
         }
         const request = doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen();
-        void request.catch(error => callbacks.current.onError(`Fullscreen failed: ${String(error)}`));
+        void request.catch(error => callbacks.current.onError('Fullscreen couldn’t start.', String(error)));
     }, []);
     useEffect(() => {
         const video = ref.current;
@@ -145,6 +160,9 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         if (paused)
             ref.current?.pause();
     }, [paused]);
+    useEffect(() => {
+        if (ref.current) applyAudioTrack(ref.current, audioTrack);
+    }, [audioTrack, uri]);
     useEffect(() => () => {
         const video = ref.current;
         if (video) {
@@ -175,6 +193,8 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             if (ref.current) {
                 seekTo(pendingPositionMs.current);
                 ref.current.playbackRate = playbackRate;
+                applyAudioTrack(ref.current, audioTrack);
+                onAudioTracks?.(audioTracks(ref.current)?.length ?? 0);
                 progress(false);
             }
         }}
@@ -184,7 +204,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
     onSeeked={() => progress(true)}
     onPause={() => progress(true)}
     onEnded={() => progress(true)}
-    onError={() => callbacks.current.onError(`This host could not decode the video (media error ${ref.current?.error?.code ?? 'unknown'}). Select a compatible local video; saved progress is preserved.`)}/>
+    onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/>
     <View testID="media-controls" style={styles.controls} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
         <MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
             valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`}
@@ -193,7 +213,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
                 iconOnly variant="media" size="compact" disabled={!playback.duration} onPress={togglePlayback} />
             <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
-                iconOnly variant="media" size="compact"
+                iconOnly variant="media" size="compact" recessive
                 onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
             <MediaRange label="Volume" compact value={playback.volume} maximum={1}
                 onChange={value => { if (ref.current) ref.current.volume = value; }} />
@@ -201,7 +221,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             <View style={styles.spacer} />
             {controls}
             <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
-                iconOnly variant="media" size="compact" onPress={toggleFullscreen} />
+                iconOnly variant="media" size="compact" recessive onPress={toggleFullscreen} />
         </View>
     </View></View>;
 }
@@ -216,12 +236,13 @@ const styles = StyleSheet.create(theme => ({
     range: (compact: boolean) => ({ height: compact ? 32 : 12, width: compact ? 80 : '100%',
         justifyContent: 'center', paddingHorizontal: 3, marginRight: compact ? 8 : 0 }),
     rangeFocus: { borderRadius: 3, borderWidth: 1, borderColor: theme.media.text },
-    track: (compact: boolean) => ({ height: compact ? 26 : 4, borderWidth: 1, borderColor: theme.media.border,
-        borderRadius: compact ? 9 : 0, padding: compact ? 3 : 0,
-        backgroundColor: compact ? 'transparent' : theme.media.badge }),
-    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: compact ? 5 : 0,
-        backgroundColor: compact ? theme.media.badge : theme.media.muted }),
-    thumb: (compact: boolean) => ({ position: 'absolute', width: compact ? 10 : 4, height: compact ? 30 : 6,
-        marginLeft: compact ? -5 : -3, borderWidth: 1, borderColor: theme.media.muted, backgroundColor: theme.media.badge,
-        borderRadius: compact ? 5 : 1 }),
+    // The compact (volume) thumb stands taller than its thin track, like a fader.
+    track: (compact: boolean) => ({ height: compact ? 14 : 4, borderWidth: compact ? 0 : 1, borderColor: theme.media.border,
+        borderRadius: compact ? 7 : 0, overflow: 'hidden', backgroundColor: theme.media.badge }),
+    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: 0,
+        backgroundColor: compact ? theme.media.border : theme.media.muted }),
+    thumbLane: () => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: 3, right: 3 }),
+    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 24 : 6,
+        borderWidth: 1, borderColor: theme.media.muted, backgroundColor: compact ? theme.media.muted : theme.media.badge,
+        borderRadius: compact ? 4 : 1 }),
 }));

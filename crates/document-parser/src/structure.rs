@@ -3,42 +3,50 @@ use crate::inline::inline;
 use archive::{Archive, resolve};
 use xml::{Node, Piece};
 
+/// Authored ID -> (block identity, byte offset within that block).
+pub(super) type Anchors = BTreeMap<String, (String, usize)>;
+
 pub(super) fn collect_blocks(
     node: &Node,
+    source: &str,
     resource: &str,
     limits: Limits,
     document: &mut Document,
-    archive: &Archive,
-    anchors: &mut BTreeMap<String, (String, usize)>,
-) -> Result<Option<WritingMode>, Error> {
-    let styles = writing::Styles::read(node, resource, archive)?;
+    archive: &Archive<'_>,
+    style_cache: &mut writing::StyleCache,
+) -> Result<(Option<WritingMode>, Anchors), Error> {
+    let mut anchors = BTreeMap::new();
+    let styles = writing::Styles::read(node, resource, archive, style_cache)?;
     let root = node
         .elements()
         .next()
         .ok_or_else(|| invalid("missing XHTML root"))?;
     let mode = styles.mode(root, None)?;
     Flow {
+        source,
         resource,
         limits,
         document,
         archive,
         styles: &styles,
         mode: None,
-        anchors,
+        anchors: &mut anchors,
         pending: Vec::new(),
     }
     .walk(node)?;
-    Ok(mode)
+    Ok((mode, anchors))
 }
 
-struct Flow<'a> {
+struct Flow<'a, 'b> {
+    /// The chapter's XHTML, read once by the spine walk; inline SVG is cut from it.
+    source: &'a str,
     resource: &'a str,
     limits: Limits,
     document: &'a mut Document,
-    archive: &'a Archive,
+    archive: &'a Archive<'b>,
     styles: &'a writing::Styles,
     mode: Option<WritingMode>,
-    anchors: &'a mut BTreeMap<String, (String, usize)>,
+    anchors: &'a mut Anchors,
     pending: Vec<String>,
 }
 fn structural(name: &str) -> bool {
@@ -68,13 +76,19 @@ fn structural(name: &str) -> bool {
             | "dd"
     )
 }
-fn node_id(node: &Node) -> String {
-    node.attrs
-        .get("id")
-        .cloned()
-        .unwrap_or_else(|| format!("xml-byte:{}", node.start))
+/// Authored IDs become block identity and are copied into every anchor, so they are
+/// bounded before use; 448 bytes leaves room for a `::text-byte:N` suffix within
+/// storage's 512-byte identifier bound.
+fn node_id(node: &Node) -> Result<String, Error> {
+    match node.attrs.get("id") {
+        Some(id) => {
+            check(id.len(), 448, "authored ID bytes")?;
+            Ok(id.clone())
+        }
+        None => Ok(format!("xml-byte:{}", node.start)),
+    }
 }
-impl Flow<'_> {
+impl Flow<'_, '_> {
     fn push(&mut self, mut value: Block) -> Result<(), Error> {
         check(
             self.document.blocks.len().saturating_add(1),
@@ -173,9 +187,9 @@ impl Flow<'_> {
             return Ok(offset.saturating_add(length));
         }
         let id = if offset == 0 {
-            node_id(node)
+            node_id(node)?
         } else {
-            format!("{}::text-byte:{offset}", node_id(node))
+            format!("{}::text-byte:{offset}", node_id(node)?)
         };
         self.push(block(
             self.resource,
@@ -194,55 +208,52 @@ impl Flow<'_> {
         Ok(offset.saturating_add(length))
     }
     fn image(&mut self, node: &Node) -> Result<(), Error> {
-        let (resource, media_type, bytes) = match node.name.as_str() {
+        let known = |document: &Document, resource: &str| {
+            document
+                .images
+                .iter()
+                .any(|image| image.resource == resource)
+        };
+        let resource = match node.name.as_str() {
             "img" => {
-                let resource = resolve(self.resource, node.attr("src")?)?;
-                let bytes = self
-                    .archive
-                    .files
-                    .get(&resource)
-                    .ok_or_else(|| invalid("missing image resource"))?;
-                let media_type = self
-                    .document
-                    .images
-                    .iter()
-                    .find(|image| image.resource == resource)
-                    .map(|image| image.media_type.as_str())
-                    .ok_or_else(|| invalid("image absent from manifest"))?;
-                (resource, media_type.to_owned(), bytes.clone())
+                let src = node.attr("src")?;
+                // An image outside or absent from the package (e.g. an unbundled gaiji
+                // glyph) is skipped; the surrounding text still opens.
+                let Some(resource) = resolve(self.resource, src)
+                    .ok()
+                    .filter(|resource| self.archive.contains(resource))
+                else {
+                    self.document
+                        .warn(format!("skipped missing EPUB image: {src}"));
+                    return Ok(());
+                };
+                // Manifest images were inflated once into the document; references reuse them.
+                if !known(self.document, &resource) {
+                    return Err(invalid("image absent from manifest"));
+                }
+                resource
             }
             "svg" => {
-                let chapter = self
-                    .archive
-                    .files
-                    .get(self.resource)
-                    .ok_or_else(|| invalid("missing SVG source"))?;
-                let bytes = chapter
+                let bytes = self
+                    .source
+                    .as_bytes()
                     .get(node.start..node.end)
                     .ok_or_else(|| invalid("SVG source container"))?;
-                (
-                    format!("{}#xml-byte:{}", self.resource, node.start),
-                    "image/svg+xml".into(),
-                    bytes.to_vec(),
-                )
+                let resource = format!("{}#xml-byte:{}", self.resource, node.start);
+                if !known(self.document, &resource) {
+                    self.document.images.push(ImageResource {
+                        resource: resource.clone(),
+                        media_type: "image/svg+xml".into(),
+                        bytes: bytes.to_vec(),
+                    });
+                }
+                resource
             }
             _ => return Err(invalid("expected image")),
         };
-        if !self
-            .document
-            .images
-            .iter()
-            .any(|image| image.resource == resource)
-        {
-            self.document.images.push(ImageResource {
-                resource: resource.clone(),
-                media_type,
-                bytes,
-            });
-        }
         let mut image = block(
             self.resource,
-            node_id(node),
+            node_id(node)?,
             "image",
             node.attrs
                 .get("alt")

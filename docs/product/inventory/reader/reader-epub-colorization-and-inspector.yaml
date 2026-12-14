@@ -1,0 +1,70 @@
+image: docs/product/screenshots/reader/reader-epub-colorization-and-inspector.png
+state: text/EPUB source, vertical writing, word coloured by level, Inspector popover open on a word, vocabulary panel populated
+regions:
+  - id: toolbar
+    position: top
+    controls:   # left to right
+      - {kind: icon-toggle, label: "page rail (sidebar)"}
+      - {kind: button, label: "Home", icon: back-arrow}
+      - {kind: text, label: "<source title>"}          # truncated, with position "26/1546"
+      - {kind: select, label: "Vertical"}              # writing direction
+      - {kind: button, label: "Themes & Settings"}
+      - {kind: select, label: "Fit Height"}
+      - {kind: select, label: "Double Page"}
+      - {kind: select, label: "Pages R→L"}
+      - {kind: toggle, label: "First solo"}
+      - {kind: button, label: "View options"}
+      - {kind: segmented, label: "previous | next"}
+      - {kind: icon-toggle, label: "side panel"}
+  - id: page-rail
+    position: left
+    notes: text-snippet cards (first lines of each page) with page-number badge; selected pair (26, 27) has accent outline
+  - id: text-canvas
+    position: center
+    notes: vertical Japanese text, furigana above, each word coloured by familiarity/level; no page chrome around it
+  - id: inspector-popover
+    position: anchored to the hovered word, over the text
+    items:
+      - {kind: link, label: "Inspect", position: top-right}
+      - {kind: heading, label: "<headword>"}
+      - {kind: text, label: "In text: <surface form>"}
+      - {kind: text, label: "<short gloss>"}
+      - {kind: pitch-accent, label: "<reading with accent contour>"}
+      - {kind: tag, label: "JLPT N3"}
+      - {kind: tags, label: ["5-dan", "transitive"]}
+      - {kind: list, label: "numbered/bulleted senses"}
+      - {kind: action-row, items: ["Known (green)", "In Anki", "Flashcard", "Explain"]}
+  - id: side-panel
+    position: right
+    title: Vocabulary
+    subtitle: "46 words"
+    controls:
+      - "close (X)"
+      - {kind: button, label: "Practise", style: accent-outline}
+      - {kind: select, label: "Reading order"}
+      - {kind: pills, options: ["All (selected)", "Dictionary only", "Hovered words"]}
+      - {kind: button, label: "Save all for review"}
+    body: scrolling word cards
+    card:
+      - "word with reading (pitch contour underline)"
+      - "short gloss, one line, truncated with ellipsis"
+      - "optional: 'Encountered as <inflected form>'"
+      - "level tag (JLPT N5/N3/N2)"
+      - "buttons: Exclude from study | In Anki | Flashcard"
+  - id: status-strip
+    position: bottom
+    items:
+      - "26/1546"
+      - {kind: select, label: "Show Tooltip On:", value: "Shift + Hover"}
+      - "Crop: On (with pointer icon)"
+      - "Reading annotations: On"
+      - "OCR reading filter: Off"
+      - "Debug: Off"
+      - {kind: slider, label: "OCR detection scale: 80%"}
+      - "Press Z to open magnifier"
+      - {align: right, text: "Ready"}
+flags:
+  - "'Themes & Settings' and 'View options' are in the top chrome here: this is where reader appearance belongs. It must not be a modal 'Reader appearance' dialog (rule 1). A popover anchored to the button is acceptable, a centred modal is not."
+  - "OCR reading filter, Debug, OCR detection scale and Crop are shown on a text/EPUB source, where OCR does not apply. Likely staged or dev-only. Confirm with maintainer; do not silently copy."
+  - "Level tags ('5-dan', 'transitive') are grammar labels from the dictionary, not implementation detail. Keep, but render in plain words."
+  - "Inspector: 'Explain' is an AI action. Hide or disable with a visible reason when no AI provider is available (rule 3)."
