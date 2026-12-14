@@ -66,6 +66,8 @@ public static class NativeMaterialQa {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll", SetLastError = true)]
   static extern uint SendInput(uint count, Input[] inputs, int size);
+  [DllImport("user32.dll", SetLastError = true)]
+  static extern bool SetPhysicalCursorPos(int x, int y);
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
@@ -95,18 +97,32 @@ public static class NativeMaterialQa {
     }};
   }
 
-  static void PasteTheme(IntPtr window) {
+  static void DispatchInput(IntPtr window, string action, params Input[] events) {
     if (GetForegroundWindow() != window)
-      throw new InvalidOperationException("The owned test window lost native input before paste");
+      throw new InvalidOperationException("The owned test window lost native input before " + action);
+    uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input)));
+    int error = Marshal.GetLastWin32Error();
+    if (sent != events.Length)
+      throw new InvalidOperationException("Windows admitted " + sent + "/" + events.Length +
+        " events for " + action + " (Win32 error " + error + ")");
+  }
+
+  static void FocusThemeEditor(IntPtr window, AutomationElement editor) {
+    // UIA SetFocus reported success while the post-restart WebView routed keys
+    // to a different HWND. Use the same pointer focus path as a learner.
+    var point = editor.GetClickablePoint();
+    if (!SetPhysicalCursorPos((int)point.X, (int)point.Y))
+      throw new InvalidOperationException("Cannot move to the theme editor (Win32 error " + Marshal.GetLastWin32Error() + ")");
+    DispatchInput(window, "editor click",
+      new Input { Data = new InputData { Mouse = new MouseInput { Flags = 0x0002 } } },
+      new Input { Data = new InputData { Mouse = new MouseInput { Flags = 0x0004 } } });
+  }
+
+  static void PasteTheme(IntPtr window) {
     const ushort control = 0x11;
     // Submit a single ordered native batch, checking admission instead of assuming
     // that two separate SendKeys calls reached the focused WebView.
-    Input[] keys = { Key(control), Key('A'), Key('A', true), Key('V'), Key('V', true), Key(control, true) };
-    uint sent = SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(Input)));
-    int error = Marshal.GetLastWin32Error();
-    if (sent != keys.Length)
-      throw new InvalidOperationException("Windows admitted " + sent + "/" + keys.Length +
-        " theme keystrokes (Win32 error " + error + ")");
+    DispatchInput(window, "theme paste", Key(control), Key('A'), Key('A', true), Key('V'), Key('V', true), Key(control, true));
   }
 
   // Subscribe before triggering the action; no timing sleeps or readiness polls.
@@ -250,7 +266,7 @@ public static class NativeMaterialQa {
     LogInputOwner("before editor focus " + theme, handle);
     Wait("Theme JSON keyboard focus", dialog,
       delegate { return editor.Current.HasKeyboardFocus ? editor : null; },
-      delegate { editor.SetFocus(); });
+      delegate { FocusThemeEditor(handle, editor); });
     string input = document.Replace("\r\n", "\n");
     Exception inputFailure = null;
     string receivedInput = "";
