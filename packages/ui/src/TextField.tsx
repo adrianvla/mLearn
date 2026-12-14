@@ -5,12 +5,24 @@ import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
+import { useTooltip } from './Tooltip';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;
   multilineSize?: 'default' | 'compact';
+  /** What to enter, shown on hovering the mark beside the label and read with the field. */
+  help?: string;
 };
-export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, ...props }: Props) {
+
+function Help({ text }: { readonly text: string }) {
+  const { theme } = useUnistyles();
+  const target = useRef<View>(null);
+  const hint = useTooltip(target, text);
+  return <><View ref={target} {...hint.handlers} aria-hidden style={styles.help}>
+    <Icon name="info" size={14} color={theme.colors.muted} /></View>{hint.tooltip}</>;
+}
+
+export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, ...props }: Props) {
   const { theme } = useUnistyles();
   const { width } = useWindowDimensions();
   const id = useId();
@@ -43,18 +55,22 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     } : props.onContentSizeChange}
     inputAccessoryViewID={Platform.OS === 'ios' ? accessory : undefined}
     accessibilityLabel={label} accessibilityLabelledBy={variant === 'default' ? id : undefined}
+    accessibilityHint={props.accessibilityHint ?? help}
     placeholderTextColor={theme.colors.muted}
     style={styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720)} />;
   return <View style={styles.field}>
     {variant === 'search' ? <View style={styles.search}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
       : variant === 'composer' ? <View style={styles.composer}>{input}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}</View>
-      : <>{variant === 'default' ? <Text nativeID={id} variant="caption">{label}</Text> : null}{input}</>}
+      : <>{variant === 'default' ? <View style={styles.label}><Text nativeID={id} variant="caption">{label}</Text>
+        {help ? <Help text={help} /> : null}</View> : null}{input}</>}
     <TextFieldAccessory nativeID={accessory} />
   </View>;
 }
 const styles = StyleSheet.create((theme) => ({
   field: { gap: theme.spacing.small, minWidth: 0 },
+  label: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny },
+  help: { padding: theme.spacing.tiny / 2, _web: { cursor: 'help' } },
   search: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
     borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius, backgroundColor: theme.controls.field },
   composer: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: theme.colors.border,
