@@ -1,6 +1,6 @@
-import type { AssessmentResult, CoverageCounts, EvidenceLimit, GroupCoverage, PlanGoal, ScopeCoverage } from '@mlearn/contracts';
+import type { AssessmentResult, CoverageCounts, EvidenceLimit, GroupCoverage, LearningAction, LearningDecision, LearningOption, PlanGoal, RetrievalPrediction, ScopeCoverage } from '@mlearn/contracts';
 import { encodedBytes } from './materialProtocol';
-import { isAssessmentQuery } from './reviewProtocol';
+import { isAssessmentQuery, isCalibrationQuery, isDecisionPracticeMode } from './reviewProtocol';
 
 const encoder = new TextEncoder();
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -18,14 +18,64 @@ const nullable = <T>(value: unknown, item: (entry: unknown) => entry is T): valu
 const member = <T extends string>(value: unknown, values: readonly T[]): value is T =>
   typeof value === 'string' && (values as readonly string[]).includes(value);
 const provenance = ['community_list', 'authored_curriculum', 'assessment_mapping'] as const;
+const probability = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
+const date = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const dailyMinutes = (value: unknown): value is number => uint(value) && value >= 1 && value <= 1440;
+
+function action(value: unknown): value is LearningAction {
+  if (!object(value)) return false;
+  switch (value.kind) {
+    case 'resume': return record(value, ['kind', 'sessionId']) && text(value.sessionId);
+    case 'read': case 'watch': return record(value, ['kind', 'sourceId', 'title'])
+      && text(value.sourceId) && text(value.title, 2048);
+    case 'conversation': return record(value, ['kind', 'conversationId', 'title'])
+      && text(value.conversationId) && text(value.title, 2048);
+    case 'teach': case 'maintain': return record(value, ['kind', 'mode', 'title'])
+      && isDecisionPracticeMode(value.mode) && text(value.title, 1024);
+    case 'diagnose': return record(value, ['kind', 'query']) && isCalibrationQuery(value.query);
+    case 'defer': return record(value, ['kind']);
+    default: return false;
+  }
+}
+
+function prediction(value: unknown): value is RetrievalPrediction {
+  return record(value, ['chance', 'lower', 'upper', 'measurements', 'history'])
+    && probability(value.chance) && probability(value.lower) && probability(value.upper)
+    && value.lower <= value.chance && value.chance <= value.upper
+    && uint(value.measurements) && value.measurements > 0
+    && member(value.history, ['retained_replay', 'compatible_checkpoint', 'recent_only']);
+}
+
+function option(value: unknown): value is LearningOption {
+  return record(value, ['action', 'effortSeconds', 'interruptionSeconds', 'instructionValue', 'informationValue',
+    'prediction', 'direction', 'capabilityLabel'])
+    && action(value.action) && uint(value.effortSeconds) && uint(value.interruptionSeconds)
+    && probability(value.informationValue) && probability(value.instructionValue)
+    && nullable(value.prediction, prediction)
+    && nullable(value.direction, (direction): direction is NonNullable<LearningOption['direction']> =>
+      member(direction, ['written', 'focused', 'audio']))
+    && nullable(value.capabilityLabel, (label): label is string => text(label, 256));
+}
+
+export function isLearningDecision(value: unknown): value is LearningDecision {
+  return record(value, ['predictorVersion', 'policyVersion', 'selected', 'options', 'dailyMinutes',
+    'deadline', 'goalLabel', 'learningAvailable'])
+    && uint(value.predictorVersion) && uint(value.policyVersion) && uint(value.selected)
+    && list(value.options, 8, option) && value.options.length > value.selected
+    && new Set(value.options.map(row => row.action.kind)).size === value.options.length
+    && value.options.some(row => row.action.kind === 'defer')
+    && nullable(value.dailyMinutes, dailyMinutes) && nullable(value.deadline, date)
+    && nullable(value.goalLabel, (label): label is string => text(label, 256))
+    && typeof value.learningAvailable === 'boolean';
+}
 
 export function isPlanGoal(value: unknown): value is PlanGoal {
   return record(value, ['packageId', 'outcomeId', 'groups', 'deadline', 'dailyMinutes', 'revision'])
     && text(value.packageId) && text(value.outcomeId)
     && list(value.groups, 64, (id): id is string => text(id)) && value.groups.length > 0
     && new Set(value.groups).size === value.groups.length
-    && nullable(value.deadline, (date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date))
-    && nullable(value.dailyMinutes, (minutes): minutes is number => uint(minutes) && minutes >= 1 && minutes <= 1440)
+    && nullable(value.deadline, date)
+    && nullable(value.dailyMinutes, dailyMinutes)
     && uint(value.revision);
 }
 

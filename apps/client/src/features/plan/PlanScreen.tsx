@@ -15,6 +15,7 @@ import { ActivityNavigation } from '../navigation';
 import { failure, type Failure } from '../failure';
 import { Coverage } from './Coverage';
 import { AssessmentResultView } from './AssessmentResultView';
+import { NextAction } from './NextAction';
 import { duration } from './limits';
 
 type Draft = { readonly groups: readonly string[]; readonly deadline: string; readonly minutes: string };
@@ -127,6 +128,8 @@ export function PlanScreen() {
         onClose={() => router.setParams({ result: '' })} /> : null}
       {packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
         options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))} /> : null}
+      {client && packageId && !result ? <NextAction key={`${packageId}/${outcome?.id ?? ''}`}
+        client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
       {packageId && description?.packageId === packageId && !outcomes.length
         ? <Text>This language package defines no curriculum or list to plan against.</Text> : null}
       {outcome ? <Panel>

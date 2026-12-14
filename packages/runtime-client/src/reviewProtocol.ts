@@ -96,6 +96,11 @@ function targetPracticeItem(value: unknown): value is TargetPracticeItem {
     && new Set(value.capabilities).size === value.capabilities.length
     && nullable(value.source, isSourceAnchor);
 }
+export function isDecisionPracticeMode(value: unknown): value is ReviewMode {
+  if (!record(value, ['kind', 'items'])) return false;
+  if (value.kind === 'practice') return list(value.items, 1, practiceItem) && value.items.length === 1;
+  return value.kind === 'target_practice' && list(value.items, 1, targetPracticeItem) && value.items.length === 1;
+}
 export function isCalibrationQuery(value: unknown): value is CalibrationQuery {
   return record(value, ['packageId', 'capability', 'filter', 'limit'])
     && text(value.packageId) && !value.packageId.includes('\0')

@@ -1,6 +1,6 @@
 import type { AssessmentQuery, PlanGoal, Request } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
-import { isAssessmentResult, isPlanGoal, isScopeCoverage } from './planProtocol';
+import { isAssessmentResult, isLearningDecision, isPlanGoal, isScopeCoverage } from './planProtocol';
 import { isAssessmentDraws, isAssessmentQuery } from './reviewProtocol';
 
 function field(value: unknown, type: string, key: string): unknown {
@@ -23,6 +23,12 @@ export function createPlanClient(request: (command: Request, signal?: AbortSigna
   return {
     async planGoals(signal?: AbortSignal) {
       return goals(await request({ type: 'plan_goals' }, signal));
+    },
+    async learningDecision(packageId: string, outcomeId: string | null, signal?: AbortSignal) {
+      const decision = field(await request({ type: 'learning_decision', packageId, outcomeId }, signal),
+        'learning_decision', 'decision');
+      if (!isLearningDecision(decision)) throw malformed('learning decision');
+      return decision;
     },
     /** `goal.revision` is the stored revision being replaced; 0 creates the scope. */
     async savePlanGoal(goal: PlanGoal) {
