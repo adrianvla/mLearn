@@ -89,5 +89,5 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   // Return lands on the same result, which still distinguishes what can and cannot be concluded.
   await page.getByRole('button', { name: 'Back to Plan', exact: true }).click();
   await expect(result.getByText(/^7 of 10 correct$/)).toBeVisible();
-  await expect(resultLimits.getByText(/were asked/)).toBeVisible();
+  await expect(resultLimits.getByText(/^10 of [\d,]+ asked, [\d,]+ untested$/)).toBeVisible();
 });

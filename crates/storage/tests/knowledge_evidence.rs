@@ -155,10 +155,11 @@ fn undo_and_correction_refilter_the_original_attempt_instead_of_learning_twice()
     store.review_apply(&ReviewCommand::Correct { mutation: mutation(&undo, "correct-original"), response: outcome }, 1040)
         .unwrap();
     let corrected = read(&store).unwrap();
-    assert_eq!(corrected.measurements, 2);
+    // The peer response followed a disclosed answer, so only the corrected attempt measures.
+    assert_eq!(corrected.measurements, 1);
     assert!(corrected.chance < original.chance);
-    assert_eq!(store.knowledge(&[key("meaning")]).unwrap()[0].assessed, Some(true),
-        "the later independent response retains authority");
+    assert_eq!(store.knowledge(&[key("meaning")]).unwrap()[0].assessed, Some(false),
+        "the corrected miss is the only measurement");
 }
 
 #[test]
