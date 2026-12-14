@@ -1,14 +1,21 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile, copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { startWatchRelay } from '../../../tools/watch-relay.mjs';
 import { test, expect, installPackage, execute, attachNativeCore } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
 
-const corpusVideo = path.join(homedir(), 'mlearn-test-corpus', 'HERO_-_Blender_Open_Movie-full_movie.webm');
+// A generated one-minute VP8/Opus clip: playable in Playwright's Chromium, no private media.
+async function createVideo(file: string) {
+  await promisify(execFile)('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'color=c=navy:s=320x180:r=15:d=60', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=60',
+    '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '150k', '-c:a', 'libopus', '-shortest', file], { timeout: 90_000 });
+}
 let relay: Awaited<ReturnType<typeof startWatchRelay>>;
 
 // Both runtimes of the journey inherit the development relay's address.
@@ -28,7 +35,7 @@ const panel = (page: Page) => page.getByTestId('watch-together');
 // PLAN M18 Review: two peers seek/pause/reconnect, inspect/capture during playback, and keep
 // individual learning state and source availability. Each peer has its own runtime, profile and
 // copy of the video; the relay carries room playback only.
-test('M18 two learners watch together with their own copies, through pause, seek, reconnect and capture @watch @inspector @material @home @m18 @corpus', async ({ page, nativeCore, browser }, info) => {
+test('M18 two learners watch together with their own copies, through pause, seek, reconnect and capture @watch @inspector @material @home @m18', async ({ page, nativeCore, browser }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m18-'));
@@ -49,7 +56,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
     const subtitles = path.join(directory, 'Harbour.srt');
     await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog book house\n');
     const hostVideo = path.join(directory, 'Harbour.webm');
-    await copyFile(corpusVideo, hostVideo);
+    await createVideo(hostVideo);
     const hosted = await execute(nativeCore, { type: 'open_source', path: hostVideo, packageId: 'org.mlearn.english' });
     await execute(nativeCore, { type: 'attach_subtitles', sourceId: hosted.window.source.id, path: subtitles });
 
@@ -72,7 +79,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
 
     // A different video is not the room's source, whatever its name.
     const otherVideo = path.join(directory, 'Harbour copy.webm');
-    await copyFile(corpusVideo, otherVideo);
+    await copyFile(hostVideo, otherVideo);
     await appendFile(otherVideo, 'different content');
     await execute(guest, { type: 'open_source', path: otherVideo, packageId: 'org.mlearn.english' });
     const stillMissing = await execute(guest, { type: 'watch_together', command: { action: 'state' } });
@@ -82,7 +89,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
 
     // The guest's own copy of the same content becomes the room's source for them.
     const guestVideo = path.join(directory, 'My harbour.webm');
-    await copyFile(corpusVideo, guestVideo);
+    await copyFile(hostVideo, guestVideo);
     const own = await execute(guest, { type: 'open_source', path: guestVideo, packageId: 'org.mlearn.english' });
     expect(own.window.source.id).toBe(hosted.window.source.id);
     await execute(guest, { type: 'attach_subtitles', sourceId: own.window.source.id, path: subtitles });
