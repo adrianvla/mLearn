@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Snapshot } from '@mlearn/contracts';
@@ -12,6 +13,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useSourceImport } from './useSourceImport';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { JoinWatchTogether, useWatchTogether } from '../watch-together';
 
 /** Empty Reader/Watch entry; imports retain the same shared native source owner. */
 export function SourceEntryScreen({ kind, preferredPackage }: {
@@ -27,6 +29,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const [error, setError] = useState<Failure | null>(null);
   const [reload, setReload] = useState(0);
   const sourceImport = useSourceImport(selected);
+  const together = useWatchTogether(kind === 'video' && host.available ? host.client : null, useIsFocused());
   useEffect(() => { setSelected(preferredPackage ?? ''); }, [preferredPackage]);
   useFocusEffect(useCallback(() => {
     if (!host.available) return;
@@ -93,6 +96,8 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
           <Button label="Get language packages" variant="secondary"
             onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
         </> : null}
+        {kind === 'video' && host.available ? <JoinWatchTogether together={together}
+          onGoTo={id => router.push({ pathname: '/watch', params: { id } })} /> : null}
       </Panel></View>
     </ScrollView>
   </View>;

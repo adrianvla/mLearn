@@ -26,6 +26,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
+import { useWatchTogether, WatchTogetherPanel, type PlaybackState } from '../watch-together';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
 };
@@ -169,7 +170,16 @@ function WatchWorkspace() {
             positionMs: number;
             durationMs: number;
         };
+        follow: (state: PlaybackState) => Promise<boolean>;
     } | null>(null);
+    // Inspecting, capturing and dialogs pause only this learner's player, never the room.
+    const held = !!inspection || !!returnedSelection || busy || (transcriptOpen && sidebarInset === 0) || playbackOpen || captureOpen;
+    const [togetherShown, setTogetherShown] = useState(true);
+    const together = useWatchTogether(host.available ? host.client : null, routeFocused, window ? {
+        sourceId: window.source.id, rate: window.source.playbackRate, held,
+        positionMs: () => latest.current.position,
+        follow: state => controller.current?.follow(state) ?? Promise.resolve(true),
+    } : null);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     useEffect(() => {
         // A failed analysis may only mean an updated package is installed; that recovery needs the list.
@@ -438,6 +448,7 @@ function WatchWorkspace() {
         if (!player || !previous || !Number.isFinite(previous.positionMs)
             || !Number.isFinite(previous.durationMs) || previous.durationMs <= 0) return null;
         player.seekTo(positionMs);
+        together.publish({ playing: false, positionMs });
         setInspection(null);
         setTranscriptOpen(false);
         return previous.positionMs;
@@ -680,6 +691,11 @@ function WatchWorkspace() {
                           onPress: () => setLiveWordsOpen(value => !value) },
                         ...(window.source.subtitleRevision ? [{ id: 'synchronization', label: 'Subtitle synchronization',
                           current: synchronizationOpen, onPress: () => setSynchronizationOpen(value => !value) }] : []),
+                        { id: 'together', label: 'Watch together', current: !!together.session && togetherShown,
+                          disabled: together.pending === 'create', onPress: () => {
+                          setTogetherShown(true);
+                          if (!together.session) void together.create(id);
+                        } },
                         { id: 'playback', label: 'Playback options', onPress: () => {
                           playbackOpener.current = 'toolbar';
                           setOffsetDraft(String(window.source.subtitleOffsetMs));
@@ -765,7 +781,11 @@ function WatchWorkspace() {
                     </> : null}
     </>;
     const showLiveWords = liveWordsOpen && batch && window && host.available && !sourceCovered;
-    const overlayInset = showLiveWords || sourceSynchronization ? overlayHeight + 8 : 0;
+    const togetherPanel = togetherShown && host.available && (together.session || together.error) ? <WatchTogetherPanel
+        together={together} sourceId={id} copyText={host.copyText} focusTarget={() => moreTrigger.current}
+        onHide={() => setTogetherShown(false)} onOpenCopy={() => router.push({ pathname: '/watch' })}
+        onGoTo={sourceId => router.replace({ pathname: '/watch', params: { id: sourceId } })} /> : null;
+    const overlayInset = showLiveWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
     return (
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
@@ -804,7 +824,7 @@ function WatchWorkspace() {
                     <Button label="Retry" accessibilityLabel="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
                 </FailureNotice> : null}
             </View>
-            {showLiveWords || sourceSynchronization ? <View testID="watch-source-overlays"
+            {showLiveWords || sourceSynchronization || togetherPanel ? <View testID="watch-source-overlays"
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
                 style={[styles.overlays(viewport.width - sidebarInset < 720),
                      { top: overlayTop, right: sidebarInset + 10 }]}>
@@ -819,6 +839,9 @@ function WatchWorkspace() {
             {sourceSynchronization ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>
               {sourceSynchronization}
             </View> : null}
+            {togetherPanel ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>
+              {togetherPanel}
+            </View> : null}
             </View> : null}
             {window && host.available ? <>
                 <View style={styles.stage(Platform.OS === 'web' ? 0 : toolbarHeight)}>
@@ -826,7 +849,7 @@ function WatchWorkspace() {
                         controls={Platform.OS === 'web' ? sourceActions : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
                         audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
-                        paused={!!inspection || !!returnedSelection || busy || (transcriptOpen && sidebarInset === 0) || playbackOpen || captureOpen}
+                        paused={held} onUserPlayback={together.publish}
                         onController={value => {
                             controller.current = value;
                             setSubtitleInset(value.subtitleBottomInset);
