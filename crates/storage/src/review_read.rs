@@ -80,6 +80,7 @@ pub(crate) fn projection(
         prediction: None,
         revision,
         status,
+        imported: crate::exchange_knowledge::imported(db, key)?,
     })
 }
 

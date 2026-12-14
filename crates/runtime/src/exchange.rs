@@ -6,9 +6,11 @@ use crate::{
     exchange_anki::{self, FieldMapping},
     exchange_archive,
     exchange_source::{Issues, Source, Staged, StagedMedia, io, media_kind, rejected, source_id},
+    exchange_knowledge,
     exchange_v2,
     exchange_write::{ANKI_LABEL, ANKI_PROVIDER, import_items, now_ms, record},
     execution::Failure,
+    guest_gate::GuestGate,
 };
 use mlearn_core::{
     AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
@@ -52,11 +54,16 @@ fn peer(runtime: &Arc<Mutex<Runtime>>) -> Result<(Peer, mlearn_core::AnkiSetting
 }
 
 impl ExchangeOwner {
-    pub(crate) fn execute(&self, runtime: &Arc<Mutex<Runtime>>, command: ExchangeCommand) -> Result<Response, Failure> {
+    pub(crate) fn execute(
+        &self,
+        runtime: &Arc<Mutex<Runtime>>,
+        guest: &GuestGate,
+        command: ExchangeCommand,
+    ) -> Result<Response, Failure> {
         let result = match command {
             ExchangeCommand::Inspect { path } => ExchangeResult::Preview { preview: self.inspect(runtime, &path)? },
             ExchangeCommand::Import { source, language, package_id, offset } => ExchangeResult::Progress {
-                progress: self.import(runtime, &source, language.as_deref(), &package_id, offset)?,
+                progress: self.import(runtime, guest, &source, language.as_deref(), &package_id, offset)?,
             },
             ExchangeCommand::Release { source } => {
                 let mut staged = lock(&self.staged)?;
@@ -104,32 +111,37 @@ impl ExchangeOwner {
         let directory = tempfile::tempdir_in(&root).map_err(io)?;
         let mut source = Source::open(path)?;
         let mut issues = Issues::default();
-        let (format, items) = if exchange_archive::is_archive(&mut source) {
+        let (format, (items, knowledge)) = if exchange_archive::is_archive(&mut source) {
             (ExchangeFormat::MlearnArchive, exchange_archive::read(&mut source, directory.path(), &mut issues)?)
         } else if exchange_v2::is_v2(&mut source) {
             (ExchangeFormat::MlearnV2, exchange_v2::read(&mut source, directory.path(), &mut issues)?)
         } else if exchange_anki::is_anki(&mut source) {
-            (ExchangeFormat::Anki, exchange_anki::read(&mut source, directory.path(), &mut issues)?)
+            (ExchangeFormat::Anki, (exchange_anki::read(&mut source, directory.path(), &mut issues)?, Vec::new()))
         } else {
             return Err(rejected("This file is not a supported export"));
         };
-        let mut groups: BTreeMap<(Option<String>, Option<String>), Vec<String>> = BTreeMap::new();
+        let mut groups: BTreeMap<(Option<String>, Option<String>), (Vec<String>, u32)> = BTreeMap::new();
         for item in &items {
             groups
                 .entry((item.language.clone(), item.package_id.clone()))
                 .or_default()
+                .0
                 .push(item.origin.clone());
+        }
+        for entry in &knowledge {
+            groups.entry((entry.language.clone(), entry.package_id.clone())).or_default().1 += 1;
         }
         let groups = {
             let guard = lock(runtime)?;
             groups
                 .into_iter()
-                .map(|((language, package_id), origins)| {
+                .map(|((language, package_id), (origins, knowledge))| {
                     Ok(ExchangeGroup {
                         language,
                         package_id,
                         items: origins.len() as u32,
                         imported: guard.store.exchange_imported(&origins).map_err(storage)?,
+                        knowledge,
                     })
                 })
                 .collect::<Result<Vec<_>, Failure>>()?
@@ -143,13 +155,14 @@ impl ExchangeOwner {
             reviews: items.iter().map(|item| item.reviews.len() as u32).sum(),
             issues: issues.into_list(),
         };
-        *lock(&self.staged)? = Some(Staged { id, format, _directory: directory, items });
+        *lock(&self.staged)? = Some(Staged { id, format, _directory: directory, items, knowledge });
         Ok(preview)
     }
 
     fn import(
         &self,
         runtime: &Arc<Mutex<Runtime>>,
+        guest: &GuestGate,
         source: &str,
         language: Option<&str>,
         package_id: &str,
@@ -167,15 +180,25 @@ impl ExchangeOwner {
             .filter(|item| item.language.as_deref() == language)
             .filter(|item| item.package_id.as_deref().is_none_or(|named| named == package_id))
             .collect();
-        let total = group.len() as u32;
+        let knowledge: Vec<_> = staged
+            .knowledge
+            .iter()
+            .filter(|entry| entry.language.as_deref() == language)
+            .filter(|entry| entry.package_id.as_deref().is_none_or(|named| named == package_id))
+            .collect();
+        // Items first, then the group's word knowledge, in one offset space.
+        let items = group.len() as u32;
+        let total = items + knowledge.len() as u32;
         let end = offset.saturating_add(EXCHANGE_CHUNK).min(total);
         let mut issues = Issues::default();
         let records = group
             .iter()
             .skip(offset as usize)
-            .take(end.saturating_sub(offset) as usize)
+            .take(end.min(items).saturating_sub(offset) as usize)
             .map(|item| record(item, staged.format, package_id, false));
         let mut tally = import_items(runtime, records, &mut issues)?;
+        let words = &knowledge[offset.max(items).min(end) as usize - items as usize..end as usize - items as usize];
+        exchange_knowledge::import(runtime, guest, package_id, words, &mut tally, &mut issues)?;
         tally.issues = issues.into_list();
         Ok(ExchangeProgress { processed: end, total, next: (end < total).then_some(end), tally })
     }

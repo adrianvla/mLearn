@@ -130,7 +130,9 @@ model!(KnowledgeKey {
     target_id: String,
     capability: String
 });
-model!(KnowledgeProjection { key:KnowledgeKey,claim:Option<bool>,assessed:Option<bool>,prediction:Option<f64>,revision:u32,status:String });
+// `imported` is another store's basis for this target, kept apart from v3 claims and evidence.
+model!(KnowledgeProjection { key:KnowledgeKey,claim:Option<bool>,assessed:Option<bool>,prediction:Option<f64>,revision:u32,status:String,
+    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] imported:Option<crate::ImportedKnowledge> });
 model!(KnowledgeEvidenceCursor {
     identity: String,
     before: u32,

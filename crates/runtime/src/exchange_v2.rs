@@ -1,8 +1,10 @@
 //! v2 profile copies ("Export All Data" ZIP or a copied profile folder), as written by
-//! mlearn-ts 39c83e89 `dataExportImport.ts` and `flashcardStorage.ts`. Flashcards become Material;
-//! everything without a v3 owner is reported and kept with the item's origin, never interpreted.
+//! mlearn-ts 39c83e89 `dataExportImport.ts` and `flashcardStorage.ts`. Flashcards become Material
+//! with their review history; word knowledge is read by `exchange_v2_knowledge`. Everything without a
+//! v3 owner is reported and kept with the item's origin, never interpreted.
 use crate::{
-    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedMedia, io, media_kind, rejected},
+    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedKnowledge, StagedMedia, io, media_kind, rejected},
+    exchange_v2_knowledge,
     execution::Failure,
 };
 use mlearn_core::{EXCHANGE_ITEMS, ExchangeIssueReason, MaterialMediaKind};
@@ -13,9 +15,7 @@ const STORE_BYTES: u64 = 256 * 1024 * 1024;
 const MEDIA_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Profile files with no v3 owner in this importer; reported by name when present.
-const UNMAPPED_FILES: [(&str, &str); 7] = [
-    ("knowledge-history.sqlite3", "knowledge history"),
-    ("knowledge-events.json", "knowledge history"),
+const UNMAPPED_FILES: [(&str, &str); 5] = [
     ("world.json", "conversations"),
     ("settings.json", "settings"),
     ("kv-store.json", "settings"),
@@ -63,7 +63,11 @@ pub(crate) fn is_v2(source: &mut Source) -> bool {
     source.contains("flashcards.json")
 }
 
-pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> Result<Vec<StagedItem>, Failure> {
+pub(crate) fn read(
+    source: &mut Source,
+    staging: &Path,
+    issues: &mut Issues,
+) -> Result<(Vec<StagedItem>, Vec<StagedKnowledge>), Failure> {
     for (file, subject) in UNMAPPED_FILES {
         if source.contains(file) {
             issues.add(ExchangeIssueReason::Unmapped, subject);
@@ -80,6 +84,7 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
     if cards.len() > EXCHANGE_ITEMS {
         return Err(rejected("The profile holds more items than one import accepts"));
     }
+    let mut journal = exchange_v2_knowledge::journal(source, staging, issues)?;
     let media_directory = staging.join("media");
     std::fs::create_dir_all(&media_directory).map_err(io)?;
     let mut items = Vec::new();
@@ -134,8 +139,16 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
             payload = serde_json::json!({ "unmapped": {} });
         }
         let example = text(&content, &["example"]);
+        let origin = format!("mlearn-v2:card:{id}");
+        let reviews = journal
+            .reviews
+            .remove(id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(review, imported)| (origin.clone(), review, imported))
+            .collect();
         items.push(StagedItem {
-            origin: format!("mlearn-v2:card:{id}"),
+            origin,
             language: card.get("language").and_then(Value::as_str).map(|value| value.chars().take(32).collect()),
             package_id: None,
             material_id: None,
@@ -149,11 +162,15 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
             },
             full: None,
             media,
-            reviews: Vec::new(),
+            reviews,
             payload,
             linked: Vec::new(),
             peer_modified: None,
         });
     }
-    Ok(items)
+    let knowledge = exchange_v2_knowledge::read(&store, &mut journal, issues)?;
+    for _ in journal.reviews {
+        issues.add(ExchangeIssueReason::Unmapped, "past reviews without an imported card");
+    }
+    Ok((items, knowledge))
 }

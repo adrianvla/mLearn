@@ -75,7 +75,7 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
     zip.start_file(MANIFEST, deflated).map_err(zipped)?;
     write!(zip, "{{\"format\":\"{FORMAT}\",\"version\":{VERSION},\"items\":[").map_err(io)?;
     let mut media: BTreeMap<String, PathBuf> = BTreeMap::new();
-    let mut counts = ExchangeExported { items: 0, media: 0, reviews: 0 };
+    let mut counts = ExchangeExported { items: 0, media: 0, reviews: 0, knowledge: 0 };
     pages(runtime, |entry, guard| {
         let mut files = Vec::new();
         for asset in &entry.material.media {
@@ -98,6 +98,23 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
         counts.items += 1;
         Ok(())
     })?;
+    zip.write_all(b"],\"knowledge\":[").map_err(io)?;
+    let mut after: Option<String> = None;
+    loop {
+        let page = lock(runtime)?
+            .store
+            .knowledge_imports(after.as_deref(), PAGE)
+            .map_err(|e| Failure::Operation(e.to_string()))?;
+        let Some(last) = page.last() else { break };
+        after = Some(last.origin.clone());
+        for record in &page {
+            if counts.knowledge > 0 {
+                zip.write_all(b",").map_err(io)?;
+            }
+            serde_json::to_writer(&mut zip, record).map_err(|e| Failure::Operation(e.to_string()))?;
+            counts.knowledge += 1;
+        }
+    }
     zip.write_all(b"]}").map_err(io)?;
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(true);
     for (file, path) in media {
@@ -197,6 +214,7 @@ fn anki(runtime: &Arc<Mutex<Runtime>>, output: fs::File, now: i64) -> Result<Exc
         items: deck.notes.len() as u32,
         media: media.len() as u32,
         reviews: deck.notes.iter().map(|note| note.reviews.len() as u32).sum(),
+        knowledge: 0,
     })
 }
 

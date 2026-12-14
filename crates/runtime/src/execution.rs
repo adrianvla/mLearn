@@ -343,7 +343,7 @@ impl RuntimeExecutor {
                 return self.speech.execute(&self.runtime, command);
             }
             Request::Exchange { command } => {
-                return self.exchange.execute(&self.runtime, command);
+                return self.exchange.execute(&self.runtime, &self.guest, command);
             }
             Request::Conversation { command } => match command {
                 command @ (mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
