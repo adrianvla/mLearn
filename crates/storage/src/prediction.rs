@@ -7,14 +7,14 @@ const HISTORY_LIMIT: usize = 32;
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
-        "CREATE TABLE retrieval_checkpoints(
+        "CREATE TABLE IF NOT EXISTS retrieval_checkpoints(
             package_id TEXT NOT NULL, target_id TEXT NOT NULL, capability TEXT NOT NULL,
             revision TEXT NOT NULL, direction TEXT NOT NULL, contract INTEGER NOT NULL,
             document TEXT NOT NULL,
             PRIMARY KEY(package_id,target_id,capability,revision,direction,contract)
         );
-        CREATE INDEX decision_active_attempts ON review_attempts(sequence) WHERE active=1;
-        CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
+        CREATE INDEX IF NOT EXISTS decision_active_attempts ON review_attempts(sequence) WHERE active=1;
+        CREATE INDEX IF NOT EXISTS decision_unfinished_sessions ON review_sessions(touched DESC,id)
             WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');",
     )?;
     Ok(())
