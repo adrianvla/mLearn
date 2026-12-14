@@ -23,6 +23,16 @@ const UNMAPPED_FILES: [(&str, &str); 7] = [
     ("media-stats", "watch statistics"),
 ];
 
+/// The learner-facing name for a v2 card field without a v3 owner.
+fn subject(field: &str) -> &str {
+    match field {
+        "state" | "ease" | "interval" | "dueDate" | "reviews" | "lapses" | "learningStep" | "lastReviewed"
+        | "retentionCache" | "scheduleActionOwners" | "scheduleActionGenerations" | "suspended" | "buried" => "schedule",
+        "createdAt" | "lastUpdated" => "dates",
+        other => other,
+    }
+}
+
 const MAPPED: [&str; 9] = ["type", "front", "word", "back", "definition", "reading", "example", "context", "imageUrl"];
 
 fn text(content: &Map<String, Value>, keys: &[&str]) -> String {
@@ -114,7 +124,8 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
                 unmapped.insert(name.clone(), value.clone());
             }
         }
-        for name in unmapped.keys() {
+        let subjects: std::collections::BTreeSet<&str> = unmapped.keys().map(|name| subject(name)).collect();
+        for name in subjects {
             issues.add(ExchangeIssueReason::Unmapped, name);
         }
         let mut payload = serde_json::json!({ "unmapped": unmapped });

@@ -70,7 +70,7 @@ fn a_connected_peer_reports_decks_notes_history_and_new_note_identity() {
     assert_eq!((notes[0].modified, notes[0].reviews.len(), notes[0].reviews[0].1.rating), (1700000000, 1, 3));
     let fields = [("Front".to_owned(), "walk".to_owned())].into();
     assert_eq!(peer.add(&settings(String::new()), fields).unwrap(), 99);
-    assert!(matches!(peer.add(&settings(String::new()), [("Front".to_owned(), "walk".to_owned())].into()), Err(PeerError::Rejected(_))));
+    assert!(matches!(peer.add(&settings(String::new()), [("Front".to_owned(), "walk".to_owned())].into()), Err(PeerError::Rejected)));
     let actions: Vec<Value> = requests.try_iter().map(|body| body["action"].clone()).collect();
     assert_eq!(actions, ["version", "deckNames", "modelNames", "findNotes", "notesInfo", "getReviewsOfCards", "addNote", "addNote"].map(Value::from).to_vec());
 }

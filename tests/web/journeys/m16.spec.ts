@@ -80,24 +80,28 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     await page.getByRole('button', { name: 'Choose profile folder', exact: true }).click();
     const preview = page.getByTestId('exchange-preview');
     await expect(preview.getByText('mLearn 2 profile · 2 media files')).toBeVisible();
-    await expect(preview.getByText('settings: not imported, kept with the item’s origin')).toBeVisible();
     await expect(preview.getByText('missing.png: file missing from the source')).toBeVisible();
+    await preview.getByRole('button', { name: /^Show all \d+$/ }).click();
+    await expect(preview.getByText('settings: not imported, kept with the item’s origin')).toBeVisible();
+    await expect(preview.getByText('schedule: not imported, kept with the item’s origin (3)')).toBeVisible();
     expect((await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true })).items).toHaveLength(0);
 
     // Import the English group into the installed English package.
     await preview.getByRole('button', { name: 'Import English', exact: true }).click();
     await expect(preview.getByText('2 added · 0 already here')).toBeVisible({ timeout: 60_000 });
     await expect(preview.getByText('German', { exact: true })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Import German', exact: true })).toBeDisabled();
     await page.screenshot({ path: info.outputPath('m16-import.png') });
 
     // The retained Material keeps its media and shows where it came from.
     const river = (await client.materials({ after: null, query: 'river', sourceId: null, includeExcluded: true })).items
       .find(item => item.content.phrase === 'river')!;
     expect(river.media.map(media => media.mimeType)).toEqual(['image/png', 'audio/wav']);
-    await page.goto(`/material?id=${encodeURIComponent(river.id)}`);
+    await page.goto(`/materials?id=${encodeURIComponent(river.id)}`);
     const origins = page.getByTestId('material-origins');
     await expect(origins.getByText(/^From mLearn 2 profile, imported /)).toBeVisible();
-    await expect(origins.getByText(/Kept from the source: .*ease/)).toBeVisible();
+    await origins.getByRole('button', { name: 'Show source fields', exact: true }).click();
+    await expect(origins.getByText(/(^|, )ease(,|$)/)).toBeVisible();
     await page.screenshot({ path: info.outputPath('m16-origins.png') });
 
     // Rerun the same import: nothing is duplicated.

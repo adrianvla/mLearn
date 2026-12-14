@@ -14,7 +14,7 @@ pub(crate) enum PeerError {
     /// A loopback endpoint on a phone names the phone itself, not a desktop running Anki.
     UnavailableHere,
     NotRunning,
-    Rejected(String),
+    Rejected,
 }
 
 impl PeerError {
@@ -23,7 +23,7 @@ impl PeerError {
             Self::NotConfigured => "not_configured",
             Self::UnavailableHere => "unavailable_here",
             Self::NotRunning => "not_running",
-            Self::Rejected(_) => "rejected",
+            Self::Rejected => "rejected",
         }
     }
 }
@@ -70,29 +70,29 @@ impl Peer {
             .block_on(async move {
                 let mut response = request.send().await.map_err(|_| PeerError::NotRunning)?;
                 if !response.status().is_success() {
-                    return Err(PeerError::Rejected(format!("HTTP {}", response.status().as_u16())));
+                    return Err(PeerError::Rejected);
                 }
                 let mut body = Vec::new();
                 while let Some(chunk) = response.chunk().await.map_err(|_| PeerError::NotRunning)? {
                     if body.len() + chunk.len() > RESPONSE_BYTES {
-                        return Err(PeerError::Rejected("response too large".into()));
+                        return Err(PeerError::Rejected);
                     }
                     body.extend_from_slice(&chunk);
                 }
                 Ok(body)
             })?;
         let mut reply: Value =
-            serde_json::from_slice(&body).map_err(|_| PeerError::Rejected("malformed reply".into()))?;
+            serde_json::from_slice(&body).map_err(|_| PeerError::Rejected)?;
         match reply.get("error") {
             None | Some(Value::Null) => Ok(reply["result"].take()),
-            Some(error) => Err(PeerError::Rejected(error.as_str().unwrap_or("error").chars().take(256).collect())),
+            Some(_) => Err(PeerError::Rejected),
         }
     }
 
     pub fn status(&self) -> Result<AnkiPeer, PeerError> {
         let version = self.call("version", json!({}))?.as_i64().unwrap_or(0);
         if version < 6 {
-            return Err(PeerError::Rejected("AnkiConnect is too old".into()));
+            return Err(PeerError::Rejected);
         }
         let names = |value: Value| -> Vec<String> {
             value.as_array().map(|list| list.iter().take(1000).filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
@@ -177,6 +177,6 @@ impl Peer {
             "options": { "allowDuplicate": false, "duplicateScope": "deck" },
         }}))?
         .as_i64()
-        .ok_or_else(|| PeerError::Rejected("no note identity".into()))
+        .ok_or(PeerError::Rejected)
     }
 }

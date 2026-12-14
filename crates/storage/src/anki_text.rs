@@ -72,19 +72,15 @@ pub fn plain(html: &str) -> String {
         .join("\n")
 }
 
-/// Media file names a field refers to, in order, without duplicates.
+/// Media file names a field refers to, in document order, without duplicates.
 pub fn media(html: &str) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    let mut push = |name: &str| {
-        let name = name.trim();
-        if !name.is_empty() && !names.iter().any(|known| known == name) {
-            names.push(name.to_owned());
-        }
-    };
-    for part in html.split("[sound:").skip(1) {
-        if let Some(end) = part.find(']') {
-            push(&part[..end]);
-        }
+    let mut found: Vec<(usize, &str)> = Vec::new();
+    let mut from = 0;
+    while let Some(start) = html[from..].find("[sound:") {
+        let begin = from + start + 7;
+        let Some(end) = html[begin..].find(']') else { break };
+        found.push((from + start, &html[begin..begin + end]));
+        from = begin + end;
     }
     let lower = html.to_ascii_lowercase();
     let mut from = 0;
@@ -100,9 +96,17 @@ pub fn media(html: &str) -> Vec<String> {
             } else {
                 value.find(|c: char| c.is_whitespace() || c == '/')
             };
-            push(&value[..end.unwrap_or(value.len())]);
+            found.push((tag_start, &value[..end.unwrap_or(value.len())]));
         }
         from = tag_end;
+    }
+    found.sort_by_key(|(position, _)| *position);
+    let mut names: Vec<String> = Vec::new();
+    for (_, name) in found {
+        let name = name.trim();
+        if !name.is_empty() && !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
     }
     names
 }
@@ -117,5 +121,6 @@ mod tests {
         assert_eq!(plain(field), "gehen (to go)");
         assert_eq!(media(field), vec!["gehen.mp3", "walk.jpg"]);
         assert_eq!(plain("a<br>b &#x41;&lt;"), "a\nb A<");
+        assert_eq!(media("<img src='a.png'>[sound:b.wav]<img src=a.png>"), vec!["a.png", "b.wav"]);
     }
 }
