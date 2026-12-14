@@ -95,23 +95,29 @@ public static class NativeMaterialQa {
     }
   }
 
-  static AutomationElement Find(AutomationElement root, string name, AutomationPattern pattern) {
+  static AutomationElement Find(AutomationElement root, string name, AutomationPattern pattern, bool visible = true) {
     AutomationElementCollection matches = root.FindAll(TreeScope.Descendants,
       new PropertyCondition(AutomationElement.NameProperty, name));
     foreach (AutomationElement match in matches) {
       object value;
-      if (match.Current.IsEnabled && !match.Current.IsOffscreen &&
+      if (match.Current.IsEnabled && (!visible || !match.Current.IsOffscreen) &&
           (pattern == null || match.TryGetCurrentPattern(pattern, out value))) return match;
     }
     return null;
   }
 
   static void Invoke(AutomationElement root, string name) {
-    AutomationElement control = Find(root, name, null);
+    AutomationElement control = Find(root, name, InvokePattern.Pattern, false)
+      ?? Find(root, name, TogglePattern.Pattern, false)
+      ?? Find(root, name, ExpandCollapsePattern.Pattern, false);
     if (control == null) throw new InvalidOperationException("Missing native action: " + name);
     object action;
+    if (control.Current.IsOffscreen && control.TryGetCurrentPattern(ScrollItemPattern.Pattern, out action))
+      ((ScrollItemPattern)action).ScrollIntoView();
     if (control.TryGetCurrentPattern(InvokePattern.Pattern, out action))
       ((InvokePattern)action).Invoke();
+    else if (control.TryGetCurrentPattern(TogglePattern.Pattern, out action))
+      ((TogglePattern)action).Toggle();
     else if (control.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out action))
       ((ExpandCollapsePattern)action).Expand();
     else throw new InvalidOperationException("No native activation pattern for " + name + ": " +
@@ -149,8 +155,17 @@ public static class NativeMaterialQa {
   }
 
   static void Settings(AutomationElement window) {
-    Wait("Edit theme JSON action", window, delegate { return Find(window, "Edit theme JSON", null); },
+    Wait("Developer mode setting", window, delegate { return Find(window, "On", TogglePattern.Pattern); },
       delegate { Invoke(window, "Settings"); });
+    if (Find(window, "Developer", TogglePattern.Pattern) == null)
+      Wait("Developer settings tab", window, delegate { return Find(window, "Developer", TogglePattern.Pattern); },
+        delegate { Invoke(window, "On"); });
+    OpenDeveloperSettings(window);
+  }
+
+  static void OpenDeveloperSettings(AutomationElement window) {
+    Wait("Edit theme JSON action", window, delegate { return Find(window, "Edit theme JSON", InvokePattern.Pattern, false); },
+      delegate { Invoke(window, "Developer"); });
   }
 
   static void Save(AutomationElement window, string document, string theme) {
@@ -213,10 +228,15 @@ public static class NativeMaterialQa {
         "Received: " + receivedInput.Replace("\r", "\\r").Replace("\n", "\\n"), error);
     }
     // The opaque custom palette closes the editor and remains named in the
-    // selector instead of falling back to an unselected placeholder.
+    // General selector instead of falling back to an unselected placeholder.
     string selection = theme == "Slate" ? "Slate (custom)" : theme;
+    Wait("completed " + theme + " editor save", window, delegate {
+      return Find(window, "Custom theme", WindowPattern.Pattern) == null
+        ? Find(window, "Developer", TogglePattern.Pattern) : null;
+    }, delegate { Invoke(dialog, "Save custom theme"); });
     Wait("saved " + theme + " selector", window, delegate { return Find(window, "Select theme: " + selection, null); },
-      delegate { Invoke(dialog, "Save custom theme"); });
+      delegate { Invoke(window, "General"); });
+    OpenDeveloperSettings(window);
   }
 
   static MaterialCapture Capture(AutomationElement target, string theme, string path, bool translucent, bool dark) {

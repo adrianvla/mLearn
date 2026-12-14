@@ -28,6 +28,10 @@ async function text(expected) { return until(async () => (await script('return d
 async function click(label) {
   await clickControl(rpc, session, label);
 }
+async function watchAction(label) {
+  await click('More');
+  await click(label);
+}
 async function closeInspector() {
   // A newly reopened, above-cue panel grows upward when its real entry arrives.
   // Observe the completed entry and its layout before WebDriver chooses a point;
@@ -111,7 +115,10 @@ async function launch() {
   session = result.sessionId;
   assert.ok(session, 'WebDriver session missing');
   await click('Settings');
-  await click('Runtime');
+}
+async function openDeveloperSettings() {
+  await click('On');
+  await click('Developer');
   await text('Tauri desktop');
 }
 async function screenshot(name) {
@@ -121,7 +128,7 @@ async function screenshot(name) {
 async function styleState() {
   return script(`
     const heading = Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"],[role="header"]'))
-      .find(node => node.textContent === 'Settings');
+      .find(node => node.textContent === 'Settings' && node.getClientRects().length && !node.closest('[aria-hidden="true"]'));
     // Expo retains the hidden Home heading when Settings is pushed. Measure
     // the visible navigation control, not any node sharing its accessible name.
     const button = Array.from(document.querySelectorAll('button[aria-label="Home"],[role="button"][aria-label="Home"]'))
@@ -172,6 +179,7 @@ try {
   await launch();
   await assertStyled('quartz', 'rgb(17, 20, 24)');
   await screenshot('initial-quartz');
+  await openDeveloperSettings();
   // React Native Web omits aria-disabled on enabled controls.
   await observeSourceView(`!!document.querySelector('[aria-label="Run hello"]:not([aria-disabled="true"]):not(:disabled)')`);
   await click('Install SDK example');
@@ -180,7 +188,7 @@ try {
   await text('Hello, world!');
   await assertPluginFeedbackNearAction('Hello, world!');
   await screenshot('hello-result-beside-action');
-  await click('Appearance');
+  await click('General');
   await click('Select theme: Quartz');
   await observeSourceView(`!!document.querySelector('[aria-label="Select theme: Dark Quartz"]:not([aria-disabled="true"]):not(:disabled)')`);
   await click('Dark Quartz');
@@ -189,10 +197,9 @@ try {
   await screenshot('downloaded-plugin-and-saved-theme');
   await rpc('DELETE', `/session/${session}`); session = undefined;
   await launch();
-  await click('Appearance');
   await text('Dark Quartz');
   await assertStyled('restarted-dark-quartz', 'rgb(240, 240, 240)');
-  await click('Runtime');
+  await openDeveloperSettings();
   await click('Run hello');
   await text('Hello, world!');
   await screenshot('persisted-after-native-restart');
@@ -217,10 +224,9 @@ try {
   await script(`
     window.__m01NumericTheme = {};
     window.__m01NumericTheme.promise = new Promise(resolve => {
-      // Expo keeps the Home route mounted. Observe the active Settings heading,
-      // not the first (hidden) route heading, which can retain its old geometry.
+      // Observe the visible Developer heading on the route that owns Reload.
       const heading = Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"],[role="header"]'))
-        .find(node => node.textContent === 'Settings' && node.getClientRects().length);
+        .find(node => node.textContent === 'Developer' && node.getClientRects().length && !node.closest('[aria-hidden="true"]'));
       let settled = false;
       const finish = value => {
         if(settled)return;
@@ -352,9 +358,8 @@ try {
   assert.ok(inlineLayout.length > 0);
   assert.ok(inlineLayout.every(word=>word.height > 0 && word.height < word.viewport), JSON.stringify(inlineLayout));
   await observeSourceView('!!document.querySelector(\'[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])\')');
-  await click('Live word translator');
+  await watchAction('Live word translator');
   await observedSourceView('Live dictionary cards must come from the actual source analysis');
-  assert.equal(await script('return document.querySelector(\'[aria-label="Live word translator"]\').getAttribute("aria-expanded")'),'true');
   const liveCards = await script(`return Array.from(document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])'),
     node=>({label:node.getAttribute('aria-label'),width:node.getBoundingClientRect().width}));`);
   assert.ok(liveCards.length > 0 && liveCards.length <= 6, JSON.stringify(liveCards));
@@ -363,9 +368,15 @@ try {
   await click('Inspect');
   await text('Dictionary source');
   await closeInspector();
-  await observeSourceView('document.querySelector(\'[aria-label="Live word translator"]\').getAttribute("aria-expanded")==="false"');
-  await click('Live word translator');
-  await observedSourceView('The live dictionary control must announce its collapsed state');
+  await observeSourceView('!document.querySelector(\'[data-testid="live-word-cards"]\')');
+  await watchAction('Live word translator, current');
+  await observedSourceView('The selected live dictionary action must close its cards');
+  await observeSourceView('document.querySelector(\'[data-testid="menu-action-live-words"]\')?.getAttribute("aria-label")==="Live word translator"');
+  await click('More');
+  await observedSourceView('The live dictionary menu must announce its unselected state');
+  await rpc('POST', `/session/${session}/actions`, { actions: [
+    { type: 'key', id: 'dismiss-watch-menu', actions: [{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }] },
+  ] });
   await click('Children: untracked');await text('child');await click('Inspect');await click('Knowledge');await click('Meaning');
   await click('Claim Meaning known');await text('claimed known');await closeInspector();
   await click('Children: mixed');await closeInspector();
@@ -419,7 +430,7 @@ try {
         });
       };return true;`,[offset,id,checkpoint]);
     try {
-      await click('Playback options');
+      await watchAction('Playback options');
       const input=await rpc('POST',`/session/${session}/element`,{using:'css selector',value:'[data-testid="subtitle-offset-input"]'});
       const inputId=input['element-6066-11e4-a52e-4f735466cecf'];
       // WebKit's clear can leave React's controlled value intact: the second
@@ -494,7 +505,7 @@ try {
   await observedSourceView('Saved playback rate must reach the actual native video');
   const shifted=await native({type:'source_window',sourceId:id,positionMs:14500});
   assert.equal(shifted.window.cues.find(cue=>cue.index===1).startMs,15000);
-  await click('Transcript');await click('Transcript');
+  await watchAction('Transcript');
   // Vocabulary is a companion sidebar, not the reading-only Transcript mode:
   // the real source captions must remain visible beside its word controls.
   await observeSourceView(`(()=>{
@@ -506,7 +517,7 @@ try {
     }
     return true;
   })()`);
-  await click('Transcript');await click('Vocabulary');
+  await watchAction('Vocabulary');
   await observedSourceView('Vocabulary must preserve the current real source captions');
   await screenshot('native-vocabulary-with-source-captions');
   // Menu choices publish after their closing focus scope, not click dispatch.
@@ -514,7 +525,7 @@ try {
     const input=document.querySelector('[aria-label="Search transcript"]');
     return !!input&&input.getClientRects().length>0&&!input.closest('[aria-hidden="true"]')&&!document.querySelector('[role="menu"]');
   })()`);
-  await click('Transcript');await click('Transcript');
+  await watchAction('Transcript');
   await observedSourceView('Transcript selection must expose its real search input');
   const search=await rpc('POST',`/session/${session}/element`,{using:'css selector',value:'[aria-label="Search transcript"]'});
   const searchId=search['element-6066-11e4-a52e-4f735466cecf'];
@@ -763,6 +774,7 @@ try {
   await screenshot('watch-inspector-claim-projection');
   await click('Home');
   await click('Settings');
+  await openDeveloperSettings();
   // Observe before opening/resizing: AX/DOM presence alone missed a clipped form.
   await script(`window.__overnightDialogCheck=new Promise(resolve=>{
    let settled=false,last;
@@ -803,7 +815,7 @@ try {
   }
   await click('Home');
   await restoreTheme();
-   await click('Settings');await click('Runtime');await click('Reload native state');await click('Home');
+   await click('Settings');await openDeveloperSettings();await click('Reload native state');await click('Home');
   const saved=(await native({type:'recent_sources'})).sources.find(source=>source.id===id);
   assert.ok(Math.abs(saved.positionMs-20000)<500);assert.equal(saved.subtitleRevision,attached.window.source.subtitleRevision);assert.equal(saved.packageId,'org.mlearn.english');
   const homeSources=(await native({type:'recent_sources'})).sources;
@@ -931,7 +943,7 @@ try {
   await click('Continue japanese-watch');
   await observedSourceView('Real Japanese source must render its package-owned contour');
   await observeSourceView('!!document.querySelector(\'[data-testid="dialog-surface"] button[aria-label^="つまり:"] [data-testid="pronunciation-reading"] span\')');
-  await click('Transcript');await click('Transcript');
+  await watchAction('Transcript');
   await observedSourceView('Transcript must reuse structured Japanese metadata');
   const contourStyle = await script(`const word=document.querySelector('[data-testid="dialog-surface"] button[aria-label^="つまり:"]');
     const glyph=word.querySelector('[data-testid="pronunciation-reading"] span');
@@ -947,7 +959,7 @@ try {
   assert.ok(pronunciations.length >= 2 && pronunciations.every(value=>value.width > 0 && value.height > 0),JSON.stringify(pronunciations));
   await screenshot('native-japanese-ruby-pitch-levels');
   await closeInspector();await click('Close');await click('Home');
-  await click('Settings');await click('Runtime');
+  await click('Settings');await openDeveloperSettings();
   const japaneseTheme = (await native({type:'snapshot'})).snapshot;
   assert.equal((await native({type:'save_theme',document:{...japaneseTheme.theme,textScale:2},
     expectedRevision:japaneseTheme.revision,commandId:randomUUID()})).type,'saved');
@@ -971,7 +983,7 @@ try {
       return !!rail&&!!captions&&!!card&&captions.getBoundingClientRect().height>0&&
         captions.getBoundingClientRect().top>=rail.getBoundingClientRect().bottom;
     })()`);
-    await click('Live word translator');await click('Subtitle synchronization');
+    await watchAction('Live word translator');await watchAction('Subtitle synchronization');
     await observedSourceView('Measured source overlays must not cover enlarged captions');
     await screenshot('native-japanese-enlarged-source-overlays');
     await observeSourceView(`(()=>{
