@@ -95,8 +95,9 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
     {notice('load')}
     {form ? <View style={styles.form}>
       {fields.map(({ key, label }) => key === 'deck' && connected && peer.decks.length
-        ? <Select key={key} label={label} value={form.deck} placeholder="Choose deck" disabled={busy !== null}
-          options={peer.decks.map(deck => ({ value: deck, label: deck }))} onValueChange={deck => setForm({ ...form, deck })} />
+        ? <View key={key} style={styles.field}><Text variant="caption">{label}</Text>
+          <Select label={label} value={form.deck} placeholder="Choose deck" disabled={busy !== null}
+            options={peer.decks.map(deck => ({ value: deck, label: deck }))} onValueChange={deck => setForm({ ...form, deck })} /></View>
         : <TextField key={key} label={label} value={form[key]} editable={busy === null} autoCapitalize="none" autoCorrect={false}
           maxLength={key === 'endpoint' ? 2048 : 128} onChangeText={value => setForm({ ...form, [key]: value })} />)}
       <Row>
@@ -134,4 +135,5 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.medium, minWidth: 0 },
   form: { gap: theme.spacing.compact, minWidth: 0 },
+  field: { gap: theme.spacing.small, minWidth: 0 },
 }));
