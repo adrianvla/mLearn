@@ -61,10 +61,10 @@ export function WatchTogetherPanel({ together, sourceId, copyText, onHide, onGoT
     focusTarget={focusTarget} onClose={onHide} controls={<>
       <Text tone="media" variant="mediaTitle" muted>Room</Text>
       <Text tone="media" variant="mediaTitle" selectable testID="watch-together-code">{session.roomCode}</Text>
-      <Button label={copied ? 'Copied' : 'Copy code'} size="compact" variant="media"
+      <Button label={copied ? 'Copied' : 'Copy code'} size="compact" variant="media" tone="info" surface="media"
         onPress={() => void copyText(session.roomCode).then(() => setCopied(true), () => setCopied(false))} />
       <Text tone="media" variant="mediaTitle" testID="watch-together-people">{people(session.participants)}</Text>
-      <Button label="Leave room" size="compact" variant="media" disabled={together.pending !== null}
+      <Button label="Leave room" size="compact" variant="media" tone="negative" surface="media" disabled={together.pending !== null}
         onPress={() => void together.leave()} />
     </>}>
     <View style={styles.state}>
@@ -83,7 +83,7 @@ export function JoinWatchTogether({ together, onGoTo }: {
     <Text variant="heading" accessibilityRole="header">Watch together</Text>
     {session ? <Row>
       <Text>{`Room ${session.roomCode} · ${people(session.participants)}`}</Text>
-      <Button label="Leave room" variant="secondary" disabled={together.pending !== null} onPress={() => void together.leave()} />
+      <Button label="Leave room" variant="secondary" tone="negative" disabled={together.pending !== null} onPress={() => void together.leave()} />
     </Row> : <Row>
       <View style={styles.code}><TextField label="Room code" value={code} onChangeText={setCode} maxLength={20}
         autoCapitalize="characters" autoCorrect={false}

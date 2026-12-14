@@ -73,7 +73,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
         <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}
           onPress={() => { onReply(); setOpen(false); }} />
         {mutable ? <><Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} />
-          <Button label="Delete message" variant="quiet" disabled={actions.busy} onPress={() => edit(true)} /></> : null}
+          <Button label="Delete message" variant="quiet" tone="negative" disabled={actions.busy} onPress={() => edit(true)} /></> : null}
         <Button label="Copy message" variant="quiet" disabled={actions.busy} onPress={() => {
           void actions.act({ origin, run: async () => {
             if (!host.available) throw new Error(host.reason);

@@ -279,7 +279,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         <Row>
         <ProviderDialog client={client} />
         {developerMode ? <RuntimeTrace key={messenger.id} client={client} generationId={selectedTrace} openRevision={traceOpenRevision} /> : null}
-        {chat?.kind === 'thread' ? <Button label="Discard Thread" variant="quiet" size="compact"
+        {chat?.kind === 'thread' ? <Button label="Discard Thread" variant="quiet" tone="negative" size="compact"
           disabled={messenger.busy || active} onPress={discard} /> : null}
         {chat?.kind === 'thread' ? <IntegrateDialog client={client} thread={chat} messages={messenger.messages}
           onIntegrated={async room => { messenger.refreshLists(); await messenger.select(room.id); }} /> : null}

@@ -10,10 +10,14 @@ export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info
 export type ButtonSize = 'default' | 'compact' | 'row';
 export type ButtonSurface = 'content' | 'media';
 
+/** Action buttons carry their tone (danger, action, success, caution) in their fill, outline and label. */
+const toned = (variant: ButtonVariant, tone: ButtonTone) => tone === 'warning'
+  || tone !== 'neutral' && (variant === 'primary' || variant === 'secondary' || variant === 'quiet' || variant === 'media' || variant === 'mediaFloating');
+
 export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, tone: ButtonTone, selected = false, surface: ButtonSurface = 'content') {
   const pills = surface === 'media' ? theme.media.pills : theme.pills;
   return variant === 'mediaClose' ? theme.media.closeIcon
-    : variant === 'pill' || tone === 'warning' ? pills[tone].text
+    : variant === 'pill' || toned(variant, tone) ? pills[tone].text
     : (variant === 'navigation' || variant === 'segment') && !selected ? theme.colors.muted
     : variant === 'dictionary' || variant === 'mediaSync' ? theme.media.muted
     : variant === 'disclosure' ? surface === 'media' ? theme.media.text : theme.colors.text
@@ -30,6 +34,8 @@ export default StyleSheet.create(theme => ({
     // Icon-only buttons are square: their width is their height.
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
     const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
+    const tinted = toned(variant, tone);
+    const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
     return {
       minHeight: size === 'row' ? 72 : 44,
       width: variant === 'dictionary' ? 300 : undefined,
@@ -44,12 +50,12 @@ export default StyleSheet.create(theme => ({
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
       borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
       borderWidth: borderless ? 0 : 1,
-      borderColor: tone === 'warning' ? pills.warning.top : selected && variant === 'secondary' ? theme.colors.accent
+      borderColor: tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
         : variant === 'navigation' && !selected ? 'transparent'
         : variant === 'preview' ? theme.controls.outline
         : variant === 'primary' ? theme.colors.accent : variant === 'media' || variant === 'mediaFloating' ? theme.media.border : theme.colors.border,
       // A selected toggle must not read as an unselected field (dark themes give both the same tint).
-      backgroundColor: tone === 'warning' ? pills.warning.surface : selected && variant === 'navigation' && size === 'row' ? theme.surfaces.secondary
+      backgroundColor: tinted ? pills[tone].surface : selected && variant === 'navigation' && size === 'row' ? theme.surfaces.secondary
         : selected && variant === 'secondary' ? `${theme.colors.accent.slice(0, 7)}2E` : selectedSurface ? theme.controls.selected
         : variant === 'preview' ? theme.surfaces.glass
         : variant === 'select' || variant === 'secondary' ? theme.controls.field
@@ -57,12 +63,10 @@ export default StyleSheet.create(theme => ({
         : variant === 'primary' ? `${theme.colors.accent.slice(0, 7)}1F`
         : variant === 'dictionary' ? theme.media.panel : theme.media.chrome,
       _web: {
-        ...(variant === 'quiet' && !iconOnly ? { backdropFilter: theme.controls.backdrop,
+        ...(variant === 'quiet' && !iconOnly && !tinted ? { backdropFilter: theme.controls.backdrop,
           backgroundColor: theme.controls.quiet } : {}),
-        ...(variant === 'status' ? { minHeight: touchLayout ? 44 : 24, paddingVertical: 0, ...side(touchLayout ? 44 : 24) }
-          : size === 'compact' ? { minHeight: touchLayout ? 44 : 32, paddingVertical: theme.spacing.tiny, ...side(touchLayout ? 44 : 32) }
-          : variant === 'select' ? { minHeight: touchLayout ? 44 : 36, paddingVertical: theme.spacing.tiny * 1.5 }
-          : variant === 'media' || variant === 'navigation' ? { minHeight: touchLayout ? 44 : 36, paddingVertical: theme.spacing.tiny, ...side(touchLayout ? 44 : 36) } : {}),
+        ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
+          : size !== 'row' ? { minHeight: height, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
         ...(variant === 'pill' ? {
           backgroundImage: `linear-gradient(${pills[tone].top}, ${pills[tone].surface})`,
           boxShadow: 'inset 0 1px 0 #FFFFFF08',
@@ -99,7 +103,7 @@ export default StyleSheet.create(theme => ({
     ...(position !== 'end' ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}),
   }),
   hover: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface) => ({
-    backgroundColor: tone === 'warning' ? (surface === 'media' ? theme.media.pills : theme.pills).warning.top : variant === 'primary' ? `${theme.colors.accent.slice(0, 7)}33`
+    backgroundColor: toned(variant, tone) ? (surface === 'media' ? theme.media.pills : theme.pills)[tone].top : variant === 'primary' ? `${theme.colors.accent.slice(0, 7)}33`
       : variant === 'pill' ? (surface === 'media' ? theme.media.pills : theme.pills)[tone].top
       : variant === 'mediaFloating' ? theme.media.border
       : variant === 'mediaSync' || variant === 'mediaClose' ? theme.media.actionHover

@@ -129,7 +129,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
             open={removing === plugin.id} onOpenChange={open => setRemoving(open ? plugin.id : null)}
             trigger={<Button label="Remove" accessibilityLabel={`Remove ${plugin.displayName ?? 'language package'}`} variant="quiet"
               busy={removal?.id === plugin.id && removal.busy} disabled={active || install.submitting || removal?.busy === true} />}>
-            <Button label="Remove package" onPress={() => void remove(plugin.id)} />
+            <Button label="Remove package" tone="negative" onPress={() => void remove(plugin.id)} />
           </Dialog> : null}
         </Row>
       </SettingRow>;
