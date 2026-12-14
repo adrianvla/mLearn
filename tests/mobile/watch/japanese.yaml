@@ -26,13 +26,13 @@ appId: net.kikan.mlearn.v3dev
     env:
       VIDEO_NAME: m01-japanese
       SUBTITLE_NAME: m01-japanese
-# Source-word labels include genuine package reading spans and attribution.
+# Source-word labels end with the genuine package reading spans and nothing else.
 # Native accessibility groups ruby under its word; captures preserve the glyphs.
 - extendedWaitUntil:
-    visible: '昨日: untracked\. [ぁ-ゖァ-ヺー]+\. .+'
+    visible: '昨日: untracked\. [ぁ-ゖァ-ヺー]+(; [ぁ-ゖァ-ヺー]+)*'
     timeout: 60000
 - assertVisible: 'つまり: untracked.*'
-- assertVisible: '明日: untracked\. [ぁ-ゖァ-ヺー]+\. .+'
+- assertVisible: '明日: untracked\. [ぁ-ゖァ-ヺー]+(; [ぁ-ゖァ-ヺー]+)*'
 - takeScreenshot: native-japanese-subtitle-ruby-pitch
 - tapOn: '昨日: untracked.*'
 - runFlow:
@@ -52,9 +52,9 @@ appId: net.kikan.mlearn.v3dev
 - tapOn:
     id: menu-action-transcript
 - extendedWaitUntil:
-    visible: '昨日: untracked\. [ぁ-ゖァ-ヺー]+\. .+'
+    visible: '昨日: untracked\. [ぁ-ゖァ-ヺー]+(; [ぁ-ゖァ-ヺー]+)*'
     timeout: 60000
-- assertVisible: '明日: untracked\. [ぁ-ゖァ-ヺー]+\. .+'
+- assertVisible: '明日: untracked\. [ぁ-ゖァ-ヺー]+(; [ぁ-ゖァ-ヺー]+)*'
 - takeScreenshot: native-japanese-transcript-ruby-pitch
 - tapOn: '昨日: untracked.*'
 - runFlow:
