@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
+import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { startWatchRelay } from '../../../tools/watch-relay.mjs';
 import { test, expect, installPackage, execute, attachNativeCore } from './fixture';
@@ -53,6 +54,10 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await attachNativeCore(peer, guest);
     await installPackage(page);
     await installPackage(peer);
+    // The guest's explanations go to their own runtime's local conversation provider fixture.
+    const guestClient = createRuntimeClient({ commandId: randomUUID, execute: request => guest.invoke('runtime_execute', { request }) });
+    const provider = await guestClient.conversationProvider();
+    await guestClient.saveConversationProvider(guestClient.prepareConversationProvider(provider.revision, `${guest.url}/v1`, 'fixture-local'));
     const subtitles = path.join(directory, 'Harbour.srt');
     await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog book house\n');
     const hostVideo = path.join(directory, 'Harbour.webm');
@@ -137,6 +142,32 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved cat: revision 1', exact: true })).toBeVisible();
     await peer.screenshot({ path: info.outputPath('m18-guest-capture.png') });
+
+    // Explain from the same Inspector opens the existing explanation conversation, anchored to the
+    // watched cue; the guest's player keeps waiting while the room plays on.
+    const explained = peer.waitForResponse(response => {
+      if (response.url() !== `${guest.url}/invoke` || response.request().method() !== 'POST') return false;
+      const payload = response.request().postDataJSON();
+      return typeof payload.args?.request === 'string' && JSON.parse(payload.args.request).command?.action === 'explain';
+    });
+    await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
+    const explanation = peer.getByRole('dialog', { name: 'Explain selected text', exact: true });
+    await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    const generation = JSON.parse((await (await explained).json()).value).result.generation;
+    const waiting = await playback(peer);
+    expect(waiting.paused).toBe(true);
+    const roomDuring = (await playback(page)).seconds;
+    await expect.poll(async () => (await playback(page)).seconds, { timeout: 15_000 }).toBeGreaterThan(roomDuring + 0.5);
+    await peer.screenshot({ path: info.outputPath('m18-guest-explain.png') });
+    const asked = await execute(guest, { type: 'conversation', command: { action: 'read_messages',
+      conversationId: generation.conversationId, before: null, query: '' } });
+    const question = asked.result.page.items.find((message: { id: string }) => message.id === generation.userMessageId);
+    expect(question.sources).toHaveLength(1);
+    expect(question.sources[0]).toMatchObject({ sourceId: own.window.source.id, text: 'cat dog book house',
+      locator: { kind: 'video', selectionStart: 0, selectionEnd: 3 } });
+    expect(Math.abs(question.sources[0].locator.positionMs - waiting.seconds * 1000)).toBeLessThan(1500);
+    await explanation.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(explanation).toHaveCount(0);
     await closeInspector(peer);
     // Closing the Inspector catches the guest up with the room instead of holding it back.
     await expect.poll(async () => {
