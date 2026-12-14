@@ -212,7 +212,7 @@ fn version_eight_migration_preserves_existing_profile_rows() {
     assert_eq!(
         db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
             .unwrap(),
-        27
+        28
     );
     assert_eq!(
         db.query_row(
