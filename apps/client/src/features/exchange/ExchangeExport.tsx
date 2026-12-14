@@ -9,7 +9,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { ExchangeHost } from '../../bootstrap/RuntimeProvider';
 import type { Failure } from '../failure';
-import { exchangeFailure } from './copy';
+import { exchangeFailure, words } from './copy';
 
 const formats: readonly { value: ExchangeExportFormat; label: string; file: string }[] = [
   { value: 'mlearn_archive', label: 'mLearn archive', file: 'mLearn Material.zip' },
@@ -42,13 +42,15 @@ export function ExchangeExport({ client, host }: { readonly client: RuntimeClien
     <SegmentedControl value={format} options={formats.map(({ value, label }) => ({ value, label }))}
       onValueChange={value => { setFormat(value as ExchangeExportFormat); setResult(null); }} />
     <Text variant="detail" muted>{format === 'mlearn_archive'
-      ? 'Keeps every field, media file, origin and imported review history.'
-      : 'Phrase, reading, meaning, context, notes, examples and media, with imported Anki review history.'}</Text>
+      ? 'Keeps Material, media, origins, past reviews and imported word knowledge.'
+      : 'Phrase, reading, meaning, context, notes, examples and media, with past card reviews.'}</Text>
     <View style={styles.action}>
       <Button label="Export Material" icon="send" busy={busy} disabled={busy} onPress={() => void save()} />
     </View>
     {result ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">
-      {`Exported ${result.items} items, ${result.media} media files and ${result.reviews} past reviews.`}</Text> : null}
+      {result.knowledge
+        ? `Exported ${result.items} items, ${result.media} media files, ${result.reviews} past reviews and knowledge for ${words(result.knowledge)}.`
+        : `Exported ${result.items} items, ${result.media} media files and ${result.reviews} past reviews.`}</Text> : null}
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
   </View>;
 }

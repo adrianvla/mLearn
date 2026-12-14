@@ -1,11 +1,12 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage } from './fixture';
+import { openKnowledge } from '../inspector-knowledge';
 
 const FIXTURE = path.join(process.cwd(), 'tests/fixtures/exchange/v2-profile');
 
@@ -61,7 +62,7 @@ async function pickThrough(page: Page, url: string, picks: { source: string; des
 // PLAN M16 Review: import an isolated copy, inspect retained material and evidence, export and
 // round-trip, rerun without duplication, and simulate a missing peer and a failed mapping.
 // The original profile copy stays byte-identical.
-test('M16 legacy and Anki exchange keeps identity, provenance and the source @settings @material @m16', async ({ page, nativeCore }, info) => {
+test('M16 legacy and Anki exchange keeps identity, provenance and the source @settings @material @reader @inspector @m16', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(20_000);
   const work = await mkdtemp(path.join(tmpdir(), 'mlearn-m16-'));
@@ -79,7 +80,8 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     await page.goto('/settings?section=import');
     await page.getByRole('button', { name: 'Choose profile folder', exact: true }).click();
     const preview = page.getByTestId('exchange-preview');
-    await expect(preview.getByText('mLearn 2 profile · 2 media files')).toBeVisible();
+    await expect(preview.getByText(/^mLearn 2 profile · 2 media files\b/)).toBeVisible();
+    await expect(preview.getByText('2 items and 9 words', { exact: true })).toBeVisible();
     await expect(preview.getByText('missing.png: file missing from the source')).toBeVisible();
     await preview.getByRole('button', { name: /^Show all \d+$/ }).click();
     await expect(preview.getByText('settings: not imported, kept with the item’s origin')).toBeVisible();
@@ -88,36 +90,55 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
 
     // Import the English group into the installed English package.
     await preview.getByRole('button', { name: 'Import English', exact: true }).click();
-    await expect(preview.getByText('2 added · 0 already here')).toBeVisible({ timeout: 60_000 });
+    await expect(preview.getByText('2 added · 0 already here · 2 past reviews kept · 9 words recorded', { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(preview.getByText('German', { exact: true })).toBeVisible();
     await expect(preview.getByRole('button', { name: 'Import German', exact: true })).toBeDisabled();
     await page.screenshot({ path: info.outputPath('m16-import.png') });
 
     // The retained Material keeps its media and shows where it came from.
     const river = (await client.materials({ after: null, query: 'river', sourceId: null, includeExcluded: true })).items
-      .find(item => item.content.phrase === 'river')!;
+      .find(item => item.content.phrase === 'river');
+    if (!river) throw new Error('The imported river card is missing');
     expect(river.media.map(media => media.mimeType)).toEqual(['image/png', 'audio/wav']);
     await page.goto(`/materials?id=${encodeURIComponent(river.id)}`);
     const origins = page.getByTestId('material-origins');
     await expect(origins.getByText(/^From mLearn 2 profile, imported /)).toBeVisible();
+    await expect(origins.getByText(/^2 past reviews there, last /)).toBeVisible();
     await origins.getByRole('button', { name: 'Show source fields', exact: true }).click();
     await expect(origins.getByText(/(^|, )ease(,|$)/)).toBeVisible();
     await page.screenshot({ path: info.outputPath('m16-origins.png') });
 
+    // Inspect real annotated content: a unique claim and a separate inference retain their v2 basis.
+    const text = path.join(work, 'Riverside.txt');
+    await writeFile(text, 'The river carried a pebble.\n');
+    const sourceText = await client.openDocument(text, 'org.mlearn.english');
+    await page.goto(`/reader?id=${sourceText.source.id}`);
+    const inspector = page.getByTestId('inspector-panel');
+    const document = page.getByTestId('reader-document-ready');
+    await document.getByRole('button', { name: /^river: /i }).click();
+    await expect(inspector.getByRole('button', { name: 'Knowledge: Known', exact: true })).toBeVisible();
+    await openKnowledge(inspector);
+    await expect(inspector.getByText(/^mLearn 2 profile: marked known/)).toBeVisible();
+    await page.screenshot({ path: info.outputPath('m16-knowledge.png') });
+    await page.reload();
+    await document.getByRole('button', { name: /^pebble: /i }).click();
+    await openKnowledge(inspector);
+    await expect(inspector.getByText(/^mLearn 2 profile: inferred learning/)).toBeVisible();
+
     // Rerun the same import: nothing is duplicated.
     await page.goto('/settings?section=import');
     await page.getByRole('button', { name: 'Choose profile folder', exact: true }).click();
-    await expect(preview.getByText('2 items, 2 already imported')).toBeVisible();
+    await expect(preview.getByText('2 items and 9 words, 2 items already imported', { exact: true })).toBeVisible();
     await preview.getByRole('button', { name: 'Import English', exact: true }).click();
-    await expect(preview.getByText('0 added · 2 already here')).toBeVisible({ timeout: 60_000 });
+    await expect(preview.getByText('0 added · 2 already here · 9 words already recorded', { exact: true })).toBeVisible({ timeout: 60_000 });
 
     // Export as an Anki deck and import it back: the same items are recognized, not copied.
     await page.getByRole('button', { name: 'Anki deck', exact: true }).click();
     await page.getByRole('button', { name: 'Export Material', exact: true }).click();
-    await expect(page.getByText('Exported 2 items, 2 media files and 0 past reviews.')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText('Exported 2 items, 2 media files and 2 past reviews.')).toBeVisible({ timeout: 60_000 });
     picks.source = picks.destination;
     await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
-    await expect(preview.getByText('Anki · 2 media files')).toBeVisible();
+    await expect(preview.getByText(/^Anki · 2 media files\b/)).toBeVisible();
     await preview.getByRole('button', { name: 'Import Items', exact: true }).click();
     await expect(preview.getByText('0 added · 2 already here')).toBeVisible({ timeout: 60_000 });
     const linked = await client.materialOrigins(river.id);

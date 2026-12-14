@@ -16,6 +16,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Pronunciation } from '../linguistic';
 import { CaptureList, MaterialEditor, emptyMaterial } from '../material';
 import { SourceActions } from '../explanation';
+import { importedBasis } from './importedBasis';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -345,6 +346,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Text tone="media" muted variant="caption">
                         Assessed: {activeProjection?.assessed == null ? 'unmeasured' : String(activeProjection.assessed)} · Prediction: {activeProjection?.prediction == null ? 'unavailable' : String(activeProjection.prediction)}
                     </Text>
+                    {activeProjection?.imported ? <Text tone="media" muted variant="caption">
+                        {importedBasis(activeProjection.imported)}</Text> : null}
                     <Row>
                         <Button ref={evidenceTrigger} label="Inspect evidence" variant="media" size="compact" disabled={busy}
                             onPress={() => { setEvidenceCapability(activeCapability.id); setExpandedCapability(null); }} />
