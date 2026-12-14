@@ -74,7 +74,7 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await expect(resultLimits.getByText('You graded each answer after seeing it; answers weren’t checked independently.')).toBeVisible();
   await expect(resultLimits.getByText(/^JLPT N5 vocabulary: 10 items of [\d,]+ were asked/)).toBeVisible();
   await expect(resultLimits.getByText(/they are not JLPT scores and do not predict a pass/)).toBeVisible();
-  await page.screenshot({ path: info.outputPath('m12-result.png'), fullPage: true });
+  await result.screenshot({ path: info.outputPath('m12-result.png') });
   await result.getByRole('button', { name: 'Practise 3 missed items', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
   await expect(page.getByTestId('review-cue')).toBeVisible();
