@@ -1,0 +1,95 @@
+import { resolve } from 'node:path';
+import type { AttemptQuality, MaterialId, ReviewSession } from '@mlearn/contracts';
+import type { RuntimeClient } from '@mlearn/runtime-client';
+import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
+import { closeInspector } from '../inspector-knowledge';
+import { expect, installPackage, test } from './fixture';
+
+const packageId = 'org.mlearn.english';
+const practice = (client: RuntimeClient, materialId: MaterialId) =>
+  client.review(client.prepareReviewStart({ kind: 'practice', items: [{ materialId, source: null }] }));
+
+async function record(client: RuntimeClient, initial: ReviewSession, quality: AttemptQuality) {
+  const encounter = initial.encounter;
+  if (!encounter) throw new Error('The package did not admit the captured exercise');
+  const revealed = await client.review(client.prepareReviewMutation(initial, { kind: 'reveal', encounterId: encounter.id }));
+  const { session } = await client.review(client.prepareReviewMutation(revealed.session, {
+    kind: 'submit', response: {
+      encounterId: encounter.id,
+      grades: encounter.targets.map(target => ({ targetId: target.id, quality, method: 'remembered', easy: false })),
+    },
+  }));
+  if (session.state === 'active') await client.review(client.prepareReviewMutation(session, { kind: 'stop' }));
+}
+
+test('M13 Plan compares a gap, continued reading and deferral without changing admitted work @m13 @plan @reader @review @inspector', async ({ page, nativeCore }, info) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(20_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await installPackage(page);
+  const panel = page.getByTestId('learning-next-action');
+  const inspector = page.getByRole('dialog', { name: 'Runtime Inspector' });
+  const inspect = () => panel.getByRole('button', { name: 'Why this action?' }).click();
+
+  // No observed opportunity. Deferring must not invent a task or start an empty Review.
+  await page.goto(`/plan?packageId=${packageId}`);
+  await expect(panel.getByText('Defer for now', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Open activity' })).toHaveCount(0);
+  expect(await client.reviewSessions()).toHaveLength(0);
+
+  const book = await client.openDocument(resolve('tests/fixtures/reader/continuity.txt'), packageId);
+  await page.goto(`/reader?id=${book.source.id}`);
+  await page.getByRole('button', { name: /^Children: / }).first().click();
+  const word = page.getByTestId('inspector-panel');
+  await word.getByRole('button', { name: 'Capture Children', exact: true }).click();
+  await expect(word.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+  await closeInspector(page);
+  const { items: [card] } = await client.materials({ after: null, query: '', sourceId: book.source.id, includeExcluded: false });
+  if (!card) throw new Error('No Material was captured from the open book');
+
+  // Identical source and target, contrasting fixed response sequences through real admission.
+  for (const grade of ['missed', 'missed', 'missed'] as const)
+    await record(client, (await practice(client, card.id)).session, grade);
+  await page.goto(`/plan?packageId=${packageId}`);
+  await expect(panel.getByText('Practise a gap', { exact: true })).toBeVisible();
+  await inspect();
+  await expect(inspector.getByText(/^Continue reading · /)).toBeVisible();
+  await expect(inspector.getByText('Defer for now', { exact: true })).toBeVisible();
+  await expect(inspector.getByText(/3 independent responses/)).toBeVisible();
+  const weak = await inspector.getByTestId('decision-estimate').innerText();
+  await expect(inspector.getByTestId('decision-estimate')).toContainText(/plausible range \d+%–\d+%/);
+  await page.screenshot({ path: info.outputPath('m13-gap-inspection.png') });
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Open activity' }).click();
+  await expect(page.getByTestId('review-cue')).toBeVisible();
+  const admitted = (await client.reviewSessions()).find(session => session.state === 'active');
+  if (!admitted?.encounter) throw new Error('The recommendation did not admit its actual exercise');
+  const key = admitted.encounter.targets.find(target => target.key)?.key;
+  if (!key) throw new Error('Captured exercise lacks a measured capability');
+  const before = await client.knowledgeEvidence({ key, after: null });
+  expect(before.projection.assessed).toBe(false);
+  expect(before.observations).toHaveLength(3);
+
+  await page.getByRole('button', { name: 'Back to Plan', exact: true }).click();
+  await expect(panel.getByText('Resume learning session', { exact: true })).toBeVisible();
+  expect(await client.reviewSession(admitted.id)).toEqual(admitted);
+  expect(await client.knowledgeEvidence({ key, after: null })).toEqual(before);
+  await client.review(client.prepareReviewMutation(admitted, { kind: 'stop' }));
+
+  for (const grade of ['fluent', 'fluent', 'fluent', 'fluent', 'fluent', 'fluent'] as const)
+    await record(client, (await practice(client, card.id)).session, grade);
+  await nativeCore.crashRestart();
+  await page.reload();
+  await expect(panel.getByText('Continue reading', { exact: true })).toBeVisible();
+  await inspect();
+  await expect(inspector.getByText(/^Practise for retention · /)).toBeVisible();
+  await expect(inspector.getByText(/9 independent responses/)).toBeVisible();
+  await expect(inspector.getByTestId('decision-estimate')).not.toHaveText(weak);
+  await page.setViewportSize({ width: 420, height: 860 });
+  await expect(inspector.getByRole('heading', { name: 'Alternatives' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('m13-continue-narrow.png') });
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Open activity' }).click();
+  await expect(page).toHaveURL(new RegExp(`/reader\\?.*${book.source.id}`));
+  await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();
+});

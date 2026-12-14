@@ -8,7 +8,7 @@
   "apps/client/src/features/review": ["@review", "@practice"],
   "apps/client/src/features/review-media": ["@review", "@practice"],
   "apps/client/src/features/knowledge": ["@knowledge"],
-  "apps/client/src/features/plan": ["@plan", "@review"],
+  "apps/client/src/features/plan": ["@plan", "@review", "@m13"],
   "apps/client/src/features/material": ["@material"],
   "apps/client/src/features/collection": ["@collection", "@material", "@knowledge"],
   "apps/client/src/features/settings": ["@settings", "@ocr"],
