@@ -1,4 +1,4 @@
-import type { AuthoredPracticePreview, CalibrationQuery, ChoiceOption, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, ValidationOutput } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, ValidationOutput } from '@mlearn/contracts';
 import { encodedBytes, isSourceAnchor } from './materialProtocol';
 import { isCollectionFilter } from './collectionProtocol';
 
@@ -74,6 +74,20 @@ export function isAuthoredPracticePreview(value: unknown): value is AuthoredPrac
 function practiceItem(value: unknown): value is PracticeItem {
   return record(value, ['materialId', 'source']) && text(value.materialId)
     && nullable(value.source, isSourceAnchor);
+}
+export function isAssessmentQuery(value: unknown): value is AssessmentQuery {
+  return record(value, ['packageId', 'outcomeId', 'assessmentId'])
+    && text(value.packageId) && text(value.outcomeId) && text(value.assessmentId);
+}
+/** One package revision, one tested capability per item and no item drawn twice. */
+export function isAssessmentDraws(value: unknown, packageId: string): value is AssessmentDraw[] {
+  if (!list(value, 16, (draw): draw is AssessmentDraw => record(draw, ['section', 'items'])
+    && text(draw.section) && list(draw.items, 64, targetPracticeItem) && draw.items.length > 0)
+    || value.length === 0) return false;
+  const items = value.flatMap(draw => draw.items);
+  return items.every(item => item.packageId === packageId && item.source === null && item.capabilities.length === 1
+    && item.packageRevision === items[0]?.packageRevision)
+    && new Set(items.map(item => item.targetId)).size === items.length;
 }
 function targetPracticeItem(value: unknown): value is TargetPracticeItem {
   return record(value, ['packageId', 'packageRevision', 'targetId', 'capabilities', 'source'])
@@ -161,6 +175,8 @@ function mode(value: unknown): value is ReviewMode {
     case 'collection_practice': return record(value, ['kind', 'selectionId', 'capabilities'])
       && text(value.selectionId, 128) && list(value.capabilities, 32, item => text(item))
       && value.capabilities.length > 0 && new Set(value.capabilities).size === value.capabilities.length;
+    case 'assessment': return record(value, ['kind', 'query', 'sections']) && isAssessmentQuery(value.query)
+      && isAssessmentDraws(value.sections, value.query.packageId);
     case 'calibration': {
       if (!record(value, ['kind', 'query', 'items']) || !isCalibrationQuery(value.query)
         || !list(value.items, 32, targetPracticeItem) || !value.items.length
@@ -232,8 +248,9 @@ export function isReviewSession(value: unknown): value is ReviewSession {
   if (currentEncounter !== null && !encounter(currentEncounter)) return false;
   if (currentEncounter !== null && currentEncounter.task !== undefined
     && value.mode.kind !== 'practice' && value.mode.kind !== 'target_practice'
-    && value.mode.kind !== 'collection_practice' && value.mode.kind !== 'calibration') return false;
-  if (value.state === 'stopped' && (value.mode.kind !== 'collection_practice'
+    && value.mode.kind !== 'collection_practice' && value.mode.kind !== 'calibration'
+    && value.mode.kind !== 'assessment') return false;
+  if (value.state === 'stopped' && (value.mode.kind !== 'collection_practice' && value.mode.kind !== 'assessment'
     || currentEncounter !== null || value.canUndo)) return false;
   switch (value.mode.kind) {
     case 'continuous': return value.total === null;
@@ -264,6 +281,17 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       return uint(value.total) && value.total >= items.length && value.total <= items.length * 8
         && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
         && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
+          && items.some(item => item.targetId === currentEncounter.targetId
+            && item.packageId === currentEncounter.packageId
+            && item.packageRevision === currentEncounter.packageRevision
+            && currentEncounter.targets.every(row => row.key !== null && item.capabilities.includes(row.key.capability))));
+    }
+    case 'assessment': {
+      const items = value.mode.sections.flatMap(draw => draw.items);
+      return value.total === items.length
+        && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
+        && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
+          && currentEncounter.conditions.assistance.length === 0
           && items.some(item => item.targetId === currentEncounter.targetId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision

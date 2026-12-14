@@ -3,6 +3,7 @@ import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
 import { createReviewClient } from './reviewClient';
+import { createPlanClient } from './planClient';
 import { createDocumentClient } from './documentClient';
 import { createOcrClient } from './ocrClient';
 import { createConversationClient } from './conversationClient';
@@ -218,6 +219,7 @@ export function createRuntimeClient(transport: Transport) {
     ...createMaterialBulkClient(execute, () => transport.commandId()),
     ...createMaterialProposalClient(request, () => transport.commandId(), execute),
     ...createReviewClient(request, () => transport.commandId()),
+    ...createPlanClient(request, () => transport.commandId()),
     ...createDocumentClient(request),
     ...createOcrClient(request, () => transport.commandId()),
     async returnSourceAnchor(anchor: SourceAnchor) {

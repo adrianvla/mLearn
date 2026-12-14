@@ -17,6 +17,7 @@ import { RatingMatrix } from './RatingMatrix';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
+import { AssessmentStatus } from './AssessmentStatus';
 
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -31,6 +32,10 @@ function practiceScope(mode: ReviewMode): string | null {
     case 'collection_practice': return 'Selected Knowledge items';
     case 'calibration':
       return `${mode.items.length} selected calibration ${mode.items.length === 1 ? 'target' : 'targets'}`;
+    case 'assessment': {
+      const count = mode.sections.reduce((total, draw) => total + draw.items.length, 0);
+      return `${count} assessment ${count === 1 ? 'item' : 'items'}`;
+    }
     case 'continuous':
     case 'finite': return null;
   }
@@ -414,7 +419,8 @@ function ReviewWorkspace({ client, media, speech }: {
   const wordSyncBack = params.origin === 'review'
     ? { label: 'Back to Review', onPress: () => router.canGoBack() ? router.back() : router.setParams({ activity: '', sessionId: '', origin: '' }) }
     : { label: 'Back to Home', onPress: home };
-  const purpose = session?.mode.kind === 'calibration' || !session && calibrationSetup
+  const assessment = session?.mode.kind === 'assessment' ? session.mode : null;
+  const purpose = assessment ? 'Assessment' : session?.mode.kind === 'calibration' || !session && calibrationSetup
     ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
   const requestedSession = typeof params.sessionId === 'string' && params.sessionId.length > 0;
   const packageId = typeof params.packageId === 'string' ? params.packageId : undefined;
@@ -423,7 +429,8 @@ function ReviewWorkspace({ client, media, speech }: {
     <Text variant="section" accessibilityRole="header">{continuation ? 'Continue learning' : 'Recent sessions'}</Text>
     {[...(continuation ? [continuation] : []), ...sessions.filter(value => value.id !== continuation?.id)].map((value, index) => {
       const selected = practiceScope(value.mode);
-      const savedPurpose = value.mode.kind === 'calibration' ? 'Word Sync' : selected ? 'Word Practice' : 'Review';
+      const savedPurpose = value.mode.kind === 'assessment' ? 'Assessment'
+        : value.mode.kind === 'calibration' ? 'Word Sync' : selected ? 'Word Practice' : 'Review';
       const continuing = value.id === continuation?.id;
       const savedScopeLabel = savedScope(value);
       const source = value.encounter?.source ?? (value.mode.kind === 'practice' && value.mode.items.length === 1 ? value.mode.items[0]?.source : null);
@@ -446,7 +453,8 @@ function ReviewWorkspace({ client, media, speech }: {
   </Stack> : null;
   return <AppShell header={<Row>
     {session || requestedSession ? <>
-      <ActivityBackButton {...(calibrationSetup ? wordSyncBack : { label: 'Home', onPress: home })}
+      <ActivityBackButton {...(calibrationSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
+        onPress: () => router.canGoBack() ? router.back() : router.dismissTo('/plan') } : { label: 'Home', onPress: home })}
         disabled={blockedBack} />
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>
     </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})}
@@ -494,6 +502,8 @@ function ReviewWorkspace({ client, media, speech }: {
         </>}
       </Panel> : session ? <>
         {selectedScope ? <Text variant="caption" muted>{selectedScope}</Text> : null}
+        {assessment ? <AssessmentStatus client={client} session={session} onResults={() => router.dismissTo({
+          pathname: '/plan', params: { result: session.id, packageId: assessment.query.packageId } })} /> : null}
         {session.message ? <Text accessibilityLiveRegion="polite">{session.message}</Text> : null}
         {session.state === 'paused' ? <Panel><Text>{purpose} paused</Text></Panel>
           : session.state === 'stopped' ? <Panel><Text>{purpose} ended</Text></Panel>
@@ -559,8 +569,8 @@ function ReviewWorkspace({ client, media, speech }: {
           <Row>
             {session.state === 'active' ? <Button label="Pause" variant="quiet" disabled={blocked} onPress={() => void mutate({ kind: 'pause' })} />
               : session.state === 'paused' ? <Button label="Resume" disabled={blocked} onPress={() => void mutate({ kind: 'resume' })} /> : null}
-            <Button label="Undo" detail="Z" variant="quiet" disabled={blocked || !session.canUndo || !!encounter?.correction || !!audioPlaying}
-              onPress={() => void mutate({ kind: 'undo' })} />
+            {assessment ? null : <Button label="Undo" detail="Z" variant="quiet" disabled={blocked || !session.canUndo || !!encounter?.correction || !!audioPlaying}
+              onPress={() => void mutate({ kind: 'undo' })} />}
             {!encounter && (session.state === 'active' || session.state === 'unavailable') ? <Button label={session.state === 'unavailable' ? 'Retry due Review' : 'Next'} disabled={blocked}
               onPress={() => void mutate({ kind: 'next' })} /> : null}
             <Button label="Sessions" variant="quiet" disabled={blocked || !!audioPlaying}
@@ -569,6 +579,9 @@ function ReviewWorkspace({ client, media, speech }: {
               ? <Button label="End Practice" variant="quiet"
                 disabled={pending || loading || returning || failed !== null && failed.kind !== 'next' || !!audioPlaying}
                 onPress={() => void endPractice()} /> : null}
+            {assessment && session.state !== 'complete' && session.state !== 'stopped'
+              ? <Button label="End assessment" variant="quiet" disabled={blocked || !!audioPlaying}
+                onPress={() => void mutate({ kind: 'stop' })} /> : null}
           </Row>
         </View>
       </> : null}
