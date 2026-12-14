@@ -1005,12 +1005,35 @@ try {
   await observedSourceView('Saved enlarged typography must reach actual Japanese source words');
   const japaneseWindowPath = `/session/${session}/window/rect`;
   const japaneseRect = await rpc('GET',japaneseWindowPath);
+  // A contour's following height is drawn over the next glyph without taking layout
+  // space, so it is the one box that may pass its word. Every glyph and every other
+  // box stays inside the word, and the word inside the window.
+  const containedWord = `(node=>{
+    const word=node.getBoundingClientRect();
+    if(word.right>innerWidth)return false;
+    if(Array.from(node.querySelectorAll('*')).some(part=>!part.closest('[data-testid="pronunciation-following"]')&&
+      part.getBoundingClientRect().right>word.right+1))return false;
+    const text=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),range=document.createRange();
+    while(text.nextNode()){
+      range.selectNodeContents(text.currentNode);
+      if(Array.from(range.getClientRects()).some(glyphs=>glyphs.right>word.right+1))return false;
+    }
+    return true;
+  })`;
+  const narrowCaptions = () => script(`const captions=document.querySelector('[data-testid="subtitle-window"]');
+    return {width:innerWidth,height:innerHeight,captions:captions?.getBoundingClientRect().toJSON(),
+      words:Array.from(captions?.querySelectorAll('button')??[],node=>({
+        label:node.getAttribute('aria-label'),rect:node.getBoundingClientRect().toJSON(),
+        scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,contained:${containedWord}(node),
+        following:Array.from(node.querySelectorAll('[data-testid="pronunciation-following"]'),tail=>tail.getBoundingClientRect().toJSON())
+      }))};`);
   try {
-    await observeSourceView(`innerWidth<=420&&!!document.querySelector(${JSON.stringify(authoredRubyBase)})&&Array.from(document.querySelectorAll('[data-testid="subtitle-window"] button')).every(node=>
-      node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=innerWidth)`);
+    await observeSourceView(`innerWidth<=420&&!!document.querySelector(${JSON.stringify(authoredRubyBase)})&&
+      Array.from(document.querySelectorAll('[data-testid="subtitle-window"] button')).every(${containedWord})`);
     await rpc('POST',japaneseWindowPath,{...japaneseRect,width:420,height:560});
     await observedSourceView('Enlarged ruby bases must wrap without horizontal clipping');
     await screenshot('native-japanese-enlarged-narrow-ruby');
+    await writeFile('test-results/desktop/narrow-captions.json',JSON.stringify(await narrowCaptions(),null,2));
     await observeSourceView(`(()=>{
       const rail=document.querySelector('[data-testid="watch-source-overlays"]');
       const captions=document.querySelector('[data-testid="subtitle-window"]');
@@ -1032,6 +1055,12 @@ try {
     await script(`document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])')[1].focus();return true;`);
     await observedSourceView('Keyboard focus must reveal the auxiliary card and close control in the narrow rail');
     await screenshot('native-japanese-focused-auxiliary-card');
+  } catch (error) {
+    // The outer handler measures after the window is restored; keep the narrow state here.
+    await screenshot('native-japanese-narrow-failure').catch(() => {});
+    const narrow = await narrowCaptions().catch(probeError => ({ probeError: String(probeError) }));
+    await writeFile('test-results/desktop/narrow-caption-failure.json', JSON.stringify(narrow, null, 2));
+    throw error;
   } finally {
     await rpc('POST',japaneseWindowPath,japaneseRect);
   }
