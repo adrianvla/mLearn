@@ -223,7 +223,7 @@ fn version_eight_migration_preserves_existing_profile_rows() {
         .unwrap(),
         1
     );
-    db.pragma_update(None, "user_version", 28).unwrap();
+    db.pragma_update(None, "user_version", 29).unwrap();
     drop(db);
     assert!(ProfileStore::open(&path).is_err());
 }
