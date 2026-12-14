@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import { test, openNativeConversation } from './messenger-native-fixture';
 
-test('reply edit delete and literal history search use the original authored messages', async ({ page, nativeCore }, info) => {
+test('reply edit delete and literal history search use the original authored messages @messenger', async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -55,7 +55,7 @@ test('reply edit delete and literal history search use the original authored mes
   expect(nativeCore.metadata().providerRequests).toBe(2);
 });
 
-test('older history prepends a bounded native page without jumping back to the latest response', async ({ page, nativeCore }) => {
+test('older history prepends a bounded native page without jumping back to the latest response @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });

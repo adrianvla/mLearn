@@ -4,11 +4,12 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
+import { closeInspector } from '../inspector-knowledge';
 
 // PLAN M03 Review: capture a word/context and segment, edit it, repeat the capture without
 // accidental duplication, inspect the saved source and reopen it. Fail one bulk item and retry
 // without repeating successful writes.
-test('M03 capture to Material and back to the exact source', async ({ page, nativeCore }, info) => {
+test('M03 capture to Material and back to the exact source @watch @inspector @material @corpus', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m03-'));
@@ -30,7 +31,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved children: revision 1', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
 
     // Repeating the word capture offers the saved item instead of a second one.
     await subtitles.getByRole('button', { name: /^children: / }).click();
@@ -38,7 +39,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('Flashcard');
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Capture this context: children', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
 
     // Capture the whole subtitle segment, then capture it again: a duplicate is resolved explicitly.
     for (const attempt of [1, 2]) {
@@ -68,7 +69,7 @@ test('M03 capture to Material and back to the exact source', async ({ page, nati
     await page.getByRole('button', { name: 'Return to source', exact: true }).click();
     await expect(page.getByTestId('returned-source-selection')).toContainText('children');
     await page.screenshot({ path: info.outputPath('m03-returned.png') });
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
 
     // Bulk capture whose receipt is lost after the runtime committed it: the retry repeats no write.
     await page.getByRole('button', { name: 'More', exact: true }).click();

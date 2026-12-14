@@ -3,12 +3,13 @@ import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, enableDeveloperMode } from './fixture';
 import { openMessenger, tools } from './messenger';
+import { closeInspector } from '../inspector-knowledge';
 
 // PLAN M07 Review: start a conversation from a contact, inspect/capture a message, stop/retry
 // generation, read older history while new content arrives and reopen with the provider
 // unavailable. Inspect the actual prompt/tool response without exposing secrets. Source-based
 // explanation returns to the same reading/video context.
-test('M07 People, conversation, capture, stop/retry, history, offline reopen, runtime inspection and explanation', async ({ page, nativeCore }, info) => {
+test('M07 People, conversation, capture, stop/retry, history, offline reopen, runtime inspection and explanation @messenger @inspector @material @review @reader @home @settings', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
@@ -31,7 +32,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   const inspector = page.getByTestId('inspector-panel');
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
   await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await closeInspector(page);
 
   // Stop a held generation, then retry it explicitly.
   nativeCore.providerMode('hold');
@@ -126,7 +127,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
   await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await explanation.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.keyboard.press('Escape');
+  await closeInspector(page);
   await expect(page).toHaveURL(new RegExp(`/reader\\?.*${book.source.id}`));
   await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();
 });

@@ -16,7 +16,7 @@ async function installEnglish(page: Page) {
   await expect(page.getByLabel(/^English.* installed$/)).toBeVisible();
 }
 
-test('Material item switching retains its draft through cancelled departure and a lost save receipt', async ({ page }, info) => {
+test('Material item switching retains its draft through cancelled departure and a lost save receipt @material @collection @knowledge', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('profile') });
   const client = createRuntimeClient({
@@ -144,7 +144,7 @@ test('Material item switching retains its draft through cancelled departure and 
   }
 });
 
-test('Material multiline editing grows and shrinks within a bound without losing persisted text', async ({ page }, info) => {
+test('Material multiline editing grows and shrinks within a bound without losing persisted text @material', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/material-fields-${randomUUID()}`,
@@ -258,7 +258,7 @@ test('Material multiline editing grows and shrinks within a bound without losing
   } finally { await backend.close(); }
 });
 
-test('proposal review restores its actual editor opener and preserves the unsaved Material draft', async ({ page }, info) => {
+test('proposal review restores its actual editor opener and preserves the unsaved Material draft @material', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/proposal-focus-${randomUUID()}`,
   });
@@ -299,7 +299,7 @@ test('proposal review restores its actual editor opener and preserves the unsave
   } finally { await backend.close(); }
 });
 
-test('source proposals retain edits and atomically recover acceptance after a lost receipt and restart', async ({ page }, info) => {
+test('source proposals retain edits and atomically recover acceptance after a lost receipt and restart @material @reader @inspector', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/proposal-source-${randomUUID()}`,
@@ -400,7 +400,7 @@ test('source proposals retain edits and atomically recover acceptance after a lo
   } finally { await backend.close(); }
 });
 
-test('generation cancellation bypasses a held admission and retained retry exposes partial candidates for review', async ({ page }, info) => {
+test('generation cancellation bypasses a held admission and retained retry exposes partial candidates for review @material @collection', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/proposal-generation-${randomUUID()}`,
@@ -510,7 +510,7 @@ test('generation cancellation bypasses a held admission and retained retry expos
   }
 });
 
-test('rejected proposals remain inspectable after restart without a provider or a Material write', async ({ page }) => {
+test('rejected proposals remain inspectable after restart without a provider or a Material write @material', async ({ page }) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/proposal-reject-${randomUUID()}`,
   });
@@ -549,7 +549,7 @@ test('rejected proposals remain inspectable after restart without a provider or 
   } finally { await backend.close(); }
 });
 
-test('opening an accepted replacement explicitly reloads the saved revision instead of the old editor draft', async ({ page }, info) => {
+test('opening an accepted replacement explicitly reloads the saved revision instead of the old editor draft @material @knowledge', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/proposal-open-${randomUUID()}`,
   });
@@ -597,7 +597,7 @@ test('opening an accepted replacement explicitly reloads the saved revision inst
   } finally { await backend.close(); }
 });
 
-test('a retried generation remains cancellable while its own admission receipt is held', async ({ page }, info) => {
+test('a retried generation remains cancellable while its own admission receipt is held @material', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/proposal-retry-control-${randomUUID()}`,

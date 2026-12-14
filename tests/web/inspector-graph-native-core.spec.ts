@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge } from './inspector-knowledge';
+import { openKnowledge, closeInspector } from './inspector-knowledge';
 
-test('Inspector graph refreshes native claims without transferring Knowledge or losing its source', async ({ page }, info) => {
+test('Inspector graph refreshes native claims without transferring Knowledge or losing its source @inspector @knowledge @material @reader', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({
     profile: info.outputPath('native-profile'),
@@ -139,7 +139,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     await inspector.getByRole('button', { name: 'Return to source entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
     await expect(graph.getByText(`${capability.label}: claimed known`, { exact: true })).toHaveCount(1);
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^run:/ })).toBeFocused();
     await backend.crashRestart();
     const reopened = await client.inspectTarget(packageId, targetId, root.packageRevision);
@@ -186,7 +186,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
   }
 });
 
-test('packaged characters retain their identity from Knowledge through Material and scheduled Review', async ({ page }, info) => {
+test('packaged characters retain their identity from Knowledge through Material and scheduled Review @inspector @knowledge @material @practice @review', async ({ page }, info) => {
   test.setTimeout(900_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('character-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -270,7 +270,7 @@ test('packaged characters retain their identity from Knowledge through Material 
         await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
         await expect(graph.getByText(`Entity: ${nativeGraph.entity.id}`, { exact: false })).toBeVisible();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-sources.png`) });
-        await page.keyboard.press('Escape');
+        await closeInspector(page);
         await expect(trigger).toBeFocused();
       }
     }

@@ -7,7 +7,7 @@ import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { selectionAction, expectSelectionReady } from './collection-actions';
 
-test('management selection survives paging, edits, a lost receipt and native restart', async ({ page }, info) => {
+test('management selection survives paging, edits, a lost receipt and native restart @collection @material', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/selection-${randomUUID()}`,
@@ -115,7 +115,7 @@ test('management selection survives paging, edits, a lost receipt and native res
   }
 });
 
-test('a full saved-selection list remains manageable after a new selection is rejected', async ({ page }, info) => {
+test('a full saved-selection list remains manageable after a new selection is rejected @collection @material', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('selection-capacity-profile') });
   const client = createRuntimeClient({
     commandId: randomUUID,

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('Settings header keeps its Home action clear of the section heading', async ({ page }) => {
+test('Settings header keeps its Home action clear of the section heading @settings @home', async ({ page }) => {
   await page.setViewportSize({ width: 500, height: 850 });
   await page.goto('/settings');
   const home = page.getByRole('button', { name: 'Home', exact: true });
@@ -18,7 +18,7 @@ test('Settings header keeps its Home action clear of the section heading', async
 });
 
 for (const viewport of [{ width: 1080, height: 900 }, { width: 390, height: 740 }]) {
-  test(`dialog is centered and remains inside ${viewport.width}px viewport`, async ({ page }) => {
+  test(`dialog is centered and remains inside ${viewport.width}px viewport @settings`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/settings');
     if (viewport.width < 700) {

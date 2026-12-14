@@ -7,7 +7,7 @@ for (const { width, departure } of [
   { width: 390, departure: 'Back' },
   { width: 1080, departure: 'Back' },
   { width: 390, departure: 'Home' },
-] as const) test(`${departure} retains an uncertain Messenger draft save and its exact retry before departure at ${width}`, async ({ page, nativeCore }, info) => {
+] as const) test(`${departure} retains an uncertain Messenger draft save and its exact retry before departure at ${width} @messenger @home @material`, async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
@@ -78,7 +78,7 @@ for (const { width, departure } of [
   }
 });
 
-test('a rejected oversized draft can be corrected without replaying the rejected intent', async ({ page, nativeCore }) => {
+test('a rejected oversized draft can be corrected without replaying the rejected intent @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -103,7 +103,7 @@ test('a rejected oversized draft can be corrected without replaying the rejected
 
 for (const loss of ['draft', 'send', 'clear'] as const) {
   for (const laterDraft of ['', 'Next authored question']) {
-    test(`a lost ${loss} acknowledgement preserves ${laterDraft ? 'later edits' : 'the original intent'} without duplicating the turn`, async ({ page, nativeCore }) => {
+    test(`a lost ${loss} acknowledgement preserves ${laterDraft ? 'later edits' : 'the original intent'} without duplicating the turn @messenger`, async ({ page, nativeCore }) => {
       test.setTimeout(60_000);
       await openNativeConversation(page, nativeCore);
       const attempts: unknown[] = [];
@@ -149,7 +149,7 @@ for (const loss of ['draft', 'send', 'clear'] as const) {
 }
 
 for (const recovery of ['stop', 'restart', 'provider failure'] as const) {
-  test(`${recovery} retains the authored turn and permits an explicit fresh response`, async ({ page, nativeCore }, testInfo) => {
+  test(`${recovery} retains the authored turn and permits an explicit fresh response @messenger`, async ({ page, nativeCore }, testInfo) => {
     test.setTimeout(60_000);
     await openNativeConversation(page, nativeCore);
     nativeCore.providerMode(recovery === 'provider failure' ? 'fail' : 'hold');

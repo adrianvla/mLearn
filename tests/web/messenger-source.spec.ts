@@ -2,8 +2,9 @@
 import { expect, type Response, type Route } from '@playwright/test';
 import { EventEmitter, once } from 'node:events';
 import { test, openNativeConversation } from './messenger-native-fixture';
+import { closeInspector } from './inspector-knowledge';
 
-test('Home releases Messenger status polling without cancelling the native generation', async ({ page, nativeCore }) => {
+test('Home releases Messenger status polling without cancelling the native generation @messenger @home', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await page.clock.install({ time: new Date('2026-10-30T00:00:00Z') });
   await openNativeConversation(page, nativeCore);
@@ -79,7 +80,7 @@ test('Home releases Messenger status polling without cancelling the native gener
 
 for (const loss of ['admission', 'owner validation', 'history validation'] as const) {
 for (const action of ['Stop', 'Close', 'Close pending', 'source replacement', 'reopen'] as const) {
-test(`${action} after a lost explanation ${loss} receipt cancels the same native request`, async ({ page, nativeCore }) => {
+test(`${action} after a lost explanation ${loss} receipt cancels the same native request @messenger @inspector`, async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -163,7 +164,7 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
 }
 
 for (const action of ['Stop', 'Close'] as const) {
-test(`${action} cancels an edited question waiting for uncertain-original recovery`, async ({ page, nativeCore }) => {
+test(`${action} cancels an edited question waiting for uncertain-original recovery @messenger @inspector`, async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -221,7 +222,7 @@ test(`${action} cancels an edited question waiting for uncertain-original recove
 }
 
 for (const terminal of ['cancelled', 'failed'] as const) {
-test(`an edited question after ${terminal} is admitted with the new instruction`, async ({ page, nativeCore }) => {
+test(`an edited question after ${terminal} is admitted with the new instruction @messenger @inspector`, async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -265,7 +266,7 @@ test(`an edited question after ${terminal} is admitted with the new instruction`
 });
 }
 
-test('opening accepted source proposals checkpoints the conversation and preserves management drafts', async ({ page, nativeCore }, info) => {
+test('opening accepted source proposals checkpoints the conversation and preserves management drafts @messenger @inspector @material @home', async ({ page, nativeCore }, info) => {
   await openNativeConversation(page, nativeCore);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Material', exact: true }).click();
@@ -310,7 +311,7 @@ test('opening accepted source proposals checkpoints the conversation and preserv
   expect(nativeCore.metadata().providerRequests).toBe(1);
 });
 
-test('message proposal Return restores the captured original instead of only opening its chat', async ({ page, nativeCore }, info) => {
+test('message proposal Return restores the captured original instead of only opening its chat @messenger @inspector @material', async ({ page, nativeCore }, info) => {
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('Give an example with children.');
@@ -344,7 +345,7 @@ test('message proposal Return restores the captured original instead of only ope
   expect(nativeCore.metadata().providerRequests).toBe(1);
 });
 
-test('message Capture returns the immutable original after an edit and native restart', async ({ page, nativeCore }, info) => {
+test('message Capture returns the immutable original after an edit and native restart @messenger @inspector @material', async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -358,7 +359,7 @@ test('message Capture returns the immutable original after an edit and native re
   await expect(inspector.getByText('child', { exact: true }).first()).toBeVisible();
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
   await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await closeInspector(page);
   await page.getByRole('button', { name: 'Message actions', exact: true }).last().click();
   const message = page.getByRole('dialog', { name: 'Message', exact: true });
   await message.getByRole('button', { name: 'Edit message', exact: true }).click();
@@ -381,7 +382,7 @@ test('message Capture returns the immutable original after an edit and native re
   expect(nativeCore.metadata().providerRequests).toBe(1);
 });
 
-test('Inspector explanation admits the actual selected message and source context', async ({ page, nativeCore }, info) => {
+test('Inspector explanation admits the actual selected message and source context @messenger @inspector', async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -420,7 +421,7 @@ test('Inspector explanation admits the actual selected message and source contex
   await page.screenshot({ path: info.outputPath('message-context-explanation.png') });
 });
 
-test('Runtime Inspector shows the saved native request inputs and response without issuing another generation', async ({ page, nativeCore }, info) => {
+test('Runtime Inspector shows the saved native request inputs and response without issuing another generation @messenger @settings', async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   // Execution inspection is a developer-mode surface (SPEC P11).
   await page.addInitScript(() => localStorage.setItem('mlearn.developerMode', 'true'));

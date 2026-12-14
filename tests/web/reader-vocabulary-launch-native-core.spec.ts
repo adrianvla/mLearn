@@ -10,7 +10,7 @@ import { test, expect, installPackage } from './journeys/fixture';
 // Dictionary lookups and document analysis share one native language guest, which refuses a lookup
 // while analysis holds it. On a cold launch the Reader analyses each visible passage in turn, so the
 // Vocabulary panel must defer its first meanings until that settles instead of showing a busy Retry.
-test('Reader Vocabulary loads its meanings on a cold launch without Retry', async ({ page, nativeCore }) => {
+test('Reader Vocabulary loads its meanings on a cold launch without Retry @reader', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(30_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-vocabulary-launch-'));

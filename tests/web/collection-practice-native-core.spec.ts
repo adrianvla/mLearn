@@ -5,12 +5,14 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { selectionAction } from './collection-actions';
+import { englishCatalog } from './native-profiles';
 
-test('frozen collection Practice survives live filter changes, lost receipts, restart and explicit Stop', async ({ page }, info) => {
+test('frozen collection Practice survives live filter changes, lost receipts, restart and explicit Stop @collection @knowledge @practice @review', async ({ page }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(15_000);
   const backend = await startRuntimeBrowserQa({
     profile: process.env.MLEARN_COLLECTION_QA_PROFILE ?? info.outputPath('collection-practice-profile'),
+    ...(process.env.MLEARN_COLLECTION_QA_PROFILE ? {} : { template: englishCatalog() }),
   });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';

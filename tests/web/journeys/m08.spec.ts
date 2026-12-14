@@ -36,7 +36,7 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
 
   // PLAN M08 Review: pronounce an Inspector item, run an audio probe and make an interruptible
   // conversation call; verify generated versus delivered transcript and permission/error paths.
-  test('M08 shared speech: pronunciation, provider failure, interruptible call with delivered transcript', async ({ page, nativeCore }, info) => {
+  test('M08 shared speech: pronunciation, provider failure, interruptible call with delivered transcript @inspector @review @messenger @settings @watch', async ({ page, nativeCore }, info) => {
     test.setTimeout(300_000);
     page.setDefaultTimeout(20_000);
     const speech = await startSpeechFixture();

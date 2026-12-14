@@ -5,10 +5,11 @@ import { dirname } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
+import { englishCatalog } from './native-profiles';
 
-test('visible unsaved source words use canonical Practice and retain their exact return context', async ({ page }, info) => {
+test('visible unsaved source words use canonical Practice and retain their exact return context @watch @practice @review @home @knowledge', async ({ page }, info) => {
   test.setTimeout(300_000);
-  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('source-practice-profile') });
+  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('source-practice-profile'), template: englishCatalog() });
   const client = createRuntimeBrowserClient(backend);
   try {
     // Given real source identity, SQLite and package analysis, without authored Materials.

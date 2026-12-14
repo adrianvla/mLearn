@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
-import { openKnowledge } from '../inspector-knowledge';
+import { openKnowledge, closeInspector } from '../inspector-knowledge';
 
 // PLAN M05 Review: inspect and capture from a book; change typography/orientation; revisit the
 // exact passage; review the capture and Return. Demonstrate the same target's claim change in
 // Reader and Watch without reinitializing either language pipeline.
-test('M05 Reader capture, typography and orientation, exact revisit, Review return and cross-surface claim', async ({ page, nativeCore }, info) => {
+test('M05 Reader capture, typography and orientation, exact revisit, Review return and cross-surface claim @reader @inspector @material @review @watch @home @knowledge', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m05-'));
@@ -30,7 +30,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.getByRole('button', { name: /^Children: / }).first().click();
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
 
     // Typography and orientation are reader settings that persist with the passage.
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
@@ -95,12 +95,9 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
-    // Escape closes the open Knowledge popover first, then the Inspector.
-    await page.keyboard.press('Escape');
-    if (await inspector.isVisible()) await page.keyboard.press('Escape');
-    await expect(inspector).toBeHidden();
+    await closeInspector(page);
     const readerWord = page.getByRole('button', { name: /^Children: / }).first();
-    await expect(readerWord).not.toHaveAccessibleName(/untracked/);
+    await expect(readerWord).not.toHaveAccessibleName(/untracked/, { timeout: 20_000 });
     const readerLabel = await readerWord.getAttribute('aria-label');
     await page.goto('/');
     await page.getByRole('button', { name: `Continue ${opened.window.source.title}`, exact: true }).click();

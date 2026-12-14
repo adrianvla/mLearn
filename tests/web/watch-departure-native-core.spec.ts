@@ -4,10 +4,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from './messenger-native-fixture';
+import { closeInspector } from './inspector-knowledge';
 
 for (const action of ['Home', 'Reselect from Home'] as const) {
 for (const width of [1080, 390]) {
-test(`Watch ${action} returns to retained Home without resetting its Material source entry at ${width}px`, async ({ page, nativeCore }, info) => {
+test(`Watch ${action} returns to retained Home without resetting its Material source entry at ${width}px @watch @home @material @inspector`, async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   page.setDefaultTimeout(15_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-watch-departure-'));
@@ -48,7 +49,7 @@ test(`Watch ${action} returns to retained Home without resetting its Material so
     })).toHaveValue(draft);
     await page.getByRole('button', { name: 'Return to source', exact: true }).click();
     await expect(page.getByTestId('returned-source-selection')).toContainText('cat');
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     await page.screenshot({ path: info.outputPath(`watch-before-home-${width}.png`) });
     await page.getByRole('button', { name: action, exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
@@ -64,7 +65,7 @@ test(`Watch ${action} returns to retained Home without resetting its Material so
 }
 }
 
-test('Watch proposal Return restores its exact captured subtitle selection', async ({ page, nativeCore }, info) => {
+test('Watch proposal Return restores its exact captured subtitle selection @watch @inspector @material', async ({ page, nativeCore }, info) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-watch-proposal-'));
   try {
     // Real source identity, package analysis and proposal storage; this case

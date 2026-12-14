@@ -7,7 +7,7 @@ import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { selectionAction, expectSelectionReady } from './collection-actions';
 
-test('bulk controls recover a held receipt and preserve revision checks through edit, exclusion and removal', async ({ page }, info) => {
+test('bulk controls recover a held receipt and preserve revision checks through edit, exclusion and removal @collection @material', async ({ page }, info) => {
   test.setTimeout(60_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/bulk-${randomUUID()}`,
@@ -139,7 +139,7 @@ test('bulk controls recover a held receipt and preserve revision checks through 
   }
 });
 
-test('a released retained bulk operation resets the replacement job to its first result page', async ({ page }, info) => {
+test('a released retained bulk operation resets the replacement job to its first result page @collection @material', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/bulk-cursor-${randomUUID()}`,
   });

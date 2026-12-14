@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import { test, openNativeConversation } from './messenger-native-fixture';
 
-test('People edits archive restoration and direct reuse preserve the existing history', async ({ page, nativeCore }) => {
+test('People edits archive restoration and direct reuse preserve the existing history @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep our conversation');
@@ -43,7 +43,7 @@ test('People edits archive restoration and direct reuse preserve the existing hi
   expect(nativeCore.metadata().providerRequests).toBe(2);
 });
 
-test('temporary Thread participant changes draft restart and discard retain independent People', async ({ page, nativeCore }) => {
+test('temporary Thread participant changes draft restart and discard retain independent People @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('button', { name: 'People', exact: true }).click();

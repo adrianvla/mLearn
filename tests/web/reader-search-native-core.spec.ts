@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
+import { closeInspector } from './inspector-knowledge';
 
 async function openOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
@@ -27,7 +28,7 @@ function requestOf(payload: { args?: { request?: string } }) {
   return payload.args?.request ? JSON.parse(payload.args.request) : null;
 }
 
-for (const width of [390, 1080]) test(`Reader Back retains failed checkpoint recovery and the prior Material draft at ${width}`, async ({ page }, info) => {
+for (const width of [390, 1080]) test(`Reader Back retains failed checkpoint recovery and the prior Material draft at ${width} @reader @material @home`, async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('profile') });
   const client = createRuntimeClient({
     commandId: randomUUID, execute: request => backend.invoke('runtime_execute', { request }),
@@ -87,7 +88,7 @@ for (const width of [390, 1080]) test(`Reader Back retains failed checkpoint rec
   }
 });
 
-test('Reader keeps failed checkpoint recovery before saved-Material departure', async ({ page }, info) => {
+test('Reader keeps failed checkpoint recovery before saved-Material departure @reader @inspector @material', async ({ page }, info) => {
   test.setTimeout(90_000);
   const profile = info.outputPath('profile');
   await mkdir(profile, { recursive: true });
@@ -144,7 +145,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure', 
 
     // Explicit recovery saves the same dirty source before departure is retried.
     rejectCheckpoints = false;
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     const persisted = page.waitForResponse(response => isCheckpoint(response.request()));
     await page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true }).click();
     await (await persisted).finished();
@@ -163,7 +164,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure', 
   }
 });
 
-test('Reader search opens the actual source span and returns to the saved reading position after native restart', async ({ page }, info) => {
+test('Reader search opens the actual source span and returns to the saved reading position after native restart @reader', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/reader-search-return-${randomUUID()}`,
   });
@@ -222,7 +223,7 @@ test('Reader search opens the actual source span and returns to the saved readin
   } finally { await backend.close(); }
 });
 
-test('Reader search pages native Unicode matches without loading or dropping the rest of the source', async ({ page }) => {
+test('Reader search pages native Unicode matches without loading or dropping the rest of the source @reader', async ({ page }) => {
   const profile = `${process.env.RUN_TMP ?? '.mlearn/m10'}/reader-search-pages-${randomUUID()}`;
   await mkdir(profile, { recursive: true });
   const path = resolve(profile, 'search.txt');
@@ -256,7 +257,7 @@ test('Reader search pages native Unicode matches without loading or dropping the
   } finally { await backend.close(); }
 });
 
-test('stopping a held Reader search rejects its late page and a failed search retries after native restart', async ({ page }) => {
+test('stopping a held Reader search rejects its late page and a failed search retries after native restart @reader', async ({ page }) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/reader-search-stop-${randomUUID()}`,
   });

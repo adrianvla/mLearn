@@ -9,7 +9,7 @@ import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-clien
 // magnify original pixels, and report recognition state in place. Recognition itself runs only in
 // the desktop host's OCR models and is exercised natively (.mlearn/m01-m11/native); mobile Vision /
 // ML Kit verification needs simulators and is logged as a user-blocked gap.
-test('M06 image collection pages, spread, source-pixel magnifier and recognition state', async ({ page, nativeCore }, info) => {
+test('M06 image collection pages, spread, source-pixel magnifier and recognition state @reader @home @settings @corpus', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const client = createRuntimeBrowserClient(nativeCore);

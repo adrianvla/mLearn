@@ -33,7 +33,7 @@ async function startGrammarPractice(
   }))).session;
 }
 
-test('typed Practice preserves the actual package-validated response through restart and submission', async ({ page }, info) => {
+test('typed Practice preserves the actual package-validated response through restart and submission @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('typed-practice-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -122,7 +122,7 @@ test('typed Practice preserves the actual package-validated response through res
   }
 });
 
-test('Stop validation drains its exact native registration before allowing recovery', async ({ page }, info) => {
+test('Stop validation drains its exact native registration before allowing recovery @practice @review', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('stopped-practice-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -189,7 +189,7 @@ test('Stop validation drains its exact native registration before allowing recov
   }
 });
 
-test('declared contrast choices and retrospective recall keep their actual response contracts', async ({ page }, info) => {
+test('declared contrast choices and retrospective recall keep their actual response contracts @practice @review', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('contrast-practice-profile') });
   const client = createRuntimeBrowserClient(backend);

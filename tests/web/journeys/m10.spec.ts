@@ -4,12 +4,12 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { selectionAction } from '../collection-actions';
 import { test, expect, installPackage } from './fixture';
-import { openKnowledge } from '../inspector-knowledge';
+import { openKnowledge, closeInspector } from '../inspector-knowledge';
 
 // PLAN M10 Review: use mixed captured/manual/import-fixture material; filter and bulk-edit a large
 // set; inspect status basis and a graph relation; make a change and see source annotations and
 // Review agree. Test one missing optional provider without losing saved content.
-test('M10 dense Knowledge and Material management', async ({ page, nativeCore }, info) => {
+test('M10 dense Knowledge and Material management @knowledge @material @collection @inspector @reader @review @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(420_000);
   page.setDefaultTimeout(20_000);
   const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
@@ -24,7 +24,7 @@ test('M10 dense Knowledge and Material management', async ({ page, nativeCore },
   await document.getByRole('button', { name: /^Children: / }).click();
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
   await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await closeInspector(page);
   const total = 40;
   for (let index = 0; index < total; index++) {
     const saved = await client.createMaterial(client.prepareMaterial({
@@ -79,10 +79,7 @@ test('M10 dense Knowledge and Material management', async ({ page, nativeCore },
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
   await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('m10-status-basis.png') });
-  // Escape closes the open Knowledge popover first, then the Inspector.
-  await page.keyboard.press('Escape');
-  if (await inspector.isVisible()) await page.keyboard.press('Escape');
-  await expect(inspector).toBeHidden();
+  await closeInspector(page);
   await expect(document.getByRole('button', { name: /^Children: / })).not.toHaveAccessibleName(/untracked/);
   await page.goto('/knowledge');
   const prepare = page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true });

@@ -3,10 +3,11 @@ import { test, expect } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
+import { englishCatalog } from './native-profiles';
 
-test('Word Sync preserves actual calibrated responses through restart and Undo', async ({ page }, info) => {
+test('Word Sync preserves actual calibrated responses through restart and Undo @knowledge @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(300_000);
-  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('calibration-profile') });
+  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('calibration-profile'), template: englishCatalog() });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';
   const targetId = `${packageId}:grammar/past-simple-negative`;

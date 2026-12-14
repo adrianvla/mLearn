@@ -7,7 +7,7 @@ import { openKnowledge } from '../inspector-knowledge';
 // PLAN M11 Review: open a source-filtered practice, suspend it, calibrate a different scope, resume
 // the first task, exercise valid and unsupported grammar tasks, and inspect the difference between
 // self-report and validated evidence.
-test('M11 source practice, Word Sync on another scope, resume, grammar tasks and evidence kinds', async ({ page, nativeCore }, info) => {
+test('M11 source practice, Word Sync on another scope, resume, grammar tasks and evidence kinds @reader @practice @review @knowledge @inspector @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(420_000);
   page.setDefaultTimeout(20_000);
   const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });

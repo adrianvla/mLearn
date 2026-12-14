@@ -15,7 +15,7 @@ async function setUpVoice(page: Page, endpoint: string) {
   await expect(page.getByText('Played with the saved voice.', { exact: true })).toBeVisible();
 }
 
-test('M08 calls explain a denied microphone permission in place', async ({ page, nativeCore }) => {
+test('M08 calls explain a denied microphone permission in place @messenger @settings', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
   const speech = await startSpeechFixture();
   try {

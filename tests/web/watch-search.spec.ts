@@ -61,8 +61,8 @@ async function decodedVideo(page: Page) {
 }
 
 for (const departure of ['Home', 'Back', 'Cancel source update'] as const) test(departure === 'Cancel source update'
-  ? 'Watch cancels a pending subtitle update without losing its checkpoint'
-  : `literal transcript search preserves playback across restart and checkpoint-safe ${departure} departure`, async ({ page, nativeCore }, info) => {
+  ? 'Watch cancels a pending subtitle update without losing its checkpoint @watch @home @material'
+  : `literal transcript search preserves playback across restart and checkpoint-safe ${departure} departure @watch @home @material`, async ({ page, nativeCore }, info) => {
   test.setTimeout(120_000);
   // Only desktop shell event registration and media byte delivery are adapted.
   // Package execution, subtitle timing, source identity and persistence are real.

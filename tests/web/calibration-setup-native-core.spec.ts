@@ -4,8 +4,9 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { openKnowledge } from './inspector-knowledge';
+import { englishCatalog } from './native-profiles';
 
-test('Word Sync keeps its primary setup action visible and retains optional scope edits', async ({ page }, info) => {
+test('Word Sync keeps its primary setup action visible and retains optional scope edits @home @practice @review', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('compact-setup-profile') });
   const client = createRuntimeBrowserClient(backend);
   try {
@@ -62,10 +63,11 @@ test('Word Sync keeps its primary setup action visible and retains optional scop
   }
 });
 
-test('Word Sync setup preserves exact scope through empty cancellation and uncertain admission', async ({ page }, info) => {
+test('Word Sync setup preserves exact scope through empty cancellation and uncertain admission @home @knowledge @practice @review', async ({ page }, info) => {
   test.setTimeout(300_000);
   const backend = await startRuntimeBrowserQa({
     profile: process.env.MLEARN_CALIBRATION_QA_PROFILE ?? info.outputPath('setup-profile'),
+    ...(process.env.MLEARN_CALIBRATION_QA_PROFILE ? {} : { template: englishCatalog() }),
   });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.english';

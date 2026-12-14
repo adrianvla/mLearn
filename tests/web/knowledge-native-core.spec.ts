@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge } from './inspector-knowledge';
+import { openKnowledge, closeInspector } from './inspector-knowledge';
 
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
@@ -16,7 +16,7 @@ async function savePosition(page: Page) {
 
 // Real Rust, signed package, catalog, Knowledge and Material storage. Only the
 // host transport is adapted; native window/media/clipboard are not claimed.
-test('Knowledge keeps search and language visible in compact source controls', async ({ page }, info) => {
+test('Knowledge keeps search and language visible in compact source controls @knowledge @collection @settings', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: `.mlearn/m10/knowledge-toolbar-${randomUUID()}` });
   try {
     await attachRuntimeBrowserQa(page, backend.url);
@@ -56,7 +56,7 @@ test('Knowledge keeps search and language visible in compact source controls', a
   }
 });
 
-test('bounded Knowledge browsing captures source-free Material and preserves claims across restart', async ({ page }, info) => {
+test('bounded Knowledge browsing captures source-free Material and preserves claims across restart @knowledge @inspector @material @home @reader @settings', async ({ page }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(15_000);
   const backend = await startRuntimeBrowserQa({
@@ -217,7 +217,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
     await openKnowledge(inspector);
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
     await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeDisabled();
     const target = entries.find(entry => entry.capabilities.includes(capability.id));
@@ -463,14 +463,14 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await known.click();
     await expect(inspector).toBeVisible();
     await page.screenshot({ path: info.outputPath('knowledge-phone-inspector.png') });
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     await expect(known).toBeFocused();
   } finally {
     await backend.close();
   }
 });
 
-test('an unavailable explicit package requires a replacement choice instead of changing scope', async ({ page }, info) => {
+test('an unavailable explicit package requires a replacement choice instead of changing scope @knowledge @settings @home', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/knowledge-scope-${randomUUID()}`,
   });

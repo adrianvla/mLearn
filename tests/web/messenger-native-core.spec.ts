@@ -5,12 +5,13 @@ import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
+import { closeInspector } from './inspector-knowledge';
 
 // The browser substitutes only the host transport. Profile mutations, signed
 // package installation, language execution, jobs and traces run in real Rust.
 // The external text provider is controlled; native window/media/clipboard are
 // deliberately not claimed by this suite.
-test('Messenger directory search preserves touch targets and compact desktop layout', async ({ page }, info) => {
+test('Messenger directory search preserves touch targets and compact desktop layout @messenger', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `.mlearn/m03-m07/m07-messenger/search-${randomUUID()}`,
   });
@@ -66,7 +67,7 @@ test('Messenger directory search preserves touch targets and compact desktop lay
   }
 });
 
-test('normal Messenger UI consumes actual native content and prepared language on desktop and phone', async ({ page }, info) => {
+test('normal Messenger UI consumes actual native content and prepared language on desktop and phone @messenger @home @settings @inspector @material @review @reader', async ({ page }, info) => {
   test.setTimeout(120_000);
   const backend = await startRuntimeBrowserQa({
     profile: `.mlearn/m03-m07/m07-messenger/browser-${randomUUID()}`,
@@ -253,7 +254,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await expect(inspector.getByRole('button', { name: /^Close Inspect/ })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: info.outputPath('messenger-phone-inspector.png') });
     await page.setViewportSize({ width: 1212, height: 872 });
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     await page.setViewportSize({ width: 390, height: 844 });
     const narrowBack = await page.getByRole('button', { name: 'Chats and People', exact: true }).boundingBox();
     if (!narrowBack) throw new Error('Narrow conversation navigation has no visible bounds');

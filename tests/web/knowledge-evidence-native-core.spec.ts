@@ -6,9 +6,9 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import type { KnowledgeKey, ReviewMode, ReviewSession } from '@mlearn/contracts';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge } from './inspector-knowledge';
+import { openKnowledge, closeInspector } from './inspector-knowledge';
 
-test('active native Review survives management roundtrips without replacing its encounter', async ({ page }, info) => {
+test('active native Review survives management roundtrips without replacing its encounter @review @home @knowledge @material @reader @inspector', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('review-management-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -25,7 +25,7 @@ test('active native Review survives management roundtrips without replacing its 
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
@@ -93,7 +93,7 @@ test('active native Review survives management roundtrips without replacing its 
   }
 });
 
-test('Inspector evidence preserves actual claims, physical attempts and source context through paging and restart', async ({ page }, info) => {
+test('Inspector evidence preserves actual claims, physical attempts and source context through paging and restart @inspector @knowledge @reader @material @review', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/knowledge-evidence-${randomUUID()}`,
@@ -118,7 +118,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     expect(materials.items).toHaveLength(1);
     const material = materials.items[0];
     expect(material.content.source?.sourceId).toBe(document.source.id);
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
     let key: KnowledgeKey | null = null;
     let latest: ReviewSession | null = null;
     for (let index = 0; index < 17; index++) {
@@ -203,7 +203,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
     await openKnowledge(inspector);
-    await page.keyboard.press('Escape');
+    await closeInspector(page);
 
     // Then: restart and either theme retain the same projection and source;
     // only the bounded Inspector body scrolls and its dismissal returns focus.

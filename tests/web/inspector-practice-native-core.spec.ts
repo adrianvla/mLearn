@@ -7,7 +7,7 @@ import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runti
 import { builtInThemes, initialTheme } from '../../packages/theme/src/theme';
 import { openKnowledge } from './inspector-knowledge';
 
-test('Inspector Practice retries its exact canonical admission with honest assistance and source return', async ({ page }, info) => {
+test('Inspector Practice retries its exact canonical admission with honest assistance and source return @inspector @practice @reader @review @knowledge', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('inspector-practice-profile') });
   const client = createRuntimeBrowserClient(backend);
@@ -107,7 +107,7 @@ test('Inspector Practice retries its exact canonical admission with honest assis
   }
 });
 
-test('enlarged source Inspector keeps focused Practice readable in short viewports', async ({ page }, info) => {
+test('enlarged source Inspector keeps focused Practice readable in short viewports @inspector @reader', async ({ page }, info) => {
   test.setTimeout(90_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('readability-profile') });
   const client = createRuntimeBrowserClient(backend);

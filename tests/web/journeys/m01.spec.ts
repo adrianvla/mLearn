@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
-import { openKnowledge } from '../inspector-knowledge';
+import { openKnowledge, closeInspector } from '../inspector-knowledge';
 
 const corpusVideo = path.join(homedir(), 'mlearn-test-corpus', 'HERO_-_Blender_Open_Movie-full_movie.webm');
 const subtitles = `1
@@ -23,7 +23,7 @@ Our house is near the river.
 // PLAN M01 Review: open content, play/pause/seek, inspect several occurrences, change one
 // capability claim, confirm relevant annotations agree, close/reopen and return to the same
 // source; a failed/missing file or package keeps existing state.
-test('M01 Watch to Inspector to Knowledge with exact resume and recoverable failures', async ({ page, nativeCore }, info) => {
+test('M01 Watch to Inspector to Knowledge with exact resume and recoverable failures @watch @inspector @knowledge @home @settings @corpus', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m01-'));
@@ -77,10 +77,7 @@ test('M01 Watch to Inspector to Knowledge with exact resume and recoverable fail
     await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();
     await expect(inspector.getByText(/claimed known/).first()).toBeVisible();
     await page.screenshot({ path: info.outputPath('m01-claimed.png') });
-    // Escape closes the open Knowledge popover first, then the Inspector.
-    await page.keyboard.press('Escape');
-    if (await inspector.isVisible()) await page.keyboard.press('Escape');
-    await expect(inspector).toBeHidden();
+    await closeInspector(page);
     await expect.poll(() => children.first().getAttribute('aria-label')).not.toBe(before);
     const after = await children.first().getAttribute('aria-label');
 

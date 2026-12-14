@@ -452,7 +452,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
 }
 
 for (const width of [1500, 1080, 393]) {
-test(`Reader toolbar and status strip keep the golden image controls accessible at ${width}px`, async ({ page }, testInfo) => {
+test(`Reader toolbar and status strip keep the golden image controls accessible at ${width}px @reader @settings`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
   const toolbar = await page.getByTestId('reader-toolbar').boundingBox();
@@ -499,7 +499,7 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
 });
 }
 
-test('Reader opens the shared document entry from its source options', async ({ page }) => {
+test('Reader opens the shared document entry from its source options @reader @home', async ({ page }) => {
   await start(page);
   await (await readerOptions(page)).getByRole('button', { name: 'Open another document', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Open a document', exact: true })).toBeVisible();
@@ -507,7 +507,7 @@ test('Reader opens the shared document entry from its source options', async ({ 
 });
 
 for (const width of [1500, 393]) {
-test(`Reader chrome preserves the dark reference materials at ${width}px`, async ({ page }, info) => {
+test(`Reader chrome preserves the dark reference materials at ${width}px @reader @settings`, async ({ page }, info) => {
   const dark = builtInThemes.find(theme => theme.id === 'mlearn.dark-quartz');
   if (!dark) throw new Error('Dark Quartz fixture is unavailable');
   await page.setViewportSize({ width, height: 900 });
@@ -528,7 +528,7 @@ test(`Reader chrome preserves the dark reference materials at ${width}px`, async
 
 for (const width of [1080, 390]) {
 for (const status of ['claimed_known', 'claimed_unknown']) {
-test(`original image hit areas preserve publisher pixels for ${status} at ${width}`, async ({ page }, testInfo) => {
+test(`original image hit areas preserve publisher pixels for ${status} at ${width} @reader`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page, false, null, false, false, initialTheme, status);
   const word = page.locator('[data-ocr-region="line-0"]').getByRole('button');
@@ -543,7 +543,7 @@ test(`original image hit areas preserve publisher pixels for ${status} at ${widt
 }
 
 for (const width of [1080, 390]) {
-test(`source image retry recovers original pixels without repeating recognition at ${width}`, async ({ page }, testInfo) => {
+test(`source image retry recovers original pixels without repeating recognition at ${width} @reader`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   await start(page, true);
   await page.evaluate(() => { window.__imageUriControl.available = false; });
@@ -565,7 +565,7 @@ test(`source image retry recovers original pixels without repeating recognition 
 });
 }
 
-test('original PDF presentation does not analyze hidden document text during source navigation', async ({ page }) => {
+test('original PDF presentation does not analyze hidden document text during source navigation @reader', async ({ page }) => {
   await start(page, false, null, true);
   await page.evaluate(() => window.__documentAnalysisControl.first);
   await page.getByRole('button', { name: 'View PDF pages', exact: true }).click();
@@ -581,7 +581,7 @@ test('original PDF presentation does not analyze hidden document text during sou
 
 for (const width of [1080, 390]) {
 for (const orientation of ['topToBottom', 'vertical-rl'] as const) {
-test(`vertical source tokens follow their original column for ${orientation} observations at ${width}`, async ({ page }, testInfo) => {
+test(`vertical source tokens follow their original column for ${orientation} observations at ${width} @reader`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
   await start(page, false, orientation);
   const first = await canvas(page).getByRole('button', { name: '日本語: untracked', exact: true }).boundingBox();
@@ -599,7 +599,7 @@ test(`vertical source tokens follow their original column for ${orientation} obs
 }
 
 for (const folder of [false, true]) {
-test(`Home admits an actual selected image ${folder ? 'folder' : 'collection'} through the existing native source owner`, async ({ page }, testInfo) => {
+test(`Home admits an actual selected image ${folder ? 'folder' : 'collection'} through the existing native source owner @home @reader`, async ({ page }, testInfo) => {
   if (!folder) await page.setViewportSize({ width: 390, height: 844 });
   await start(page, true);
   const entry = page.getByRole('button', { name: folder ? 'Open image folder' : 'Open images', exact: true });
@@ -621,7 +621,7 @@ test(`Home admits an actual selected image ${folder ? 'folder' : 'collection'} t
 });
 }
 
-test('source entry requires an explicit replacement for an unavailable language', async ({ page }) => {
+test('source entry requires an explicit replacement for an unavailable language @reader @watch @home @settings', async ({ page }) => {
   await start(page, true);
   for (const [route, action] of [['reader', 'Open document'], ['watch', 'Open local video']]) {
     await page.goto(`/${route}?packageId=unavailable-package`);
@@ -634,7 +634,7 @@ test('source entry requires an explicit replacement for an unavailable language'
   }
 });
 
-test('cancelled native image selection cannot admit or navigate a late picker result', async ({ page }) => {
+test('cancelled native image selection cannot admit or navigate a late picker result @home @reader', async ({ page }) => {
   await start(page, true);
   await page.evaluate(() => { window.__imageImportControl.hold = true; });
   await page.getByRole('button', { name: 'Open images', exact: true }).click();
@@ -649,7 +649,7 @@ test('cancelled native image selection cannot admit or navigate a late picker re
   await expect(page.getByTestId('reader-image-ready')).toHaveCount(0);
 });
 
-test('source practice retries one frozen request and opens its actually admitted shared encounter', async ({ page }, testInfo) => {
+test('source practice retries one frozen request and opens its actually admitted shared encounter @reader @practice @review', async ({ page }, testInfo) => {
   await start(page);
   const words = page.getByTestId('reader-side-panel');
   for (const width of [1080, 390]) {
@@ -679,7 +679,7 @@ test('source practice retries one frozen request and opens its actually admitted
 });
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'narrow', width: 390, height: 844 }]) {
-test(`recognition correction retains uncertain identity, refreshes alignment and exposes original evidence on ${viewport.name}`, async ({ page }, testInfo) => {
+test(`recognition correction retains uncertain identity, refreshes alignment and exposes original evidence on ${viewport.name} @reader @ocr`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
   const debug = page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true });
@@ -723,7 +723,7 @@ test(`recognition correction retains uncertain identity, refreshes alignment and
 }
 
 for (const width of [1080, 393]) {
-test(`dragged crop recognizes that original area in place without a dialog at ${width}px`, async ({ page }, testInfo) => {
+test(`dragged crop recognizes that original area in place without a dialog at ${width}px @reader @ocr`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
   await page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true }).click();
@@ -751,7 +751,7 @@ test(`dragged crop recognizes that original area in place without a dialog at ${
 }
 
 for (const entry of ['keyboard', 'rail', 'search'] as const) {
-test(`${entry} source navigation cancels running recognition without waiting for SDK completion or publishing its stale result`, async ({ page }, info) => {
+test(`${entry} source navigation cancels running recognition without waiting for SDK completion or publishing its stale result @reader @ocr`, async ({ page }, info) => {
   await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; });
   await page.addInitScript(() => { window.__imageOcrInitial = { hold: true }; });
   await start(page, false, null, false, false, initialTheme, 'untracked', false);
@@ -800,7 +800,7 @@ test(`${entry} source navigation cancels running recognition without waiting for
 });
 }
 
-test('opening an unrecognized page recognizes it in place and a learner stop waits for Retry', async ({ page }) => {
+test('opening an unrecognized page recognizes it in place and a learner stop waits for Retry @reader @ocr', async ({ page }) => {
   await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageOcrInitial = { hold: true }; });
   await start(page, false, null, false, false, initialTheme, 'untracked', false);
   const working = page.getByTestId('reader-recognizing');
@@ -821,7 +821,7 @@ test('opening an unrecognized page recognizes it in place and a learner stop wai
 });
 
 for (const failure of ['cancelled', 'committed'] as const) {
-test(`recognition retry resolves native ${failure} state without resurrecting or duplicating inference`, async ({ page }) => {
+test(`recognition retry resolves native ${failure} state without resurrecting or duplicating inference @reader @ocr`, async ({ page }) => {
   await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; });
   await page.addInitScript(failure => { window.__imageOcrInitial = { fail: failure }; }, failure);
   await start(page, false, null, false, false, initialTheme, 'untracked', false);
@@ -837,7 +837,7 @@ test(`recognition retry resolves native ${failure} state without resurrecting or
 });
 }
 
-test('original image targets open shared Inspector and RTL pairing preserves original page membership', async ({ page }, testInfo) => {
+test('original image targets open shared Inspector and RTL pairing preserves original page membership @reader @inspector', async ({ page }, testInfo) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   await expect(page.getByTestId('inspector-panel')).toBeVisible();
@@ -857,7 +857,7 @@ test('original image targets open shared Inspector and RTL pairing preserves ori
   await page.screenshot({ path: testInfo.outputPath('image-reader-spread-rtl.png') });
 });
 
-test('narrow image fit keeps a real source and its interactive region inside the viewport', async ({ page }, testInfo) => {
+test('narrow image fit keeps a real source and its interactive region inside the viewport @reader', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await start(page);
   const image = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
@@ -871,7 +871,7 @@ test('narrow image fit keeps a real source and its interactive region inside the
 });
 
 for (const width of [1080, 393]) {
-test(`Inspector sense selection stays beside its heading and captures the chosen meaning at ${width}px`, async ({ page }, testInfo) => {
+test(`Inspector sense selection stays beside its heading and captures the chosen meaning at ${width}px @reader @inspector @material`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page, false, null, false, true);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
@@ -911,7 +911,7 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await page.screenshot({ path: testInfo.outputPath('inspector-saved-actions.png') });
 });
 
-test(`Inspector captures the only meaning of a single-sense entry at ${width}px`, async ({ page }) => {
+test(`Inspector captures the only meaning of a single-sense entry at ${width}px @reader @inspector @material`, async ({ page }) => {
   // Given an entry whose dictionary offers exactly one sense.
   await page.setViewportSize({ width, height: 900 });
   await start(page, false, null, false, 'one');
@@ -931,7 +931,7 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px`
   } }] } });
 });
 
-test(`Inspector footer keeps primary actions visible and secondary actions reachable at ${width}px`, async ({ page }, testInfo) => {
+test(`Inspector footer keeps primary actions visible and secondary actions reachable at ${width}px @reader @inspector @material`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
@@ -1033,7 +1033,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await page.screenshot({ path: testInfo.outputPath(`inspector-footer-${width}.png`) });
 });
 
-test(`Escape dismisses Knowledge before its Inspector at ${width}px`, async ({ page }) => {
+test(`Escape dismisses Knowledge before its Inspector at ${width}px @reader @inspector @knowledge`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
   const word = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
@@ -1055,7 +1055,7 @@ test(`Escape dismisses Knowledge before its Inspector at ${width}px`, async ({ p
 });
 }
 
-test('nested capture focus wrap reveals its action without moving the source', async ({ page }, testInfo) => {
+test('nested capture focus wrap reveals its action without moving the source @reader @inspector @material', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 420, height: 560 });
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
@@ -1088,7 +1088,7 @@ test('nested capture focus wrap reveals its action without moving the source', a
   await expect(author).toBeFocused();
 });
 
-test('source Inspector secondary capture actions remain readable on the media panel', async ({ page }, testInfo) => {
+test('source Inspector secondary capture actions remain readable on the media panel @reader @inspector @material', async ({ page }, testInfo) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   await page.getByRole('button', { name: 'Inspect', exact: true }).click();
@@ -1098,7 +1098,7 @@ test('source Inspector secondary capture actions remain readable on the media pa
   await page.screenshot({ path: testInfo.outputPath('image-reader-capture-contrast.png') });
 });
 
-test('publisher concealment changes only its actual pixel region and keyboard reveal preserves original source data', async ({ page }, testInfo) => {
+test('publisher concealment changes only its actual pixel region and keyboard reveal preserves original source data @reader', async ({ page }, testInfo) => {
   await start(page);
   // Byte-exact region comparison: the open Vocabulary panel's live updates
   // shift page compositing by a few antialiasing levels, unrelated to the source.
@@ -1124,7 +1124,7 @@ test('publisher concealment changes only its actual pixel region and keyboard re
     .filter(request => ['complete_ocr', 'correct_ocr', 'analyze_ocr'].includes(String(request.type))), admitted)).toEqual([]);
 });
 
-test('held image lens samples original pixels, wheel zoom is transient and release restores source interactions', async ({ page }, testInfo) => {
+test('held image lens samples original pixels, wheel zoom is transient and release restores source interactions @reader', async ({ page }, testInfo) => {
   await start(page);
   const word = await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).boundingBox();
   expect(word).not.toBeNull();
@@ -1148,7 +1148,7 @@ test('held image lens samples original pixels, wheel zoom is transient and relea
     request.type === 'image_page_uri' && request.crop !== null))).toBe(false);
 });
 
-test('pending availability leaves a short source word on one readable line', async ({ page }, testInfo) => {
+test('pending availability leaves a short source word on one readable line @reader', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 850 });
   await start(page);
   await page.evaluate(() => { window.__imageEligibilityControl.hold = true; });
@@ -1180,7 +1180,7 @@ test('pending availability leaves a short source word on one readable line', asy
 });
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'narrow', width: 390, height: 844 }]) {
-test(`page word operations reuse shared capture and Inspector and locate the exact original token on ${viewport.name}`, async ({ page }, testInfo) => {
+test(`page word operations reuse shared capture and Inspector and locate the exact original token on ${viewport.name} @reader @inspector @material`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
   if (viewport.name === 'narrow') await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();

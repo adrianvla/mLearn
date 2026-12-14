@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { test, expect, installPackage, execute } from './fixture';
+import { closeInspector } from '../inspector-knowledge';
 
 /** One second of a quiet 440 Hz tone as 8 kHz mono 16-bit PCM WAV. */
 function tone(): Buffer {
@@ -21,7 +22,7 @@ function tone(): Buffer {
 
 // PLAN M04 Review (audio probe): Material with authored audio bound to its phrase is reviewed as a
 // listening encounter on the real runtime; where the host cannot play it, recovery stays plain.
-test('M04 authored audio probe is presented as a listening encounter in Review', async ({ page, nativeCore }, info) => {
+test('M04 authored audio probe is presented as a listening encounter in Review @review @material @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m04-audio-'));
@@ -87,7 +88,7 @@ test('M04 authored audio probe is presented as a listening encounter in Review',
 // PLAN M04 Review: use material captured in M03; rate mixed capabilities, Undo/correct, force a
 // recoverable write failure, retry/restart, resume the exact revealed state, and return to the
 // original video.
-test('M04 Review with mixed ratings, correction, failed write recovery, restart and source return', async ({ page, nativeCore }, info) => {
+test('M04 Review with mixed ratings, correction, failed write recovery, restart and source return @review @material @watch @home @corpus', async ({ page, nativeCore }, info) => {
   test.setTimeout(420_000);
   page.setDefaultTimeout(20_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-m04-'));
@@ -106,7 +107,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
       await page.getByTestId('subtitle-window').getByRole('button', { name: new RegExp(`^${word}: `) }).click();
       await inspector.getByRole('button', { name: `Capture ${word}`, exact: true }).click();
       await expect(inspector.getByRole('button', { name: `Open saved ${word}: revision 1`, exact: true })).toBeVisible();
-      await page.keyboard.press('Escape');
+      await closeInspector(page);
     }
     // A whole-subtitle capture starts from the cue as it reads, without authored reading notation.
     await page.getByRole('button', { name: 'More', exact: true }).click();

@@ -4,7 +4,7 @@ import { createConversation, memory, openMessenger, sendMessage, tools } from '.
 // PLAN M09 Review: reuse a person across a Thread and Room, integrate selected continuity,
 // test an absent participant and a spoiler/canon boundary, correct/delete a message and inspect
 // affected memory; ordinary task-focused use still needs no world setup.
-test('M09 Rooms keep shared history, witness-limited memory and the canon boundary', async ({ page, nativeCore }, info) => {
+test('M09 Rooms keep shared history, witness-limited memory and the canon boundary @messenger', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   await enableDeveloperMode(page);

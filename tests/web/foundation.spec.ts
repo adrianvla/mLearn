@@ -5,7 +5,7 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 
-test('empty Home exposes its package action without clipping or an unusable language selector', async ({ page }, info) => {
+test('empty Home exposes its package action without clipping or an unusable language selector @home @settings', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('empty-home-profile') });
   try {
     await attachRuntimeBrowserQa(page, backend.url);
@@ -30,7 +30,7 @@ test('empty Home exposes its package action without clipping or an unusable lang
   }
 });
 
-test('Home continuation gives real source metadata priority over placeholder geometry', async ({ page }, info) => {
+test('Home continuation gives real source metadata priority over placeholder geometry @home @reader @settings', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('native-profile') });
   const client = createRuntimeBrowserClient(backend);
   try {
@@ -64,7 +64,7 @@ test('Home continuation gives real source metadata priority over placeholder geo
   }
 });
 
-test('one shared surface is honest about missing native capabilities', async ({ page }) => {
+test('one shared surface is honest about missing native capabilities @settings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/settings');
@@ -86,7 +86,7 @@ test('one shared surface is honest about missing native capabilities', async ({ 
   expect(errors).toEqual([]);
 });
 
-test('navigation buttons expose their selected state', async ({ page }) => {
+test('navigation buttons expose their selected state @settings', async ({ page }) => {
   await page.goto('/settings');
   const general = page.getByRole('button', { name: 'General', exact: true });
   const plugins = page.getByRole('button', { name: 'Plugins', exact: true });
@@ -96,7 +96,7 @@ test('navigation buttons expose their selected state', async ({ page }) => {
   await expect(general).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('runtime theme updates, dialog labeling and keyboard focus work', async ({ page }) => {
+test('runtime theme updates, dialog labeling and keyboard focus work @settings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -127,7 +127,7 @@ test('runtime theme updates, dialog labeling and keyboard focus work', async ({ 
   expect(errors).toEqual([]);
 });
 
-test('shared controls pass automated WCAG checks', async ({ page }) => {
+test('shared controls pass automated WCAG checks @settings', async ({ page }) => {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
@@ -138,7 +138,7 @@ test('shared controls pass automated WCAG checks', async ({ page }) => {
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
 });
 
-test('Home exposes the native boundary without fabricated recents',async({page})=>{
+test('Home exposes the native boundary without fabricated recents @home @review @settings',async({page})=>{
  await page.goto('/');await expect(page.getByRole('button',{name:'Settings',exact:true})).toBeVisible();
  const settings = page.getByRole('button',{name:'Settings',exact:true});
  const restingBackground = await settings.evaluate(element => getComputedStyle(element).backgroundColor);
@@ -165,7 +165,7 @@ test('Home exposes the native boundary without fabricated recents',async({page})
 });
 
 for (const destination of ['Home', 'Knowledge', 'Material']) {
-test(`unavailable Review ${destination} preserves the retained Knowledge search`, async ({ page }, info) => {
+test(`unavailable Review ${destination} preserves the retained Knowledge search @home @knowledge @material @review`, async ({ page }, info) => {
   await page.goto('/');
   for (const width of [1080, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
@@ -214,7 +214,7 @@ test(`unavailable Review ${destination} preserves the retained Knowledge search`
 });
 }
 
-test('Home recovers directly opened activities without navigation history', async ({ page }, info) => {
+test('Home recovers directly opened activities without navigation history @home @messenger @reader @review @watch', async ({ page }, info) => {
   for (const width of [1080, 390]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of ['messenger', 'reader', 'review', 'watch']) {
@@ -237,7 +237,7 @@ test('Home recovers directly opened activities without navigation history', asyn
   }
 });
 
-for (const width of [1080, 390]) test(`unavailable Watch exposes its runtime failure and Home recovery at ${width}`, async ({ page }, info) => {
+for (const width of [1080, 390]) test(`unavailable Watch exposes its runtime failure and Home recovery at ${width} @home @watch`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto('/watch?id=unavailable');
   const home = page.getByRole('button', { name: 'Home', exact: true });

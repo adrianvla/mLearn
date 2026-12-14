@@ -193,7 +193,7 @@ async function playAudio(page: Page) {
 }
 
 for (const playing of [false, true]) {
-  test(`Back retains ${playing ? 'started' : 'ready'} Review audio until its interruption saves and preserves retry`, async ({ page }, info) => {
+  test(`Back retains ${playing ? 'started' : 'ready'} Review audio until its interruption saves and preserves retry @review @home`, async ({ page }, info) => {
     await start(page, playing, false, true, false, true);
     await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeEnabled();
     if (playing) await playAudio(page);
@@ -237,7 +237,7 @@ for (const playing of [false, true]) {
   });
 }
 
-test('selected Word Practice opens its admitted session and resumes without starting scheduled Review', async ({ page }, info) => {
+test('selected Word Practice opens its admitted session and resumes without starting scheduled Review @practice @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'), false, false, true);
   await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
   await expect(page.getByText('0 / 1', { exact: true })).toBeVisible();
@@ -258,7 +258,7 @@ test('selected Word Practice opens its admitted session and resumes without star
 });
 
 for (const playing of [false, true]) {
-  test(`Home persists interrupted ${playing ? 'started' : 'ready'} audio before removing Review`, async ({ page }, info) => {
+  test(`Home persists interrupted ${playing ? 'started' : 'ready'} audio before removing Review @review @home`, async ({ page }, info) => {
     // Given the exact ready or playing encounter, without a learner response.
     await start(page, playing || info.project.name.endsWith('dark'), false, true);
     await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeEnabled();
@@ -284,7 +284,7 @@ for (const playing of [false, true]) {
     await expect(page.locator('video')).toHaveCount(0);
   });
 
-  test(`Home gates ${playing ? 'started' : 'ready'} audio departure on the terminal save and preserves retry`, async ({ page }, info) => {
+  test(`Home gates ${playing ? 'started' : 'ready'} audio departure on the terminal save and preserves retry @review @home`, async ({ page }, info) => {
     // Given audio whose terminal delivery acknowledgement can be held and failed.
     await start(page, playing || info.project.name.endsWith('dark'), false, true);
     await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeEnabled();
@@ -337,7 +337,7 @@ for (const playing of [false, true]) {
       command.kind === 'delivery' && command.delivery === 'interrupted'))).toEqual(terminal);
   });
 
-  test(`session Pause interrupts ${playing ? 'started' : 'ready'} audio and leaves Resume usable`, async ({ page }, info) => {
+  test(`session Pause interrupts ${playing ? 'started' : 'ready'} audio and leaves Resume usable @review`, async ({ page }, info) => {
     await start(page, info.project.name.endsWith('dark'), false, true);
     await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeVisible();
     if (playing) {
@@ -357,7 +357,7 @@ for (const playing of [false, true]) {
   });
 }
 
-test('Close Adjust retains explicit Missed and Untested when rating from the collapsed controls', async ({ page }, info) => {
+test('Close Adjust retains explicit Missed and Untested when rating from the collapsed controls @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: 'Adjust', exact: true }).click();
@@ -374,14 +374,14 @@ test('Close Adjust retains explicit Missed and Untested when rating from the col
   ]);
 });
 
-test('unavailable native host keeps Home recovery reachable from the direct Review route', async ({ page }) => {
+test('unavailable native host keeps Home recovery reachable from the direct Review route @review @home', async ({ page }) => {
   await page.goto(`${origin}/review`);
   await expect(page.getByRole('alert')).toBeVisible();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page).toHaveURL(`${origin}/`);
 });
 
-test('explicit finite membership stays visible and completes only after its admitted work', async ({ page }, info) => {
+test('explicit finite membership stays visible and completes only after its admitted work @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'), true);
   await expect(page.getByText('0 / 3', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__reviewTest.commands.find(command => command.kind === 'start')?.start.mode))
@@ -395,7 +395,7 @@ test('explicit finite membership stays visible and completes only after its admi
   await expect(page.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
 });
 
-test('Reveal is durable, and text, IME, selection, modal and held keys retain input ownership', async ({ page }, info) => {
+test('Reveal is durable, and text, IME, selection, modal and held keys retain input ownership @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await expect(page.getByTestId('review-answer')).toHaveCount(0);
   await page.keyboard.press('1');
@@ -434,7 +434,7 @@ test('Reveal is durable, and text, IME, selection, modal and held keys retain in
   expect(await submitCount(page)).toBe(1);
 });
 
-test('Adjust preserves exceptions and untested outcomes; failed saves retry identity and Undo corrects the original attempt', async ({ page }, info) => {
+test('Adjust preserves exceptions and untested outcomes; failed saves retry identity and Undo corrects the original attempt @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await page.getByRole('button', { name: 'Adjust', exact: true }).click();
@@ -463,7 +463,7 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   expect(await page.evaluate(() => window.__reviewTest.commands.filter(command => command.kind === 'correct').length)).toBe(1);
 });
 
-test('pending writes do not show committed answers; pause and restart preserve exact exposure', async ({ page }, info) => {
+test('pending writes do not show committed answers; pause and restart preserve exact exposure @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
   await page.screenshot({ path: info.outputPath('cue.png'), fullPage: true });
   await page.evaluate(() => { window.__reviewTest.hold = true; });

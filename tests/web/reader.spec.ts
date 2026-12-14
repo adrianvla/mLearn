@@ -191,7 +191,7 @@ async function start(page: Page, reviewReturn = false) {
   await expect(token).toBeVisible();
 }
 
-test('mixed writing modes do not overlap and next navigates within the loaded source window', async ({ page }) => {
+test('mixed writing modes do not overlap and next navigates within the loaded source window @reader', async ({ page }) => {
   await start(page);
   const rectangles = await page.getByRole('document', { name: 'Document text' }).evaluate(node =>
     [...node.children].map(child => {
@@ -214,7 +214,7 @@ test('mixed writing modes do not overlap and next navigates within the loaded so
   await expect(page.getByRole('button', { name: 'Previous passage', exact: true })).toBeEnabled();
 });
 
-test('a pageless source counts passages, shows no page layout and names its controls on hover', async ({ page }) => {
+test('a pageless source counts passages, shows no page layout and names its controls on hover @reader', async ({ page }) => {
   // The toolbar repeats the position only when it has room beside the page layout controls.
   await page.setViewportSize({ width: 1280, height: 900 });
   await start(page);
@@ -228,7 +228,7 @@ test('a pageless source counts passages, shows no page layout and names its cont
   await expect(page.getByRole('combobox', { name: 'Page layout' })).toHaveCount(0);
 });
 
-test('opening a captured document Material dismisses Inspector before exposing its editor', async ({ page }) => {
+test('opening a captured document Material dismisses Inspector before exposing its editor @reader @inspector @material', async ({ page }) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   await expect(page.getByTestId('inspector-panel')).toBeVisible();
@@ -241,7 +241,7 @@ test('opening a captured document Material dismisses Inspector before exposing i
   await expect(page.getByRole('button', { name: 'Return to source', exact: true })).toBeVisible();
 });
 
-test('Review Return preserves its admitted passage after the Material source is cleared', async ({ page }, testInfo) => {
+test('Review Return preserves its admitted passage after the Material source is cleared @reader @review @material', async ({ page }, testInfo) => {
   await start(page, true);
 
   await page.getByRole('button', { name: 'Return to source', exact: true }).click();
@@ -255,7 +255,7 @@ test('Review Return preserves its admitted passage after the Material source is 
   await page.screenshot({ path: testInfo.outputPath('review-original-document-return.png') });
 });
 
-test('source image navigation exposes a real bounded thumbnail without changing the image aspect ratio', async ({ page }, testInfo) => {
+test('source image navigation exposes a real bounded thumbnail without changing the image aspect ratio @reader', async ({ page }, testInfo) => {
   await start(page);
   const preview = page.getByRole('button', { name: 'Read Blue bridge', exact: true });
   await preview.click();
@@ -278,7 +278,7 @@ test('source image navigation exposes a real bounded thumbnail without changing 
   await page.screenshot({ path: testInfo.outputPath('reader-source-preview.png') });
 });
 
-test('narrow Reader reflows without losing the original source location or hiding navigation', async ({ page }, testInfo) => {
+test('narrow Reader reflows without losing the original source location or hiding navigation @reader @settings', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await start(page);
   await page.getByRole('button', { name: 'Next passage', exact: true }).click();

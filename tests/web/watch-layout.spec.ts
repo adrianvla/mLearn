@@ -6,8 +6,9 @@ import path from 'node:path';
 import { test } from './messenger-native-fixture';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
+import { closeInspector } from './inspector-knowledge';
 
-test('enlarged Inspector clears the whole authored cue after caption reflow', async ({ page, nativeCore }, info) => {
+test('enlarged Inspector clears the whole authored cue after caption reflow @watch @inspector @nonblocking', async ({ page, nativeCore }, info) => {
   test.setTimeout(90_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-cue-clearance-'));
   const client = createRuntimeBrowserClient(nativeCore);
@@ -46,7 +47,7 @@ test('enlarged Inspector clears the whole authored cue after caption reflow', as
         }).toBe(true);
         await page.screenshot({ path: info.outputPath(`cue-clearance-${theme.id}-${height}.png`) });
       }
-      await page.keyboard.press('Escape');
+      await closeInspector(page);
     }
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -54,7 +55,7 @@ test('enlarged Inspector clears the whole authored cue after caption reflow', as
 });
 
 for (const width of [1200, 500, 320] as const) {
-test(`focused live word card fits the ${width}px overlay when its close control appears`, async ({ page, nativeCore }, info) => {
+test(`focused live word card fits the ${width}px overlay when its close control appears @watch @inspector @material`, async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-watch-layout-'));
   try {
@@ -246,7 +247,7 @@ test(`focused live word card fits the ${width}px overlay when its close control 
       await expect(page.getByRole('button', { name: 'Home', exact: true })).toBeVisible();
       await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
       await expect(page.getByTestId('inspector-panel')).toBeVisible();
-      await page.keyboard.press('Escape');
+      await closeInspector(page);
       await expect(vocabulary).toBeVisible();
       await vocabulary.getByRole('button', { name: 'Capture cat', exact: true }).click();
       // This transport has no native media duration: preserve its real

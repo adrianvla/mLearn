@@ -73,7 +73,7 @@ async function start(page: Page, offline = false) {
 }
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'narrow', width: 390, height: 844 }]) {
-test(`native OCR models install, cancel, test and remove through their genuine host owner on ${viewport.name}`, async ({ page }, testInfo) => {
+test(`native OCR models install, cancel, test and remove through their genuine host owner on ${viewport.name} @ocr @settings`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
   const install = page.getByRole('button', { name: 'Install Text recognition model', exact: true });
@@ -108,7 +108,7 @@ test(`native OCR models install, cancel, test and remove through their genuine h
 });
 }
 
-test('installed native OCR models stay usable when catalog discovery fails offline', async ({ page }) => {
+test('installed native OCR models stay usable when catalog discovery fails offline @ocr @settings', async ({ page }) => {
   await start(page, true);
   const offline = page.getByRole('alert');
   await expect(offline).toContainText('New models can’t be downloaded right now. Installed models still work.');

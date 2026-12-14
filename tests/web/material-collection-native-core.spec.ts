@@ -6,7 +6,7 @@ import type { Material } from '@mlearn/contracts';
 import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 
-test('Material collections preserve exact counts and native order through paging and edits', async ({ page }, info) => {
+test('Material collections preserve exact counts and native order through paging and edits @material @collection @knowledge @home', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/material-collection-${randomUUID()}`,
   });

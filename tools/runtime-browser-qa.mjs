@@ -4,7 +4,8 @@ import { createPrivateKey, sign } from 'node:crypto';
 // the separate consuming-platform harness and are never fabricated here.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { appendFile, cp, readFile, mkdir, rm } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { EventEmitter, once } from 'node:events';
 import path from 'node:path';
@@ -112,9 +113,27 @@ function nativeHost(binary, profile, trust) {
   };
 }
 
-export async function startRuntimeBrowserQa({ profile, binary = 'target/debug/examples/runtime_browser_qa',
+const templates = new Map();
+/**
+ * A profile prepared once per test process (packages installed, catalogs built) and copied
+ * into each test's own profile through `template`; tests never share a profile.
+ */
+export function preparedProfile(name, prepare, binary) {
+  if (!templates.has(name)) templates.set(name, (async () => {
+    const directory = path.resolve('.mlearn/web-profile-templates', `${process.pid}-${name}`);
+    await rm(directory, { recursive: true, force: true });
+    process.once('exit', () => rmSync(directory, { recursive: true, force: true }));
+    const native = await startRuntimeBrowserQa({ profile: directory, ...(binary ? { binary } : {}) });
+    try { await prepare(native); } finally { await native.close(); }
+    return directory;
+  })());
+  return templates.get(name);
+}
+
+export async function startRuntimeBrowserQa({ profile, template = null, binary = 'target/debug/examples/runtime_browser_qa',
   responseText = 'Children walked home.' }) {
   const trust = JSON.parse(await readFile('.mlearn/dev-trust.json', 'utf8'));
+  if (template) await cp(await template, profile, { recursive: true, errorOnExist: true, force: false });
   await mkdir(profile, { recursive: true });
   let catalogMode = 'complete', heldCatalog = null, release = null;
   const catalogEvents = new EventEmitter();
@@ -147,8 +166,21 @@ export async function startRuntimeBrowserQa({ profile, binary = 'target/debug/ex
     }
   });
   trust.url = `http://127.0.0.1:${catalog.address().port}/catalog.json`;
+  // With MLEARN_TEST_TIMING=<file>, each runtime appends its start and package-install time on close.
+  const timing = { startMs: 0, installMs: 0, catalogMs: 0 };
+  const started = async host => {
+    const begin = performance.now();
+    try { await host.ready; } finally { timing.startMs += performance.now() - begin; }
+  };
+  const invoke = async (command, args) => {
+    const request = command === 'runtime_execute' ? args?.request ?? '' : '';
+    const phase = /"type":"(available_packages|install_package)"/.test(request) ? 'installMs'
+      : /"type":"(prepare_collection|collection_preparation_status)"/.test(request) ? 'catalogMs' : null;
+    const begin = performance.now();
+    try { return await core.invoke(command, args); } finally { if (phase) timing[phase] += performance.now() - begin; }
+  };
   let core = nativeHost(path.resolve(binary), path.resolve(profile), trust);
-  try { await core.ready; } catch (error) {
+  try { await started(core); } catch (error) {
     await core.stop().catch(stopError => console.error(stopError));
     await closeServer(catalog);
     throw error;
@@ -180,7 +212,7 @@ export async function startRuntimeBrowserQa({ profile, binary = 'target/debug/ex
         } else if (['begin_bounded_read', 'cancel_bounded_read', 'cancel_source_open'].includes(value.command)) {
           counts.set(value.command, (counts.get(value.command) ?? 0) + 1);
         }
-        const result = await core.invoke(value.command, value.args);
+        const result = await invoke(value.command, value.args);
         if (!response.destroyed) {
           response.writeHead(200, { 'Content-Type': 'application/json' });
           response.end(JSON.stringify({ value: result }));
@@ -223,7 +255,7 @@ export async function startRuntimeBrowserQa({ profile, binary = 'target/debug/ex
   return {
     url, profile, catalogUrl: trust.url,
     get pid() { return core.child.pid; },
-    invoke: (command, args) => core.invoke(command, args),
+    invoke,
     providerMode(value) {
       if (!['complete', 'hold', 'fail'].includes(value)) throw new Error('Unknown external provider fixture mode');
       mode = value;
@@ -248,11 +280,15 @@ export async function startRuntimeBrowserQa({ profile, binary = 'target/debug/ex
     async crashRestart() {
       await core.stop(true);
       core = nativeHost(path.resolve(binary), path.resolve(profile), trust);
-      await core.ready;
+      await started(core);
     },
     async close() {
       try { await core.stop(); }
-      finally { await closeServer(server); await closeServer(catalog); }
+      finally {
+        await closeServer(server); await closeServer(catalog);
+        if (process.env.MLEARN_TEST_TIMING) await appendFile(process.env.MLEARN_TEST_TIMING,
+          `${JSON.stringify({ profile, closedAt: Date.now(), ...timing })}\n`);
+      }
     },
   };
 }

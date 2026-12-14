@@ -145,7 +145,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
   await expect(page.getByRole('button', { name: 'Edit First', exact: true, includeHidden: true })).toBeAttached();
 }
 
-test('failed preview retries in the same editor without losing authored fields', async ({ page }) => {
+test('failed preview retries in the same editor without losing authored fields @material', async ({ page }) => {
   await start(page, '', false, true);
   await page.getByRole('button', { name: 'Edit First', exact: true }).click();
   await page.getByTestId('material-notes').fill('Keep this draft');
@@ -162,7 +162,7 @@ test('failed preview retries in the same editor without losing authored fields',
   await expect(page.getByTestId('material-notes')).toHaveValue('Keep this draft');
 });
 
-test('audio binding requires explicit authoring and phrase edits revoke it', async ({ page }, testInfo) => {
+test('audio binding requires explicit authoring and phrase edits revoke it @material', async ({ page }, testInfo) => {
   // Given a historical unbound audio attachment in the real Material editor.
   await start(page, '', false, false, true);
   await page.getByRole('button', { name: 'Edit First', exact: true }).click();
@@ -187,7 +187,7 @@ test('audio binding requires explicit authoring and phrase edits revoke it', asy
 });
 
 for (const trigger of ['Add Material', 'Edit Second']) {
-  test(`editor takes non-input focus and restores exact ${trigger} trigger`, async ({ page }) => {
+  test(`editor takes non-input focus and restores exact ${trigger} trigger @material`, async ({ page }) => {
     // Given a real list and a keyboard-focused authoring trigger.
     await start(page);
     const button = page.getByRole('button', { name: trigger, exact: true });
@@ -204,7 +204,7 @@ for (const trigger of ['Add Material', 'Edit Second']) {
   });
 }
 
-test('failed opening retries that record without discarding the existing draft or list', async ({ page }) => {
+test('failed opening retries that record without discarding the existing draft or list @material @collection', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Edit First', exact: true }).click();
   await page.getByTestId('material-notes').fill('Unsaved notes');
@@ -223,7 +223,7 @@ test('failed opening retries that record without discarding the existing draft o
   expect(await page.evaluate(() => window.__materialTest.requests.filter(item => item.type === 'collection').length)).toBe(1);
 });
 
-test('editor source retry is beside its action and preserves fields until real navigation', async ({ page }, testInfo) => {
+test('editor source retry is beside its action and preserves fields until real navigation @material @watch', async ({ page }, testInfo) => {
   await start(page);
   await page.getByRole('button', { name: 'Edit Second', exact: true }).click();
   await page.getByTestId('material-notes').fill('Keep these notes');
@@ -246,7 +246,7 @@ test('editor source retry is beside its action and preserves fields until real n
     .toEqual(['material-1', 'material-1']);
 });
 
-test('list recovery preserves an open draft and repeats only the list request', async ({ page }) => {
+test('list recovery preserves an open draft and repeats only the list request @material @collection @knowledge', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Edit First', exact: true }).click();
   await page.getByTestId('material-notes').fill('Draft survives list recovery');
@@ -266,7 +266,7 @@ test('list recovery preserves an open draft and repeats only the list request', 
   expect(await page.evaluate(() => window.__materialTest.requests.filter(item => item.type === 'material').length)).toBe(1);
 });
 
-test('closing while another record opens rejects its late editor publication', async ({ page }) => {
+test('closing while another record opens rejects its late editor publication @material @collection', async ({ page }) => {
   await start(page);
   const first = page.getByRole('button', { name: 'Edit First', exact: true });
   await first.click();
@@ -285,7 +285,7 @@ test('closing while another record opens rejects its late editor publication', a
   await expect(page.getByTestId('material-phrase')).toHaveCount(0);
 });
 
-test('direct-entry switching keeps the current item and saved label across Knowledge navigation', async ({ page }) => {
+test('direct-entry switching keeps the current item and saved label across Knowledge navigation @material @knowledge', async ({ page }) => {
   await start(page, '?id=material-0');
   await expect(page.getByTestId('material-phrase')).toHaveValue('First');
   await page.getByRole('button', { name: 'Next Material', exact: true }).click();
@@ -302,7 +302,7 @@ test('direct-entry switching keeps the current item and saved label across Knowl
   await expect(page.getByRole('button', { name: 'Discard', exact: true })).toHaveCount(0);
 });
 
-test('a long Material label keeps switching controls compact and keyboard accessible', async ({ page }, info) => {
+test('a long Material label keeps switching controls compact and keyboard accessible @material', async ({ page }, info) => {
   await start(page);
   await page.getByRole('button', { name: 'Edit First', exact: true }).click();
   const phrase = 'A long Material title '.repeat(24).trim();
@@ -335,7 +335,7 @@ test('a long Material label keeps switching controls compact and keyboard access
   await expect(page.getByTestId('material-phrase')).toHaveValue('Second');
 });
 
-test('direct-route open failure leaves the list available and retries the selected record', async ({ page }) => {
+test('direct-route open failure leaves the list available and retries the selected record @material @collection', async ({ page }) => {
   await start(page, '?id=material-1', true);
   await expect(page.getByRole('alert')).toHaveText('This Material couldn’t be opened.');
   await expect(page.getByRole('button', { name: 'Edit First', exact: true })).toBeVisible();
@@ -347,7 +347,7 @@ test('direct-route open failure leaves the list available and retries the select
   expect(await page.evaluate(() => window.__materialTest.requests.filter(item => item.type === 'collection').length)).toBe(1);
 });
 
-test('list source retry repeats the initiating record rather than reloading the list', async ({ page }) => {
+test('list source retry repeats the initiating record rather than reloading the list @material @watch', async ({ page }) => {
   await start(page);
   await page.evaluate(() => { window.__materialTest.failReturn = true; });
   await page.getByRole('button', { name: 'Return to source: Second', exact: true }).click();

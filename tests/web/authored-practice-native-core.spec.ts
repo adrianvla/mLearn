@@ -8,7 +8,7 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-test('expert authoring validates saved inputs and executes only its frozen package probes', async ({ page }, info) => {
+test('expert authoring validates saved inputs and executes only its frozen package probes @material @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('authored-profile') });
   const client = createRuntimeBrowserClient(backend);

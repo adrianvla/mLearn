@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { test } from './messenger-native-fixture';
 import { initialTheme } from '../../packages/theme/src/theme';
 
-test('native SDK installation enables execution and retains accepted theme after restart', async ({ page, nativeCore }) => {
+test('native SDK installation enables execution and retains accepted theme after restart @settings', async ({ page, nativeCore }) => {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
@@ -31,7 +31,7 @@ test('native SDK installation enables execution and retains accepted theme after
 });
 
 for (const id of ['qa.saved-palette', initialTheme.id]) {
-  test(`a custom theme remains selected after restart and can reset to its preset (${id})`, async ({ page, nativeCore }, info) => {
+  test(`a custom theme remains selected after restart and can reset to its preset (${id}) @settings`, async ({ page, nativeCore }, info) => {
     const custom = {
       ...initialTheme, id, name: id === initialTheme.id ? initialTheme.name : 'Saved palette',
       colors: { ...initialTheme.colors, background: '#223344' },
@@ -64,7 +64,7 @@ for (const id of ['qa.saved-palette', initialTheme.id]) {
   });
 }
 
-test('package errors recover, cancelled downloads retry and installed data survives restart', async ({ page, nativeCore }, info) => {
+test('package errors recover, cancelled downloads retry and installed data survives restart @settings', async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);
   await page.goto('/settings?section=languages');
   nativeCore.catalogMode('fail');
