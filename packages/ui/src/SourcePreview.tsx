@@ -30,8 +30,8 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
     style={({ pressed }) => [styles.preview, selected && styles.selected,
       !disabled && (hovered || pressed) && styles.hover, focused && styles.focus,
       disabled && styles.disabled]}>
-    {thumbnail ? <Image source={{ uri: thumbnail.uri }} resizeMode="contain"
-      style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors />
+    {thumbnail ? <View style={styles.frame}><Image source={{ uri: thumbnail.uri }} resizeMode="contain"
+      style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors /></View>
       : <View style={styles.copy}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
     {counter !== null ? <View style={styles.counter}>
       {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterMaterial} /> : null}
@@ -44,6 +44,8 @@ const styles = StyleSheet.create(theme => ({
   preview: { minHeight: 44, minWidth: 44, overflow: 'hidden', position: 'relative',
     borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
     backgroundColor: theme.surfaces.glass },
+  // An image page sits centred on the reader's own dark canvas, whatever its shape.
+  frame: { flexGrow: 1, minHeight: 44, justifyContent: 'center', backgroundColor: theme.media.background },
   image: (aspect: number) => ({ width: '100%', aspectRatio: aspect }),
   // Every text passage is the same page-shaped card, so the rail reads as pages.
   copy: { aspectRatio: 3 / 4, padding: theme.spacing.small, paddingBottom: theme.spacing.large },
