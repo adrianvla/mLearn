@@ -56,13 +56,19 @@ export function PlanScreen() {
     if (!client || !packageId) return;
     let live = true;
     setPrepared(null);
-    Promise.all([client.describeLanguage(packageId), client.collection({ packageId, surface: 'knowledge',
-      filter: { kind: 'all', filters: [] }, sort: 'default', after: null })]).then(([value, collection]) => {
-      if (!live) return;
-      setDescription({ packageId, value }); setPrepared(collection.state === 'ready');
-    }, (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
+    client.describeLanguage(packageId).then(value => { if (live) setDescription({ packageId, value }); },
+      (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
     return () => { live = false; };
   }, [client, packageId, reload]);
+  // Words are prepared in Knowledge while this route stays mounted, so readiness is re-read on every visit.
+  useFocusEffect(useCallback(() => {
+    if (!client || !packageId) return;
+    let live = true;
+    client.collection({ packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
+      .then(collection => { if (live) setPrepared(collection.state === 'ready'); },
+        (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
+    return () => { live = false; };
+  }, [client, packageId, reload]));
   useEffect(() => {
     setDraft(saved ? { groups: saved.groups, deadline: saved.deadline ?? '', minutes: saved.dailyMinutes ? String(saved.dailyMinutes) : '' } : empty);
   }, [saved]);

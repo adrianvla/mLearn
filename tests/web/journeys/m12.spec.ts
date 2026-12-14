@@ -23,8 +23,12 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await expect(page.getByText(/^Preparing words · /)).toHaveCount(0, { timeout: 900_000 });
   await expect(page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true })).toHaveCount(0);
 
+  // Return to the still-mounted Plan in place: it must see the words prepared in Knowledge.
+  await page.getByRole('button', { name: 'Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Prepare words', exact: true })).toHaveCount(0);
+
   // Choose overlapping levels and a group this package cannot supply; save a deadline and daily time.
-  await page.goto(`/plan?packageId=${packageId}`);
   for (const group of ['JLPT N5 vocabulary', 'JLPT N4 vocabulary', 'JLPT N3 vocabulary', 'Grammar'])
     await page.getByRole('button', { name: group, exact: true }).click();
   await page.getByRole('textbox', { name: 'Deadline (YYYY-MM-DD)', exact: true }).fill('2027-07-04');
