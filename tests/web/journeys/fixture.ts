@@ -27,43 +27,7 @@ export const test = base.extend<{ nativeCore: NativeCore; consoleErrors: string[
   nativeCore: async ({ page, consoleErrors }, use, info) => {
     const native = await startRuntimeBrowserQa({ profile: `.mlearn/m01-m11/profiles/${info.title.slice(0, 24).replace(/\W+/g, '-')}-${randomUUID()}` });
     try {
-      await attachRuntimeBrowserQa(page, native.url);
-      await page.route(`${native.url}/unsupported-media/**`, async route => {
-        const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() ?? '');
-        let file: string;
-        try { file = await native.invoke('source_media_path', { id }); } catch { await route.fulfill({ status: 404 }); return; }
-        const { size } = await stat(file);
-        const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '');
-        const start = range ? Number(range[1]) : 0;
-        const end = Math.min(size - 1, range?.[2] ? Number(range[2]) : start + 4 * 1024 * 1024 - 1);
-        const handle = await open(file, 'r');
-        try {
-          const body = Buffer.alloc(end - start + 1);
-          await handle.read(body, 0, body.length, start);
-          await route.fulfill({ status: 206, body, headers: {
-            'Content-Type': mediaType(file), 'Accept-Ranges': 'bytes',
-            'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(body.length),
-          } });
-        } finally { await handle.close(); }
-      });
-      // The desktop host turns a page's runtime location into displayable pixels; this harness
-      // has no native media service, so it does the same from the location the runtime reports.
-      await page.route(`${native.url}/invoke`, async route => {
-        const body = route.request().postDataJSON();
-        if (body?.command !== 'image_page_uri') { await route.fallback(); return; }
-        const reply = JSON.parse(await native.invoke('runtime_execute', { request: JSON.stringify({
-          type: 'image_page_location', sourceId: body.args.sourceId, resourceId: body.args.resourceId,
-        }) }));
-        if (reply.type !== 'image_page_location') {
-          // Like the desktop host, a runtime rejection reaches the app as a failed command.
-          console.warn('image_page_uri rejected', JSON.stringify(reply).slice(0, 200));
-          await route.fulfill({ status: 500, json: { error: reply.message ?? 'Image page unavailable' } });
-          return;
-        }
-        const location = reply.location;
-        const bytes = await readFile(location.path);
-        await route.fulfill({ json: { value: `data:${location.mimeType};base64,${bytes.toString('base64')}` } });
-      });
+      await attachNativeCore(page, native);
       await use(native);
       const transport = `${native.url}/invoke`;
       const product = consoleErrors.filter(line => !(line.startsWith('Failed to load resource') && line.endsWith(`@ ${transport}`)));
@@ -76,6 +40,47 @@ export const test = base.extend<{ nativeCore: NativeCore; consoleErrors: string[
 });
 
 export { expect };
+
+/** Connects a page to a runtime: native commands, source media and image pages, as the desktop host does. */
+export async function attachNativeCore(page: Page, native: NativeCore) {
+  await attachRuntimeBrowserQa(page, native.url);
+  await page.route(`${native.url}/unsupported-media/**`, async route => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop() ?? '');
+    let file: string;
+    try { file = await native.invoke('source_media_path', { id }); } catch { await route.fulfill({ status: 404 }); return; }
+    const { size } = await stat(file);
+    const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '');
+    const start = range ? Number(range[1]) : 0;
+    const end = Math.min(size - 1, range?.[2] ? Number(range[2]) : start + 4 * 1024 * 1024 - 1);
+    const handle = await open(file, 'r');
+    try {
+      const body = Buffer.alloc(end - start + 1);
+      await handle.read(body, 0, body.length, start);
+      await route.fulfill({ status: 206, body, headers: {
+        'Content-Type': mediaType(file), 'Accept-Ranges': 'bytes',
+        'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(body.length),
+      } });
+    } finally { await handle.close(); }
+  });
+  // The desktop host turns a page's runtime location into displayable pixels; this harness
+  // has no native media service, so it does the same from the location the runtime reports.
+  await page.route(`${native.url}/invoke`, async route => {
+    const body = route.request().postDataJSON();
+    if (body?.command !== 'image_page_uri') { await route.fallback(); return; }
+    const reply = JSON.parse(await native.invoke('runtime_execute', { request: JSON.stringify({
+      type: 'image_page_location', sourceId: body.args.sourceId, resourceId: body.args.resourceId,
+    }) }));
+    if (reply.type !== 'image_page_location') {
+      // Like the desktop host, a runtime rejection reaches the app as a failed command.
+      console.warn('image_page_uri rejected', JSON.stringify(reply).slice(0, 200));
+      await route.fulfill({ status: 500, json: { error: reply.message ?? 'Image page unavailable' } });
+      return;
+    }
+    const location = reply.location;
+    const bytes = await readFile(location.path);
+    await route.fulfill({ json: { value: `data:${location.mimeType};base64,${bytes.toString('base64')}` } });
+  });
+}
 
 function mediaType(file: string) {
   const extension = path.extname(file).toLowerCase();
