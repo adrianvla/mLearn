@@ -381,8 +381,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreActions} showSecondary={showSecondary}
                     candidates={[{ key: entry.targetId, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} /> : null}
-                {/* The source request must survive dictionary and capture updates. */}
-                {inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media"
+                {/* Offered once the lookup has settled, so the controls before it are in place and it does
+                    not move under the pointer; its request then survives capture updates. */}
+                {inspection.sourceAnchor && (result || error) ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media"
                     showSecondary={showSecondary} disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
                     onOpenMaterial={id => void openMaterial(id)} /> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
