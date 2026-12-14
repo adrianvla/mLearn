@@ -79,9 +79,7 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
             .collect(),
         assessments: levels.flat_map(|level| [check(level, false), check(level, true)]).collect(),
         groups,
-        limitations: "Membership comes from a community reference list, not an official syllabus. \
-            Results are practice evidence; they are not JLPT scores and do not predict a pass."
-            .into(),
+        limitations: "Results are practice evidence; they are not JLPT scores and do not predict a pass.".into(),
     }
 }
 

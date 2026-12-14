@@ -142,7 +142,9 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
     let order = |id: &str| goal.groups.iter().position(|value| value == id);
     group_coverage.sort_by_key(|value| order(&value.group));
     let mut requirements = Vec::new();
-    let (mut claimed, mut unmeasured) = (0, 0);
+    // Every selected (target, capability) key once, so limits never count a shared word twice.
+    let mut keys = Vec::new();
+    let mut key_values = values.clone();
     for requirement in &outcome.requirements {
         let selected: Vec<_> = available.iter().filter(|(group, _)| requirement.groups.contains(&group.id)).collect();
         let unavailable_groups = requirement.groups.iter()
@@ -156,6 +158,8 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
             let mut scoped = values.clone();
             scoped.push(Value::Text(requirement.capability.clone()));
             let capability = format!("?{}", scoped.len());
+            key_values.push(Value::Text(requirement.capability.clone()));
+            keys.push(format!("SELECT target_id,?{} AS capability FROM ({})", key_values.len(), union(&selected)));
             let state = knowledge::state_sql("?1", "t.target_id", &capability);
             let mut statement = db.prepare(&format!(
                 "WITH m AS ({}) SELECT {state},count(*) FROM (SELECT DISTINCT target_id FROM m) t
@@ -175,12 +179,29 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
                 }
             }
         }
-        claimed += counts.claimed_known + counts.claimed_unknown;
-        unmeasured += counts.unmeasured + counts.claimed_known + counts.claimed_unknown;
         requirements.push(RequirementCoverage {
             requirement: requirement.id.clone(), label: requirement.label.clone(),
             capability: requirement.capability.clone(), counts, unavailable_groups,
         });
+    }
+    let (mut claimed, mut unmeasured) = (0, 0);
+    if !keys.is_empty() {
+        let state = knowledge::state_sql("?1", "k.target_id", "k.capability");
+        let mut statement = db.prepare(&format!(
+            "SELECT {state},count(*) FROM (SELECT DISTINCT target_id,capability FROM ({})) k
+             WHERE EXISTS(SELECT 1 FROM collection_capabilities c WHERE c.package_id=?1
+               AND c.target_id=k.target_id AND c.capability=k.capability) GROUP BY 1",
+            keys.join(" UNION ALL ")
+        ))?;
+        let rows = statement.query_map(params_from_iter(&key_values), |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))?;
+        for row in rows {
+            let (state, total) = row?;
+            match state.as_str() {
+                "assessed_known" | "assessed_unknown" => {}
+                "claimed_known" | "claimed_unknown" => { claimed += total; unmeasured += total; }
+                _ => unmeasured += total,
+            }
+        }
     }
     let mut assessments = Vec::new();
     for blueprint in &outcome.assessments {

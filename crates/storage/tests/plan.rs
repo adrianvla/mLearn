@@ -57,10 +57,15 @@ fn catalog(store: &mut ProfileStore) {
                 group("unsupplied", OutcomeMember::Unsupplied { reason: "No items".into() }),
                 group("missing", level("9")),
             ],
-            requirements: vec![OutcomeRequirement {
-                id: id("recognize"), label: "Recognize".into(),
-                groups: vec![id("one"), id("two"), id("unsupplied")], capability: id("meaning"),
-            }],
+            requirements: vec![
+                OutcomeRequirement {
+                    id: id("recognize"), label: "Recognize".into(),
+                    groups: vec![id("one"), id("two"), id("unsupplied")], capability: id("meaning"),
+                },
+                OutcomeRequirement {
+                    id: id("recognize-two"), label: "Recognize two".into(), groups: vec![id("two")], capability: id("meaning"),
+                },
+            ],
             assessments: vec![check("timed", "one", Some(60), None), check("fixed", "two", None, Some(2))],
             limitations: "Fixture limitations".into(),
         }]),
@@ -169,6 +174,8 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
         EvidenceLimit::NotOfficial { provenance: OutcomeProvenance::CommunityList },
         EvidenceLimit::UnavailableGroup { group: id("missing"), label: "Group missing".into() },
         EvidenceLimit::ClaimsAreNotMeasurements { count: 1 },
+        // Twenty distinct keys, although the two requirements list group two's twelve twice.
+        EvidenceLimit::Unmeasured { count: 20 },
     ] {
         assert!(coverage.limits.contains(&limit), "{limit:?}");
     }
