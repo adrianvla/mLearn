@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import type { MediaPlayerProps } from './MediaPlayer.types';
+import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
@@ -46,7 +46,7 @@ function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undef
     for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
 }
 
-export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
     const [controlHeight, setControlHeight] = useState(64);
@@ -63,26 +63,45 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             setPlayback(previous => ({ ...previous, position: video.currentTime }));
         }
     }, []);
+    const follow = useCallback(async ({ playing, positionMs }: PlaybackState) => {
+        const video = ref.current;
+        if (!video) return true;
+        if (Math.abs(video.currentTime * 1000 - positionMs) > 250) seekTo(positionMs);
+        if (!playing) { video.pause(); return true; }
+        if (!video.paused) return true;
+        return video.play().then(() => true, () => false);
+    }, [seekTo]);
     useEffect(() => { onController({
-        subtitleBottomInset: controlHeight, seekTo, pauseAndRead: () => { const v = ref.current; v?.pause(); return {
+        subtitleBottomInset: controlHeight, seekTo, follow, pauseAndRead: () => { const v = ref.current; v?.pause(); return {
             positionMs: Math.round((v?.currentTime ?? 0) * 1000), durationMs: Math.round((v?.duration ?? 0) * 1000)
         }; }
-    }); }, [controlHeight, seekTo]);
+    }); }, [controlHeight, seekTo, follow]);
     const callbacks = useRef({
-        onProgress, onError, paused
+        onProgress, onError, onUserPlayback, paused
     });
     callbacks.current = {
-        onProgress, onError, paused
+        onProgress, onError, onUserPlayback, paused
     };
+    const report = useCallback((playing: boolean) => {
+        const video = ref.current;
+        if (video) callbacks.current.onUserPlayback?.({ playing, positionMs: Math.round(video.currentTime * 1000) });
+    }, []);
+    const userSeek = useCallback((positionMs: number) => {
+        seekTo(positionMs);
+        const video = ref.current;
+        if (video) report(!video.paused);
+    }, [seekTo, report]);
     const togglePlayback = useCallback(() => {
         const video = ref.current;
         if (!video || callbacks.current.paused)
             return;
         if (video.paused)
-            void video.play().catch(error => callbacks.current.onError('Playback couldn’t start. Press Play again.', String(error)));
-        else
+            void video.play().then(() => report(true), error => callbacks.current.onError('Playback couldn’t start. Press Play again.', String(error)));
+        else {
             video.pause();
-    }, []);
+            report(false);
+        }
+    }, [report]);
     const toggleFullscreen = useCallback(() => {
         const doc = ref.current?.ownerDocument;
         if (!doc)
@@ -125,7 +144,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
                     break;
                 case 'ArrowLeft':
                 case 'ArrowRight':
-                    seekTo(video.currentTime * 1000 + (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 10000 : 5000));
+                    userSeek(video.currentTime * 1000 + (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 10000 : 5000));
                     break;
                 case 'm':
                 case 'M':
@@ -151,7 +170,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             doc.removeEventListener('compositionend', compositionEnd);
             doc.removeEventListener('fullscreenchange', fullscreenChange);
         };
-    }, [seekTo, togglePlayback, toggleFullscreen]);
+    }, [userSeek, togglePlayback, toggleFullscreen]);
     useEffect(() => {
         if (ref.current)
             ref.current.playbackRate = playbackRate;
@@ -208,7 +227,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
     <View testID="media-controls" style={styles.controls} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
         <MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
             valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`}
-            onChange={value => seekTo(value * 1000)} />
+            onChange={value => userSeek(value * 1000)} />
         <View style={styles.controlRow}>
             <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
                 iconOnly variant="media" size="compact" disabled={!playback.duration} onPress={togglePlayback} />

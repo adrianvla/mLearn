@@ -2,19 +2,26 @@ import { AppState } from 'react-native';
 import { useEffect, useRef } from 'react';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import type { MediaPlayerProps } from './MediaPlayer.types';
-export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, audioTrack, onAudioTracks, onProgress, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const lastProgress = useRef({
         positionMs: initialPositionMs, durationMs: 0
     });
     const callbacks = useRef({
-        onProgress, onError
+        onProgress, onError, onUserPlayback
     });
     callbacks.current = {
-        onProgress, onError
+        onProgress, onError, onUserPlayback
     };
+    // AVKit/ExoPlayer controls own learner input; a playing change that follow() did not request is the learner's.
+    const followed = useRef<boolean | null>(null);
     const player = useVideoPlayer({
         uri
     }, p => { p.timeUpdateEventInterval = 0.25; p.currentTime = initialPositionMs / 1000; });
+    const quietPause = () => {
+        if (!player.playing) return;
+        followed.current = false;
+        player.pause();
+    };
     useEffect(() => {
         // targets above both; the web renderer owns its smaller control inset separately.
         onController({
@@ -22,7 +29,16 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
             seekTo: positionMs => {
                 player.currentTime = Math.max(0, Math.min(positionMs / 1000, player.duration > 0 ? player.duration : Infinity));
             },
-            pauseAndRead: () => { player.pause(); lastProgress.current = {
+            follow: async ({ playing, positionMs }) => {
+                if (Math.abs(player.currentTime * 1000 - positionMs) > 250)
+                    player.currentTime = Math.max(0, positionMs / 1000);
+                if (player.playing !== playing) {
+                    followed.current = playing;
+                    if (playing) player.play(); else player.pause();
+                }
+                return true;
+            },
+            pauseAndRead: () => { quietPause(); lastProgress.current = {
                 positionMs: Math.round(player.currentTime * 1000), durationMs: Math.round(player.duration * 1000)
             }; return lastProgress.current; }
         });
@@ -36,7 +52,7 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
     }, [player, playbackRate]);
     useEffect(() => {
         if (paused)
-            player.pause();
+            quietPause();
     }, [paused, player]);
     useEffect(() => {
         const apply = () => {
@@ -59,12 +75,14 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         };
         const appState = AppState.addEventListener('change', state => {
             if (state !== 'active') {
-                player.pause();
+                quietPause();
                 report(true);
             }
         });
         const time = player.addListener('timeUpdate', () => report(false));
         const playing = player.addListener('playingChange', ({ isPlaying }) => {
+            if (followed.current === isPlaying) followed.current = null;
+            else callbacks.current.onUserPlayback?.({ playing: isPlaying, positionMs: Math.round(player.currentTime * 1000) });
             if (!isPlaying)
                 report(true);
         });
