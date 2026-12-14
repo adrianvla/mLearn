@@ -316,7 +316,7 @@ function WatchWorkspace() {
         const source = window.source;
         setAnalysisPending(true);
         analysisStarted.current = performance.now();
-        void host.client.analyzeSource(id, latest.current.position).then(b => {
+        void host.client.analyzeSource(id, latest.current.position, { waitForGuest: true }).then(b => {
             if (active && current?.isCurrent() && b.sourceId === source.id &&
                 b.subtitleRevision === source.subtitleRevision &&
                 b.packageId === source.packageId && b.packageVersion === source.packageVersion) {
@@ -583,7 +583,7 @@ function WatchWorkspace() {
             return;
         const current = session.current;
         const source = window.source;
-        const b = await host.client.analyzeSource(id, latest.current.position);
+        const b = await host.client.analyzeSource(id, latest.current.position, { waitForGuest: true });
         if (mounted.current && activeSource.current === id && current?.isCurrent() && b.sourceId === source.id &&
             b.subtitleRevision === source.subtitleRevision &&
             b.packageId === source.packageId && b.packageVersion === source.packageVersion)
