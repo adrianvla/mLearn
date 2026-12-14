@@ -7,6 +7,8 @@ import { selection } from '../affected-tests.mjs';
 
 const map = JSON.parse(readFileSync('tests/web/affected.json', 'utf8'));
 const selectors = ['@nonblocking', '@corpus'];
+// Milestone Review journeys also carry their milestone (@m18); like the selectors it is not a surface.
+const selector = tag => selectors.includes(tag) || /^@m\d{2}$/.test(tag);
 const known = new Set([...Object.values(map).flat().filter(tag => tag !== '*'), ...selectors]);
 
 /** Every literal text a test title can take: strings, template text and both conditional branches. */
@@ -33,8 +35,8 @@ function testTitles(file, text) {
 
 const tagsOf = title => title?.match(/(?<=\s)@[a-z][a-z0-9-]*/g) ?? [];
 const problem = title => title === null ? 'title is not a literal'
-  : !tagsOf(title).some(tag => !selectors.includes(tag)) ? 'no surface tag'
-  : tagsOf(title).find(tag => !known.has(tag)) ? `unknown tag ${tagsOf(title).find(tag => !known.has(tag))}` : null;
+  : !tagsOf(title).some(tag => !selector(tag)) ? 'no surface tag'
+  : tagsOf(title).find(tag => !selector(tag) && !known.has(tag)) ? `unknown tag ${tagsOf(title).find(tag => !selector(tag) && !known.has(tag))}` : null;
 
 test('title tags are recognized in literal, template and conditional titles', () => {
   const [tagged, conditional, untagged] = [
@@ -47,6 +49,9 @@ test('title tags are recognized in literal, template and conditional titles', ()
   assert.deepEqual(untagged.map(row => problem(row.title)), ['no surface tag']);
   assert.equal(problem('stale @unknown'), 'unknown tag @unknown');
   assert.deepEqual(tagsOf('journey @m19 @reader'), ['@m19', '@reader']);
+  assert.equal(problem('milestone journey @reader @m12'), null);
+  assert.equal(problem('milestone alone @m12'), 'no surface tag');
+  assert.equal(problem('not a milestone @reader @m1x'), 'unknown tag @m1x');
 });
 
 test('every web test carries known surface tags and every mapped tag selects a test', () => {
@@ -62,7 +67,7 @@ test('every web test carries known surface tags and every mapped tag selects a t
     }
   }
   assert.deepEqual(failures, []);
-  assert.deepEqual([...known].filter(tag => !selectors.includes(tag) && !used.has(tag)), []);
+  assert.deepEqual([...known].filter(tag => !selector(tag) && !used.has(tag)), []);
 });
 
 test('affected selection maps features to their tags and shared owners to everything', () => {
