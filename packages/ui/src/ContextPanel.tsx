@@ -168,7 +168,9 @@ const styles = StyleSheet.create(theme => ({
     }, heading: {
         flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%'
     }, headerActions: {
-        flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: theme.spacing.small, marginLeft: 'auto'
+        // Header actions sit in the panel's corner: their own control padding replaces the header inset.
+        flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: theme.spacing.small, marginLeft: 'auto',
+        marginTop: -theme.spacing.small, marginRight: -theme.spacing.small
     }, scroll: {
         flexShrink: 1, minHeight: 0
     }, body: {
