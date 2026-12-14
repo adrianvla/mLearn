@@ -396,6 +396,29 @@ pub enum Request {
     PrepareCalibration {
         query: crate::CalibrationQuery,
     },
+    PlanGoals,
+    SavePlanGoal {
+        command: crate::PlanGoalSave,
+    },
+    RemovePlanGoal {
+        #[serde(rename = "commandId")]
+        command_id: String,
+        #[serde(rename = "packageId")]
+        package_id: String,
+        #[serde(rename = "outcomeId")]
+        outcome_id: String,
+    },
+    /// Passive inspection of a saved or draft scope; it records nothing.
+    PlanCoverage {
+        goal: crate::PlanGoal,
+    },
+    PrepareAssessment {
+        query: crate::AssessmentQuery,
+    },
+    AssessmentResult {
+        #[serde(rename = "sessionId")]
+        session_id: crate::ReviewSessionId,
+    },
     PreviewAuthoredPractice {
         #[serde(rename = "materialId")]
         material_id: crate::MaterialId,

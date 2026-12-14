@@ -146,6 +146,7 @@ pub(crate) fn next(
         | ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }
         | ReviewMode::Calibration { .. }
+        | ReviewMode::Assessment { .. }
         | ReviewMode::AuthoredPractice { .. }
         | ReviewMode::CollectionPractice { .. } => {
             let json: Option<String> = db.query_row(
@@ -200,7 +201,8 @@ pub(crate) fn next(
                 ReviewMode::Continuous
                 | ReviewMode::Finite { .. }
                 | ReviewMode::Practice { .. }
-                | ReviewMode::Calibration { .. } => vec![],
+                | ReviewMode::Calibration { .. }
+                | ReviewMode::Assessment { .. } => vec![],
             },
             delivery: if value.probe.required_media.is_some() {
                 ReviewDelivery::Pending
@@ -298,6 +300,7 @@ pub(crate) fn next(
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::Calibration { .. }
+            | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => ReviewSessionState::Complete,
             ReviewMode::Continuous => ReviewSessionState::Unavailable,
         };
@@ -310,6 +313,7 @@ pub(crate) fn next(
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::Calibration { .. }
+            | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => None,
         };
     }

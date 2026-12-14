@@ -173,6 +173,9 @@ impl ProfileStore {
             ReviewMode::Calibration { query, items } => {
                 crate::review_calibration::admit(&tx, query, items, admissions)?
             }
+            ReviewMode::Assessment { query, sections } => {
+                crate::assessment::admit(&tx, query, sections, admissions)?
+            }
         };
         let exists: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1)",
@@ -199,8 +202,14 @@ impl ProfileStore {
             "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
             params![session.id.0, serde_json::to_string(&session)?],
         )?;
-        if matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
-            crate::review_collection_practice::start(&tx, &session)?;
+        match &session.mode {
+            ReviewMode::CollectionPractice { .. } => {
+                crate::review_collection_practice::start(&tx, &session)?;
+            }
+            ReviewMode::Assessment { query, .. } => {
+                crate::assessment::start(&tx, &session.id, query, now)?;
+            }
+            _ => {}
         }
         let mut count = 0_u32;
         for admission in admissions {
@@ -230,6 +239,7 @@ impl ProfileStore {
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::Calibration { .. }
+            | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => Some(count),
             ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
         };

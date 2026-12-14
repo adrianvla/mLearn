@@ -26,21 +26,39 @@ pub(crate) fn apply(
             "Resume Review before changing it".into(),
         ));
     }
+    let assessment = matches!(session.mode, ReviewMode::Assessment { .. });
+    if assessment
+        && matches!(
+            command,
+            ReviewCommand::Undo { .. } | ReviewCommand::Correct { .. } | ReviewCommand::Assistance { .. }
+        )
+    {
+        return Err(StorageError::Invalid(
+            "An assessment keeps its first response and allows no lookups".into(),
+        ));
+    }
     match command {
         ReviewCommand::Start { .. } | ReviewCommand::CaptureResponse { .. } => Err(
             StorageError::Invalid("Use the Review admission/capture entry point".into()),
         ),
         ReviewCommand::Next { .. } => next(db, session, candidate),
         ReviewCommand::Stop { .. } => {
-            if !matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
+            if !assessment && !matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
                 return Err(StorageError::Invalid(
                     "Only collection Practice can end its frozen scope".into(),
                 ));
             }
+            if assessment && session.state == ReviewSessionState::Paused {
+                crate::assessment::resume(db, &session.id, now)?;
+            }
             session.state = ReviewSessionState::Stopped;
             session.encounter = None;
             session.can_undo = false;
-            session.message = Some("Practice ended; completed responses are retained".into());
+            session.message = Some(if assessment {
+                "Assessment ended; unanswered items are not scored".into()
+            } else {
+                "Practice ended; completed responses are retained".into()
+            });
             Ok(())
         }
         ReviewCommand::Pause { .. } => {
@@ -54,12 +72,18 @@ pub(crate) fn apply(
                 // session state rather than relying on a later renderer cleanup.
                 encounter.conditions.delivery = ReviewDelivery::Interrupted;
             }
+            if assessment {
+                crate::assessment::pause(db, &session.id, now)?;
+            }
             session.state = ReviewSessionState::Paused;
             Ok(())
         }
         ReviewCommand::Resume { .. } => {
             if session.state != ReviewSessionState::Paused {
                 return Err(StorageError::Invalid("Review is not paused".into()));
+            }
+            if assessment {
+                crate::assessment::resume(db, &session.id, now)?;
             }
             session.state =
                 if session.total == Some(session.completed) && session.encounter.is_none() {

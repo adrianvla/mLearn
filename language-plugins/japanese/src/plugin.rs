@@ -18,6 +18,8 @@ mod characters;
 mod graph;
 #[path = "ocr.rs"]
 mod ocr;
+#[path = "outcome.rs"]
+mod outcome;
 #[path = "presentation.rs"]
 mod presentation;
 #[path = "review.rs"]

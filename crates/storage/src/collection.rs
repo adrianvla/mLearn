@@ -447,6 +447,7 @@ fn read_collection_page(
                     kinds: Vec::new(),
                     scopes: Vec::new(),
                     levels: Vec::new(),
+                    outcomes: None,
                 },
             ),
         },

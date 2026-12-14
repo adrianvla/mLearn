@@ -614,6 +614,7 @@ fn description() -> CollectionDescription {
         kinds: vec![label("lexeme")],
         scopes: vec![label("even"), label("third")],
         levels: vec![level(true), level(false)],
+        outcomes: None,
     }
 }
 
@@ -1287,7 +1288,7 @@ fn schema_twelve_catalog_rebuild_preserves_material_claims_and_receipts() {
     assert_eq!(
         db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
             .unwrap(),
-        26
+        27
     );
 }
 

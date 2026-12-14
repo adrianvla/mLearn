@@ -551,6 +551,12 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::InstallPackage { .. } => true,
         Request::Collection { .. }
         | Request::PrepareCalibration { .. }
+        | Request::PlanGoals
+        | Request::SavePlanGoal { .. }
+        | Request::RemovePlanGoal { .. }
+        | Request::PlanCoverage { .. }
+        | Request::PrepareAssessment { .. }
+        | Request::AssessmentResult { .. }
         | Request::RefreshMaterialCollection { .. }
         | Request::CreateCollectionSelection { .. }
         | Request::CollectionSelection { .. }

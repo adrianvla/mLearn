@@ -236,6 +236,21 @@ pub enum Response {
     Calibration {
         items: Vec<crate::TargetPracticeItem>,
     },
+    PlanGoals {
+        goals: Vec<crate::PlanGoal>,
+    },
+    PlanGoal {
+        goal: crate::PlanGoal,
+    },
+    PlanCoverage {
+        coverage: crate::ScopeCoverage,
+    },
+    Assessment {
+        sections: Vec<crate::AssessmentDraw>,
+    },
+    AssessmentResult {
+        result: crate::AssessmentResult,
+    },
     AuthoredPracticePreview {
         preview: crate::AuthoredPracticePreview,
     },

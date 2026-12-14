@@ -47,6 +47,7 @@ pub mod ocr_package;
 mod ocr_source;
 mod operation_leases;
 mod packages;
+mod plan;
 mod review;
 mod source_file;
 mod speech;
@@ -250,6 +251,12 @@ impl Runtime {
     fn metadata(&mut self, request: Request) -> Result<Response, execution::Failure> {
         use execution::Failure;
         match request {
+            request @ (Request::PlanGoals
+            | Request::SavePlanGoal { .. }
+            | Request::RemovePlanGoal { .. }
+            | Request::PlanCoverage { .. }
+            | Request::PrepareAssessment { .. }
+            | Request::AssessmentResult { .. }) => self.plan(request),
             Request::Collection { query } => self.collection_query(query, false),
             Request::RefreshMaterialCollection { query } => self.collection_query(query, true),
             Request::CreateCollectionSelection { command } => {

@@ -601,6 +601,12 @@ impl Runtime {
                 Ok(Prepared::Immediate(Box::new(response?)))
             }
             request @ (Request::Collection { .. }
+            | Request::PlanGoals
+            | Request::SavePlanGoal { .. }
+            | Request::RemovePlanGoal { .. }
+            | Request::PlanCoverage { .. }
+            | Request::PrepareAssessment { .. }
+            | Request::AssessmentResult { .. }
             | Request::RefreshMaterialCollection { .. }
             | Request::CreateCollectionSelection { .. }
             | Request::CollectionSelection { .. }

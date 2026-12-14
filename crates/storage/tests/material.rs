@@ -546,6 +546,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
         }],
         scopes: vec![],
         levels: vec![],
+        outcomes: None,
     };
     store
         .begin_collection_catalog("example.language", "package-v1", &metadata, 1)

@@ -45,7 +45,7 @@ pub(super) fn storage_failure(error: StorageError) -> Failure {
     }
 }
 
-fn now() -> Result<i64, Failure> {
+pub(crate) fn now() -> Result<i64, Failure> {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| Failure::Operation(e.to_string()))?
@@ -124,6 +124,10 @@ impl Runtime {
                     self.validate_target_practice(items, &[])?;
                     items.len() * 8
                 }
+                ReviewMode::Assessment { query, sections } => {
+                    self.validate_assessment(query, sections)?;
+                    ReviewMode::assessment_items(sections).len()
+                }
             },
             ReviewCommand::Next { mutation } => {
                 let session = self
@@ -165,6 +169,7 @@ impl Runtime {
                     | ReviewMode::Practice { .. }
                     | ReviewMode::TargetPractice { .. }
                     | ReviewMode::Calibration { .. }
+                    | ReviewMode::Assessment { .. }
                     | ReviewMode::AuthoredPractice { .. } => {
                         let commit = self
                             .store
@@ -245,6 +250,9 @@ impl Runtime {
                         .validate_calibration(query, items)
                         .map_err(storage_failure)?;
                     self.validate_target_practice(items, &[])?;
+                }
+                ReviewMode::Assessment { query, sections } => {
+                    self.validate_assessment(query, sections)?;
                 }
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
             }
@@ -340,6 +348,16 @@ impl ReviewWork {
                         .validate_calibration(query, items)
                         .map_err(storage_failure)?;
                     return self.run_target_practice(&store, items, &[]);
+                }
+                ReviewMode::Assessment { query, sections } => {
+                    store
+                        .validate_assessment(query, sections)
+                        .map_err(storage_failure)?;
+                    return self.run_target_practice(
+                        &store,
+                        &ReviewMode::assessment_items(sections),
+                        &[],
+                    );
                 }
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
             }

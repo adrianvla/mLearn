@@ -31,6 +31,7 @@ fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), Storag
         | ReviewMode::Practice { .. }
         | ReviewMode::TargetPractice { .. }
         | ReviewMode::Calibration { .. }
+        | ReviewMode::Assessment { .. }
         | ReviewMode::AuthoredPractice { .. } => {
             Err(StorageError::Invalid("Expected collection Practice".into()))
         }

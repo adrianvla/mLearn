@@ -109,6 +109,7 @@ impl ProfileStore {
                     | "collection_practice"
                     | "authored_practice" => ReviewPurpose::Practice,
                     "calibration" => ReviewPurpose::Calibration,
+                    "assessment" => ReviewPurpose::Assessment,
                     _ => {
                         return Err(StorageError::Invalid(
                             "Unknown learning-session purpose".into(),

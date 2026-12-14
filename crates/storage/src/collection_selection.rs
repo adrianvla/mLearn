@@ -152,6 +152,7 @@ fn compile_selection(
         kinds: vec![],
         scopes: vec![],
         levels: vec![],
+        outcomes: None,
     });
     let mut compiled = compile_collection(query, &metadata)?;
     if let Some(ids) = explicit {

@@ -1,6 +1,8 @@
 pub mod anki_collection;
 pub mod anki_text;
 pub mod v2_journal;
+mod assessment;
+mod assessment_result;
 mod collection;
 mod collection_catalog;
 mod collection_selection;
@@ -29,6 +31,8 @@ mod material_removal;
 mod material_validation;
 mod ocr;
 mod ocr_validation;
+mod plan;
+mod plan_goals;
 mod review;
 mod review_admission;
 mod review_attempt;
@@ -80,7 +84,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > 26 {
+        if version > 27 {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -166,6 +170,9 @@ impl ProfileStore {
         }
         if version < 26 {
             exchange_knowledge::migrate(&transaction)?;
+        }
+        if version < 27 {
+            plan::migrate(&transaction)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
