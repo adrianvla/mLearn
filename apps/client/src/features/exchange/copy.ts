@@ -48,6 +48,8 @@ export function tallyText(tally: ExchangeTally): string {
   const parts = [`${tally.created} added`, `${tally.reused} already here`];
   if (tally.updated) parts.push(`${tally.updated} updated`);
   if (tally.reviews) parts.push(`${tally.reviews} past reviews kept`);
+  if (tally.knowledgeAdded) parts.push(`${words(tally.knowledgeAdded)} recorded`);
+  if (tally.knowledgePresent) parts.push(`${words(tally.knowledgePresent)} already recorded`);
   return parts.join(' · ');
 }
 
@@ -80,3 +82,4 @@ export function defaultPackage(group: ExchangeGroup, packages: readonly PackageO
 }
 
 export const items = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
+export const words = (count: number) => `${count} ${count === 1 ? 'word' : 'words'}`;

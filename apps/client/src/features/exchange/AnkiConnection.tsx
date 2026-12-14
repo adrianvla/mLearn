@@ -62,10 +62,12 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   }, 'These Anki settings weren’t saved. Check the address and field names.');
   const pull = () => act('pull', async () => {
     let offset: number | null = 0;
-    let tally: ExchangeTally = { created: 0, reused: 0, updated: 0, reviews: 0, issues: [] };
+    let tally: ExchangeTally = {
+      created: 0, reused: 0, updated: 0, reviews: 0, knowledgeAdded: 0, knowledgePresent: 0, issues: [],
+    };
     while (offset !== null) {
       const progress = await client.pullAnki(packageId, offset);
-      tally = { created: tally.created + progress.tally.created, reused: tally.reused + progress.tally.reused,
+      tally = { ...tally, created: tally.created + progress.tally.created, reused: tally.reused + progress.tally.reused,
         updated: tally.updated + progress.tally.updated, reviews: tally.reviews + progress.tally.reviews,
         issues: [...tally.issues, ...progress.tally.issues].slice(0, 200) };
       offset = progress.next;
