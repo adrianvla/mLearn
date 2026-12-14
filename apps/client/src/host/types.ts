@@ -23,7 +23,7 @@ export type ExchangeHost = {
   pickSource(folder: boolean): Promise<{ path: string; release: () => Promise<void> } | null>;
   pickDestination(name: string): Promise<string | null>;
 };
-export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost; label: string; windowControlsWidth?: number;
+export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost; label: string;
   copyText:(text:string)=>Promise<void>;
   ocrModels?: OcrModelsHost;
   speech?: SpeechHost;

@@ -12,7 +12,7 @@ import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { Inspector, type Inspection } from '../inspector';
 import { blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
@@ -56,6 +56,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const router = useRouter();
     const routeNavigation = useNavigation();
     const host = useRuntime();
+    const windowControls = useWindowControlsWidth();
     const viewport = useWindowDimensions();
     const { theme } = useUnistyles();
     const insets = useSafeAreaInsets();
@@ -276,7 +277,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     return <TextColoringScope packageId={source?.packageId}>
         <View style={styles.screen(insets.top, insets.bottom)}>
         <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
-            leadingInset={host.available ? Math.max(host.windowControlsWidth ?? 0, theme.spacing.small) : theme.spacing.small}
+            leadingInset={Math.max(windowControls, theme.spacing.small)}
             railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
             disabled={!source || reader.pending} homeDisabled={departing}
             writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}

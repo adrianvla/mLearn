@@ -5,15 +5,26 @@ import type { Host } from '../host/types';
 export type { Playback, SpeechHost } from '../host/speechCapture';
 export type { ExternalCaptureKind } from '../host/externalCapture';
 export type { ExchangeHost } from '../host/types';
-import { WindowChrome } from '../host/WindowChrome';
+import { WindowChrome, subscribeWindowControls, windowControlsWidth } from '../host/WindowChrome';
 import { UIProvider } from '@mlearn/ui/provider';
 import type { ViewPreferences } from '@mlearn/contracts';
 import { ViewPreferencesContext } from './ViewPreferences';
 
 const RuntimeContext = createContext<Host | null>(null);
+const WindowControlsContext = createContext(0);
 export function RuntimeProvider({ children }: PropsWithChildren) {
   const host = useMemo(createHost, []);
   const [windowMaterial, setWindowMaterial] = useState(false);
+  const [windowControls, setWindowControls] = useState(windowControlsWidth);
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    subscribeWindowControls(width => { if (active) setWindowControls(width); })
+      .then(unsubscribe => { if (active) stop = unsubscribe; else unsubscribe(); })
+      // A window that can't report its state has no native traffic lights to leave room for.
+      .catch(() => { if (active) setWindowControls(0); });
+    return () => { active = false; stop?.(); };
+  }, []);
   const [viewPreferences, setViewPreferences] = useState<ViewPreferences | null>(null);
   const [connected, setConnected] = useState(false);
   useLayoutEffect(() => {
@@ -38,9 +49,14 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
     host.reportReady().catch((error: unknown) => console.error('Development readiness was not reported', error));
   }, [connected, host]);
   const view = useMemo(() => ({ value: viewPreferences, publish: setViewPreferences }), [viewPreferences]);
-  return <RuntimeContext.Provider value={host}><ViewPreferencesContext.Provider value={view}><UIProvider windowMaterial={windowMaterial}>
+  return <RuntimeContext.Provider value={host}><WindowControlsContext.Provider value={windowControls}>
+    <ViewPreferencesContext.Provider value={view}><UIProvider windowMaterial={windowMaterial}>
     {children}<WindowChrome />
-  </UIProvider></ViewPreferencesContext.Provider></RuntimeContext.Provider>;
+  </UIProvider></ViewPreferencesContext.Provider></WindowControlsContext.Provider></RuntimeContext.Provider>;
+}
+/** Leading inset for chrome that sits beside the window's traffic lights; 0 while none are shown. */
+export function useWindowControlsWidth(): number {
+  return useContext(WindowControlsContext);
 }
 export function useRuntime(): Host {
   const host = useContext(RuntimeContext);

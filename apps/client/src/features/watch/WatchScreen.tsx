@@ -14,7 +14,7 @@ import { Select } from '@mlearn/ui/select';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
@@ -56,6 +56,7 @@ export function WatchScreen() {
 }
 function WatchWorkspace() {
     const host = useRuntime();
+    const windowControls = useWindowControlsWidth();
     const router = useRouter();
     const navigation = useNavigation();
     const routeFocused = useIsFocused();
@@ -789,7 +790,7 @@ function WatchWorkspace() {
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
             <View testID="watch-toolbar" style={[styles.toolbar, { top: insets.top, right: sidebarInset,
-                paddingLeft: host.available ? Math.max(16, host.windowControlsWidth ?? 0) : 16 }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
+                paddingLeft: Math.max(16, windowControls) }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
                     {/* Chrome over the video recedes until the learner reaches for it. */}
                     <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive

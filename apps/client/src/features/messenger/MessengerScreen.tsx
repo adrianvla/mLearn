@@ -14,7 +14,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { KeyboardAvoidingView } from '@mlearn/ui/keyboard-avoiding-view';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { AnnotatedText } from '../annotated-text';
@@ -34,6 +34,7 @@ import { conversationPreviewText } from './conversationPreview';
 export function MessengerScreen() {
   const host = useRuntime();
   const router = useRouter();
+  const windowControlsWidth = useWindowControlsWidth();
   const params = useLocalSearchParams<{ id?: string; messageId?: string; messageSequence?: string;
     materialId?: string; proposalId?: string; reviewSessionId?: string; reviewEncounterId?: string }>();
   if (!host.available) return <AppShell header={<Row>
@@ -48,7 +49,7 @@ export function MessengerScreen() {
     proposalId={typeof params.proposalId === 'string' ? params.proposalId : undefined}
     reviewSessionId={typeof params.reviewSessionId === 'string' ? params.reviewSessionId : undefined}
     reviewEncounterId={typeof params.reviewEncounterId === 'string' ? params.reviewEncounterId : undefined}
-    windowControlsWidth={host.windowControlsWidth ?? 0} speech={host.speech} />;
+    windowControlsWidth={windowControlsWidth} speech={host.speech} />;
 }
 
 const historyLabel = (kind: Conversation['kind']) => kind === 'room' ? 'Shared history' : kind === 'thread' ? 'Separate history' : 'Conversation';
