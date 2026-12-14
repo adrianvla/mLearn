@@ -293,12 +293,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onPress: () => setCaptureOpen(true),
         }] : [])];
         // Each action keeps its own button so a dialog it opens returns focus to it.
-        const inline = showSecondary ? <Row>{actions.map(action => <Button key={action.id} label={action.label} variant="media" size="compact"
+        return showSecondary ? <Row>{actions.map(action => <Button key={action.id} label={action.label} variant="media" size="compact"
             ref={node => { actionTriggers.current.set(action.id, node); }}
             disabled={busy || action.disabled} onPress={action.onPress} />)}</Row> : null;
-        return inspection.sourceAnchor ? <>{inline}<SourceActions client={client} source={inspection.sourceAnchor} tone="media"
-            showSecondary={showSecondary} disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
-            onOpenMaterial={id => void openMaterial(id)} /></> : inline;
     };
     return (
         <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
@@ -384,10 +381,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreActions} showSecondary={showSecondary}
                     candidates={[{ key: entry.targetId, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} /> : null}
+                {/* The source request must survive dictionary and capture updates. */}
+                {inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media"
+                    showSecondary={showSecondary} disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
+                    onOpenMaterial={id => void openMaterial(id)} /> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
-                {(!materialContent || !entry || readOnlySourceReason) ? moreActions() : null}
             </>}>
             {history.length ? <Row>
                 <Button ref={returnTrigger} label="Return to source entry" size="compact" variant="media"

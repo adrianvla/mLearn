@@ -119,12 +119,28 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   await page.screenshot({ path: info.outputPath('m07-offline.png') });
   nativeCore.providerMode('complete');
 
-  // A source-based explanation returns to the same reading context.
+  // A source-based explanation survives the dictionary response and returns to the same reading context.
   const book = await client.openDocument(path.resolve('tests/fixtures/reader/continuity.txt'), 'org.mlearn.english');
   await page.goto(`/reader?id=${book.source.id}`);
-  await page.getByRole('button', { name: /^Children: / }).first().click();
-  await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
+  const releaseLookup = Promise.withResolvers<void>();
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    const request = route.request().postDataJSON();
+    if (request.command === 'runtime_execute' && typeof request.args?.request === 'string'
+      && JSON.parse(request.args.request).type === 'inspect_target') {
+      const response = await route.fetch();
+      await releaseLookup.promise;
+      await route.fulfill({ response });
+    } else await route.continue();
+  });
   const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
+  try {
+    await page.getByRole('button', { name: /^Children: / }).first().click();
+    await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
+    await expect(explanation).toBeVisible();
+  } finally {
+    releaseLookup.resolve();
+  }
+  await expect(inspector.getByRole('button', { name: 'Inspect', exact: true, includeHidden: true })).toBeEnabled();
   await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await explanation.getByRole('button', { name: 'Close', exact: true }).click();
   await closeInspector(page);
