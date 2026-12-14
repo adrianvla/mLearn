@@ -128,8 +128,9 @@ export function isScopeCoverage(value: unknown): value is ScopeCoverage {
       && text(row.requirement) && text(row.label, 256) && text(row.capability) && counts(row.counts)
       && list(row.unavailableGroups, 64, (id): id is string => text(id)))
     && list(value.assessments, 64, (row): row is ScopeCoverage['assessments'][number] =>
-      record(row, ['assessment', 'label', 'timeLimitSeconds', 'grading', 'items', 'unavailable'])
+      record(row, ['assessment', 'label', 'timeLimitSeconds', 'grading', 'checkedOptions', 'items', 'unavailable'])
       && text(row.assessment) && text(row.label, 256) && nullable(row.timeLimitSeconds, uint)
+      && nullable(row.checkedOptions, (value): value is number => uint(value) && value >= 2 && value <= 8)
       && member(row.grading, ['self_graded', 'validated']) && uint(row.items)
       && nullable(row.unavailable, (reason): reason is string => text(reason, 1024)))
     && list(value.limits, 256, limit) && encodedBytes(value) <= 524288;

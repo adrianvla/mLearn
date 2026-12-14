@@ -8,6 +8,7 @@ import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Select } from '@mlearn/ui/select';
+import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
@@ -38,6 +39,8 @@ export function PlanScreen() {
   const [error, setError] = useState<Failure | null>(null);
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
+  // Assessments the learner switched to self-grading; a package's checked form is the default.
+  const [selfGraded, setSelfGraded] = useState<ReadonlySet<string>>(new Set());
   const client = host.available ? host.client : null;
   const outcomes = description?.packageId === packageId ? description.value.catalog?.outcomes ?? [] : [];
   const outcome = outcomes.find(value => value.id === outcomeId) ?? outcomes[0];
@@ -103,7 +106,8 @@ export function PlanScreen() {
   }, 'Your scope couldn’t be removed.');
   const start = (assessment: AssessmentAvailability) => void run(async () => {
     if (!client || !outcome) return;
-    const query = { packageId, outcomeId: outcome.id, assessmentId: assessment.assessment };
+    const query = { packageId, outcomeId: outcome.id, assessmentId: assessment.assessment,
+      checked: assessment.checkedOptions !== null && !selfGraded.has(assessment.assessment) };
     const sections = await client.prepareAssessment(query);
     const { session } = await client.review(client.prepareReviewStart({ kind: 'assessment', query, sections }));
     router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
@@ -167,13 +171,22 @@ export function PlanScreen() {
         <Coverage coverage={coverage} capabilities={description?.value.catalog?.capabilities ?? []} />
         <Section title="Assessments">
           <View style={styles.assessments}>
-            {coverage.assessments.map(assessment => <View key={assessment.assessment} style={styles.assessment}>
+            {coverage.assessments.map(assessment => <View key={assessment.assessment} style={styles.assessment}
+              testID={`assessment-row-${assessment.assessment}`}>
               <View style={styles.assessmentCopy}>
                 <Text variant="listTitle">{assessment.label}</Text>
                 <Text variant="caption" muted>{assessment.items} items · {assessment.timeLimitSeconds === null ? 'untimed'
-                  : `${duration(assessment.timeLimitSeconds)} limit`} · {assessment.grading === 'self_graded' ? 'you grade each answer' : 'answers checked'}</Text>
+                  : `${duration(assessment.timeLimitSeconds)} limit`}</Text>
                 {assessment.unavailable ? <Text variant="caption">{assessment.unavailable}</Text> : null}
               </View>
+              {assessment.checkedOptions !== null ? <SegmentedControl
+                value={selfGraded.has(assessment.assessment) ? 'self' : 'checked'}
+                options={[{ value: 'checked', label: `Checked · ${assessment.checkedOptions} choices` }, { value: 'self', label: 'Self-graded' }]}
+                onValueChange={value => setSelfGraded(previous => {
+                  const next = new Set(previous);
+                  if (value === 'self') next.add(assessment.assessment); else next.delete(assessment.assessment);
+                  return next;
+                })} /> : <Text variant="caption" muted>Self-graded</Text>}
               <Button label="Start" accessibilityLabel={`Start ${assessment.label}`} variant="secondary" size="compact"
                 disabled={pending || assessment.unavailable !== null} onPress={() => start(assessment)} />
             </View>)}

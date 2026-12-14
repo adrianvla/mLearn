@@ -15,7 +15,7 @@ function coverage(): ScopeCoverage {
     distinctTargets: 12, overlappingTargets: 4,
     requirements: [{ requirement: 'package:r', label: 'R', capability: 'package:meaning', unavailableGroups: ['package:b'],
       counts: { supported: 1, weak: 1, unmeasured: 9, claimedKnown: 1, claimedUnknown: 0 } }],
-    assessments: [{ assessment: 'package:check', label: 'Check', timeLimitSeconds: 300, grading: 'self_graded', items: 10, unavailable: null }],
+    assessments: [{ assessment: 'package:check', label: 'Check', timeLimitSeconds: 300, grading: 'self_graded', checkedOptions: 4, items: 10, unavailable: null }],
     limits: [{ kind: 'not_official', provenance: 'community_list' }, { kind: 'unavailable_group', group: 'package:b', label: 'B' }],
   };
 }
@@ -36,8 +36,13 @@ test('coverage rejects an unavailable group that claims members and more overlap
 test('an assessment draw stays in one package revision without repeating an item', () => {
   const item = (targetId: string, packageRevision = 'revision') =>
     ({ packageId: 'package', packageRevision, targetId, capabilities: ['package:meaning'], source: null });
-  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')] }], 'package'), true);
-  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')] }, { section: 't', items: [item('a')] }], 'package'), false);
-  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b', 'other')] }], 'package'), false);
-  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')] }], 'another'), false);
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [] }], 'package'), true);
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')], choices: [] }, { section: 't', items: [item('a')], choices: [] }], 'package'), false);
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b', 'other')], choices: [] }], 'package'), false);
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')], choices: [] }], 'another'), false);
+  // A checked draw fixes distinct alternatives for every item.
+  const choice = (...distractors: string[]) => ({ seed: 1, distractors });
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [choice('c'), choice('d')] }], 'package'), true);
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [choice('c')] }], 'package'), false);
+  assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')], choices: [choice('c', 'c')] }], 'package'), false);
 });

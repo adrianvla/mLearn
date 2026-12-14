@@ -30,6 +30,7 @@ fn check(name: &str, group: &str, time_limit_seconds: Option<u32>, minimum_corre
         }],
         time_limit_seconds,
         grading: AssessmentGrading::SelfGraded,
+        choice: None,
         feedback: AssessmentFeedback::AnswerAfterEachResponse,
         attribution: "Original storage fixture".into(),
     }
@@ -66,7 +67,8 @@ fn catalog(store: &mut ProfileStore) {
                     id: id("recognize-two"), label: "Recognize two".into(), groups: vec![id("two")], capability: id("meaning"),
                 },
             ],
-            assessments: vec![check("timed", "one", Some(60), None), check("fixed", "two", None, Some(2))],
+            assessments: vec![check("timed", "one", Some(60), None), check("fixed", "two", None, Some(2)),
+                AssessmentBlueprint { choice: Some(AssessmentChoice { options: 4 }), ..check("choice", "one", None, None) }],
             limitations: "Fixture limitations".into(),
         }]),
     };
@@ -75,7 +77,7 @@ fn catalog(store: &mut ProfileStore) {
         calibration_capabilities: Some(vec![id("meaning")]),
         summary: LexicalSummary {
             target_id: format!("entry-{index:03}"), headword: format!("word {index}"),
-            reading: None, summary: "Original fixture".into(), presentation: None,
+            reading: None, summary: format!("meaning {index}"), presentation: None,
         },
         kind: id("lexeme"),
         capabilities: vec![id("meaning")],
@@ -96,6 +98,7 @@ fn goal(groups: &[&str]) -> PlanGoal {
 }
 
 fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
+    let checked = sections.iter().any(|draw| !draw.choices.is_empty());
     ReviewMode::assessment_items(sections).iter().map(|item| {
         let key = KnowledgeKey { package_id: PACKAGE.into(), target_id: item.target_id.clone(), capability: id("meaning") };
         ReviewAdmission {
@@ -110,15 +113,26 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                 supplied: vec![], required_media: None,
             },
             task: Some(TaskContract {
-                revision: 1, response_spec: ResponseSpec::SelfReport, validator_id: None, answer_supplied: vec![key],
+                revision: 1,
+                response_spec: if checked {
+                    ResponseSpec::ChoiceId { options: (1..=4).map(|n| ChoiceOption { id: n.to_string(), label: format!("word {n}") }).collect() }
+                } else { ResponseSpec::SelfReport },
+                validator_id: checked.then(|| "choice".into()), answer_supplied: vec![key],
                 attribution: "Original storage fixture".into(), limitations: "Retrospective recall only".into(),
             }),
         }
     }).collect()
 }
 
+fn query(name: &str, checked: bool) -> AssessmentQuery {
+    AssessmentQuery { package_id: PACKAGE.into(), outcome_id: id("list"), assessment_id: id(name), checked }
+}
+
 fn start(store: &mut ProfileStore, name: &str, now: i64) -> ReviewSession {
-    let query = AssessmentQuery { package_id: PACKAGE.into(), outcome_id: id("list"), assessment_id: id(name) };
+    begin(store, query(name, false), name, now)
+}
+
+fn begin(store: &mut ProfileStore, query: AssessmentQuery, name: &str, now: i64) -> ReviewSession {
     let sections = store.prepare_assessment(&query).unwrap();
     let start = ReviewStart {
         command_id: format!("start-{name}"), session_id: ReviewSessionId(name.into()),
@@ -221,7 +235,7 @@ fn fixed_assessment_scores_first_responses_and_reports_its_pass_mark() {
     assert!(result.limits.contains(&EvidenceLimit::SelfGraded));
     assert!(result.limits.contains(&EvidenceLimit::Sample { drawn: 3, pool: 12, section: "Section fixed".into() }));
     // Measured items move behind held-out ones, so the next draw does not rehearse them.
-    let query = AssessmentQuery { package_id: PACKAGE.into(), outcome_id: id("list"), assessment_id: id("fixed") };
+    let query = query("fixed", false);
     let next: Vec<_> = store.prepare_assessment(&query).unwrap()[0].items.iter().map(|item| item.target_id.clone()).collect();
     assert_eq!(next, ["entry-011", "entry-012", "entry-013"]);
     // A stale draw still names pool members, but admission refuses to rehearse measured items.
@@ -252,4 +266,52 @@ fn timed_assessment_excludes_pauses_and_does_not_score_late_answers() {
     assert!(result.limits.contains(&EvidenceLimit::LateNotScored { count: 1 }));
     assert!(result.limits.contains(&EvidenceLimit::Unanswered { count: 1 }));
     assert!(result.limits.contains(&EvidenceLimit::NoPassMark { section: "Section timed".into() }));
+}
+
+#[test]
+fn checked_choice_draws_alternatives_from_the_section_list_and_scores_the_validator_outcome() {
+    let (_directory, mut store) = open();
+    assert!(store.prepare_assessment(&query("fixed", true)).is_err(), "a package without a checked form cannot run one");
+    assert!(store.prepare_assessment(&query("choice", false)).unwrap()[0].choices.is_empty());
+    let drawn = store.prepare_assessment(&query("choice", true)).unwrap();
+    assert_eq!(drawn, store.prepare_assessment(&query("choice", true)).unwrap(), "one attempt draws one fixed set");
+    let section = &drawn[0];
+    assert_eq!(section.choices.len(), section.items.len());
+    // Group one holds entries 0..12; alternatives come from it and never repeat or name the item.
+    for (item, choice) in section.items.iter().zip(&section.choices) {
+        assert_eq!((choice.seed, choice.distractors.len()), (1, 3));
+        let mut names = choice.distractors.clone();
+        names.push(item.target_id.clone());
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 4);
+        assert!(choice.distractors.iter().all(|id| id["entry-".len()..].parse::<u32>().unwrap() < 12));
+    }
+    let mut session = begin(&mut store, query("choice", true), "choice", 100);
+    // The package validator rejects the second pick; the learner's own grade cannot overturn it.
+    for (index, result) in [ValidationResult::Accepted, ValidationResult::Rejected].into_iter().enumerate() {
+        let encounter = session.encounter.clone().unwrap();
+        let command = ReviewCommand::CaptureResponse {
+            mutation: mutation(&session, &format!("capture-{index}")), encounter_id: encounter.id.clone(),
+            response: TaskResponse::ChoiceId { id: "2".into() },
+        };
+        let output = ValidationOutput {
+            contract_version: 1, task_id: "meaning".into(), task_revision: 1, validator_id: "choice".into(),
+            outcomes: vec![ValidationOutcome { target_id: "row".into(), result, reason: "choice".into() }],
+        };
+        session = store.review_capture(&command, &output).unwrap().session;
+        session = act(&mut store, ReviewCommand::Reveal { mutation: mutation(&session, &format!("reveal-{index}")), encounter_id: encounter.id }, 110);
+        let mut graded = response(&session, Some(AttemptQuality::Fluent));
+        graded.capture_id = session.encounter.as_ref().unwrap().capture.as_ref().map(|capture| capture.id.clone());
+        session = act(&mut store, ReviewCommand::Submit { mutation: mutation(&session, &format!("submit-{index}")), response: graded }, 120);
+        session = store.review_next(&mutation(&session, &format!("next-{index}")), None, 120).unwrap().session;
+    }
+    session = act(&mut store, ReviewCommand::Stop { mutation: mutation(&session, "stop") }, 130);
+    let result = store.assessment_result(&session.id, 200).unwrap();
+    let outcomes: Vec<_> = result.sections[0].items.iter().map(|item| item.outcome).collect();
+    assert_eq!(outcomes, [AssessmentItemOutcome::Correct, AssessmentItemOutcome::Incorrect, AssessmentItemOutcome::Unanswered]);
+    assert_eq!(result.grading, AssessmentGrading::Validated);
+    assert!(!result.limits.contains(&EvidenceLimit::SelfGraded));
+    // The next attempt has its own seed.
+    assert_eq!(store.prepare_assessment(&query("choice", true)).unwrap()[0].choices[0].seed, 2);
 }

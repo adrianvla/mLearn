@@ -3,11 +3,13 @@
 //! as unsupplied, and the checks are package-derived practice forms, not test forms.
 use super::{presentation, PACKAGE};
 use mlearn_core::{
-    AssessmentBlueprint, AssessmentFeedback, AssessmentGrading, AssessmentSection,
+    AssessmentBlueprint, AssessmentChoice, AssessmentFeedback, AssessmentGrading, AssessmentSection,
     OutcomeDefinition, OutcomeGroup, OutcomeMember, OutcomeProvenance, OutcomeRequirement,
 };
 
 const CHECK_ITEMS: u32 = 10;
+/// The checked form shows four written forms: the answer and three from the same level.
+const CHECK_OPTIONS: u32 = 4;
 const CHECK_SECONDS: u32 = 300;
 const CHECK_SOURCE: &str = "Drawn by this package from the reference list; item count and time \
      are mLearn pacing, not an official test form or timing";
@@ -35,6 +37,7 @@ fn check(level: u32, timed: bool) -> AssessmentBlueprint {
         }],
         time_limit_seconds: timed.then_some(CHECK_SECONDS),
         grading: AssessmentGrading::SelfGraded,
+        choice: Some(AssessmentChoice { options: CHECK_OPTIONS }),
         feedback: AssessmentFeedback::AnswerAfterEachResponse,
         attribution: CHECK_SOURCE.into(),
     }
@@ -102,6 +105,7 @@ mod tests {
             assert!(catalog.levels.iter().any(|value| &value.scale_id == scale_id && &value.level == level));
         }
         assert!(outcome.assessments.iter().all(|check| check.grading == AssessmentGrading::SelfGraded
+            && check.choice == Some(AssessmentChoice { options: CHECK_OPTIONS })
             && check.sections.iter().all(|section| section.minimum_correct.is_none())));
     }
 }

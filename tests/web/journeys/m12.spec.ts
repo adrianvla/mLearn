@@ -57,6 +57,8 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await page.screenshot({ path: info.outputPath('m12-coverage.png'), fullPage: true });
 
   // A timed check runs closed-book under the shared learning session; a pause stops its clock.
+  // The package also offers a checked form; this run keeps the self-graded one.
+  await page.getByTestId(/assessment-row-.*timed-n5$/).getByRole('button', { name: 'Self-graded', exact: true }).click();
   await page.getByRole('button', { name: 'Start JLPT N5 timed vocabulary check', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Assessment', exact: true })).toBeVisible();
   await expect(page.getByTestId('assessment-clock')).toHaveText(/^Time left \d:\d\d$/);
@@ -90,4 +92,40 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await page.getByRole('button', { name: 'Back to Plan', exact: true }).click();
   await expect(result.getByText(/^7 of 10 correct$/)).toBeVisible();
   await expect(resultLimits.getByText(/^10 of [\d,]+ asked, [\d,]+ untested$/)).toBeVisible();
+
+  // The checked form: pick among written forms from the same list; Rust scores each pick.
+  await result.getByRole('button', { name: 'Back to Plan', exact: true }).click();
+  const checkedRow = page.getByTestId(/assessment-row-.*check-n5$/);
+  await expect(checkedRow.getByRole('button', { name: 'Checked · 4 choices', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Start JLPT N5 vocabulary check', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Assessment', exact: true })).toBeVisible();
+  for (const pick of ['wrong', 'right'] as const) {
+    await expect(page.getByRole('button', { name: 'Check response', exact: true })).toBeVisible();
+    const active = (await client.reviewSessions()).find(session => session.mode.kind === 'assessment' && session.state === 'active');
+    const encounter = active?.encounter;
+    const spec = encounter?.task?.responseSpec;
+    const targetId = encounter?.targets[0]?.key?.targetId;
+    if (!encounter || spec?.kind !== 'choice_id' || !targetId) throw new Error('The checked form did not admit a choice task');
+    const { entry } = await client.inspectTarget(packageId, targetId);
+    const option = spec.options.find(value => (value.label === entry.headword) === (pick === 'right'));
+    if (!option) throw new Error('The choice lacks the answer or an alternative');
+    await page.getByRole('button', { name: option.label, exact: true }).click();
+    await page.getByRole('button', { name: 'Check response', exact: true }).click();
+    await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+    await expect(page.getByText(pick === 'right' ? 'Correct' : 'Incorrect', { exact: true })).toBeVisible();
+    if (pick === 'wrong') await page.screenshot({ path: info.outputPath('m12-checked-choice.png') });
+    await page.getByRole('button', { name: 'Next item', exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'End assessment', exact: true }).click();
+  await page.getByRole('button', { name: 'Show results', exact: true }).click();
+  await expect(result.getByTestId('assessment-grading')).toHaveText(/^Checked · Ended early · /);
+  await expect(result.getByText(/^1 of 10 correct$/)).toBeVisible();
+  await expect(resultLimits.getByText('Self-graded after seeing the answer', { exact: true })).toHaveCount(0);
+  const checked = (await client.reviewSessions()).find(session => session.mode.kind === 'assessment'
+    && session.mode.query.checked);
+  if (!checked) throw new Error('The checked run was not recorded');
+  const scored = await client.assessmentResult(checked.id);
+  expect(scored.grading).toBe('validated');
+  expect(scored.sections[0]?.items.slice(0, 3).map(item => item.outcome)).toEqual(['incorrect', 'correct', 'unanswered']);
+  await result.screenshot({ path: info.outputPath('m12-checked-result.png') });
 });

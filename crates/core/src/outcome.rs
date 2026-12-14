@@ -86,6 +86,13 @@ record!(AssessmentSection {
     minimum_correct: Option<u32>
 });
 
+// A checked form the package offers beside `grading`: the learner picks one of
+// `options` answers, the others drawn from the section's own list, and the
+// package validator checks the pick.
+record!(AssessmentChoice {
+    options: u32
+});
+
 record!(AssessmentBlueprint {
     id: String,
     label: String,
@@ -93,6 +100,8 @@ record!(AssessmentBlueprint {
     /// Active time; pauses are recorded and excluded. Absent means untimed.
     time_limit_seconds: Option<u32>,
     grading: AssessmentGrading,
+    #[serde(default)]
+    choice: Option<AssessmentChoice>,
     feedback: AssessmentFeedback,
     attribution: String
 });
@@ -157,6 +166,8 @@ impl OutcomeDefinition {
                 || blueprint.sections.is_empty()
                 || blueprint.sections.len() > 16
                 || blueprint.time_limit_seconds.is_some_and(|s| !(30..=14_400).contains(&s))
+                || blueprint.choice.as_ref().is_some_and(|choice| !(2..=8).contains(&choice.options)
+                    || blueprint.grading != AssessmentGrading::SelfGraded)
                 || !ids.insert(&blueprint.id)
                 || blueprint.sections.iter().any(|section| {
                     !qualified(&section.id)
@@ -210,6 +221,7 @@ mod tests {
             assessments: vec![AssessmentBlueprint {
                 id: "p:check".into(), label: "Check".into(), time_limit_seconds: Some(300),
                 grading: AssessmentGrading::SelfGraded, feedback: AssessmentFeedback::AnswerAfterEachResponse,
+                choice: Some(AssessmentChoice { options: 4 }),
                 attribution: "Derived".into(),
                 sections: vec![AssessmentSection { id: "p:s".into(), label: "S".into(), group: "p:a".into(), capability: "p:read".into(), items: 10, minimum_correct: None }],
             }],
@@ -229,6 +241,9 @@ mod tests {
         let mut pass_mark = outcome();
         pass_mark.assessments[0].sections[0].minimum_correct = Some(11);
         assert!(pass_mark.validate("p", &catalog()).is_err());
+        let mut single = outcome();
+        single.assessments[0].choice = Some(AssessmentChoice { options: 1 });
+        assert!(single.validate("p", &catalog()).is_err(), "a checked choice needs an alternative");
         assert!(outcome().validate("other", &catalog()).is_err());
     }
 }

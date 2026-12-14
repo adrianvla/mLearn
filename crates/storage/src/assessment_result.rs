@@ -36,16 +36,21 @@ fn result(db: &Connection, session_id: &ReviewSessionId, now: i64) -> Result<Ass
     let mut answers = BTreeMap::new();
     let mut last = started;
     for row in db
-        .prepare("SELECT a.response,a.created_at,json_extract(e.projection,'$.targetId') FROM review_attempts a
+        .prepare("SELECT a.response,a.created_at,json_extract(e.projection,'$.targetId'),
+            (SELECT min(o.assessed) FROM review_observations o WHERE o.attempt_id=a.id) FROM review_attempts a
             JOIN review_encounters e ON e.id=a.encounter_id WHERE a.session_id=?1 AND a.active=1 ORDER BY a.sequence")?
-        .query_map([&session_id.0], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?)))?
+        .query_map([&session_id.0], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?,
+            row.get::<_, Option<bool>>(3)?)))?
     {
-        let (response, at, target_id) = row?;
+        let (response, at, target_id, checked) = row?;
         let response: ReviewResponse = serde_json::from_str(&response)?;
         last = last.max(at);
         // Grades name the probe's rows; one missed row makes the item incorrect.
+        // A checked run ignores grades: the package validator's outcome decides.
         let qualities: Vec<_> = response.grades.iter().map(|grade| grade.quality).collect();
-        let quality = if qualities.contains(&Some(AttemptQuality::Missed)) {
+        let quality = if query.checked {
+            checked.map(|correct| if correct { AttemptQuality::Struggled } else { AttemptQuality::Missed })
+        } else if qualities.contains(&Some(AttemptQuality::Missed)) {
             Some(AttemptQuality::Missed)
         } else if qualities.iter().all(Option::is_some) {
             Some(AttemptQuality::Struggled)
@@ -65,7 +70,8 @@ fn result(db: &Connection, session_id: &ReviewSessionId, now: i64) -> Result<Ass
     if outcome.provenance != OutcomeProvenance::AssessmentMapping {
         limits.push(EvidenceLimit::NotOfficial { provenance: outcome.provenance });
     }
-    if blueprint.grading == AssessmentGrading::SelfGraded {
+    let grading = if query.checked { AssessmentGrading::Validated } else { blueprint.grading };
+    if grading == AssessmentGrading::SelfGraded {
         limits.push(EvidenceLimit::SelfGraded);
     }
     let (mut late, mut unanswered) = (0, 0);
@@ -115,7 +121,7 @@ fn result(db: &Connection, session_id: &ReviewSessionId, now: i64) -> Result<Ass
     Ok(AssessmentResult {
         session_id: session_id.clone(), query: query.clone(), label: blueprint.label.clone(),
         package_revision: sections.first().and_then(|draw| draw.items.first()).map(|item| item.package_revision.clone()).unwrap_or_default(),
-        grading: blueprint.grading, feedback: blueprint.feedback, time_limit_seconds: blueprint.time_limit_seconds,
+        grading, feedback: blueprint.feedback, time_limit_seconds: blueprint.time_limit_seconds,
         elapsed_seconds, paused_seconds, progress, sections: results, limits,
     })
 }

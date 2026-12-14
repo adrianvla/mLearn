@@ -118,7 +118,7 @@ impl ReviewWork {
                 && let Some(target) = material.content.target_id.as_deref()
             {
                 tasks = work
-                    .review_tasks(target, &revision, None)?
+                    .review_tasks(target, &revision, None, None)?
                     .into_iter()
                     .map(|task| (task.probe, Some(task.task)))
                     .collect();
@@ -168,6 +168,7 @@ impl LanguageWork {
         target: &str,
         revision: &str,
         eligible_keys: Option<&[mlearn_core::KnowledgeKey]>,
+        choice: Option<&mlearn_core::ChoiceRequest>,
     ) -> Result<Vec<mlearn_core::PackageTask>, Failure> {
         use mlearn_core::{KnowledgeKey, ResponseSpec, TaskInput, TaskOutput};
         let entry = self.entry(target)?;
@@ -194,6 +195,7 @@ impl LanguageWork {
             package_revision: revision.into(),
             target_id: target.into(),
             eligible_keys: eligible_keys.to_vec(),
+            choice: choice.cloned(),
         };
         input
             .validate(package)
@@ -258,6 +260,15 @@ impl LanguageWork {
         if tested.len() != input.eligible_keys.len() {
             return Err(Failure::Operation(
                 "Package does not support all requested task directions".into(),
+            ));
+        }
+        // A requested checked form is never silently replaced by self-report.
+        if let Some(choice) = choice
+            && !matches!(output.tasks.as_slice(), [task] if matches!(&task.task.response_spec,
+                ResponseSpec::ChoiceId { options } if options.len() == choice.distractors.len() + 1))
+        {
+            return Err(Failure::Operation(
+                "Package does not offer the requested checked choice".into(),
             ));
         }
         Ok(output.tasks)

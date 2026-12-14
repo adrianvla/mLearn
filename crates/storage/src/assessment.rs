@@ -68,11 +68,57 @@ pub(crate) fn unavailable(
     Ok(None)
 }
 
+// The package chooses which of these neutral summary fields a choice shows, so an
+// alternative must differ from the answer and from the others in both.
+const ANSWER: &str = "json_extract(t.document,'$.summary.summary')";
+const FORM: &str = "json_extract(t.document,'$.summary.headword')";
+
+/// Alternatives for each item from its own section list, in seeded order.
+fn choices(
+    db: &Connection, pool: &Pool, items: &[TargetPracticeItem], options: u32, seed: u32,
+) -> Result<Vec<ChoiceRequest>, StorageError> {
+    let candidates = db
+        .prepare(&format!("SELECT DISTINCT t.target_id,{ANSWER},{FORM} {} AND {ANSWER} IS NOT NULL AND {FORM} IS NOT NULL
+            ORDER BY t.target_id LIMIT 65536", pool.from))?
+        .query_map(params_from_iter(&pool.values), |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let wanted = options as usize - 1;
+    items.iter().map(|item| {
+        let (_, answer, form) = candidates.iter().find(|(id, ..)| *id == item.target_id).ok_or_else(changed)?;
+        let (mut answers, mut forms) = (BTreeSet::from([answer]), BTreeSet::from([form]));
+        let mut distractors = Vec::with_capacity(wanted);
+        let size = candidates.len() as u64;
+        for step in 0..size.min(64 * u64::from(options)) {
+            if distractors.len() == wanted {
+                break;
+            }
+            let (id, answer, form) = &candidates[(choice_mix(seed, &item.target_id, step) % size) as usize];
+            if *id != item.target_id && !answers.contains(answer) && !forms.contains(form) {
+                answers.insert(answer);
+                forms.insert(form);
+                distractors.push(id.clone());
+            }
+        }
+        if distractors.len() != wanted {
+            return Err(StorageError::Invalid("Too few distinct answers for a checked choice".into()));
+        }
+        Ok(ChoiceRequest { seed, distractors })
+    }).collect()
+}
+
 fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>, StorageError> {
     let (revision, description, outcome) = plan::outcome(db, &query.package_id, &query.outcome_id)?;
     let blueprint = outcome
         .assessment(&query.assessment_id)
         .ok_or_else(|| StorageError::Invalid("This outcome does not define that assessment".into()))?;
+    let choice = match (query.checked, &blueprint.choice) {
+        (false, _) => None,
+        (true, Some(choice)) => Some(choice.options),
+        (true, None) => return Err(StorageError::Invalid("This assessment has no checked form".into())),
+    };
+    // One seed per attempt: the next run's ordinal, fixed until that run starts.
+    let seed: u32 = db.query_row("SELECT count(*)+1 FROM assessment_runs", [], |row| row.get(0))?;
+    let answered = if choice.is_some() { format!(" AND {ANSWER} IS NOT NULL AND {FORM} IS NOT NULL") } else { String::new() };
     let mut sections = Vec::new();
     for section in &blueprint.sections {
         let pool = pool(&description, &outcome, &query.package_id, section).map_err(StorageError::Invalid)?;
@@ -82,7 +128,7 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
         // Items without any measurement come first, so repeated runs do not rehearse one sample.
         let assessed = knowledge::assessed_sql("?1", "t.target_id", &pool.capability);
         let mut statement = db.prepare(&format!(
-            "SELECT DISTINCT t.target_id,({assessed}) IS NOT NULL AS measured {} ORDER BY measured,t.target_id LIMIT {}",
+            "SELECT DISTINCT t.target_id,({assessed}) IS NOT NULL AS measured {}{answered} ORDER BY measured,t.target_id LIMIT {}",
             pool.from, section.items
         ))?;
         let items = statement
@@ -94,8 +140,12 @@ fn draw(db: &Connection, query: &AssessmentQuery) -> Result<Vec<AssessmentDraw>,
                 capabilities: vec![section.capability.clone()],
                 source: None,
             }))
-            .collect::<Result<_, StorageError>>()?;
-        sections.push(AssessmentDraw { section: section.id.clone(), items });
+            .collect::<Result<Vec<_>, StorageError>>()?;
+        let choices = match choice {
+            Some(options) => choices(db, &pool, &items, options, seed)?,
+            None => Vec::new(),
+        };
+        sections.push(AssessmentDraw { section: section.id.clone(), items, choices });
     }
     Ok(sections)
 }
@@ -126,7 +176,8 @@ fn held(db: &Connection, query: &AssessmentQuery, sections: &[AssessmentDraw]) -
             values.push(Value::Text(item.target_id.clone()));
         }
         let listed = (pool.values.len() + 1..=values.len()).map(|index| format!("?{index}")).collect::<Vec<_>>().join(",");
-        if drawn.section != section.id || drawn.items.len() != section.items as usize
+        let choices = if query.checked { drawn.items.len() } else { 0 };
+        if drawn.section != section.id || drawn.items.len() != section.items as usize || drawn.choices.len() != choices
             || count(db, &format!("SELECT count(DISTINCT t.target_id) {} AND t.target_id IN ({listed})", pool.from), &values)? != section.items {
             return Err(changed());
         }

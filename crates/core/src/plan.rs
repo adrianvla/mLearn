@@ -120,6 +120,8 @@ record!(AssessmentAvailability {
     label: String,
     time_limit_seconds: Option<u32>,
     grading: AssessmentGrading,
+    /// Options per item of the package's checked choice form, where it offers one.
+    checked_options: Option<u32>,
     items: u32,
     unavailable: Option<String>
 });
@@ -157,13 +159,19 @@ record!(ScopeCoverage {
 record!(AssessmentQuery {
     package_id: String,
     outcome_id: String,
-    assessment_id: String
+    assessment_id: String,
+    /// The package's checked choice form instead of the self-graded one.
+    #[serde(default)]
+    checked: bool
 });
 
-// The fixed items of one section, drawn before the session starts.
+// The fixed items of one section, drawn before the session starts. A checked run
+// also fixes each item's alternatives, in item order.
 record!(AssessmentDraw {
     section: String,
-    items: Vec<TargetPracticeItem>
+    items: Vec<TargetPracticeItem>,
+    #[serde(default)]
+    choices: Vec<crate::ChoiceRequest>
 });
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

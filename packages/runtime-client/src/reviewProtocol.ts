@@ -1,4 +1,4 @@
-import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, ValidationOutput } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, ValidationOutput } from '@mlearn/contracts';
 import { encodedBytes, isSourceAnchor } from './materialProtocol';
 import { isCollectionFilter } from './collectionProtocol';
 
@@ -76,18 +76,24 @@ function practiceItem(value: unknown): value is PracticeItem {
     && nullable(value.source, isSourceAnchor);
 }
 export function isAssessmentQuery(value: unknown): value is AssessmentQuery {
-  return record(value, ['packageId', 'outcomeId', 'assessmentId'])
-    && text(value.packageId) && text(value.outcomeId) && text(value.assessmentId);
+  return record(value, ['packageId', 'outcomeId', 'assessmentId', 'checked'])
+    && text(value.packageId) && text(value.outcomeId) && text(value.assessmentId) && typeof value.checked === 'boolean';
 }
 /** One package revision, one tested capability per item and no item drawn twice. */
 export function isAssessmentDraws(value: unknown, packageId: string): value is AssessmentDraw[] {
-  if (!list(value, 16, (draw): draw is AssessmentDraw => record(draw, ['section', 'items'])
-    && text(draw.section) && list(draw.items, 64, targetPracticeItem) && draw.items.length > 0)
+  if (!list(value, 16, (draw): draw is AssessmentDraw => record(draw, ['section', 'items', 'choices'])
+    && text(draw.section) && list(draw.items, 64, targetPracticeItem) && draw.items.length > 0
+    && list(draw.choices, 64, choiceRequest) && (draw.choices.length === 0 || draw.choices.length === draw.items.length))
     || value.length === 0) return false;
   const items = value.flatMap(draw => draw.items);
   return items.every(item => item.packageId === packageId && item.source === null && item.capabilities.length === 1
     && item.packageRevision === items[0]?.packageRevision)
     && new Set(items.map(item => item.targetId)).size === items.length;
+}
+function choiceRequest(value: unknown): value is ChoiceRequest {
+  return record(value, ['seed', 'distractors']) && uint(value.seed)
+    && list(value.distractors, 7, (id): id is string => text(id)) && value.distractors.length > 0
+    && new Set(value.distractors).size === value.distractors.length;
 }
 function targetPracticeItem(value: unknown): value is TargetPracticeItem {
   return record(value, ['packageId', 'packageRevision', 'targetId', 'capabilities', 'source'])

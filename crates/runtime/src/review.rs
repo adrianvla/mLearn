@@ -328,6 +328,7 @@ impl ReviewWork {
                         &store,
                         items,
                         assistance.as_deref().unwrap_or_default(),
+                        &[],
                     );
                 }
                 ReviewMode::CollectionPractice {
@@ -341,22 +342,25 @@ impl ReviewWork {
                         &store,
                         &[item],
                         &[mlearn_core::ReviewAssistance::Source],
+                        &[],
                     );
                 }
                 ReviewMode::Calibration { query, items } => {
                     store
                         .validate_calibration(query, items)
                         .map_err(storage_failure)?;
-                    return self.run_target_practice(&store, items, &[]);
+                    return self.run_target_practice(&store, items, &[], &[]);
                 }
                 ReviewMode::Assessment { query, sections } => {
                     store
                         .validate_assessment(query, sections)
                         .map_err(storage_failure)?;
+                    let choices: Vec<_> = sections.iter().flat_map(|draw| draw.choices.iter().cloned()).collect();
                     return self.run_target_practice(
                         &store,
                         &ReviewMode::assessment_items(sections),
                         &[],
+                        &choices,
                     );
                 }
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
@@ -378,6 +382,7 @@ impl ReviewWork {
                         &store,
                         &[item],
                         &[mlearn_core::ReviewAssistance::Source],
+                        &[],
                     ),
                     None => Ok(Vec::new()),
                 };

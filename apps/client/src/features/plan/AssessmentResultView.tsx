@@ -1,10 +1,8 @@
-import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { Fragment, useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { StyleSheet } from 'react-native-unistyles';
 import type { AssessmentItemOutcome, AssessmentResult, TargetPracticeItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { Panel, Row, Section } from '@mlearn/ui/layout';
+import { Grid, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Badge, type BadgeState } from '@mlearn/ui/badge';
@@ -55,7 +53,7 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
       <Button label="Retry" variant="secondary" onPress={() => setAttempt(value => value + 1)} />
     </FailureNotice> : null}
     {result ? <>
-      <Text variant="caption" muted>{progressLabel[result.progress]} · {duration(result.elapsedSeconds)} active
+      <Text variant="caption" muted testID="assessment-grading">{result.grading === 'self_graded' ? 'Self-graded' : 'Checked'} · {progressLabel[result.progress]} · {duration(result.elapsedSeconds)} active
         {result.timeLimitSeconds !== null ? ` of ${duration(result.timeLimitSeconds)}` : ''}
         {result.pausedSeconds ? ` · ${duration(result.pausedSeconds)} paused` : ''}</Text>
       {result.sections.map(section => {
@@ -63,12 +61,12 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
         return <Section key={section.section} title={section.label}>
           <Text testID={`assessment-section-${section.section}`}>{correct} of {section.items.length} correct
             {section.met === null ? '' : section.met ? ' · pass mark met' : ' · pass mark not met'}</Text>
-          <View style={styles.items}>
-            {section.items.map(item => <View key={item.targetId} style={styles.item}>
+          <Grid testID={`assessment-items-${section.section}`}>
+            {section.items.map(item => <Fragment key={item.targetId}>
               <Text selectable>{item.label}</Text>
-              <Badge variant="label" {...outcomeBadge[item.outcome]} />
-            </View>)}
-          </View>
+              <Badge variant="label" size="compact" {...outcomeBadge[item.outcome]} />
+            </Fragment>)}
+          </Grid>
         </Section>;
       })}
       {result.progress !== 'in_progress' ? gaps.length
@@ -79,8 +77,3 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
     </> : null}
   </Panel>;
 }
-
-const styles = StyleSheet.create(theme => ({
-  items: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, paddingTop: theme.spacing.small },
-  item: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny },
-}));

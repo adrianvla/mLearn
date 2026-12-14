@@ -209,6 +209,7 @@ pub(crate) fn coverage(db: &Connection, goal: &PlanGoal) -> Result<ScopeCoverage
         assessments.push(AssessmentAvailability {
             assessment: blueprint.id.clone(), label: blueprint.label.clone(),
             time_limit_seconds: blueprint.time_limit_seconds, grading: blueprint.grading,
+            checked_options: blueprint.choice.as_ref().map(|choice| choice.options),
             items: blueprint.sections.iter().map(|section| section.items).sum(), unavailable,
         });
     }
