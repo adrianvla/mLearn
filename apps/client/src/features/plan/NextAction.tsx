@@ -6,7 +6,8 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { Panel, Row, Stack } from '@mlearn/ui/layout';
+import { Badge } from '@mlearn/ui/badge';
+import { Facts, type Fact, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { failure, type Failure } from '../failure';
 
@@ -40,23 +41,26 @@ function OptionEvidence({ option, dailyMinutes }: {
   const prediction = option.prediction;
   const title = 'title' in option.action ? option.action.title : null;
   const overBudget = dailyMinutes !== null && option.effortSeconds + option.interruptionSeconds > dailyMinutes * 60;
+  const facts: Fact[] = [{ label: 'Why', value: reasons[option.action.kind] }];
+  if (prediction) facts.push(
+    { label: 'Skill', value: `${option.capabilityLabel} · ${option.direction} cue` },
+    { label: 'Evidence', value: `${prediction.measurements} independent ${prediction.measurements === 1 ? 'response' : 'responses'}` },
+    { label: 'Fluent estimate', testID: 'decision-estimate',
+      value: `${percent(prediction.chance)} · plausible range ${percent(prediction.lower)}–${percent(prediction.upper)}` },
+    { label: 'History', value: prediction.history === 'recent_only' ? 'Recent responses only; older ones couldn’t be replayed'
+      : prediction.history === 'compatible_checkpoint' ? 'Continued from the saved estimate' : 'Rebuilt from retained responses' });
+  else if (option.action.kind === 'diagnose') facts.push(
+    ...option.capabilityLabel ? [{ label: 'Skill', value: option.capabilityLabel }] : [],
+    { label: 'Evidence', value: 'No independent response yet' });
+  if (option.effortSeconds) facts.push(
+    { label: 'Time', value: `About ${option.effortSeconds} s, plus ${option.interruptionSeconds} s to switch` },
+    { label: 'Weighed for', value: option.informationValue > 0 ? 'What the check could tell you' : 'Possible practice benefit' });
   return <Stack>
-    <Text variant="listTitle">{labels[option.action.kind]}{title ? ` · ${title}` : ''}</Text>
-    <Text variant="caption">{reasons[option.action.kind]}</Text>
-    {prediction ? <>
-      <Text variant="caption">{option.capabilityLabel} · {option.direction} cue · {prediction.measurements} independent {prediction.measurements === 1 ? 'response' : 'responses'}</Text>
-      <Text variant="caption" testID="decision-estimate">Fluent response estimate: {percent(prediction.chance)} · plausible range {percent(prediction.lower)}–{percent(prediction.upper)}</Text>
-      <Text variant="caption" muted>{prediction.history === 'recent_only'
-        ? 'Recent compatible responses only; older evidence could not be replayed.'
-        : prediction.history === 'compatible_checkpoint'
-          ? 'Continued from the saved estimate for this cue.'
-          : 'Rebuilt from retained compatible responses.'}</Text>
-    </> : option.action.kind === 'diagnose' ? <Text variant="caption" muted>{option.capabilityLabel} · No independent response yet</Text> : null}
-    {option.effortSeconds ? <Text variant="caption" muted>
-      About {option.effortSeconds} seconds, plus {option.interruptionSeconds} seconds to switch.
-      {option.informationValue > 0 ? ' Compared for what the check could tell you.' : ' Compared for possible practice benefit.'}
-    </Text> : null}
-    {overBudget ? <Text variant="caption">This activity exceeds your Plan time limit.</Text> : null}
+    <Row>
+      <Text variant="listTitle">{labels[option.action.kind]}{title ? ` · ${title}` : ''}</Text>
+      {overBudget ? <Badge variant="label" state="warning" label="Over your Plan time" /> : null}
+    </Row>
+    <Facts facts={facts} />
   </Stack>;
 }
 
@@ -131,13 +135,16 @@ export function NextAction({ client, packageId, outcomeId, goalRevision }: {
           {decision.options.filter(option => option !== selected).map(option =>
             <OptionEvidence key={option.action.kind} option={option} dailyMinutes={decision.dailyMinutes} />)}
           <Text variant="section" accessibilityRole="header">Decision limits</Text>
-          {decision.goalLabel ? <Text variant="caption">{decision.goalLabel}</Text> : null}
-          {decision.dailyMinutes ? <Text variant="caption">Plan limit: {decision.dailyMinutes} minutes per day</Text> : null}
-          {decision.deadline ? <Text variant="caption">Deadline: {decision.deadline}</Text> : null}
-          {!decision.learningAvailable ? <Text variant="caption">No supported study tasks in this language package.</Text> : null}
-          <Text variant="caption" muted>Estimates use independent responses, not marks, exposure or assisted attempts. The range reflects uncertainty about starting ability, not a measured confidence interval.</Text>
-          <Text variant="caption" muted>Practice effects and effort are assumptions. An estimate never records a review result.</Text>
-          <Text variant="caption" muted>Predictor {decision.predictorVersion} · Policy {decision.policyVersion}</Text>
+          <Facts facts={[
+            ...decision.goalLabel ? [{ label: 'Goal', value: decision.goalLabel }] : [],
+            ...decision.dailyMinutes ? [{ label: 'Daily time', value: `${decision.dailyMinutes} minutes` }] : [],
+            ...decision.deadline ? [{ label: 'Deadline', value: decision.deadline }] : [],
+            ...decision.learningAvailable ? [] : [{ label: 'Study tasks', value: 'None in this language package' }],
+            { label: 'Counts', value: 'Independent responses only; not marks, exposure or assisted attempts' },
+            { label: 'Range', value: 'Uncertainty about starting ability, not a measured confidence interval' },
+            { label: 'Assumed', value: 'Practice effects and effort; an estimate never records a review result' },
+            { label: 'Versions', value: `Predictor ${decision.predictorVersion} · Policy ${decision.policyVersion}` },
+          ]} />
         </Dialog>
       </Row>
     </> : null}

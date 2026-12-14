@@ -7,14 +7,15 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import { Badge } from '@mlearn/ui/badge';
+import { Badge, type BadgeState } from '@mlearn/ui/badge';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { Limits } from './Coverage';
 import { duration } from './limits';
 
-const outcomeLabel: Record<AssessmentItemOutcome, string> = {
-  correct: 'Correct', incorrect: 'Missed', late: 'After time', unanswered: 'Unanswered',
+const outcomeBadge: Record<AssessmentItemOutcome, { readonly label: string; readonly state: BadgeState }> = {
+  correct: { label: 'Correct', state: 'positive' }, incorrect: { label: 'Missed', state: 'negative' },
+  late: { label: 'After time', state: 'warning' }, unanswered: { label: 'Unanswered', state: 'neutral' },
 };
 const progressLabel: Record<AssessmentResult['progress'], string> = {
   in_progress: 'In progress', finished: 'Finished', ended: 'Ended early',
@@ -65,7 +66,7 @@ export function AssessmentResultView({ client, sessionId, onPractice, onClose }:
           <View style={styles.items}>
             {section.items.map(item => <View key={item.targetId} style={styles.item}>
               <Text selectable>{item.label}</Text>
-              <Badge variant="label" label={outcomeLabel[item.outcome]} />
+              <Badge variant="label" {...outcomeBadge[item.outcome]} />
             </View>)}
           </View>
         </Section>;

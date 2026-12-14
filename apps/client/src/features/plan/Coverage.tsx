@@ -1,10 +1,10 @@
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Capability, ScopeCoverage } from '@mlearn/contracts';
-import { Section } from '@mlearn/ui/layout';
+import { Facts, Section } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { Badge } from '@mlearn/ui/badge';
-import { limitText } from './limits';
+import { limitRow } from './limits';
 
 const count = (value: number) => value.toLocaleString();
 
@@ -18,7 +18,7 @@ export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeC
           <Text variant="listTitle">{group.label}</Text>
           {group.availability.state === 'available'
             ? <Text variant="caption" muted>{count(group.targets)} words{group.shared ? ` · ${count(group.shared)} shared` : ''}</Text>
-            : <View style={styles.unavailable}><Badge variant="label" label="Unavailable" />
+            : <View style={styles.unavailable}><Badge variant="label" state="warning" label="Unavailable" />
               <Text variant="caption" muted>{group.availability.reason.kind === 'unsupplied'
                 ? group.availability.reason.reason : 'This language package doesn’t list this group.'}</Text></View>}
         </View>)}
@@ -29,10 +29,10 @@ export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeC
             <Text variant="listTitle">{requirement.label}</Text>
             {capability ? <Text variant="caption" muted>{capability}</Text> : null}
             <View style={styles.counts}>
-              <Badge variant="label" label={`Supported ${count(supported)}`} />
-              <Badge variant="label" label={`Weak ${count(weak)}`} />
-              <Badge variant="label" label={`Unmeasured ${count(unmeasured)}`} />
-              {claimedKnown || claimedUnknown ? <Badge variant="label"
+              <Badge variant="label" state="positive" label={`Supported ${count(supported)}`} />
+              <Badge variant="label" state="warning" label={`Weak ${count(weak)}`} />
+              <Badge variant="label" state="neutral" label={`Unmeasured ${count(unmeasured)}`} />
+              {claimedKnown || claimedUnknown ? <Badge variant="label" state="info"
                 label={`Marked by you ${count(claimedKnown + claimedUnknown)}`} /> : null}
             </View>
           </View>;
@@ -49,9 +49,7 @@ export function Limits({ limits, title, testID }: {
   readonly testID: string;
 }) {
   return <Section title={title}>
-    <View style={styles.rows} testID={testID}>
-      {limits.map((limit, index) => <Text key={`${limit.kind}-${index}`} selectable>{limitText(limit)}</Text>)}
-    </View>
+    <Facts facts={limits.map(limitRow)} testID={testID} />
   </Section>;
 }
 

@@ -28,3 +28,14 @@ Today Settings > Import and export holds one AnkiConnect address, one deck and o
 note type with three field names. Source: review mark (idea) in
 `.mlearn/review/20261214-0448-m16`, pair "desktop-anki", on the connection form
 (address, deck, note type and field inputs).
+
+## 2026-12-14 — Package-checked assessments beside self-grading
+
+> self-graded must also be an option. But packages should offer assessments
+> (automatic mock tests, e.g. JLPT is an MCQ so grading it automatically is
+> easy, some packages may even use an LLM to grade you for example so anything
+> is possible)
+
+Today every package assessment is self-graded. The idea is a package-supplied
+checked form (multiple choice, or a package-chosen grader) offered next to it.
+Source: answer to question 1 in `.mlearn/review/20261214-1003-m12` (Plan assessments).

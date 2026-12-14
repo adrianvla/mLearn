@@ -50,9 +50,10 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   expect(inspected.groups.find(group => group.label === 'Grammar')).toMatchObject({ targets: 0,
     availability: { state: 'unavailable', reason: { kind: 'unsupplied' } } });
   const limits = page.getByTestId('plan-limits');
-  await expect(limits.getByText(/^Nothing can be concluded about Grammar/)).toBeVisible();
-  await expect(limits.getByText(/^This list comes from a community source, not an official syllabus/)).toBeVisible();
-  await expect(limits.getByText('No pass mark is defined, so readiness can’t be concluded.')).toBeVisible();
+  await expect(limits.getByText('Grammar', { exact: true })).toBeVisible();
+  await expect(limits.getByText('Not in this package, nothing concluded', { exact: true })).toBeVisible();
+  await expect(limits.getByText('Community list, not an official syllabus or score', { exact: true })).toBeVisible();
+  await expect(limits.getByText('No pass mark defined', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('m12-coverage.png'), fullPage: true });
 
   // A timed check runs closed-book under the shared learning session; a pause stops its clock.
@@ -75,8 +76,8 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   const result = page.getByTestId('assessment-result');
   await expect(result.getByText(/^7 of 10 correct$/)).toBeVisible();
   const resultLimits = page.getByTestId('assessment-limits');
-  await expect(resultLimits.getByText('You graded each answer after seeing it; answers weren’t checked independently.')).toBeVisible();
-  await expect(resultLimits.getByText(/^JLPT N5 vocabulary: 10 items of [\d,]+ were asked/)).toBeVisible();
+  await expect(resultLimits.getByText('Self-graded after seeing the answer', { exact: true })).toBeVisible();
+  await expect(resultLimits.getByText(/^10 of [\d,]+ asked, [\d,]+ untested$/)).toBeVisible();
   await expect(resultLimits.getByText(/they are not JLPT scores and do not predict a pass/)).toBeVisible();
   await result.screenshot({ path: info.outputPath('m12-result.png') });
   await result.getByRole('button', { name: 'Practise 3 missed items', exact: true }).click();

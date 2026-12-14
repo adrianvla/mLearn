@@ -90,6 +90,17 @@ export function SettingRow({ label, description, children }: PropsWithChildren<{
     {children}
   </View>;
 }
+export interface Fact { readonly label: string; readonly value: ReactNode; readonly testID?: string }
+/** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. */
+export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; readonly testID?: string }) {
+  return <View style={styles.facts} testID={testID}>
+    {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={[styles.fact, index ? styles.factDivided : null]}>
+      <View style={styles.factLabel}><Text variant="caption" muted>{fact.label}</Text></View>
+      <View style={styles.factValue}>{typeof fact.value === 'string'
+        ? <Text variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
+    </View>)}
+  </View>;
+}
 const styles = StyleSheet.create((theme) => ({
   navigationViewport: (compact: boolean) => ({
     width: compact ? '100%' : 200, maxHeight: compact ? '35%' : undefined,
@@ -155,4 +166,11 @@ const styles = StyleSheet.create((theme) => ({
   row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact, maxWidth: '100%' }),
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, borderBottomWidth: 1, borderColor: theme.colors.border },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
+  facts: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
+    backgroundColor: theme.surfaces.card, overflow: 'hidden' },
+  fact: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, rowGap: theme.spacing.tiny,
+    paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
+  factDivided: { borderTopWidth: 1, borderColor: theme.colors.border },
+  factLabel: { flexBasis: 150, flexGrow: 0, flexShrink: 0 },
+  factValue: { flexBasis: 200, flexGrow: 1, flexShrink: 1, minWidth: 0 },
 }));

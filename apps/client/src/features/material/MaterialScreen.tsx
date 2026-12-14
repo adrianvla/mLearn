@@ -411,7 +411,7 @@ export function MaterialScreen() {
           </View>
           <Text selectable variant="caption" muted>{item.material.content.meaning}</Text>
           {item.material.content.context ? <Text selectable muted>{item.material.content.context}</Text> : null}
-          <View style={styles.actions}><Row>{item.material.excluded ? <Badge label="Excluded" variant="label" /> : null}
+          <View style={styles.actions}><Row>{item.material.excluded ? <Badge label="Excluded" variant="label" state="warning" /> : null}
             {selection.enabled ? <Button label="Select" accessibilityLabel={`Select ${item.material.content.phrase || item.material.id}`}
               variant="secondary" size="compact" disabled={!selection.canToggle}
               accessibilityState={{ selected: selection.selected({ kind: 'material', id: item.material.id }) }}
