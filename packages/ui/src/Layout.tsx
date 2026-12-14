@@ -1,4 +1,4 @@
-import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -90,6 +90,12 @@ export function SettingRow({ label, description, children }: PropsWithChildren<{
     {children}
   </View>;
 }
+/** Equal tiles in as many columns as fit, so a set of items scans row by row. */
+export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?: string }>) {
+  return <View style={styles.grid} testID={testID}>
+    {Children.toArray(children).map((child, index) => <View key={index} style={styles.tile}>{child}</View>)}
+  </View>;
+}
 export interface Fact { readonly label: string; readonly value: ReactNode; readonly testID?: string }
 /** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. */
 export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; readonly testID?: string }) {
@@ -166,6 +172,11 @@ const styles = StyleSheet.create((theme) => ({
   row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact, maxWidth: '100%' }),
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, borderBottomWidth: 1, borderColor: theme.colors.border },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
+  tile: { flexGrow: 1, flexBasis: 160, minWidth: 0, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: theme.spacing.small, paddingVertical: theme.spacing.small,
+    paddingHorizontal: theme.spacing.compact, borderRadius: theme.radius, borderWidth: 1,
+    borderColor: theme.colors.border, backgroundColor: theme.surfaces.card },
   facts: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
     backgroundColor: theme.surfaces.card, overflow: 'hidden' },
   fact: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, rowGap: theme.spacing.tiny,
