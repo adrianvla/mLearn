@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WatchTogetherSession } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
+import { followSessionState } from './sessionReads';
 
 export type PlaybackState = { readonly playing: boolean; readonly positionMs: number };
 export type SharedPlayer = {
@@ -13,7 +14,6 @@ export type SharedPlayer = {
   follow(state: PlaybackState): Promise<boolean>;
 };
 
-const READ_MS = 250;
 const DRIFT_MS = 1500;
 const PUBLISH_SPACING_MS = 100;
 
@@ -73,23 +73,10 @@ export function useWatchTogether(client: RuntimeClient | null, focused: boolean,
   const inSession = session !== null;
   useEffect(() => {
     if (!client || !focused) return;
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = async () => {
-      try {
-        const next = await client.watchTogetherState();
-        if (!live) return;
-        present(next);
-        reconcile(next);
-        if (next) timer = setTimeout(read, READ_MS);
-      } catch (cause) {
-        if (!live) return;
-        if (cause instanceof RuntimeError && cause.code === 'busy') timer = setTimeout(read, READ_MS);
-        else setError(together(cause, 'Watch Together stopped responding.'));
-      }
-    };
-    void read();
-    return () => { live = false; clearTimeout(timer); };
+    return followSessionState(() => client.watchTogetherState(), {
+      state: next => { present(next); reconcile(next); },
+      failed: cause => setError(together(cause, 'Watch Together stopped responding.')),
+    });
   }, [client, focused, inSession, present, reconcile]);
 
   const publish = useCallback((state: PlaybackState) => {
