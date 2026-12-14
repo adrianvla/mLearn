@@ -52,6 +52,7 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
     await record(client, (await practice(client, card.id)).session, grade);
   await page.goto(`/plan?packageId=${packageId}`);
   await expect(panel.getByText('Practise a gap', { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('m13-recommendation.png') });
   await inspect();
   await expect(inspector.getByText(/^Continue reading · /)).toBeVisible();
   await expect(inspector.getByText('Defer for now', { exact: true })).toBeVisible();

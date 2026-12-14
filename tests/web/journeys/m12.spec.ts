@@ -55,6 +55,8 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await expect(limits.getByText('Community list, not an official syllabus or score', { exact: true })).toBeVisible();
   await expect(limits.getByText('No pass mark defined', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('m12-coverage.png'), fullPage: true });
+  await limits.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('m12-limits.png') });
 
   // A timed check runs closed-book under the shared learning session; a pause stops its clock.
   // The package also offers a checked form; this run keeps the self-graded one.
@@ -87,6 +89,7 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await expect(page.getByTestId('review-cue')).toBeVisible();
   const practice = (await client.reviewSessions()).find(session => session.mode.kind === 'target_practice');
   expect(practice?.mode.kind === 'target_practice' && practice.mode.items.length).toBe(3);
+  await page.screenshot({ path: info.outputPath('m12-practice.png') });
 
   // Return lands on the same result, which still distinguishes what can and cannot be concluded.
   await page.getByRole('button', { name: 'Back to Plan', exact: true }).click();
