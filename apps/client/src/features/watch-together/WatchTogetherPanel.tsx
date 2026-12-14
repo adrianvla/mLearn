@@ -20,7 +20,7 @@ function SessionState({ together, sourceId, tone, onGoTo, onOpenCopy }: {
   readonly onOpenCopy?: () => void;
 }) {
   const { session, error, pending } = together;
-  const buttonVariant = tone === 'media' ? 'mediaSync' : 'secondary';
+  const buttonVariant = tone === 'media' ? 'media' : 'secondary';
   return <>
     {session?.connection === 'reconnecting' ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">Reconnecting…</Text> : null}
     {session?.connection === 'lost' ? <Row>
@@ -61,10 +61,10 @@ export function WatchTogetherPanel({ together, sourceId, copyText, onHide, onGoT
     focusTarget={focusTarget} onClose={onHide} controls={<>
       <Text tone="media" variant="mediaTitle" muted>Room</Text>
       <Text tone="media" variant="mediaTitle" selectable testID="watch-together-code">{session.roomCode}</Text>
-      <Button label={copied ? 'Copied' : 'Copy code'} size="compact" variant="mediaSync"
+      <Button label={copied ? 'Copied' : 'Copy code'} size="compact" variant="media"
         onPress={() => void copyText(session.roomCode).then(() => setCopied(true), () => setCopied(false))} />
       <Text tone="media" variant="mediaTitle" testID="watch-together-people">{people(session.participants)}</Text>
-      <Button label="Leave room" size="compact" variant="mediaSync" disabled={together.pending !== null}
+      <Button label="Leave room" size="compact" variant="media" disabled={together.pending !== null}
         onPress={() => void together.leave()} />
     </>}>
     <View style={styles.state}>
