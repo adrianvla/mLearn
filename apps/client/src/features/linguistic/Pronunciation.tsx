@@ -14,22 +14,25 @@ export type PronunciationProps = {
     readonly size?: 'default' | 'compact';
     /** Show only package labels, for places that already draw the reading as ruby. */
     readonly labelsOnly?: boolean;
+    /** The shown headword: a plain reading identical to it adds nothing and is omitted. */
+    readonly headword?: string;
 };
 
 /** Static package metadata; no language categories, lookup, or learner state. */
-export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false }: PronunciationProps) {
-    if (labelsOnly ? !presentation?.labels.length
-        : !presentation?.contours.length && !presentation?.labels.length && !presentation?.readings.length && !reading) return null;
+export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false, headword }: PronunciationProps) {
     // Entries can repeat one pattern under several senses; a learner sees each distinct pattern once.
     const contours = presentation?.contours.filter((contour, index, all) => all.findIndex(other =>
         drawnContour(other) === drawnContour(contour)) === index) ?? [];
+    const plain = reading || presentation?.readings.map(span => span.text).join('') || '';
+    const readings = !labelsOnly && !contours.length && plain !== '' && plain !== headword;
+    if (!presentation?.labels.length && (labelsOnly || !contours.length && !readings)) return null;
     return <View style={styles.metadata}>
         {labelsOnly ? null : contours.length ? contours.map(contour =>
             <View key={contour.id} style={styles.alternative}>
                 <PronunciationReading contour={contour} pill compact={size === 'compact'} />
                 {expanded ? <Text variant="detail" tone="media" muted selectable>{contour.label} · {contour.attribution}</Text> : null}
             </View>
-        ) : reading ? <Badge label={reading} variant="reading" size={size} selectable /> :
+        ) : !readings ? null : reading ? <Badge label={reading} variant="reading" size={size} selectable /> :
             presentation?.readings.map(span => <View key={`${span.start}-${span.end}`} accessible
                 accessibilityLabel={span.text}>
                 <Badge label={span.text} variant="reading" size={size} selectable />

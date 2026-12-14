@@ -175,8 +175,7 @@ const styles = StyleSheet.create(theme => ({
         flexGrow: 0, flexShrink: 0, borderTopWidth: 1, borderTopColor: theme.media.border,
         backgroundColor: theme.media.footer
     }, footerContent: {
-        // Inset by the panel radius minus the button radius, so button corners follow the panel's.
-        padding: theme.spacing.tiny, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: theme.spacing.small
+        padding: theme.spacing.small, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: theme.spacing.small
     }, footerWrap: {
         flexWrap: 'wrap'
     }, popover: (opaque: boolean) => ({

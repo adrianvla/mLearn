@@ -405,7 +405,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 ) : null}
                 <Text selectable variant="inspectionBody" tone="media">{entry.summary ?? entry.definition}</Text>
                 <Row>
-                <Pronunciation presentation={entry.presentation} reading={entry.reading} expanded={showPronunciation} />
+                <Pronunciation presentation={entry.presentation} reading={entry.reading} headword={entry.headword} expanded={showPronunciation} />
                 {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="media"
                     accessibilityState={{ expanded: showPronunciation }}
                     onPress={() => setShowPronunciation(value => !value)} /> : null}

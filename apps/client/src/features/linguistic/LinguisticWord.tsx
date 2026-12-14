@@ -7,11 +7,12 @@ import { useScopedTextColoring } from './textColoringContext';
 export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord.types';
 
 /** Static source remains text; only an actual activation makes it a control. */
-export function LinguisticWord({ text, presentation, variant = 'body', activation }: LinguisticWordProps) {
+export function LinguisticWord({ text, presentation, variant = 'body', activation, labelled = false }: LinguisticWordProps) {
     const scale = useInlineLevelScale();
     const starCollapse = useStarCollapse();
     const coloring = useScopedTextColoring();
-    const level = levelFor(presentation?.levels, scale);
+    const scaled = levelFor(presentation?.levels, scale);
+    const level = labelled && presentation?.labels.some(label => label.label === scaled?.label) ? undefined : scaled;
     // Source ruby selects a reading, not an arbitrary pronunciation alternative.
     // Ambiguous variants remain fully available in Inspector.
     const segments = readingSegments(text, presentation?.readings ?? [])

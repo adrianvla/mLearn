@@ -200,7 +200,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   const actions = presentation === 'actions';
   const compact = cards || actions;
   const batchActions = <Row><Button label={cards ? captureAllLabel : 'Capture all eligible in this view'} accessibilityLabel="Capture all eligible in this view"
-      variant={cards ? 'pill' : primary}
+      variant={cards ? 'pill' : primary} tone={cards ? 'info' : undefined} icon={cards ? 'plusCircle' : undefined}
       size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} />
       {failed.length ? <Button label={`Retry failed captures (${failed.length})`} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>
@@ -232,12 +232,13 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       const exclusion = status && candidate.content.targetId ? <Button label={cards ? excluded ? 'Include' : 'Exclude'
         : excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`}
         accessibilityLabel={excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`}
-        variant={cards ? 'pill' : quiet} surface={tone} size="compact" disabled={disabled || pending} onPress={() => {
+        variant={cards ? 'pill' : quiet} surface={tone} size="compact" icon={cards ? excluded ? 'checkCircle' : 'closeCircle' : undefined}
+        disabled={disabled || pending} onPress={() => {
           if (candidate.content.targetId) void exclude(client.prepareCaptureExclusion({ packageId: candidate.content.packageId, targetId: candidate.content.targetId }, !excluded));
         }} /> : null;
       const content = <View style={actions ? styles.action : cards ? styles.card : styles.item(tone === 'media')}>
         {!actions ? <View style={styles.wordHeading(cards)}>
-        {onInspect && cards ? <LinguisticWord text={candidate.surface ?? candidate.content.phrase} presentation={candidate.presentation} variant="listTitle"
+        {onInspect && cards ? <LinguisticWord text={candidate.surface ?? candidate.content.phrase} presentation={candidate.presentation} variant="listTitle" labelled
           activation={{ status: candidate.knowledgeStatus ?? 'pending', onActivate: anchor => onInspect(candidate, anchor) }} />
           : onInspect ? <InlineWord text={candidate.content.phrase} status={candidate.knowledgeStatus ?? 'pending'}
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />
