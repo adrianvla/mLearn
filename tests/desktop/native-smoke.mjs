@@ -998,14 +998,15 @@ try {
   assert.equal((await native({type:'save_theme',document:{...japaneseTheme.theme,textScale:2},
     expectedRevision:japaneseTheme.revision,commandId:randomUUID()})).type,'saved');
   await click('Reload native state');await click('Home');
-  await observeSourceView(`Array.from(document.querySelectorAll('button[aria-label^="銀河("]')).some(node=>
-    node.getClientRects().length&&!node.closest('[aria-hidden="true"]')&&getComputedStyle(node).fontSize==='80px')`);
+  const authoredRubyBase = '[data-testid="subtitle-window"] button[aria-label^="銀河:"] ruby > span:first-child';
+  await observeSourceView(`Array.from(document.querySelectorAll(${JSON.stringify(authoredRubyBase)})).some(node=>
+    node.textContent==='銀河'&&node.getClientRects().length&&!node.closest('[aria-hidden="true"]')&&getComputedStyle(node).fontSize==='80px')`);
   await click('Continue japanese-watch');
   await observedSourceView('Saved enlarged typography must reach actual Japanese source words');
   const japaneseWindowPath = `/session/${session}/window/rect`;
   const japaneseRect = await rpc('GET',japaneseWindowPath);
   try {
-    await observeSourceView(`innerWidth<=420&&!!document.querySelector('[data-testid="subtitle-window"] button[aria-label^="銀河("]')&&Array.from(document.querySelectorAll('[data-testid="subtitle-window"] button')).every(node=>
+    await observeSourceView(`innerWidth<=420&&!!document.querySelector(${JSON.stringify(authoredRubyBase)})&&Array.from(document.querySelectorAll('[data-testid="subtitle-window"] button')).every(node=>
       node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=innerWidth)`);
     await rpc('POST',japaneseWindowPath,{...japaneseRect,width:420,height:560});
     await observedSourceView('Enlarged ruby bases must wrap without horizontal clipping');
