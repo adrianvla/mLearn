@@ -12,7 +12,7 @@ const packageId = 'org.mlearn.english';
 const client = (core: NativeCore) =>
   createRuntimeClient({ commandId: randomUUID, execute: request => core.invoke('runtime_execute', { request }) });
 
-async function pairWithPin(host: Page, guest: Page, hostClient: RuntimeClient) {
+async function pairWithPin(host: Page, guest: Page, hostClient: RuntimeClient, capture?: string) {
   await host.goto('/settings?section=devices');
   await guest.goto('/settings?section=devices');
   await host.getByRole('button', { name: 'Show pairing PIN', exact: true }).click();
@@ -20,6 +20,7 @@ async function pairWithPin(host: Page, guest: Page, hostClient: RuntimeClient) {
   expect(pin).toMatch(/^\d{8}$/);
   const { address, port } = await hostClient.devices({ kind: 'status' });
   await expect(host.getByText(address ?? '', { exact: true })).toBeVisible();
+  if (capture) await host.screenshot({ path: capture });
   await guest.getByLabel('Address and port', { exact: true }).fill(`127.0.0.1:${port}`);
   await guest.getByLabel('Pairing PIN', { exact: true }).fill(pin);
   await guest.getByRole('button', { name: 'Pair and sync', exact: true }).click();
@@ -89,7 +90,7 @@ test('M17 pair devices, continue Review, relay Material, reconcile offline edits
     expect(paused.state).toBe('paused');
 
     // First pairing carries the paused session and its Material to the phone.
-    await pairWithPin(page, phone, a);
+    await pairWithPin(page, phone, a, info.outputPath('devices-pin-desktop.png'));
     await page.screenshot({ path: info.outputPath('devices-desktop.png') });
     await phone.screenshot({ path: info.outputPath('devices-phone.png') });
     expect(await learnerState(b, paused.id)).toEqual(await learnerState(a, paused.id));
@@ -101,6 +102,8 @@ test('M17 pair devices, continue Review, relay Material, reconcile offline edits
     const missing = phone.getByTestId('missing-source');
     await expect(missing.getByText('Book not found on this device', { exact: true })).toBeVisible();
     await expect(missing.getByRole('button', { name: 'Locate', exact: true })).toBeVisible();
+    await missing.scrollIntoViewIfNeeded();
+    await expect(missing).toBeInViewport();
     await phone.screenshot({ path: info.outputPath('missing-book-phone.png') });
     await missing.getByRole('button', { name: 'Skip', exact: true }).click();
     await expect(missing).toHaveCount(0);
@@ -129,11 +132,17 @@ test('M17 pair devices, continue Review, relay Material, reconcile offline edits
     const written = await b.createMaterial(b.prepareMaterial({ ...emptyMaterial(packageId), phrase: 'harbour lantern' }));
     if (written.status !== 'saved') throw new Error('Material was not saved');
     const created = written.material;
+    const held = () => relay.mailboxes().filter(box => box.blobs > 0).map(box => box.id);
     await phone.getByRole('button', { name: 'Sync through relay', exact: true }).click();
-    await expect.poll(() => relay.mailboxes().reduce((sum, box) => sum + box.blobs, 0)).toBeGreaterThan(0);
+    await expect.poll(held).toHaveLength(1);
+    const fromPhone = held()[0];
     await a.devices({ kind: 'relay_sync' });
     expect((await a.material(created.id)).content.phrase).toBe('harbour lantern');
-    expect(relay.mailboxes().reduce((sum, box) => sum + box.blobs, 0)).toBe(0);
+    // The desktop collected the phone's mailbox and posted its own changes to the other one.
+    expect(held()).not.toContain(fromPhone);
+    expect(held()).toHaveLength(1);
+    await b.devices({ kind: 'relay_sync' });
+    expect(held()).toEqual([]);
 
     // Offline on both devices: the desktop edits what the phone removes, and both change one claim.
     const analysis = await a.analyzeDocument(book.source.id, null);
