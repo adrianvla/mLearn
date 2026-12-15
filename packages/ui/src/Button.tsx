@@ -1,9 +1,10 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { Icon, type IconName } from './Icon';
 import { useTooltip } from './Tooltip';
+import { useInteractionState } from './InteractionState';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -26,13 +27,13 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
   const touchLayout = useWindowDimensions().width < 720;
-  const [hovered, setHovered] = useState(false);
-  const blocked = disabled || busy;
+  const interaction = useInteractionState(disabled || busy);
+  const { hovered, pressed, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
   const resolvedIconPosition = iconPosition ?? (variant === 'disclosure'
     || (icon === 'chevronRight' || icon === 'chevronDown') && state.expanded !== undefined ? 'trailing' : 'leading');
@@ -50,8 +51,12 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
     <Pressable {...props} {...hint.handlers}
       {...(Platform.OS === 'web' && accessibilityRole === 'button' ? { 'aria-pressed': state.selected } : {})}
       ref={target} accessibilityRole={accessibilityRole}
-      onHoverIn={event => { setHovered(true); onHoverIn?.(event); }}
-      onHoverOut={event => { setHovered(false); onHoverOut?.(event); }}
+      onHoverIn={event => { interaction.handlers.onHoverIn(); onHoverIn?.(event); }}
+      onHoverOut={event => { interaction.handlers.onHoverOut(); onHoverOut?.(event); }}
+      onPressIn={event => { interaction.handlers.onPressIn(); onPressIn?.(event); }}
+      onPressOut={event => { interaction.handlers.onPressOut(); onPressOut?.(event); }}
+      onFocus={event => { interaction.handlers.onFocus(); onFocus?.(event); }}
+      onBlur={event => { interaction.handlers.onBlur(); onBlur?.(event); }}
       accessibilityLabel={Platform.OS === 'web' && accessibilityValue?.text ? `${name}: ${accessibilityValue.text}` : name}
       accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue}
       accessibilityState={state}
@@ -60,7 +65,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       aria-expanded={props['aria-expanded'] ?? state.expanded}
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
-      style={({ pressed }) => [styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
+      style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
         joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, blocked && styles.disabled]}>
       {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
