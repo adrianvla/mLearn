@@ -242,6 +242,7 @@ pub enum Response {
     StorageUsage {
         categories: Vec<crate::StorageUsage>,
     },
+    Progress { page: crate::ProgressPage },
     HistoryMaintenance {
         result: crate::HistoryMaintenance,
     },

@@ -38,6 +38,7 @@ mod ocr_validation;
 mod plan;
 mod plan_goals;
 mod prediction;
+mod progress;
 mod review;
 mod review_admission;
 mod review_attempt;

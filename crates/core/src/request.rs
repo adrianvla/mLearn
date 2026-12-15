@@ -398,6 +398,7 @@ pub enum Request {
     },
     PlanGoals,
     StorageUsage,
+    Progress { query: crate::ProgressQuery },
     CompactHistory {
         #[serde(rename = "commandId")]
         command_id: String,

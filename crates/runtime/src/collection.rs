@@ -401,6 +401,25 @@ impl Runtime {
                 },
             });
         }
+        self.refresh_collection_catalogs(&query)?;
+        let result = if refresh_material {
+            self.store.refresh_material_collection(&query)
+        } else {
+            self.store.collection(&query)
+        }
+        .map_err(|error| match error {
+            mlearn_storage::StorageError::Conflict => {
+                Failure::Protocol("conflict", error.to_string())
+            }
+            error => Failure::Operation(error.to_string()),
+        })?;
+        Ok(Response::Collection { result })
+    }
+
+    pub(super) fn refresh_collection_catalogs(
+        &mut self,
+        query: &mlearn_core::CollectionQuery,
+    ) -> Result<(), Failure> {
         for (id, package) in &self.installed {
             if query
                 .package_id
@@ -423,18 +442,7 @@ impl Runtime {
                     .map_err(|error| Failure::Operation(error.to_string()))?;
             }
         }
-        let result = if refresh_material {
-            self.store.refresh_material_collection(&query)
-        } else {
-            self.store.collection(&query)
-        }
-        .map_err(|error| match error {
-            mlearn_storage::StorageError::Conflict => {
-                Failure::Protocol("conflict", error.to_string())
-            }
-            error => Failure::Operation(error.to_string()),
-        })?;
-        Ok(Response::Collection { result })
+        Ok(())
     }
 }
 

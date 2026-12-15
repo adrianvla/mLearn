@@ -258,6 +258,17 @@ impl Runtime {
             | Request::PlanCoverage { .. }
             | Request::PrepareAssessment { .. }
             | Request::AssessmentResult { .. }) => self.plan(request),
+            Request::Progress { query } => {
+                if let Some(scope) = &query.scope {
+                    if scope.surface == mlearn_core::CollectionSurface::Knowledge
+                        && scope.package_id.as_ref().is_none_or(|id| !self.installed.contains_key(id)) {
+                        return Err(Failure::Operation("Install the selected language package".into()));
+                    }
+                    self.refresh_collection_catalogs(scope)?;
+                }
+                Ok(Response::Progress { page: self.store.progress(&query)
+                    .map_err(|e| Failure::Operation(e.to_string()))? })
+            }
             Request::CompactHistory { command_id, explicit } => Ok(Response::HistoryMaintenance {
                 result: self.store.compact_history(&command_id, explicit, review::now()?)
                     .map_err(|e| Failure::Operation(e.to_string()))?,

@@ -115,7 +115,7 @@ fn item_ids(
     Ok(ids)
 }
 
-fn compile_selection(
+pub(crate) fn compile_selection(
     db: &Connection,
     query: &CollectionQuery,
     explicit: Option<&BTreeSet<&str>>,

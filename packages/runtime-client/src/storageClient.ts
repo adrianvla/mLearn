@@ -1,4 +1,6 @@
-import type { HistoryMaintenance, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
+import type { HistoryEntry, HistoryMaintenance, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
+import { isCollectionFilter } from './collectionProtocol';
+import { isReviewConditions } from './reviewProtocol';
 import { RuntimeError } from './errors';
 
 const categories = new Set<StorageCategory>([
@@ -9,6 +11,40 @@ const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const count = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const text = (value: unknown, max = 512): value is string =>
+  typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= max;
+
+function observation(value: unknown): value is ProgressObservation {
+  return object(value) && text(value.targetId) && text(value.capability)
+    && (value.assessed === null || typeof value.assessed === 'boolean')
+    && (value.quality === null || value.quality === 'missed' || value.quality === 'struggled' || value.quality === 'fluent')
+    && (value.method === 'remembered' || value.method === 'worked_out')
+    && typeof value.easy === 'boolean' && typeof value.validated === 'boolean';
+}
+
+function entry(value: unknown): value is HistoryEntry {
+  return object(value) && count(value.at) && count(value.attempts) && value.attempts > 0
+    && object(value.period) && (
+      (value.period.kind === 'detail' && value.attempts === 1 && text(value.period.attemptId))
+      || (value.period.kind === 'summary' && !Object.hasOwn(value.period, 'attemptId')
+        && (value.period.days === 1 || value.period.days === 7)))
+    && text(value.packageId) && text(value.packageRevision) && (value.materialId === null || text(value.materialId))
+    && (value.direction === 'written' || value.direction === 'focused' || value.direction === 'audio')
+    && count(value.contract) && value.contract > 0 && text(value.probe, 256)
+    && (value.purpose === 'review' || value.purpose === 'practice' || value.purpose === 'calibration' || value.purpose === 'assessment')
+    && isReviewConditions(value.conditions) && Array.isArray(value.observations)
+    && value.observations.length <= 32 && value.observations.every(observation);
+}
+
+function progressPage(value: unknown, query: ProgressQuery): value is ProgressPage {
+  return object(value) && count(value.attempts) && count(value.assessed)
+    && count(value.fluent) && value.fluent <= value.assessed
+    && Array.isArray(value.items) && value.items.length <= 16 && value.items.every(entry)
+    && value.items.every(item => (!query.scope?.packageId || item.packageId === query.scope.packageId)
+      && (query.capability === null || (item.observations.length > 0
+        && item.observations.every(row => row.capability === query.capability))))
+    && (value.next === null || (value.items.length > 0 && text(value.next, 256) && value.next !== query.after));
+}
 
 function usage(value: unknown): value is StorageUsage {
   return object(value) && Object.keys(value).length === 4
@@ -19,6 +55,18 @@ function usage(value: unknown): value is StorageUsage {
 
 export function createStorageClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>, commandId: () => string) {
   return {
+    async progress(input: ProgressQuery, signal?: AbortSignal): Promise<ProgressPage> {
+      const query = structuredClone(input);
+      if ((query.scope !== null && (query.scope.after !== null || !isCollectionFilter(query.scope.filter)))
+        || (query.after !== null && !text(query.after, 256))
+        || (query.capability !== null && !text(query.capability))) {
+        throw new RuntimeError('invalid_request', 'Invalid history scope.');
+      }
+      const reply = await request({ type: 'progress', query }, signal);
+      if (!object(reply) || reply.type !== 'progress' || !progressPage(reply.page, query))
+        throw new RuntimeError('protocol', 'Malformed progress page.');
+      return reply.page;
+    },
     prepareHistoryMaintenance: (explicit: boolean) => ({ commandId: commandId(), explicit }),
     async compactHistory(command: { readonly commandId: string; readonly explicit: boolean }): Promise<HistoryMaintenance> {
       const reply = await request({ type: 'compact_history', commandId: command.commandId, explicit: command.explicit });

@@ -137,6 +137,26 @@ fn archive_retains_two_keys_schedule_and_content_after_restart() {
     let keys = [review::key("meaning"), review::key("reading")];
     let knowledge = store.knowledge(&keys).unwrap();
     let prediction = store.decision_prediction(&item, &keys[0], 200).unwrap();
+    let query = ProgressQuery {
+        scope: Some(CollectionQuery {
+            package_id: Some("package".into()),
+            surface: CollectionSurface::Material,
+            filter: CollectionFilter::Text {
+                text: "term".into(),
+            },
+            sort: CollectionSort::Default,
+            after: None,
+        }),
+        capability: None,
+        after: None,
+    };
+    let page = store.progress(&query).unwrap();
+    assert_eq!((page.attempts, page.assessed, page.fluent), (2, 4, 4));
+    assert!(
+        page.items
+            .iter()
+            .all(|row| matches!(row.period, HistoryPeriod::Detail { .. }))
+    );
     assert_eq!(
         store
             .compact_history("small", false, NOW)
@@ -170,6 +190,27 @@ fn archive_retains_two_keys_schedule_and_content_after_restart() {
         done
     );
     assert_eq!(store.knowledge(&keys).unwrap(), knowledge);
+    let page = store.progress(&query).unwrap();
+    assert_eq!((page.attempts, page.assessed, page.fluent), (2, 4, 4));
+    assert_eq!(page.items.len(), 2);
+    assert!(
+        page.items
+            .iter()
+            .all(|row| matches!(row.period, HistoryPeriod::Summary { days: 7 }))
+    );
+    let single = store
+        .progress(&ProgressQuery {
+            capability: Some("meaning".into()),
+            ..query
+        })
+        .unwrap();
+    assert_eq!((single.attempts, single.assessed, single.fluent), (2, 2, 2));
+    assert!(
+        single
+            .items
+            .iter()
+            .all(|row| row.observations.len() == 1 && row.observations[0].capability == "meaning")
+    );
     assert_eq!(
         store.decision_prediction(&item, &keys[0], 200).unwrap(),
         prediction

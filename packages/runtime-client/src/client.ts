@@ -154,6 +154,7 @@ export function createRuntimeClient(transport: Transport) {
     return scopedRequest(command,capability,()=>capability.begin(),true,signal);
   }
   async function request(command:Request,signal?:AbortSignal):Promise<Response>{
+    if(command.type==='progress'||command.type==='storage_usage')return boundedRead(command,signal);
     if(command.type==='search_document'||command.type==='knowledge_evidence'||command.type==='graph_neighborhood'||command.type==='prepare_source_practice'||command.type==='prepare_calibration'||command.type==='preview_authored_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
       const capability=transport.reviewValidation;
