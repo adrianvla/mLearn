@@ -1,8 +1,9 @@
-import { useState, type PropsWithChildren } from 'react';
+import type { PropsWithChildren } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { useInteractionState } from './InteractionState';
 
 export function ActivityCard({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, children }: PropsWithChildren<{
   readonly title: string;
@@ -14,10 +15,9 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
   readonly disabled?: boolean;
 }>) {
   const { theme } = useUnistyles();
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [pressed, setPressed] = useState(false);
-  const header = <View pointerEvents="none" style={[styles.header, disabled && styles.disabledHeader]}>
+  const interaction = useInteractionState(disabled);
+  const { hovered, focused, pressed, disabled: blocked } = interaction.state;
+  const header = <View pointerEvents="none" style={[styles.header, blocked && styles.disabledHeader]}>
     <View style={styles.icon}><Icon name={icon} size={22} color={theme.colors.text} /></View>
     <View style={styles.copy}>
       <Text variant="section" accessibilityRole="header">{title}</Text>
@@ -25,15 +25,12 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
     </View>
   </View>;
   const action = <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-    disabled={disabled} onPress={onPress}
-    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
-    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
+    disabled={blocked} onPress={onPress} {...interaction.handlers}
     style={Platform.OS === 'web' ? styles.stretchedAction : styles.nativeAction}>
     {Platform.OS === 'web' ? null : header}
   </Pressable>;
-  return <View style={[styles.card, !disabled && (hovered || pressed) && styles.hover,
-    !disabled && focused && styles.focus]}>
+  return <View style={[styles.card, !blocked && (hovered || pressed) && styles.hover,
+    !blocked && focused && styles.focus]}>
     {action}
     {Platform.OS === 'web' ? header : null}
     <View style={styles.content}>{children}</View>
