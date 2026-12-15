@@ -7,7 +7,7 @@ the product's own theme path. Expo Router app for web, iOS and Android.
 npm run dev:gallery                      # web, http://localhost:8081
 npm run ios -w @mlearn/ui-gallery        # development build (not Expo Go)
 npm run android -w @mlearn/ui-gallery
-npm run check:gallery                    # CI: export, render in Chromium, fail on missing/crashing
+npm run check:gallery                    # CI: interaction-state lint, then render every export in Chromium
 ```
 
 - **Discovery**: `src/catalog.ts` walks `packages/ui/src` with `require.context`
@@ -20,3 +20,5 @@ npm run check:gallery                    # CI: export, render in Chromium, fail 
 - **Toggles**: theme, surface level 0-2 (canvas, navigation, content), text scale, and a
   forced interaction state through `InteractionStateOverride` from `@mlearn/ui/interaction-state`.
 - A component that throws shows a red "Needs fixture" card with the error.
+- `mlearn/interaction-state` (ESLint, `tools/eslint/`) rejects hover/press/focus handlers that set
+  component state outside `packages/ui/src/primitives`; use `useInteractionState` so the gallery can force it.
