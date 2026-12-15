@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { Image, Platform, Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from './Text';
+import { useInteractionState } from './InteractionState';
 import type { SourceThumbnail } from './InlineWordDocument';
 export type { SourceThumbnail } from './InlineWordDocument';
 
@@ -17,19 +17,17 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const interaction = useInteractionState(disabled);
+  const { hovered, focused, pressed, disabled: blocked } = interaction.state;
   const counter = page ?? ordinal;
   const label = page === null ? `Read ${Array.from(text.slice(0, 160)).slice(0, 80).join('')}`
     : `Page ${page + 1}${marked ? ', text recognized' : ''}`;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
-    accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
-    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
-    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    style={({ pressed }) => [styles.preview, selected && styles.selected,
-      !disabled && (hovered || pressed) && styles.hover, focused && styles.focus,
-      disabled && styles.disabled]}>
+    accessibilityState={{ selected, disabled: blocked }} disabled={blocked} onPress={onPress} {...interaction.handlers}
+    style={[styles.preview, selected && styles.selected,
+      !blocked && (hovered || pressed) && styles.hover, focused && styles.focus,
+      blocked && styles.disabled]}>
     {thumbnail ? <Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors />
       : <View style={styles.copy}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
