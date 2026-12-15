@@ -26,6 +26,10 @@ pub fn material_id(admission: &ReviewAdmission) -> MaterialId {
 }
 
 pub fn admission(store: &mut ProfileStore, command: &str) -> ReviewAdmission {
+    admission_for(store, command, "stable")
+}
+
+pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> ReviewAdmission {
     let result = store
         .create_material(&MaterialCreate {
             command_id: command.into(),
@@ -33,7 +37,7 @@ pub fn admission(store: &mut ProfileStore, command: &str) -> ReviewAdmission {
             media_imports: vec![],
             content: MaterialContent {
                 package_id: "package".into(),
-                target_id: Some("stable".into()),
+                target_id: Some(target.into()),
                 package_revision: Some("revision".into()),
                 sense: None,
                 phrase: command.into(),
@@ -89,13 +93,19 @@ pub fn admission(store: &mut ProfileStore, command: &str) -> ReviewAdmission {
                     id: "meaning".into(),
                     label: "Meaning".into(),
                     mnemonic: None,
-                    key: Some(key("meaning")),
+                    key: Some(KnowledgeKey {
+                        target_id: target.into(),
+                        ..key("meaning")
+                    }),
                 },
                 ReviewTarget {
                     id: "reading".into(),
                     label: "Reading".into(),
                     mnemonic: None,
-                    key: Some(key("reading")),
+                    key: Some(KnowledgeKey {
+                        target_id: target.into(),
+                        ..key("reading")
+                    }),
                 },
             ],
             supplied: vec![],
