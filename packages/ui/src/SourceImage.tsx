@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useInteractionState } from './InteractionState';
 
 /** A cover changes presentation, never the underlying source or observation. */
 export function DocumentReadingCover({ text }: { readonly text: string }) {
-    const [hovered, setHovered] = useState(false);
+    const interaction = useInteractionState();
     const [revealed, setRevealed] = useState(false);
-    const visible = hovered || revealed;
+    const visible = interaction.state.hovered || revealed;
     return <button type="button" aria-label={revealed ? `Hide reading annotation: ${text}` : 'Reveal reading annotation'}
         aria-pressed={revealed} title={visible ? text : undefined}
-        onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true); }}
-        onPointerLeave={() => setHovered(false)}
-        onClick={() => { setHovered(false); setRevealed(value => !value); }}
+        onPointerEnter={event => { if (event.pointerType === 'mouse') interaction.handlers.onHoverIn(); }}
+        onPointerLeave={interaction.handlers.onHoverOut}
+        onClick={() => { interaction.handlers.onHoverOut(); setRevealed(value => !value); }}
         style={{ display: 'block', width: '100%', height: '100%', padding: 0, margin: 0, border: 0,
             background: visible ? 'transparent' : '#FFFFFF', cursor: 'help', pointerEvents: 'auto' }} />;
 }
