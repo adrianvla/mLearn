@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { AccessibilityInfo, Platform, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
+import { useInteractionState } from './InteractionState';
 
 /** Media controls share hover/focus disclosure; touch always retains a close target. */
 export function MediaOverlay({ children, controls, onClose, closeLabel, variant, testID, backdrop = 'source', focusTarget }: {
@@ -13,13 +14,13 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     readonly focusTarget?: () => View | null;
 } & ({ readonly variant: 'cards'; readonly controls?: never }
     | { readonly variant: 'synchronization'; readonly controls: ReactNode })) {
-    const [hovered, setHovered] = useState(false);
-    const [focused, setFocused] = useState(false);
+    const interaction = useInteractionState();
+    const { hovered, focused } = interaction.state;
     const touchLayout = useWindowDimensions().width < 720 || Platform.OS !== 'web';
     const revealed = touchLayout || hovered || focused;
     const focus = Platform.OS === 'web' ? {
-        onFocus: () => setFocused(true),
-        onBlur: () => setFocused(false),
+        onFocus: interaction.handlers.onFocus,
+        onBlur: interaction.handlers.onBlur,
     } : {};
     const close = <View pointerEvents={revealed ? 'auto' : 'none'}
         aria-hidden={!revealed} style={[styles.close(revealed, variant, touchLayout),
@@ -35,8 +36,8 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
             }} />
     </View>;
     return <View {...focus} testID={testID} style={styles.panel(variant, revealed)}
-        onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') setHovered(true); }}
-        onPointerLeave={() => setHovered(false)}>
+        onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
+        onPointerLeave={interaction.handlers.onHoverOut}>
         {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(variant, revealed, backdrop)} /> : null}
         {close}
         <View style={styles.content(variant)}>
