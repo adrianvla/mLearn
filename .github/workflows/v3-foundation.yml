@@ -49,6 +49,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build:web
+      # Every component exported from @mlearn/ui must render in the UI gallery.
+      - run: npm run check:gallery
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }

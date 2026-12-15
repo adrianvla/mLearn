@@ -1,0 +1,64 @@
+import { useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StyleSheet } from 'react-native-unistyles';
+import { SegmentedControl } from '@mlearn/ui/segmented-control';
+import { Text } from '@mlearn/ui/text';
+import { TextField } from '@mlearn/ui/text-field';
+import { catalog } from '../catalog';
+import { ComponentSection } from '../ComponentSection';
+import { useGallerySettings, type ForcedState, type GallerySettings } from '../GallerySettings';
+
+const scales = ['0.85', '1', '1.25', '1.5'];
+const states: readonly { value: ForcedState; label: string }[] = [
+  { value: 'none', label: 'Live' }, { value: 'hovered', label: 'Hover' }, { value: 'pressed', label: 'Pressed' },
+  { value: 'focused', label: 'Focus' }, { value: 'disabled', label: 'Disabled' }];
+
+function Control({ label, children }: { readonly label: string; readonly children: React.ReactNode }) {
+  return <View style={styles.control}><Text variant="detail" muted>{label}</Text>{children}</View>;
+}
+
+export default function Gallery() {
+  const { settings, update } = useGallerySettings();
+  const params = useLocalSearchParams<{ component?: string }>();
+  const filter = (params.component ?? '').toLowerCase();
+  const shown = catalog.filter(entry => entry.id.toLowerCase().includes(filter));
+  const unmigrated = catalog.filter(entry => entry.interaction === 'own').map(entry => entry.name);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <View style={styles.header}>
+      <Text variant="heading">UI Gallery</Text>
+      <Text variant="caption" muted testID={ready ? 'gallery-ready' : undefined}>
+        {`${catalog.length} components from @mlearn/ui`}
+      </Text>
+    </View>
+    <View style={styles.controls}>
+      <Control label="Theme"><SegmentedControl value={settings.scheme}
+        options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]}
+        onValueChange={scheme => update({ scheme: scheme as GallerySettings['scheme'] })} /></Control>
+      <Control label="Surface"><SegmentedControl value={String(settings.surface)}
+        options={['0', '1', '2'].map(value => ({ value, label: value }))}
+        onValueChange={surface => update({ surface: Number(surface) as GallerySettings['surface'] })} /></Control>
+      <Control label="Text scale"><SegmentedControl value={String(settings.textScale)}
+        options={scales.map(value => ({ value, label: `${value}×` }))}
+        onValueChange={scale => update({ textScale: Number(scale) })} /></Control>
+      <Control label="State"><SegmentedControl value={settings.state} options={states}
+        onValueChange={state => update({ state: state as ForcedState })} /></Control>
+      <Control label="Filter"><TextField label="Filter components" variant="search" value={params.component ?? ''}
+        onChangeText={component => router.setParams({ component: component || undefined })} /></Control>
+    </View>
+    {unmigrated.length ? <Text variant="detail" muted selectable>
+      {`Own interaction, not on useInteractionState yet: ${unmigrated.join(', ')}`}
+    </Text> : null}
+    {shown.map(entry => <ComponentSection key={entry.id} entry={entry} />)}
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create(theme => ({
+  page: { flex: 1, backgroundColor: theme.shell.canvas },
+  content: { padding: theme.spacing.large, gap: theme.spacing.small },
+  header: { gap: theme.spacing.tiny },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.medium, paddingVertical: theme.spacing.small },
+  control: { gap: theme.spacing.tiny, minWidth: 180 },
+}));

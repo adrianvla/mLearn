@@ -1,0 +1,11 @@
+node_modules/
+.expo/
+dist/
+expo-env.d.ts
+.metro-health-check*
+*.tsbuildinfo
+# Written by scripts/extract-props.mjs from the @mlearn/ui sources.
+src/generated/
+# generated native folders
+/ios
+/android

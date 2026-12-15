@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "mLearn UI Gallery",
+    "slug": "mlearn-ui-gallery",
+    "version": "3.0.0",
+    "orientation": "default",
+    "scheme": "mlearn-ui-gallery",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "net.kikan.mlearn.uigallery"
+    },
+    "android": {
+      "package": "net.kikan.mlearn.uigallery"
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "reactCompiler": true
+    }
+  }
+}
