@@ -20,27 +20,27 @@ pub(crate) fn migrate(tx: &Connection) -> Result<(), StorageError> {
     // Existing Material, removals and claims enter the journal so a first pairing carries
     // them. Review history recorded before this step has no replayable commands and stays local.
     tx.execute_batch("
-        CREATE TABLE device_peers(
+        CREATE TABLE IF NOT EXISTS device_peers(
             id TEXT PRIMARY KEY, secret BLOB NOT NULL CHECK(length(secret)=32),
             joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER,
             sent INTEGER NOT NULL DEFAULT 0, relayed INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE device_relay(id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL);
-        CREATE TABLE device_journal(
+        CREATE TABLE IF NOT EXISTS device_relay(id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS device_journal(
             sequence INTEGER PRIMARY KEY, kind TEXT NOT NULL, command_id TEXT NOT NULL,
             payload TEXT NOT NULL, clock INTEGER NOT NULL, target TEXT, origin TEXT,
             UNIQUE(kind, command_id));
-        CREATE INDEX device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
-        CREATE INDEX device_journal_clock ON device_journal(clock);
-        CREATE TABLE device_conflicts(
+        CREATE INDEX IF NOT EXISTS device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS device_journal_clock ON device_journal(clock);
+        CREATE TABLE IF NOT EXISTS device_conflicts(
             command_id TEXT PRIMARY KEY, kind TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL);
-        INSERT INTO device_journal(kind,command_id,payload,clock,target)
+        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
             SELECT 'material_put','snapshot:'||id,
                 json_object('id',id,'content',json(content),'excluded',json(CASE excluded WHEN 0 THEN 'false' ELSE 'true' END)),
                 1,'material:'||id FROM materials ORDER BY id;
-        INSERT INTO device_journal(kind,command_id,payload,clock,target)
+        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
             SELECT 'material_remove','snapshot:'||id,json_object('id',id),1,'material:'||id
             FROM material_removals ORDER BY id;
-        INSERT INTO device_journal(kind,command_id,payload,clock,target)
+        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
             SELECT 'claim',command_id,
                 json_object('key',json(json_extract(projection,'$.key')),
                     'claim',json(CASE json_type(projection,'$.claim') WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE 'null' END),
