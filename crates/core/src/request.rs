@@ -397,6 +397,7 @@ pub enum Request {
         query: crate::CalibrationQuery,
     },
     PlanGoals,
+    StorageUsage,
     LearningDecision {
         #[serde(rename = "packageId")]
         package_id: String,

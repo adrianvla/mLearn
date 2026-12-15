@@ -46,6 +46,7 @@ mod review_receipts;
 mod review_state;
 mod review_target_practice;
 mod speech;
+mod storage_usage;
 mod view_preferences;
 mod watch;
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord};

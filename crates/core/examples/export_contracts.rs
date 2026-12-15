@@ -263,6 +263,8 @@ fn main() {
         LearningAction::decl(),
         LearningOption::decl(),
         LearningDecision::decl(),
+        StorageCategory::decl(),
+        StorageUsage::decl(),
         PredictionHistory::decl(),
         RetrievalPrediction::decl(),
         PlanGoalSave::decl(),
