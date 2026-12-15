@@ -13,14 +13,23 @@ const SERVICE: &str = "_mlearn-sync._tcp.local.";
 const SOFT_PEER_LIMIT: usize = 5;
 pub(crate) type Profile = Arc<Mutex<Runtime>>;
 
-struct Beacon(ServiceDaemon);
+struct Beacon(ServiceDaemon, Option<String>);
 impl Drop for Beacon {
-    fn drop(&mut self) { let _ = self.0.shutdown(); }
+    // Withdraw the advertisement (a goodbye record) before stopping; otherwise peers keep
+    // listing a closed invitation until their cache expires.
+    fn drop(&mut self) {
+        if let Some(name) = &self.1
+            && let Ok(done) = self.0.unregister(name)
+        {
+            let _ = done.recv_timeout(Duration::from_secs(1));
+        }
+        let _ = self.0.shutdown();
+    }
 }
 fn advertise(port: u16) -> Option<Beacon> {
-    let beacon = Beacon(ServiceDaemon::new().ok()?);
     let name = format!("mlearn-{port}");
     let info = ServiceInfo::new(SERVICE, &name, &format!("{name}.local."), "", port, None).ok()?;
+    let beacon = Beacon(ServiceDaemon::new().ok()?, Some(info.get_fullname().to_owned()));
     beacon.0.register(info.enable_addr_auto()).ok()?;
     Some(beacon)
 }
@@ -37,7 +46,7 @@ fn lan_address() -> std::net::IpAddr {
         .unwrap_or(std::net::Ipv4Addr::LOCALHOST.into())
 }
 fn discover() -> io::Result<Vec<String>> {
-    let daemon = Beacon(ServiceDaemon::new().map_err(io::Error::other)?);
+    let daemon = Beacon(ServiceDaemon::new().map_err(io::Error::other)?, None);
     let events = daemon.0.browse(SERVICE).map_err(io::Error::other)?;
     let until = Instant::now() + Duration::from_secs(2);
     let mut nearby = Vec::new();
