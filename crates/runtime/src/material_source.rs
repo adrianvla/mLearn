@@ -148,6 +148,7 @@ impl Runtime {
                 anchor,
             });
         }
+        self.require_local_source(&anchor)?;
         if matches!(&anchor.locator, SourceLocator::Image { .. }) {
             return self.return_image_anchor(anchor, epoch);
         }
@@ -188,6 +189,33 @@ impl Runtime {
             .save_source(&source)
             .map_err(|e| Failure::Operation(e.to_string()))?;
         Ok(Response::MaterialSource { window, anchor })
+    }
+
+    // Anchors travel between devices; the file behind one may exist only on the device
+    // that captured it. That is an explicit state the learner resolves, not a failure.
+    fn require_local_source(&self, anchor: &SourceAnchor) -> Result<(), Failure> {
+        let failure = |error: mlearn_storage::StorageError| Failure::Operation(error.to_string());
+        let path = match &anchor.locator {
+            SourceLocator::Message { .. } | SourceLocator::Image { .. } => return Ok(()),
+            SourceLocator::Document { .. } => self
+                .store
+                .document(&anchor.source_id)
+                .map_err(failure)?
+                .map(|record| record.document_path),
+            SourceLocator::Video { .. } => self
+                .store
+                .find_source(&anchor.source_id)
+                .map_err(failure)?
+                .map(|record| record.media_path),
+        };
+        if path.is_some_and(|path| std::path::Path::new(&path).is_file()) {
+            Ok(())
+        } else {
+            Err(Failure::Protocol(
+                "source_missing",
+                "This source is not on this device".into(),
+            ))
+        }
     }
 
     fn validate_document_anchor(
