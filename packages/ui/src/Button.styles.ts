@@ -27,28 +27,11 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
 /** Variants whose pointer height is not the shared control height keep their own and get no hit padding. */
 const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant === 'pill' || variant === 'dictionary' || variant === 'mediaSync' || variant === 'mediaClose';
 
-/** Pointer buttons at the shared control height are shorter than a hit target, so a padded pressable surrounds them. */
-export const paddedHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
+/** Pointer buttons at the shared control height are shorter than a hit target, so the element itself grows past its surface. */
+const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
   Platform.OS === 'web' && !touchLayout && size !== 'row' && !ownsHeight(variant);
 
 export default StyleSheet.create(theme => ({
-  /**
-   * The pressable is the real hit box: padded to the touch height and pulled back by the same margin, so the
-   * flow footprint stays the visible surface (`root`) while the element itself measures at least 44 px.
-   */
-  hit: (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) => {
-    const visual = size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
-    const pad = (theme.controls.height.touch - visual) / 2;
-    return {
-      width: variant === 'dictionary' ? 300 : undefined,
-      minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : undefined,
-      maxWidth: '100%',
-      alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
-      paddingVertical: pad, marginVertical: -pad,
-      _web: { outlineStyle: 'none' },
-    };
-  },
-  focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 } },
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
     const pills = surface === 'media' ? theme.media.pills : theme.pills;
     const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
@@ -60,15 +43,23 @@ export default StyleSheet.create(theme => ({
     const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const tinted = toned(variant, tone);
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
+    // The element is `pad` taller than its surface on each side: a transparent border outside the painted padding box,
+    // pulled back by a negative margin so the flow footprint and the paint stay those of the surface.
+    const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
+    const radius = variant === 'preview' ? height / 2 : theme.radius;
+    const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
+        : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
+    const borderColor = tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
+        : variant === 'navigation' && !selected ? 'transparent'
+        : variant === 'preview' ? theme.controls.outline
+        : variant === 'primary' ? theme.colors.accent : variant === 'media' || variant === 'mediaFloating' ? theme.media.border : theme.colors.border;
     return {
       minHeight: size === 'row' ? 72 : 44,
-      ...(paddedHit(variant, size, touchLayout) ? { flexGrow: 1, alignSelf: 'stretch' }
-        : { alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined }),
+      alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
       width: variant === 'dictionary' ? 300 : undefined,
       minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || touchLayout || Platform.OS !== 'web' ? 44 : undefined,
       paddingVertical: theme.spacing.small,
-      paddingHorizontal: variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
-        : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium,
+      paddingHorizontal,
       ...(size !== 'row' ? side(44) : {}),
       justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
@@ -76,10 +67,7 @@ export default StyleSheet.create(theme => ({
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
       borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
       borderWidth: borderless ? 0 : 1,
-      borderColor: tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
-        : variant === 'navigation' && !selected ? 'transparent'
-        : variant === 'preview' ? theme.controls.outline
-        : variant === 'primary' ? theme.colors.accent : variant === 'media' || variant === 'mediaFloating' ? theme.media.border : theme.colors.border,
+      borderColor,
       // A selected toggle must not read as an unselected field (dark themes give both the same tint).
       backgroundColor: tinted ? pills[tone].surface : selected && variant === 'navigation' && size === 'row' ? theme.surfaces.secondary
         : selected && variant === 'secondary' ? `${theme.colors.accent.slice(0, 7)}2E` : selectedSurface ? theme.controls.selected
@@ -92,7 +80,16 @@ export default StyleSheet.create(theme => ({
         ...(variant === 'quiet' && !iconOnly && !tinted ? { backdropFilter: theme.controls.backdrop,
           backgroundColor: theme.controls.quiet } : {}),
         ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
-          : size !== 'row' ? { minHeight: height, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
+          : size !== 'row' ? { minHeight: height + 2 * pad, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
+        // The visible outline is drawn inside the painted padding box; the corner radius grows by `pad` vertically so the
+        // painted box keeps the theme radius.
+        ...(pad ? {
+          borderTopWidth: pad, borderBottomWidth: pad, borderLeftWidth: 0, borderRightWidth: 0, borderColor: 'transparent',
+          marginVertical: -pad, paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1),
+          backgroundClip: 'padding-box', outlineOffset: -pad,
+          borderRadius: `${radius}px / ${radius + pad}px`,
+          boxShadow: borderless ? undefined : `inset 0 0 0 1px ${borderColor}`,
+        } : {}),
         ...(variant === 'pill' ? {
           backgroundImage: `linear-gradient(${pills[tone].top}, ${pills[tone].surface})`,
           boxShadow: 'inset 0 1px 0 #FFFFFF08',
