@@ -8,7 +8,9 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'media
   /** One choice in a list of alternatives: left-aligned, transparent until selected. */
   | 'option'
   /** Flush status-bar item: no outline or fill until hovered. */
-  | 'status';
+  | 'status'
+  /** Action inside the touch control capsule: bare on its dark surface, filled only while selected. */
+  | 'capsule';
 export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info';
 /** `large` sizes a pill up for tablet widths. */
 export type ButtonSize = 'default' | 'compact' | 'row' | 'large';
@@ -25,7 +27,7 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
     : (variant === 'navigation' || variant === 'segment') && !selected ? theme.colors.muted
     : variant === 'dictionary' || variant === 'mediaSync' ? theme.media.muted
     : variant === 'disclosure' || variant === 'option' ? surface === 'media' ? theme.media.text : theme.colors.text
-    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? theme.media.text : theme.colors.text;
+    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'capsule' ? theme.media.text : theme.colors.text;
 }
 
 /** Variants whose pointer height is not the shared control height keep their own and get no hit padding. */
@@ -37,13 +39,13 @@ const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boole
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
-    const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const transparent = variant === 'capsule' || variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
-    const borderless = variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const borderless = variant === 'capsule' || variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
     // Icon-only buttons are square: their width is their height.
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
-    const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
+    const selectedSurface = selected && (variant === 'capsule' || variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const tinted = toned(variant, tone);
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
     const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
@@ -78,6 +80,7 @@ export default StyleSheet.create(theme => ({
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
       ...material,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
+      ...(variant === 'capsule' ? { borderRadius: 999 } : {}),
       ...(borderless ? { borderWidth: 0 } : {}),
       ...(variant === 'navigation' && !selected ? { borderColor: 'transparent' } : {}),
       _web: {
@@ -122,7 +125,7 @@ export default StyleSheet.create(theme => ({
   hover: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface) => toned(variant, tone) || variant === 'pill'
     ? pill(theme, { tone, palette: surface, hovered: true })
     : variant === 'primary' ? surfaceState(theme, 'accent', 'hover')
-    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure'
+    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure' || variant === 'capsule'
       ? surfaceState(theme, 'popover', 'hover') : surfaceState(theme, 'control', 'hover'),
   pressed: { transform: [{ scale: 0.98 }] },
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 } },
