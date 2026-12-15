@@ -88,7 +88,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const trayAbove = !anchored && !drawer && !trayBelow && aboveRoom >= readableHeight;
     const trayHeight = Math.min(height - 40, Math.max(height * 0.75, readableHeight));
     const tall = drawer && (raised || expanded || !!popover);
-    const drawerLimit = height - insets.top - 44;
+    // The tallest drawer still leaves the inspected word, with the spacing the lift keeps around it, in view.
+    const drawerLimit = height - insets.top - Math.max(44,
+        Math.min(height * 0.25, bounds.height + theme.spacing.small + theme.spacing.compact));
     const maxHeight = anchored
         ? Math.min(preferredHeight, placeAbove ? above : below)
         : drawer ? tall ? drawerLimit : Math.min(drawerLimit, Math.max(height * 0.46, Math.min(readableHeight + insets.bottom, height * 0.7)))
@@ -124,6 +126,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 {
                                     width: panelWidth,
                                     maxHeight,
+                                    // The tall detent is a height, not a limit: short content still fills the drawer.
+                                    height: drawer && (raised || expanded) ? maxHeight : undefined,
                                     minHeight: popover ? Math.min(maxHeight,
                                         headerHeight + footerHeight + (desktop ? 240 : 340) * theme.textScale) : undefined,
                                 },
@@ -162,7 +166,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={[styles.scroll, tall && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
                                     {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
@@ -219,6 +223,9 @@ const styles = StyleSheet.create(theme => ({
         marginTop: -theme.spacing.small, marginRight: -theme.spacing.small
     }, scroll: {
         flexShrink: 1, minHeight: 0
+    }, tallScroll: {
+        // Keeps the footer at the bottom of a drawer taller than its content.
+        flexGrow: 1
     }, body: {
         gap: theme.spacing.compact, paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium
     }, footer: {

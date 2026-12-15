@@ -1,4 +1,4 @@
-import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import type { Locator } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
 import { test, expect, attachNativeCore, installPackage } from './fixture';
@@ -22,11 +22,14 @@ async function expectTouchTargetOnScreen(target: Locator, name: string) {
 // Home is the hub, every screen carries one capsule at the thumb with the way back and its own
 // controls, and the Inspector is a drawer that raises the screen so the inspected word stays in
 // view above it. A desktop window of the same width is unchanged.
-test('M23 touch layout: Home hub, control capsule and an Inspector drawer that keeps its word in view @m23 @home @reader @inspector', async ({ page, browser, nativeCore }) => {
+test('M23 touch layout: Home hub, control capsule and an Inspector drawer that keeps its word in view @m23 @home @reader @inspector', async ({ page, browser, nativeCore }, info) => {
   test.setTimeout(180_000);
   const client = createRuntimeBrowserClient(nativeCore);
   await installPackage(page);
-  const book = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), 'org.mlearn.english');
+  // Short paragraphs, enough of them to run past the bottom of a phone screen.
+  const letter = info.outputPath('letter.txt');
+  await writeFile(letter, Array.from({ length: 16 }, () => 'Children walked home.\n\nThe small bridge is quiet.').join('\n\n'));
+  const book = await client.openDocument(letter, 'org.mlearn.english');
 
   await page.setViewportSize(screen);
   await page.goto('/');
