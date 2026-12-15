@@ -265,6 +265,7 @@ fn main() {
         LearningDecision::decl(),
         StorageCategory::decl(),
         StorageUsage::decl(),
+        HistoryMaintenance::decl(),
         PredictionHistory::decl(),
         RetrievalPrediction::decl(),
         PlanGoalSave::decl(),

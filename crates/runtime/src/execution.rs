@@ -553,6 +553,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::PrepareCalibration { .. }
         | Request::PlanGoals
         | Request::StorageUsage
+        | Request::CompactHistory { .. }
         | Request::LearningDecision { .. }
         | Request::SavePlanGoal { .. }
         | Request::RemovePlanGoal { .. }

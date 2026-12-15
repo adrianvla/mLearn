@@ -111,7 +111,11 @@ fn main() {
             println!("day {}: {bytes}", day + 1);
         }
     }
-    drop(store);
+    if std::env::args().nth(1).as_deref() == Some("--compact") {
+        compare(&path, store, &deck);
+    } else {
+        drop(store);
+    }
     let db = Connection::open(path).unwrap();
     let mut usage = db
         .prepare(
@@ -127,4 +131,86 @@ fn main() {
             row.get::<_, u64>(1).unwrap()
         );
     }
+}
+
+fn compare(path: &std::path::Path, mut store: ProfileStore, deck: &[ReviewAdmission]) {
+    let db = Connection::open(path).unwrap();
+    let now = START + 455 * 86400;
+    let evidence = |store: &ProfileStore, replay: bool| {
+        let mut values = Vec::new();
+        for item in deck {
+            for target in &item.probe.targets {
+                let key = target.key.as_ref().unwrap();
+                values.push((
+                    store.knowledge(std::slice::from_ref(key)).unwrap(),
+                    if replay {
+                        store.replay_prediction(item, key, now)
+                    } else {
+                        store.decision_prediction(item, key, now)
+                    }
+                    .unwrap()
+                    .unwrap(),
+                ));
+            }
+        }
+        values
+    };
+    let protected = || {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        for query in [
+            "SELECT content FROM materials ORDER BY id",
+            "SELECT data FROM conversation_messages ORDER BY id",
+            "SELECT document FROM review_schedules ORDER BY material_id,probe_id",
+            "SELECT document FROM retrieval_checkpoints ORDER BY package_id,target_id,capability,revision,direction,contract",
+        ] {
+            let mut stmt = db.prepare(query).unwrap();
+            let mut rows = stmt.query([]).unwrap();
+            while let Some(row) = rows.next().unwrap() {
+                hash.update(row.get::<_, String>(0).unwrap());
+            }
+        }
+        hash.finalize()
+    };
+    let before = evidence(&store, false);
+    let baseline = evidence(&store, true);
+    let digest = protected();
+    assert!(
+        store
+            .storage_usage(0)
+            .unwrap()
+            .iter()
+            .any(|row| row.over_budget)
+    );
+    let mut result = store.compact_history("year", false, now).unwrap();
+    while !result.finished {
+        assert!(result.intervals < 64);
+        result = store.compact_history("year", false, now).unwrap();
+    }
+    drop(store);
+    let store = ProfileStore::open(path).unwrap();
+    assert_eq!(protected(), digest);
+    let after = evidence(&store, false);
+    for (a, b) in before.iter().zip(&after) {
+        assert_eq!(a, b);
+    }
+    let totals: (i64, i64, i64) = db
+        .query_row(
+            "SELECT sum(attempts),sum(attempts*json_array_length(outcomes)),
+        (SELECT count(*) FROM review_attempts) FROM history_review",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(totals, (109500, 164250, 0));
+    // Replay independently of checkpoints without changing the profile.
+    for ((state, prior), (new_state, replayed)) in baseline.iter().zip(evidence(&store, true)) {
+        assert_eq!(*state, new_state);
+        assert_eq!(replayed, *prior);
+    }
+    println!(
+        "verified {} keys, {} intervals, {totals:?}, exact replay and protected contents",
+        before.len(),
+        result.intervals
+    );
 }

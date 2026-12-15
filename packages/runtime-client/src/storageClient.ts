@@ -1,4 +1,4 @@
-import type { Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
+import type { HistoryMaintenance, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 
 const categories = new Set<StorageCategory>([
@@ -17,8 +17,18 @@ function usage(value: unknown): value is StorageUsage {
     && value.overBudget === (value.budgetBytes !== null && value.bytes > value.budgetBytes);
 }
 
-export function createStorageClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>) {
+export function createStorageClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>, commandId: () => string) {
   return {
+    prepareHistoryMaintenance: (explicit: boolean) => ({ commandId: commandId(), explicit }),
+    async compactHistory(command: { readonly commandId: string; readonly explicit: boolean }): Promise<HistoryMaintenance> {
+      const reply = await request({ type: 'compact_history', commandId: command.commandId, explicit: command.explicit });
+      if (!object(reply) || reply.type !== 'history_maintenance' || !object(reply.result)
+        || reply.result.commandId !== command.commandId || typeof reply.result.finished !== 'boolean'
+        || !count(reply.result.intervals) || reply.result.intervals > 4294967295) {
+        throw new RuntimeError('protocol', 'Malformed history maintenance receipt.');
+      }
+      return { commandId: command.commandId, finished: reply.result.finished, intervals: reply.result.intervals };
+    },
     async storageUsage(signal?: AbortSignal): Promise<StorageUsage[]> {
       const reply = await request({ type: 'storage_usage' }, signal);
       if (!object(reply) || reply.type !== 'storage_usage' || !Array.isArray(reply.categories)

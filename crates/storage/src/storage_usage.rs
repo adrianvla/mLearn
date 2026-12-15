@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 fn category(table: &str) -> StorageCategory {
     use StorageCategory::*;
     match table {
-        "history_blocks" => Archive,
+        "history_blocks" | "history_replay" => Archive,
         "history_activity" | "history_review" => Summaries,
         "history_latest" => Learner,
         "review_attempts" | "review_observations" => ReviewLog,

@@ -30,11 +30,11 @@ pub(crate) fn invalidate(db: &Connection, attempt: &ReviewAttemptId) -> Result<(
     Ok(())
 }
 
-struct Series<'a> {
-    key: &'a KnowledgeKey,
-    revision: &'a str,
-    direction: &'static str,
-    contract: u32,
+pub(crate) struct Series<'a> {
+    pub(crate) key: &'a KnowledgeKey,
+    pub(crate) revision: &'a str,
+    pub(crate) direction: &'a str,
+    pub(crate) contract: u32,
 }
 
 impl<'a> Series<'a> {
@@ -49,11 +49,11 @@ impl<'a> Series<'a> {
         }
     }
 
-    fn params(&self) -> impl rusqlite::Params + '_ {
+    pub(crate) fn params(&self) -> impl rusqlite::Params + '_ {
         (&self.key.package_id, &self.key.target_id, &self.key.capability, self.revision, self.direction, self.contract)
     }
 
-    fn checkpoint(&self, db: &Connection) -> Result<Option<(RetrievalCheckpoint, PredictionHistory)>, StorageError> {
+    pub(crate) fn checkpoint(&self, db: &Connection) -> Result<Option<(RetrievalCheckpoint, PredictionHistory)>, StorageError> {
         db.prepare_cached(
             "SELECT document FROM retrieval_checkpoints
              WHERE package_id=?1 AND target_id=?2 AND capability=?3 AND revision=?4 AND direction=?5 AND contract=?6",
@@ -62,6 +62,9 @@ impl<'a> Series<'a> {
     }
 
     fn replay(&self, db: &Connection, incompatible: bool) -> Result<Option<(RetrievalCheckpoint, PredictionHistory)>, StorageError> {
+        if self.archived(db)? {
+            return self.exact(db);
+        }
         // Only qualifying rows can inform the posterior. The extra row witnesses truncation.
         let mut statement = db.prepare_cached(
             "SELECT a.created_at,o.assessed,json_type(a.response,'$.captureId')='text'
@@ -127,6 +130,14 @@ pub(crate) fn advance(
 }
 
 impl ProfileStore {
+    /// Explicit offline verification, without reading or changing current checkpoints.
+    pub fn replay_prediction(&self, admission: &ReviewAdmission, key: &KnowledgeKey, at: i64)
+        -> Result<Option<RetrievalPrediction>, StorageError>
+    {
+        Ok(Series::new(admission,key).exact(&self.connection)?
+            .map(|(state,history)| state.prediction(at,history)))
+    }
+
     pub fn decision_deadline_close(&self, deadline: &str, at: i64) -> Result<bool, StorageError> {
         Ok(self.connection.query_row(
             "SELECT julianday(?1) - julianday(date(?2,'unixepoch')) BETWEEN 0 AND 7",

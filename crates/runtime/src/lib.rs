@@ -258,6 +258,10 @@ impl Runtime {
             | Request::PlanCoverage { .. }
             | Request::PrepareAssessment { .. }
             | Request::AssessmentResult { .. }) => self.plan(request),
+            Request::CompactHistory { command_id, explicit } => Ok(Response::HistoryMaintenance {
+                result: self.store.compact_history(&command_id, explicit, review::now()?)
+                    .map_err(|e| Failure::Operation(e.to_string()))?,
+            }),
             Request::StorageUsage => {
                 let mut seen = std::collections::BTreeSet::new();
                 let mut bytes = 0_u64;

@@ -398,6 +398,11 @@ pub enum Request {
     },
     PlanGoals,
     StorageUsage,
+    CompactHistory {
+        #[serde(rename = "commandId")]
+        command_id: String,
+        explicit: bool,
+    },
     LearningDecision {
         #[serde(rename = "packageId")]
         package_id: String,

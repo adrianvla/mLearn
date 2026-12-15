@@ -242,6 +242,9 @@ pub enum Response {
     StorageUsage {
         categories: Vec<crate::StorageUsage>,
     },
+    HistoryMaintenance {
+        result: crate::HistoryMaintenance,
+    },
     LearningDecision {
         decision: crate::LearningDecision,
     },

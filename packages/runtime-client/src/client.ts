@@ -221,7 +221,7 @@ export function createRuntimeClient(transport: Transport) {
     ...createMaterialProposalClient(request, () => transport.commandId(), execute),
     ...createReviewClient(request, () => transport.commandId()),
     ...createPlanClient(request, () => transport.commandId()),
-    ...createStorageClient(request),
+    ...createStorageClient(request, () => transport.commandId()),
     ...createDocumentClient(request),
     ...createOcrClient(request, () => transport.commandId()),
     async returnSourceAnchor(anchor: SourceAnchor) {
