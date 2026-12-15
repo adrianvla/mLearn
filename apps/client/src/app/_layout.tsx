@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useUnistyles } from 'react-native-unistyles';
 import { RuntimeProvider } from '../bootstrap/RuntimeProvider';
 import { ExternalDefinitionEntry } from '../bootstrap/ExternalDefinitionEntry';
-import { ActivityTabs } from '../features/navigation';
+import { ActivityTabs } from '../bootstrap/ActivityTabs';
 
 export default function RootLayout() {
   const { theme } = useUnistyles();
