@@ -433,7 +433,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     {entry.senses.map((sense, senseIndex) => <View key={senseIndex} style={styles.sense}>
                         <View style={styles.metadata}>
                             <View style={styles.tags}>
-                                {sense.labels.length ? sense.labels.map((label, labelIndex) => <View key={labelIndex} accessible accessibilityLabel={label}>
+                                {sense.labels.length ? sense.labels.map((label, labelIndex) => <View key={labelIndex} style={styles.tag} accessible accessibilityLabel={label}>
                                     <Badge label={label.split(' (')[0]} />
                                 </View>) : sense.heading ? <Badge label={sense.heading} /> : null}
                             </View>
@@ -501,6 +501,9 @@ const styles = StyleSheet.create(theme => ({
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small
     }, tags: {
         flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny, flexShrink: 1
+    }, tag: {
+        // A long label wraps inside a narrow panel instead of running past its edge.
+        maxWidth: '100%'
     }, alternatives: {
         flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small
     }, pills: {

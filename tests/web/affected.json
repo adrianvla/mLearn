@@ -39,6 +39,7 @@
   "tests/web/journeys/fixture.ts": ["*"],
   "tests/web/journeys/m14.spec.ts": ["@m14", "@review", "@knowledge", "@settings"],
   "tests/web/journeys/m19.spec.ts": ["@m19"],
+  "tests/web/journeys/m23.spec.ts": ["@m23"],
   "tests/web/messenger-native-fixture.ts": ["@messenger"],
   "tests/web/inspector-knowledge.ts": ["@inspector", "@knowledge"],
   "tests/web/collection-actions.ts": ["@collection"],

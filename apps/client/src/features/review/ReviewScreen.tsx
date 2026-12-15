@@ -13,7 +13,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { ReviewAudio } from '../review-media';
-import { ActivityBackButton, ActivityNavigation } from '../navigation';
+import { ActivityBackButton, ActivityNavigation, useShellNavigation } from '../navigation';
 import { RatingMatrix } from './RatingMatrix';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
@@ -420,6 +420,11 @@ function ReviewWorkspace({ client, media, speech }: {
   const wordSyncBack = params.origin === 'review'
     ? { label: 'Back to Review', onPress: () => router.canGoBack() ? router.back() : router.setParams({ activity: '', sessionId: '', origin: '' }) }
     : { label: 'Back to Home', onPress: home };
+  const sessionBack = calibrationSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
+    onPress: () => router.canGoBack() ? router.back() : router.dismissTo('/plan') } : { label: 'Home', onPress: home };
+  // The touch frame already leads Home; a back control stays only where it returns somewhere else.
+  const shell = useShellNavigation();
+  const leadsHome = (back: { readonly onPress: () => void }) => shell && back.onPress === home;
   const assessment = session?.mode.kind === 'assessment' ? session.mode : null;
   const purpose = assessment ? 'Assessment' : session?.mode.kind === 'calibration' || !session && calibrationSetup
     ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
@@ -454,15 +459,13 @@ function ReviewWorkspace({ client, media, speech }: {
   </Stack> : null;
   return <AppShell header={<Row>
     {session || requestedSession ? <>
-      <ActivityBackButton {...(calibrationSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
-        onPress: () => router.canGoBack() ? router.back() : router.dismissTo('/plan') } : { label: 'Home', onPress: home })}
-        disabled={blockedBack} />
+      {leadsHome(sessionBack) ? null : <ActivityBackButton {...sessionBack} disabled={blockedBack} />}
       <View style={styles.title}>
         <Text variant="heading" accessibilityRole="header">{purpose}</Text>
         {session ? <Text variant="caption" muted>{session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}`}</Text> : null}
       </View>
     </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})}
-      {...(calibrationSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
+      {...(calibrationSetup ? leadsHome(wordSyncBack) ? {} : { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
         label: 'Back to Review', disabled: blocked, onPress: () => router.setParams({ activity: '', materialId: '' }),
       } } : {})}>
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>

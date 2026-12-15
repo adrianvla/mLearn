@@ -10,6 +10,7 @@ import { Panel, Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
+import { useShellNavigation } from '../navigation';
 import { useSourceImport } from './useSourceImport';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -24,6 +25,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const windowControls = useWindowControlsWidth();
+  const shell = useShellNavigation();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState(preferredPackage ?? '');
   const [pending, setPending] = useState(true);
@@ -56,7 +58,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const external = kind === 'document' && host.available ? host.externalCapture : undefined;
   return <View style={styles.root(insets.bottom)}>
     <View style={styles.header(insets.top, windowControls)}>
-      <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
+      {shell ? null : <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />}
     </View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">

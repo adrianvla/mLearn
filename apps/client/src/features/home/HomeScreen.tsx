@@ -15,12 +15,14 @@ import type { Conversation, ConversationPreview, DocumentRecord, SourceRecord, S
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useSourceImport } from '../source-entry';
 import { conversationPreviewText } from '../messenger';
+import { useShellNavigation } from '../navigation';
 
 export function HomeScreen() {
   const host = useRuntime();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const columns = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+  const shell = useShellNavigation();
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -124,14 +126,14 @@ export function HomeScreen() {
           onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
       </Row>
     </View>
-    <Row>
+    {shell ? null : <Row>
       <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={() => router.push('/settings')} />
       <Button label="Plan" variant="quiet" size="compact"
         onPress={() => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} })} />
       <Button label="Knowledge" variant="quiet" size="compact"
         onPress={() => router.navigate({ pathname: '/knowledge', params: selected ? { packageId: selected } : {} })} />
       <Button label="Material" variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />
-    </Row>
+    </Row>}
   </View>}>
     {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
     {snapshot?.packageIssues?.length ? <Text accessibilityRole="alert">
@@ -179,7 +181,7 @@ export function HomeScreen() {
           </ActivityCard>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Review" icon="book" testID="home-open-review" onPress={openReview}>
+          <ActivityCard title="Review" icon="review" testID="home-open-review" onPress={openReview}>
             <Button label="Open Review" onPress={openReview} />
           </ActivityCard>
         </View>

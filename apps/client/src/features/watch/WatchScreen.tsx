@@ -8,6 +8,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
+import { useContextPaneReservation } from '@mlearn/ui/workspace';
 import { Dialog, dialogSidebarBreakpoint, dialogSidebarWidth } from '@mlearn/ui/dialog';
 import { TextField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
@@ -15,6 +16,7 @@ import type { TextBounds } from '@mlearn/ui/inline-word';
 import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
+import { useShellNavigation } from '../navigation';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
@@ -113,9 +115,12 @@ function WatchWorkspace() {
     const [replacement, setReplacement] = useState<{ from: string; to: string; owner: object | null } | null>(null);
     const [opening, setOpening] = useState(false);
     const [updating, setUpdating] = useState(false);
+    const shell = useShellNavigation();
     const [transcriptOpen, setTranscriptOpen] = useState(false);
     const [vocabulary, setVocabulary] = useState(false);
     const sidebarInset = transcriptOpen && Platform.OS === 'web' && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
+    // On a tablet the open sidebar is the video's context pane: the Inspector docks over it instead of taking more room.
+    useContextPaneReservation(sidebarInset > 0 && routeFocused);
     const sourceCovered = transcriptOpen && (!vocabulary || sidebarInset === 0);
     const [playbackOpen, setPlaybackOpen] = useState(false);
     const [synchronizationOpen, setSynchronizationOpen] = useState(false);
@@ -793,8 +798,8 @@ function WatchWorkspace() {
                 paddingLeft: Math.max(16, windowControls) }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
                     {/* Chrome over the video recedes until the learner reaches for it. */}
-                    <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
-                        disabled={busy} onPress={() => router.dismissTo('/')} />
+                    {shell ? null : <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
+                        disabled={busy} onPress={() => router.dismissTo('/')} />}
                     <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
                         {window ? displayTitle(window.source) : 'Watch'}
                     </Text></View>

@@ -25,7 +25,7 @@ const triggers: readonly { value: InspectionMode; label: string }[] = [
 ];
 const onOff = (value: boolean) => value ? 'On' : 'Off';
 
-export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
+export function ReaderToolbar({ title, position, imageMode, wide, roomy, shell, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
     disabled, homeDisabled, writingMode, imageReader, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
     onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext }: {
     readonly title: string;
@@ -34,6 +34,8 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     readonly wide: boolean;
     /** Wide enough for labelled Home beside the full image page-layout controls. */
     readonly roomy: boolean;
+    /** The touch frame around the screen, if any: it leads Home, and a phone keeps the toolbar to one row. */
+    readonly shell: 'docked' | 'slideOver' | null;
     readonly optionsRef: RefObject<View | null>;
     readonly leadingInset: number;
     readonly railOpen: boolean;
@@ -67,11 +69,7 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
         <Button label={panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly size="compact"
             variant="secondary" accessibilityState={{ expanded: panelOpen }} onPress={onPanel} />
     </>;
-    const writing = !imageMode ? <Select label="Writing direction" size="compact" value={writingMode} disabled={disabled}
-        options={[{ value: 'auto', label: 'Automatic' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
-        onValueChange={value => {
-            if (value === 'auto' || value === 'horizontal' || value === 'vertical') onWritingMode(value);
-        }} /> : null;
+    const writing = !imageMode ? <WritingDirection value={writingMode} disabled={disabled} onChange={onWritingMode} /> : null;
     // Appearance (brush) and reader settings (cog) are two distinct icons in every width.
     const appearance = !imageMode ? <Button label="Appearance" icon="brush" iconOnly variant="secondary" size="compact" disabled={disabled}
         accessibilityState={{ expanded: appearanceOpen }} onPress={onAppearance} /> : null;
@@ -80,13 +78,15 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     // Page layout exists only for sources shown as page images.
     const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
     const actions = <>{writing}{appearance}{layout}{options}</>;
+    // On a phone the writing direction moves into Appearance, so brush and cog fit beside the page turns.
+    const oneRow = shell === 'slideOver';
     // Wide windows reflow in source order. Narrow windows keep page turns and Vocabulary beside the
     // title and give the remaining controls one scrolling row, so the toolbar stays two rows high.
     return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar, { paddingLeft: leadingInset }]}>
         <View style={[styles.leading, !wide && styles.narrowLeading]}>
             <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
                 variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} />
-            <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
+            {shell ? null : <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />}
             {/* The position is repeated beside the centred title so it is in reach at the top and bottom. */}
             <View style={[styles.title, !wide && styles.narrowTitle]}>
                 <View style={styles.titleText}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
@@ -94,11 +94,12 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
                 {position ? <View style={styles.toolbarPosition}><Text variant="caption" muted numberOfLines={1}
                     testID="reader-toolbar-position">{position}</Text></View> : null}
             </View>
-            {!wide ? <View style={styles.trailing}>{navigation}</View> : null}
+            {!wide ? <View style={styles.trailing}>{oneRow ? <>{appearance}{options}</> : null}{navigation}</View> : null}
         </View>
         {wide ? <>{actions}<View style={styles.trailing}>{navigation}</View></>
+            : oneRow && !layout ? null
             : <ScrollView horizontal style={styles.narrowActions} contentContainerStyle={styles.actions}
-                keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{actions}</ScrollView>}
+                keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{oneRow ? layout : actions}</ScrollView>}
     </View>;
 }
 
@@ -172,6 +173,16 @@ export function ImagePageTools({ magnifier, onMagnifier, covers, onCovers, annot
     </View>;
 }
 
+function WritingDirection({ value, disabled, onChange }: {
+    readonly value: DocumentWritingMode; readonly disabled: boolean; readonly onChange: (value: DocumentWritingMode) => void;
+}) {
+    return <Select label="Writing direction" size="compact" value={value} disabled={disabled}
+        options={[{ value: 'auto', label: 'Automatic' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
+        onValueChange={next => {
+            if (next === 'auto' || next === 'horizontal' || next === 'vertical') onChange(next);
+        }} />;
+}
+
 function PanelHeading({ title, onClose }: { readonly title: string; readonly onClose: () => void }) {
     return <View style={styles.heading}>
         <View style={styles.headingTitle}><Text variant="groupTitle" accessibilityRole="header">{title}</Text></View>
@@ -197,9 +208,11 @@ function Stepper({ label, value, display, disabled, decrease, increase, onChange
     </Row></SettingRow>;
 }
 
-export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose, onAppAppearance }: {
+export function ReaderAppearancePanel({ appearance, disabled, writingDirection = false, onChange, onClose, onAppAppearance }: {
     readonly appearance: DocumentAppearance;
     readonly disabled: boolean;
+    /** Shown here where the toolbar has no room for it. */
+    readonly writingDirection?: boolean;
     readonly onChange: (change: Partial<DocumentAppearance>) => void;
     readonly onClose: () => void;
     readonly onAppAppearance: () => void;
@@ -207,6 +220,8 @@ export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose,
     const tenth = (value: number) => Math.round(value * 10) / 10;
     return <View style={styles.panel} testID="reader-appearance-panel">
         <PanelHeading title="Appearance" onClose={onClose} />
+        {writingDirection ? <SettingRow label="Writing direction"><WritingDirection value={appearance.writingMode} disabled={disabled}
+            onChange={writingMode => onChange({ writingMode })} /></SettingRow> : null}
         <SettingRow label="Font"><Select label="Reader font" size="compact" value={appearance.font} disabled={disabled}
             options={[{ value: 'source', label: 'Source default' }, { value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }]}
             onValueChange={font => { if (font === 'source' || font === 'serif' || font === 'sans') onChange({ font }); }} /></SettingRow>

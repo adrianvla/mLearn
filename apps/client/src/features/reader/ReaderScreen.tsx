@@ -10,6 +10,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
+import { ContextPaneSlot, useContextPane } from '@mlearn/ui/workspace';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
@@ -62,12 +63,15 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const insets = useSafeAreaInsets();
     const wide = viewport.width >= 900 * theme.textScale;
     const roomy = viewport.width >= 1200 * theme.textScale;
+    // Touch layouts give the side panel the frame's context pane: beside the page on tablets, over its edge on phones.
+    const pane = useContextPane().presentation;
+    const besidePage = wide || pane === 'docked';
     const [inspection, setInspection] = useState<Inspection | null>(null);
     const [focused, setFocused] = useState(true);
     const [departing, setDeparting] = useState(false);
     const departure = useRef<object | null>(null);
     const [thumbnails, setThumbnails] = useState<Record<string, SourceThumbnail>>({});
-    const [panel, setPanel] = useState<ReaderPanel | null>(wide ? 'vocabulary' : null);
+    const [panel, setPanel] = useState<ReaderPanel | null>(besidePage ? 'vocabulary' : null);
     const [railOpen, setRailOpen] = useState(wide);
     const [narrowRailOpen, setNarrowRailOpen] = useState(false);
     const [navigationFailed, setNavigationFailed] = useState(false);
@@ -173,8 +177,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         setHovered(previous => value.targets.every(target => previous.has(target)) ? previous
             : new Set([...previous, ...value.targets]));
     }
+    // A tablet's pane stays in use: leaving appearance or settings returns it to the vocabulary rather than closing it.
+    const restingPanel: ReaderPanel | null = pane === 'docked' ? 'vocabulary' : null;
     function togglePanel(value: ReaderPanel) {
-        setInspection(null); setPanel(previous => previous === value ? null : value);
+        setInspection(null); setPanel(previous => previous !== value ? value : value === 'vocabulary' ? null : restingPanel);
     }
     const imageNavigationDisabled = (direction: 'previous' | 'next') => reader.pending || imageReader.pending
         || !imageReader.indices.length || (direction === 'previous' ? imageReader.indices[0] === 0
@@ -234,7 +240,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             onInspect={inspect} onClose={() => setPanel(null)}
             onLocate={anchor => {
                 setInspection(null);
-                if (!wide) setPanel(null);
+                if (!besidePage) setPanel(null);
                 if (anchor.locator.kind === 'image') {
                     const locator = anchor.locator;
                     const item = imageReader.pages.find(page => page.descriptor.resourceId === locator.resourceId);
@@ -243,11 +249,12 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             }} /></View> : null;
     const sidePanel = !source ? null
         : panel === 'appearance' && !imageMode ? <ReaderAppearancePanel appearance={source.appearance} disabled={reader.pending}
-            onChange={changeAppearance} onClose={() => setPanel(null)}
+            writingDirection={pane === 'slideOver'}
+            onChange={changeAppearance} onClose={() => setPanel(restingPanel)}
             onAppAppearance={() => void depart(() => router.push('/settings'))} />
         : panel === 'options' && !imageMode ? <ReaderOptionsPanel client={client} source={source} reader={reader} imageMode={false}
-            focused={focused} onClose={() => setPanel(null)} onInspect={() => setInspection(null)}
-            onTogglePdf={() => { setInspection(null); setImageView(true); setPanel(null); }}
+            focused={focused} onClose={() => setPanel(restingPanel)} onInspect={() => setInspection(null)}
+            onTogglePdf={() => { setInspection(null); setImageView(true); setPanel(restingPanel); }}
             onLocate={hit => reader.locate(hit.anchor)} onReturn={point => reader.navigate(point)}
             onOpenDocument={() => void depart(() => router.push({ pathname: '/reader', params: { packageId: source.packageId } }))} />
         : null;
@@ -255,7 +262,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // Practice admission or correction keeps its command identity for retry.
     const toolsDisabled = !source || reader.pending || !imageReader.settings || imageReader.saving;
     // A narrow panel covers the page; a tool that acts on the page reveals it.
-    const revealPage = () => { if (!wide) setPanel(null); };
+    const revealPage = () => { if (!besidePage) setPanel(null); };
     const pageTools = imageMode ? <ImagePageTools disabled={toolsDisabled}
         magnifier={magnifier} onMagnifier={() => { setInspection(null); setCropMode(false); if (!magnifier) revealPage(); setMagnifier(!magnifier); }}
         annotations={imageReader.settings?.showOverlay ?? true}
@@ -266,7 +273,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         }} /> : null;
     const recognitionPanel = imageMode && source ? <View style={panel === 'options' ? undefined : styles.hidden}>
         <ImageRecognition client={client} reader={imageReader} onClose={() => {
-            setPanel(null); requestAnimationFrame(() => optionsToggle.current?.focus());
+            setPanel(restingPanel); requestAnimationFrame(() => optionsToggle.current?.focus());
         }}>{pageTools}{languageControls}</ImageRecognition>
     </View> : null;
     // An image collection has no title of its own (only the picked folder's
@@ -276,14 +283,15 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
     return <TextColoringScope packageId={source?.packageId}>
         <View style={styles.screen(insets.top, insets.bottom)}>
-        <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
+        <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={besidePage} roomy={roomy} optionsRef={optionsToggle}
+            shell={pane}
             leadingInset={Math.max(windowControls, theme.spacing.small)}
             railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
             disabled={!source || reader.pending} homeDisabled={departing}
             writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}
             previousDisabled={imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous}
             nextDisabled={imageMode ? imageNavigationDisabled('next') : reader.pending || !next}
-            onRail={() => { if (wide) setRailOpen(value => !value); else { setPanel(null); setNarrowRailOpen(value => !value); } }}
+            onRail={() => { if (wide) setRailOpen(value => !value); else { if (!besidePage) setPanel(null); setNarrowRailOpen(value => !value); } }}
             onHome={() => router.dismissTo('/')}
             onWritingMode={writingMode => changeAppearance({ writingMode })}
             onAppearance={() => { setNarrowRailOpen(false); togglePanel('appearance'); }}
@@ -359,7 +367,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     </> : null}
                 </View>}
             </View>
-            {source ? <ScrollView style={[wide ? styles.panel : styles.overlayPanel, !panel && styles.hidden]}
+            {source && pane ? <ContextPaneSlot open={!!panel} testID="reader-context-pane">
+                <ScrollView style={styles.pane} contentContainerStyle={styles.panelContent}>
+                    {vocabularyPanel}{sidePanel}{recognitionPanel}
+                </ScrollView>
+            </ContextPaneSlot> : source ? <ScrollView style={[wide ? styles.panel : styles.overlayPanel, !panel && styles.hidden]}
                 contentContainerStyle={styles.panelContent}>
                 {vocabularyPanel}{sidePanel}{recognitionPanel}
             </ScrollView> : null}
@@ -400,5 +412,6 @@ const styles = StyleSheet.create(theme => ({
     overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
         borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.background },
     hidden: { display: 'none' },
+    pane: { flex: 1, minHeight: 0 },
     panelContent: { padding: theme.spacing.medium, gap: theme.spacing.compact },
 }));

@@ -5,6 +5,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Menu } from '@mlearn/ui/menu';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
+import { useShellNavigation } from './ActivityWorkspace';
 
 type Destination = 'plan' | 'knowledge' | 'material' | 'review';
 type Back = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean };
@@ -24,6 +25,11 @@ export function ActivityNavigation({ active, packageId, back, children }: {
   const router = useRouter();
   const compact = useWindowDimensions().width < 700;
   const home = () => active === 'review' ? router.dismissTo('/') : router.navigate('/');
+  // The touch frame already offers every destination; only a real way back stays beside the title.
+  if (useShellNavigation()) return <View style={styles.navigation}>
+    {back ? <ActivityBackButton {...back} /> : null}
+    {children}
+  </View>;
   return <View style={styles.navigation}>
     <ActivityBackButton {...(back ?? { label: 'Home', onPress: home })} />
     {children}

@@ -9,12 +9,14 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { AppShell, Row } from '@mlearn/ui/layout';
+import { useContextPane, useContextPaneReservation } from '@mlearn/ui/workspace';
 import { Select } from '@mlearn/ui/select';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { KeyboardAvoidingView } from '@mlearn/ui/keyboard-avoiding-view';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
+import { useShellNavigation } from '../navigation';
 import { PronunciationPlayback } from '../inspector';
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { AnnotatedText } from '../annotated-text';
@@ -72,7 +74,13 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const wide = width >= 760;
+  // On a tablet the chats and people are the conversation's context pane, at the trailing edge:
+  // the Inspector docks over that list, so the thread never reflows under an inspected word.
+  const pane = useContextPane();
+  const trailingList = pane.presentation === 'docked';
+  useContextPaneReservation(trailingList && focused);
+  const shell = useShellNavigation();
+  const wide = trailingList || width >= 760;
   const [tab, setTab] = useState<'chats' | 'people'>('chats');
   const [filter, setFilter] = useState('all');
   const [rail, setRail] = useState(!initialId);
@@ -195,12 +203,12 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const filtered = filter !== 'all' || !!messenger.listQuery.trim();
   const noConversations = messenger.listsReady && !filtered && chats.length === 0;
   const selectedTrace = traceId ?? [...messenger.messages].reverse().find(message => message.generationId)?.generationId ?? null;
-  return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={styles.workspace}
+  return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={[styles.workspace, trailingList && styles.reversed]}
     behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS !== 'web'}>
-    {wide || rail ? <View style={styles.rail(wide, windowControlsWidth)}>
+    {wide || rail ? <View style={styles.rail(wide, windowControlsWidth, trailingList ? pane.width : null)}>
       <View style={styles.railHeader}><Row>
-        <Button label="Home" icon="arrowLeft" iconOnly variant="quiet" size="compact" disabled={messenger.busy}
-          onPress={() => router.dismissTo('/')} />
+        {shell ? null : <Button label="Home" icon="arrowLeft" iconOnly variant="quiet" size="compact" disabled={messenger.busy}
+          onPress={() => router.dismissTo('/')} />}
         <View style={styles.grow}><Text variant="heading">{tab === 'chats' ? 'Chats' : 'People'}</Text></View>
         {tab === 'chats' ? <ConversationEditor key={`new:${messenger.id}`} actions={actions} conversation={null}
           people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
@@ -428,8 +436,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
 const styles = StyleSheet.create(theme => ({
   screen: (top: number, bottom: number) => ({ flex: 1, minHeight: 0, paddingTop: top, paddingBottom: bottom, backgroundColor: theme.shell.canvas }),
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
-  rail: (wide: boolean, controls: number) => ({ width: wide ? 300 : '100%', minWidth: 0, backgroundColor: theme.shell.navigation,
-    borderRightWidth: wide ? 1 : 0, borderColor: theme.colors.border, paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
+  reversed: { flexDirection: 'row-reverse' },
+  rail: (wide: boolean, controls: number, trailing: number | null) => ({ width: trailing ?? (wide ? 300 : '100%'), minWidth: 0, backgroundColor: theme.shell.navigation,
+    borderRightWidth: wide && trailing === null ? 1 : 0, borderLeftWidth: trailing === null ? 0 : 1, borderColor: theme.colors.border, paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
   railHeader: { paddingHorizontal: theme.spacing.compact },
   railControls: { gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
   railList: { gap: theme.spacing.tiny, paddingHorizontal: theme.spacing.small, paddingBottom: theme.spacing.medium },
