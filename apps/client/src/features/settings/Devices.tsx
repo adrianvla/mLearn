@@ -19,7 +19,8 @@ export function Devices({ client }: { client: RuntimeClient }) {
   const [pin, setPin] = useState('');
   const [peer, setPeer] = useState<string | null>(null);
   const [relay, setRelay] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<DeviceCommand['kind'] | null>(null);
+  const [searched, setSearched] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
@@ -41,18 +42,20 @@ export function Devices({ client }: { client: RuntimeClient }) {
     return () => { active = false; clearTimeout(follow); };
   }, [client, open, state]);
   async function run(command: DeviceCommand) {
-    setBusy(true);
+    setBusy(command.kind);
     setFailed(false);
+    setSearched(false);
     try {
       const next = await client.devices(command);
       setState(next);
+      if (command.kind === 'discover') setSearched(true);
       if (command.kind === 'set_relay') setRelay(null);
       if (command.kind === 'connect' || command.kind === 'unpair') {
         setPeer(null);
         setAddress('');
       }
     } catch { setFailed(true); }
-    finally { setPin(''); setBusy(false); }
+    finally { setPin(''); setBusy(null); }
   }
   return <>
     <Section title="Local sync">
@@ -61,19 +64,20 @@ export function Devices({ client }: { client: RuntimeClient }) {
         <SettingRow label={state.address} description={<Text muted variant="detail">Open for two minutes</Text>}>
           {state.pin ? <Text testID="device-pin" variant="heading">{state.pin}</Text> : <Text>Waiting for the paired device</Text>}
         </SettingRow>
-        <Row><Button label="Cancel" variant="secondary" disabled={busy} onPress={() => void run({ kind: 'cancel' })} /></Row>
+        <Row><Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></Row>
       </> : state ? <>
         <SettingRow label="On this device" description={<Text muted variant="detail">Knowledge, Material and Review</Text>}>
-          <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} disabled={busy} onPress={() => void run({ kind: 'receive', peer })} />
+          <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
         </SettingRow>
         <SettingRow label="Other device">
-          <Button label="Find nearby" disabled={busy} variant="secondary" onPress={() => void run({ kind: 'discover' })} />
+          <Button label="Find nearby" busy={busy === 'discover'} disabled={busy !== null} variant="secondary" onPress={() => void run({ kind: 'discover' })} />
         </SettingRow>
+        {searched && !state.nearby.length ? <Text muted variant="detail">No devices found nearby. Enter the other device’s address.</Text> : null}
         {state.nearby.map(a => <Button key={a} label={a} variant="secondary" onPress={() => setAddress(a)} />)}
         <TextField label="Address and port" value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
         {!peer ? <TextField label="Pairing PIN" value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
         <Row>
-          {address && (peer || pin.length === 8) ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy}
+          {address && (peer || pin.length === 8) ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy !== null}
             onPress={() => void run({ kind: 'connect', address: address.trim(), peer, pin: peer ? null : pin })} /> : null}
           {peer ? <Button label="Pair a different device" variant="secondary" onPress={() => setPeer(null)} /> : null}
         </Row>
@@ -84,9 +88,9 @@ export function Devices({ client }: { client: RuntimeClient }) {
       {state.peers.map(p => <SettingRow key={p.id} label={`Device ${p.id.slice(0, 8)}`}
         description={<Text muted variant="detail">{p.lastSync ? `Last sync ${p.lastSync} UTC` : 'Not synced yet'}</Text>}>
         {!state.address ? <Row>
-          <Button label={peer === p.id ? 'Selected' : 'Select'} variant="secondary" disabled={busy}
+          <Button label={peer === p.id ? 'Selected' : 'Select'} variant="secondary" disabled={busy !== null}
             accessibilityState={{ selected: peer === p.id }} onPress={() => setPeer(p.id)} />
-          <Button label="Unpair" variant="secondary" disabled={busy} onPress={() => void run({ kind: 'unpair', peer: p.id })} />
+          <Button label="Unpair" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'unpair', peer: p.id })} />
         </Row> : null}
       </SettingRow>)}
     </Section> : null}
@@ -95,9 +99,9 @@ export function Devices({ client }: { client: RuntimeClient }) {
         autoCorrect={false} autoCapitalize="none" placeholder="host:port"
         help="Optional. A relay you run; it stores encrypted changes for your paired devices." />
       <Row>
-        {relay !== null && relay.trim() !== (state.relay ?? '') ? <Button label="Save relay" disabled={busy}
+        {relay !== null && relay.trim() !== (state.relay ?? '') ? <Button label="Save relay" disabled={busy !== null}
           onPress={() => void run({ kind: 'set_relay', address: relay.trim() || null })} /> : null}
-        {state.relay && relay === null ? <Button label="Sync through relay" variant="secondary" disabled={busy || !state.peers.length}
+        {state.relay && relay === null ? <Button label="Sync through relay" variant="secondary" disabled={busy !== null || !state.peers.length}
           onPress={() => void run({ kind: 'relay_sync' })} /> : null}
       </Row>
       {state.relay && relay === null && !state.peers.length ? <Text muted variant="detail">Pair a device first.</Text> : null}
