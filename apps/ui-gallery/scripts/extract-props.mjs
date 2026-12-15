@@ -13,7 +13,8 @@ const uiSource = path.join(uiRoot, 'src');
 const output = path.join(gallery, 'src/generated/props.json');
 // Shared with src/catalog.ts: components are capitalised and not CONSTANT_CASE.
 const componentName = /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/;
-const ownInteraction = /\b(Pressable|TextInput|onHoverIn|onPressIn|onPointerEnter|Primitive\.Trigger|Primitive\.Item)\b/;
+// Primitive triggers and items render their asChild control, so they are not interaction owners.
+const ownInteraction = /\b(Pressable|TextInput|onHoverIn|onPressIn|onPointerEnter)\b/;
 const typeFlags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 const project = new Project({ tsConfigFilePath: path.join(gallery, 'tsconfig.json'), skipAddingFilesFromTsConfig: true });
