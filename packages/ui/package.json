@@ -29,7 +29,9 @@
     "./context-panel": "./src/ContextPanel.tsx",
     "./dictionary-card": "./src/DictionaryCard.tsx",
     "./media-overlay": "./src/MediaOverlay.tsx",
-    "./failure-notice": "./src/FailureNotice.tsx"
+    "./failure-notice": "./src/FailureNotice.tsx",
+    "./form-factor": "./src/formFactor.ts",
+    "./control-capsule": "./src/ControlCapsule.tsx"
   },
   "dependencies": {
     "@mlearn/theme": "3.0.0-dev.0",

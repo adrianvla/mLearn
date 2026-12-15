@@ -21,7 +21,7 @@ export const Menu = forwardRef<View, {
   readonly icon: IconName;
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
-  readonly variant?: 'media' | 'quiet';
+  readonly variant?: 'media' | 'quiet' | 'capsule';
 }>(function Menu({ label, icon, actions, disabled = false, variant = 'media' }, ref) {
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();

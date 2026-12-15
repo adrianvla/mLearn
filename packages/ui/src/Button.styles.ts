@@ -5,7 +5,9 @@ import type { ResolvedTheme } from '@mlearn/theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** Flush status-bar item: no outline or fill until hovered. */
-  | 'status';
+  | 'status'
+  /** Action inside the touch control capsule: bare on its dark surface, filled only while selected. */
+  | 'capsule';
 export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info';
 export type ButtonSize = 'default' | 'compact' | 'row';
 export type ButtonSurface = 'content' | 'media';
@@ -21,15 +23,15 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
     : (variant === 'navigation' || variant === 'segment') && !selected ? theme.colors.muted
     : variant === 'dictionary' || variant === 'mediaSync' ? theme.media.muted
     : variant === 'disclosure' ? surface === 'media' ? theme.media.text : theme.colors.text
-    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? theme.media.text : theme.colors.text;
+    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'capsule' ? theme.media.text : theme.colors.text;
 }
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
     const pills = surface === 'media' ? theme.media.pills : theme.pills;
-    const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const transparent = variant === 'capsule' || variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
-    const borderless = variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const borderless = variant === 'capsule' || variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
     // Icon-only buttons are square: their width is their height.
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
@@ -48,7 +50,7 @@ export default StyleSheet.create(theme => ({
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center', alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
-      borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
+      borderRadius: variant === 'preview' || variant === 'capsule' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
       borderWidth: borderless ? 0 : 1,
       borderColor: tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
         : variant === 'navigation' && !selected ? 'transparent'
@@ -57,6 +59,7 @@ export default StyleSheet.create(theme => ({
       // A selected toggle must not read as an unselected field (dark themes give both the same tint).
       backgroundColor: tinted ? pills[tone].surface : selected && variant === 'navigation' && size === 'row' ? theme.surfaces.secondary
         : selected && variant === 'secondary' ? `${theme.colors.accent.slice(0, 7)}2E` : selectedSurface ? theme.controls.selected
+        : selected && variant === 'capsule' ? theme.media.badge
         : variant === 'preview' ? theme.surfaces.glass
         : variant === 'select' || variant === 'secondary' ? theme.controls.field
         : transparent ? 'transparent' : variant === 'pill' ? pills[tone].surface
@@ -107,7 +110,7 @@ export default StyleSheet.create(theme => ({
       : variant === 'pill' ? (surface === 'media' ? theme.media.pills : theme.pills)[tone].top
       : variant === 'mediaFloating' ? theme.media.border
       : variant === 'mediaSync' || variant === 'mediaClose' ? theme.media.actionHover
-      : variant === 'media' || variant === 'mediaSelect' || variant === 'disclosure' ? theme.media.badge : theme.controls.hover,
+      : variant === 'media' || variant === 'mediaSelect' || variant === 'disclosure' || variant === 'capsule' ? theme.media.badge : theme.controls.hover,
     _web: variant === 'pill' ? { filter: 'brightness(1.08)' } : {},
   }),
   pressed: { transform: [{ scale: 0.98 }] },

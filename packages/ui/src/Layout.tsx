@@ -5,11 +5,15 @@ import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
+import { useFormFactor } from './formFactor';
+import { useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
-export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{
+export function AppShell({ header, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
   readonly header: ReactNode;
   readonly navigation?: ReactNode;
+  /** Touch layouts: the screen's floating control capsule. The content ends above it. */
+  readonly capsule?: ReactNode;
   readonly contentInset?: 'standard' | 'none';
 }>) {
   const insets = useSafeAreaInsets();
@@ -18,7 +22,10 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
   const windowMaterial = useWindowMaterial();
   // Keep the scroll viewport itself below desktop overlay traffic lights;
   // padding inside scrolling navigation would disappear as the user scrolls.
-  const top = Platform.OS === 'web' && compact ? Math.max(insets.top, 28) : insets.top;
+  // A touch screen has no window titlebar over the content: only its own safe area applies.
+  const touch = useFormFactor() !== 'desktop';
+  const clearance = useCapsuleClearance();
+  const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
     {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(windowMaterial)} /> : null}
     {navigation ? <ScrollView
@@ -28,10 +35,10 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
     </ScrollView> : null}
     <View style={styles.main(!!navigation, windowMaterial)}>
       <ScrollView testID="app-shell-header" scrollEnabled={compact}
-        style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact)}
+        style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
       <View style={styles.shellScroll}>
-        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
+        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), capsule ? { paddingBottom: clearance } : null]}
           keyboardShouldPersistTaps="handled">
           <View style={styles.shellContent(contentInset)}>{children}</View>
         </ScrollView>
@@ -39,6 +46,7 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
         {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.headerFade(!!navigation, windowMaterial)} /> : null}
       </View>
     </View>
+    {capsule}
   </View>;
 }
 const interactive = 'button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]';
@@ -135,10 +143,10 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: sidebar ? theme.shell.content : windowMaterial && theme.shell.windowTint ? 'transparent' : theme.colors.background,
     _web: sidebar ? {} : { backgroundImage: `linear-gradient(180deg, transparent 0%, transparent 30%, ${theme.shell.canvas} 130%)` },
   }),
-  shellHeader: (sidebar: boolean) => ({
+  shellHeader: (sidebar: boolean, touch: boolean) => ({
     flexShrink: 0, gap: sidebar ? theme.spacing.tiny : theme.spacing.small, paddingHorizontal: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
-    paddingTop: sidebar ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
-    paddingBottom: sidebar ? theme.spacing.small : theme.spacing.medium,
+    paddingTop: sidebar || touch ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
+    paddingBottom: sidebar || touch ? theme.spacing.small : theme.spacing.medium,
   }),
   headerFade: (sidebar: boolean, windowMaterial: boolean) => {
     const behind = sidebar ? theme.shell.content : windowMaterial && theme.shell.windowTint ? null : theme.colors.background;
