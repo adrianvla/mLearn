@@ -18,6 +18,7 @@ mod exchange;
 mod exchange_knowledge;
 mod exchange_read;
 mod exchange_settings;
+mod history;
 mod knowledge;
 mod material;
 mod material_bulk;
@@ -59,6 +60,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 const RETRIEVAL_CHECKPOINT_SCHEMA: u32 = 28;
+const HISTORY_SCHEMA: u32 = 29;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -88,7 +90,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > RETRIEVAL_CHECKPOINT_SCHEMA {
+        if version > HISTORY_SCHEMA {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -181,6 +183,10 @@ impl ProfileStore {
         if version < RETRIEVAL_CHECKPOINT_SCHEMA {
             prediction::migrate(&transaction)?;
             transaction.pragma_update(None, "user_version", RETRIEVAL_CHECKPOINT_SCHEMA)?;
+        }
+        if version < HISTORY_SCHEMA {
+            history::migrate(&transaction)?;
+            transaction.pragma_update(None, "user_version", HISTORY_SCHEMA)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
