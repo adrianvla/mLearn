@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { useInteractionState } from '@mlearn/ui/interaction-state';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));
@@ -21,7 +22,8 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
     readonly valueText?: string;
     readonly compact?: boolean;
 }) {
-    const [focused, setFocused] = useState(false);
+    const interaction = useInteractionState(!maximum);
+    const focused = interaction.state.focused;
     const ratio = maximum ? Math.min(1, Math.max(0, value / maximum)) : 0;
     return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
         <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
@@ -31,7 +33,7 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
         </View>
         <input type="range" aria-label={label} min={0} max={maximum} step="any"
             value={value} disabled={!maximum} aria-valuetext={valueText}
-            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+            onFocus={interaction.handlers.onFocus} onBlur={interaction.handlers.onBlur}
             onChange={event => onChange(Number(event.currentTarget.value))}
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%',
                 margin: 0, opacity: 0, cursor: 'pointer' }} />
