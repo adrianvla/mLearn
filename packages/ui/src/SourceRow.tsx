@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Progress } from './Progress';
 import { Text } from './Text';
+import { useInteractionState } from './InteractionState';
 
 /** One source continuation target; unavailable progress stays explicitly unknown. */
 export function SourceRow({ title, detail, meta, icon, progress, disabled = false, onPress }: {
@@ -17,17 +17,15 @@ export function SourceRow({ title, detail, meta, icon, progress, disabled = fals
 }) {
   const { theme } = useUnistyles();
   const { width } = useWindowDimensions();
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const interaction = useInteractionState(disabled);
+  const { hovered, focused, pressed, disabled: blocked } = interaction.state;
   // UIKit groups these descendants; its value keeps detail separate from the
   // action label. Android would append that value to the label instead.
   return <Pressable accessibilityRole="button" accessibilityLabel={`Continue ${title}`}
     accessibilityValue={Platform.OS === 'ios' ? { text: meta ? `${detail}, ${meta}` : detail } : undefined}
-    disabled={disabled} onPress={onPress}
-    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
-    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-    style={({ pressed }) => [styles.row, !disabled && (hovered || pressed) && styles.hover,
-      focused && styles.focus, disabled && styles.disabled]}>
+    disabled={blocked} onPress={onPress} {...interaction.handlers}
+    style={[styles.row, !blocked && (hovered || pressed) && styles.hover,
+      focused && styles.focus, blocked && styles.disabled]}>
     <Icon name={icon} size={24} color={theme.colors.muted} />
     <View style={styles.info}>
       <Text variant="sourceTitle" numberOfLines={1}>{title}</Text>
