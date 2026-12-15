@@ -12,6 +12,8 @@
     "./select": "./src/Select.tsx",
     "./menu": "./src/Menu.tsx",
     "./segmented-control": "./src/SegmentedControl.tsx",
+    "./tab-bar": "./src/TabBar.tsx",
+    "./form-factor": "./src/formFactor.ts",
     "./text": "./src/Text.tsx",
     "./badge": "./src/Badge.tsx",
     "./key": "./src/Key.tsx",

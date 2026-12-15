@@ -76,7 +76,9 @@ export function resolveTheme(saved: ThemeDocument) {
       // Chromium's body tint; matched composited reference captures set this alpha.
       windowTint: builtInPalette ? lightSurface ? '#FFFFFFBF' : '#00000061' : undefined,
       windowFilter: builtInPalette && lightSurface ? 'blur(8px) saturate(0.82) contrast(0.92) brightness(1.04)' : undefined,
-      canvas },
+      canvas,
+      // Chrome floating over a source on touch layouts: the source stays faintly visible beneath it.
+      overlay: lightSurface ? '#FFFFFFD9' : '#161616D9' },
     surfaces: { glass: lightSurface ? '#FFFFFF80' : '#82828233',
       card: lightSurface ? '#FFFFFF40' : `${document.colors.text.slice(0, 7)}04`, secondary, authored },
     feedback: { success: lightSurface ? '#2F7D20' : '#58C333' },

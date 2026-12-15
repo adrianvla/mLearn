@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
-import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { PanResponder, Platform, Pressable, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from './Text';
@@ -8,7 +9,8 @@ import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
-export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false }: PropsWithChildren<{
+import { useFormFactor } from './formFactor';
+export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, detail = false }: PropsWithChildren<{
     title: string;
     anchor: TextAnchor;
     onClose: () => void;
@@ -19,6 +21,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     sourceContext?: string;
     alwaysShowContext?: boolean;
     opaque?: boolean;
+    /** The content now needs room (details, evidence, relationships): a touch sheet rises to its full detent. */
+    detail?: boolean;
 }>) {
     const window = useWindowDimensions();
     const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
@@ -51,12 +55,29 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         measure();
         return () => { active = false; stop?.(); };
     }, [anchor, width, height, theme.textScale, theme.spacing.medium]);
-    const desktop = Platform.OS === 'web' && width >= 720;
+    // Touch devices get a bottom sheet with two detents: a peek that leaves the source visible, and full.
+    const formFactor = useFormFactor();
+    const sheet = formFactor !== 'desktop';
+    const insets = useSafeAreaInsets();
+    const [detent, setDetent] = useState<'peek' | 'full'>('peek');
+    const needsRoom = detail || !!popover;
+    useEffect(() => { if (needsRoom) setDetent('full'); }, [needsRoom]);
+    const sheetState = useRef({ detent, onClose });
+    sheetState.current = { detent, onClose };
+    const drag = useMemo(() => PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderRelease: (_event, gesture) => {
+            if (gesture.dy < -24) setDetent('full');
+            else if (gesture.dy > 24 && sheetState.current.detent === 'full') setDetent('peek');
+            else if (gesture.dy > 24) sheetState.current.onClose();
+        },
+    }), []);
+    const desktop = !sheet && Platform.OS === 'web' && width >= 720;
     // A region applies only to the anchored desktop panel; compact layouts use the full width.
     const region = desktop ? anchor.region : undefined;
     const regionX = region?.x ?? 0;
     const regionWidth = Math.min(region?.width ?? width, width - regionX);
-    const panelWidth = Math.min(600, regionWidth - 24);
+    const panelWidth = sheet ? formFactor === 'phone' ? width : Math.min(640, width - 48) : Math.min(600, regionWidth - 24);
     const above = Math.max(0, bounds.y - 24);
     const below = Math.max(0, height - bounds.y - bounds.height - 24);
     // Keep at least one readable body/action region when enlarged text leaves
@@ -67,6 +88,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const placeAbove = above >= Math.min(preferredHeight, height * 0.72) || above >= below;
     const maxHeight = anchored
         ? Math.min(preferredHeight, placeAbove ? above : below)
+        : sheet ? Math.min(height - insets.top - 24, Math.max(height * (detent === 'full' ? 0.88 : 0.44), readableHeight))
         : Math.min(height - 40, Math.max(height * 0.75, readableHeight));
     return (
         <DialogPortalContext.Provider value={portal}><Primitive.Root open onOpenChange={open => { if (!open) onClose(); }}>
@@ -104,11 +126,22 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     ...(placeAbove
                                         ? { bottom: height - bounds.y + 12 }
                                         : { top: bounds.y + bounds.height + 12 }),
+                                } : sheet ? {
+                                    alignSelf: 'center', marginHorizontal: 'auto', height: detent === 'full' ? maxHeight : undefined,
+                                    borderRadius: 0, borderTopLeftRadius: theme.radius + 12, borderTopRightRadius: theme.radius + 12,
+                                    borderBottomWidth: 0, ...(formFactor === 'phone' ? { borderLeftWidth: 0, borderRightWidth: 0 } : {}),
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                             ]}>
                                 {Platform.OS === 'web' ? <View pointerEvents="none"
-                                    style={[styles.material, { backgroundColor: anchored ? material : theme.media.chrome }]} /> : null}
-                                <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
+                                    style={[styles.material, { backgroundColor: anchored ? material : sheet ? solid ? theme.media.panel : theme.media.denseTranslucentPanel : theme.media.chrome }]} /> : null}
+                                {sheet ? <View style={styles.grabber} {...drag.panHandlers}>
+                                    <Pressable accessibilityRole="button" aria-expanded={detent === 'full'}
+                                        accessibilityLabel={detent === 'full' ? 'Collapse Inspector' : 'Expand Inspector'}
+                                        onPress={() => setDetent(current => current === 'full' ? 'peek' : 'full')} style={styles.grabberTarget}>
+                                        <View style={styles.grabberPill} />
+                                    </Pressable>
+                                </View> : null}
+                                <View style={[styles.header, sheet && styles.sheetHeader]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
                                                 <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={2} variant="inspectionTitle" tone="media">{title}</Text>
@@ -124,7 +157,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={styles.scroll} keyboardShouldPersistTaps="handled"
+                                    contentContainerStyle={[styles.body, sheet && styles.sheetBody, sheet && !footer && { paddingBottom: theme.spacing.medium + insets.bottom }]}>
                                     {(!anchored || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
@@ -132,7 +166,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     onFocus={revealScrollFocus}
                                     onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
                                     style={[styles.footer, { maxHeight: Math.max(64, Math.min(maxHeight / 2, maxHeight - headerHeight - 64)) }]}
-                                    contentContainerStyle={[styles.footerContent, styles.footerWrap]} keyboardShouldPersistTaps="handled">
+                                    contentContainerStyle={[styles.footerContent, styles.footerWrap,
+                                        sheet && { paddingBottom: theme.spacing.small + insets.bottom }]} keyboardShouldPersistTaps="handled">
                                     {footer}
                                 </ScrollView> : null}
                                 {popover ? <ScrollView onFocus={revealScrollFocus} style={[styles.popover(solid), { top: headerHeight, bottom: footerHeight,
@@ -165,6 +200,18 @@ const styles = StyleSheet.create(theme => ({
     }, header: {
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: theme.spacing.small, flexShrink: 0,
         paddingHorizontal: theme.spacing.medium, paddingTop: theme.spacing.medium, paddingBottom: theme.spacing.small
+    }, sheetHeader: {
+        paddingTop: theme.spacing.large, paddingHorizontal: theme.spacing.large
+    }, sheetBody: {
+        // Sense markers hang in this inset, which a full-width sheet has no border to hold.
+        paddingHorizontal: theme.spacing.large
+    }, grabber: {
+        // Centred over the header's empty middle; the title and corner actions keep their own targets.
+        position: 'absolute', top: 0, left: '50%', marginLeft: -48, width: 96, zIndex: 1
+    }, grabberTarget: {
+        height: 44, alignItems: 'center', paddingTop: theme.spacing.small, _web: { cursor: 'grab', touchAction: 'none' }
+    }, grabberPill: {
+        width: 36, height: 5, borderRadius: 3, backgroundColor: theme.media.metadata
     }, heading: {
         flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%'
     }, headerActions: {

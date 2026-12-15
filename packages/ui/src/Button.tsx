@@ -5,6 +5,7 @@ import styles, { buttonForeground, type ButtonVariant, type ButtonTone, type But
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './Tooltip';
+import { useFormFactor } from './formFactor';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -33,7 +34,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
-  const touchLayout = useWindowDimensions().width < 720;
+  // A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls.
+  const narrow = useWindowDimensions().width < 720;
+  const touchLayout = useFormFactor() !== 'desktop' || narrow;
   const [hovered, setHovered] = useState(false);
   const blocked = disabled || busy;
   const state = { ...props.accessibilityState, disabled: blocked, busy };

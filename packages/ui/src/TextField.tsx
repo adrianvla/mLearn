@@ -6,6 +6,7 @@ import { Text } from './Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
 import { useTooltip } from './Tooltip';
+import { useFormFactor } from './formFactor';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;
@@ -24,7 +25,9 @@ function Help({ text }: { readonly text: string }) {
 
 export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, ...props }: Props) {
   const { theme } = useUnistyles();
-  const { width } = useWindowDimensions();
+  const window = useWindowDimensions();
+  // A touch device is laid out as narrow for control heights, whatever its width.
+  const width = useFormFactor() === 'desktop' ? window.width : Math.min(window.width, 719);
   const id = useId();
   const inputRef = useRef<TextInput>(null);
   const [contentHeight, setContentHeight] = useState<number | null>(null);

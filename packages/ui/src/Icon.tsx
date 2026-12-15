@@ -4,6 +4,7 @@ const cueArrow = 'M12 10.1976C11.9771 10.1821 11.9537 10.1669 11.93 10.152L6.943
 // One portable, stroke-based family for chrome. Icons never own hit targets.
 const paths = {
   arrowLeft: 'M19 12H5m6-6-6 6 6 6',
+  home: 'm3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z',
   chevronDown: 'm6 9 6 6 6-6',
   chevronRight: 'm9 6 6 6-6 6',
   chevronLeft: 'm15 6-6 6 6 6',
