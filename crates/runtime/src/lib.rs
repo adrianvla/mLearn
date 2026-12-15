@@ -47,6 +47,7 @@ pub mod ocr_package;
 mod ocr_source;
 mod operation_leases;
 mod packages;
+mod managed;
 mod plan;
 mod learning_decision;
 mod review;
@@ -252,6 +253,7 @@ impl Runtime {
     fn metadata(&mut self, request: Request) -> Result<Response, execution::Failure> {
         use execution::Failure;
         match request {
+            Request::Managed { action } => self.managed(action),
             request @ (Request::PlanGoals
             | Request::SavePlanGoal { .. }
             | Request::RemovePlanGoal { .. }

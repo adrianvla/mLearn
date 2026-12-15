@@ -192,6 +192,7 @@ pub enum CollectionKnowledgeState {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum CollectionMaterialState {
+    Assigned,
     Saved,
     Unsaved,
     Excluded,

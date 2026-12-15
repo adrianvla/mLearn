@@ -177,6 +177,11 @@ impl FilterSql<'_> {
                     format!("EXISTS({target_materials} AND fm.excluded=1)")
                 };
                 Ok(match state {
+                    CollectionMaterialState::Assigned if material =>
+                        "EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=m.id)".into(),
+                    CollectionMaterialState::Assigned => format!(
+                        "EXISTS({target_materials} AND EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=fm.id))"
+                    ),
                     CollectionMaterialState::Saved if material => "1".into(),
                     CollectionMaterialState::Unsaved if material => "0".into(),
                     CollectionMaterialState::Saved => exists,

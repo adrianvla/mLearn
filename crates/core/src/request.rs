@@ -396,6 +396,7 @@ pub enum Request {
     PrepareCalibration {
         query: crate::CalibrationQuery,
     },
+    Managed { action: crate::ManagedAction },
     PlanGoals,
     LearningDecision {
         #[serde(rename = "packageId")]

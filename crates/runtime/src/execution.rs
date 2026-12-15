@@ -551,6 +551,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::InstallPackage { .. } => true,
         Request::Collection { .. }
         | Request::PrepareCalibration { .. }
+        | Request::Managed { .. }
         | Request::PlanGoals
         | Request::LearningDecision { .. }
         | Request::SavePlanGoal { .. }

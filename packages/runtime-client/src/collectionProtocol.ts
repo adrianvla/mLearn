@@ -35,7 +35,7 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
         && value.states.every(state => typeof state === 'string'
           && ['untracked', 'claimed_known', 'claimed_unknown', 'assessed_known', 'assessed_unknown'].includes(state));
       case 'material': return typeof value.state === 'string'
-        && ['saved', 'unsaved', 'excluded', 'not_excluded'].includes(value.state);
+        && ['assigned', 'saved', 'unsaved', 'excluded', 'not_excluded'].includes(value.state);
       default: return false;
     }
   }

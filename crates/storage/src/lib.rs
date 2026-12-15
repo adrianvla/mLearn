@@ -19,6 +19,7 @@ mod exchange_knowledge;
 mod exchange_read;
 mod exchange_settings;
 mod knowledge;
+pub mod managed;
 mod material;
 mod material_bulk;
 mod material_generation;
@@ -87,7 +88,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > RETRIEVAL_CHECKPOINT_SCHEMA {
+        if version > 29 {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -180,6 +181,9 @@ impl ProfileStore {
         if version < RETRIEVAL_CHECKPOINT_SCHEMA {
             prediction::migrate(&transaction)?;
             transaction.pragma_update(None, "user_version", RETRIEVAL_CHECKPOINT_SCHEMA)?;
+        }
+        if version < 29 {
+            managed::migrate(&transaction)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
