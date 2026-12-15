@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { pointerLayout } from './primitives/PointerLayout';
+import { useTouchLayout } from './formFactor';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;
@@ -27,6 +28,7 @@ function Help({ text }: { readonly text: string }) {
 export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, ...props }: Props) {
   const { theme } = useUnistyles();
   const { width } = useWindowDimensions();
+  const touchLayout = useTouchLayout();
   const id = useId();
   const inputRef = useRef<TextInput>(null);
   const interaction = useInteractionState(props.editable === false);
@@ -35,7 +37,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const compact = multiline && variant === 'default' && multilineSize === 'compact';
   const growing = variant === 'composer' || compact;
   // A one-line compact field is exactly as tall as a single-line field beside it.
-  const minimumHeight = compact ? pointerLayout(width < 720) ? theme.controls.height.regular : theme.controls.height.touch : 44;
+  const minimumHeight = compact ? pointerLayout(touchLayout) ? theme.controls.height.regular : theme.controls.height.touch : 44;
   const maximumHeight = compact ? 200 : 120;
   useLayoutEffect(() => {
     const node = inputRef.current;
@@ -63,7 +65,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     accessibilityLabel={label} accessibilityLabelledBy={variant === 'default' ? id : undefined}
     accessibilityHint={props.accessibilityHint ?? help}
     placeholderTextColor={theme.colors.muted}
-    style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720),
+    style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, touchLayout),
       variant === 'default' && focused && styles.focus]} />;
   return <View style={styles.field}>
     {variant === 'search' ? <View style={[styles.search, focused && styles.focus]}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>

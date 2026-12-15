@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { AccessibilityInfo, Platform, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
 import { useInteractionState } from './primitives/InteractionState';
+import { useTouchLayout } from './formFactor';
 
 /** Media controls share hover/focus disclosure; touch always retains a close target. */
 export function MediaOverlay({ children, controls, onClose, closeLabel, variant, testID, backdrop = 'source', focusTarget }: {
@@ -16,7 +17,7 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     | { readonly variant: 'synchronization'; readonly controls: ReactNode })) {
     const interaction = useInteractionState();
     const { hovered, focused } = interaction.state;
-    const touchLayout = useWindowDimensions().width < 720 || Platform.OS !== 'web';
+    const touchLayout = useTouchLayout();
     const revealed = touchLayout || hovered || focused;
     const focus = Platform.OS === 'web' ? {
         onFocus: interaction.handlers.onFocus,

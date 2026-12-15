@@ -1,11 +1,12 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react';
-import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
+import { Platform, Pressable, Text, View, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
+import { useTouchLayout } from './formFactor';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -34,7 +35,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
-  const touchLayout = useWindowDimensions().width < 720;
+  const touchLayout = useTouchLayout();
   const interaction = useInteractionState(disabled || busy);
   const { hovered, pressed, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
