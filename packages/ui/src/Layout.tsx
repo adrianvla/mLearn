@@ -1,10 +1,11 @@
-import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
+import { useInteractionState } from './InteractionState';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{
@@ -55,16 +56,16 @@ export function Panel({ children, inset = 'standard', material = 'glass', onPres
   readonly accessibilityLabel?: string;
   readonly testID?: string;
 }>) {
-  const [hovered, setHovered] = useState(false);
+  const interaction = useInteractionState();
   const content = <>
     {material === 'card' ? <View pointerEvents="none" style={styles.cardTint} /> : null}
     {children}
   </>;
   if (!onPress) return <View testID={testID} style={styles.panel(inset, material)}>{content}</View>;
   return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
-    onHoverIn={() => setHovered(true)} onHoverOut={() => setHovered(false)}
+    {...interaction.handlers}
     onPress={event => { if (!pressedInside(event)) onPress(); }}
-    style={[styles.panel(inset, material), hovered && styles.panelHover]}>{content}</Pressable>;
+    style={[styles.panel(inset, material), interaction.state.hovered && styles.panelHover]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
 export function Section({ title, children }: PropsWithChildren<{ readonly title: string }>) {
