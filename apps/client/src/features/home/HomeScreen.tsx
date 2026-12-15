@@ -5,6 +5,8 @@ import { StyleSheet } from 'react-native-unistyles';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
+import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { ActivityCard } from '@mlearn/ui/activity-card';
@@ -21,6 +23,9 @@ export function HomeScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const columns = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+  // Touch: Home is the hub. Every activity fits one screen and the collections sit in the capsule.
+  const touch = useFormFactor() !== 'desktop';
+  const paired = touch && columns === 1;
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -94,6 +99,11 @@ export function HomeScreen() {
   const openWatch = () => router.push({ pathname: '/watch', params: { packageId: selected } });
   const openReview = () => router.push({ pathname: '/review', params: selected ? { packageId: selected } : {} });
   const openSync = () => router.push({ pathname: '/review', params: { packageId: selected, activity: 'calibration' } });
+  const openPlan = () => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} });
+  const openKnowledge = () => router.navigate({ pathname: '/knowledge', params: selected ? { packageId: selected } : {} });
+  const openSettings = () => router.push('/settings');
+  const opener = (label: string, onPress: () => void, disabled = false, testID?: string) => <Button testID={testID} label={label}
+    icon="chevronRight" iconOnly variant="quiet" size="compact" disabled={disabled} onPress={onPress} />;
   function documentRow(source: DocumentRecord) {
     return <SourceRow key={source.id} title={source.title} icon="book" disabled={busy}
       detail={`${source.format.toUpperCase()} · ${languages.find(language => language.id === source.packageId)?.displayName ?? 'Language package unavailable'}`}
@@ -110,7 +120,13 @@ export function HomeScreen() {
   }
 
   const needsPackages = !!snapshot && !busy && !languages.length;
-  return <AppShell header={<View style={styles.header}>
+  return <AppShell capsule={touch ? <ControlCapsule label="Destinations">
+    <Button label="Plan" variant="capsule" size="compact" onPress={openPlan} />
+    <Button label="Knowledge" variant="capsule" size="compact" onPress={openKnowledge} />
+    <Button label="Material" variant="capsule" size="compact" onPress={() => router.navigate('/materials')} />
+    <CapsuleDivider />
+    <Button label="Settings" icon="settings" iconOnly variant="capsule" size="compact" onPress={openSettings} />
+  </ControlCapsule> : undefined} header={<View style={styles.header}>
     <View style={styles.topRow}>
       <View style={styles.brand}>
         <Image source={logoSource} style={styles.logo} accessibilityLabel="mLearn Logo" />
@@ -124,14 +140,12 @@ export function HomeScreen() {
           onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
       </Row>
     </View>
-    <Row>
-      <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={() => router.push('/settings')} />
-      <Button label="Plan" variant="quiet" size="compact"
-        onPress={() => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} })} />
-      <Button label="Knowledge" variant="quiet" size="compact"
-        onPress={() => router.navigate({ pathname: '/knowledge', params: selected ? { packageId: selected } : {} })} />
+    {touch ? null : <Row>
+      <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={openSettings} />
+      <Button label="Plan" variant="quiet" size="compact" onPress={openPlan} />
+      <Button label="Knowledge" variant="quiet" size="compact" onPress={openKnowledge} />
       <Button label="Material" variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />
-    </Row>
+    </Row>}
   </View>}>
     {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
     {snapshot?.packageIssues?.length ? <Text accessibilityRole="alert">
@@ -146,24 +160,27 @@ export function HomeScreen() {
       <Button label="Retry sources" variant="secondary" disabled={busy}
         onPress={() => void refresh().then(() => setError(null)).catch((cause: unknown) => setError(failure(cause, 'Your recent sources couldn’t be loaded.')))} />
     </FailureNotice></View> : null}
-    <View style={styles.content}>
-      <View style={styles.activities}>
+    <View style={styles.content(touch)}>
+      <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Read" icon="book" onPress={openRead} disabled={busy || !selected}>
+          <ActivityCard title="Read" icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}
+            action={touch ? opener('Open document', openRead, busy || !selected, 'home-open-read') : undefined}>
             {documents[0] ? documentRow(documents[0]) : null}
-            <Button testID="home-open-read" label="Open document" icon="book"
-              variant="quiet" size="compact" disabled={busy || !selected} onPress={openRead} />
+            {touch ? null : <Button testID="home-open-read" label="Open document" icon="book"
+              variant="quiet" size="compact" disabled={busy || !selected} onPress={openRead} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Watch" icon="video" onPress={openWatch} disabled={busy || !selected}>
+          <ActivityCard title="Watch" icon="video" onPress={openWatch} disabled={busy || !selected} dense={touch}
+            action={touch ? opener('Open video', openWatch, busy || !selected, 'home-open-watch') : undefined}>
             {sources[0] ? videoRow(sources[0]) : null}
-            <Button testID="home-open-watch" label="Open video" icon="video"
-              variant="quiet" size="compact" disabled={busy || !selected} onPress={openWatch} />
+            {touch ? null : <Button testID="home-open-watch" label="Open video" icon="video"
+              variant="quiet" size="compact" disabled={busy || !selected} onPress={openWatch} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns)}>
-          <ActivityCard title="Messenger" icon="conversation" onPress={() => router.push('/messenger')}>
+          <ActivityCard title="Messenger" icon="conversation" onPress={() => router.push('/messenger')} dense={touch}
+            action={touch ? opener('Conversation', () => router.push('/messenger'), false, 'home-open-conversation') : undefined}>
             {conversation ? <Button testID="home-continue-conversation" label={conversation.chat.title}
               accessibilityLabel={`Continue ${conversation.chat.title}`} variant="navigation" size="row"
               description={conversation.chat.purpose || undefined}
@@ -175,17 +192,19 @@ export function HomeScreen() {
               <Button label="Retry conversation preview" variant="quiet" disabled={conversationPending}
                 onPress={() => setConversationReload(value => value + 1)} />
             </FailureNotice> : null}
-            <Button testID="home-open-conversation" label="Conversation" variant="quiet" onPress={() => router.push('/messenger')} />
+            {touch ? null : <Button testID="home-open-conversation" label="Conversation" variant="quiet" onPress={() => router.push('/messenger')} />}
           </ActivityCard>
         </View>
-        <View style={styles.activity(columns)}>
-          <ActivityCard title="Review" icon="book" testID="home-open-review" onPress={openReview}>
-            <Button label="Open Review" onPress={openReview} />
+        <View style={styles.activity(columns, paired)}>
+          <ActivityCard title="Review" icon="book" testID="home-open-review" onPress={openReview} dense={touch}
+            action={touch ? opener('Open Review', openReview) : undefined}>
+            {touch ? null : <Button label="Open Review" onPress={openReview} />}
           </ActivityCard>
         </View>
-        <View style={styles.activity(columns)}>
-          <ActivityCard title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected}>
-            <Button label="Open Word Sync" disabled={!selected} onPress={openSync} />
+        <View style={styles.activity(columns, paired)}>
+          <ActivityCard title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
+            action={touch ? opener('Open Word Sync', openSync, !selected) : undefined}>
+            {touch ? null : <Button label="Open Word Sync" disabled={!selected} onPress={openSync} />}
           </ActivityCard>
         </View>
       </View>
@@ -209,9 +228,11 @@ const styles = StyleSheet.create(theme => ({
   brand: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   logo: { width: 24, height: 24 },
   languages: { width: 220, maxWidth: '100%', minWidth: 0, flexShrink: 1 },
-  content: { width: '100%', maxWidth: 1200, alignSelf: 'center', gap: theme.spacing.section },
-  activities: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', gap: theme.spacing.section },
-  activity: (columns: number) => ({ flexGrow: 1, flexBasis: columns === 1 ? '100%' : 300,
+  content: (touch: boolean) => ({ width: '100%', maxWidth: 1200, alignSelf: 'center', gap: touch ? theme.spacing.large : theme.spacing.section }),
+  activities: (touch: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch',
+    gap: touch ? theme.spacing.compact : theme.spacing.section }),
+  // On a phone two activities without a source to continue share a row.
+  activity: (columns: number, paired = false) => ({ flexGrow: 1, flexBasis: paired ? '40%' : columns === 1 ? '100%' : 300,
     maxWidth: columns === 3 ? '32%' : columns === 2 ? '48%' : '100%', minWidth: 0 }),
   group: { flex: 1, minWidth: 0, gap: theme.spacing.compact },
   recent: { gap: theme.spacing.medium },

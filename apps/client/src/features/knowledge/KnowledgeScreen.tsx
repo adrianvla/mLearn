@@ -13,7 +13,8 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, type Inspection } from '../inspector';
 import { LinguisticWord, TextColoringScope } from '../linguistic';
 import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
-import { ActivityNavigation } from '../navigation';
+import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 
@@ -26,6 +27,7 @@ export function KnowledgeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ packageId?: string }>();
   const compact = useWindowDimensions().width < 700;
+  const touch = useFormFactor() !== 'desktop';
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
   const appliedRoutePackage = useRef(params.packageId);
@@ -196,7 +198,8 @@ export function KnowledgeScreen() {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
-  return <TextColoringScope packageId={packageId}><AppShell contentInset="none" header={<>
+  return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
+    capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
     <ActivityNavigation active="knowledge" packageId={packageId}>
       <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
     </ActivityNavigation>

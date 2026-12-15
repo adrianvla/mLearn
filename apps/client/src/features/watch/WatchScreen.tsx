@@ -11,6 +11,7 @@ import { AppShell, Row } from '@mlearn/ui/layout';
 import { Dialog, dialogSidebarBreakpoint, dialogSidebarWidth } from '@mlearn/ui/dialog';
 import { TextField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
@@ -70,6 +71,9 @@ function WatchWorkspace() {
     const id = typeof params.id === 'string' ? params.id : '';
     const insets = useSafeAreaInsets();
     const viewport = useWindowDimensions();
+    // Touch web: the way back leads the player's capsule. Native players keep their own transport.
+    const formFactor = useFormFactor();
+    const capsule = Platform.OS === 'web' && formFactor !== 'desktop';
     const [subtitleInset, setSubtitleInset] = useState(128);
     const [subtitleHeight, setSubtitleHeight] = useState(0);
     const [toolbarHeight, setToolbarHeight] = useState(64);
@@ -793,8 +797,8 @@ function WatchWorkspace() {
                 paddingLeft: Math.max(16, windowControls) }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
                     {/* Chrome over the video recedes until the learner reaches for it. */}
-                    <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
-                        disabled={busy} onPress={() => router.dismissTo('/')} />
+                    {capsule && window && host.available ? null : <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
+                        disabled={busy} onPress={() => router.dismissTo('/')} />}
                     <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
                         {window ? displayTitle(window.source) : 'Watch'}
                     </Text></View>
@@ -847,6 +851,8 @@ function WatchWorkspace() {
                 <View style={styles.stage(Platform.OS === 'web' ? 0 : toolbarHeight)}>
                     <MediaSurface key={window.source.id} uri={host.media.uri(window.source)}
                         controls={Platform.OS === 'web' ? sourceActions : undefined}
+                        leading={capsule ? <Button label="Home" icon="home" iconOnly variant="capsule" size="compact"
+                            disabled={busy} onPress={() => router.dismissTo('/')} /> : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
                         audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
                         onUserPlayback={together.publish}

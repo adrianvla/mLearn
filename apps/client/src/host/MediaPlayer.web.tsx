@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));
@@ -46,10 +47,14 @@ function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undef
     for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
 }
 
-export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls, leading, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
     const [controlHeight, setControlHeight] = useState(64);
+    // Touch: the bar floats as a capsule, clear of the screen edges. Loudness belongs to the device's own keys.
+    const formFactor = useFormFactor();
+    const capsule = formFactor !== 'desktop';
+    const dock = capsule ? capsuleEdge : 0;
     const [fullscreen, setFullscreen] = useState(false);
     const [playback, setPlayback] = useState({
         position: initialPositionMs / 1000, duration: 0, playing: false, muted: false, volume: 1,
@@ -72,10 +77,10 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
         return video.play().then(() => true, () => false);
     }, [seekTo]);
     useEffect(() => { onController({
-        subtitleBottomInset: controlHeight, seekTo, follow, pauseAndRead: () => { const v = ref.current; v?.pause(); return {
+        subtitleBottomInset: controlHeight + dock, seekTo, follow, pauseAndRead: () => { const v = ref.current; v?.pause(); return {
             positionMs: Math.round((v?.currentTime ?? 0) * 1000), durationMs: Math.round((v?.duration ?? 0) * 1000)
         }; }
-    }); }, [controlHeight, seekTo, follow]);
+    }); }, [controlHeight, dock, seekTo, follow]);
     const callbacks = useRef({
         onProgress, onError, onUserPlayback
     });
@@ -195,6 +200,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
             callbacks.current.onProgress(Math.round(v.currentTime * 1000), Math.round(v.duration * 1000), checkpoint);
         }
     };
+    const time = <Text tone="media" variant="mediaTitle">{timeLabel(playback.position)} / {timeLabel(playback.duration)}</Text>;
     return <View style={styles.player}><video
     ref={ref}
     src={uri}
@@ -220,28 +226,44 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     onPause={() => progress(true)}
     onEnded={() => progress(true)}
     onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/>
-    <View testID="media-controls" style={styles.controls} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
-        <MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
-            valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`}
-            onChange={value => userSeek(value * 1000)} />
+    <View testID="media-controls" style={[styles.controls, capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
+        {capsule ? <View pointerEvents="none" style={styles.capsuleMaterial} /> : null}
+        <View style={capsule ? styles.scrub : null}>
+            <View style={capsule ? styles.spacer : null}><MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
+                valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`}
+                onChange={value => userSeek(value * 1000)} /></View>
+            {capsule ? time : null}
+        </View>
         <View style={styles.controlRow}>
+            {leading}
             <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
-                iconOnly variant="media" size="compact" disabled={!playback.duration} onPress={togglePlayback} />
-            <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
-                iconOnly variant="media" size="compact" recessive
-                onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
-            <MediaRange label="Volume" compact value={playback.volume} maximum={1}
-                onChange={value => { if (ref.current) ref.current.volume = value; }} />
-            <Text tone="media" variant="mediaTitle">{timeLabel(playback.position)} / {timeLabel(playback.duration)}</Text>
+                iconOnly variant={capsule ? 'capsule' : 'media'} size="compact" disabled={!playback.duration} onPress={togglePlayback} />
+            {capsule ? null : <>
+                <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
+                    iconOnly variant="media" size="compact" recessive
+                    onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
+                <MediaRange label="Volume" compact value={playback.volume} maximum={1}
+                    onChange={value => { if (ref.current) ref.current.volume = value; }} />
+                {time}
+            </>}
             <View style={styles.spacer} />
             {controls}
-            <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
-                iconOnly variant="media" size="compact" recessive onPress={toggleFullscreen} />
+            {/* A phone is the whole screen already; turning it is how the picture grows. */}
+            {formFactor === 'phone' ? null : <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
+                iconOnly variant="media" size="compact" recessive onPress={toggleFullscreen} />}
         </View>
     </View></View>;
 }
+const capsuleEdge = 12;
 const styles = StyleSheet.create(theme => ({
     player: { flex: 1, minHeight: 0 },
+    capsule: { left: capsuleEdge, right: capsuleEdge, bottom: capsuleEdge, maxWidth: 560, marginHorizontal: 'auto',
+        paddingTop: 8, paddingBottom: 5, paddingHorizontal: 5, gap: 2, borderRadius: 28,
+        borderWidth: 1, borderColor: theme.media.border, backgroundColor: 'transparent',
+        _web: { boxShadow: '0 10px 28px -10px #00000073' } },
+    capsuleMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 28,
+        backgroundColor: theme.media.panel, _web: { backdropFilter: theme.media.backdrop } },
+    scrub: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 16 },
     controls: {
         position: 'absolute', bottom: 0, left: 0, right: 0,
         gap: 0, paddingBottom: 4, backgroundColor: theme.media.chrome,
