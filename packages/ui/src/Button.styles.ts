@@ -35,7 +35,7 @@ export default StyleSheet.create(theme => ({
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
     const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const tinted = toned(variant, tone);
-    const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
+    const height = touchLayout ? theme.controls.height.touch : theme.controls.height.regular;
     return {
       minHeight: size === 'row' ? 72 : 44,
       width: variant === 'dictionary' ? 300 : undefined,
