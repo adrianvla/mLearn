@@ -63,6 +63,7 @@ test('M23 touch layout: activity tabs, collapsing Reader chrome and the Inspecto
     await swipe(300);
     await expect(reveal).toHaveCount(0);
     await expect(toolbar.locator('..')).not.toHaveAttribute('aria-hidden', 'true');
+    await expect(phone.getByTestId('reader-title')).toBeVisible();
     await swipe(-900);
     await reveal.click();
     await expect(reveal).toHaveCount(0);
