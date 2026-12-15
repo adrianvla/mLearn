@@ -130,6 +130,31 @@ write a live v2 profile. Test imports against copies.
   persistence and failure path. A type, setting or unreachable function is not
   a delivered feature.
 
+## Code ownership
+
+Every concern has exactly one owning module, listed in `OWNERSHIP.md`.
+Consumers import from the owner and never reimplement it: a second hover
+state, colour, shadow, platform branch or storage path next to the owner is a
+defect even when it looks identical. Extend the owner instead, and add new
+concerns to `OWNERSHIP.md` with their owner.
+
+Layers import only from the layers to their left:
+
+**tokens** (`packages/theme`, `packages/contracts`) → **primitives**
+(`packages/ui/src/primitives`) → **components** (rest of `packages/ui/src`) →
+**features** (`apps/client/src/features`) → **screens** (`apps/client/src/app`).
+
+**host** (`apps/client/src/host`) is isolated: only `apps/client/src/bootstrap`,
+the composition root, imports it, and it never imports features or screens.
+Another feature is reached only through its public `index`.
+
+`npm run check:gallery` enforces this with ratchets: ESLint (interaction state,
+colour literals, shadows, platform branches; baseline `eslint-suppressions.json`)
+and dependency-cruiser (layers and feature boundaries; baseline
+`.dependency-cruiser-known-violations.json`). Recorded violations may remain
+until fixed; new ones fail. A fix shrinks the baseline in the same commit
+(`--prune-suppressions`, `depcruise --baseline`); never grow a baseline to pass.
+
 ## Language packages
 
 - No language-specific code or names in core: no `if (language === 'ja')`, no
