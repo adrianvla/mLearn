@@ -14,7 +14,6 @@ import { Badge } from '@mlearn/ui/badge';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import type { ManagedAccount } from '@mlearn/contracts';
 import { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 import { MaterialProposalReview } from './MaterialProposalReview';
 import { emptyMaterial } from './content';
@@ -68,15 +67,13 @@ export function MaterialScreen() {
   const [after, setAfter] = useState<string | null>(null);
   const [includeExcluded, setIncludeExcluded] = useState(false);
   const [assigned, setAssigned] = useState(false);
-  const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
-  const assignments = useMemo(() => new Map(accounts.flatMap(account => account.assignments.map(item =>
-    [item.materialId, { ...item, institution: account.institution }] as const))), [accounts]);
   const [starting, setStarting] = useState(false);
   const [result, setResult] = useState<CollectionResult | null>(null);
   const [sort, setSort] = useState<CollectionSort>('default');
   const [collectionPackageId, setCollectionPackageId] = useState<string | null>(null);
   const [filter, setFilter] = useState<CollectionFilter>({ kind: 'all', filters: [] });
   const page = result?.state === 'ready' ? result.page : null;
+  const assignments = useMemo(() => new Map(page?.assignments?.map(item => [item.materialId, item] as const)), [page]);
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [packageId, setPackageId] = useState('');
   const [editor, setEditor] = useState<{ key: string; content: MaterialContent; material?: Material; trigger: string | null;
@@ -141,10 +138,8 @@ export function MaterialScreen() {
         ? host.client.refreshMaterialCollection({ ...collectionQuery, after })
         : host.client.collection({ ...collectionQuery, after }),
       host.client.snapshot(),
-      host.client.managed(),
-    ]).then(([value, snapshot, managed]) => {
+    ]).then(([value, snapshot]) => {
       if (!active) return;
-      setAccounts(managed);
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('text.analyze.v1'));
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
       setPackageId(previous => languages.some(item => item.id === previous) ? previous : languages[0]?.id || '');
@@ -328,7 +323,7 @@ export function MaterialScreen() {
       <View style={styles.collectionTools}>
       <Row>
       {compact ? collectionLanguage : null}
-      {assignments.size || assigned ? <Button label="Assignments" variant="secondary" size="compact"
+      {page?.assignments || assigned ? <Button label="Assignments" variant="secondary" size="compact"
         accessibilityState={{ selected: assigned }} onPress={() => { setAfter(null); setAssigned(value => !value); }} /> : null}
       {compact ? <Button label="View options" variant="quiet" size="compact"
         icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}

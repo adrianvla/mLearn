@@ -261,6 +261,7 @@ fn main() {
         OutcomeDefinition::decl(),
         ManagedAction::decl(),
         ManagedAssignment::decl(),
+        AssignmentBadge::decl(),
         ManagedAccount::decl(),
         PlanGoal::decl(),
         LearningAction::decl(),

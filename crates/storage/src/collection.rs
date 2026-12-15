@@ -585,6 +585,12 @@ fn read_collection_page(
     };
     let mut page = CollectionPage {
         items: Vec::new(),
+        assignments: if query.surface == CollectionSurface::Material
+            && tx.query_row("SELECT EXISTS(SELECT 1 FROM managed_assignments)", [], |r| r.get::<_, bool>(0))? {
+            Some(Vec::new())
+        } else {
+            None
+        },
         count,
         next: None,
         previous: None,
@@ -606,6 +612,9 @@ fn read_collection_page(
     for (index, (id, value, package_id)) in rows.iter().take(24).enumerate() {
         let bookmarks = (page.next.clone(), page.previous.clone());
         let entry = item(tx, query.surface, package_id, id)?;
+        if let Some(badges) = &mut page.assignments {
+            badges.extend(crate::managed::badge(tx, id)?);
+        }
         if backwards {
             page.items.insert(0, entry);
         } else {
@@ -628,6 +637,9 @@ fn read_collection_page(
             }
         }
         if serde_json::to_vec(&page)?.len() > 262144 {
+            if let Some(badges) = &mut page.assignments {
+                badges.retain(|badge| badge.material_id.0 != *id);
+            }
             if backwards {
                 page.items.remove(0);
             } else {

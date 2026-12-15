@@ -76,6 +76,20 @@ impl Policy {
     }
 }
 
+pub(crate) fn badge(db: &Connection, id: &str) -> Result<Option<AssignmentBadge>, StorageError> {
+    Ok(db.query_row(
+        "SELECT json_extract(policy,'$.institution'),json_extract(definition,'$.title'),completed
+         FROM managed_assignments a JOIN managed_accounts c ON a.account=c.id WHERE material=?",
+        [id],
+        |row| Ok(AssignmentBadge {
+            material_id: MaterialId(id.into()),
+            institution: row.get(0)?,
+            title: row.get(1)?,
+            completed: row.get(2)?,
+        }),
+    ).optional()?)
+}
+
 pub struct Credentials {
     pub issuer: String,
     pub subject: String,

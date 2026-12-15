@@ -690,6 +690,8 @@ export type ManagedAction = { "kind": "list" } | { "kind": "connect", issuer: st
 
 export type ManagedAssignment = { title: string, materialId: MaterialId, completed: boolean, };
 
+export type AssignmentBadge = { materialId: MaterialId, institution: string, title: string, completed: boolean, };
+
 export type ManagedAccount = { id: string, issuer: string, institution: string, role: string, required: Array<string>, completion: boolean, performance: boolean, detail: boolean, pending: number, assignments: Array<ManagedAssignment>, };
 
 export type PlanGoal = { packageId: string, outcomeId: string, groups: Array<string>,
@@ -798,7 +800,11 @@ after: string | null, };
 
 export type CollectionItem = { "kind": "target", target: CollectionTarget, knowledge: Array<KnowledgeProjection>, materialCount: number, } | { "kind": "material", material: Material, target: CollectionTarget | null, knowledge: Array<KnowledgeProjection>, };
 
-export type CollectionPage = { items: Array<CollectionItem>, count: number, next: string | null,
+export type CollectionPage = { items: Array<CollectionItem>,
+/**
+ * Present on Material pages when any assignments exist, even if this page has none.
+ */
+assignments?: Array<AssignmentBadge>, count: number, next: string | null,
 /**
  * Opaque bookmark for the preceding bounded window in this same order.
  */

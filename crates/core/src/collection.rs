@@ -276,6 +276,10 @@ pub enum CollectionItem {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CollectionPage {
     pub items: Vec<CollectionItem>,
+    /// Present on Material pages when any assignments exist, even if this page has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub assignments: Option<Vec<AssignmentBadge>>,
     pub count: u32,
     pub next: Option<String>,
     /// Opaque bookmark for the preceding bounded window in this same order.
@@ -284,6 +288,16 @@ pub struct CollectionPage {
     pub package_revision: Option<String>,
     pub knowledge_revision: u32,
     pub material_revision: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct AssignmentBadge {
+    pub material_id: MaterialId,
+    pub institution: String,
+    pub title: String,
+    pub completed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
