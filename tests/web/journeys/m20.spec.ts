@@ -29,6 +29,11 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
     await expect(page.getByText('0 of 1 complete')).toBeVisible();
     await expect(page.getByText('Completion · Summary results')).toBeVisible();
     await page.screenshot({ path: info.outputPath('m20-settings-connected.png') });
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('m20-settings-narrow.png'), fullPage: true });
+    if (desktop) await page.setViewportSize(desktop);
 
     const personal = await client.createMaterial({
       commandId: randomUUID(), distinct: true, mediaImports: [],
@@ -46,6 +51,7 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
       await expect(card).toHaveCount(1);
       await expect(card.getByText('Managed by North College')).toBeVisible();
       await expect(page.getByText('my private note')).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath('m20-material-assignments.png') });
       await card.getByRole('button', { name: 'Practice assignment', exact: true }).click();
       await expect(page.getByTestId('review-cue')).toBeVisible();
       const sessionId = new URL(page.url()).searchParams.get('sessionId') ?? '';
@@ -82,7 +88,8 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
     institution.setOffline(false);
     await page.reload();
     await page.getByRole('button', { name: 'Sync now', exact: true }).click();
-    await expect.poll(async () => (await client.managed())[0]?.pending).toBe(0);
+    await expect(page.getByTestId('managed-pending-North College')).toHaveText('0');
+    expect((await client.managed())[0]?.pending).toBe(0);
     expect(institution.evidence.size).toBe(delivered.length + (queued?.pending ?? 0));
     await page.screenshot({ path: info.outputPath('m20-settings-synced.png') });
 
