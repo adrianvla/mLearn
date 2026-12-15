@@ -6,6 +6,8 @@ import type { Snapshot, ThemeDocument } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Section, Row, SettingRow } from '@mlearn/ui/layout';
+import { ControlCapsule } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { TextField } from '@mlearn/ui/text-field';
 import { Dialog } from '@mlearn/ui/dialog';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
@@ -59,6 +61,7 @@ export function SettingsScreen() {
   const params = useLocalSearchParams<{ section?: string }>();
   const { theme } = useUnistyles();
   const { width } = useWindowDimensions();
+  const touch = useFormFactor() !== 'desktop';
   const [developerMode, setDeveloperMode] = useDeveloperMode();
   const [chosen, setChosen] = useState<SectionId>(sectionLinks[params.section ?? ''] ?? 'general');
   useEffect(() => { const linked = sectionLinks[params.section ?? '']; if (linked) setChosen(linked); }, [params.section]);
@@ -142,15 +145,18 @@ export function SettingsScreen() {
   const current = sections.find(item => item.value === section)!;
   const unavailable = !host.available ? <Text muted>{unavailableHere}</Text> : null;
 
-  return <AppShell header={<>
+  const leave = () => router.canGoBack() ? router.back() : router.replace('/');
+  return <AppShell capsule={touch ? <ControlCapsule label="Settings">
+    <Button label="Home" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
+  </ControlCapsule> : undefined} header={<>
     <View style={styles.header}>
       <View style={styles.heading}>
         <View style={styles.title}><Icon name={current.icon} size={20} color={theme.colors.text} />
           <Text variant="heading" accessibilityRole="header" selectable={false}>
             {section === 'general' ? 'Settings' : current.label}</Text></View>
       </View>
-      <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
-        onPress={() => router.canGoBack() ? router.back() : router.replace('/')} /></View>
+      {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
+        onPress={leave} /></View>}
     </View>
   </>} navigation={<View style={styles.chrome}>
     <View style={styles.search}><TextField label="Search settings" variant="search" value={search} maxLength={128}

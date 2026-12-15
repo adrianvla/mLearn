@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Snapshot } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
+import { ControlCapsule } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Panel, Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
@@ -25,6 +27,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const windowControls = useWindowControlsWidth();
+  const touch = useFormFactor() !== 'desktop';
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState(preferredPackage ?? '');
   const [pending, setPending] = useState(true);
@@ -56,9 +59,9 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     ? 'Cancel image opening' : sourceImport.opening === 'document' ? 'Cancel document opening' : 'Cancel opening';
   const external = kind === 'document' && host.available ? host.externalCapture : undefined;
   return <View style={styles.root(insets.bottom)}>
-    <View style={styles.header(insets.top, windowControls)}>
+    {touch ? <View style={{ height: insets.top }} /> : <View style={styles.header(insets.top, windowControls)}>
       <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-    </View>
+    </View>}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
       <View style={styles.card}><Panel inset="spacious" material="solid">
@@ -107,6 +110,9 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
           onGoTo={id => router.push({ pathname: '/watch', params: { id } })} /> : null}
       </Panel></View>
     </ScrollView>
+    {touch ? <ControlCapsule label="Destinations">
+      <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" onPress={() => router.dismissTo('/')} />
+    </ControlCapsule> : null}
   </View>;
 }
 

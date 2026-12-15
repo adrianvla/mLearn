@@ -4,6 +4,8 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchHit, DocumentWritingMode } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
+import { CapsuleDivider, CapsuleLabel, ControlCapsule } from '@mlearn/ui/control-capsule';
+import { Menu } from '@mlearn/ui/menu';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { Row, SettingRow } from '@mlearn/ui/layout';
@@ -148,6 +150,51 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
         </View> : <View style={styles.state}><Text variant="detail" muted numberOfLines={1} accessibilityLiveRegion="polite"
             testID="reader-status-text">{status}</Text></View>}
     </View>;
+}
+
+/** Touch layouts: the toolbar and the status strip as one capsule at the thumb. Page turns and
+ * Vocabulary stay one tap away; the rarer choices are in More, and a state or failure of the page
+ * shows directly above the capsule.
+ */
+export function ReaderCapsule({ toolbar, strip }: {
+    readonly toolbar: Parameters<typeof ReaderToolbar>[0];
+    readonly strip: Parameters<typeof ReaderStatusStrip>[0];
+}) {
+    const unit = toolbar.imageMode ? 'page' : 'passage';
+    const { notice, crop } = strip;
+    const directions: readonly { value: DocumentWritingMode; label: string }[] = [
+        { value: 'auto', label: 'Automatic direction' }, { value: 'horizontal', label: 'Horizontal text' }, { value: 'vertical', label: 'Vertical text' }];
+    return <ControlCapsule label="Reader controls" testID="reader-toolbar" notice={notice
+        ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
+            {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed language version' : 'Retry'}
+                variant="media" size="compact" onPress={notice.onAction} /> : null}
+            {notice.onRetry ? <Button label="Retry" variant="media" size="compact" onPress={notice.onRetry} /> : null}
+        </FailureNotice>
+        : strip.status !== 'Ready' ? <Text tone="media" variant="detail" numberOfLines={1} accessibilityLiveRegion="polite"
+            testID="reader-status-text">{strip.status}</Text> : undefined}>
+        <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" disabled={toolbar.homeDisabled} onPress={toolbar.onHome} />
+        <CapsuleDivider />
+        <Button label={`Previous ${unit}`} icon="chevronLeft" iconOnly variant="capsule" size="compact"
+            disabled={toolbar.previousDisabled} onPress={toolbar.onPrevious} />
+        {toolbar.position ? <CapsuleLabel testID="reader-toolbar-position">{toolbar.position}</CapsuleLabel> : null}
+        <Button label={`Next ${unit}`} icon="chevronRight" iconOnly variant="capsule" size="compact"
+            disabled={toolbar.nextDisabled} onPress={toolbar.onNext} />
+        <CapsuleDivider />
+        <Button label={toolbar.panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly variant="capsule" size="compact"
+            accessibilityState={{ expanded: toolbar.panelOpen }} onPress={toolbar.onPanel} />
+        <Menu label="More reader controls" icon="more" variant="capsule" actions={[
+            { id: 'rail', label: 'Page rail', current: toolbar.railOpen, onPress: toolbar.onRail },
+            ...(toolbar.imageMode ? [] : [{ id: 'appearance', label: 'Appearance', current: toolbar.appearanceOpen,
+                disabled: toolbar.disabled, onPress: toolbar.onAppearance }]),
+            { id: 'options', label: 'Reader settings', current: toolbar.optionsOpen, disabled: toolbar.disabled, onPress: toolbar.onOptions },
+            { id: 'annotations', label: 'Reading annotations', current: strip.annotations, disabled: strip.controlsDisabled,
+                onPress: strip.onAnnotations },
+            ...(crop ? [{ id: 'crop', label: 'Recognize an area', current: crop.active, disabled: crop.disabled, onPress: crop.onToggle }] : []),
+            ...(toolbar.imageMode ? [] : directions.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
+                current: toolbar.writingMode === direction.value, disabled: toolbar.disabled,
+                onPress: () => toolbar.onWritingMode(direction.value) }))),
+        ]} />
+    </ControlCapsule>;
 }
 
 /** Image page tools. Each is a toggle whose on state is visibly selected;

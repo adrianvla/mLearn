@@ -12,7 +12,8 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { ActivityNavigation } from '../navigation';
+import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { failure, type Failure } from '../failure';
 import { Coverage } from './Coverage';
 import { AssessmentResultView } from './AssessmentResultView';
@@ -27,6 +28,7 @@ const validMinutes = (value: string) => value === '' || /^[1-9]\d{0,3}$/.test(va
 
 export function PlanScreen() {
   const host = useRuntime();
+  const touch = useFormFactor() !== 'desktop';
   const router = useRouter();
   const params = useLocalSearchParams<{ packageId?: string; result?: string }>();
   const [packages, setPackages] = useState<PluginSummary[]>([]);
@@ -122,7 +124,8 @@ export function PlanScreen() {
     !== JSON.stringify([goal.groups, goal.deadline, goal.dailyMinutes]));
   const toggle = (id: string) => setDraft(value => ({ ...value,
     groups: value.groups.includes(id) ? value.groups.filter(item => item !== id) : [...value.groups, id] }));
-  return <AppShell header={<ActivityNavigation active="plan" {...(packageId ? { packageId } : {})}>
+  return <AppShell capsule={touch ? <ActivityCapsule active="plan" {...(packageId ? { packageId } : {})} /> : undefined}
+    header={<ActivityNavigation active="plan" {...(packageId ? { packageId } : {})}>
     <Text variant="heading" accessibilityRole="header">Plan</Text>
   </ActivityNavigation>}>
     <View style={styles.workspace}>

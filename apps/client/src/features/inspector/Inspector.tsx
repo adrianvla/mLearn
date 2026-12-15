@@ -317,7 +317,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         disabled={busy || annotationCapability === undefined}
         accessibilityState={{ expanded: expandedCapability !== null }} onPress={openClaims} />;
     return (
-        <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
+        <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}

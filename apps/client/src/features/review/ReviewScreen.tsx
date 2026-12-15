@@ -13,7 +13,10 @@ import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { ReviewAudio } from '../review-media';
-import { ActivityBackButton, ActivityNavigation } from '../navigation';
+import { ActivityBackButton, ActivityCapsule, ActivityNavigation } from '../navigation';
+import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
+import { Menu } from '@mlearn/ui/menu';
 import { RatingMatrix } from './RatingMatrix';
 import { tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
@@ -66,8 +69,9 @@ const assistanceLabel: Record<ReviewAssistance, string> = {
 
 export function ReviewScreen() {
   const host = useRuntime();
+  const touch = useFormFactor() !== 'desktop';
   return host.available ? <ReviewWorkspace client={host.client} media={host.authoredMedia} speech={host.speech} />
-    : <AppShell header={<ActivityNavigation active="review">
+    : <AppShell capsule={touch ? <ActivityCapsule active="review" /> : undefined} header={<ActivityNavigation active="review">
       <Text variant="heading" accessibilityRole="header">Review</Text>
     </ActivityNavigation>}>
       <Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
@@ -80,6 +84,7 @@ function ReviewWorkspace({ client, media, speech }: {
 }) {
   const router = useRouter();
   const tablet = useWindowDimensions().width >= tabletWidth;
+  const touch = useFormFactor() !== 'desktop';
   const params = useLocalSearchParams<{ sessionId?: string; activity?: string; packageId?: string; materialId?: string; origin?: string }>();
   const navigation = useNavigation();
   const [sessions, setSessions] = useState<ReviewSession[]>([]);
@@ -455,19 +460,45 @@ function ReviewWorkspace({ client, media, speech }: {
       </View>;
     })}
   </Stack> : null;
-  return <AppShell header={<Row>
+  const back = calibrationSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
+    onPress: () => router.canGoBack() ? router.back() : router.dismissTo('/plan') } : { label: 'Home', onPress: home };
+  const setupBack = calibrationSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
+    label: 'Back to Review', disabled: blocked, onPress: () => router.setParams({ activity: '', materialId: '' }),
+  } } : {};
+  const leaveSession = () => { current.current = null; setSession(null); router.setParams({ sessionId: '' }); };
+  const undoBlocked = blocked || !session?.canUndo || !!encounter?.correction || !!audioPlaying;
+  const unfinished = session && session.state !== 'complete' && session.state !== 'stopped' ? session : null;
+  const endActions = [
+    ...(unfinished?.mode.kind === 'collection_practice' ? [{ id: 'end-practice', label: 'End Practice',
+      disabled: pending || loading || returning || failed !== null && failed.kind !== 'next' || !!audioPlaying,
+      onPress: () => void endPractice() }] : []),
+    ...(unfinished && assessment ? [{ id: 'end-assessment', label: 'End assessment', disabled: blocked || !!audioPlaying,
+      onPress: () => void mutate({ kind: 'stop' }) }] : []),
+  ];
+  const nextItem = session && !encounter && (session.state === 'active' || session.state === 'unavailable')
+    ? <Button label={session.state === 'unavailable' ? 'Retry due Review' : 'Next'} disabled={blocked}
+      onPress={() => void mutate({ kind: 'next' })} /> : null;
+  // Touch: the way back and the session's own controls sit in the capsule; the screen keeps the item and its answer.
+  const capsule = !touch ? undefined : session || requestedSession ? <ControlCapsule label="Session">
+    <Button label={back.label} icon={back.label === 'Home' ? 'home' : 'arrowLeft'} iconOnly variant="capsule" size="compact"
+      disabled={blockedBack} onPress={back.onPress} />
+    {session ? <>
+      <CapsuleDivider />
+      {session.state === 'active' ? <Button label="Pause" variant="capsule" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'pause' })} />
+        : session.state === 'paused' ? <Button label="Resume" variant="capsule" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'resume' })} /> : null}
+      {assessment ? null : <Button label="Undo" variant="capsule" size="compact" disabled={undoBlocked} onPress={() => void mutate({ kind: 'undo' })} />}
+      <Button label="Sessions" variant="capsule" size="compact" disabled={blocked || !!audioPlaying} onPress={leaveSession} />
+      {endActions.length ? <Menu label="End session" icon="more" variant="capsule" actions={endActions} /> : null}
+    </> : null}
+  </ControlCapsule> : <ActivityCapsule active="review" {...(packageId ? { packageId } : {})} {...setupBack} />;
+  return <AppShell capsule={capsule} header={<Row>
     {session || requestedSession ? <>
-      <ActivityBackButton {...(calibrationSetup ? wordSyncBack : params.origin === 'plan' ? { label: 'Back to Plan',
-        onPress: () => router.canGoBack() ? router.back() : router.dismissTo('/plan') } : { label: 'Home', onPress: home })}
-        disabled={blockedBack} />
+      {touch ? null : <ActivityBackButton {...back} disabled={blockedBack} />}
       <View style={styles.title}>
         <Text variant="heading" accessibilityRole="header">{purpose}</Text>
         {session ? <Text variant="caption" muted>{session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}`}</Text> : null}
       </View>
-    </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})}
-      {...(calibrationSetup ? { back: { ...wordSyncBack, disabled: blocked } } : authoringSetup ? { back: {
-        label: 'Back to Review', disabled: blocked, onPress: () => router.setParams({ activity: '', materialId: '' }),
-      } } : {})}>
+    </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})} {...setupBack}>
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>
     </ActivityNavigation>}
   </Row>}>
@@ -572,25 +603,18 @@ function ReviewWorkspace({ client, media, speech }: {
                 onPress={() => void returnSource()} />
             </FailureNotice> : null}
           </> : null}
-        <View style={styles.optionGroup}>
+        {touch ? nextItem : <View style={styles.optionGroup}>
           <Row>
             {session.state === 'active' ? <Button label="Pause" variant="quiet" disabled={blocked} onPress={() => void mutate({ kind: 'pause' })} />
               : session.state === 'paused' ? <Button label="Resume" disabled={blocked} onPress={() => void mutate({ kind: 'resume' })} /> : null}
-            {assessment ? null : <Button label="Undo" shortcut="Z" variant="quiet" disabled={blocked || !session.canUndo || !!encounter?.correction || !!audioPlaying}
+            {assessment ? null : <Button label="Undo" shortcut="Z" variant="quiet" disabled={undoBlocked}
               onPress={() => void mutate({ kind: 'undo' })} />}
-            {!encounter && (session.state === 'active' || session.state === 'unavailable') ? <Button label={session.state === 'unavailable' ? 'Retry due Review' : 'Next'} disabled={blocked}
-              onPress={() => void mutate({ kind: 'next' })} /> : null}
-            <Button label="Sessions" variant="quiet" disabled={blocked || !!audioPlaying}
-              onPress={() => { current.current = null; setSession(null); router.setParams({ sessionId: '' }); }} />
-            {session.mode.kind === 'collection_practice' && session.state !== 'complete' && session.state !== 'stopped'
-              ? <Button label="End Practice" variant="quiet"
-                disabled={pending || loading || returning || failed !== null && failed.kind !== 'next' || !!audioPlaying}
-                onPress={() => void endPractice()} /> : null}
-            {assessment && session.state !== 'complete' && session.state !== 'stopped'
-              ? <Button label="End assessment" variant="quiet" disabled={blocked || !!audioPlaying}
-                onPress={() => void mutate({ kind: 'stop' })} /> : null}
+            {nextItem}
+            <Button label="Sessions" variant="quiet" disabled={blocked || !!audioPlaying} onPress={leaveSession} />
+            {endActions.map(action => <Button key={action.id} label={action.label} variant="quiet"
+              disabled={action.disabled} onPress={action.onPress} />)}
           </Row>
-        </View>
+        </View>}
       </> : null}
       {pending ? <Text accessibilityLiveRegion="polite">Saving {purpose}…</Text> : null}
       {error ? <Panel><FailureNotice message={error.message} detail={error.detail}>
