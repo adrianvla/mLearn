@@ -1,14 +1,21 @@
 // ESLint carries only rules the TypeScript-AST policy checks (npm run lint) do not.
+// The design ratchets start from eslint-suppressions.json: existing violations are
+// recorded there and only new ones fail. Fixing one requires --prune-suppressions.
 import tsParser from '@typescript-eslint/parser';
 import interactionState from './tools/eslint/interaction-state.mjs';
+import noColorLiteral from './tools/eslint/no-color-literal.mjs';
+import noOwnShadow from './tools/eslint/no-own-shadow.mjs';
+import noPlatformSplit from './tools/eslint/no-platform-split.mjs';
+
+const mlearn = { rules: { 'interaction-state': interactionState, 'no-color-literal': noColorLiteral,
+  'no-own-shadow': noOwnShadow, 'no-platform-split': noPlatformSplit } };
+const files = ['apps/client/src/**/*.{ts,tsx}', 'apps/ui-gallery/{src,fixtures}/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}'];
 
 export default [
   { ignores: ['**/node_modules/**', '**/dist/**', '**/.expo/**', 'apps/*/ios/**', 'apps/*/android/**', '**/generated/**'] },
-  {
-    files: ['apps/client/src/**/*.{ts,tsx}', 'apps/ui-gallery/{src,fixtures}/**/*.{ts,tsx}', 'packages/ui/src/**/*.{ts,tsx}'],
-    ignores: ['packages/ui/src/primitives/**'],
-    languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
-    plugins: { mlearn: { rules: { 'interaction-state': interactionState } } },
-    rules: { 'mlearn/interaction-state': 'error' },
-  },
+  { files, languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } }, plugins: { mlearn } },
+  { files, ignores: ['packages/ui/src/primitives/**'],
+    rules: { 'mlearn/interaction-state': 'error', 'mlearn/no-own-shadow': 'error' } },
+  { files, rules: { 'mlearn/no-color-literal': 'error' } },
+  { files, ignores: ['packages/ui/src/primitives/**', 'apps/client/src/host/**'], rules: { 'mlearn/no-platform-split': 'error' } },
 ];

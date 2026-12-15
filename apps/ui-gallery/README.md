@@ -7,7 +7,7 @@ the product's own theme path. Expo Router app for web, iOS and Android.
 npm run dev:gallery                      # web, http://localhost:8081
 npm run ios -w @mlearn/ui-gallery        # development build (not Expo Go)
 npm run android -w @mlearn/ui-gallery
-npm run check:gallery                    # CI: interaction-state lint, then render every export in Chromium
+npm run check:gallery                    # CI: lint:ui and check:deps ratchets, then render every export in Chromium
 ```
 
 - **Discovery**: `src/catalog.ts` walks `packages/ui/src` with `require.context`
