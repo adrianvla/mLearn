@@ -299,6 +299,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     };
     return (
         <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
+            detail={showDetails || evidenceCapability !== null || history.length > 0}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}

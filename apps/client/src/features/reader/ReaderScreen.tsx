@@ -22,7 +22,9 @@ import { ImageViewport, type PageNotice } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
 import { ImageRecognition } from './ImageRecognition';
 import { SourceEntryScreen } from '../source-entry';
-import { ImagePageTools, ReaderAppearancePanel, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
+import { useSourceScreen } from '../navigation';
+import { useFormFactor } from '@mlearn/ui/form-factor';
+import { ImagePageTools, ReaderAppearancePanel, ReaderOptionsPanel, ReaderSourceLanguage, ReaderActions, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
 
@@ -78,6 +80,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const [annotations, setAnnotations] = useState(true);
     const [hovered, setHovered] = useState<ReadonlySet<string>>(new Set());
     const [recognized, setRecognized] = useState<ReadonlySet<string>>(new Set());
+    const touch = useFormFactor() !== 'desktop';
+    const [chromeRequested, setChromeRequested] = useState(true);
+    const [chromeHeights, setChromeHeights] = useState({ top: 0, bottom: 0 });
+    useSourceScreen(true);
     useFocusEffect(useCallback(() => {
         setFocused(true);
         return () => { departure.current = null; setDeparting(false); setFocused(false); setInspection(null); setThumbnails({}); };
@@ -101,6 +107,12 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         reader.languages.some(plugin => plugin.id === source?.packageId && plugin.capabilities.includes('image.ocr.postprocess.v1')),
         reader.navigate);
     const showRail = wide ? railOpen : narrowRailOpen;
+    // On a touch screen the text takes the whole screen and the chrome floats over it, leaving while the
+    // learner reads on. Page images keep their chrome beside the page, where it cannot cover a region.
+    const floating = touch && !wide && !imageMode;
+    const chromeShown = !floating || chromeRequested || panel !== null || showRail || !source || reader.pending;
+    const chromeInsets = floating ? chromeHeights : noChrome;
+    useEffect(() => { setChromeRequested(true); }, [sourceIdentity]);
     const optionsToggle = useRef<View>(null);
     const known = useRef({ thumbnails, recognized, spread: imageReader.indices });
     known.current = { thumbnails, recognized, spread: imageReader.indices };
@@ -274,26 +286,34 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
     const title = !source ? '' : source.title.trim() || (source.format === 'images'
         ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
+    const actions = <ReaderActions imageMode={imageMode} optionsRef={optionsToggle}
+        appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'} disabled={!source || reader.pending}
+        writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}
+        onWritingMode={writingMode => changeAppearance({ writingMode })}
+        onAppearance={() => { setNarrowRailOpen(false); togglePanel('appearance'); }}
+        onOptions={() => { setNarrowRailOpen(false); togglePanel('options'); }}
+        onBeforeLayout={() => setInspection(null)} />;
     return <TextColoringScope packageId={source?.packageId}>
         <View style={styles.screen(insets.top, insets.bottom)}>
-        <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
+        <View style={floating ? styles.floatingChrome('top', insets.top, chromeShown) : null} pointerEvents={chromeShown ? 'auto' : 'none'}
+            aria-hidden={!chromeShown} onLayout={event => {
+                const top = event.nativeEvent.layout.height;
+                setChromeHeights(previous => previous.top === top ? previous : { ...previous, top });
+            }}>
+        <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy}
             leadingInset={Math.max(windowControls, theme.spacing.small)}
-            railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
-            disabled={!source || reader.pending} homeDisabled={departing}
-            writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}
+            railOpen={showRail} panelOpen={panel === 'vocabulary'} actions={floating ? null : actions}
+            homeDisabled={departing}
             previousDisabled={imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous}
             nextDisabled={imageMode ? imageNavigationDisabled('next') : reader.pending || !next}
             onRail={() => { if (wide) setRailOpen(value => !value); else { setPanel(null); setNarrowRailOpen(value => !value); } }}
             onHome={() => router.dismissTo('/')}
-            onWritingMode={writingMode => changeAppearance({ writingMode })}
-            onAppearance={() => { setNarrowRailOpen(false); togglePanel('appearance'); }}
-            onOptions={() => { setNarrowRailOpen(false); togglePanel('options'); }}
             onPanel={() => { setNarrowRailOpen(false); togglePanel('vocabulary'); }}
-            onBeforeLayout={() => setInspection(null)}
             onPrevious={() => { setInspection(null); if (imageMode) void imageReader.go('previous'); else if (previous) void reader.navigate(previous); }}
             onNext={() => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); }} />
+        </View>
         <View style={styles.workspace}>
-            {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]} contentContainerStyle={styles.railContent} testID="reader-page-rail">
+            {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail, floating && chromeInsets]} contentContainerStyle={styles.railContent} testID="reader-page-rail">
                 {sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
                     ordinal={sourceWindow.firstOrdinal + index}
                     text={block.image ? block.image.alt || 'Page image' : block.text || 'Text unavailable'}
@@ -334,6 +354,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     }} /> : sourceWindow && focused && !imageMode ? <DocumentViewport window={sourceWindow} batch={reader.batch}
                     annotations={annotations} inspectionMode={inspectionMode} target={reader.position}
                     returned={reader.returned} inspecting={inspection !== null} onPosition={reader.onPosition}
+                    chromeInsets={chromeInsets} onChrome={setChromeRequested}
                     onThumbnail={(resourceId, thumbnail) => setThumbnails(previous => previous[resourceId]?.uri === thumbnail.uri
                         ? previous : { ...previous, [resourceId]: thumbnail })}
                     onNavigate={direction => {
@@ -349,7 +370,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                         if (!batch || !block || !token?.targets.length || reader.pending) return;
                         inspect({ sourceForm: token.displayText ?? token.text, context: block.text, targets: token.targets, anchor,
                             sourceAnchor: documentAnchor(sourceWindow.source, block, token), packageRevision: batch.packageRevision });
-                    }} /> : <View style={styles.empty}>
+                    }} /> : <View style={[styles.empty, floating && { marginTop: chromeInsets.top }]}>
                     {reader.error ? <>
                         <Text accessibilityRole="alert">{notices.openFailed.message}</Text>
                         <Row><Button label="Retry" variant="secondary" size="compact" onPress={reader.retry} /></Row>
@@ -359,11 +380,16 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     </> : null}
                 </View>}
             </View>
-            {source ? <ScrollView style={[wide ? styles.panel : styles.overlayPanel, !panel && styles.hidden]}
+            {source ? <ScrollView style={[wide ? styles.panel : styles.overlayPanel, floating && chromeInsets, !panel && styles.hidden]}
                 contentContainerStyle={styles.panelContent}>
                 {vocabularyPanel}{sidePanel}{recognitionPanel}
             </ScrollView> : null}
         </View>
+        <View style={floating ? styles.floatingChrome('bottom', insets.bottom, chromeShown) : null} pointerEvents={chromeShown ? 'auto' : 'none'}
+            aria-hidden={!chromeShown} onLayout={event => {
+                const bottom = event.nativeEvent.layout.height;
+                setChromeHeights(previous => previous.bottom === bottom ? previous : { ...previous, bottom });
+            }}>
         <ReaderStatusStrip position={position} status={status}
             inspectionMode={inspectionMode} onInspectionMode={setInspectionMode}
             annotations={imageMode ? imageReader.settings?.showOverlay ?? true : annotations}
@@ -376,7 +402,12 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
             } } : null}
             controlsDisabled={!source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving))}
-            notice={strip} />
+            notice={strip} actions={floating ? actions : null} touch={floating} />
+        </View>
+        {floating && !chromeShown ? <View style={styles.restore(insets.bottom)} pointerEvents="box-none">
+            <View style={styles.restorePill}><Button label={position ?? 'Controls'} accessibilityLabel="Show reader controls"
+                variant="quiet" size="compact" onPress={() => setChromeRequested(true)} /></View>
+        </View> : null}
         {inspection && source && host.available ? <Inspector inspection={inspection} packageId={source.packageId} client={client}
             onBeforeNavigate={reader.persist}
             onChanged={async () => {
@@ -385,9 +416,21 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             }} onClose={() => setInspection(null)} /> : null}
     </View></TextColoringScope>;
 }
+const noChrome = { top: 0, bottom: 0 };
 const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,
         backgroundColor: theme.colors.background }),
+    floatingChrome: (edge: 'top' | 'bottom', inset: number, shown: boolean) => ({
+        position: 'absolute', left: 0, right: 0, top: edge === 'top' ? inset : undefined, bottom: edge === 'bottom' ? inset : undefined,
+        zIndex: 2, opacity: shown ? 1 : 0,
+        backgroundColor: theme.shell.overlay,
+        transform: [{ translateY: shown ? 0 : edge === 'top' ? -24 : 24 }],
+        _web: { backdropFilter: theme.media.backdrop, transitionProperty: 'opacity, transform', transitionDuration: '160ms' },
+    }),
+    restore: (bottom: number) => ({ position: 'absolute', left: 0, right: 0, bottom: bottom + theme.spacing.compact,
+        zIndex: 2, alignItems: 'center' }),
+    restorePill: { borderRadius: theme.radius, borderWidth: 1, borderColor: theme.colors.border, overflow: 'hidden',
+        backgroundColor: theme.shell.overlay, _web: { backdropFilter: theme.media.backdrop } },
     workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
     rail: { width: 160, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderColor: theme.colors.border },
     railContent: { padding: theme.spacing.small, gap: theme.spacing.small },

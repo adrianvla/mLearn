@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { ScrollView, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchHit, DocumentWritingMode } from '@mlearn/contracts';
@@ -25,34 +25,58 @@ const triggers: readonly { value: InspectionMode; label: string }[] = [
 ];
 const onOff = (value: boolean) => value ? 'On' : 'Off';
 
-export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
-    disabled, homeDisabled, writingMode, imageReader, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
-    onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext }: {
+/** Writing direction, appearance, page layout and reader settings: beside the title on a wide
+ * window, in the toolbar's second row on a narrow one, and in the bottom strip on a touch screen.
+ */
+export function ReaderActions({ imageMode, optionsRef, appearanceOpen, optionsOpen, disabled, writingMode, imageReader,
+    onWritingMode, onAppearance, onOptions, onBeforeLayout }: {
+    readonly imageMode: boolean;
+    readonly optionsRef: RefObject<View | null>;
+    readonly appearanceOpen: boolean;
+    readonly optionsOpen: boolean;
+    readonly disabled: boolean;
+    readonly writingMode: DocumentWritingMode;
+    readonly imageReader: ReturnType<typeof useImageReader> | null;
+    readonly onWritingMode: (value: DocumentWritingMode) => void;
+    readonly onAppearance: () => void;
+    readonly onOptions: () => void;
+    readonly onBeforeLayout: () => void;
+}) {
+    return <>
+        {!imageMode ? <Select label="Writing direction" size="compact" value={writingMode} disabled={disabled}
+            options={[{ value: 'auto', label: 'Automatic' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
+            onValueChange={value => {
+                if (value === 'auto' || value === 'horizontal' || value === 'vertical') onWritingMode(value);
+            }} /> : null}
+        {/* Appearance (brush) and reader settings (cog) are two distinct icons in every width. */}
+        {!imageMode ? <Button label="Appearance" icon="brush" iconOnly variant="secondary" size="compact" disabled={disabled}
+            accessibilityState={{ expanded: appearanceOpen }} onPress={onAppearance} /> : null}
+        {/* Page layout exists only for sources shown as page images. */}
+        {imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null}
+        <Button ref={optionsRef} label="Reader settings" icon="settings" iconOnly
+            variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />
+    </>;
+}
+
+export function ReaderToolbar({ title, position, imageMode, wide, roomy, leadingInset, railOpen, panelOpen, actions,
+    homeDisabled, previousDisabled, nextDisabled, onRail, onHome, onPanel, onPrevious, onNext }: {
     readonly title: string;
     readonly position: string | null;
     readonly imageMode: boolean;
     readonly wide: boolean;
     /** Wide enough for labelled Home beside the full image page-layout controls. */
     readonly roomy: boolean;
-    readonly optionsRef: RefObject<View | null>;
     readonly leadingInset: number;
     readonly railOpen: boolean;
     readonly panelOpen: boolean;
-    readonly appearanceOpen: boolean;
-    readonly optionsOpen: boolean;
-    readonly disabled: boolean;
+    /** The reader actions, or null where the bottom strip carries them. */
+    readonly actions: ReactNode;
     readonly homeDisabled: boolean;
-    readonly writingMode: DocumentWritingMode;
-    readonly imageReader: ReturnType<typeof useImageReader> | null;
     readonly previousDisabled: boolean;
     readonly nextDisabled: boolean;
     readonly onRail: () => void;
     readonly onHome: () => void;
-    readonly onWritingMode: (value: DocumentWritingMode) => void;
-    readonly onAppearance: () => void;
-    readonly onOptions: () => void;
     readonly onPanel: () => void;
-    readonly onBeforeLayout: () => void;
     readonly onPrevious: () => void;
     readonly onNext: () => void;
 }) {
@@ -67,19 +91,6 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
         <Button label={panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly size="compact"
             variant="secondary" accessibilityState={{ expanded: panelOpen }} onPress={onPanel} />
     </>;
-    const writing = !imageMode ? <Select label="Writing direction" size="compact" value={writingMode} disabled={disabled}
-        options={[{ value: 'auto', label: 'Automatic' }, { value: 'horizontal', label: 'Horizontal' }, { value: 'vertical', label: 'Vertical' }]}
-        onValueChange={value => {
-            if (value === 'auto' || value === 'horizontal' || value === 'vertical') onWritingMode(value);
-        }} /> : null;
-    // Appearance (brush) and reader settings (cog) are two distinct icons in every width.
-    const appearance = !imageMode ? <Button label="Appearance" icon="brush" iconOnly variant="secondary" size="compact" disabled={disabled}
-        accessibilityState={{ expanded: appearanceOpen }} onPress={onAppearance} /> : null;
-    const options = <Button ref={optionsRef} label="Reader settings" icon="settings" iconOnly
-        variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />;
-    // Page layout exists only for sources shown as page images.
-    const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
-    const actions = <>{writing}{appearance}{layout}{options}</>;
     // Wide windows reflow in source order. Narrow windows keep page turns and Vocabulary beside the
     // title and give the remaining controls one scrolling row, so the toolbar stays two rows high.
     return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar, { paddingLeft: leadingInset }]}>
@@ -97,8 +108,8 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
             {!wide ? <View style={styles.trailing}>{navigation}</View> : null}
         </View>
         {wide ? <>{actions}<View style={styles.trailing}>{navigation}</View></>
-            : <ScrollView horizontal style={styles.narrowActions} contentContainerStyle={styles.actions}
-                keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{actions}</ScrollView>}
+            : actions ? <ScrollView horizontal style={styles.narrowActions} contentContainerStyle={styles.actions}
+                keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{actions}</ScrollView> : null}
     </View>;
 }
 
@@ -107,7 +118,7 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
  * toggle and reading covers live in View options beside the recognized text.
  */
 export function ReaderStatusStrip({ position, status, inspectionMode, onInspectionMode, annotations, onAnnotations,
-    crop, controlsDisabled, notice }: {
+    crop, controlsDisabled, notice, actions = null, touch = false }: {
     readonly position: string | null;
     readonly status: string;
     readonly inspectionMode: InspectionMode;
@@ -118,19 +129,24 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
     readonly crop: { readonly active: boolean; readonly disabled: boolean; readonly onToggle: () => void } | null;
     readonly controlsDisabled: boolean;
     readonly notice: Strip | null;
+    /** The reader actions when this strip carries them instead of the toolbar. */
+    readonly actions?: ReactNode;
+    /** A touch screen has no hover: the hover trigger is not offered, and a notice gets its own row. */
+    readonly touch?: boolean;
 }) {
-    return <View testID="reader-status" style={styles.status}>
+    return <View testID="reader-status" style={[styles.status, touch && styles.touchStatus]}>
         <ScrollView horizontal style={styles.statusViewport} contentContainerStyle={styles.statusItems}
             keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
             {position ? <View style={styles.position}><Text variant="detail" muted numberOfLines={1} testID="reader-position">{position}</Text></View> : null}
-            <View style={styles.trigger}>
+            {actions}
+            {!touch ? <View style={styles.trigger}>
                 <Text variant="detail" muted>Show Tooltip On:</Text>
                 <Select label="Show tooltip on" variant="status" value={inspectionMode} options={triggers}
                     onValueChange={value => {
                         const selected = triggers.find(item => item.value === value);
                         if (selected) onInspectionMode(selected.value);
                     }} />
-            </View>
+            </View> : null}
             {crop ? <Button label={`Crop: ${onOff(crop.active)}`} variant="status" disabled={crop.disabled}
                 accessibilityHint="Drag over the page to recognize that area" accessibilityState={{ selected: crop.active }}
                 onPress={crop.onToggle} /> : null}
@@ -322,6 +338,7 @@ const styles = StyleSheet.create(theme => ({
     status: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact,
         paddingHorizontal: theme.spacing.small, minHeight: 28,
         borderTopWidth: 1, borderColor: theme.colors.border, _web: { userSelect: 'none' } },
+    touchStatus: { flexDirection: 'column-reverse', alignItems: 'stretch', gap: 0, paddingVertical: theme.spacing.tiny },
     statusViewport: { flexGrow: 1, flexShrink: 1 },
     statusItems: { alignItems: 'center', gap: theme.spacing.small },
     trigger: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny / 2 },

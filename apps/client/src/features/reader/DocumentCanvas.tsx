@@ -26,7 +26,7 @@ type Selection = { readonly resource: string; readonly blockId: string; readonly
  * language execution or native-module scripting bridge enter this WebView.
  */
 export default function DocumentCanvas({ ref, identity, parserRevision, blocks, batch, appearance, target, inspecting,
-    selection, images, display, onPosition, onInspect, onMeasured, onImageError, onThumbnail, onNavigate }: {
+    selection, images, display, chromeInsets, onPosition, onInspect, onMeasured, onImageError, onThumbnail, onNavigate, onChrome }: {
     readonly ref?: Ref<DocumentCanvasRef>;
     readonly dom?: DOMProps;
     readonly identity: string;
@@ -39,6 +39,10 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
     readonly selection: Selection | null;
     readonly images: DocumentImageView[];
     readonly display: DocumentDisplay;
+    /** Height of reader chrome floating over the canvas; zero where the chrome sits beside it. */
+    readonly chromeInsets: { readonly top: number; readonly bottom: number };
+    /** The learner's own scrolling asks for the floating chrome to leave (forward) or return (back). */
+    readonly onChrome: (identity: string, shown: boolean) => Promise<void>;
     readonly onPosition: (identity: string, position: DocumentPosition, checkpoint: boolean, passages: VisiblePassage[]) => Promise<void>;
     readonly onInspect: (identity: string, occurrence: number, resource: string, blockId: string, tokenStart: number, bounds: TextBounds) => Promise<void>;
     readonly onMeasured: (identity: string, occurrence: number, request: number, bounds: TextBounds) => Promise<void>;
@@ -56,6 +60,8 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
     callback.current = onPosition;
     const lastPosition = useRef(target);
     const pendingCheckpoint = useRef(false);
+    const gesture = useRef({ at: -Infinity, offset: 0, shown: null as boolean | null });
+    const top = chromeInsets.top, bottom = chromeInsets.bottom;
 
     useDOMImperativeHandle<DocumentCanvasRef>(ref ?? null, () => ({
         measure(request) {
@@ -126,7 +132,8 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             frame.current = null;
             const container = viewport.current;
             if (!container) return;
-            const box = container.getBoundingClientRect();
+            const bounds = container.getBoundingClientRect();
+            const box = new DOMRect(bounds.x, bounds.y + top, bounds.width, Math.max(0, bounds.height - top - bottom));
             let leading: DocumentPosition | undefined;
             const passages: VisiblePassage[] = [];
             for (const block of blocks) {
@@ -172,7 +179,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             break;
         }
         const box = container.getBoundingClientRect();
-        container.scrollTop += rect.top - box.top - 24;
+        container.scrollTop += rect.top - box.top - 24 - top;
         container.scrollLeft += firstFlow === 'vertical-rl'
             ? rect.right - box.right + 24 : rect.left - box.left - 24;
     }
@@ -187,6 +194,28 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         observer.observe(container);
         return () => observer.disconnect();
     }, [layoutKey]);
+    useLayoutEffect(() => { restore(lastPosition.current); }, [top, bottom]);
+    function gestured() {
+        const now = performance.now();
+        // A new gesture may reverse what the last one asked for, and the chrome may have been reopened meanwhile.
+        if (now - gesture.current.at > 400) gesture.current.shown = null;
+        gesture.current.at = now;
+    }
+    function scrolled() {
+        const container = viewport.current;
+        if (!container) return;
+        const offset = firstFlow === 'horizontal-tb' ? container.scrollTop
+            : firstFlow === 'vertical-rl' ? -container.scrollLeft : container.scrollLeft;
+        const delta = offset - gesture.current.offset;
+        if (Math.abs(delta) < 8) return;
+        gesture.current.offset = offset;
+        // Restoring a position or following a link also scrolls; only the learner's own scrolling moves chrome.
+        if (performance.now() - gesture.current.at > 1000) return;
+        const shown = delta < 0 || offset <= 0;
+        if (shown === gesture.current.shown) return;
+        gesture.current.shown = shown;
+        void onChrome(identity, shown);
+    }
     useEffect(() => {
         const container = viewport.current;
         if (!container) return;
@@ -203,7 +232,8 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height });
     }
     return <div ref={viewport} role="document" aria-label="Document text" tabIndex={0}
-        onScroll={() => report(false)} onPointerUp={() => report(true)} onKeyUp={() => report(true)}
+        onScroll={() => { report(false); scrolled(); }} onWheel={gestured} onTouchMove={gestured}
+        onPointerUp={() => report(true)} onKeyUp={() => report(true)}
         onBlur={() => report(true)}
         onKeyDown={event => {
             if (event.target !== viewport.current || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -223,7 +253,8 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             }
         }}
         style={{ position: 'absolute', inset: 0, overflow: 'auto', background: display.background,
-            color: display.color, padding: 24, boxSizing: 'border-box', overscrollBehavior: 'contain',
+            color: display.color, padding: 24, paddingTop: 24 + top, paddingBottom: 24 + bottom,
+            boxSizing: 'border-box', overscrollBehavior: 'contain',
              writingMode: firstFlow, display: 'flex', flexDirection: 'column', alignItems: 'start', gap: 24 }}>
         {blocks.map(block => <div key={blockKey(block.resource, block.id)}
             ref={node => { const key = blockKey(block.resource, block.id); if (node) nodes.current.set(key, node); else nodes.current.delete(key); }}

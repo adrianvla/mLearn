@@ -25,6 +25,7 @@ import { MessageActions } from './MessageActions';
 import { messageAnchor, shouldSendComposer } from './messageFlow';
 import { useMessenger } from './useMessenger';
 import { ConversationSource } from './ConversationSource';
+import { useSourceScreen } from '../navigation';
 import { CallPanel } from './CallPanel';
 import { IntegrateDialog, MemoryDialog, SceneDialog } from './RoomDialogs';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
@@ -76,6 +77,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const [tab, setTab] = useState<'chats' | 'people'>('chats');
   const [filter, setFilter] = useState('all');
   const [rail, setRail] = useState(!initialId);
+  useSourceScreen(!wide && !rail);
   const [directPerson, setDirectPerson] = useState<Contact | null>(null);
   const [directLanguage, setDirectLanguage] = useState('');
   const [participantId, setParticipantId] = useState('');

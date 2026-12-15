@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useState, type PropsWithChildren } from 'react';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { createHost } from '../host/createHost';
 import {applyTheme} from '@mlearn/theme/runtime';
 import type { Host } from '../host/types';
@@ -56,7 +57,9 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
 }
 /** Leading inset for chrome that sits beside the window's traffic lights; 0 while none are shown. */
 export function useWindowControlsWidth(): number {
-  return useContext(WindowControlsContext);
+  const width = useContext(WindowControlsContext);
+  // Window controls belong to a desktop window; a touch screen has none to leave room for.
+  return useFormFactor() === 'desktop' ? width : 0;
 }
 export function useRuntime(): Host {
   const host = useContext(RuntimeContext);

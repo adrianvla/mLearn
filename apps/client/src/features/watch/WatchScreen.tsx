@@ -26,6 +26,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
+import { useSourceScreen } from '../navigation';
 import { useWatchTogether, WatchTogetherPanel, type PlaybackState } from '../watch-together';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
@@ -55,6 +56,7 @@ export function WatchScreen() {
     return <WatchWorkspace />;
 }
 function WatchWorkspace() {
+    useSourceScreen(true);
     const host = useRuntime();
     const windowControls = useWindowControlsWidth();
     const router = useRouter();

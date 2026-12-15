@@ -13,7 +13,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { ReviewAudio } from '../review-media';
-import { ActivityBackButton, ActivityNavigation } from '../navigation';
+import { ActivityBackButton, ActivityNavigation, useSourceScreen } from '../navigation';
 import { RatingMatrix } from './RatingMatrix';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
@@ -424,6 +424,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const purpose = assessment ? 'Assessment' : session?.mode.kind === 'calibration' || !session && calibrationSetup
     ? 'Word Sync' : !session && authoringSetup ? 'Author probes' : selectedScope ? 'Word Practice' : 'Review';
   const requestedSession = typeof params.sessionId === 'string' && params.sessionId.length > 0;
+  useSourceScreen(session !== null || requestedSession);
   const packageId = typeof params.packageId === 'string' ? params.packageId : undefined;
   const continuation = sessions.find(value => value.state === 'active' || value.state === 'paused' || value.state === 'unavailable');
   const recentSessions = !session && !requestedSession && sessions.length ? <Stack>

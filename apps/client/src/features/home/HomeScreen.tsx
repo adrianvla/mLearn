@@ -11,6 +11,7 @@ import { ActivityCard } from '@mlearn/ui/activity-card';
 import { logoSource } from '@mlearn/ui/brand';
 import { SourceRow } from '@mlearn/ui/source-row';
 import { Select } from '@mlearn/ui/select';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { Conversation, ConversationPreview, DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useSourceImport } from '../source-entry';
@@ -21,6 +22,7 @@ export function HomeScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const columns = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+  const touch = useFormFactor() !== 'desktop';
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -122,10 +124,11 @@ export function HomeScreen() {
           onValueChange={setSelected} disabled={busy} placeholder="Source language" /></View> : null}
         <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
           onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
+        {touch ? <Button key="settings" label="Settings" icon="settings" iconOnly variant="quiet" size="compact" onPress={() => router.push('/settings')} /> : null}
       </Row>
     </View>
     <Row>
-      <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={() => router.push('/settings')} />
+      {!touch ? <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={() => router.push('/settings')} /> : null}
       <Button label="Plan" variant="quiet" size="compact"
         onPress={() => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} })} />
       <Button label="Knowledge" variant="quiet" size="compact"

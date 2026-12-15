@@ -16,7 +16,7 @@ import { useSourceAnchor } from './useSourceAnchor';
 /** Only this adapter turns WebView-local CSS pixels into native viewport
  * coordinates. Functions stay here; the DOM bridge carries rectangles/IDs.
  */
-export function DocumentViewport({ window: projection, batch: analysis, annotations, inspectionMode, target, returned, inspecting, onPosition, onInspect, onThumbnail, onNavigate }: {
+export function DocumentViewport({ window: projection, batch: analysis, annotations, inspectionMode, target, returned, inspecting, chromeInsets, onPosition, onInspect, onThumbnail, onNavigate, onChrome }: {
     readonly window: DocumentWindow;
     readonly batch: DocumentAnalysisBatch | null;
     readonly annotations: boolean;
@@ -24,6 +24,8 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     readonly target: DocumentPosition | null;
     readonly returned: SourceAnchor | null;
     readonly inspecting: boolean;
+    readonly chromeInsets: { readonly top: number; readonly bottom: number };
+    readonly onChrome: (shown: boolean) => void;
     readonly onPosition: (position: DocumentPosition, checkpoint: boolean, passages: VisiblePassage[]) => void;
     readonly onInspect: (resource: string, blockId: string, start: number, anchor: TextAnchor) => void;
     readonly onThumbnail: (resourceId: string, thumbnail: SourceThumbnail) => void;
@@ -42,8 +44,8 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     const { theme } = useUnistyles();
     const container = useRef<View>(null);
     const canvas = useRef<DocumentCanvasRef>(null);
-    const handlers = useRef({ onPosition, onInspect, onThumbnail, onNavigate });
-    handlers.current = { onPosition, onInspect, onThumbnail, onNavigate };
+    const handlers = useRef({ onPosition, onInspect, onThumbnail, onNavigate, onChrome });
+    handlers.current = { onPosition, onInspect, onThumbnail, onNavigate, onChrome };
     const [imageState, setImageState] = useState<{ identity: string; items: DocumentImageView[] }>({ identity: '', items: [] });
     const [imageReload, setImageReload] = useState(0);
     const [renderedIdentity, setRenderedIdentity] = useState('');
@@ -90,7 +92,8 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     // appearance, image or accepted theme is a real content-layout update.
     const content = useMemo(() => <DocumentCanvas ref={canvas} identity={identity} parserRevision={source.parserRevision}
             blocks={window.blocks} batch={batch} appearance={source.appearance} target={target} inspecting={inspecting}
-            selection={selection} images={images}
+            selection={selection} images={images} chromeInsets={chromeInsets}
+            onChrome={async (key, shown) => { if (key === active.current) handlers.current.onChrome(shown); }}
             display={{ background: theme.shell.canvas, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
                 inlineLevelScale, starCollapse, inspectionMode,
                 selectionColor: theme.source.selection,
@@ -120,17 +123,17 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 if (key === active.current) handlers.current.onThumbnail(resourceId, thumbnail);
             }}
             onNavigate={async (key, direction) => { if (key === active.current) handlers.current.onNavigate(direction); }} />,
-        [identity, window, batch, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.feedback.success,
+        [identity, window, batch, imageState, inspecting, chromeInsets.top, chromeInsets.bottom, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.feedback.success,
             theme.colors.muted, theme.controls.selected, theme.typography.body._web.fontFamily, theme.textScale]);
     return <View ref={container} style={styles.viewport}
         testID={renderedIdentity === identity ? 'reader-document-ready' : 'reader-document-loading'}
         accessibilityState={{ busy: renderedIdentity !== identity }}
         onLayout={anchors.notify}>
         {content}
-        {renderedIdentity !== identity ? <View pointerEvents="none" style={styles.loading}>
+        {renderedIdentity !== identity ? <View pointerEvents="none" style={[styles.loading, { top: theme.spacing.small + chromeInsets.top }]}>
             <Text variant="caption" accessibilityLiveRegion="polite">Loading document…</Text>
         </View> : null}
-        {images.some(image => image.error) ? <View style={styles.imageFeedback}>
+        {images.some(image => image.error) ? <View style={[styles.imageFeedback, { bottom: 8 + chromeInsets.bottom }]}>
             <Text accessibilityRole="alert" variant="caption">An image in this passage couldn’t be shown.</Text>
             <Button label="Retry" accessibilityLabel="Retry showing images" variant="secondary" size="compact" onPress={() => setImageReload(value => value + 1)} />
         </View> : null}
