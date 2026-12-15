@@ -10,6 +10,7 @@ mod conversation;
 mod conversation_generation;
 mod conversation_read;
 mod conversation_world;
+mod devices;
 mod document;
 mod document_read;
 mod document_search;
@@ -49,6 +50,7 @@ mod speech;
 mod view_preferences;
 mod watch;
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord};
+pub use devices::{EntryKind, JournalEntry};
 pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
@@ -58,6 +60,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 const RETRIEVAL_CHECKPOINT_SCHEMA: u32 = 28;
+const DEVICE_SCHEMA: u32 = 29;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -87,7 +90,7 @@ impl ProfileStore {
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > RETRIEVAL_CHECKPOINT_SCHEMA {
+        if version > DEVICE_SCHEMA {
             return Err(StorageError::Invalid(
                 "Profile was created by a newer application".into(),
             ));
@@ -180,6 +183,10 @@ impl ProfileStore {
         if version < RETRIEVAL_CHECKPOINT_SCHEMA {
             prediction::migrate(&transaction)?;
             transaction.pragma_update(None, "user_version", RETRIEVAL_CHECKPOINT_SCHEMA)?;
+        }
+        if version < DEVICE_SCHEMA {
+            devices::migrate(&transaction)?;
+            transaction.pragma_update(None, "user_version", DEVICE_SCHEMA)?;
         }
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;

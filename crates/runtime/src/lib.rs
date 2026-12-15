@@ -8,6 +8,8 @@ mod collection;
 mod conversation;
 mod conversation_execution;
 mod conversation_provider;
+mod device_relay;
+mod devices;
 mod document;
 mod document_import;
 mod document_projection;
@@ -90,6 +92,7 @@ impl Installed {
 
 /// Independent of Tauri, Expo and React. Native hosts use RuntimeExecutor.
 pub struct Runtime {
+    guest: Arc<guest_gate::GuestGate>,
     store: ProfileStore,
     cancellation: Arc<std::sync::atomic::AtomicU64>,
     root: PathBuf,
@@ -135,6 +138,7 @@ impl Runtime {
             .map_err(|error| error.to_string())?;
         let catalog = trust.map(CatalogClient::new).transpose()?.map(Arc::new);
         let mut runtime = Self {
+            guest: Arc::default(),
             store,
             cancellation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             root: root.into(),

@@ -110,8 +110,9 @@ pub struct RuntimeExecutor {
     bulk: crate::material_bulk::MaterialBulkOwner,
     speech: crate::speech::SpeechOwner,
     together: crate::watch_together::WatchTogetherOwner,
+    devices: crate::devices::Devices,
     exchange: crate::exchange::ExchangeOwner,
-    pub(super) guest: GuestGate,
+    pub(super) guest: Arc<GuestGate>,
     operations: OperationLeases,
     admitted: AtomicUsize,
     cancellation: Arc<AtomicU64>,
@@ -150,14 +151,15 @@ impl RuntimeExecutor {
     pub fn new(runtime: Runtime) -> Self {
         let cancellation = runtime.cancellation_handle();
         Self {
+            guest: Arc::clone(&runtime.guest),
             runtime: Arc::new(Mutex::new(runtime)),
             conversations: crate::conversation_execution::ConversationOwner::default(),
             collections: crate::collection::CollectionOwner::default(),
             bulk: crate::material_bulk::MaterialBulkOwner::default(),
             speech: crate::speech::SpeechOwner::default(),
             together: crate::watch_together::WatchTogetherOwner::default(),
+            devices: crate::devices::Devices::default(),
             exchange: crate::exchange::ExchangeOwner::default(),
-            guest: GuestGate::default(),
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
             cancellation,
@@ -345,6 +347,7 @@ impl RuntimeExecutor {
             Request::Speech { command } => {
                 return self.speech.execute(&self.runtime, command);
             }
+            Request::Devices { command } => return self.devices.execute(&self.runtime, command),
             Request::WatchTogether { command } => {
                 return self.together.execute(command, &|id| {
                     self.runtime
@@ -514,7 +517,7 @@ impl RuntimeExecutor {
 }
 fn guest_bearing(request: &Request) -> bool {
     match request {
-        Request::Speech { .. } | Request::WatchTogether { .. } | Request::Exchange { .. } => false,
+        Request::Devices { .. } | Request::Speech { .. } | Request::WatchTogether { .. } | Request::Exchange { .. } => false,
         Request::Conversation { command } => matches!(
             command,
             mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }

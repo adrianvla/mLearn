@@ -72,7 +72,7 @@ pub(super) enum LanguageAction {
         source: Option<SourceRecord>,
         targets: Vec<String>,
     },
-    Claim(ClaimChange),
+    Claim(ClaimChange, Option<(i64, String)>),
     PostprocessOcr(mlearn_core::OcrPage),
     Analyze(AnalysisInput),
     Invoke {
@@ -194,7 +194,7 @@ impl GuestWork {
                         }
                         GuestOutput::Dictionary(items)
                     }
-                    LanguageAction::Claim(change) => {
+                    LanguageAction::Claim(change, _) => {
                         let entry = work.entry(&change.key.target_id)?;
                         if !entry
                             .capabilities
@@ -276,7 +276,7 @@ impl GuestWork {
                 | LanguageAction::EditMaterial(_)
                 | LanguageAction::Capture { .. }
                 | LanguageAction::Summaries { .. }
-                | LanguageAction::Claim(_) => "target.inspect.v1",
+                | LanguageAction::Claim(..) => "target.inspect.v1",
                 LanguageAction::OpenDocument { .. }
                 | LanguageAction::OpenImageCollection { .. } => "document.parse",
                 LanguageAction::PostprocessOcr(_) => "image.ocr.postprocess.v1",

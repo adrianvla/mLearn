@@ -1,4 +1,5 @@
 use crate::{
+    devices::{EntryKind, append},
     material_identity::digest,
     material_read::read_material,
     material_receipts::{receipt, Receipt},
@@ -7,6 +8,7 @@ use crate::{
 };
 use mlearn_core::{MaterialRemoval, MaterialRemove};
 use rusqlite::{params, Connection};
+use serde_json::json;
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
@@ -57,17 +59,9 @@ pub(crate) fn remove_in_transaction(
         .revision
         .checked_add(1)
         .ok_or_else(|| StorageError::Invalid("Material revision exhausted".into()))?;
-    // Review admissions, schedules, claims and observations have their own
-    // lifetimes. Removing authored Material cannot erase those owners.
-    tx.execute(
-        "DELETE FROM material_assets WHERE material_id=?1",
-        [&command.id.0],
-    )?;
-    tx.execute("DELETE FROM materials WHERE id=?1", [&command.id.0])?;
-    tx.execute(
-        "INSERT INTO material_removals(id,revision) VALUES(?1,?2)",
-        params![command.id.0, revision],
-    )?;
+    tombstone(tx, &command.id.0, revision)?;
+    append(tx, EntryKind::MaterialRemove, &command.command_id, &json!({"id": command.id}),
+        Some(format!("material:{}", command.id.0).as_str()), None)?;
     Receipt {
         digest,
         item_id: Some(command.id.0.clone()),
@@ -80,4 +74,16 @@ pub(crate) fn remove_in_transaction(
         id: command.id.clone(),
         committed_revision: revision,
     })
+}
+
+pub(crate) fn tombstone(tx: &Connection, id: &str, revision: u32) -> Result<(), StorageError> {
+    // Review admissions, schedules, claims and observations have their own
+    // lifetimes. Removing authored Material cannot erase those owners.
+    tx.execute("DELETE FROM material_assets WHERE material_id=?1", [id])?;
+    tx.execute("DELETE FROM materials WHERE id=?1", [id])?;
+    tx.execute(
+        "INSERT INTO material_removals(id,revision) VALUES(?1,?2)",
+        params![id, revision],
+    )?;
+    Ok(())
 }

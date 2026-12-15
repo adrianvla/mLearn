@@ -28,6 +28,7 @@ impl Runtime {
             Request::Speech { .. } => Err(Failure::Operation(
                 "Speech requires the shared native executor".into(),
             )),
+            Request::Devices { .. } => Err(Failure::Operation("Devices require the shared native executor".into())),
             Request::WatchTogether { .. } => Err(Failure::Protocol(
                 "requires_executor",
                 "Watch Together requires the shared native executor".into(),
@@ -547,7 +548,7 @@ impl Runtime {
                 let package_id = change.key.package_id.clone();
                 self.language_work(
                     &package_id,
-                    LanguageAction::Claim(change),
+                    LanguageAction::Claim(change, None),
                     Cancellation::durable(),
                 )
             }
