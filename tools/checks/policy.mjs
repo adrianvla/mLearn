@@ -45,7 +45,7 @@ export function checkSource(filename, source) {
   const checkImport = (node, specifier) => {
     if (isolatedDocument && !new Set(['react', '@mlearn/contracts', './InlineWord.types',
       './InlineWordDocument', './InlineWordElement.web', './readingSegments', './wordColor', './levelFor', './SourceImage',
-      './LevelStars.web', './LevelStars.types', './InteractionState']).has(specifier))
+      './LevelStars.web', './LevelStars.types', './primitives/InteractionState']).has(specifier))
       fail(node, 'Isolated document controls consume display data without booting a native theme registry.');
     if (sourceCanvas && specifier === '@mlearn/ui/inline-word')
       fail(node, 'Use the theme-free shared document entry inside the native DOM runtime.');

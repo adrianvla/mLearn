@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useInteractionState } from './InteractionState';
+import { useInteractionState } from './primitives/InteractionState';
 
 /** A cover changes presentation, never the underlying source or observation. */
 export function DocumentReadingCover({ text }: { readonly text: string }) {

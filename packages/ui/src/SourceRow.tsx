@@ -3,7 +3,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Progress } from './Progress';
 import { Text } from './Text';
-import { useInteractionState } from './InteractionState';
+import { useInteractionState } from './primitives/InteractionState';
 
 /** One source continuation target; unavailable progress stays explicitly unknown. */
 export function SourceRow({ title, detail, meta, icon, progress, disabled = false, onPress }: {

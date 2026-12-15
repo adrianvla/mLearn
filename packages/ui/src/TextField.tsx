@@ -5,7 +5,7 @@ import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
-import { useInteractionState } from './InteractionState';
+import { useInteractionState } from './primitives/InteractionState';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;

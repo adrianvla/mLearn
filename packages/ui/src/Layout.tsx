@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
-import { useInteractionState } from './InteractionState';
+import { useInteractionState } from './primitives/InteractionState';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{

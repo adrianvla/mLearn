@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { Platform, View, useWindowDimensions, type PointerEvent } from 'react-native';
 import { Portal } from '@rn-primitives/portal';
 import { StyleSheet } from 'react-native-unistyles';
-import { Text } from './Text';
+import { Text } from '../Text';
 
 type Bounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 // Long enough that passing over a toolbar does not flash hints; the delay is the behavior.

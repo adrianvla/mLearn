@@ -3,8 +3,8 @@ import { Platform, Pressable, Text, View, useWindowDimensions, type PressablePro
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { Icon, type IconName } from './Icon';
-import { useTooltip } from './Tooltip';
-import { useInteractionState } from './InteractionState';
+import { useTooltip } from './primitives/Tooltip';
+import { useInteractionState } from './primitives/InteractionState';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;

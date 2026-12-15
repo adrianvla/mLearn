@@ -30,7 +30,7 @@ type Extracted = { readonly modules: Record<string, { readonly file: string;
 const componentName = /^[A-Z](?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]*$/;
 const wrapped = new Set([Symbol.for('react.forward_ref'), Symbol.for('react.memo')]);
 // Platform files (Button.web.tsx) are reached through their public module, never directly.
-const sources = require.context('../../../packages/ui/src', false, /(?:^|\/)[^./]+\.tsx?$/);
+const sources = require.context('../../../packages/ui/src', true, /(?:^|\/)[^./]+\.tsx?$/);
 const sourceKeys = new Set(sources.keys().map(key => key.replace(/^\.\//, '')));
 
 function isComponent(value: unknown): value is ComponentType<Record<string, unknown>> {

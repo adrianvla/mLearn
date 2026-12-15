@@ -8,7 +8,7 @@
     "./source-row": "./src/SourceRow.tsx",
     "./source-preview": "./src/SourcePreview.tsx",
     "./icon": "./src/Icon.tsx",
-    "./interaction-state": "./src/InteractionState.tsx",
+    "./interaction-state": "./src/primitives/InteractionState.tsx",
     "./brand": "./src/brand.ts",
     "./select": "./src/Select.tsx",
     "./menu": "./src/Menu.tsx",

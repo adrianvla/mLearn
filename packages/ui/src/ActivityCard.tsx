@@ -3,7 +3,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
-import { useInteractionState } from './InteractionState';
+import { useInteractionState } from './primitives/InteractionState';
 
 export function ActivityCard({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, children }: PropsWithChildren<{
   readonly title: string;
