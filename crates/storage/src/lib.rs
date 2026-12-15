@@ -273,10 +273,13 @@ impl ProfileStore {
     }
     /// Deactivates an installed package. Learner records keyed by the package are kept.
     pub fn remove_plugin(&mut self, id: &str) -> Result<bool, StorageError> {
-        Ok(self
-            .connection
-            .execute("DELETE FROM plugins WHERE id=?1", [id])?
-            > 0)
+        let tx = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let removed = tx.execute("DELETE FROM plugins WHERE id=?1", [id])? > 0;
+        if removed {
+            tx.execute("DELETE FROM collection_catalogs WHERE package_id=?1", [id])?;
+        }
+        tx.commit()?;
+        Ok(removed)
     }
     pub fn activate_plugin(&mut self, id: &str, manifest: &str) -> Result<(), StorageError> {
         self.connection.execute("INSERT INTO plugins(id,manifest) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET manifest=excluded.manifest", params![id, manifest])?;

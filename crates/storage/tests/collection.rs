@@ -5,6 +5,28 @@ use std::collections::{BTreeMap, BTreeSet};
 const PACKAGE: &str = "example.language";
 
 #[test]
+fn removing_a_package_evicts_its_catalog_but_keeps_saved_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    store.activate_plugin(PACKAGE, "{}").unwrap();
+    catalog(&mut store, 2);
+    save(&mut store, 0);
+    let query = MaterialQuery {
+        after: None,
+        query: String::new(),
+        source_id: None,
+        include_excluded: false,
+    };
+    let before = store.materials(&query).unwrap().items;
+    assert!(store.remove_plugin(PACKAGE).unwrap());
+    drop(store);
+    let reopened = ProfileStore::open(&path).unwrap();
+    assert_eq!(reopened.collection_catalog_revision(PACKAGE).unwrap(), None);
+    assert_eq!(reopened.materials(&query).unwrap().items, before);
+}
+
+#[test]
 fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_membership() {
     // Given a hand-built selection and a later edit to one selected identity.
     let directory = tempfile::tempdir().unwrap();

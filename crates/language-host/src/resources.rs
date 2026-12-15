@@ -1,4 +1,4 @@
-use mlearn_language_sdk::{ResourceKeyPage, RESOURCE_KEYS_MAX_PAGE_SIZE};
+use mlearn_language_sdk::{RESOURCE_KEYS_MAX_PAGE_SIZE, ResourceKeyPage};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -22,6 +22,7 @@ enum Storage {
     Index {
         connection: Mutex<Connection>,
         binary_keys: bool,
+        #[cfg(not(unix))]
         _snapshot: tempfile::NamedTempFile,
     },
 }
@@ -47,7 +48,25 @@ impl Resource {
         if input.metadata().map_err(|e| e.to_string())?.len() != size as u64 {
             return Err("Resource size mismatch".into());
         }
-        let mut snapshot = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+        let temporary = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+        // Pin the private inode before copying any large payload. SQLite does
+        // not read the schema until after the copy and digest check below.
+        let index = match kind {
+            ResourceKind::BytesV1 => None,
+            ResourceKind::KeyValueSqliteV1 => Some(
+                Connection::open_with_flags(
+                    temporary.path(),
+                    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+                )
+                .map_err(|e| e.to_string())?,
+            ),
+        };
+        // On Unix an unlinked file survives only while a descriptor owns it,
+        // including if a worker is killed halfway through copying the asset.
+        #[cfg(unix)]
+        let mut snapshot = temporary.into_file();
+        #[cfg(not(unix))]
+        let mut snapshot = temporary;
         let mut hash = Sha256::new();
         let mut buffer = [0; 65536];
         let mut copied = 0usize;
@@ -70,14 +89,13 @@ impl Resource {
             return Err("Resource digest or size mismatch".into());
         }
         snapshot.flush().map_err(|e| e.to_string())?;
-        let storage = match kind {
-            ResourceKind::BytesV1 => Storage::Bytes(Mutex::new(snapshot.into_file())),
-            ResourceKind::KeyValueSqliteV1 => {
-                let connection = Connection::open_with_flags(
-                    snapshot.path(),
-                    OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-                )
-                .map_err(|e| e.to_string())?;
+        let storage = match index {
+            None => {
+                #[cfg(not(unix))]
+                let snapshot = snapshot.into_file();
+                Storage::Bytes(Mutex::new(snapshot))
+            }
+            Some(connection) => {
                 connection
                     .pragma_update(None, "trusted_schema", false)
                     .map_err(|e| e.to_string())?;
@@ -134,6 +152,7 @@ impl Resource {
                 Storage::Index {
                     connection: Mutex::new(connection),
                     binary_keys: collation.eq_ignore_ascii_case("BINARY"),
+                    #[cfg(not(unix))]
                     _snapshot: snapshot,
                 }
             }
@@ -217,8 +236,14 @@ impl Resource {
         }
         let connection = connection.lock().map_err(|_| "Resource lock poisoned")?;
         let (sql, start) = match after {
-            Some(key) => ("SELECT substr(CAST(key AS BLOB),1,257) FROM resource_entries WHERE key>?1 ORDER BY key LIMIT ?2", key),
-            None => ("SELECT substr(CAST(key AS BLOB),1,257) FROM resource_entries WHERE key>=?1 ORDER BY key LIMIT ?2", prefix),
+            Some(key) => (
+                "SELECT substr(CAST(key AS BLOB),1,257) FROM resource_entries WHERE key>?1 ORDER BY key LIMIT ?2",
+                key,
+            ),
+            None => (
+                "SELECT substr(CAST(key AS BLOB),1,257) FROM resource_entries WHERE key>=?1 ORDER BY key LIMIT ?2",
+                prefix,
+            ),
         };
         let mut statement = connection.prepare_cached(sql).map_err(|e| e.to_string())?;
         let rows = statement
