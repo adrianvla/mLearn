@@ -14,6 +14,7 @@ import { Badge } from '@mlearn/ui/badge';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import type { ManagedAccount } from '@mlearn/contracts';
 import { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 import { MaterialProposalReview } from './MaterialProposalReview';
 import { emptyMaterial } from './content';
@@ -66,6 +67,11 @@ export function MaterialScreen() {
   const [query, setQuery] = useState('');
   const [after, setAfter] = useState<string | null>(null);
   const [includeExcluded, setIncludeExcluded] = useState(false);
+  const [assigned, setAssigned] = useState(false);
+  const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
+  const assignments = useMemo(() => new Map(accounts.flatMap(account => account.assignments.map(item =>
+    [item.materialId, { ...item, institution: account.institution }] as const))), [accounts]);
+  const [starting, setStarting] = useState(false);
   const [result, setResult] = useState<CollectionResult | null>(null);
   const [sort, setSort] = useState<CollectionSort>('default');
   const [collectionPackageId, setCollectionPackageId] = useState<string | null>(null);
@@ -97,15 +103,16 @@ export function MaterialScreen() {
   // Keep provenance across focus reads: the retained bookmark still contains
   // its pre-edit revision even after an explicit native refresh succeeds.
   const refreshQuery = useRef<string | null>(null);
-  const queryKey = JSON.stringify([after, query, filter, collectionPackageId, sort, sourceId, sourceOnly, includeExcluded]);
+  const queryKey = JSON.stringify([after, query, filter, collectionPackageId, sort, sourceId, sourceOnly, includeExcluded, assigned]);
   const restore = useRef<string | null>(null);
   const collectionQuery = useMemo<CollectionQuery>(() => {
     const filters: CollectionFilter[] = [filter];
+    if (assigned) filters.push({ kind: 'material', state: 'assigned' });
     if (query) filters.push({ kind: 'text', text: query });
     if (!includeExcluded) filters.push({ kind: 'material', state: 'not_excluded' });
     if (sourceOnly && sourceId) filters.push({ kind: 'source', sourceId });
     return { packageId: collectionPackageId, surface: 'material', filter: { kind: 'all', filters }, sort, after: null };
-  }, [filter, query, includeExcluded, sourceOnly, sourceId, collectionPackageId, sort]);
+  }, [filter, query, includeExcluded, assigned, sourceOnly, sourceId, collectionPackageId, sort]);
   const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'material'
     ? [{ kind: 'material' as const, id: item.material.id }] : []) ?? [], [page]);
   const selection = useCollectionSelection(host.available ? host.client : null, collectionQuery, visibleItems);
@@ -134,8 +141,10 @@ export function MaterialScreen() {
         ? host.client.refreshMaterialCollection({ ...collectionQuery, after })
         : host.client.collection({ ...collectionQuery, after }),
       host.client.snapshot(),
-    ]).then(([value, snapshot]) => {
+      host.client.managed(),
+    ]).then(([value, snapshot, managed]) => {
       if (!active) return;
+      setAccounts(managed);
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('text.analyze.v1'));
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
       setPackageId(previous => languages.some(item => item.id === previous) ? previous : languages[0]?.id || '');
@@ -319,6 +328,8 @@ export function MaterialScreen() {
       <View style={styles.collectionTools}>
       <Row>
       {compact ? collectionLanguage : null}
+      {assignments.size || assigned ? <Button label="Assignments" variant="secondary" size="compact"
+        accessibilityState={{ selected: assigned }} onPress={() => { setAfter(null); setAssigned(value => !value); }} /> : null}
       {compact ? <Button label="View options" variant="quiet" size="compact"
         icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
         onPress={() => setViewOptions(value => !value)} /> : null}
@@ -405,6 +416,11 @@ export function MaterialScreen() {
         {page?.items.map(item => item.kind === 'material' ? <View key={item.material.id}
           testID={`material-card-${item.material.id}`} style={{ width: cardWidth ?? '100%', minWidth: 0 }}>
         <Panel inset="spacious">
+          {assignments.has(item.material.id) ? <Row>
+            <Badge label={`Managed by ${assignments.get(item.material.id)?.institution}`} variant="label" state="info" />
+            <Text variant="caption">{assignments.get(item.material.id)?.title}</Text>
+            {assignments.get(item.material.id)?.completed ? <Badge label="Complete" variant="label" state="positive" /> : null}
+          </Row> : null}
           <View style={styles.copy}>
           {item.material.content.reading ? <Text selectable variant="detail" muted>{item.material.content.reading}</Text> : null}
           <Text selectable variant="entryTitle">{item.material.content.phrase}</Text>
@@ -412,6 +428,15 @@ export function MaterialScreen() {
           <Text selectable variant="caption" muted>{item.material.content.meaning}</Text>
           {item.material.content.context ? <Text selectable muted>{item.material.content.context}</Text> : null}
           <View style={styles.actions}><Row>{item.material.excluded ? <Badge label="Excluded" variant="label" state="warning" /> : null}
+            {assignments.has(item.material.id) ? <Button label="Practice assignment" size="compact" disabled={starting}
+              onPress={() => {
+                setStarting(true);
+                const command = host.client.prepareReviewStart({ kind: 'practice', items: [{ materialId: item.material.id, source: null }] });
+                void host.client.review(command).then(({ session }) => {
+                  router.push({ pathname: '/review', params: { sessionId: session.id } });
+                }).catch((cause: unknown) => setError(failure(cause, 'This assignment couldn’t be started.')))
+                  .finally(() => setStarting(false));
+              }} /> : null}
             {selection.enabled ? <Button label="Select" accessibilityLabel={`Select ${item.material.content.phrase || item.material.id}`}
               variant="secondary" size="compact" disabled={!selection.canToggle}
               accessibilityState={{ selected: selection.selected({ kind: 'material', id: item.material.id }) }}

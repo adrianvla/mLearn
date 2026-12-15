@@ -38,6 +38,8 @@
   "tools/watch-relay.mjs": ["@watch"],
   "tests/web/journeys/fixture.ts": ["*"],
   "tests/web/journeys/m19.spec.ts": ["@m19"],
+  "tests/web/journeys/m20.spec.ts": ["@m20"],
+  "tools/institution.mjs": ["@m20"],
   "tests/web/messenger-native-fixture.ts": ["@messenger"],
   "tests/web/inspector-knowledge.ts": ["@inspector", "@knowledge"],
   "tests/web/collection-actions.ts": ["@collection"],
