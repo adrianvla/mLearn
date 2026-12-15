@@ -24,7 +24,31 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
     : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? theme.media.text : theme.colors.text;
 }
 
+/** Variants whose pointer height is not the shared control height keep their own and get no hit padding. */
+const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant === 'pill' || variant === 'dictionary' || variant === 'mediaSync' || variant === 'mediaClose';
+
+/** Pointer buttons at the shared control height are shorter than a hit target, so a padded pressable surrounds them. */
+export const paddedHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
+  Platform.OS === 'web' && !touchLayout && size !== 'row' && !ownsHeight(variant);
+
 export default StyleSheet.create(theme => ({
+  /**
+   * The pressable is the real hit box: padded to the touch height and pulled back by the same margin, so the
+   * flow footprint stays the visible surface (`root`) while the element itself measures at least 44 px.
+   */
+  hit: (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) => {
+    const visual = size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
+    const pad = (theme.controls.height.touch - visual) / 2;
+    return {
+      width: variant === 'dictionary' ? 300 : undefined,
+      minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : undefined,
+      maxWidth: '100%',
+      alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
+      paddingVertical: pad, marginVertical: -pad,
+      _web: { outlineStyle: 'none' },
+    };
+  },
+  focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 } },
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
     const pills = surface === 'media' ? theme.media.pills : theme.pills;
     const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
@@ -35,9 +59,11 @@ export default StyleSheet.create(theme => ({
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
     const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const tinted = toned(variant, tone);
-    const height = touchLayout ? theme.controls.height.touch : theme.controls.height.regular;
+    const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
     return {
       minHeight: size === 'row' ? 72 : 44,
+      ...(paddedHit(variant, size, touchLayout) ? { flexGrow: 1, alignSelf: 'stretch' }
+        : { alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined }),
       width: variant === 'dictionary' ? 300 : undefined,
       minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || touchLayout || Platform.OS !== 'web' ? 44 : undefined,
       paddingVertical: theme.spacing.small,
@@ -46,7 +72,7 @@ export default StyleSheet.create(theme => ({
       ...(size !== 'row' ? side(44) : {}),
       justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
-      alignItems: 'center', alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
+      alignItems: 'center',
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
       borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
       borderWidth: borderless ? 0 : 1,

@@ -71,11 +71,16 @@ const styles = StyleSheet.create(theme => ({
     }),
     controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
         gap: theme.spacing.small + theme.spacing.tiny / 2 },
-    close: (revealed: boolean, variant: 'cards' | 'synchronization', touchLayout: boolean) => ({
-        width: revealed ? touchLayout ? 44 : 40 : 0,
-        opacity: revealed ? 1 : 0, overflow: 'hidden',
-        marginBottom: variant === 'cards' ? 10 : 0,
-    }),
+    // The close button's hit box is taller than its surface; the clipped box keeps room for it without moving the surface.
+    close: (revealed: boolean, variant: 'cards' | 'synchronization', touchLayout: boolean) => {
+        const overhang = variant === 'cards' && !touchLayout ? (theme.controls.height.touch - theme.controls.height.compact) / 2 : 0;
+        return {
+            width: revealed ? touchLayout ? 44 : 40 : 0,
+            opacity: revealed ? 1 : 0, overflow: 'hidden',
+            paddingVertical: overhang, marginTop: -overhang,
+            marginBottom: (variant === 'cards' ? 10 : 0) - overhang,
+        };
+    },
     syncHeader: (revealed: boolean, touchLayout: boolean) => ({
         width: revealed ? touchLayout ? 54 : 50 : 1,
         borderRightWidth: 1, borderRightColor: revealed ? theme.media.border : 'transparent',

@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
-import styles, { buttonForeground, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
+import styles, { buttonForeground, paddedHit, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './Tooltip';
@@ -35,6 +35,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   useImperativeHandle(ref, () => target.current as View);
   const touchLayout = useWindowDimensions().width < 720;
   const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const blocked = disabled || busy;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
   const resolvedIconPosition = iconPosition ?? (variant === 'disclosure'
@@ -49,22 +50,8 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status';
   const hint = useTooltip(target, tooltip ?? (iconOnly || blocked && props.accessibilityHint ? name : undefined),
     blocked ? props.accessibilityHint : undefined);
-  return (<>
-    <Pressable {...props} {...hint.handlers}
-      {...(Platform.OS === 'web' && accessibilityRole === 'button' ? { 'aria-pressed': state.selected } : {})}
-      ref={target} accessibilityRole={accessibilityRole}
-      onHoverIn={event => { setHovered(true); onHoverIn?.(event); }}
-      onHoverOut={event => { setHovered(false); onHoverOut?.(event); }}
-      accessibilityLabel={Platform.OS === 'web' && accessibilityValue?.text ? `${name}: ${accessibilityValue.text}` : name}
-      accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue}
-      accessibilityState={state}
-      aria-busy={busy} aria-disabled={blocked}
-      aria-checked={props['aria-checked'] ?? state.checked}
-      aria-expanded={props['aria-expanded'] ?? state.expanded}
-      aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
-      disabled={blocked}
-      style={({ pressed }) => [styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, blocked && styles.disabled]}>
+  const padded = paddedHit(variant, size, touchLayout);
+  const content = <>
       {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>
@@ -78,6 +65,27 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
         {shortcut ? <Key label={shortcut} /> : null}
       </>}
       {icon && resolvedIconPosition === 'trailing' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
+  </>;
+  const look = (pressed: boolean) => [styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
+    joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, blocked && styles.disabled];
+  return (<>
+    <Pressable {...props} {...hint.handlers}
+      {...(Platform.OS === 'web' && accessibilityRole === 'button' ? { 'aria-pressed': state.selected } : {})}
+      ref={target} accessibilityRole={accessibilityRole}
+      onHoverIn={event => { setHovered(true); onHoverIn?.(event); }}
+      onHoverOut={event => { setHovered(false); onHoverOut?.(event); }}
+      onFocus={event => { setFocused((event.target as unknown as Element).matches?.(':focus-visible') ?? false); props.onFocus?.(event); }}
+      onBlur={event => { setFocused(false); props.onBlur?.(event); }}
+      accessibilityLabel={Platform.OS === 'web' && accessibilityValue?.text ? `${name}: ${accessibilityValue.text}` : name}
+      accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue}
+      accessibilityState={state}
+      aria-busy={busy} aria-disabled={blocked}
+      aria-checked={props['aria-checked'] ?? state.checked}
+      aria-expanded={props['aria-expanded'] ?? state.expanded}
+      aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
+      disabled={blocked}
+      style={padded ? styles.hit(variant, size, touchLayout) : ({ pressed }) => look(pressed)}>
+      {padded ? ({ pressed }) => <View style={[look(pressed), focused && styles.focus]}>{content}</View> : content}
     </Pressable>
     {hint.tooltip}
   </>);
