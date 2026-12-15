@@ -77,18 +77,21 @@ test('M23 touch layout: Home hub, control capsule and an Inspector drawer that k
     expect(text.y + text.height).toBeLessThanOrEqual(controlsTop);
 
     // Inspect the lowest word on the page: the drawer would cover it, so the screen rises under it.
-    const lowest = await words.evaluateAll((nodes, limit) => {
-      let chosen = -1;
+    const lowest = () => words.evaluateAll((nodes, limit) => {
+      let index = -1;
       let bottom = 0;
-      nodes.forEach((node, index) => {
+      nodes.forEach((node, position) => {
         const rect = node.getBoundingClientRect();
-        if (rect.height > 0 && rect.bottom <= limit && rect.bottom > bottom) { bottom = rect.bottom; chosen = index; }
+        if (rect.height > 0 && rect.bottom <= limit && rect.bottom > bottom) { bottom = rect.bottom; index = position; }
       });
-      return chosen;
+      return { index, bottom };
     }, controlsTop);
-    expect(lowest).toBeGreaterThanOrEqual(0);
-    const word = words.nth(lowest);
-    const resting = await box(word, 'Inspected word');
+    await expect.poll(async () => (await lowest()).bottom, { timeout: 60_000 }).toBeGreaterThan(screen.height * 0.6);
+    // The open drawer hides the page from assistive technology, so the word is followed by its element.
+    const word = await words.nth((await lowest()).index).elementHandle();
+    if (!word) throw new Error('Inspected word is not attached');
+    const resting = await word.boundingBox();
+    if (!resting) throw new Error('Inspected word is not laid out');
     await word.click();
     const drawer = phone.getByTestId('inspector-panel');
     await expect(phone.getByTestId('inspector-footer').getByRole('button').first()).toBeVisible();

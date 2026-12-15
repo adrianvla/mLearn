@@ -50,7 +50,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered;
   const foreground = muted ? variant === 'status' ? theme.colors.muted : theme.media.muted
     : buttonForeground(theme, variant, tone, selected, surface);
-  const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status';
+  const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const hint = useTooltip(target, tooltip ?? (iconOnly || blocked && props.accessibilityHint ? name : undefined),
     blocked ? props.accessibilityHint : undefined);
   return (<>
