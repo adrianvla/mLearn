@@ -100,7 +100,20 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
   await result.getByRole('button', { name: 'Back to Plan', exact: true }).click();
   const checkedRow = page.getByTestId(/assessment-row-.*check-n5$/);
   await expect(checkedRow.getByRole('button', { name: 'Checked · 4 choices', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Start JLPT N5 vocabulary check', exact: true }).click();
+  // Native admission builds and validates the checked tasks before Review can render.
+  const [admission] = await Promise.all([
+    page.waitForResponse(response => {
+      if (response.url() !== `${nativeCore.url}/invoke` || response.request().method() !== 'POST') return false;
+      const invocation = response.request().postDataJSON();
+      if (invocation.command !== 'runtime_execute') return false;
+      const request = JSON.parse(invocation.args.request);
+      const mode = request.command?.start?.mode;
+      return request.type === 'review' && request.command.kind === 'start'
+        && mode?.kind === 'assessment' && mode.query.checked === true;
+    }),
+    checkedRow.getByRole('button', { name: 'Start JLPT N5 vocabulary check', exact: true }).click(),
+  ]);
+  expect(admission.ok(), 'checked assessment admission succeeded').toBe(true);
   await expect(page.getByRole('heading', { name: 'Assessment', exact: true })).toBeVisible();
   for (const pick of ['wrong', 'right'] as const) {
     await expect(page.getByRole('button', { name: 'Check response', exact: true })).toBeVisible();
