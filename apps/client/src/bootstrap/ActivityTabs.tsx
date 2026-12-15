@@ -5,7 +5,7 @@ import { SourceScreenContext } from '../features/navigation';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import { TabBar } from '@mlearn/ui/tab-bar';
-import { useFormFactor } from '@mlearn/ui/form-factor';
+import { useFormFactor, useSoftKeyboard } from '@mlearn/ui/form-factor';
 
 const tabs = [
   { value: 'home', label: 'Home', icon: 'home', path: '/' },
@@ -22,7 +22,9 @@ export function ActivityTabs({ children }: PropsWithChildren) {
   const insets = useSafeAreaInsets();
   const touch = useFormFactor() !== 'desktop';
   const [sourceScreens, setSourceScreens] = useState(0);
-  const shown = touch && sourceScreens === 0;
+  // The keyboard covers the bar; it must not ride up between the composer and the keys.
+  const keyboard = useSoftKeyboard();
+  const shown = touch && sourceScreens === 0 && !keyboard;
   const active = tabs.find(tab => tab.path === pathname) ?? null;
   return <View style={styles.frame}>
     {/* The bar takes the bottom inset, so the screens above it must not reserve it again. */}
