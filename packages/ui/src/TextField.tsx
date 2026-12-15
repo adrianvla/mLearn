@@ -5,6 +5,7 @@ import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
+import { useInteractionState } from './InteractionState';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;
@@ -15,6 +16,8 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const { width } = useWindowDimensions();
   const id = useId();
   const inputRef = useRef<TextInput>(null);
+  const interaction = useInteractionState(props.editable === false);
+  const focused = interaction.state.focused;
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const compact = multiline && variant === 'default' && multilineSize === 'compact';
   const growing = variant === 'composer' || compact;
@@ -40,13 +43,16 @@ export function TextField({ label, multiline = false, variant = 'default', multi
       setContentHeight(Math.min(maximumHeight, event.nativeEvent.contentSize.height + (compact ? 2 : 0)));
       props.onContentSizeChange?.(event);
     } : props.onContentSizeChange}
+    onFocus={event => { interaction.handlers.onFocus(); props.onFocus?.(event); }}
+    onBlur={event => { interaction.handlers.onBlur(); props.onBlur?.(event); }}
     inputAccessoryViewID={Platform.OS === 'ios' ? accessory : undefined}
     accessibilityLabel={label} accessibilityLabelledBy={variant === 'default' ? id : undefined}
     placeholderTextColor={theme.colors.muted}
-    style={styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720)} />;
+    style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720),
+      variant === 'default' && focused && styles.focus]} />;
   return <View style={styles.field}>
-    {variant === 'search' ? <View style={styles.search}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
-      : variant === 'composer' ? <View style={styles.composer}>{input}
+    {variant === 'search' ? <View style={[styles.search, focused && styles.focus]}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
+      : variant === 'composer' ? <View style={[styles.composer, focused && styles.focus]}>{input}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}</View>
       : <>{variant === 'default' ? <Text nativeID={id} variant="caption">{label}</Text> : null}{input}</>}
     <TextFieldAccessory nativeID={accessory} />
@@ -59,6 +65,8 @@ const styles = StyleSheet.create((theme) => ({
   composer: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: theme.colors.border,
     borderRadius: theme.radius, backgroundColor: theme.surfaces.glass },
   trailing: { padding: theme.spacing.tiny },
+  // The ring sits on whichever element draws the field's border.
+  focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 0 } },
   input: (multiline: boolean, search: boolean, composer: boolean, compact: boolean, height: number | null, touchLayout: boolean) => ({ ...theme.typography[search ? 'caption' : 'body'], minWidth: 0, flex: search || composer ? 1 : undefined,
     minHeight: multiline && !composer ? compact ? 60 : 180 : 44,
     maxHeight: composer ? 120 : compact ? 200 : undefined, height: (composer || compact) && height !== null ? Math.min(compact ? 200 : 120, height) : undefined,
