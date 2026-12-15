@@ -24,7 +24,7 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
   const header = <View pointerEvents="none" style={[styles.header, disabled && styles.disabledHeader]}>
     <View style={styles.icon(dense)}><Icon name={icon} size={dense ? 20 : 22} color={theme.colors.text} /></View>
     <View style={styles.copy}>
-      <Text variant={dense ? 'listTitle' : 'section'} accessibilityRole="header">{title}</Text>
+      <Text variant={dense ? 'listTitle' : 'section'} numberOfLines={dense ? 1 : undefined} accessibilityRole="header">{title}</Text>
       {description ? <Text variant="caption" muted>{description}</Text> : null}
     </View>
   </View>;

@@ -120,6 +120,13 @@ export function HomeScreen() {
   }
 
   const needsPackages = !!snapshot && !busy && !languages.length;
+  const sourceTools = <>
+    {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
+      options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
+      onValueChange={setSelected} disabled={busy} placeholder="Source language" /></View> : null}
+    <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
+      onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
+  </>;
   return <AppShell capsule={touch ? <ControlCapsule label="Destinations">
     <Button label="Plan" variant="capsule" size="compact" onPress={openPlan} />
     <Button label="Knowledge" variant="capsule" size="compact" onPress={openKnowledge} />
@@ -127,18 +134,12 @@ export function HomeScreen() {
     <CapsuleDivider />
     <Button label="Settings" icon="settings" iconOnly variant="capsule" size="compact" onPress={openSettings} />
   </ControlCapsule> : undefined} header={<View style={styles.header}>
-    <View style={styles.topRow}>
+    <View style={[styles.topRow, touch && styles.touchTopRow]}>
       <View style={styles.brand}>
         <Image source={logoSource} style={styles.logo} accessibilityLabel="mLearn Logo" />
         <Text variant="shellTitle" accessibilityRole="header" accessibilityLabel="Home">mLearn</Text>
       </View>
-      <Row>
-        {!needsPackages ? <View key="language" style={styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
-          options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
-          onValueChange={setSelected} disabled={busy} placeholder="Source language" /></View> : null}
-        <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
-          onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
-      </Row>
+      {touch ? <View style={styles.touchTools}>{sourceTools}</View> : <Row>{sourceTools}</Row>}
     </View>
     {touch ? null : <Row>
       <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={openSettings} />
@@ -197,13 +198,13 @@ export function HomeScreen() {
         </View>
         <View style={styles.activity(columns, paired)}>
           <ActivityCard title="Review" icon="book" testID="home-open-review" onPress={openReview} dense={touch}
-            action={touch ? opener('Open Review', openReview) : undefined}>
+            action={touch && !paired ? opener('Open Review', openReview) : undefined}>
             {touch ? null : <Button label="Open Review" onPress={openReview} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns, paired)}>
           <ActivityCard title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
-            action={touch ? opener('Open Word Sync', openSync, !selected) : undefined}>
+            action={touch && !paired ? opener('Open Word Sync', openSync, !selected) : undefined}>
             {touch ? null : <Button label="Open Word Sync" disabled={!selected} onPress={openSync} />}
           </ActivityCard>
         </View>
@@ -228,6 +229,10 @@ const styles = StyleSheet.create(theme => ({
   brand: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   logo: { width: 24, height: 24 },
   languages: { width: 220, maxWidth: '100%', minWidth: 0, flexShrink: 1 },
+  // Touch: brand, language and packages share one row; the language gives way first.
+  touchTopRow: { flexWrap: 'nowrap' },
+  touchTools: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: theme.spacing.small },
+  touchLanguages: { flexShrink: 1, flexGrow: 1, minWidth: 0, maxWidth: 220 },
   content: (touch: boolean) => ({ width: '100%', maxWidth: 1200, alignSelf: 'center', gap: touch ? theme.spacing.large : theme.spacing.section }),
   activities: (touch: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch',
     gap: touch ? theme.spacing.compact : theme.spacing.section }),

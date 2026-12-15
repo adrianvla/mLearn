@@ -156,6 +156,9 @@ test('package kind scopes both bounded pages and selection while grid/list retai
               default:
                 contents = `${common}
                   export const AppShell = ({ header, children }) => <main>{header}{children}</main>;
+                  export const useFormFactor = () => 'desktop';
+                  export const ControlCapsule = ({ label, children }) => <div role="toolbar" aria-label={label}>{children}</div>;
+                  export const CapsuleDivider = () => null;
                   export const Row = ({ children }) => <div>{children}</div>;
                   export const Text = React.forwardRef(({ children, tabIndex }, ref) =>
                     <span ref={ref} tabIndex={tabIndex}>{children}</span>);
