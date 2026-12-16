@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native-unistyles';
-import { Platform } from 'react-native';
 import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
+import { pointerLayout } from './primitives/PointerLayout';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** Flush status-bar item: no outline or fill until hovered. */
@@ -39,7 +39,7 @@ export default StyleSheet.create(theme => ({
     return {
       minHeight: size === 'row' ? 72 : 44,
       width: variant === 'dictionary' ? 300 : undefined,
-      minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || touchLayout || Platform.OS !== 'web' ? 44 : undefined,
+      minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || !pointerLayout(touchLayout) ? 44 : undefined,
       paddingVertical: theme.spacing.small,
       paddingHorizontal: variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
         : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium,

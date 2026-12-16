@@ -7,6 +7,7 @@ import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
+import { pointerLayout } from './primitives/PointerLayout';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;
@@ -34,7 +35,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const compact = multiline && variant === 'default' && multilineSize === 'compact';
   const growing = variant === 'composer' || compact;
   // A one-line compact field is exactly as tall as a single-line field beside it.
-  const minimumHeight = compact ? Platform.OS === 'web' && width >= 720 ? theme.controls.height.regular : theme.controls.height.touch : 44;
+  const minimumHeight = compact ? pointerLayout(width < 720) ? theme.controls.height.regular : theme.controls.height.touch : 44;
   const maximumHeight = compact ? 200 : 120;
   useLayoutEffect(() => {
     const node = inputRef.current;
@@ -86,7 +87,7 @@ const styles = StyleSheet.create((theme) => ({
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 0 } },
   input: (multiline: boolean, search: boolean, composer: boolean, compact: boolean, height: number | null, touchLayout: boolean) => {
     // Fields share the control height on pointer layouts; touch keeps the 44 pt target.
-    const control = Platform.OS === 'web' && !touchLayout ? theme.controls.height.regular : theme.controls.height.touch;
+    const control = pointerLayout(touchLayout) ? theme.controls.height.regular : theme.controls.height.touch;
     const fieldPadding = Math.max(theme.spacing.tiny / 2, (control - theme.typography.body.lineHeight - 2) / 2);
     return { ...theme.typography[search ? 'caption' : 'body'], minWidth: 0, flex: search || composer ? 1 : undefined,
     minHeight: multiline && !composer ? compact ? control : 180 : composer ? 44 : control,

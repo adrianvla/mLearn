@@ -99,9 +99,6 @@
     },
     "mlearn/no-own-shadow": {
       "count": 1
-    },
-    "mlearn/no-platform-split": {
-      "count": 1
     }
   },
   "packages/ui/src/Button.tsx": {
@@ -153,7 +150,7 @@
   },
   "packages/ui/src/Layout.tsx": {
     "mlearn/no-platform-split": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/ui/src/LevelStars.native.tsx": {
