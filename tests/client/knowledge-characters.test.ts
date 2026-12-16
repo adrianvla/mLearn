@@ -87,6 +87,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                       { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['text.analyze.v1'] },
                     ] }),
                     currentCollectionPreparation: async () => null,
+                    progress: async () => ({ attempts: 0, assessed: 0, fluent: 0, items: [], next: null }),
                     describeLanguage: async () => description,
                     collection: async query => {
                       window.requests.push(query);
