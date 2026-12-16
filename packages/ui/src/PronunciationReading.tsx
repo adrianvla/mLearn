@@ -28,7 +28,8 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
         </View>)}
         {/* The following particle's height spans one whole mora over the next glyph without taking
             layout space, and fades only near its end so it does not run into the next word's contour. */}
-        {last && contour.followingHeight !== null ? <View style={pill ? styles.unit : styles.tail(theme.typography[variant].fontSize)}>
+        {last && contour.followingHeight !== null ? <View testID="pronunciation-following"
+            style={pill ? styles.unit : styles.tail(theme.typography[variant].fontSize)}>
             <HeightLine variant={textVariant} pill={pill} height={contour.followingHeight} previous={last.height} fade={!pill} />
             {pill ? <View style={styles.marker(textVariant)}>
                 <Icon name="sparkle" size={theme.typography[textVariant].fontSize} color={foreground} /></View> : null}
