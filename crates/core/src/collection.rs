@@ -18,6 +18,9 @@ pub struct CollectionDescription {
     pub kinds: Vec<LinguisticLabel>,
     pub scopes: Vec<LinguisticLabel>,
     pub levels: Vec<InlineLevel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub outcomes: Option<Vec<crate::OutcomeDefinition>>,
 }
 
 impl CollectionDescription {
@@ -77,6 +80,14 @@ impl CollectionDescription {
             {
                 return Err("Invalid or duplicate catalog level".into());
             }
+        }
+        let outcomes = self.outcomes.as_deref().unwrap_or_default();
+        let mut outcome_ids = BTreeSet::new();
+        if outcomes.len() > 16 || outcomes.iter().any(|outcome| !outcome_ids.insert(&outcome.id)) {
+            return Err("Invalid or duplicate catalog outcome".into());
+        }
+        for outcome in outcomes {
+            outcome.validate(package, self)?;
         }
         if serde_json::to_vec(self)
             .map_err(|error| error.to_string())?

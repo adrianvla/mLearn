@@ -62,6 +62,7 @@ pub(super) fn description() -> CollectionDescription {
             },
         ],
         levels: (1..=5).map(presentation::vocabulary_level).collect(),
+        outcomes: Some(vec![super::outcome::reference_vocabulary()]),
     }
 }
 

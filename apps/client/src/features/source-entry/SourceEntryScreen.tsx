@@ -9,7 +9,7 @@ import { Button } from '@mlearn/ui/button';
 import { Panel, Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { useSourceImport } from './useSourceImport';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -23,6 +23,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const host = useRuntime();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const windowControls = useWindowControlsWidth();
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState(preferredPackage ?? '');
   const [pending, setPending] = useState(true);
@@ -54,7 +55,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     ? 'Cancel image opening' : sourceImport.opening === 'document' ? 'Cancel document opening' : 'Cancel opening';
   const external = kind === 'document' && host.available ? host.externalCapture : undefined;
   return <View style={styles.root(insets.bottom)}>
-    <View style={styles.header(insets.top, host.available ? host.windowControlsWidth ?? 0 : 0)}>
+    <View style={styles.header(insets.top, windowControls)}>
       <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
     </View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
@@ -64,8 +65,8 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
           {kind === 'document' ? 'Open a document' : 'Open a video'}
         </Text>
         <Text muted align="center">{kind === 'document'
-          ? 'Import text, EPUB, PDF or images to start reading.'
-          : 'Open a local video to start watching.'}</Text>
+          ? sourceImport.droppable ? 'Open or drop text, EPUB, PDF or images to start reading.' : 'Import text, EPUB, PDF or images to start reading.'
+          : sourceImport.droppable ? 'Open or drop a local video to start watching.' : 'Open a local video to start watching.'}</Text>
         {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
         {pending && host.available ? <Text accessibilityLiveRegion="polite" muted>Loading source languages…</Text> : null}
         {chooseLanguage && languages.length ? <Select label="Source language" value={selected}
@@ -73,9 +74,6 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
           onValueChange={setSelected} disabled={pending || sourceImport.busy} /> : null}
         {!pending && snapshot && preferredPackage && !selected && languages.length
           ? <Text accessibilityRole="alert">The selected source language is unavailable. Choose an installed package.</Text> : null}
-        {host.available && host.media.subscribeDrop ? <View style={styles.dropzone}>
-          <Text muted align="center">{kind === 'document' ? 'Drop a document or image files here.' : 'Drop a video here.'}</Text>
-        </View> : null}
         <View style={styles.actions}><Row>
           {kind === 'document' ? <>
             <Button testID="reader-open-document" label="Open document" variant="secondary" disabled={disabled}
@@ -116,7 +114,8 @@ const styles = StyleSheet.create(theme => ({
   header: (top: number, controls: number) => ({
     flexDirection: 'row', alignItems: 'center',
     paddingTop: top + theme.spacing.small, paddingBottom: theme.spacing.small,
-    paddingLeft: controls ? controls + theme.spacing.section + theme.spacing.tiny : theme.spacing.compact,
+    // Beside the traffic lights exactly as the Reader and Watch toolbars sit, and flush without them.
+    paddingLeft: Math.max(controls, theme.spacing.compact),
     paddingRight: theme.spacing.compact, backgroundColor: theme.colors.surface,
     borderBottomWidth: 1, borderColor: theme.colors.border,
   }),
@@ -124,6 +123,4 @@ const styles = StyleSheet.create(theme => ({
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.large },
   card: { width: '100%', maxWidth: 600 },
   actions: { alignItems: 'center' },
-  dropzone: { padding: theme.spacing.large, borderWidth: 2, borderStyle: 'dashed',
-    borderColor: theme.colors.border, borderRadius: theme.radius },
 }));

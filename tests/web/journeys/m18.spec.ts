@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
+import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { startWatchRelay } from '../../../tools/watch-relay.mjs';
 import { test, expect, installPackage, execute, attachNativeCore } from './fixture';
@@ -53,6 +54,10 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await attachNativeCore(peer, guest);
     await installPackage(page);
     await installPackage(peer);
+    // The guest's explanations go to their own runtime's local conversation provider fixture.
+    const guestClient = createRuntimeClient({ commandId: randomUUID, execute: request => guest.invoke('runtime_execute', { request }) });
+    const provider = await guestClient.conversationProvider();
+    await guestClient.saveConversationProvider(guestClient.prepareConversationProvider(provider.revision, `${guest.url}/v1`, 'fixture-local'));
     const subtitles = path.join(directory, 'Harbour.srt');
     await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog book house\n');
     const hostVideo = path.join(directory, 'Harbour.webm');
@@ -126,23 +131,48 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     await expect.poll(async () => (await playback(peer)).paused, { timeout: 15_000 }).toBe(false);
 
-    // The guest inspects and captures during shared playback: only their own player waits.
+    // The guest inspects and captures in real time: nothing pauses, neither their player nor the room.
+    const inSync = async () => {
+      const [mine, room] = await Promise.all([playback(peer), playback(page)]);
+      return !mine.paused && !room.paused && Math.abs(mine.seconds - room.seconds) < 1.5;
+    };
     await peer.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     const inspector = peer.getByTestId('inspector-panel');
     await expect(inspector).toBeVisible();
-    expect((await playback(peer)).paused).toBe(true);
-    const before = (await playback(page)).seconds;
-    await expect.poll(async () => (await playback(page)).seconds, { timeout: 15_000 }).toBeGreaterThan(before + 1);
-    expect((await playback(page)).paused).toBe(false);
+    const before = (await playback(peer)).seconds;
+    await expect.poll(async () => (await playback(peer)).seconds, { timeout: 15_000 }).toBeGreaterThan(before + 1);
+    await expect.poll(inSync, { timeout: 15_000 }).toBe(true);
     await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Open saved cat: revision 1', exact: true })).toBeVisible();
     await peer.screenshot({ path: info.outputPath('m18-guest-capture.png') });
+
+    // Explain from the same Inspector opens the existing explanation conversation, anchored to the
+    // watched cue; playback carries on for the guest and the room.
+    const explained = peer.waitForResponse(response => {
+      if (response.url() !== `${guest.url}/invoke` || response.request().method() !== 'POST') return false;
+      const payload = response.request().postDataJSON();
+      return typeof payload.args?.request === 'string' && JSON.parse(payload.args.request).command?.action === 'explain';
+    });
+    await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
+    const explanation = peer.getByRole('dialog', { name: 'Explain selected text', exact: true });
+    await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+    const generation = JSON.parse((await (await explained).json()).value).result.generation;
+    const asking = await execute(guest, { type: 'watch_together', command: { action: 'state' } });
+    await expect.poll(inSync, { timeout: 15_000 }).toBe(true);
+    await peer.screenshot({ path: info.outputPath('m18-guest-explain.png') });
+    const asked = await execute(guest, { type: 'conversation', command: { action: 'read_messages',
+      conversationId: generation.conversationId, before: null, query: '' } });
+    const question = asked.result.page.items.find((message: { id: string }) => message.id === generation.userMessageId);
+    expect(question.sources).toHaveLength(1);
+    expect(question.sources[0]).toMatchObject({ sourceId: own.window.source.id, text: 'cat dog book house',
+      locator: { kind: 'video', selectionStart: 0, selectionEnd: 3 } });
+    // The question is anchored where the guest was watching when they asked.
+    expect(question.sources[0].locator.positionMs).toBeGreaterThan(0);
+    expect(question.sources[0].locator.positionMs).toBeLessThanOrEqual(asking.session.playback.positionMs + 1500);
+    await explanation.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(explanation).toHaveCount(0);
     await closeInspector(peer);
-    // Closing the Inspector catches the guest up with the room instead of holding it back.
-    await expect.poll(async () => {
-      const [mine, room] = await Promise.all([playback(peer), playback(page)]);
-      return !mine.paused && Math.abs(mine.seconds - room.seconds) < 1.5;
-    }, { timeout: 15_000 }).toBe(true);
+    await expect.poll(inSync, { timeout: 15_000 }).toBe(true);
 
     // Learning state stays with each learner.
     const query = { after: null, query: '', sourceId: hosted.window.source.id, includeExcluded: true };

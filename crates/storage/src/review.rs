@@ -173,9 +173,13 @@ impl ProfileStore {
             ReviewMode::Calibration { query, items } => {
                 crate::review_calibration::admit(&tx, query, items, admissions)?
             }
+            ReviewMode::Assessment { query, sections } => {
+                crate::assessment::admit(&tx, query, sections, admissions)?
+            }
         };
         let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1)",
+            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1
+             UNION ALL SELECT 1 FROM history_sessions WHERE id=?1 AND archived=1)",
             [&start.session_id.0],
             |r| r.get(0),
         )?;
@@ -199,8 +203,14 @@ impl ProfileStore {
             "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
             params![session.id.0, serde_json::to_string(&session)?],
         )?;
-        if matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
-            crate::review_collection_practice::start(&tx, &session)?;
+        match &session.mode {
+            ReviewMode::CollectionPractice { .. } => {
+                crate::review_collection_practice::start(&tx, &session)?;
+            }
+            ReviewMode::Assessment { query, sections } => {
+                crate::assessment::start(&tx, &session.id, query, sections, now)?;
+            }
+            _ => {}
         }
         let mut count = 0_u32;
         for admission in admissions {
@@ -230,10 +240,12 @@ impl ProfileStore {
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::Calibration { .. }
+            | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => Some(count),
             ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
         };
         review_admission::next(&tx, &mut session, None)?;
+        crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, &command, &session)?;
         tx.commit()?;
         Ok(result)
@@ -347,6 +359,7 @@ impl ProfileStore {
         }
         advance_revision(&mut session)?;
         review_state::apply(&tx, &mut session, command, admission, now)?;
+        crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, command, &session)?;
         tx.commit()?;
         Ok(result)

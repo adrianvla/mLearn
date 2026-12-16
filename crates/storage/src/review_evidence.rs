@@ -65,6 +65,8 @@ pub(crate) fn observe(
     attempt: &ReviewAttemptId,
     encounter: &ReviewEncounter,
     response: &ReviewResponse,
+    admission: &ReviewAdmission,
+    at: i64,
 ) -> Result<(), StorageError> {
     // Normal Reveal is retrospective self-report, not assistance. Conditions
     // before that reveal still determine whether an observation qualifies.
@@ -134,6 +136,11 @@ pub(crate) fn observe(
                     assessed
                 ],
             )?;
+            if let Some(fluent) = assessed {
+                crate::prediction::advance(db, admission, key, RetrievalObservation {
+                    at, fluent, validated: encounter.capture.is_some(),
+                }, encounter.correction)?;
+            }
         }
     }
     db.execute(

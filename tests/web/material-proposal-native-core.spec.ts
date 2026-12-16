@@ -180,6 +180,8 @@ test('Material multiline editing grows and shrinks within a bound without losing
     }, { grow, baseline });
     for (const width of [1080, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      // The empty field takes the control height of this layout before it is measured as the baseline.
+      await expect.poll(async () => (await notes.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(width < 720 ? 44 : 32);
       const empty = await notes.boundingBox();
       if (!empty) throw new Error('Notes has no visible editing bounds');
       const growing = await observeHeight(true, empty.height);

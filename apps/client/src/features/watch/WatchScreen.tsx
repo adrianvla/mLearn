@@ -14,7 +14,7 @@ import { Select } from '@mlearn/ui/select';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
@@ -49,13 +49,14 @@ export function WatchScreen() {
     if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="video" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
     if (!host.available) return <AppShell header={<Row>
-        <Button label="Home" variant="quiet" onPress={() => router.dismissTo('/')} />
+        <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
         <Text variant="heading" accessibilityRole="header">Watch</Text>
     </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <WatchWorkspace />;
 }
 function WatchWorkspace() {
     const host = useRuntime();
+    const windowControls = useWindowControlsWidth();
     const router = useRouter();
     const navigation = useNavigation();
     const routeFocused = useIsFocused();
@@ -172,11 +173,10 @@ function WatchWorkspace() {
         };
         follow: (state: PlaybackState) => Promise<boolean>;
     } | null>(null);
-    // Inspecting, capturing and dialogs pause only this learner's player, never the room.
-    const held = !!inspection || !!returnedSelection || busy || (transcriptOpen && sidebarInset === 0) || playbackOpen || captureOpen;
+    // Inspecting, capturing, explaining and dialogs never pause playback: the learner inspects in real time.
     const [togetherShown, setTogetherShown] = useState(true);
     const together = useWatchTogether(host.available ? host.client : null, routeFocused, window ? {
-        sourceId: window.source.id, rate: window.source.playbackRate, held,
+        sourceId: window.source.id, rate: window.source.playbackRate,
         positionMs: () => latest.current.position,
         follow: state => controller.current?.follow(state) ?? Promise.resolve(true),
     } : null);
@@ -316,7 +316,7 @@ function WatchWorkspace() {
         const source = window.source;
         setAnalysisPending(true);
         analysisStarted.current = performance.now();
-        void host.client.analyzeSource(id, latest.current.position).then(b => {
+        void host.client.analyzeSource(id, latest.current.position, { waitForGuest: true }).then(b => {
             if (active && current?.isCurrent() && b.sourceId === source.id &&
                 b.subtitleRevision === source.subtitleRevision &&
                 b.packageId === source.packageId && b.packageVersion === source.packageVersion) {
@@ -583,7 +583,7 @@ function WatchWorkspace() {
             return;
         const current = session.current;
         const source = window.source;
-        const b = await host.client.analyzeSource(id, latest.current.position);
+        const b = await host.client.analyzeSource(id, latest.current.position, { waitForGuest: true });
         if (mounted.current && activeSource.current === id && current?.isCurrent() && b.sourceId === source.id &&
             b.subtitleRevision === source.subtitleRevision &&
             b.packageId === source.packageId && b.packageVersion === source.packageVersion)
@@ -790,7 +790,7 @@ function WatchWorkspace() {
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
             <View testID="watch-toolbar" style={[styles.toolbar, { top: insets.top, right: sidebarInset,
-                paddingLeft: host.available ? Math.max(16, host.windowControlsWidth ?? 0) : 16 }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
+                paddingLeft: Math.max(16, windowControls) }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
                     {/* Chrome over the video recedes until the learner reaches for it. */}
                     <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
@@ -849,7 +849,7 @@ function WatchWorkspace() {
                         controls={Platform.OS === 'web' ? sourceActions : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
                         audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
-                        paused={held} onUserPlayback={together.publish}
+                        onUserPlayback={together.publish}
                         onController={value => {
                             controller.current = value;
                             setSubtitleInset(value.subtitleBottomInset);

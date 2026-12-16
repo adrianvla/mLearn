@@ -53,6 +53,7 @@ pub(super) fn description() -> CollectionDescription {
         })
         .collect(),
         levels: vec![],
+        outcomes: None,
     }
 }
 

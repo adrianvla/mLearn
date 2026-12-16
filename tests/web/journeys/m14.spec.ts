@@ -1,0 +1,36 @@
+import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
+import { expect, test } from './fixture';
+
+test('M14 long history retains capability evidence across interrupted compaction @m14 @review @knowledge @settings', async ({ nativeCore }) => {
+  const client = createRuntimeBrowserClient(nativeCore);
+  await nativeCore.invoke('seed_review_history', {});
+  const query = { scope: null, capability: null, after: null };
+  const key = { packageId: 'package', targetId: 'stable', capability: 'meaning' };
+  const before = await client.knowledge([key]);
+  expect(before[0]?.assessed).toBe(true);
+  const first = await client.progress(query);
+  expect(first).toMatchObject({ attempts: 24, assessed: 48, fluent: 24 });
+  expect(first.items).toHaveLength(16);
+  expect(first.items.every(item => item.period.kind === 'detail')).toBe(true);
+  const second = await client.progress({ ...query, after: first.next });
+  expect(second.items).toHaveLength(8);
+  expect(second.next).toBeNull();
+  expect(new Set([...first.items, ...second.items].map(item => item.at)).size).toBe(24);
+  const usage = await client.storageUsage();
+  expect(usage.find(row => row.category === 'presentation')?.overBudget).toBe(false);
+  const command = client.prepareHistoryMaintenance(true);
+  let result = await client.compactHistory(command);
+  expect(result).toMatchObject({ intervals: 1, finished: false });
+  await nativeCore.crashRestart();
+  for (let pass = 0; !result.finished && pass < 25; pass++) result = await client.compactHistory(command);
+  expect(result).toMatchObject({ intervals: 24, finished: true });
+  expect(await client.compactHistory(command)).toEqual(result);
+  expect(await client.knowledge([key])).toEqual(before);
+  const after = await client.progress(query);
+  expect(after).toMatchObject({ attempts: 24, assessed: 48, fluent: 24 });
+  expect(after.items).toHaveLength(16);
+  expect(after.items.every(item => item.period.kind === 'summary' && item.period.days === 7)).toBe(true);
+  const scoped = await client.progress({ ...query, capability: 'meaning' });
+  expect(scoped).toMatchObject({ attempts: 24, assessed: 24, fluent: 12 });
+  expect(scoped.items[0]?.observations).toHaveLength(1);
+});

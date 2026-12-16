@@ -14,7 +14,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { KeyboardAvoidingView } from '@mlearn/ui/keyboard-avoiding-view';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { AnnotatedText } from '../annotated-text';
@@ -34,10 +34,11 @@ import { conversationPreviewText } from './conversationPreview';
 export function MessengerScreen() {
   const host = useRuntime();
   const router = useRouter();
+  const windowControlsWidth = useWindowControlsWidth();
   const params = useLocalSearchParams<{ id?: string; messageId?: string; messageSequence?: string;
     materialId?: string; proposalId?: string; reviewSessionId?: string; reviewEncounterId?: string }>();
   if (!host.available) return <AppShell header={<Row>
-    <Button label="Home" variant="quiet" onPress={() => router.dismissTo('/')} />
+    <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
     <Text variant="heading" accessibilityRole="header">Conversation</Text>
   </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
   return <MessengerWorkspace client={host.client} initialId={typeof params.id === 'string' ? params.id : ''}
@@ -48,7 +49,7 @@ export function MessengerScreen() {
     proposalId={typeof params.proposalId === 'string' ? params.proposalId : undefined}
     reviewSessionId={typeof params.reviewSessionId === 'string' ? params.reviewSessionId : undefined}
     reviewEncounterId={typeof params.reviewEncounterId === 'string' ? params.reviewEncounterId : undefined}
-    windowControlsWidth={host.windowControlsWidth ?? 0} speech={host.speech} />;
+    windowControlsWidth={windowControlsWidth} speech={host.speech} />;
 }
 
 const historyLabel = (kind: Conversation['kind']) => kind === 'room' ? 'Shared history' : kind === 'thread' ? 'Separate history' : 'Conversation';
@@ -279,7 +280,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         <Row>
         <ProviderDialog client={client} />
         {developerMode ? <RuntimeTrace key={messenger.id} client={client} generationId={selectedTrace} openRevision={traceOpenRevision} /> : null}
-        {chat?.kind === 'thread' ? <Button label="Discard Thread" variant="quiet" size="compact"
+        {chat?.kind === 'thread' ? <Button label="Discard Thread" variant="quiet" tone="negative" size="compact"
           disabled={messenger.busy || active} onPress={discard} /> : null}
         {chat?.kind === 'thread' ? <IntegrateDialog client={client} thread={chat} messages={messenger.messages}
           onIntegrated={async room => { messenger.refreshLists(); await messenger.select(room.id); }} /> : null}

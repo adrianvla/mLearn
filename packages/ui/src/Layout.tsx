@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from 'react';
+import { Children, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -31,10 +31,14 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
       <ScrollView testID="app-shell-header" scrollEnabled={compact}
         style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
-      <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.shellContent(contentInset)}>{children}</View>
-      </ScrollView>
+      <View style={styles.shellScroll}>
+        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
+          keyboardShouldPersistTaps="handled">
+          <View style={styles.shellContent(contentInset)}>{children}</View>
+        </ScrollView>
+        {/* Content scrolling under the header fades out instead of meeting a hard edge. */}
+        {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.headerFade(!!navigation, windowMaterial)} /> : null}
+      </View>
     </View>
   </View>;
 }
@@ -87,6 +91,23 @@ export function SettingRow({ label, description, children }: PropsWithChildren<{
     {children}
   </View>;
 }
+/** Equal tiles in as many columns as fit, so a set of items scans row by row. */
+export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?: string }>) {
+  return <View style={styles.grid} testID={testID}>
+    {Children.toArray(children).map((child, index) => <View key={index} style={styles.tile}>{child}</View>)}
+  </View>;
+}
+export interface Fact { readonly label: string; readonly value: ReactNode; readonly testID?: string }
+/** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. */
+export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; readonly testID?: string }) {
+  return <View style={styles.facts} testID={testID}>
+    {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={[styles.fact, index ? styles.factDivided : null]}>
+      <View style={styles.factLabel}><Text variant="caption" muted>{fact.label}</Text></View>
+      <View style={styles.factValue}>{typeof fact.value === 'string'
+        ? <Text variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
+    </View>)}
+  </View>;
+}
 const styles = StyleSheet.create((theme) => ({
   navigationViewport: (compact: boolean) => ({
     width: compact ? '100%' : 200, maxHeight: compact ? '35%' : undefined,
@@ -107,7 +128,8 @@ const styles = StyleSheet.create((theme) => ({
     width: compact ? '100%' : 200, paddingHorizontal: theme.spacing.compact,
     paddingTop: compact ? theme.spacing.small : theme.spacing.section + theme.spacing.small,
     paddingBottom: theme.spacing.small, gap: theme.spacing.tiny,
-    flexDirection: compact ? 'row' : 'column', flexWrap: 'wrap',
+    // Only the compact strip wraps; a wrapping column sizes to its widest item and loses its right inset.
+    flexDirection: compact ? 'row' : 'column', flexWrap: compact ? 'wrap' : 'nowrap',
   }),
   main: (sidebar: boolean, windowMaterial: boolean) => ({
     flex: 1, minWidth: 0, minHeight: 0,
@@ -116,9 +138,14 @@ const styles = StyleSheet.create((theme) => ({
   }),
   shellHeader: (sidebar: boolean) => ({
     flexShrink: 0, gap: sidebar ? theme.spacing.tiny : theme.spacing.small, paddingHorizontal: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
-    paddingTop: sidebar ? theme.spacing.large : theme.spacing.section + theme.spacing.small,
-    paddingBottom: sidebar ? theme.spacing.large : theme.spacing.medium,
+    paddingTop: sidebar ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
+    paddingBottom: sidebar ? theme.spacing.small : theme.spacing.medium,
   }),
+  headerFade: (sidebar: boolean, windowMaterial: boolean) => {
+    const behind = sidebar ? theme.shell.content : windowMaterial && theme.shell.windowTint ? null : theme.colors.background;
+    return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium,
+      _web: behind ? { backgroundImage: `linear-gradient(180deg, ${behind}, transparent)` } : {} };
+  },
   headerViewport: (compact: boolean) => ({
     flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '35%' : undefined,
   }),
@@ -146,4 +173,16 @@ const styles = StyleSheet.create((theme) => ({
   row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact, maxWidth: '100%' }),
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, borderBottomWidth: 1, borderColor: theme.colors.border },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
+  tile: { flexGrow: 1, flexBasis: 160, minWidth: 0, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: theme.spacing.small, paddingVertical: theme.spacing.small,
+    paddingHorizontal: theme.spacing.compact, borderRadius: theme.radius, borderWidth: 1,
+    borderColor: theme.colors.border, backgroundColor: theme.surfaces.card },
+  facts: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
+    backgroundColor: theme.surfaces.card, overflow: 'hidden' },
+  fact: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, rowGap: theme.spacing.tiny,
+    paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
+  factDivided: { borderTopWidth: 1, borderColor: theme.colors.border },
+  factLabel: { flexBasis: 150, flexGrow: 0, flexShrink: 0 },
+  factValue: { flexBasis: 200, flexGrow: 1, flexShrink: 1, minWidth: 0 },
 }));

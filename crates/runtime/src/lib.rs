@@ -1,4 +1,7 @@
 mod analysis;
+mod anki_connect;
+#[cfg(test)]
+mod anki_connect_tests;
 mod capture;
 pub mod catalog;
 mod collection;
@@ -10,6 +13,15 @@ mod document_import;
 mod document_projection;
 mod document_recovery;
 mod document_transport;
+mod exchange;
+mod exchange_anki;
+mod exchange_archive;
+mod exchange_export;
+mod exchange_source;
+mod exchange_knowledge;
+mod exchange_v2;
+mod exchange_v2_knowledge;
+mod exchange_write;
 mod execution;
 mod graph;
 mod guest;
@@ -35,6 +47,8 @@ pub mod ocr_package;
 mod ocr_source;
 mod operation_leases;
 mod packages;
+mod plan;
+mod learning_decision;
 mod review;
 mod source_file;
 mod speech;
@@ -238,6 +252,48 @@ impl Runtime {
     fn metadata(&mut self, request: Request) -> Result<Response, execution::Failure> {
         use execution::Failure;
         match request {
+            request @ (Request::PlanGoals
+            | Request::SavePlanGoal { .. }
+            | Request::RemovePlanGoal { .. }
+            | Request::PlanCoverage { .. }
+            | Request::PrepareAssessment { .. }
+            | Request::AssessmentResult { .. }) => self.plan(request),
+            Request::Progress { query } => {
+                if let Some(scope) = &query.scope {
+                    if scope.surface == mlearn_core::CollectionSurface::Knowledge
+                        && scope.package_id.as_ref().is_none_or(|id| !self.installed.contains_key(id)) {
+                        return Err(Failure::Operation("Install the selected language package".into()));
+                    }
+                    self.refresh_collection_catalogs(scope)?;
+                }
+                Ok(Response::Progress { page: self.store.progress(&query)
+                    .map_err(|e| Failure::Operation(e.to_string()))? })
+            }
+            Request::CompactHistory { command_id, explicit } => Ok(Response::HistoryMaintenance {
+                result: self.store.compact_history(&command_id, explicit, review::now()?)
+                    .map_err(|e| Failure::Operation(e.to_string()))?,
+            }),
+            Request::StorageUsage => {
+                let mut seen = std::collections::BTreeSet::new();
+                let mut bytes = 0_u64;
+                for package in self.installed.values() {
+                    let manifest = &package.manifest;
+                    let code = (self.policy == CodePolicy::DesktopDownloaded).then_some(&manifest.code);
+                    for artifact in code.into_iter().chain(manifest.assets.values()) {
+                        if seen.insert(&artifact.sha256) {
+                            bytes = bytes.checked_add(artifact.byte_length as u64)
+                                .ok_or_else(|| Failure::Operation("Package size overflow".into()))?;
+                        }
+                    }
+                }
+                Ok(Response::StorageUsage {
+                    categories: self.store.storage_usage(bytes)
+                        .map_err(|e| Failure::Operation(e.to_string()))?,
+                })
+            }
+            Request::LearningDecision { package_id, outcome_id } => {
+                self.learning_decision(&package_id, outcome_id.as_deref())
+            }
             Request::Collection { query } => self.collection_query(query, false),
             Request::RefreshMaterialCollection { query } => self.collection_query(query, true),
             Request::CreateCollectionSelection { command } => {

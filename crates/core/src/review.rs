@@ -179,6 +179,7 @@ pub enum ReviewPurpose {
     Review,
     Practice,
     Calibration,
+    Assessment,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -207,6 +208,11 @@ pub enum ReviewMode {
         query: CalibrationQuery,
         items: Vec<TargetPracticeItem>,
     },
+    /// A fixed, closed-book draw from a package blueprint; the queue never changes.
+    Assessment {
+        query: crate::AssessmentQuery,
+        sections: Vec<crate::AssessmentDraw>,
+    },
     AuthoredPractice {
         #[serde(rename = "materialId")]
         material_id: MaterialId,
@@ -227,8 +233,15 @@ impl ReviewMode {
             | Self::TargetPractice { .. }
             | Self::CollectionPractice { .. }
             | Self::Calibration { .. }
+            | Self::Assessment { .. }
             | Self::AuthoredPractice { .. } => false,
         }
+    }
+
+    /// Every drawn assessment item in queue order.
+    #[must_use]
+    pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<TargetPracticeItem> {
+        sections.iter().flat_map(|draw| draw.items.iter().cloned()).collect()
     }
 }
 

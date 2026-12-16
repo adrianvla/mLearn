@@ -144,6 +144,110 @@ participants: number, source: WatchTogetherSource,
  */
 localSourceId: string | null, playback: SharedPlayback | null, };
 
+export type ExchangeFormat = "mlearn_v2" | "mlearn_archive" | "anki";
+
+export type ExchangeExportFormat = "mlearn_archive" | "anki_package" | "anki_collection";
+
+export type ExchangeIssueReason = "unmapped" | "missing_media" | "invalid" | "conflict" | "rejected" | "missing_field";
+
+export type ExchangeIssue = { reason: ExchangeIssueReason,
+/**
+ * The source's own name for the field, record kind or item.
+ */
+subject: string, count: number, };
+
+export type ExchangeGroup = {
+/**
+ * The language the source recorded for these items; None when it recorded none.
+ */
+language: string | null,
+/**
+ * The language package the source itself named; such a group imports only into it.
+ */
+packageId: string | null, items: number, imported: number,
+/**
+ * Word knowledge the source recorded for this language (statuses and tracked words).
+ */
+knowledge: number, };
+
+export type ExchangePreview = {
+/**
+ * Identifies the validated, staged source; imports name it so a changed file is never used.
+ */
+source: string, format: ExchangeFormat, title: string, groups: Array<ExchangeGroup>, media: number, reviews: number, issues: Array<ExchangeIssue>, };
+
+export type ExchangeTally = { created: number, reused: number, updated: number, reviews: number,
+/**
+ * Word knowledge recorded by this import.
+ */
+knowledgeAdded: number,
+/**
+ * Word knowledge an earlier import already recorded, or that this profile already states.
+ */
+knowledgePresent: number, issues: Array<ExchangeIssue>, };
+
+export type ExchangeProgress = { processed: number, total: number,
+/**
+ * The offset to continue from; None once the group is complete.
+ */
+next: number | null, tally: ExchangeTally, };
+
+export type ExchangeExported = { items: number, media: number, reviews: number, knowledge: number, };
+
+export type ImportedReview = { answeredAtMs: number,
+/**
+ * The source scheduler's own button (Anki: 1 again .. 4 easy).
+ */
+rating: number, intervalDays: number, durationMs: number, };
+
+export type ImportedKnowledgeKind = "assertion" | "inference";
+
+export type ImportedKnowledgeStatus = "known" | "learning" | "unknown";
+
+export type ImportedKnowledge = { format: ExchangeFormat, kind: ImportedKnowledgeKind,
+/**
+ * Absent when the source tracked the word without reducing it to a status.
+ */
+status: ImportedKnowledgeStatus | null,
+/**
+ * False when the source spoke of the word and this target is one of several it may mean.
+ */
+exact: boolean, atMs: number | null,
+/**
+ * How often the source saw the word, when it counted.
+ */
+seen: number | null, };
+
+export type MaterialOrigin = { format: ExchangeFormat, originId: string, importedAtMs: number, reviews: Array<ImportedReview>,
+/**
+ * Source fields kept with the origin because v3 has no owner for them.
+ */
+unmapped: Array<string>,
+/**
+ * The same fields under learner-facing names ("schedule", "dates"), each once, in source order.
+ */
+kept: Array<string>, };
+
+export type AnkiSettings = { revision: number,
+/**
+ * Empty until the learner connects a peer.
+ */
+endpoint: string, deck: string, noteType: string, phraseField: string, readingField: string, meaningField: string, };
+
+export type AnkiPeer = { "state": "not_configured" } | { "state": "unavailable", reason: string, } | { "state": "connected", decks: Array<string>, noteTypes: Array<string>, };
+
+export type AnkiStatus = { peer: AnkiPeer,
+/**
+ * Material already linked with the peer, available while it is away.
+ */
+linked: number, };
+
+export type AnkiSent = { sent: number, issues: Array<ExchangeIssue>, };
+
+export type ExchangeCommand = { "action": "inspect", path: string, } | { "action": "import", source: string, language: string | null, packageId: string, offset: number, } | { "action": "release", source: string, } | { "action": "export", path: string, format: ExchangeExportFormat, } | { "action": "origins", materialId: MaterialId, } | { "action": "read_anki" } | { "action": "save_anki", commandId: string, expectedRevision: number, endpoint: string, deck: string, noteType: string, phraseField: string, readingField: string, meaningField: string, } | { "action": "check_anki" } | { "action": "pull_anki", packageId: string, offset: number, } | { "action": "send_to_anki", after: MaterialId | null, };
+
+export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
+
 export type ConversationTurn = { commandId: string, conversationId: ConversationId, expectedRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, generationId: GenerationId, participantId: ContactId, text: string, replyTo: MessageReference | null, sources: Array<SourceAnchor>, };
 
 export type ConversationRetry = { commandId: string, generationId: GenerationId, previousGenerationId: GenerationId, assistantMessageId: MessageId, expectedRevision: number, };
@@ -282,6 +386,8 @@ export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision
 
 export type ChoiceOption = { id: string, label: string, };
 
+export type ChoiceRequest = { seed: number, distractors: Array<string>, };
+
 export type ResponseSpec = { "kind": "self_report" } | { "kind": "typed_text", maxBytes: number, } | { "kind": "choice_id", options: Array<ChoiceOption>, };
 
 export type TaskResponse = { "kind": "typed_text", text: string, } | { "kind": "choice_id", id: string, };
@@ -316,9 +422,9 @@ export type SourcePracticeTarget = { targetId: string, source: SourceAnchor, };
 
 export type CalibrationQuery = { packageId: string, capability: string, filter: CollectionFilter, limit: number, };
 
-export type ReviewPurpose = "review" | "practice" | "calibration";
+export type ReviewPurpose = "review" | "practice" | "calibration" | "assessment";
 
-export type ReviewMode = { "kind": "continuous" } | { "kind": "finite", limit: number, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, assistance?: Array<ReviewAssistance>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
+export type ReviewMode = { "kind": "continuous" } | { "kind": "finite", limit: number, } | { "kind": "practice", items: Array<PracticeItem>, } | { "kind": "target_practice", items: Array<TargetPracticeItem>, assistance?: Array<ReviewAssistance>, } | { "kind": "collection_practice", selectionId: CollectionSelectionId, capabilities: Array<string>, } | { "kind": "calibration", query: CalibrationQuery, items: Array<TargetPracticeItem>, } | { "kind": "assessment", query: AssessmentQuery, sections: Array<AssessmentDraw>, } | { "kind": "authored_practice", materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, };
 
 export type ReviewSessionState = "active" | "paused" | "complete" | "unavailable" | "stopped";
 
@@ -546,7 +652,135 @@ export type TranscriptPage = { sourceId: string, subtitleRevision: string, cues:
 
 export type Capability = { id: string, label: string, };
 
-export type CollectionDescription = { capabilities: Array<Capability>, calibrationCapabilities?: Array<string>, kinds: Array<LinguisticLabel>, scopes: Array<LinguisticLabel>, levels: Array<InlineLevel>, };
+export type CollectionDescription = { capabilities: Array<Capability>, calibrationCapabilities?: Array<string>, kinds: Array<LinguisticLabel>, scopes: Array<LinguisticLabel>, levels: Array<InlineLevel>, outcomes?: Array<OutcomeDefinition>, };
+
+export type OutcomeProvenance = "community_list" | "authored_curriculum" | "assessment_mapping";
+
+export type OutcomeMember = { "kind": "level", scaleId: string, level: string, } | { "kind": "scope", id: string, } | { "kind": "unsupplied", reason: string, };
+
+export type OutcomeGroup = { id: string, label: string, member: OutcomeMember, };
+
+export type OutcomeRequirement = { id: string, label: string, groups: Array<string>, capability: string, };
+
+export type AssessmentGrading = "self_graded" | "validated";
+
+export type AssessmentFeedback = "answer_after_each_response" | "after_completion";
+
+export type AssessmentSection = { id: string, label: string, group: string, capability: string, items: number,
+/**
+ * A pass mark only where the source defines one; absent means none exists.
+ */
+minimumCorrect: number | null, };
+
+export type AssessmentChoice = { options: number, };
+
+export type AssessmentBlueprint = { id: string, label: string, sections: Array<AssessmentSection>,
+/**
+ * Active time; pauses are recorded and excluded. Absent means untimed.
+ */
+timeLimitSeconds: number | null, grading: AssessmentGrading, choice: AssessmentChoice | null, feedback: AssessmentFeedback, attribution: string, };
+
+export type OutcomeDefinition = { id: string, label: string, provenance: OutcomeProvenance, attribution: string, groups: Array<OutcomeGroup>, requirements: Array<OutcomeRequirement>, assessments: Array<AssessmentBlueprint>,
+/**
+ * The package's own statement of what its definition cannot establish.
+ */
+limitations: string, };
+
+export type PlanGoal = { packageId: string, outcomeId: string, groups: Array<string>,
+/**
+ * Calendar date `YYYY-MM-DD`; it changes action selection, not evidence.
+ */
+deadline: string | null, dailyMinutes: number | null, revision: number, };
+
+export type LearningAction = { "kind": "resume", sessionId: ReviewSessionId, } | { "kind": "read", sourceId: string, title: string, } | { "kind": "watch", sourceId: string, title: string, } | { "kind": "conversation", conversationId: ConversationId, title: string, } | { "kind": "teach", mode: ReviewMode, title: string, } | { "kind": "maintain", mode: ReviewMode, title: string, } | { "kind": "diagnose", query: CalibrationQuery, } | { "kind": "defer" };
+
+export type LearningOption = { action: LearningAction, effortSeconds: number, interruptionSeconds: number,
+/**
+ * Scenario value, not an empirically fitted intervention effect.
+ */
+instructionValue: number, informationValue: number, prediction: RetrievalPrediction | null, direction: ReviewDirection | null, capabilityLabel: string | null, };
+
+export type LearningDecision = { predictorVersion: number, policyVersion: number, selected: number, options: Array<LearningOption>, dailyMinutes: number | null, deadline: string | null, goalLabel: string | null, learningAvailable: boolean, };
+
+export type StorageCategory = "review_log" | "presentation" | "traces" | "summaries" | "archive" | "learner" | "material" | "documents" | "conversations" | "catalogs" | "packages" | "other";
+
+export type StorageUsage = { category: StorageCategory, bytes: number,
+/**
+ * A maintenance threshold, never a quota on protected content.
+ */
+budgetBytes: number | null, overBudget: boolean, };
+
+export type HistoryMaintenance = { commandId: string, finished: boolean, intervals: number, };
+
+export type ProgressQuery = { scope: CollectionQuery | null, capability: string | null, after: string | null, };
+
+export type ProgressObservation = { targetId: string, capability: string, assessed: boolean | null, quality: AttemptQuality | null, method: ResponseMethod, easy: boolean, validated: boolean, };
+
+export type HistoryPeriod = { "kind": "detail", attemptId: ReviewAttemptId, } | { "kind": "summary", days: number, };
+
+export type HistoryEntry = { at: number, period: HistoryPeriod, packageId: string, packageRevision: string, materialId: MaterialId | null, direction: ReviewDirection, contract: number, probe: string, purpose: ReviewPurpose, conditions: ReviewConditions, observations: Array<ProgressObservation>, attempts: number, };
+
+export type ProgressPage = { attempts: number, assessed: number, fluent: number, items: Array<HistoryEntry>, next: string | null, };
+
+export type PredictionHistory = "retained_replay" | "compatible_checkpoint" | "recent_only";
+
+export type RetrievalPrediction = { chance: number,
+/**
+ * Prior sensitivity band, not a calibrated confidence interval.
+ */
+lower: number, upper: number, measurements: number, history: PredictionHistory, };
+
+export type PlanGoalSave = { commandId: string,
+/**
+ * `goal.revision` is the expected stored revision; 0 creates the goal.
+ */
+goal: PlanGoal, };
+
+export type GroupAvailability = { "state": "available" } | { "state": "unavailable", reason: GroupUnavailable, };
+
+export type GroupUnavailable = { "kind": "unsupplied", reason: string, } | { "kind": "not_in_catalog" };
+
+export type GroupCoverage = { group: string, label: string, availability: GroupAvailability, targets: number,
+/**
+ * Members also in another selected group, counted once in the distinct total.
+ */
+shared: number, };
+
+export type CoverageCounts = { supported: number, weak: number, unmeasured: number, claimedKnown: number, claimedUnknown: number, };
+
+export type RequirementCoverage = { requirement: string, label: string, capability: string, counts: CoverageCounts, unavailableGroups: Array<string>, };
+
+export type AssessmentAvailability = { assessment: string, label: string, timeLimitSeconds: number | null, grading: AssessmentGrading,
+/**
+ * Options per item of the package's checked choice form, where it offers one.
+ */
+checkedOptions: number | null, items: number, unavailable: string | null, };
+
+export type EvidenceLimit = { "kind": "not_official", provenance: OutcomeProvenance, } | { "kind": "no_success_condition" } | { "kind": "unavailable_group", group: string, label: string, } | { "kind": "claims_are_not_measurements", count: number, } | { "kind": "unmeasured", count: number, } | { "kind": "self_graded" } | { "kind": "sample", drawn: number, pool: number, section: string, } | { "kind": "no_pass_mark", section: string, } | { "kind": "late_not_scored", count: number, } | { "kind": "unanswered", count: number, } | { "kind": "package", text: string, };
+
+export type ScopeCoverage = { packageId: string, packageRevision: string, outcomeId: string, groups: Array<GroupCoverage>, distinctTargets: number, overlappingTargets: number, requirements: Array<RequirementCoverage>, assessments: Array<AssessmentAvailability>, limits: Array<EvidenceLimit>, };
+
+export type AssessmentQuery = { packageId: string, outcomeId: string, assessmentId: string,
+/**
+ * The package's checked choice form instead of the self-graded one.
+ */
+checked: boolean, };
+
+export type AssessmentDraw = { section: string, items: Array<TargetPracticeItem>, choices: Array<ChoiceRequest>, };
+
+export type AssessmentItemOutcome = "correct" | "incorrect" | "late" | "unanswered";
+
+export type AssessmentItemResult = { targetId: string, label: string, outcome: AssessmentItemOutcome, };
+
+export type AssessmentSectionResult = { section: string, label: string, capability: string, pool: number, minimumCorrect: number | null,
+/**
+ * Present only where a pass mark exists and the section is finished.
+ */
+met: boolean | null, items: Array<AssessmentItemResult>, };
+
+export type AssessmentProgress = "in_progress" | "finished" | "ended";
+
+export type AssessmentResult = { sessionId: ReviewSessionId, query: AssessmentQuery, label: string, packageRevision: string, grading: AssessmentGrading, feedback: AssessmentFeedback, timeLimitSeconds: number | null, elapsedSeconds: number, pausedSeconds: number, progress: AssessmentProgress, sections: Array<AssessmentSectionResult>, limits: Array<EvidenceLimit>, };
 
 export type CollectionLevelMembership = { scaleId: string, level: string, };
 
@@ -626,7 +860,7 @@ export type LexicalEntry = { targetId: string, headword: string, reading: string
 
 export type KnowledgeKey = { packageId: string, targetId: string, capability: string, };
 
-export type KnowledgeProjection = { key: KnowledgeKey, claim: boolean | null, assessed: boolean | null, prediction: number | null, revision: number, status: string, };
+export type KnowledgeProjection = { key: KnowledgeKey, claim: boolean | null, assessed: boolean | null, prediction: number | null, revision: number, status: string, imported?: ImportedKnowledge, };
 
 export type KnowledgeEvidenceCursor = { identity: string, before: number, revision: number, };
 
@@ -663,10 +897,10 @@ export type PackageInstallStatus = { command: PackageInstallCommand, phase: Pack
 
 export type Snapshot = { protocolVersion: number, revision: number, theme: ThemeDocument, viewPreferences?: ViewPreferences, codePolicy: string, catalogConfigured: boolean, availablePlugins: Array<PluginSummary>, installedPlugins: Array<PluginSummary>, packageIssues?: Array<PackageIssue>, };
 
-export type Request = { "type": "graph_neighborhood", query: GraphQuery, } | { "type": "conversation", command: ConversationCommand, } | { "type": "watch_together", command: WatchTogetherCommand, } | { "type": "speech", command: SpeechCommand, } | { "type": "image_page", sourceId: string, pageIndex: number, } | { "type": "image_reader_settings", sourceId: string, } | { "type": "save_image_reader_settings", sourceId: string, settings: ImageReaderSettings, } | { "type": "import_image_collection", paths: Array<string>, title: string, packageId: string, } | { "type": "image_page_location", sourceId: string, resourceId: string, } | { "type": "plan_ocr", request: OcrRequest, } | { "type": "ocr_recovery", request: OcrRequest, } | { "type": "complete_ocr", result: OcrNativeResult, } | { "type": "cancel_ocr", requestId: string, } | { "type": "read_ocr", sourceId: string, resourceId: string, ocrRevision: number | null, } | { "type": "ocr_evidence", sourceId: string, resourceId: string, ocrRevision: number, } | { "type": "correct_ocr", correction: OcrCorrection, } | { "type": "analyze_ocr", sourceId: string, resourceId: string, ocrRevision: number, regionIds: Array<string>, } | { "type": "postprocess_ocr", sourceId: string, resourceId: string, ocrRevision: number, } | { "type": "open_document", path: string, packageId: string, } | { "type": "resume_document", sourceId: string, } | { "type": "recent_documents" } | { "type": "document_window", sourceId: string, position: DocumentPosition | null, } | { "type": "document_contents", sourceId: string, after: number | null, } | { "type": "search_document", query: DocumentSearchQuery, } | { "type": "return_source_anchor", anchor: SourceAnchor, } | { "type": "checkpoint_document", checkpoint: DocumentCheckpoint, } | { "type": "set_document_language", sourceId: string, packageId: string, } | { "type": "analyze_document", sourceId: string, position: DocumentPosition | null, } | { "type": "document_resource", sourceId: string, resourceId: string, } | { "type": "review", command: ReviewCommand, } | { "type": "review_session", sessionId: ReviewSessionId, } | { "type": "review_sessions" } | { "type": "return_review_source", sessionId: ReviewSessionId, encounterId: ReviewEncounterId, } | { "type": "snapshot" } | { "type": "recent_sources" } | { "type": "available_packages" } | { "type": "plan_material_media", request: MediaCaptureRequest, } | { "type": "material_media", id: AuthoredMediaId, } | { "type": "materials", query: MaterialQuery, } | { "type": "material", id: MaterialId, } | { "type": "material_proposals", query: MaterialProposalQuery, } | { "type": "material_generation", id: GenerationId, } | { "type": "material_generations", after: GenerationId | null, } | { "type": "collect_material_generation", id: GenerationId, } | { "type": "material_proposal", id: MaterialProposalId, } | { "type": "suggest_material", command: MaterialSuggestion, } | { "type": "review_material_proposal", command: MaterialProposalReview, } | { "type": "return_material_proposal_source", id: MaterialProposalId, } | { "type": "create_material", command: MaterialCreate, } | { "type": "update_material", command: MaterialEdit, } | { "type": "remove_material", command: MaterialRemove, } | { "type": "material_bulk", command: MaterialBulkCommand, } | { "type": "capture_materials", batch: MaterialCaptureBatch, } | { "type": "material_eligibility", targets: Array<MaterialTarget>, } | { "type": "set_capture_exclusion", command: CaptureExclusion, } | { "type": "return_material_source", id: MaterialId, } | { "type": "open_source", path: string, packageId: string, } | { "type": "resume_source", sourceId: string, } | { "type": "attach_subtitles", sourceId: string, path: string, } | { "type": "source_window", sourceId: string, positionMs: number, } | { "type": "transcript", sourceId: string, afterIndex: number | null, query: string, } | { "type": "cue_position", sourceId: string, subtitleRevision: string, cueIndex: number, } | { "type": "set_subtitle_offset", sourceId: string, offsetMs: number, } | { "type": "align_subtitle_offset", sourceId: string, subtitleRevision: string, expectedOffsetRevision: number, positionMs: number, direction: SubtitleDirection, } | { "type": "set_playback_rate", sourceId: string, rate: number, } | { "type": "source_tracks", sourceId: string, } | { "type": "attach_embedded_subtitles", sourceId: string, number: number, } | { "type": "set_audio_track", sourceId: string, ordinal: number | null, } | { "type": "set_inspection_trigger", sourceId: string, trigger: InspectionTrigger, } | { "type": "set_source_language", sourceId: string, packageId: string, } | { "type": "save_position", sourceId: string, positionMs: number, durationMs: number, } | { "type": "analyze_source", sourceId: string, positionMs: number, } | { "type": "analyze_transcript", sourceId: string, afterIndex: number | null, query: string, } | { "type": "describe_language", packageId: string, } | { "type": "collection", query: CollectionQuery, } | { "type": "refresh_material_collection", query: CollectionQuery, } | { "type": "create_collection_selection", command: CollectionSelectionCreate, } | { "type": "collection_selection", id: CollectionSelectionId, } | { "type": "collection_selections" } | { "type": "collection_selection_membership", id: CollectionSelectionId, packageId: string | null, surface: CollectionSurface, items: Array<CollectionItemId>, } | { "type": "collection_selection_page", id: CollectionSelectionId, after: string | null, } | { "type": "release_collection_selection", id: CollectionSelectionId, } | { "type": "prepare_collection", command: CollectionPreparationCommand, } | { "type": "collection_preparation_status", commandId: string | null, } | { "type": "cancel_collection_preparation", commandId: string, } | { "type": "inspect_target", packageId: string, targetId: string, expectedRevision: string | null, } | { "type": "prepare_source_practice", packageId: string, packageRevision: string, targets: Array<SourcePracticeTarget>, } | { "type": "prepare_calibration", query: CalibrationQuery, } | { "type": "preview_authored_practice", materialId: MaterialId, materialRevision: number, } | { "type": "inspect_targets", sourceId: string, subtitleRevision: string, packageRevision: string, targetIds: Array<string>, } | { "type": "target_summaries", packageId: string, packageRevision: string, targetIds: Array<string>, } | { "type": "knowledge", keys: Array<KnowledgeKey>, } | { "type": "knowledge_evidence", query: KnowledgeEvidenceQuery, } | { "type": "change_claim", change: ClaimChange, } | { "type": "save_theme", document: ThemeDocument, expectedRevision: number, commandId: string, } | { "type": "save_inline_level_scale", scaleId: string | null,
+export type Request = { "type": "graph_neighborhood", query: GraphQuery, } | { "type": "conversation", command: ConversationCommand, } | { "type": "watch_together", command: WatchTogetherCommand, } | { "type": "speech", command: SpeechCommand, } | { "type": "exchange", command: ExchangeCommand, } | { "type": "image_page", sourceId: string, pageIndex: number, } | { "type": "image_reader_settings", sourceId: string, } | { "type": "save_image_reader_settings", sourceId: string, settings: ImageReaderSettings, } | { "type": "import_image_collection", paths: Array<string>, title: string, packageId: string, } | { "type": "image_page_location", sourceId: string, resourceId: string, } | { "type": "plan_ocr", request: OcrRequest, } | { "type": "ocr_recovery", request: OcrRequest, } | { "type": "complete_ocr", result: OcrNativeResult, } | { "type": "cancel_ocr", requestId: string, } | { "type": "read_ocr", sourceId: string, resourceId: string, ocrRevision: number | null, } | { "type": "ocr_evidence", sourceId: string, resourceId: string, ocrRevision: number, } | { "type": "correct_ocr", correction: OcrCorrection, } | { "type": "analyze_ocr", sourceId: string, resourceId: string, ocrRevision: number, regionIds: Array<string>, } | { "type": "postprocess_ocr", sourceId: string, resourceId: string, ocrRevision: number, } | { "type": "open_document", path: string, packageId: string, } | { "type": "resume_document", sourceId: string, } | { "type": "recent_documents" } | { "type": "document_window", sourceId: string, position: DocumentPosition | null, } | { "type": "document_contents", sourceId: string, after: number | null, } | { "type": "search_document", query: DocumentSearchQuery, } | { "type": "return_source_anchor", anchor: SourceAnchor, } | { "type": "checkpoint_document", checkpoint: DocumentCheckpoint, } | { "type": "set_document_language", sourceId: string, packageId: string, } | { "type": "analyze_document", sourceId: string, position: DocumentPosition | null, } | { "type": "document_resource", sourceId: string, resourceId: string, } | { "type": "review", command: ReviewCommand, } | { "type": "review_session", sessionId: ReviewSessionId, } | { "type": "review_sessions" } | { "type": "return_review_source", sessionId: ReviewSessionId, encounterId: ReviewEncounterId, } | { "type": "snapshot" } | { "type": "recent_sources" } | { "type": "available_packages" } | { "type": "plan_material_media", request: MediaCaptureRequest, } | { "type": "material_media", id: AuthoredMediaId, } | { "type": "materials", query: MaterialQuery, } | { "type": "material", id: MaterialId, } | { "type": "material_proposals", query: MaterialProposalQuery, } | { "type": "material_generation", id: GenerationId, } | { "type": "material_generations", after: GenerationId | null, } | { "type": "collect_material_generation", id: GenerationId, } | { "type": "material_proposal", id: MaterialProposalId, } | { "type": "suggest_material", command: MaterialSuggestion, } | { "type": "review_material_proposal", command: MaterialProposalReview, } | { "type": "return_material_proposal_source", id: MaterialProposalId, } | { "type": "create_material", command: MaterialCreate, } | { "type": "update_material", command: MaterialEdit, } | { "type": "remove_material", command: MaterialRemove, } | { "type": "material_bulk", command: MaterialBulkCommand, } | { "type": "capture_materials", batch: MaterialCaptureBatch, } | { "type": "material_eligibility", targets: Array<MaterialTarget>, } | { "type": "set_capture_exclusion", command: CaptureExclusion, } | { "type": "return_material_source", id: MaterialId, } | { "type": "open_source", path: string, packageId: string, } | { "type": "resume_source", sourceId: string, } | { "type": "attach_subtitles", sourceId: string, path: string, } | { "type": "source_window", sourceId: string, positionMs: number, } | { "type": "transcript", sourceId: string, afterIndex: number | null, query: string, } | { "type": "cue_position", sourceId: string, subtitleRevision: string, cueIndex: number, } | { "type": "set_subtitle_offset", sourceId: string, offsetMs: number, } | { "type": "align_subtitle_offset", sourceId: string, subtitleRevision: string, expectedOffsetRevision: number, positionMs: number, direction: SubtitleDirection, } | { "type": "set_playback_rate", sourceId: string, rate: number, } | { "type": "source_tracks", sourceId: string, } | { "type": "attach_embedded_subtitles", sourceId: string, number: number, } | { "type": "set_audio_track", sourceId: string, ordinal: number | null, } | { "type": "set_inspection_trigger", sourceId: string, trigger: InspectionTrigger, } | { "type": "set_source_language", sourceId: string, packageId: string, } | { "type": "save_position", sourceId: string, positionMs: number, durationMs: number, } | { "type": "analyze_source", sourceId: string, positionMs: number, } | { "type": "analyze_transcript", sourceId: string, afterIndex: number | null, query: string, } | { "type": "describe_language", packageId: string, } | { "type": "collection", query: CollectionQuery, } | { "type": "refresh_material_collection", query: CollectionQuery, } | { "type": "create_collection_selection", command: CollectionSelectionCreate, } | { "type": "collection_selection", id: CollectionSelectionId, } | { "type": "collection_selections" } | { "type": "collection_selection_membership", id: CollectionSelectionId, packageId: string | null, surface: CollectionSurface, items: Array<CollectionItemId>, } | { "type": "collection_selection_page", id: CollectionSelectionId, after: string | null, } | { "type": "release_collection_selection", id: CollectionSelectionId, } | { "type": "prepare_collection", command: CollectionPreparationCommand, } | { "type": "collection_preparation_status", commandId: string | null, } | { "type": "cancel_collection_preparation", commandId: string, } | { "type": "inspect_target", packageId: string, targetId: string, expectedRevision: string | null, } | { "type": "prepare_source_practice", packageId: string, packageRevision: string, targets: Array<SourcePracticeTarget>, } | { "type": "prepare_calibration", query: CalibrationQuery, } | { "type": "plan_goals" } | { "type": "storage_usage" } | { "type": "progress", query: ProgressQuery, } | { "type": "compact_history", commandId: string, explicit: boolean, } | { "type": "learning_decision", packageId: string, outcomeId: string | null, } | { "type": "save_plan_goal", command: PlanGoalSave, } | { "type": "remove_plan_goal", commandId: string, packageId: string, outcomeId: string, } | { "type": "plan_coverage", goal: PlanGoal, } | { "type": "prepare_assessment", query: AssessmentQuery, } | { "type": "assessment_result", sessionId: ReviewSessionId, } | { "type": "preview_authored_practice", materialId: MaterialId, materialRevision: number, } | { "type": "inspect_targets", sourceId: string, subtitleRevision: string, packageRevision: string, targetIds: Array<string>, } | { "type": "target_summaries", packageId: string, packageRevision: string, targetIds: Array<string>, } | { "type": "knowledge", keys: Array<KnowledgeKey>, } | { "type": "knowledge_evidence", query: KnowledgeEvidenceQuery, } | { "type": "change_claim", change: ClaimChange, } | { "type": "save_theme", document: ThemeDocument, expectedRevision: number, commandId: string, } | { "type": "save_inline_level_scale", scaleId: string | null,
 /**
  * Return to the active language's own scale; `scale_id` must then be null.
  */
 languageDefault: boolean, expectedRevision: number, commandId: string, } | { "type": "save_star_collapse", collapse: StarCollapse, expectedRevision: number, commandId: string, } | { "type": "install_plugin", pluginId: string, } | { "type": "install_package", command: PackageInstallCommand, } | { "type": "package_install_status", commandId: string, } | { "type": "current_package_install" } | { "type": "remove_package", pluginId: string, } | { "type": "cancel_package_install", commandId: string, } | { "type": "invoke_plugin", pluginId: string, capability: string, input: unknown, };
 
-export type Response = { "type": "graph_neighborhood", page: GraphPage, } | { "type": "collection", result: CollectionResult, } | { "type": "document_search", page: DocumentSearchPage, } | { "type": "collection_selection", selection: CollectionSelection, } | { "type": "collection_selections", selections: Array<CollectionSelection>, } | { "type": "collection_selection_membership", id: CollectionSelectionId, items: Array<CollectionSelectionMembership>, } | { "type": "collection_selection_page", id: CollectionSelectionId, page: CollectionSelectionPage, } | { "type": "collection_selection_released", id: CollectionSelectionId, } | { "type": "collection_preparation", status: CollectionPreparationStatus | null, } | { "type": "conversation", result: ConversationResult, } | { "type": "watch_together", session: WatchTogetherSession | null, } | { "type": "speech", result: SpeechResult, } | { "type": "conversation_material_source", conversation: Conversation, message: ConversationMessage, anchor: SourceAnchor, } | { "type": "image_page", page: ImagePageDescriptor, } | { "type": "image_reader_settings", sourceId: string, settings: ImageReaderSettings, } | { "type": "image_page_location", location: ImagePageLocation, } | { "type": "ocr_plan", plan: OcrPlan, } | { "type": "ocr_page", page: OcrPage, } | { "type": "ocr_cached", page: OcrPage | null, } | { "type": "ocr_recovery", recovery: OcrRecovery, } | { "type": "ocr_cancelled", requestId: string, } | { "type": "ocr_evidence", evidence: OcrEvidence, } | { "type": "ocr_analysis", batch: OcrAnalysisBatch, } | { "type": "image_material_source", window: DocumentWindow, page: OcrPage, anchor: SourceAnchor, } | { "type": "document", window: DocumentWindow, } | { "type": "documents", sources: Array<DocumentRecord>, } | { "type": "document_contents", page: DocumentContentsPage, } | { "type": "document_analysis", batch: DocumentAnalysisBatch, } | { "type": "document_resource", location: DocumentResourceLocation, } | { "type": "document_material_source", window: DocumentWindow, anchor: SourceAnchor, } | { "type": "review", commit: ReviewCommit, } | { "type": "review_session", session: ReviewSession, } | { "type": "review_sessions", sessions: Array<ReviewSession>, } | { "type": "material_media_plan", plan: MediaCapturePlan, } | { "type": "material_media", location: MaterialMediaLocation, } | { "type": "materials", page: MaterialPage, } | { "type": "material", material: Material, } | { "type": "material_proposals", page: MaterialProposalPage, } | { "type": "material_generation", report: MaterialGenerationReport, } | { "type": "material_generations", page: MaterialGenerationPage, } | { "type": "material_proposal", proposal: MaterialProposal, } | { "type": "material_proposal_reviewed", receipt: MaterialProposalReceipt, } | { "type": "material_written", outcome: MaterialWriteResult, } | { "type": "material_removed", outcome: MaterialRemoval, } | { "type": "material_bulk_status", status: MaterialBulkStatus, } | { "type": "material_bulk_jobs", jobs: Array<MaterialBulkStatus>, } | { "type": "material_bulk_released", commandId: string, } | { "type": "material_bulk_page", commandId: string, page: MaterialBulkPage, } | { "type": "material_captured", results: Array<MaterialCaptureResult>, } | { "type": "material_eligibility", items: Array<MaterialEligibility>, } | { "type": "capture_exclusion_changed", item: MaterialEligibility, } | { "type": "material_source", window: SourceWindow, anchor: SourceAnchor, } | { "type": "snapshot", snapshot: Snapshot, } | { "type": "sources", sources: Array<SourceRecord>, } | { "type": "packages", plugins: Array<PluginSummary>, } | { "type": "source", window: SourceWindow, } | { "type": "transcript", page: TranscriptPage, } | { "type": "cue_position", position: CuePosition, } | { "type": "position_saved" } | { "type": "analysis", batch: AnalysisBatch, } | { "type": "language", description: LanguageDescription, } | { "type": "entry", entry: LexicalEntry, packageVersion: string, packageRevision: string, knowledge: TargetKnowledge, } | { "type": "dictionary", batch: DictionaryBatch, } | { "type": "target_summaries", packageId: string, packageRevision: string, items: Array<DictionaryResult>, } | { "type": "source_practice", items: Array<TargetPracticeItem>, } | { "type": "calibration", items: Array<TargetPracticeItem>, } | { "type": "authored_practice_preview", preview: AuthoredPracticePreview, } | { "type": "knowledge", projections: Array<KnowledgeProjection>, } | { "type": "knowledge_evidence", page: KnowledgeEvidencePage, } | { "type": "claim_changed", projection: KnowledgeProjection, } | { "type": "saved", revision: number, } | { "type": "installed", plugin: PluginSummary, } | { "type": "media_tracks", sourceId: string, tracks: Array<MediaTrack>, } | { "type": "package_removed", pluginId: string, } | { "type": "package_install_status", status: PackageInstallStatus | null, } | { "type": "plugin_result", output: unknown, } | { "type": "error", code: string, message: string, };
+export type Response = { "type": "graph_neighborhood", page: GraphPage, } | { "type": "collection", result: CollectionResult, } | { "type": "document_search", page: DocumentSearchPage, } | { "type": "collection_selection", selection: CollectionSelection, } | { "type": "collection_selections", selections: Array<CollectionSelection>, } | { "type": "collection_selection_membership", id: CollectionSelectionId, items: Array<CollectionSelectionMembership>, } | { "type": "collection_selection_page", id: CollectionSelectionId, page: CollectionSelectionPage, } | { "type": "collection_selection_released", id: CollectionSelectionId, } | { "type": "collection_preparation", status: CollectionPreparationStatus | null, } | { "type": "conversation", result: ConversationResult, } | { "type": "watch_together", session: WatchTogetherSession | null, } | { "type": "speech", result: SpeechResult, } | { "type": "exchange", result: ExchangeResult, } | { "type": "conversation_material_source", conversation: Conversation, message: ConversationMessage, anchor: SourceAnchor, } | { "type": "image_page", page: ImagePageDescriptor, } | { "type": "image_reader_settings", sourceId: string, settings: ImageReaderSettings, } | { "type": "image_page_location", location: ImagePageLocation, } | { "type": "ocr_plan", plan: OcrPlan, } | { "type": "ocr_page", page: OcrPage, } | { "type": "ocr_cached", page: OcrPage | null, } | { "type": "ocr_recovery", recovery: OcrRecovery, } | { "type": "ocr_cancelled", requestId: string, } | { "type": "ocr_evidence", evidence: OcrEvidence, } | { "type": "ocr_analysis", batch: OcrAnalysisBatch, } | { "type": "image_material_source", window: DocumentWindow, page: OcrPage, anchor: SourceAnchor, } | { "type": "document", window: DocumentWindow, } | { "type": "documents", sources: Array<DocumentRecord>, } | { "type": "document_contents", page: DocumentContentsPage, } | { "type": "document_analysis", batch: DocumentAnalysisBatch, } | { "type": "document_resource", location: DocumentResourceLocation, } | { "type": "document_material_source", window: DocumentWindow, anchor: SourceAnchor, } | { "type": "review", commit: ReviewCommit, } | { "type": "review_session", session: ReviewSession, } | { "type": "review_sessions", sessions: Array<ReviewSession>, } | { "type": "material_media_plan", plan: MediaCapturePlan, } | { "type": "material_media", location: MaterialMediaLocation, } | { "type": "materials", page: MaterialPage, } | { "type": "material", material: Material, } | { "type": "material_proposals", page: MaterialProposalPage, } | { "type": "material_generation", report: MaterialGenerationReport, } | { "type": "material_generations", page: MaterialGenerationPage, } | { "type": "material_proposal", proposal: MaterialProposal, } | { "type": "material_proposal_reviewed", receipt: MaterialProposalReceipt, } | { "type": "material_written", outcome: MaterialWriteResult, } | { "type": "material_removed", outcome: MaterialRemoval, } | { "type": "material_bulk_status", status: MaterialBulkStatus, } | { "type": "material_bulk_jobs", jobs: Array<MaterialBulkStatus>, } | { "type": "material_bulk_released", commandId: string, } | { "type": "material_bulk_page", commandId: string, page: MaterialBulkPage, } | { "type": "material_captured", results: Array<MaterialCaptureResult>, } | { "type": "material_eligibility", items: Array<MaterialEligibility>, } | { "type": "capture_exclusion_changed", item: MaterialEligibility, } | { "type": "material_source", window: SourceWindow, anchor: SourceAnchor, } | { "type": "snapshot", snapshot: Snapshot, } | { "type": "sources", sources: Array<SourceRecord>, } | { "type": "packages", plugins: Array<PluginSummary>, } | { "type": "source", window: SourceWindow, } | { "type": "transcript", page: TranscriptPage, } | { "type": "cue_position", position: CuePosition, } | { "type": "position_saved" } | { "type": "analysis", batch: AnalysisBatch, } | { "type": "language", description: LanguageDescription, } | { "type": "entry", entry: LexicalEntry, packageVersion: string, packageRevision: string, knowledge: TargetKnowledge, } | { "type": "dictionary", batch: DictionaryBatch, } | { "type": "target_summaries", packageId: string, packageRevision: string, items: Array<DictionaryResult>, } | { "type": "source_practice", items: Array<TargetPracticeItem>, } | { "type": "calibration", items: Array<TargetPracticeItem>, } | { "type": "plan_goals", goals: Array<PlanGoal>, } | { "type": "storage_usage", categories: Array<StorageUsage>, } | { "type": "progress", page: ProgressPage, } | { "type": "history_maintenance", result: HistoryMaintenance, } | { "type": "learning_decision", decision: LearningDecision, } | { "type": "plan_goal", goal: PlanGoal, } | { "type": "plan_coverage", coverage: ScopeCoverage, } | { "type": "assessment", sections: Array<AssessmentDraw>, } | { "type": "assessment_result", result: AssessmentResult, } | { "type": "authored_practice_preview", preview: AuthoredPracticePreview, } | { "type": "knowledge", projections: Array<KnowledgeProjection>, } | { "type": "knowledge_evidence", page: KnowledgeEvidencePage, } | { "type": "claim_changed", projection: KnowledgeProjection, } | { "type": "saved", revision: number, } | { "type": "installed", plugin: PluginSummary, } | { "type": "media_tracks", sourceId: string, tracks: Array<MediaTrack>, } | { "type": "package_removed", pluginId: string, } | { "type": "package_install_status", status: PackageInstallStatus | null, } | { "type": "plugin_result", output: unknown, } | { "type": "error", code: string, message: string, };

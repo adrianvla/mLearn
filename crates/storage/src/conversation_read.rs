@@ -15,6 +15,21 @@ pub(super) fn now_ms() -> Result<f64, StorageError> {
 }
 
 impl crate::ProfileStore {
+    /// An existing transcript is an offline continuation, not permission to send.
+    pub fn recent_conversation_for_language(&self, package_id: &str) -> Result<Option<Conversation>, StorageError> {
+        let key = self.connection.query_row(
+            "WITH recent AS MATERIALIZED (
+                SELECT rowid AS touched,conversation_id,data FROM conversation_messages ORDER BY rowid DESC LIMIT 32
+             )
+             SELECT c.id FROM recent r JOIN conversations c ON c.id=r.conversation_id
+             WHERE json_extract(c.data,'$.discarded')=0 AND json_extract(c.data,'$.packageId')=?1
+               AND json_extract(r.data,'$.status')='complete'
+             ORDER BY r.touched DESC LIMIT 1",
+            [package_id], |row| Ok(ConversationId(row.get(0)?)),
+        ).optional()?;
+        key.as_ref().map(|id| conversation(&self.connection, id)).transpose()
+    }
+
     pub fn read_conversation_message(
         &self,
         key: &MessageId,

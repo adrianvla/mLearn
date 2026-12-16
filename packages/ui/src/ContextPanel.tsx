@@ -115,9 +115,11 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             </Primitive.Title>
                                         </View>
                                         <View style={styles.headerActions}>
-                                            <Primitive.Description asChild>
-                                                {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
-                                            </Primitive.Description>
+                                            {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
+                                            {Platform.OS !== 'web' && headerAction ? headerAction :
+                                                <Primitive.Description asChild>
+                                                    {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
+                                                </Primitive.Description>}
                                             {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
                                             {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
@@ -166,7 +168,9 @@ const styles = StyleSheet.create(theme => ({
     }, heading: {
         flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%'
     }, headerActions: {
-        flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: theme.spacing.small, marginLeft: 'auto'
+        // Header actions sit in the panel's corner: their own control padding replaces the header inset.
+        flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: theme.spacing.small, marginLeft: 'auto',
+        marginTop: -theme.spacing.small, marginRight: -theme.spacing.small
     }, scroll: {
         flexShrink: 1, minHeight: 0
     }, body: {

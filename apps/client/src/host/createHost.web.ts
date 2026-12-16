@@ -4,7 +4,6 @@ import { listen } from '@tauri-apps/api/event';
 import type { ThemeDocument } from '@mlearn/contracts';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { Host } from './types';
-import { windowControlsWidth } from './WindowChrome';
 import { captureAuthoredMedia } from './authoredMedia';
 import type { MaterialMediaKind } from '@mlearn/contracts';
 import { createImageOcrHost } from './imageOcr';
@@ -37,7 +36,6 @@ export function createHost(): Host {
       subscribeLookup: open => listen('external-definition-requested', () => open()),
     },
     ...(__DEV__ ? { reportReady:()=>invoke<void>('report_dev_ready') } : {}),
-    windowControlsWidth,
     initialTheme: window.__MLEARN_INITIAL_THEME__,
     documents:{
       supportsFolders:true,
@@ -63,6 +61,14 @@ export function createHost(): Host {
       uri:(sourceId,resourceId,crop)=>invoke<string>('image_page_uri',{sourceId,resourceId,crop:crop ?? null}),
     }),
     ocrModels: createOcrModelsHost((command, args) => invoke<unknown>(command, args)),
+    exchange: {
+      supportsFolders: true,
+      async pickSource(folder) {
+        const path = await invoke<string | null>('pick_exchange_source', { folder });
+        return path ? { path, release: async () => {} } : null;
+      },
+      pickDestination: name => invoke<string | null>('pick_exchange_destination', { name }),
+    },
     speech: createBrowserSpeech(),
     authoredMedia:{
       capture:captureAuthoredMedia({

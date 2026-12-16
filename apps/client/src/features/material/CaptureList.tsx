@@ -244,7 +244,8 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />
           : <Text tone={tone} selectable>{candidate.content.phrase}</Text>}
         {cards ? <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{candidate.content.meaning}</Text></View> : null}
-        {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'} /> : null}
+        {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'}
+          state={excluded ? 'warning' : status.state === 'existing' ? 'info' : 'neutral'} /> : null}
         {!cards ? checking : null}</View> : null}
         {compact ? checking : null}
         {cards ? <Pronunciation reading={candidate.content.reading} presentation={candidate.presentation} size="compact" labelsOnly /> : null}

@@ -134,7 +134,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             target_id: target.clone(),
             capability: format!("{package_id}:meaning"),
         }];
-        let tasks = work.review_tasks(target, &revision, Some(&keys)).unwrap();
+        let tasks = work.review_tasks(target, &revision, Some(&keys), None).unwrap();
         // Then the real native owner receives exact, honest recall without hidden saves.
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].probe.targets.len(), 1);
@@ -292,7 +292,7 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
             capability: format!("{PACKAGE}:{capability}"),
         }];
         // When the real guest generates exactly the requested direction.
-        let tasks = work.review_tasks(TARGET, &revision, Some(&keys)).unwrap();
+        let tasks = work.review_tasks(TARGET, &revision, Some(&keys), None).unwrap();
         // Then tested scope stays narrow while honest sibling disclosure survives.
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].probe.targets.len(), 1);
@@ -310,7 +310,7 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
             target_id: target.into(),
             capability: format!("{PACKAGE}:{capability}"),
         }];
-        assert!(work.review_tasks(TARGET, &revision, Some(&keys)).is_err());
+        assert!(work.review_tasks(TARGET, &revision, Some(&keys), None).is_err());
     }
 }
 

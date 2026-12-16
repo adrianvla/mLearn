@@ -15,6 +15,7 @@
     "./segmented-control": "./src/SegmentedControl.tsx",
     "./text": "./src/Text.tsx",
     "./badge": "./src/Badge.tsx",
+    "./key": "./src/Key.tsx",
     "./progress": "./src/Progress.tsx",
     "./layout": "./src/Layout.tsx",
     "./text-field": "./src/TextField.tsx",

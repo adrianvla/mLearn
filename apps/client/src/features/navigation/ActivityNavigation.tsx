@@ -6,7 +6,7 @@ import { Button } from '@mlearn/ui/button';
 import { Menu } from '@mlearn/ui/menu';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 
-type Destination = 'knowledge' | 'material' | 'review';
+type Destination = 'plan' | 'knowledge' | 'material' | 'review';
 type Back = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean };
 
 export function ActivityBackButton({ label, onPress, disabled }: Back) {
@@ -29,15 +29,21 @@ export function ActivityNavigation({ active, packageId, back, children }: {
     {children}
     {!compact && active !== 'review' ? <View style={styles.collections}>
       <SegmentedControl value={active} options={[
-        { value: 'knowledge', label: 'Knowledge' }, { value: 'material', label: 'Material' },
+        { value: 'plan', label: 'Plan' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'material', label: 'Material' },
       ]} onValueChange={value => {
-        if (value === 'knowledge') router.navigate({ pathname: '/knowledge', params: packageId ? { packageId } : {} });
+        if (value === 'plan') router.navigate({ pathname: '/plan', params: packageId ? { packageId } : {} });
+        else if (value === 'knowledge') router.navigate({ pathname: '/knowledge', params: packageId ? { packageId } : {} });
         else if (value === 'material') router.navigate('/materials');
       }} />
     </View> : null}
     <Menu label="More destinations" icon="more" variant="quiet" actions={[
       ...(back ? [{ id: 'home', label: 'Home', onPress: home }] : []),
       ...(compact || active === 'review' ? [
+        { id: 'plan', label: 'Plan', current: active === 'plan', onPress: () => {
+          const destination = { pathname: '/plan' as const, params: packageId ? { packageId } : {} };
+          if (active === 'review') router.dismissTo(destination);
+          else router.navigate(destination);
+        } },
         { id: 'knowledge', label: 'Knowledge', current: active === 'knowledge', onPress: () => {
           const destination = { pathname: '/knowledge' as const, params: packageId ? { packageId } : {} };
           if (active === 'review') router.dismissTo(destination);
@@ -57,5 +63,5 @@ export function ActivityNavigation({ active, packageId, back, children }: {
 const styles = StyleSheet.create(theme => ({
   navigation: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
     gap: theme.spacing.small, minWidth: 0, maxWidth: '100%' },
-  collections: { width: 220, minWidth: 0 },
+  collections: { width: 280, minWidth: 0 },
 }));

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { ReviewGrade, ReviewTarget } from '@mlearn/contracts';
 import { Badge } from '@mlearn/ui/badge';
+import { Key } from '@mlearn/ui/key';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -54,7 +55,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
       {targets.map(target => <View key={target.id} style={styles.target}>
         <View style={styles.matrixRow}>
           <View style={styles.rowLabel}><Text variant="caption">{target.label}</Text>
-            {target.mnemonic ? <Text variant="caption" muted>{target.mnemonic.toUpperCase()}</Text> : null}</View>
+            {target.mnemonic ? <Key label={target.mnemonic.toUpperCase()} /> : null}</View>
           {ratingActions.map(action => {
             const grade = state.drafts[target.id];
             const selected = grade?.quality === action.quality && grade.easy === action.easy;

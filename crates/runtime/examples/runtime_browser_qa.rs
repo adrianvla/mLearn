@@ -1,4 +1,8 @@
 //! Test-only JSON-lines host for the real native owner, not an application backend.
+#[path = "fixtures/history.rs"]
+mod history;
+#[path = "../../storage/tests/support/review.rs"]
+pub mod review;
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{catalog::CatalogTrust, BoundedReadError, Runtime, RuntimeExecutor};
 use serde::Deserialize;
@@ -174,6 +178,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return Err("QA invocation exceeds its bounded envelope".into());
             }
             let invocation: Invocation = serde_json::from_slice(&line)?;
+            if invocation.command == "seed_review_history" {
+                history::seed(std::path::Path::new(&profile))?;
+                reply(&stdout, invocation.id, Ok(serde_json::Value::Null))?;
+                continue;
+            }
             if matches!(
                 invocation.command.as_str(),
                 "begin_bounded_read" | "begin_review_validation" | "cancel_source_open"

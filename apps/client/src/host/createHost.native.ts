@@ -97,7 +97,23 @@ export function createHost(): Host {
     recognize:(id,request)=>module.recognizeImage(id,JSON.stringify(request)),
     cancel:id=>module.cancelOcr(id),
     uri:(sourceId,resourceId,crop)=>module.imagePageUri(sourceId,resourceId,crop ? JSON.stringify(crop) : null),
-  }), authoredMedia:{
+  }), exchange:{
+    supportsFolders:false,
+    async pickSource(){
+      const result=await DocumentPicker.getDocumentAsync({type:'*/*',copyToCacheDirectory:true,multiple:false});
+      if(result.canceled)return null;
+      const asset=result.assets[0];
+      if(!asset)throw new Error('The picker returned no file.');
+      const cached=new File(asset.uri);
+      if(!cached.uri.startsWith(Paths.cache.uri))throw new Error('The picker did not return an isolated cache copy. Please select the file again.');
+      return {path:decodeURIComponent(cached.uri.replace(/^file:\/\//,'')),release:async()=>{if(cached.exists)cached.delete();}};
+    },
+    async pickDestination(name){
+      const directory=new Directory(Paths.document,'Exports');
+      if(!directory.exists)directory.create({intermediates:true});
+      return decodeURIComponent(new File(directory,name).uri.replace(/^file:\/\//,''));
+    },
+  }, authoredMedia:{
     capture:captureAuthoredMedia({
       reserve:id=>module.reserveMediaCapture(id),
       capture:async(id,request)=>JSON.parse(await module.captureMedia(id,JSON.stringify(request))),

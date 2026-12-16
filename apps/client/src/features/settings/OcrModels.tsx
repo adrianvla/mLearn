@@ -139,7 +139,7 @@ export function OcrModels({ models }: { readonly models: Models }) {
                     <Dialog title="Remove OCR model" description={`Remove ${name(model, index)} from this device? Saved sources and recognized text are kept.`}
                         open={removing === model.id} onOpenChange={open => setRemoving(open ? model.id : null)}
                         trigger={<Button label="Remove model" accessibilityLabel={`Remove ${name(model, index)}`} variant="quiet" disabled={pending !== null || active} />}>
-                        <Button label="Remove model resources" onPress={() => {
+                        <Button label="Remove model resources" tone="negative" onPress={() => {
                             setRemoving(null); void run(model.id, 'remove', () => models.remove(model.id));
                         }} />
                     </Dialog>

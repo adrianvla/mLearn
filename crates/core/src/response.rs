@@ -52,6 +52,9 @@ pub enum Response {
     Speech {
         result: crate::SpeechResult,
     },
+    Exchange {
+        result: crate::ExchangeResult,
+    },
     ConversationMaterialSource {
         conversation: crate::Conversation,
         message: crate::ConversationMessage,
@@ -232,6 +235,31 @@ pub enum Response {
     },
     Calibration {
         items: Vec<crate::TargetPracticeItem>,
+    },
+    PlanGoals {
+        goals: Vec<crate::PlanGoal>,
+    },
+    StorageUsage {
+        categories: Vec<crate::StorageUsage>,
+    },
+    Progress { page: crate::ProgressPage },
+    HistoryMaintenance {
+        result: crate::HistoryMaintenance,
+    },
+    LearningDecision {
+        decision: crate::LearningDecision,
+    },
+    PlanGoal {
+        goal: crate::PlanGoal,
+    },
+    PlanCoverage {
+        coverage: crate::ScopeCoverage,
+    },
+    Assessment {
+        sections: Vec<crate::AssessmentDraw>,
+    },
+    AssessmentResult {
+        result: crate::AssessmentResult,
     },
     AuthoredPracticePreview {
         preview: crate::AuthoredPracticePreview,

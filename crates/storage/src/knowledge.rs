@@ -10,12 +10,18 @@ pub(crate) fn claim_sql(package: &str, target: &str, capability: &str) -> String
 }
 
 pub(crate) fn assessed_sql(package: &str, target: &str, capability: &str) -> String {
-    assessment_sql("o.assessed", package, target, capability)
+    assessment_sql("assessed", package, target, capability)
 }
 
 fn assessment_sql(field: &str, package: &str, target: &str, capability: &str) -> String {
     format!(
-        "(SELECT {field} FROM review_observations o JOIN review_attempts a ON a.id=o.attempt_id WHERE o.package_id={package} AND o.target_id={target} AND o.capability={capability} AND a.active=1 AND o.assessed IS NOT NULL ORDER BY a.sequence DESC LIMIT 1)"
+        "(SELECT {field} FROM (
+          SELECT o.assessed,a.id,a.sequence FROM review_observations o JOIN review_attempts a ON a.id=o.attempt_id
+          WHERE o.package_id={package} AND o.target_id={target} AND o.capability={capability}
+            AND a.active=1 AND o.assessed IS NOT NULL
+          UNION ALL SELECT h.assessed,h.attempt,h.sequence FROM history_latest h
+          WHERE h.package_id={package} AND h.target_id={target} AND h.capability={capability}
+        ) ORDER BY sequence DESC LIMIT 1)"
     )
 }
 
@@ -73,7 +79,7 @@ impl ProfileStore {
             )
             .optional()?;
         let assessed_attempt: Option<String> = tx.query_row(
-            &format!("SELECT {}", assessment_sql("a.id", "?1", "?2", "?3")),
+            &format!("SELECT {}", assessment_sql("id", "?1", "?2", "?3")),
             params![key.package_id, key.target_id, key.capability],
             |row| row.get(0),
         )?;
@@ -109,6 +115,7 @@ impl ProfileStore {
                     | "collection_practice"
                     | "authored_practice" => ReviewPurpose::Practice,
                     "calibration" => ReviewPurpose::Calibration,
+                    "assessment" => ReviewPurpose::Assessment,
                     _ => {
                         return Err(StorageError::Invalid(
                             "Unknown learning-session purpose".into(),

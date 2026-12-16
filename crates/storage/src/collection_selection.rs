@@ -115,7 +115,7 @@ fn item_ids(
     Ok(ids)
 }
 
-fn compile_selection(
+pub(crate) fn compile_selection(
     db: &Connection,
     query: &CollectionQuery,
     explicit: Option<&BTreeSet<&str>>,
@@ -152,6 +152,7 @@ fn compile_selection(
         kinds: vec![],
         scopes: vec![],
         levels: vec![],
+        outcomes: None,
     });
     let mut compiled = compile_collection(query, &metadata)?;
     if let Some(ids) = explicit {
