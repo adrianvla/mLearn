@@ -347,13 +347,13 @@ export function KnowledgeScreen() {
             <Button label="Next Knowledge page" size="compact" variant="secondary" disabled={pending || page.next === null} onPress={() => setAfter(page.next)} />
             <Button label="Refresh Knowledge" size="compact" variant="quiet" disabled={pending} onPress={() => setReload(value => value + 1)} />
           </Row></View>
+          <View style={styles.notice}>
+            <ProgressSummary scope={collectionQuery} />
+            <Button label={historyOpen ? 'Hide history' : 'Show history'} size="compact" variant="quiet"
+              accessibilityState={{ expanded: historyOpen }} onPress={() => setHistoryOpen(value => !value)} />
+            {historyOpen ? <ProgressHistory scope={collectionQuery} /> : null}
+          </View>
         </> : null}
-        {packageId ? <View style={styles.notice}>
-          <ProgressSummary scope={collectionQuery} />
-          <Button label={historyOpen ? 'Hide history' : 'Show history'} size="compact" variant="quiet"
-            accessibilityState={{ expanded: historyOpen }} onPress={() => setHistoryOpen(value => !value)} />
-          {historyOpen ? <ProgressHistory scope={collectionQuery} /> : null}
-        </View> : null}
       </View>
       {inspection ? <Inspector inspection={inspection} packageId={packageId} client={host.client}
         onClose={() => {

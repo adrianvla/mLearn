@@ -129,7 +129,9 @@ test('Material collections preserve exact counts and native order through paging
     await page.getByRole('menuitem', { name: 'Knowledge', exact: true }).click();
     const resumed = page.waitForResponse(response => {
       if (response.url() !== `${backend.url}/invoke` || response.request().method() !== 'POST') return false;
-      const request = JSON.parse(response.request().postDataJSON().args.request);
+      const raw: unknown = response.request().postDataJSON().args?.request;
+      if (typeof raw !== 'string') return false;
+      const request = JSON.parse(raw);
       return (request.type === 'collection' || request.type === 'refresh_material_collection')
         && request.query.surface === 'material';
     });
