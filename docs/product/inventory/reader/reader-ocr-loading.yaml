@@ -1,0 +1,51 @@
+image: docs/product/screenshots/reader/reader-ocr-loading.png
+state: image-page source just opened, recognition running, vocabulary panel open
+window: macOS, traffic lights in the toolbar row (no separate title bar)
+regions:
+  - id: toolbar
+    position: top
+    controls:   # left to right
+      - {kind: icon-toggle, label: "page rail (sidebar)"}
+      - {kind: button, label: "Home", icon: back-arrow}
+      - {kind: text, label: "<source title>"}          # golden shows "loadable": fixture leak, do not copy
+      - {kind: text, label: "1/10"}                    # page position
+      - {kind: select, label: "Fit Height"}
+      - {kind: select, label: "Double Page"}
+      - {kind: select, label: "Pages R→L"}
+      - {kind: toggle, label: "First solo"}
+      - {kind: segmented, label: "previous | next"}
+      - {kind: icon-toggle, label: "side panel"}
+  - id: page-rail
+    position: left
+    notes: vertical scroll of page thumbnails; page-number badge bottom-right of each; selected thumbnail has accent (orange) outline
+  - id: page-canvas
+    position: center
+    notes: current page centred on dark background, fills height
+    on_page:
+      - {position: bottom-right, items: ["spinner", "chip: Recognizing…"]}
+  - id: side-panel
+    position: right
+    title: Vocabulary
+    controls:
+      - "close (X)"
+      - {kind: button, label: "Practise", style: accent-outline}
+      - {kind: select, label: "Reading order"}
+      - {kind: pills, options: ["All (selected)", "Dictionary only", "Hovered words"]}
+      - {kind: button, label: "Save all for review"}
+    body_state: "Recognizing…"   # plain text, no card list yet
+  - id: status-strip
+    position: bottom
+    items:
+      - "1/10"
+      - {kind: select, label: "Show Tooltip On:", value: "Shift + Hover"}
+      - "Crop: Off"
+      - "Reading annotations: On"
+      - "OCR reading filter: Off"
+      - "Debug: Off"
+      - {kind: slider, label: "OCR detection scale: 80%"}
+      - "Press Z to open magnifier"
+      - {align: right, text: "Processing 1/2"}
+flags:
+  - "Source title 'loadable' is a fixture name. Real title must render (rule 6)."
+  - "Debug and OCR detection scale look dev-only. Confirm with maintainer before keeping on the core path (rule 5)."
+  - "No dialog is involved in this state. Recognition starts on open and reports in place (rule 1)."

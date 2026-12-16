@@ -1,28 +1,366 @@
-import type { Request, Response, Snapshot, ThemeDocument } from '@mlearn/contracts';
+import { isWatchResponse } from './watchProtocol';
+import { createMaterialClient } from './materialClient';
+import { createMaterialBulkClient } from './materialBulkClient';
+import { createMaterialProposalClient } from './materialProposalClient';
+import { createReviewClient } from './reviewClient';
+import { createDocumentClient } from './documentClient';
+import { createOcrClient } from './ocrClient';
+import { createConversationClient } from './conversationClient';
+import { createSpeechClient } from './speechClient';
+import { createWatchTogetherClient } from './watchTogetherClient';
+import { createCollectionClient } from './collectionClient';
+import { isMaterialResponse } from './materialProtocol';
+import { isSourceAnchor } from './sourceProtocol';
+import { isKnowledgeEvidencePage } from './knowledgeProtocol';
+import { isGraphPage } from './graphProtocol';
+import { RuntimeError } from './errors';
+export { RuntimeError } from './errors';
+export { isPackageInstallStatus } from './watchProtocol';
+export { isOcrPage, isOcrProvider, isOcrRect, isOcrResponse } from './ocrProtocol';
+import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, KnowledgeKey, KnowledgeEvidenceQuery, GraphQuery, ClaimChange, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord } from '@mlearn/contracts';
+
+export interface BoundedReadTransport {
+  // A typed busy rejection guarantees that native admission created no lease.
+  // Other rejected/malformed registration receipts leave native ownership unknown.
+  begin(): Promise<string>;
+  execute(id: string, request: string): Promise<string>;
+  cancel(id: string): Promise<void>;
+}
+
+export interface ReviewValidationTransport {
+  begin(request: string): Promise<string>;
+  execute(id: string, request: string): Promise<string>;
+  cancel(id: string): Promise<void>;
+}
 
 export interface Transport {
   execute(request: string): Promise<string>;
   commandId(): string;
-}
-export class RuntimeError extends Error {
-  constructor(readonly code: string, message: string) { super(message); this.name = 'RuntimeError'; }
+  cancelSourceOpen?():Promise<void>;
+  readonly boundedReads?: BoundedReadTransport;
+  readonly reviewValidation?: ReviewValidationTransport;
 }
 
 export function createRuntimeClient(transport: Transport) {
-  async function request(command: Request): Promise<Response> {
-    const raw = await transport.execute(JSON.stringify(command));
+  let tail:Promise<void>=Promise.resolve();let pending=0;let scopedOperations=0;let uncertainOperations=0;let sourceEpoch=0;let cancelInFlight:Promise<void>|null=null;
+  type DisplayRead={readonly command:Request;readonly epoch:number;readonly queuedAt:number;readonly resolve:(value:Response)=>void;readonly reject:(reason:unknown)=>void};
+  const analysis:{running:boolean;desired:DisplayRead|null}={running:false,desired:null};
+  const windows:{running:boolean;desired:DisplayRead|null}={running:false,desired:null};
+  const cancelled=()=>new RuntimeError('cancelled','Source work cancelled.');
+  async function cancelSourceOpen(){
+    sourceEpoch++;
+    for(const lane of [analysis,windows]){lane.desired?.reject(cancelled());lane.desired=null;}
+    if(!cancelInFlight)cancelInFlight=(transport.cancelSourceOpen?.()??Promise.resolve()).finally(()=>{cancelInFlight=null;});
+    await cancelInFlight;
+  }
+  async function runDisplay(lane:typeof analysis,read:DisplayRead):Promise<void>{
+    lane.running=true;
+    try{
+      if(cancelInFlight)await cancelInFlight;
+      if(read.epoch!==sourceEpoch)throw cancelled();
+      if(process.env.EXPO_PUBLIC_MLEARN_METRICS==='1')
+        console.info(`runtime-queue operation=${read.command.type} elapsed_ms=${(performance.now()-read.queuedAt).toFixed(3)}`);
+      const value=await execute(read.command);
+      if(read.epoch!==sourceEpoch)throw cancelled();
+      read.resolve(value);
+    }catch(error){read.reject(error);}
+    finally{
+      const desired=lane.desired;lane.desired=null;
+      if(desired)void runDisplay(lane,desired);else lane.running=false;
+    }
+  }
+  function displayRead(command:Request):Promise<Response>{
+    const lane=command.type==='analyze_source'||command.type==='analyze_transcript'||command.type==='analyze_document'||command.type==='analyze_ocr'
+      ||command.type==='conversation'&&(command.command.action==='analyze_visible_messages'||command.command.action==='analyze_message_source')?analysis:windows;
+    return new Promise((resolve,reject)=>{
+      const read={command,epoch:sourceEpoch,queuedAt:performance.now(),resolve,reject};
+      if(lane.running){lane.desired?.reject(cancelled());lane.desired=read;}
+      else void runDisplay(lane,read);
+    });
+  }
+  async function scopedRequest(
+    command:Request,
+    capability:Pick<BoundedReadTransport,'execute'|'cancel'>,
+    register:(request:string)=>Promise<string>,
+    sourceBound:boolean,
+    signal?:AbortSignal,
+  ):Promise<Response>{
+    const stopped=()=>new RuntimeError('cancelled',sourceBound?'Source work cancelled.':'Response validation cancelled.');
+    if(signal?.aborted)throw stopped();
+    if(uncertainOperations===2)throw new RuntimeError('transport','Native operation completion is unknown; restart the app before retrying.');
+    if(scopedOperations>=2)throw new RuntimeError('busy','Scoped native operations are still pending; retry the action.');
+    const rawRequest=JSON.stringify(command);
+    const epoch=sourceEpoch;scopedOperations++;
+    let terminal=true;
+    let ticket:string|undefined;
+    let cancellation:Promise<void>|undefined;
+    let cancelFailure:RuntimeError|undefined;
+    const abort=()=>{
+      if(ticket===undefined||cancellation)return;
+      const id=ticket;
+      cancellation=(async()=>{
+        try{await capability.cancel(id);terminal=true;}
+        catch(error){cancelFailure=new RuntimeError('transport',error instanceof Error?error.message:String(error));}
+      })();
+    };
+    // Registration is itself asynchronous: remember aborts before its ticket arrives.
+    signal?.addEventListener('abort',abort,{once:true});
+    try{
+      if(sourceBound&&cancelInFlight)await cancelInFlight;
+      if(signal?.aborted||sourceBound&&epoch!==sourceEpoch)throw stopped();
+      let id:unknown;
+      terminal=false;
+      try{id=await register(rawRequest);}
+      catch(error){
+        if(error instanceof RuntimeError&&error.code==='busy'){terminal=true;throw error;}
+        throw new RuntimeError('transport',error instanceof Error?error.message:String(error));
+      }
+      // Handles are opaque, bounded printable tokens, not request or source identities.
+      if(typeof id!=='string'||id.length===0||id.length>256||!/^[\x21-\x7e]+$/.test(id))
+        throw new RuntimeError('protocol','Malformed bounded read handle.');
+      const handle=id;
+      ticket=handle;
+      if(signal?.aborted){abort();throw stopped();}
+      if(sourceBound&&epoch!==sourceEpoch){abort();throw stopped();}
+      const value=await execute(command,async raw=>{
+        try{const result=await capability.execute(handle,raw);terminal=true;return result;}
+        catch(error){
+          if(error instanceof RuntimeError)throw error;
+          throw new RuntimeError('transport',error instanceof Error?error.message:String(error));
+        }
+      },rawRequest);
+      if(signal?.aborted||sourceBound&&epoch!==sourceEpoch)throw stopped();
+      return value;
+    }catch(error){
+      if(!terminal)abort();
+      // A lost registration receipt has no ticket to cancel. An abort alone
+      // cannot certify drainage or let the caller retire its uncertain intent.
+      if(signal?.aborted&&terminal)throw stopped();
+      throw error;
+    }finally{
+      signal?.removeEventListener('abort',abort);
+      // Settlement is not proof of native drainage when both receipts were lost.
+      // Keep that slot charged; only a native terminal receipt permits reuse.
+      try{await cancellation;if(cancelFailure)throw cancelFailure;}
+      finally{if(terminal)scopedOperations--;else uncertainOperations++;}
+    }
+  }
+  async function request(command:Request,signal?:AbortSignal):Promise<Response>{
+    if(command.type==='search_document'||command.type==='knowledge_evidence'||command.type==='graph_neighborhood'||command.type==='prepare_source_practice'||command.type==='prepare_calibration'||command.type==='preview_authored_practice'){
+      const capability=transport.boundedReads;
+      if(!capability)throw new RuntimeError('transport','This host does not support cancellable bounded reads.');
+      return scopedRequest(command,capability,()=>capability.begin(),true,signal);
+    }
+    if(command.type==='review'&&command.command.kind==='capture_response'){
+      const capability=transport.reviewValidation;
+      if(!capability)throw new RuntimeError('transport','This host does not support cancellable response validation.');
+      return scopedRequest(command,capability,raw=>capability.begin(raw),false,signal);
+    }
+    if(command.type==='analyze_source'||command.type==='analyze_transcript'||command.type==='analyze_document'||command.type==='analyze_ocr'||command.type==='source_window'||command.type==='document_window'
+      ||command.type==='conversation'&&(command.command.action==='analyze_visible_messages'||command.command.action==='analyze_message_source'))return displayRead(command);
+    if(pending>=8)throw new RuntimeError('busy','Native request queue is full; retry the action.');
+    // A queued lookup must not acquire the replacement source's native epoch.
+    // Durable claims/checkpoints remain admitted across source cancellation.
+    const epoch=sourceEpoch;const sourceAction=['open_source','resume_source','open_document','resume_document','import_image_collection','image_page','read_ocr','ocr_evidence','postprocess_ocr','set_document_language','attach_embedded_subtitles','document_contents','document_resource','attach_subtitles','set_source_language','inspect_target','inspect_targets','knowledge_evidence','return_material_source','return_material_proposal_source','return_review_source','return_source_anchor'].includes(command.type);
+    const queuedAt=performance.now();
+    pending++;const previous=tail;let release=()=>{};tail=new Promise<void>(resolve=>{release=resolve;});
+    await previous;
+    if(process.env.EXPO_PUBLIC_MLEARN_METRICS==='1')
+      console.info(`runtime-queue operation=${command.type} elapsed_ms=${(performance.now()-queuedAt).toFixed(3)}`);
+    try{if(sourceAction&&cancelInFlight)await cancelInFlight;if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');const value=await execute(command);if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');return value;}finally{pending--;release();}
+  }
+  async function execute(command: Request,send:(request:string)=>Promise<string>=raw=>transport.execute(raw),encoded?:string): Promise<Response> {
+    const started = performance.now();
+    const raw = await send(encoded??JSON.stringify(command));
+    if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
+      console.info(`runtime-transport operation=${command.type} elapsed_ms=${(performance.now() - started).toFixed(3)}`);
     if (raw.length > 524_288) throw new RuntimeError('protocol', 'Native response exceeds the message limit.');
-    const value: unknown = JSON.parse(raw);
+    let value:unknown;
+    try{value=JSON.parse(raw);}
+    catch(error){
+      if(error instanceof SyntaxError)throw new RuntimeError('protocol','Malformed native response JSON.');
+      throw error;
+    }
     if (!value || typeof value !== 'object' || !('type' in value) || typeof value.type !== 'string') throw new RuntimeError('protocol', 'Malformed native response.');
     const response = value as Response;
     if (response.type === 'error') throw new RuntimeError(response.code, response.message);
     return response;
   }
+  async function watch(command:Request) {
+    const response=await request(command);
+    if(!isWatchResponse(response))throw new RuntimeError('protocol','Malformed bounded native response.');
+    return response;
+  }
+  function prepareInstall(pluginId:string):PackageInstallCommand {
+    return {pluginId,commandId:transport.commandId()};
+  }
+  async function installPackage(command:PackageInstallCommand) {
+    const response=await execute({type:'install_package',command});
+    if(!isWatchResponse(response)||response.type!=='installed')throw new RuntimeError('protocol','Missing plugin installation receipt.');
+    return response.plugin;
+  }
+  async function packageInstallControl(type:'package_install_status'|'cancel_package_install',commandId:string) {
+    // Control reads must not queue behind the transfer whose body is pending.
+    const response=await execute({type,commandId});
+    if(!isWatchResponse(response)||response.type!=='package_install_status')throw new RuntimeError('protocol','Malformed package install status.');
+    if(response.status!==null&&response.status.command.commandId!==commandId)throw new RuntimeError('protocol','Mismatched package install identity.');
+    return response.status;
+  }
   return {
+    ...createCollectionClient(request, () => transport.commandId(), execute),
+    ...createConversationClient(request, () => transport.commandId(), execute),
+    ...createSpeechClient(request, () => transport.commandId()),
+    ...createWatchTogetherClient(request, command => execute(command)),
+    ...createMaterialClient(request, () => transport.commandId()),
+    ...createMaterialBulkClient(execute, () => transport.commandId()),
+    ...createMaterialProposalClient(request, () => transport.commandId(), execute),
+    ...createReviewClient(request, () => transport.commandId()),
+    ...createDocumentClient(request),
+    ...createOcrClient(request, () => transport.commandId()),
+    async returnSourceAnchor(anchor: SourceAnchor) {
+      const original = structuredClone(anchor);
+      if (!isSourceAnchor(original)) throw new RuntimeError('invalid_request', 'Choose a valid original source span.');
+      const response = await request({ type: 'return_source_anchor', anchor: original });
+      if (!isMaterialResponse(response) || response.type !== 'material_source' && response.type !== 'document_material_source'
+        && response.type !== 'image_material_source' && response.type !== 'conversation_material_source')
+        throw new RuntimeError('protocol', 'Malformed source return response.');
+      const returned = response.anchor;
+      if (returned.sourceId !== original.sourceId || returned.contentRevision !== original.contentRevision
+        || returned.packageId !== original.packageId || returned.packageVersion !== original.packageVersion
+        || returned.text !== original.text
+        || JSON.stringify(Object.entries(returned.locator).sort(([a], [b]) => a.localeCompare(b)))
+          !== JSON.stringify(Object.entries(original.locator).sort(([a], [b]) => a.localeCompare(b))))
+        throw new RuntimeError('protocol', 'Source return changed the requested original span.');
+      return response;
+    },
+    prepareInstall,
+    installPackage,
+    packageInstallStatus:(commandId:string)=>packageInstallControl('package_install_status',commandId),
+    cancelPackageInstall:(commandId:string)=>packageInstallControl('cancel_package_install',commandId),
+    async removePackage(pluginId:string){
+      const response=await execute({type:'remove_package',pluginId});
+      if(!isWatchResponse(response)||response.type!=='package_removed'||response.pluginId!==pluginId)
+        throw new RuntimeError('protocol','Missing package removal receipt.');
+    },
+    async currentPackageInstall(){
+      const response=await execute({type:'current_package_install'});
+      if(!isWatchResponse(response)||response.type!=='package_install_status')throw new RuntimeError('protocol','Malformed current package install status.');
+      return response.status;
+    },
+    cancelSourceOpen,
+    beginSourceSession(){
+      const ready=cancelSourceOpen();const epoch=sourceEpoch;
+      return {ready,isCurrent:()=>epoch===sourceEpoch,cancel:()=>epoch===sourceEpoch?cancelSourceOpen():Promise.resolve()};
+    },
+    async recentSources(){ const r=await watch({type:'recent_sources'}); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
+    async availablePackages(){const r=await watch({type:'available_packages'});if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
+    async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async sourceWindow(sourceId:string,positionMs:number){const r=await watch({type:'source_window',sourceId,positionMs});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async transcript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'transcript',sourceId,afterIndex,query});if(r.type!=='transcript')throw new RuntimeError('protocol','Missing transcript');return r.page;},
+    async cuePosition(sourceId:string,subtitleRevision:string,cueIndex:number){
+      const r=await watch({type:'cue_position',sourceId,subtitleRevision,cueIndex});
+      if(r.type!=='cue_position'||r.position.sourceId!==sourceId||r.position.subtitleRevision!==subtitleRevision||r.position.cueIndex!==cueIndex)throw new RuntimeError('protocol','Mismatched subtitle cue position.');
+      return r.position.positionMs;
+    },
+    async setSubtitleOffset(sourceId:string,offsetMs:number){const r=await watch({type:'set_subtitle_offset',sourceId,offsetMs});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    prepareSubtitleAlignment(source:SourceRecord,positionMs:number,direction:SubtitleDirection):Extract<Request,{type:'align_subtitle_offset'}>{
+      if(source.subtitleRevision===null)throw new RuntimeError('invalid_request','Select subtitles before adjusting synchronization.');
+      return {type:'align_subtitle_offset',sourceId:source.id,subtitleRevision:source.subtitleRevision,
+        expectedOffsetRevision:source.subtitleOffsetRevision,positionMs:Math.round(positionMs),direction};
+    },
+    async alignSubtitleOffset(command:Extract<Request,{type:'align_subtitle_offset'}>){
+      const r=await watch(command);
+      if(r.type!=='source'||r.window.source.id!==command.sourceId||r.window.source.subtitleRevision!==command.subtitleRevision
+        ||r.window.source.subtitleOffsetRevision!==command.expectedOffsetRevision+1)
+        throw new RuntimeError('protocol','Mismatched subtitle alignment');
+      return r.window;
+    },
+    async sourceTracks(sourceId:string){const r=await watch({type:'source_tracks',sourceId});if(r.type!=='media_tracks'||r.sourceId!==sourceId)throw new RuntimeError('protocol','Missing media tracks');return r.tracks;},
+    async attachEmbeddedSubtitles(sourceId:string,number:number){const r=await watch({type:'attach_embedded_subtitles',sourceId,number});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async setAudioTrack(sourceId:string,ordinal:number|null){const r=await watch({type:'set_audio_track',sourceId,ordinal});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async setPlaybackRate(sourceId:string,rate:number){const r=await watch({type:'set_playback_rate',sourceId,rate});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async setInspectionTrigger(sourceId:string,trigger:InspectionTrigger){const r=await watch({type:'set_inspection_trigger',sourceId,trigger});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async setSourceLanguage(sourceId:string,packageId:string){const r=await watch({type:'set_source_language',sourceId,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
+    async savePosition(sourceId:string,positionMs:number,durationMs:number){const r=await watch({type:'save_position',sourceId,positionMs:Math.round(positionMs),durationMs:Math.round(durationMs)});if(r.type!=='position_saved')throw new RuntimeError('protocol','Missing position receipt');},
+    async analyzeSource(sourceId:string,positionMs:number){const r=await watch({type:'analyze_source',sourceId,positionMs});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing analysis');return r.batch;},
+    async analyzeTranscript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'analyze_transcript',sourceId,afterIndex,query});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing transcript analysis');return r.batch;},
+    async describeLanguage(packageId:string){const r=await watch({type:'describe_language',packageId});if(r.type!=='language')throw new RuntimeError('protocol','Missing language description');return r.description;},
+    async inspectTarget(packageId:string,targetId:string,expectedRevision:string|null=null){const r=await watch({type:'inspect_target',packageId,targetId,expectedRevision});if(r.type!=='entry'||r.entry.targetId!==targetId||expectedRevision!==null&&r.packageRevision!==expectedRevision)throw new RuntimeError('protocol','Mismatched inspected entry');return r;},
+    async inspectTargets(sourceId:string,subtitleRevision:string,packageRevision:string,targetIds:string[]){
+      const r=await watch({type:'inspect_targets',sourceId,subtitleRevision,packageRevision,targetIds});
+      if(r.type!=='dictionary'||r.batch.sourceId!==sourceId||r.batch.subtitleRevision!==subtitleRevision||r.batch.packageRevision!==packageRevision
+        ||r.batch.items.length!==targetIds.length||r.batch.items.some((item,index)=>(item.state==='available'?item.summary.targetId:item.targetId)!==targetIds[index]))
+        throw new RuntimeError('protocol','Mismatched dictionary batch');
+      return r.batch;
+    },
+    async targetSummaries(packageId:string,packageRevision:string,targetIds:string[]){
+      const r=await watch({type:'target_summaries',packageId,packageRevision,targetIds});
+      if(r.type!=='target_summaries'||r.packageId!==packageId||r.packageRevision!==packageRevision
+        ||r.items.length!==targetIds.length||r.items.some((item,index)=>(item.state==='available'?item.summary.targetId:item.targetId)!==targetIds[index]))
+        throw new RuntimeError('protocol','Mismatched dictionary batch');
+      return r.items;
+    },
+    async knowledge(keys:KnowledgeKey[]){const r=await watch({type:'knowledge',keys});if(r.type!=='knowledge')throw new RuntimeError('protocol','Missing Knowledge');return r.projections;},
+    async graphNeighborhood(query:GraphQuery,signal?:AbortSignal) {
+      const original=structuredClone(query);
+      const response=await request({type:'graph_neighborhood',query:original},signal);
+      if(signal?.aborted)throw cancelled();
+      if(response.type!=='graph_neighborhood'||!isGraphPage(response.page)
+        ||response.page.packageId!==original.packageId||response.page.entity.targetId!==original.targetId
+        ||original.expectedRevision!==null&&response.page.packageRevision!==original.expectedRevision
+        ||original.after!==null&&response.page.next!==null
+          &&(response.page.next.identity!==original.after.identity||response.page.next.after===original.after.after))
+        throw new RuntimeError('protocol','Malformed or mismatched graph neighborhood.');
+      return response.page;
+    },
+    async knowledgeEvidence(query:KnowledgeEvidenceQuery,signal?:AbortSignal) {
+      const original=structuredClone(query);
+      const after=original.after;
+      const response=await request({type:'knowledge_evidence',query:original},signal);
+      if(signal?.aborted)throw cancelled();
+      if(response.type!=='knowledge_evidence'||!isKnowledgeEvidencePage(response.page)
+        ||response.page.projection.key.packageId!==original.key.packageId
+        ||response.page.projection.key.targetId!==original.key.targetId
+        ||response.page.projection.key.capability!==original.key.capability
+        ||after!==null&&(response.page.projection.revision!==after.revision
+          ||response.page.observations.some(item=>item.sequence>=after.before)
+          ||response.page.next!==null&&response.page.next.identity!==after.identity))
+        throw new RuntimeError('protocol','Malformed or mismatched Knowledge evidence.');
+      return response.page;
+    },
+    prepareClaim(key:KnowledgeKey,claim:boolean|null):ClaimChange{return {key,claim,commandId:transport.commandId()};},
+    async changeClaim(change:ClaimChange){const r=await watch({type:'change_claim',change});if(r.type!=='claim_changed')throw new RuntimeError('protocol','Missing claim receipt');return r.projection;},
     async snapshot(): Promise<Snapshot> {
       const response = await request({ type: 'snapshot' });
       if (response.type !== 'snapshot' || response.snapshot.protocolVersion !== 1) throw new RuntimeError('protocol', 'Unsupported native protocol.');
+      const view=response.snapshot.viewPreferences;
+      if(view!==undefined&&view!==null&&(!Number.isInteger(view.revision)||view.revision<0||view.revision>4294967295
+        ||!['auto','always','never'].includes(view.starCollapse)
+        ||typeof view.inlineLevelScaleChosen!=='boolean'
+        ||view.inlineLevelScale!==null&&(typeof view.inlineLevelScale!=='string'||view.inlineLevelScale.length>512||!view.inlineLevelScale.includes(':'))))
+        throw new RuntimeError('protocol','Malformed native view preferences.');
       return response.snapshot;
+    },
+    prepareInlineLevelScale(scaleId:string|null,expectedRevision:number,languageDefault=false):Extract<Request,{type:'save_inline_level_scale'}> {
+      if(languageDefault&&scaleId!==null) throw new RuntimeError('protocol','A language default carries no scale.');
+      return {type:'save_inline_level_scale',scaleId,languageDefault,expectedRevision,commandId:transport.commandId()};
+    },
+    async saveInlineLevelScale(command:Extract<Request,{type:'save_inline_level_scale'}>):Promise<number> {
+      const response=await request(command);
+      if(response.type!=='saved'||!Number.isInteger(response.revision)||response.revision!==command.expectedRevision+1)
+        throw new RuntimeError('protocol','Missing view preference commit receipt.');
+      return response.revision;
+    },
+    prepareStarCollapse(collapse:StarCollapse,expectedRevision:number):Extract<Request,{type:'save_star_collapse'}> {
+      return {type:'save_star_collapse',collapse,expectedRevision,commandId:transport.commandId()};
+    },
+    async saveStarCollapse(command:Extract<Request,{type:'save_star_collapse'}>):Promise<number> {
+      const response=await request(command);
+      if(response.type!=='saved'||!Number.isInteger(response.revision)||response.revision!==command.expectedRevision+1)
+        throw new RuntimeError('protocol','Missing view preference commit receipt.');
+      return response.revision;
     },
     async saveTheme(document: ThemeDocument, expectedRevision: number): Promise<number> {
       const response = await request({ type: 'save_theme', document, expectedRevision, commandId: transport.commandId() });
@@ -30,9 +368,7 @@ export function createRuntimeClient(transport: Transport) {
       return response.revision;
     },
     async installPlugin(pluginId: string) {
-      const response = await request({ type: 'install_plugin', pluginId });
-      if (response.type !== 'installed') throw new RuntimeError('protocol', 'Missing plugin installation receipt.');
-      return response.plugin;
+      return installPackage(prepareInstall(pluginId));
     },
     async invokePlugin(pluginId: string, capability: string, input: unknown): Promise<unknown> {
       const response = await request({ type: 'invoke_plugin', pluginId, capability, input });

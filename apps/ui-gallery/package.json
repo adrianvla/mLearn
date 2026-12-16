@@ -1,0 +1,41 @@
+{
+  "name": "@mlearn/ui-gallery",
+  "main": "index.ts",
+  "version": "3.0.0-dev.0",
+  "private": true,
+  "scripts": {
+    "props": "node scripts/extract-props.mjs",
+    "props:watch": "node scripts/extract-props.mjs --watch",
+    "start": "node scripts/dev.mjs --dev-client",
+    "web": "node scripts/dev.mjs --web",
+    "ios": "node scripts/extract-props.mjs && expo run:ios",
+    "android": "node scripts/extract-props.mjs && expo run:android",
+    "export:web": "node scripts/extract-props.mjs && expo export --platform web"
+  },
+  "dependencies": {
+    "@mlearn/theme": "3.0.0-dev.0",
+    "@mlearn/ui": "3.0.0-dev.0",
+    "@rn-primitives/portal": "1.5.2",
+    "expo": "~57.0.27",
+    "expo-constants": "~57.0.21",
+    "expo-dev-client": "~57.0.0",
+    "expo-linking": "~57.0.12",
+    "expo-router": "~57.0.25",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-edge-to-edge": "^1.6.2",
+    "react-native-nitro-modules": "0.37.1",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-screens": "~4.26.0",
+    "react-native-svg": "15.15.4",
+    "react-native-unistyles": "3.5.2",
+    "react-native-web": "~0.21.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.2",
+    "ts-morph": "^28.0.0",
+    "typescript": "~6.0.3"
+  }
+}

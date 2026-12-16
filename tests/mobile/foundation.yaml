@@ -5,6 +5,8 @@ name: Native foundation persists Rust state across process restart
 # transport or JavaScript persistence. All test data belongs to this v3 app.
 - launchApp:
     clearState: true
+- tapOn: 'Settings'
+- tapOn: 'Runtime'
 - extendedWaitUntil:
     visible: 'Plugin code: mobile-bundled'
     timeout: 60000
@@ -20,36 +22,55 @@ name: Native foundation persists Rust state across process restart
     direction: DOWN
 - assertVisible: 'Hello, world!'
 - takeScreenshot: bundled-plugin-result
+- tapOn: 'Appearance'
 - scrollUntilVisible:
-    element: 'Slate'
-    direction: UP
-- assertVisible: 'Current: Quartz\. Saved in the native SQLite profile\.'
-- tapOn: 'Slate'
+    element: 'Select theme.*'
+    direction: DOWN
+- tapOn: 'Select theme.*'
+- assertVisible:
+    text: 'Quartz'
+    selected: true
+- tapOn: 'Dark Quartz'
 - extendedWaitUntil:
-    visible: 'Current: Slate\. Saved in the native SQLite profile\.'
+    visible:
+      text: 'Select theme.*'
+      enabled: true
     timeout: 15000
+- tapOn: 'Select theme.*'
+- assertVisible:
+    text: 'Dark Quartz'
+    selected: true
+- tapOn: 'Dark Quartz'
 - scrollUntilVisible:
     element:
       id: runtime-message
     direction: DOWN
-- assertVisible: 'Theme saved by Rust · revision [1-9][0-9]*'
+- assertVisible:
+    id: runtime-message
 - takeScreenshot: saved-slate
 - scrollUntilVisible:
-    element: 'One app\. Native at the core\.'
+    element: 'Settings'
     direction: UP
 - takeScreenshot: slate-before-restart
 - stopApp
 - launchApp:
     clearState: false
+- tapOn: 'Settings'
+- tapOn: 'Runtime'
 - extendedWaitUntil:
     visible: 'Plugin code: mobile-bundled'
     timeout: 60000
 - takeScreenshot: slate-after-restart
+- tapOn: 'Appearance'
 - scrollUntilVisible:
-    element: 'Slate'
+    element: 'Edit theme JSON'
     direction: DOWN
-- assertVisible: 'Current: Slate\. Saved in the native SQLite profile\.'
-- assertNotVisible: 'Unsaved visual preview.*'
+- tapOn: 'Select theme.*'
+- assertVisible:
+    text: 'Dark Quartz'
+    selected: true
+- tapOn: 'Dark Quartz'
+- assertNotVisible: 'Preview only.*'
 - scrollUntilVisible:
     element: 'Edit theme JSON'
     direction: DOWN
@@ -57,15 +78,106 @@ name: Native foundation persists Rust state across process restart
 - assertVisible: 'Custom theme'
 - assertVisible: 'Theme JSON'
 - takeScreenshot: custom-theme-dialog
+# Focus first and observe the keyboard before placing the caret: the
+# keyboard-aware dialog moves the leading text when the keyboard opens.
+# Maestro's iOS 27 long press does not open the edit menu; two taps at the
+# same settled leading-text position do.
+# Remove this gesture workaround when longPressOn opens that menu reliably.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: theme-json-input
+          point: "10%,5%"
+      - assertVisible: Done
+      - tapOn:
+          id: theme-json-input
+          point: "10%,5%"
+      - tapOn:
+          id: theme-json-input
+          point: "10%,5%"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: theme-json-input
+      - longPressOn:
+          id: theme-json-input
+- tapOn: 'Select [Aa]ll'
+- eraseText: 1
+# The pinned iOS XCTest driver drops characters in bulk inputText, even in
+# eight-character batches. Enter this bounded fixture once per character and
+# acknowledge the native value before continuing; never retry a lost character.
+# Remove this workaround after the pinned toolchain passes bulk-input round-trip.
+- evalScript: ${output.document = '{"schemaVersion":1,"id":"mlearn.slate","name":" ","colors":{"background":"#15191F","surface":"#20262E","text":"#EDF0F5","muted":"#BAC2CE","accent":"#99BEFF","onAccent":"#15243C","border":"#414B5A"},"radius":12,"textScale":1,"extensions":{}}'; output.characters = output.document.split(''); output.index = 0; output.entered = ''}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - repeat:
+          times: ${output.characters.length}
+          commands:
+            - inputText: ${output.characters[output.index]}
+            - evalScript: ${output.entered += output.characters[output.index]}
+            - copyTextFrom:
+                id: theme-json-input
+            - assertTrue: ${maestro.copiedText === output.entered}
+            - evalScript: ${output.index += 1}
+      - tapOn: 'Done'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: ${output.document}
+      - hideKeyboard
+- copyTextFrom:
+    id: theme-json-input
+- assertTrue: ${maestro.copiedText === output.document}
+- scrollUntilVisible:
+    element: 'Save custom theme'
+    direction: DOWN
+- tapOn: 'Save custom theme'
+- scrollUntilVisible:
+    element: 'Theme name must contain.*'
+    direction: DOWN
+- assertVisible: 'Theme name must contain.*'
+- assertVisible: 'Custom theme'
+- takeScreenshot: rejected-native-theme
+- assertVisible:
+    id: dialog-surface
 - tapOn: 'Close'
-- assertNotVisible: 'Custom theme'
+- assertNotVisible:
+    id: dialog-surface
+- tapOn: 'Select theme.*'
+- assertVisible:
+    text: 'Dark Quartz'
+    selected: true
+- tapOn: 'Dark Quartz'
+- tapOn: 'Runtime'
 - scrollUntilVisible:
     element: 'world'
     direction: UP
 - tapOn: 'world'
 - eraseText: 5
-- inputText: 'Ada'
-- hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - inputText: 'A'
+      - assertVisible: '^A$'
+      - inputText: 'd'
+      - assertVisible: '^Ad$'
+      - inputText: 'a'
+      - assertVisible: '^Ada$'
+      - tapOn: 'Done'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - inputText: 'Ada'
+      - hideKeyboard
 - scrollUntilVisible:
     element: 'Run hello'
     direction: DOWN

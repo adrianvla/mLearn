@@ -1,0 +1,25 @@
+image: docs/product/screenshots/reader/reader-collated-manga.png
+status: LEGACY v2 CAPTURE (Electron menu bar, dated screenshot). Not a v3 golden. Use ONLY for the items under `use`. Everything else is superseded by reader-ocr-loading.yaml.
+state: image source, two pages collated into one spread, side panel closed
+use:
+  - "Collation control in the toolbar, labelled '1|2+3', next to Double Page."
+  - "Page rail marks pages that have recognition results with a small blue dot (top-right of the thumbnail)."
+  - "Both pages of the current spread (66 and 67) are outlined in the rail."
+  - "A double-page spread renders as one wide image filling the canvas height."
+regions:
+  - id: toolbar
+    position: top
+    controls:   # left to right
+      - {kind: button, label: "Home", icon: back-arrow}
+      - {kind: icon-toggle, label: "page rail (sidebar)"}
+      - {kind: text, label: "<source title>"}
+      - {kind: text, label: "66/197"}
+      - {kind: select, label: "Fit Height"}
+      - {kind: select, label: "Double Page"}
+      - {kind: toggle, label: "1|2+3"}                 # collation / first-page-solo style control
+      - {kind: segmented, label: "previous | next"}
+      - {kind: icon-toggle, label: "side panel"}
+flags:
+  - "Status strip in this image shows 'PaddleOCR Scale', 'Turbo', 'Det: PaddleOCR 5101ms | Rec: …', 'Caching 2/2'. These are engine names and timings: forbidden vocabulary (rule 2). Do not reproduce."
+  - "'1|2+3' vs 'First solo' (reader-ocr-loading): same feature, two labels. Maintainer to pick one. Default: 'First solo' (v3 golden wins)."
+  - "App menu bar items (File/Edit/View/Video/Connect/Flashcards/Statistics) are v2 and out of scope."

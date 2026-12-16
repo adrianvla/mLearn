@@ -1,0 +1,351 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import type { DocumentAnalysisBatch, DocumentAppearance, DocumentCheckpoint, DocumentContentsPage, DocumentPosition,
+    DocumentWindow, OcrPage, PluginSummary, SourceAnchor } from '@mlearn/contracts';
+import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
+import { blockKey, blockPosition, byteLength, nextPassageOffset, positionKey, refreshedResults, type VisiblePassage } from './documentFlow';
+
+const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
+type Session = ReturnType<RuntimeClient['beginSourceSession']>;
+type LocatedDocument = Extract<Awaited<ReturnType<RuntimeClient['returnSourceAnchor']>>,
+    { type: 'document_material_source' | 'image_material_source' }>;
+
+/** The view holds only the current bounded window and native projections. */
+export function useReader(client: RuntimeClient, id: string, materialId?: string,
+    reviewSessionId?: string, reviewEncounterId?: string, originalPages: boolean | null = null, proposalId?: string) {
+    const [window, setWindow] = useState<DocumentWindow | null>(null);
+    const [batch, setBatch] = useState<DocumentAnalysisBatch | null>(null);
+    const [contents, setContents] = useState<DocumentContentsPage | null>(null);
+    const [languages, setLanguages] = useState<PluginSummary[]>([]);
+    const [position, setPosition] = useState<DocumentPosition | null>(null);
+    const [returned, setReturned] = useState<SourceAnchor | null>(null);
+    const [returnedPage, setReturnedPage] = useState<OcrPage | null>(null);
+    const [pending, setPending] = useState(false);
+    const [analysisPending, setAnalysisPending] = useState(false);
+    const [contentsPending, setContentsPending] = useState(false);
+    const [error, setError] = useState('');
+    const [analysisError, setAnalysisError] = useState('');
+    const [contentsError, setContentsError] = useState('');
+    const [saveError, setSaveError] = useState('');
+    const [reload, setReload] = useState(0);
+    const [analysisReload, setAnalysisReload] = useState(0);
+    const passages = useRef<VisiblePassage[]>([]);
+    const projections = useRef(new Map<string, DocumentAnalysisBatch>());
+    const fillVisible = useRef<(() => void) | null>(null);
+    // Bumped by a Knowledge refresh: analyses requested before it carry stale status.
+    const knowledgeGeneration = useRef(0);
+    const scope = useRef<object | null>(null);
+    const session = useRef<Session | null>(null);
+    const operation = useRef<object | null>(null);
+    const current = useRef<DocumentWindow | null>(null);
+    const visible = useRef<DocumentPosition | null>(null);
+    const desiredSave = useRef<DocumentCheckpoint | null>(null);
+    const saveFlight = useRef<Promise<void> | null>(null);
+    const saveFailure = useRef<{ sourceId: string; message: string } | null>(null);
+    const contentsOwner = useRef<object | null>(null);
+
+    const persist = useCallback((): Promise<void> => {
+        const value = current.current;
+        const point = visible.current;
+        if (!value || !point) return Promise.resolve();
+        desiredSave.current = { sourceId: value.source.id, contentRevision: value.source.contentRevision,
+            appearance: value.source.appearance, position: point };
+        if (saveFlight.current) return saveFlight.current;
+        const active = scope.current;
+        const save = async () => {
+            while (desiredSave.current) {
+                const checkpoint = desiredSave.current;
+                desiredSave.current = null;
+                try {
+                    await client.checkpointDocument(checkpoint);
+                    if (saveFailure.current?.sourceId === checkpoint.sourceId) saveFailure.current = null;
+                    if (scope.current === active && active) setSaveError('');
+                } catch (cause) {
+                    saveFailure.current = { sourceId: checkpoint.sourceId, message: message(cause) };
+                    if (scope.current === active && active) setSaveError(message(cause));
+                    throw cause;
+                }
+            }
+        };
+        const flight = save().finally(() => { saveFlight.current = null; });
+        saveFlight.current = flight;
+        return flight;
+    }, [client]);
+
+    function publish(value: DocumentWindow, point?: DocumentPosition | null) {
+        const first = value.blocks[0];
+        const target = point ?? value.source.position ?? (first ? blockPosition(value.source, first) : null);
+        current.current = value; visible.current = target;
+        passages.current = [];
+        projections.current = new Map();
+        setWindow(value); setPosition(target); setBatch(null);
+    }
+
+    useFocusEffect(useCallback(() => {
+        const active = {}; scope.current = active;
+        setSaveError(saveFailure.current?.sourceId === id ? saveFailure.current.message : '');
+        const owned = client.beginSourceSession(); session.current = owned;
+        const background = AppState.addEventListener('change', state => {
+            if (state !== 'active' && scope.current === active)
+                void persist().catch(() => { /* Save recovery remains beside Reader progress. */ });
+        });
+        setPending(true); setError(''); setBatch(null); setReturned(null); setReturnedPage(null); setContents(null);
+        let returning: SourceAnchor | null = null;
+        let image: OcrPage | null = null;
+        void owned.ready.then(async () => {
+            // Review owns a frozen source; ordinary Material Return follows the
+            // current authored association instead.
+            const result = reviewSessionId && reviewEncounterId
+                ? await client.returnReviewSource(reviewSessionId, reviewEncounterId)
+                : materialId ? await client.returnMaterialSource(materialId)
+                : proposalId ? await client.returnMaterialProposalSource(proposalId) : null;
+            if (result) {
+                if (result.type === 'material_source' || result.type === 'conversation_material_source'
+                    || result.window.source.id !== id)
+                    throw new RuntimeError('invalid_request', 'This source return does not match the selected document.');
+                returning = result.anchor;
+                if (result.type === 'image_material_source') image = result.page;
+                return result.window;
+            }
+            return client.resumeDocument(id);
+        }).then(value => {
+            if (scope.current !== active || !owned.isCurrent()) return;
+            let target = value.source.position;
+            if (returning?.locator.kind === 'document') {
+                target = { parserRevision: returning.locator.parserRevision, resource: returning.locator.resource,
+                    blockId: returning.locator.blockId, offset: returning.locator.contextStart + returning.locator.selectionStart };
+            }
+            publish(value, target); setReturned(returning); setReturnedPage(image);
+        }).catch((cause: unknown) => {
+            if (scope.current === active && owned.isCurrent()) setError(message(cause));
+        }).finally(() => { if (scope.current === active) setPending(false); });
+        void client.snapshot().then(snapshot => {
+            if (scope.current === active)
+                setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
+        }).catch((cause: unknown) => { if (scope.current === active) setError(message(cause)); });
+        return () => {
+            background.remove();
+            void persist().catch(() => { /* The initiating save retains visible recovery feedback on refocus. */ });
+            if (scope.current === active) {
+                const activeSession = session.current;
+                scope.current = null; operation.current = null; contentsOwner.current = null;
+                void activeSession?.cancel().catch((cause: unknown) => {
+                    if (scope.current === active) setError(message(cause));
+                });
+            }
+        };
+    }, [client, id, materialId, proposalId, reviewSessionId, reviewEncounterId, reload, persist]));
+
+    const imageMode = window?.source.format === 'images' || window?.source.format === 'pdf'
+        && (originalPages ?? returnedPage !== null);
+    // Until the viewport reports its passages, the landing position is the visible passage.
+    function visiblePassages(value: DocumentWindow): readonly VisiblePassage[] {
+        if (passages.current.length) return passages.current;
+        const point = visible.current;
+        const block = point && value.blocks.find(item => item.resource === point.resource && item.id === point.blockId);
+        return point && block ? [{ ...point, end: byteLength(block.text) }] : [];
+    }
+    function publishAnalysis(value: DocumentWindow, entries: Map<string, DocumentAnalysisBatch>) {
+        const ordered = new Map(value.blocks.map((block, index) => [blockKey(block.resource, block.id), index]));
+        const results = [...entries.values()];
+        const latest = results.at(-1);
+        if (!latest) { setBatch(null); return; }
+        const order = (block: { resource: string; blockId: string }) => ordered.get(blockKey(block.resource, block.blockId)) ?? 0;
+        const blocks = results.flatMap(item => item.blocks).sort((a, b) => order(a) - order(b) || a.start - b.start);
+        const knowledge = new Map(results.flatMap(item => item.knowledge.map(entry => [JSON.stringify(entry.key), entry] as const)));
+        setBatch({ ...latest, blocks, knowledge: [...knowledge.values()], annotations: results.flatMap(item => item.annotations) });
+    }
+    useEffect(() => {
+        const value = current.current;
+        const owned = session.current;
+        const active = scope.current;
+        if (!value || !active || !owned?.isCurrent() || pending) return;
+        if (imageMode) { setAnalysisPending(false); setAnalysisError(''); return; }
+        const loaded: DocumentWindow = value;
+        let live = true;
+        let running = false;
+        const entries = projections.current;
+        const failed = new Map<string, string>();
+        const valid = () => live && scope.current === active && owned.isCurrent() && projections.current === entries;
+        const viewport = () => visiblePassages(loaded);
+        function nextPassage(): DocumentPosition | null {
+            const slices = [...entries.values()].flatMap(result => result.blocks).sort((a, b) => a.start - b.start);
+            for (const passage of viewport()) {
+                const { resource, blockId, parserRevision } = passage;
+                if (failed.has(blockKey(resource, blockId))) continue;
+                const offset = nextPassageOffset(passage, slices);
+                if (offset !== null) return { resource, blockId, parserRevision, offset };
+            }
+            return null;
+        }
+        async function fill() {
+            if (running || !valid()) return;
+            running = true;
+            try {
+                // The native request intentionally admits only one 1 KiB passage.
+                // Keep one request in flight, taking the latest viewport after each reply.
+                for (let point = nextPassage(); point && valid(); point = nextPassage()) {
+                    const { resource, blockId } = point;
+                    setAnalysisPending(true);
+                    try {
+                        const generation = knowledgeGeneration.current;
+                        const result = await client.analyzeDocument(loaded.source.id, point);
+                        if (!valid()) return;
+                        if (generation !== knowledgeGeneration.current) continue;
+                        const { source } = loaded;
+                        const slice = result.blocks.find(block => block.resource === resource && block.blockId === blockId);
+                        if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
+                            || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion
+                            || slice.start > point.offset || slice.start + byteLength(slice.text) <= point.offset) {
+                            failed.set(blockKey(point.resource, point.blockId), 'No analysis for this passage.');
+                            continue;
+                        }
+                        entries.set(positionKey({ ...point, offset: slice.start }), result);
+                        publishAnalysis(loaded, entries);
+                    } catch (cause) {
+                        if (!valid() || cause instanceof RuntimeError && cause.code === 'cancelled') return;
+                        failed.set(blockKey(point.resource, point.blockId), message(cause));
+                    }
+                }
+            } finally {
+                running = false;
+                if (valid()) {
+                    const error = viewport().map(point => failed.get(blockKey(point.resource, point.blockId))).find(Boolean);
+                    setAnalysisError(error ?? '');
+                    setAnalysisPending(false);
+                }
+            }
+        }
+        fillVisible.current = () => { void fill(); };
+        fillVisible.current();
+        return () => { live = false; fillVisible.current = null; };
+    }, [client, window?.blocks, pending, analysisReload, imageMode]);
+
+    async function change(read: () => Promise<DocumentWindow | LocatedDocument>, point?: DocumentPosition | null): Promise<boolean> {
+        const active = scope.current;
+        if (!active || operation.current) return false;
+        const intent = {}; operation.current = intent;
+        setPending(true); setError('');
+        try {
+            await persist();
+            await session.current?.cancel();
+            if (scope.current !== active || operation.current !== intent) return false;
+            const owned = client.beginSourceSession(); session.current = owned;
+            await owned.ready;
+            if (scope.current !== active || operation.current !== intent) return false;
+            const value = await read();
+            if (scope.current === active && operation.current === intent && owned.isCurrent()) {
+                publish('window' in value ? value.window : value, point);
+                setReturned('anchor' in value ? value.anchor : null);
+                setReturnedPage('page' in value ? value.page : null);
+                return true;
+            }
+            return false;
+        } catch (cause) {
+            if (scope.current === active && operation.current === intent) setError(message(cause));
+            return false;
+        } finally {
+            if (scope.current === active && operation.current === intent) { operation.current = null; setPending(false); }
+        }
+    }
+    function navigate(point: DocumentPosition | null) {
+        return change(() => client.documentWindow(id, point), point);
+    }
+    function locate(anchor: SourceAnchor) {
+        return change(async () => {
+            const result = await client.returnSourceAnchor(anchor);
+            if (result.type === 'material_source' || result.type === 'conversation_material_source'
+                || result.window.source.id !== id)
+                throw new RuntimeError('invalid_request', 'This source return does not match the selected document.');
+            return result;
+        });
+    }
+    async function cancel() {
+        const active = scope.current;
+        operation.current = null;
+        try {
+            await session.current?.cancel();
+            if (scope.current === active)
+                setError('Document loading cancelled. The current passage is retained; retry to resume analysis.');
+        }
+        catch (cause) { if (scope.current === active) setError(message(cause)); }
+        if (scope.current === active) {
+            setPending(false); setAnalysisPending(false);
+        }
+    }
+    function onPosition(point: DocumentPosition, checkpoint: boolean, viewport?: VisiblePassage[]) {
+        const value = current.current;
+        if (!scope.current || !value || point.parserRevision !== value.source.parserRevision
+            || !value.blocks.some(block => block.resource === point.resource && block.id === point.blockId)) return;
+        visible.current = point; setPosition(point);
+        if (viewport) {
+            passages.current = viewport;
+            fillVisible.current?.();
+        }
+        if (checkpoint) void persist().catch(() => { /* saveError is shown next to Reader progress. */ });
+    }
+    function appearance(value: DocumentAppearance) {
+        const previous = current.current;
+        if (!previous) return;
+        const changed = { ...previous, source: { ...previous.source, appearance: value } };
+        current.current = changed;
+        setWindow(changed);
+        // The renderer restores the retained visible byte before reporting its
+        // post-reflow layout. This write also preserves settings on immediate exit.
+        void persist().catch(() => { /* saveError provides explicit retry. */ });
+    }
+    async function loadContents(after: number | null = null) {
+        const active = scope.current;
+        const value = current.current;
+        if (!active || !value) return;
+        const request = {}; contentsOwner.current = request;
+        setContentsPending(true); setContentsError('');
+        try {
+            const page = await client.documentContents(id, after);
+            if (scope.current === active && contentsOwner.current === request
+                && current.current?.source.parserRevision === page.parserRevision) setContents(page);
+        } catch (cause) {
+            if (scope.current === active && contentsOwner.current === request) setContentsError(message(cause));
+        } finally {
+            if (scope.current === active && contentsOwner.current === request) setContentsPending(false);
+        }
+    }
+    async function refreshKnowledge() {
+        const value = current.current;
+        const active = scope.current;
+        const owned = session.current;
+        const entries = projections.current;
+        if (!value || !active || !owned?.isCurrent() || imageMode) return;
+        // The existing native analysis owner caches immutable tokenization under
+        // source/package/chunk identity and refreshes Knowledge on every read.
+        // Reuse that owner rather than reimplementing its status merge in React.
+        const generation = ++knowledgeGeneration.current;
+        const stillCurrent = () => scope.current === active && owned.isCurrent() && projections.current === entries;
+        // Results touching nothing visible are dropped so they are analysed again, with current status, when shown.
+        const { keep, drop } = refreshedResults(entries, visiblePassages(value));
+        for (const key of drop) entries.delete(key);
+        try {
+            for (const key of keep) {
+                const result = entries.get(key);
+                const first = result?.blocks[0];
+                if (!result || !first) continue;
+                const refreshed = await client.analyzeDocument(result.sourceId, { parserRevision: result.parserRevision,
+                    resource: first.resource, blockId: first.blockId, offset: first.start });
+                // A newer refresh owns the entries now; an older reply must not overwrite its status.
+                if (!stillCurrent() || generation !== knowledgeGeneration.current) return;
+                // Re-insert last: publishAnalysis lets later entries win, so refreshed Knowledge beats off-screen passages.
+                entries.delete(key);
+                entries.set(key, refreshed);
+            }
+        } finally {
+            // Publish even after a failed read, so dropped passages never keep their pre-claim status on screen.
+            if (stillCurrent()) { publishAnalysis(value, entries); fillVisible.current?.(); }
+        }
+    }
+    return { window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
+        error, analysisError, contentsError, saveError, persist, navigate, locate, cancel, onPosition, appearance,
+        loadContents, refreshKnowledge, retry: () => setReload(value => value + 1),
+        retryAnalysis: () => setAnalysisReload(value => value + 1),
+        setLanguage: (packageId: string) => change(() => client.setDocumentLanguage(id, packageId)) };
+}

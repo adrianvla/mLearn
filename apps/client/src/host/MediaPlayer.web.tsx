@@ -1,0 +1,269 @@
+// Specialist desktop media/input boundary. HTMLVideoElement owns playback;
+// Rust owns saved position. Range inputs adapt desktop media controls, while
+// ordinary actions use shared primitives. Native VideoView retains native input.
+import { useRef, useEffect, useState, useCallback } from 'react';
+import { View } from 'react-native';
+import { StyleSheet } from 'react-native-unistyles';
+import { Button } from '@mlearn/ui/button';
+import { Text } from '@mlearn/ui/text';
+import { useInteractionState } from '@mlearn/ui/interaction-state';
+import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
+function timeLabel(seconds: number) {
+    const whole = Math.max(0, Math.floor(seconds));
+    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+/** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
+const thumbWidth = (compact: boolean) => compact ? 8 : 4;
+function MediaRange({ label, value, maximum, onChange, valueText, compact = false }: {
+    readonly label: string;
+    readonly value: number;
+    readonly maximum: number;
+    readonly onChange: (value: number) => void;
+    readonly valueText?: string;
+    readonly compact?: boolean;
+}) {
+    const interaction = useInteractionState(!maximum);
+    const focused = interaction.state.focused;
+    const ratio = maximum ? Math.min(1, Math.max(0, value / maximum)) : 0;
+    return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
+        <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
+        {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
+        <View pointerEvents="none" style={styles.thumbLane()}>
+            <View style={[styles.thumb(compact), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
+        </View>
+        <input type="range" aria-label={label} min={0} max={maximum} step="any"
+            value={value} disabled={!maximum} aria-valuetext={valueText}
+            onFocus={interaction.handlers.onFocus} onBlur={interaction.handlers.onBlur}
+            onChange={event => onChange(Number(event.currentTarget.value))}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%',
+                margin: 0, opacity: 0, cursor: 'pointer' }} />
+    </View>;
+}
+type AudioTrackList = { readonly length: number; readonly [index: number]: { enabled: boolean } };
+/** The audio tracks this engine can switch; engines without the API report none. */
+const audioTracks = (video: HTMLVideoElement) => (video as HTMLVideoElement & { audioTracks?: AudioTrackList }).audioTracks;
+function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undefined) {
+    const list = audioTracks(video);
+    if (ordinal == null || !list || ordinal >= list.length) return;
+    for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
+}
+
+export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, controls, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+    const ref = useRef<HTMLVideoElement>(null);
+    const pendingPositionMs = useRef(initialPositionMs);
+    const [controlHeight, setControlHeight] = useState(64);
+    const [fullscreen, setFullscreen] = useState(false);
+    const [playback, setPlayback] = useState({
+        position: initialPositionMs / 1000, duration: 0, playing: false, muted: false, volume: 1,
+    });
+    const seekTo = useCallback((positionMs: number) => {
+        pendingPositionMs.current = Math.max(0, positionMs);
+        const video = ref.current;
+        if (video && video.readyState >= 1) {
+            video.currentTime = Math.min(pendingPositionMs.current / 1000, video.duration);
+            // Show the requested position now so repeated keyboard steps accumulate before `seeked`.
+            setPlayback(previous => ({ ...previous, position: video.currentTime }));
+        }
+    }, []);
+    const follow = useCallback(async ({ playing, positionMs }: PlaybackState) => {
+        const video = ref.current;
+        if (!video) return true;
+        if (Math.abs(video.currentTime * 1000 - positionMs) > 250) seekTo(positionMs);
+        if (!playing) { video.pause(); return true; }
+        if (!video.paused) return true;
+        return video.play().then(() => true, () => false);
+    }, [seekTo]);
+    useEffect(() => { onController({
+        subtitleBottomInset: controlHeight, seekTo, follow, pauseAndRead: () => { const v = ref.current; v?.pause(); return {
+            positionMs: Math.round((v?.currentTime ?? 0) * 1000), durationMs: Math.round((v?.duration ?? 0) * 1000)
+        }; }
+    }); }, [controlHeight, seekTo, follow]);
+    const callbacks = useRef({
+        onProgress, onError, onUserPlayback, paused
+    });
+    callbacks.current = {
+        onProgress, onError, onUserPlayback, paused
+    };
+    const report = useCallback((playing: boolean) => {
+        const video = ref.current;
+        if (video) callbacks.current.onUserPlayback?.({ playing, positionMs: Math.round(video.currentTime * 1000) });
+    }, []);
+    const userSeek = useCallback((positionMs: number) => {
+        seekTo(positionMs);
+        const video = ref.current;
+        if (video) report(!video.paused);
+    }, [seekTo, report]);
+    const togglePlayback = useCallback(() => {
+        const video = ref.current;
+        if (!video || callbacks.current.paused)
+            return;
+        if (video.paused)
+            void video.play().then(() => report(true), error => callbacks.current.onError('Playback couldn’t start. Press Play again.', String(error)));
+        else {
+            video.pause();
+            report(false);
+        }
+    }, [report]);
+    const toggleFullscreen = useCallback(() => {
+        const doc = ref.current?.ownerDocument;
+        if (!doc)
+            return;
+        // Include source controls, subtitles and portaled Inspector UI, not video alone.
+        if (!doc.fullscreenEnabled || !doc.documentElement.requestFullscreen || !doc.exitFullscreen) {
+            callbacks.current.onError('Fullscreen isn’t available here.');
+            return;
+        }
+        const request = doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen();
+        void request.catch(error => callbacks.current.onError('Fullscreen couldn’t start.', String(error)));
+    }, []);
+    useEffect(() => {
+        const video = ref.current;
+        if (!video)
+            return;
+        const doc = video.ownerDocument;
+        let composing = false;
+        const compositionStart = () => { composing = true; };
+        const compositionEnd = () => { composing = false; };
+        const fullscreenChange = () => setFullscreen(doc.fullscreenElement === doc.documentElement);
+        const keydown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.isComposing || composing || event.keyCode === 229 ||
+                event.altKey || event.ctrlKey || event.metaKey || event.repeat || callbacks.current.paused ||
+                !video.isConnected || !video.getClientRects().length)
+                return;
+            const target = event.target;
+            if (target instanceof Element && (
+                target.closest('input, textarea, select, button, [role="button"], [role="textbox"], [role="combobox"], [role="listbox"], dialog, [role="dialog"], [role="alertdialog"]') ||
+                target instanceof HTMLElement && target.isContentEditable))
+                return;
+            if (Array.from(doc.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'))
+                .some(dialog => dialog.getClientRects().length > 0))
+                return;
+            if (event.shiftKey && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+                return;
+            switch (event.key) {
+                case ' ':
+                    togglePlayback();
+                    break;
+                case 'ArrowLeft':
+                case 'ArrowRight':
+                    userSeek(video.currentTime * 1000 + (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 10000 : 5000));
+                    break;
+                case 'm':
+                case 'M':
+                    video.muted = !video.muted;
+                    break;
+                case 'f':
+                case 'F':
+                    toggleFullscreen();
+                    break;
+                default:
+                    return;
+            }
+            event.preventDefault();
+        };
+        fullscreenChange();
+        doc.addEventListener('keydown', keydown);
+        doc.addEventListener('compositionstart', compositionStart);
+        doc.addEventListener('compositionend', compositionEnd);
+        doc.addEventListener('fullscreenchange', fullscreenChange);
+        return () => {
+            doc.removeEventListener('keydown', keydown);
+            doc.removeEventListener('compositionstart', compositionStart);
+            doc.removeEventListener('compositionend', compositionEnd);
+            doc.removeEventListener('fullscreenchange', fullscreenChange);
+        };
+    }, [userSeek, togglePlayback, toggleFullscreen]);
+    useEffect(() => {
+        if (ref.current)
+            ref.current.playbackRate = playbackRate;
+    }, [playbackRate, uri]);
+    useEffect(() => {
+        if (paused)
+            ref.current?.pause();
+    }, [paused]);
+    useEffect(() => {
+        if (ref.current) applyAudioTrack(ref.current, audioTrack);
+    }, [audioTrack, uri]);
+    useEffect(() => () => {
+        const video = ref.current;
+        if (video) {
+            video.pause();
+            callbacks.current.onProgress(video.currentTime * 1000, video.duration * 1000, true);
+        }
+    }, []);
+    const progress = (checkpoint: boolean) => {
+        const v = ref.current;
+        if (v && Number.isFinite(v.duration)) {
+            setPlayback({
+                position: v.currentTime, duration: v.duration, playing: !v.paused,
+                muted: v.muted, volume: v.volume,
+            });
+            callbacks.current.onProgress(Math.round(v.currentTime * 1000), Math.round(v.duration * 1000), checkpoint);
+        }
+    };
+    return <View style={styles.player}><video
+    ref={ref}
+    src={uri}
+    playsInline
+    preload="metadata"
+    aria-label="Local video player"
+    style={{
+        width: '100%', height: '100%', objectFit: 'contain', background: '#000'
+    }}
+    onLoadedMetadata={() => {
+            if (ref.current) {
+                seekTo(pendingPositionMs.current);
+                ref.current.playbackRate = playbackRate;
+                applyAudioTrack(ref.current, audioTrack);
+                onAudioTracks?.(audioTracks(ref.current)?.length ?? 0);
+                progress(false);
+            }
+        }}
+    onTimeUpdate={() => progress(false)}
+    onPlay={() => progress(false)}
+    onVolumeChange={() => progress(false)}
+    onSeeked={() => progress(true)}
+    onPause={() => progress(true)}
+    onEnded={() => progress(true)}
+    onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/>
+    <View testID="media-controls" style={styles.controls} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
+        <MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
+            valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`}
+            onChange={value => userSeek(value * 1000)} />
+        <View style={styles.controlRow}>
+            <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
+                iconOnly variant="media" size="compact" disabled={!playback.duration} onPress={togglePlayback} />
+            <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
+                iconOnly variant="media" size="compact" recessive
+                onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
+            <MediaRange label="Volume" compact value={playback.volume} maximum={1}
+                onChange={value => { if (ref.current) ref.current.volume = value; }} />
+            <Text tone="media" variant="mediaTitle">{timeLabel(playback.position)} / {timeLabel(playback.duration)}</Text>
+            <View style={styles.spacer} />
+            {controls}
+            <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
+                iconOnly variant="media" size="compact" recessive onPress={toggleFullscreen} />
+        </View>
+    </View></View>;
+}
+const styles = StyleSheet.create(theme => ({
+    player: { flex: 1, minHeight: 0 },
+    controls: {
+        position: 'absolute', bottom: 0, left: 0, right: 0,
+        gap: 0, paddingBottom: 4, backgroundColor: theme.media.chrome,
+    },
+    controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
+    spacer: { flex: 1 },
+    range: (compact: boolean) => ({ height: compact ? 32 : 12, width: compact ? 80 : '100%',
+        justifyContent: 'center', paddingHorizontal: 3, marginRight: compact ? 8 : 0 }),
+    rangeFocus: { borderRadius: 3, borderWidth: 1, borderColor: theme.media.text },
+    // The compact (volume) thumb stands taller than its thin track, like a fader.
+    track: (compact: boolean) => ({ height: compact ? 14 : 4, borderWidth: compact ? 0 : 1, borderColor: theme.media.border,
+        borderRadius: compact ? 7 : 0, overflow: 'hidden', backgroundColor: theme.media.badge }),
+    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: 0,
+        backgroundColor: compact ? theme.media.border : theme.media.muted }),
+    thumbLane: () => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: 3, right: 3 }),
+    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 24 : 6,
+        borderWidth: 1, borderColor: theme.media.muted, backgroundColor: compact ? theme.media.muted : theme.media.badge,
+        borderRadius: compact ? 4 : 1 }),
+}));

@@ -1,0 +1,59 @@
+import type { ReactNode } from 'react';
+import type { InlineLevel, LinguisticPresentation, PronunciationContour, StarCollapse, TextColoring } from '@mlearn/contracts';
+import type { LevelScaleChoice } from './levelFor';
+
+export type TextBounds = { x: number; y: number; width: number; height: number };
+export type TextAnchor = TextBounds & {
+    measure: (publish: (bounds: TextBounds) => void) => void;
+    subscribe?: (onLayout: () => void) => () => void;
+    restoreFocus: () => void;
+    /** Horizontal content area the inspection panel stays within, e.g. beside a docked sidebar. */
+    region?: { readonly x: number; readonly width: number };
+};
+export type InspectionMode = 'click' | 'immediate' | 'delayed' | 'modifier';
+/** Accepted display values for a document/WebView, not a second theme owner. */
+export type InlineDocumentFlow = {
+    readonly color: string;
+    readonly knownColor: string;
+    readonly selectionColor?: string;
+    readonly inlineLevelScale?: LevelScaleChoice;
+    readonly starCollapse?: StarCollapse;
+    readonly inspectionMode?: InspectionMode;
+    /** The active package's word coloring; absent keeps the neutral and known colors. */
+    readonly coloring?: TextColoring | null;
+};
+export type InlineWordProps = {
+    readonly text: string;
+    /** Presentation only; children must not contain nested controls. */
+    readonly children?: ReactNode;
+    readonly accessibilityLabel?: string;
+    readonly status: string;
+    readonly inspectionMode?: InspectionMode;
+    readonly variant?: 'subtitle' | 'body';
+    readonly layout?: 'inline' | 'tile';
+    readonly onActivate: (anchor: TextAnchor) => void;
+    readonly documentFlow?: InlineDocumentFlow;
+    readonly level?: InlineLevel;
+    readonly starCollapse?: StarCollapse;
+};
+export type InlineWordContentProps = {
+    readonly segments: readonly {
+        readonly text: string;
+        readonly reading?: { readonly text: string; readonly attribution: string; readonly base?: string | null };
+        readonly contour?: PronunciationContour;
+        /** Authored ruby can span several independently actionable occurrences. */
+        readonly content?: ReactNode;
+    }[];
+    readonly variant?: 'subtitle' | 'body' | 'listTitle' | 'entryTitle' | 'inspectionTitle';
+    readonly status?: string;
+    /** The active package's coloring and this word's presentation; a resolved color replaces the status color. */
+    readonly coloring?: TextColoring | null;
+    readonly presentation?: LinguisticPresentation | null;
+    readonly level?: InlineLevel;
+    readonly starCollapse?: StarCollapse;
+    readonly documentFlow?: InlineDocumentFlow;
+    readonly sourceStart?: number;
+    readonly highlighted?: boolean;
+    /** Image hit areas keep original pixels rather than repainting OCR glyphs. */
+    readonly hiddenText?: boolean;
+};

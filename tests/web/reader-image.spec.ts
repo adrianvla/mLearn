@@ -1,0 +1,1223 @@
+/// <reference types="node" />
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import type { DocumentWindow, ImageReaderSettings, OcrCorrection, OcrEvidence, OcrPage, OcrProvider, OcrRecovery, OcrRegion, OcrRequest, SourceAnchor } from '@mlearn/contracts';
+import { builtInThemes, initialTheme, resolveTheme } from '../../packages/theme/src/theme';
+
+const canvas = (page: Page) => page.getByTestId(/^reader-(image|document)-/);
+
+declare global { interface Window {
+  __imageReaderRequests: Record<string, unknown>[];
+  __imageOcrControl: { hold: boolean; fail: 'cancelled' | 'committed' | null;
+    entered: Promise<void>; finished: Promise<void>; release?: () => void };
+  __imageImportControl: { hold: boolean; entered: Promise<void>; release?: () => void };
+  __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
+  __imageUriControl: { available: boolean };
+  __imageUnsaved?: string[];
+  __imageOcrInitial?: { hold?: boolean; fail?: 'cancelled' | 'committed' };
+  __documentAnalysisControl: { first: Promise<void>; second: Promise<void> };
+} }
+
+// These are real exported controls/pixels/geometry with substituted native IPC.
+// Recognition quality and persistence are verified separately through real hosts.
+async function readerOptions(page: Page) {
+  const panel = page.getByTestId('reader-options-panel');
+  if (await panel.isVisible()) return panel;
+  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+async function pageTools(page: Page) {
+  const tools = page.getByTestId('reader-page-tools');
+  if (!await tools.isVisible()) await page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true }).click();
+  await expect(tools).toBeVisible();
+  return tools;
+}
+
+async function start(page: Page, home = false, orientation: 'topToBottom' | 'vertical-rl' | null = null, pdf = false, withSenses: boolean | 'one' = false, theme = initialTheme, status = 'untracked', recognized = true) {
+  await page.addInitScript(({ theme, orientation, pdf, withSenses, status }) => {
+    const source: DocumentWindow = {
+      source: { id: 'scan-book', title: 'Original image collection', documentPath: '/owned/collection.images',
+        format: pdf ? 'pdf' : 'images', contentRevision: 'original-pixels', parserRevision: 'images-1', packageId: 'package', packageVersion: '1',
+        position: { parserRevision: 'images-1', resource: 'image-0', blockId: 'page-0', offset: 0 },
+        appearance: { writingMode: 'auto', font: 'source', fontSize: 24, lineHeight: 1.6, letterSpacing: 0 },
+        totalBlocks: 3, totalPages: 3, progression: null, fidelity: [] },
+      firstOrdinal: 0,
+      blocks: Array.from({ length: 3 }, (_, index) => ({ resource: `image-${index}`, id: `page-${index}`, kind: 'image',
+        text: pdf ? ['東京', '大阪', '京都'][index] : '', readings: [], image: { resourceId: `image-${index}`, alt: `Original ${index + 1}` }, page: index, writingMode: null })),
+      previous: null, next: null,
+    };
+    const provider: OcrProvider = { id: 'fixture-sdk', label: 'Fixture on-device provider', revision: '1',
+      availability: 'ready', languages: ['ja-JP'], scripts: ['Jpan'], languageProvenance: 'Fixture SDK', reason: null };
+    let settings: ImageReaderSettings = { fit: 'height', paired: false, firstPageSingle: false, collate: true,
+      direction: 'ltr', showOverlay: true, showAnnotations: true };
+    const originals = new Map<string, string>();
+    const recognized = new Map<string, OcrPage>();
+    const evidence = new Map<string, OcrEvidence>();
+    const correctionReceipts = new Map<string, OcrPage>();
+    let loseCorrectionReceipt = true;
+    const texts = [orientation ? '日本語を読む' : '東京', '大阪', '京都'];
+    texts.forEach((text, index) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800; canvas.height = 1200;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('A real raster fixture requires Canvas2D');
+      context.fillStyle = '#fff'; context.fillRect(0, 0, 800, 1200);
+      context.fillStyle = '#111'; context.font = '96px sans-serif';
+      const vertical = index === 0 && orientation !== null;
+      if (vertical) Array.from(text).forEach((glyph, index) => context.fillText(glyph, 100, 200 + index * 100));
+      else context.fillText(text, 100, 250);
+      const measured = context.measureText(vertical ? '語' : text);
+      const x = (100 - measured.actualBoundingBoxLeft) / 800, right = (100 + measured.actualBoundingBoxRight) / 800;
+      const y = ((vertical ? 200 : 250) - measured.actualBoundingBoxAscent) / 1200;
+      const bottom = ((vertical ? 200 + (Array.from(text).length - 1) * 100 : 250) + measured.actualBoundingBoxDescent) / 1200;
+      const resourceId = `image-${index}`;
+      let reading: OcrRegion | null = null;
+      if (index === 0 && !vertical) {
+        context.font = '28px sans-serif'; context.fillText('とうきょう', 100, 140);
+        const annotation = context.measureText('とうきょう');
+        const left = (100 - annotation.actualBoundingBoxLeft) / 800, right = (100 + annotation.actualBoundingBoxRight) / 800;
+        const top = (140 - annotation.actualBoundingBoxAscent) / 1200, bottom = (140 + annotation.actualBoundingBoxDescent) / 1200;
+        reading = { id: 'reading-0', text: 'とうきょう', quad: {
+          topLeft: { x: left, y: top }, topRight: { x: right, y: top }, bottomRight: { x: right, y: bottom },
+          bottomLeft: { x: left, y: bottom } }, candidates: [{ text: 'とうきょう', confidence: 0.9 }],
+          language: 'ja-JP', orientation: 'horizontal', readingOf: 'line-0' };
+      }
+      originals.set(resourceId, canvas.toDataURL('image/png'));
+      recognized.set(resourceId, { sourceId: source.source.id, contentRevision: source.source.contentRevision,
+        resourceId, ocrRevision: 1, provider, width: 800, height: 1200, crop: null,
+        regions: [{ id: `line-${index}`, text, quad: { topLeft: { x, y }, topRight: { x: right, y },
+          bottomRight: { x: right, y: bottom }, bottomLeft: { x, y: bottom } },
+          candidates: [{ text, confidence: 0.9 }], language: 'ja-JP', orientation: vertical ? orientation : 'horizontal', readingOf: null },
+        ...(reading ? [reading] : [])] });
+    });
+    for (const original of recognized.values()) evidence.set(`${original.resourceId}:1`, {
+      sourceId: original.sourceId, resourceId: original.resourceId, ocrRevision: 1, parentRevision: null,
+      request: null, correction: null, package: null, result: {
+        requestId: crypto.randomUUID(), provider, width: original.width, height: original.height,
+        crop: null, regions: structuredClone(original.regions),
+      },
+    });
+    const requests: Record<string, unknown>[] = [];
+    let firstAnalysis: () => void = () => {}, secondAnalysis: () => void = () => {};
+    const documentAnalysisControl = {
+      first: new Promise<void>(resolve => { firstAnalysis = resolve; }),
+      second: new Promise<void>(resolve => { secondAnalysis = resolve; }),
+    };
+    let analysisCount = 0;
+    let practiceSession: Record<string, unknown> | null = null;
+    let practiceReceipt: unknown = null;
+    let losePracticeReceipt = true;
+    const reservations = new Set<string>(), cancellations = new Set<string>();
+    const actionReceipts = new Map<string, { request: OcrRequest; recovery: OcrRecovery }>();
+    let markEntered: () => void = () => {}, markFinished: () => void = () => {};
+    const ocrControl: Window['__imageOcrControl'] = { hold: window.__imageOcrInitial?.hold ?? false,
+      fail: window.__imageOcrInitial?.fail ?? null,
+      entered: new Promise<void>(resolve => { markEntered = resolve; }),
+      finished: new Promise<void>(resolve => { markFinished = resolve; }) };
+    let markPicker: () => void = () => {};
+    const importControl: Window['__imageImportControl'] = { hold: false,
+      entered: new Promise<void>(resolve => { markPicker = resolve; }) };
+    let markEligibility: () => void = () => {};
+    const eligibilityControl: Window['__imageEligibilityControl'] = { hold: false,
+      entered: new Promise<void>(resolve => { markEligibility = resolve; }) };
+    const imageUriControl = { available: true };
+    const unsaved = new Set(window.__imageUnsaved ?? []);
+    let nextRead = 0;
+    const boundedReads = new Map<string, { completion: Promise<void> | null; cancelled: boolean }>();
+    const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+    Object.assign(window, {
+      isTauri: true, __MLEARN_MEDIA_BASE__: 'http://127.0.0.1/fixture-media/', __imageReaderRequests: requests,
+      __imageOcrControl: ocrControl,
+      __imageImportControl: importControl,
+      __imageEligibilityControl: eligibilityControl,
+      __imageUriControl: imageUriControl,
+      __documentAnalysisControl: documentAnalysisControl,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1, unregisterCallback: () => {},
+        invoke: async function invoke(command: string, args: Record<string, unknown>): Promise<unknown> {
+          if (command === 'plugin:event|listen') return 1;
+          if (command === 'window_material_active') return false;
+          if (command === 'cancel_source_open') return;
+          if (command === 'begin_bounded_read') {
+            if (boundedReads.size >= 2) throw { code: 'busy', message: 'Fixture read capacity is occupied' };
+            const id = `fixture-read-${++nextRead}`;
+            boundedReads.set(id, { completion: null, cancelled: false });
+            return id;
+          }
+          if (command === 'cancel_bounded_read') {
+            const id = String(args.id), ticket = boundedReads.get(id);
+            if (!ticket) return;
+            ticket.cancelled = true;
+            if (ticket.completion) await ticket.completion;
+            else boundedReads.delete(id);
+            return;
+          }
+          if (command === 'execute_bounded_read') {
+            const id = String(args.id), ticket = boundedReads.get(id);
+            if (!ticket || ticket.completion) throw { code: 'invalid_bounded_read', message: 'Fixture read is not available' };
+            if (!['search_document', 'prepare_source_practice'].includes(JSON.parse(String(args.request)).type)) {
+              boundedReads.delete(id);
+              throw new Error('This image fixture supports search and source Practice preparation');
+            }
+            const execution = invoke('runtime_execute', args);
+            ticket.completion = execution.then(() => {}, () => {});
+            try {
+              const value = await execution;
+              if (ticket.cancelled) throw { code: 'cancelled', message: 'Fixture read cancelled' };
+              return value;
+            } finally { boundedReads.delete(id); }
+          }
+          if (command === 'ocr_providers') return JSON.stringify([provider]);
+          if (command === 'pick_images') {
+            requests.push({ type: command, folder: args.folder }); markPicker();
+            if (importControl.hold) await new Promise<void>(resolve => { importControl.release = resolve; });
+            return { paths: ['/fixture/one.png', '/fixture/two.png', '/fixture/three.png'], title: 'Original image collection' };
+          }
+          if (command === 'reserve_ocr') {
+            const id = String(args.jobId);
+            if (reservations.size) throw new Error('Native recognition is already admitted');
+            reservations.add(id); requests.push({ type: command, jobId: id }); return;
+          }
+          if (command === 'cancel_ocr') {
+            cancellations.add(String(args.jobId)); requests.push({ type: command, jobId: args.jobId }); return;
+          }
+          if (command === 'recognize_image') {
+            const request: OcrRequest = JSON.parse(JSON.stringify(args.request));
+            if (!reservations.has(request.requestId)) throw new Error('Missing native recognition admission');
+            requests.push({ type: command, jobId: args.jobId, request }); markEntered();
+            try {
+              if (actionReceipts.has(request.requestId)) throw new Error('Terminal OCR requests require native recovery, not another inference');
+              actionReceipts.set(request.requestId, { request, recovery: { state: 'pending' } });
+              if (ocrControl.hold) await new Promise<void>(resolve => { ocrControl.release = resolve; });
+              if (cancellations.has(request.requestId) || ocrControl.fail === 'cancelled') {
+                ocrControl.fail = null;
+                actionReceipts.set(request.requestId, { request, recovery: { state: 'cancelled' } });
+                throw new Error('Native recognition failed and cancelled before publication');
+              }
+              const original = recognized.get(request.resourceId);
+              if (!original) throw new Error('Missing native original');
+              const regions = structuredClone(original.regions);
+              if (request.crop) {
+                const { x, y, width, height } = request.crop;
+                regions.push({ id: 'crop-line', text: '区域', quad: {
+                  topLeft: { x, y }, topRight: { x: x + width, y }, bottomRight: { x: x + width, y: y + height },
+                  bottomLeft: { x, y: y + height } }, candidates: [{ text: '区域', confidence: 0.8 }],
+                  language: 'ja-JP', orientation: 'horizontal', readingOf: null });
+              }
+              const result = { ...original, ocrRevision: original.ocrRevision + 1, crop: request.crop, regions };
+              recognized.set(request.resourceId, result); unsaved.delete(request.resourceId);
+              actionReceipts.set(request.requestId, { request, recovery: { state: 'completed', page: result } });
+              if (ocrControl.fail === 'committed') {
+                ocrControl.fail = null;
+                throw new Error('Native recognition completion receipt lost');
+              }
+              return JSON.stringify({ type: 'ocr_page', page: result });
+            } finally { reservations.delete(request.requestId); markFinished(); }
+          }
+          if (command === 'image_page_uri') {
+            requests.push({ type: command, resourceId: args.resourceId, crop: args.crop ?? null });
+            if (!imageUriControl.available) throw new Error('fixture-original-unavailable');
+            const uri = originals.get(String(args.resourceId));
+            if (!uri) throw new Error('Unknown original image');
+            if (object(args.crop)) {
+              const crop = args.crop;
+              if (![crop.x, crop.y, crop.width, crop.height].every(value => typeof value === 'number' && Number.isFinite(value)))
+                throw new Error('Malformed original-pixel crop');
+              const original = new Image(); original.src = uri; await original.decode();
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.ceil(Number(crop.width) * original.naturalWidth));
+              canvas.height = Math.max(1, Math.ceil(Number(crop.height) * original.naturalHeight));
+              const context = canvas.getContext('2d');
+              if (!context) throw new Error('Original-pixel crop unavailable');
+              context.drawImage(original, Number(crop.x) * original.naturalWidth, Number(crop.y) * original.naturalHeight,
+                Number(crop.width) * original.naturalWidth, Number(crop.height) * original.naturalHeight,
+                0, 0, canvas.width, canvas.height);
+              return canvas.toDataURL('image/png');
+            }
+            return uri;
+          }
+          if (command !== 'runtime_execute') throw new Error(`Unexpected native action: ${command}`);
+          const request: unknown = JSON.parse(String(args.request));
+          if (!object(request) || typeof request.type !== 'string') throw new Error('Invalid fixture action');
+          requests.push(request);
+          switch (request.type) {
+            case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
+              installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['text.analyze.v1'] }],
+              availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true } });
+            case 'recent_sources': return JSON.stringify({ type: 'sources', sources: [] });
+            case 'recent_documents': return JSON.stringify({ type: 'documents', sources: [source.source] });
+            case 'import_image_collection': return JSON.stringify({ type: 'document', window: source });
+            case 'resume_document': return JSON.stringify({ type: 'document', window: source });
+            case 'search_document': {
+              if (!object(request.query) || request.query.scope !== 'recognized_pages' || request.query.text !== '大阪'
+                || request.query.after !== null) throw new Error('Unexpected saved-recognition search fixture query');
+              const original = recognized.get('image-1');
+              if (!original) throw new Error('Missing saved page');
+              return JSON.stringify({ type: 'document_search', page: {
+                sourceId: source.source.id, contentRevision: source.source.contentRevision,
+                parserRevision: source.source.parserRevision, scope: 'recognized_pages', text: '大阪',
+                scanned: 3, total: 3, unavailable: 0, next: null,
+                hits: [{ position: { parserRevision: 'images-1', resource: 'image-1', blockId: 'page-1', offset: 0 },
+                  anchor: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
+                    packageId: 'package', packageVersion: '1', text: '大阪',
+                    locator: { kind: 'image', resourceId: 'image-1', pageIndex: 1, ocrRevision: original.ocrRevision,
+                      regionId: 'line-1', contextStart: 0, selectionStart: 0, selectionEnd: 6 } } }],
+              } });
+            }
+            case 'return_source_anchor': {
+              const anchor: SourceAnchor = JSON.parse(String(args.request)).anchor;
+              if (anchor.locator.kind !== 'image' || anchor.locator.resourceId !== 'image-1'
+                || anchor.text !== '大阪' || anchor.locator.selectionStart !== 0 || anchor.locator.selectionEnd !== 6)
+                throw new Error('Unexpected original search span');
+              const original = recognized.get(anchor.locator.resourceId);
+              if (!original || original.ocrRevision !== anchor.locator.ocrRevision) throw new Error('Missing immutable searched page');
+              source.source.position = { parserRevision: 'images-1', resource: 'image-1', blockId: 'page-1', offset: 0 };
+              return JSON.stringify({ type: 'image_material_source', anchor, page: original,
+                window: { ...source, firstOrdinal: 1, blocks: source.blocks.slice(1) } });
+            }
+            case 'analyze_document': {
+              if (++analysisCount === 1) firstAnalysis(); else secondAnalysis();
+              return JSON.stringify({ type: 'document_analysis', batch: {
+              sourceId: source.source.id, contentRevision: source.source.contentRevision,
+              parserRevision: source.source.parserRevision, packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
+              blocks: source.blocks.map(block => ({ resource: block.resource, blockId: block.id, start: 0, text: block.text, tokens: [] })),
+              knowledge: [], annotations: [],
+            } }); }
+            case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
+              sourceId: source.source.id, parserRevision: source.source.parserRevision, nextOffset: null,
+              items: source.blocks.map(block => ({ label: `Page ${Number(block.page) + 1}`,
+                position: { parserRevision: source.source.parserRevision, resource: block.resource, blockId: block.id, offset: 0 } })),
+            } });
+            case 'document_window': {
+              const position = request.position;
+              const index = object(position) ? source.blocks.findIndex(block =>
+                block.resource === position.resource && block.id === position.blockId) : 0;
+              if (index < 0) throw new Error('Requested source window is unavailable');
+              return JSON.stringify({ type: 'document', window: { ...source, firstOrdinal: index, blocks: source.blocks.slice(index) } });
+            }
+            case 'checkpoint_document':
+              if (!object(request.checkpoint) || !object(request.checkpoint.position)) throw new Error('Missing original position');
+              Object.assign(source.source, { position: request.checkpoint.position });
+              return JSON.stringify({ type: 'document', window: source });
+            case 'image_reader_settings': return JSON.stringify({ type: 'image_reader_settings', sourceId: source.source.id, settings });
+            case 'save_image_reader_settings':
+              if (!object(request.settings)) throw new Error('Missing accepted image settings');
+              Object.assign(settings, request.settings);
+              return JSON.stringify({ type: 'image_reader_settings', sourceId: source.source.id, settings });
+            case 'image_page': {
+              const index = Number(request.pageIndex), block = source.blocks[index];
+              if (!block) throw new Error('No such original page');
+              return JSON.stringify({ type: 'image_page', page: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
+                pageIndex: index, resourceId: block.resource, position: {
+                  parserRevision: 'images-1', resource: block.resource, blockId: block.id, offset: 0 } } });
+            }
+            case 'read_ocr': return JSON.stringify({ type: 'ocr_cached', page: unsaved.has(String(request.resourceId)) ? null
+              : recognized.get(String(request.resourceId)) ?? null });
+            case 'ocr_recovery': {
+              const original: OcrRequest = JSON.parse(String(args.request)).request;
+              const receipt = actionReceipts.get(original.requestId);
+              if (receipt && JSON.stringify(receipt.request) !== JSON.stringify(original)) throw new Error('Changed OCR recovery request');
+              return JSON.stringify({ type: 'ocr_recovery', recovery: receipt?.recovery ?? { state: 'unknown' } });
+            }
+            case 'ocr_evidence': {
+              const value = evidence.get(`${request.resourceId}:${request.ocrRevision}`);
+              if (!value) throw new Error('Unknown immutable recognition evidence');
+              return JSON.stringify({ type: 'ocr_evidence', evidence: value });
+            }
+            case 'correct_ocr': {
+              const correction: OcrCorrection = JSON.parse(String(args.request)).correction;
+              let saved = correctionReceipts.get(correction.commandId);
+              if (!saved) {
+                const original = recognized.get(correction.resourceId);
+                if (!original || original.ocrRevision !== correction.expectedRevision) throw new Error('Native correction revision conflict');
+                saved = { ...original, ocrRevision: original.ocrRevision + 1,
+                  regions: original.regions.map(region => region.id === correction.region.id ? structuredClone(correction.region) : region) };
+                recognized.set(saved.resourceId, saved); correctionReceipts.set(correction.commandId, saved);
+                evidence.set(`${saved.resourceId}:${saved.ocrRevision}`, { sourceId: saved.sourceId, resourceId: saved.resourceId,
+                  ocrRevision: saved.ocrRevision, parentRevision: original.ocrRevision,
+                  request: null, result: null, correction, package: null });
+              }
+              if (loseCorrectionReceipt) {
+                loseCorrectionReceipt = false;
+                return JSON.stringify({ type: 'error', code: 'unavailable', message: 'Correction receipt lost' });
+              }
+              return JSON.stringify({ type: 'ocr_page', page: saved });
+            }
+            case 'analyze_ocr': {
+              const original = recognized.get(String(request.resourceId));
+              if (!original) throw new Error('Missing immutable recognition');
+              const ids = request.regionIds;
+              if (!Array.isArray(ids)) throw new Error('Missing bounded original regions');
+              const selected = original.regions.filter(region => ids.includes(region.id));
+              const regions = selected.map(region => ({ regionId: region.id, text: region.text,
+                tokens: orientation && region.id === 'line-0' ? [
+                  { start: 0, end: 9, text: '日本語', targets: ['first-word'] },
+                  { start: 9, end: 12, text: 'を', targets: [] },
+                  { start: 12, end: 18, text: '読む', targets: ['last-word'] },
+                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, targets: [region.id] }] }));
+              return JSON.stringify({ type: 'ocr_analysis', batch: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
+                resourceId: original.resourceId, ocrRevision: original.ocrRevision, packageId: 'package', packageVersion: '1',
+                packageRevision: 'a'.repeat(64), regions, knowledge: [],
+                annotations: regions.flatMap(region => region.tokens.filter(token => token.targets.length)
+                  .map(token => ({ regionId: region.regionId, tokenStart: token.start, status }))) } });
+            }
+            case 'inspect_target': return JSON.stringify({ type: 'entry', packageVersion: '1', packageRevision: 'a'.repeat(64),
+              entry: { targetId: 'line-0', headword: '東京', reading: 'とうきょう', partOfSpeech: 'noun', definition: 'Tokyo',
+                summary: 'Tokyo', senses: withSenses === 'one' ? [
+                  { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+                ] : withSenses ? [
+                  { heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] },
+                  { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+                ] : null, attribution: 'Fixture dictionary', capabilities: [{ id: 'reading', label: 'Reading' }] },
+              knowledge: { projections: [], claim: 'untracked' } });
+            case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
+              packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
+                summary: { targetId, headword: '東京', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
+            case 'capture_materials': {
+              if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
+              return JSON.stringify({ type: 'material_captured', results: request.batch.commands.map(command => {
+                if (!object(command) || typeof command.commandId !== 'string') throw new Error('Missing capture command identity');
+                return { state: 'saved', commandId: command.commandId, materialId: `material-${'c'.repeat(64)}`, committedRevision: 1, reused: false };
+              }) });
+            }
+            case 'material_eligibility': {
+              if (eligibilityControl.hold) {
+                markEligibility();
+                await new Promise<void>(resolve => { eligibilityControl.release = resolve; });
+              }
+              return JSON.stringify({ type: 'material_eligibility', items: [{
+                target: { packageId: 'package', targetId: 'line-0' }, availability: { state: 'existing', materialId: 'saved-tokyo', excluded: false }, externalStorage: [] }] });
+            }
+            case 'prepare_source_practice': {
+              if (!Array.isArray(request.targets)) throw new Error('Missing source Practice targets');
+              return JSON.stringify({ type: 'source_practice', items: request.targets.map(target => {
+                if (!object(target)) throw new Error('Invalid source Practice target');
+                return { ...target, packageId: request.packageId, packageRevision: request.packageRevision,
+                  capabilities: ['package:meaning'] };
+              }) });
+            }
+            case 'review': {
+              if (!object(request.command) || request.command.kind !== 'start' || !object(request.command.start))
+                throw new Error('Source practice must use the shared native Start command');
+              const start = request.command.start;
+              if (!object(start.mode) || start.mode.kind !== 'target_practice' || !Array.isArray(start.mode.items)
+                || !object(start.mode.items[0])) throw new Error('Missing finite source practice membership');
+              if (practiceReceipt !== null && practiceReceipt !== start.commandId) throw new Error('Practice retry changed command identity');
+              practiceReceipt = start.commandId;
+              practiceSession ??= { id: start.sessionId, revision: 1, mode: start.mode, state: 'active', completed: 0,
+                total: 1, canUndo: false, message: null, encounter: {
+                  id: 'practice-encounter', workId: 'practice-work', targetId: start.mode.items[0].targetId,
+                  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), probeId: 'written',
+                  probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
+                  requiredMedia: null, supplied: [], correction: false,
+                  targets: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
+                    key: { packageId: 'package', targetId: start.mode.items[0].targetId, capability: 'package:meaning' } }],
+                  task: { revision: 1, responseSpec: { kind: 'self_report' },
+                    attribution: 'Fixture package', limitations: 'Recall only' },
+                  conditions: { revealed: false, exposureCount: 1, assistance: ['source'], delivery: 'not_required' },
+                } };
+              if (losePracticeReceipt) {
+                losePracticeReceipt = false;
+                return JSON.stringify({ type: 'error', code: 'unavailable', message: 'Practice admission receipt lost' });
+              }
+              return JSON.stringify({ type: 'review', commit: { commandId: start.commandId, committedRevision: 1, session: practiceSession } });
+            }
+            case 'review_sessions': return JSON.stringify({ type: 'review_sessions', sessions: practiceSession ? [practiceSession] : [] });
+            case 'review_session':
+              if (!practiceSession || practiceSession.id !== request.sessionId) throw new Error('Missing admitted practice');
+              return JSON.stringify({ type: 'review_session', session: practiceSession });
+            case 'materials': return JSON.stringify({ type: 'materials', page: { items: [], next: null } });
+            default: throw new Error(`Unexpected image-source operation: ${request.type}`);
+          }
+        },
+      },
+    });
+  }, { theme, orientation, pdf, withSenses, status });
+  await page.goto(home ? '/' : '/reader?id=scan-book');
+  if (home) {
+    await page.getByRole('button', { name: 'Open document', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Open images', exact: true })).toBeEnabled();
+    return;
+  }
+  if (pdf) {
+    await readerOptions(page);
+    await expect(page.getByRole('button', { name: 'View PDF pages', exact: true })).toBeVisible();
+    return;
+  }
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  if (recognized) await expect(canvas(page).getByRole('button', { name: `${orientation ? '日本語' : '東京'}: ${status.replaceAll('_', ' ')}`, exact: true })).toBeVisible();
+}
+
+for (const width of [1500, 1080, 393]) {
+test(`Reader toolbar and status strip keep the golden image controls accessible at ${width}px @reader @settings`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  const toolbar = await page.getByTestId('reader-toolbar').boundingBox();
+  if (!toolbar) throw new Error('Reader toolbar geometry is unavailable');
+  const controls = [page.getByRole('button', { name: 'Home', exact: true }),
+    page.getByRole('combobox', { name: /^Image fit:/ }), page.getByRole('combobox', { name: /^Page layout:/ }),
+    page.getByRole('combobox', { name: /^Page order:/ }), page.getByRole('button', { name: 'First page alone', exact: true }),
+    page.getByRole('button', { name: 'Previous page', exact: true }), page.getByRole('button', { name: 'Next page', exact: true }),
+    page.getByRole('button', { name: /^(Show|Hide) vocabulary$/ })];
+  const centers = new Set<number>();
+  for (const control of controls) {
+    const box = await control.boundingBox();
+    if (!box) throw new Error('Reader control geometry is unavailable');
+    expect(box.y).toBeGreaterThanOrEqual(toolbar.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(toolbar.y + toolbar.height);
+    if (width >= 900) {
+      centers.add(Math.round((box.y + box.height / 2) / 8));
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    } else expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  if (width >= 900) expect(centers.size).toBe(1);
+  for (const name of ['Previous page', 'Next page', 'Home']) {
+    const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  }
+  await expect(page.getByTestId('reader-title')).toBeVisible();
+  const footer = page.getByTestId('reader-status');
+  await expect(footer.getByRole('button', { name: 'Reading annotations: On', exact: true })).toHaveCount(1);
+  await expect(footer.getByRole('combobox', { name: /^Show tooltip on:/ })).toHaveCount(1);
+  // Crop and the magnifier key live where their effect is seen; OCR diagnostics are not chrome.
+  await expect(footer.getByRole('button', { name: 'Crop: Off', exact: true })).toHaveCount(1);
+  await expect(footer.getByText('Press Z to open magnifier', { exact: true })).toBeVisible();
+  await expect(footer.getByRole('button', { name: 'OCR reading filter: Off', exact: true })).toHaveCount(0);
+  const tools = await pageTools(page);
+  for (const name of ['Cover printed readings', 'Magnifier'])
+    await expect(tools.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await page.screenshot({ path: testInfo.outputPath('reader-toolbar.png') });
+  const options = await readerOptions(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(options.getByRole('combobox', { name: /^Source language:/ })).toBeVisible();
+  await options.getByRole('button', { name: 'Search source', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Search source', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('reader-image-search.png') });
+});
+}
+
+test('Reader opens the shared document entry from its source options @reader @home', async ({ page }) => {
+  await start(page);
+  await (await readerOptions(page)).getByRole('button', { name: 'Open another document', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Open a document', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open images', exact: true })).toBeEnabled();
+});
+
+for (const width of [1500, 393]) {
+test(`Reader chrome preserves the dark reference materials at ${width}px @reader @settings`, async ({ page }, info) => {
+  const dark = builtInThemes.find(theme => theme.id === 'mlearn.dark-quartz');
+  if (!dark) throw new Error('Dark Quartz fixture is unavailable');
+  await page.setViewportSize({ width, height: 900 });
+  await start(page, false, null, false, false, dark);
+  await expect(page.getByTestId('reader-title')).toBeInViewport({ ratio: 1 });
+  const toolbar = page.getByTestId('reader-toolbar');
+  const footer = page.getByTestId('reader-status');
+  await expect(page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true })).toBeVisible();
+  await expect(footer.getByRole('button', { name: /^Debug/ })).toHaveCount(0);
+  const title = await toolbar.getByTestId('reader-title').boundingBox();
+  const frame = await toolbar.boundingBox();
+  if (!title || !frame) throw new Error('Reader chrome geometry is unavailable');
+  expect(title.x + title.width).toBeLessThanOrEqual(width);
+  expect(frame.height).toBeLessThanOrEqual(width < 700 ? 112 : 52);
+  await page.screenshot({ path: info.outputPath(`reader-dark-chrome-${width}.png`) });
+});
+}
+
+for (const width of [1080, 390]) {
+for (const status of ['claimed_known', 'claimed_unknown']) {
+test(`original image hit areas preserve publisher pixels for ${status} at ${width} @reader`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page, false, null, false, false, initialTheme, status);
+  const word = page.locator('[data-ocr-region="line-0"]').getByRole('button');
+  await expect(word).toHaveAccessibleName(`東京: ${status.replaceAll('_', ' ')}`);
+  await page.screenshot({ path: testInfo.outputPath('original-image-annotation.png') });
+  // Transparent descendants alone do not suppress a button's own underline.
+  await expect(word).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+  await word.click();
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+});
+}
+}
+
+for (const width of [1080, 390]) {
+test(`source image retry recovers original pixels without repeating recognition at ${width} @reader`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  await start(page, true);
+  await page.evaluate(() => { window.__imageUriControl.available = false; });
+  await page.getByRole('button', { name: 'Open images', exact: true }).click();
+  await expect(page.getByTestId('reader-status').getByRole('alert')).toHaveText('This page couldn’t be shown.');
+  const retry = page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByTestId('reader-image-loading')).not.toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('source-unavailable.png') });
+  await page.evaluate(() => { window.__imageUriControl.available = true; });
+  await retry.click();
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  const requests = await page.evaluate(() => window.__imageReaderRequests);
+  expect(requests.filter(request => request.type === 'image_page_uri' && request.resourceId === 'image-0')).toHaveLength(2);
+  expect(requests.filter(request => request.type === 'analyze_ocr')).toHaveLength(1);
+  expect(requests.filter(request => request.type === 'recognize_image')).toHaveLength(0);
+  await page.screenshot({ path: testInfo.outputPath('source-recovered.png') });
+});
+}
+
+test('original PDF presentation does not analyze hidden document text during source navigation @reader', async ({ page }) => {
+  await start(page, false, null, true);
+  await page.evaluate(() => window.__documentAnalysisControl.first);
+  await page.getByRole('button', { name: 'View PDF pages', exact: true }).click();
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('2/3');
+  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'analyze_document').length)).toBe(1);
+  await readerOptions(page);
+  await page.getByRole('button', { name: 'Read PDF text', exact: true }).click();
+  await page.evaluate(() => window.__documentAnalysisControl.second);
+  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'analyze_document').length)).toBe(2);
+});
+
+for (const width of [1080, 390]) {
+for (const orientation of ['topToBottom', 'vertical-rl'] as const) {
+test(`vertical source tokens follow their original column for ${orientation} observations at ${width} @reader`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  await start(page, false, orientation);
+  const first = await canvas(page).getByRole('button', { name: '日本語: untracked', exact: true }).boundingBox();
+  const last = await canvas(page).getByRole('button', { name: '読む: untracked', exact: true }).boundingBox();
+  const column = await page.locator('[data-ocr-region="line-0"]').boundingBox();
+  expect(first).not.toBeNull(); expect(last).not.toBeNull(); expect(column).not.toBeNull();
+  expect(first!.height).toBeGreaterThan(column!.height * 0.35);
+  expect(last!.y).toBeGreaterThan(column!.y + column!.height * 0.5);
+  expect(last!.y).toBeGreaterThanOrEqual(first!.y + first!.height - 1);
+  expect(last!.x).toBeLessThan(first!.x + first!.width);
+  expect(last!.x + last!.width).toBeGreaterThan(first!.x);
+  await page.screenshot({ path: testInfo.outputPath('vertical-source-word-alignment.png') });
+});
+}
+}
+
+for (const folder of [false, true]) {
+test(`Home admits an actual selected image ${folder ? 'folder' : 'collection'} through the existing native source owner @home @reader`, async ({ page }, testInfo) => {
+  if (!folder) await page.setViewportSize({ width: 390, height: 844 });
+  await start(page, true);
+  const entry = page.getByRole('button', { name: folder ? 'Open image folder' : 'Open images', exact: true });
+  await entry.scrollIntoViewIfNeeded();
+  const bounds = await entry.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  if (folder) expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath('home-image-entry.png') });
+  await entry.click();
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  const requests = await page.evaluate(() => window.__imageReaderRequests);
+  expect(requests.find(request => request.type === 'pick_images')).toEqual({ type: 'pick_images', folder });
+  expect(requests.find(request => request.type === 'import_image_collection')).toMatchObject({
+    packageId: 'package', paths: ['/fixture/one.png', '/fixture/two.png', '/fixture/three.png'], title: 'Original image collection',
+  });
+  await page.screenshot({ path: testInfo.outputPath('home-image-admitted.png') });
+});
+}
+
+test('source entry requires an explicit replacement for an unavailable language @reader @watch @home @settings', async ({ page }) => {
+  await start(page, true);
+  for (const [route, action] of [['reader', 'Open document'], ['watch', 'Open local video']]) {
+    await page.goto(`/${route}?packageId=unavailable-package`);
+    await expect(page.getByRole('alert')).toHaveText('The selected source language is unavailable. Choose an installed package.');
+    await expect(page.getByRole('button', { name: action, exact: true })).toBeDisabled();
+    await page.getByRole('combobox', { name: /^Source language:/ }).click();
+    await page.getByRole('option', { name: 'Fixture language', exact: true }).click();
+    await expect(page.getByRole('button', { name: action, exact: true })).toBeEnabled();
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  }
+});
+
+test('cancelled native image selection cannot admit or navigate a late picker result @home @reader', async ({ page }) => {
+  await start(page, true);
+  await page.evaluate(() => { window.__imageImportControl.hold = true; });
+  await page.getByRole('button', { name: 'Open images', exact: true }).click();
+  await page.evaluate(() => window.__imageImportControl.entered);
+  await page.getByRole('button', { name: 'Cancel image opening', exact: true }).click();
+  await page.evaluate(() => {
+    if (!window.__imageImportControl.release) throw new Error('Native image selection was not held');
+    window.__imageImportControl.release();
+  });
+  await expect(page.getByRole('button', { name: 'Open images', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'import_image_collection'))).toHaveLength(0);
+  await expect(page.getByTestId('reader-image-ready')).toHaveCount(0);
+});
+
+test('source practice retries one frozen request and opens its actually admitted shared encounter @reader @practice @review', async ({ page }, testInfo) => {
+  await start(page);
+  const words = page.getByTestId('reader-side-panel');
+  for (const width of [1080, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const action = words.getByRole('button', { name: 'Practise', exact: true });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`source-word-practice-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await words.getByRole('button', { name: 'Practise', exact: true }).click();
+  await expect(words.getByRole('alert')).toHaveText('Practice couldn’t start.');
+  await words.getByRole('button', { name: 'Close vocabulary', exact: true }).click();
+  await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  await expect(words.getByRole('alert')).toHaveText('Practice couldn’t start.');
+  await words.getByRole('button', { name: 'Retry Practise', exact: true }).click();
+  await expect(page).toHaveURL(/\/review\?sessionId=/);
+  await expect(page.getByText('Word Practice', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeVisible();
+  const starts = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'review'));
+  expect(starts).toHaveLength(2);
+  expect(starts[1]).toEqual(starts[0]);
+  expect(starts[0]).toMatchObject({ command: { kind: 'start', start: { mode: { kind: 'target_practice', assistance: ['source'], items: [{
+    targetId: 'line-0', source: { text: '東京', locator: { kind: 'image', resourceId: 'image-0',
+      ocrRevision: 1, regionId: 'line-0', contextStart: 0, selectionStart: 0, selectionEnd: 6 } },
+  }] } } } });
+  await page.screenshot({ path: testInfo.outputPath('source-word-native-practice-entry.png') });
+});
+
+for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'narrow', width: 390, height: 844 }]) {
+test(`recognition correction retains uncertain identity, refreshes alignment and exposes original evidence on ${viewport.name} @reader @ocr`, async ({ page }, testInfo) => {
+  await page.setViewportSize(viewport);
+  await start(page);
+  const debug = page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true });
+  await debug.click();
+  const dialog = page.getByTestId('reader-recognition-panel');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('recognition-region-draft.png') });
+  await dialog.getByRole('button', { name: 'Correct recognized text', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Recognized text', exact: true }).fill('東京都');
+  await dialog.getByRole('button', { name: 'Adjust area', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Top left X', exact: true }).fill('15');
+  await dialog.getByRole('button', { name: 'Save correction', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
+  await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
+  await expect(debug).toBeFocused();
+  await debug.click();
+  await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
+  await expect(dialog.getByRole('textbox', { name: 'Recognized text', exact: true })).toHaveValue('東京都');
+  await dialog.getByRole('button', { name: 'Retry same correction', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: 'Recognized text', exact: true }).fill('Unsaved draft');
+  await dialog.getByRole('button', { name: 'Reload saved text', exact: true }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Recognized text', exact: true })).toHaveValue('東京都');
+  await dialog.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(page.getByTestId('ocr-evidence')).toContainText('"ocrRevision": 2');
+  await dialog.getByRole('button', { name: 'Earlier version', exact: true }).click();
+  await expect(page.getByTestId('ocr-evidence')).toContainText('"ocrRevision": 1');
+  const raw = JSON.parse(await page.getByTestId('ocr-evidence').innerText());
+  expect(raw.result.regions[0].text).toBe('東京');
+  expect(raw.correction).toBeNull();
+  const corrections = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'correct_ocr'));
+  expect(corrections).toHaveLength(2); expect(corrections[1]).toEqual(corrections[0]);
+  expect(corrections[0]).toMatchObject({ correction: { expectedRevision: 1,
+    region: { text: '東京都', quad: { topLeft: { x: 0.15 } } } } });
+  await page.screenshot({ path: testInfo.outputPath('recognition-correction-evidence.png') });
+  await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  await expect(canvas(page).getByRole('button', { name: '東京都: untracked', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'image_page_uri' && request.crop === null && request.resourceId === 'image-0').length)).toBe(1);
+});
+}
+
+for (const width of [1080, 393]) {
+test(`dragged crop recognizes that original area in place without a dialog at ${width}px @reader @ocr`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true }).click();
+  const image = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
+  if (!image) throw new Error('Original image geometry is unavailable');
+  await page.mouse.move(image.x + image.width * 0.6, image.y + image.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(image.x + image.width * 0.8, image.y + image.height * 0.8);
+  await page.mouse.up();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(canvas(page).getByRole('button', { name: '区域: untracked', exact: true })).toBeVisible();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  const calls = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image'));
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ request: { sourceId: 'scan-book', resourceId: 'image-0',
+    contentRevision: 'original-pixels', providerId: 'fixture-sdk', recognitionLanguages: [] } });
+  const crop = (calls[0] as { request: { crop: { x: number; y: number; width: number; height: number } } }).request.crop;
+  expect(crop.x).toBeCloseTo(0.6, 1); expect(crop.y).toBeCloseTo(0.6, 1);
+  expect(crop.width).toBeCloseTo(0.2, 1); expect(crop.height).toBeCloseTo(0.2, 1);
+  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'image_page_uri'
+    && request.crop === null && request.resourceId === 'image-0').length)).toBe(1);
+  await page.screenshot({ path: testInfo.outputPath('crop-recognized-in-place.png') });
+});
+}
+
+for (const entry of ['keyboard', 'rail', 'search'] as const) {
+test(`${entry} source navigation cancels running recognition without waiting for SDK completion or publishing its stale result @reader @ocr`, async ({ page }, info) => {
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; });
+  await page.addInitScript(() => { window.__imageOcrInitial = { hold: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await expect(page.getByTestId('reader-recognizing')).toBeVisible();
+  await page.evaluate(() => window.__imageOcrControl.entered);
+  if (entry === 'keyboard') {
+    await page.getByRole('document', { name: 'Image pages', exact: true }).focus();
+    await page.keyboard.press('PageDown');
+  } else if (entry === 'rail') {
+    await page.getByRole('button', { name: /^Page 2/ }).click();
+  } else {
+    await (await readerOptions(page)).getByRole('button', { name: 'Search source', exact: true }).click();
+    const search = page.getByRole('dialog', { name: 'Search source', exact: true });
+    await search.getByRole('textbox', { name: 'Search this source', exact: true }).fill('大阪');
+    await search.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(search.getByRole('button', { name: '大阪', exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('recognized-search-desktop.png') });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: info.outputPath('recognized-search-phone.png') });
+    await search.getByRole('button', { name: '大阪', exact: true }).click();
+  }
+  await expect(page.getByTestId('reader-position')).toHaveText('2/3');
+  await expect(canvas(page).getByRole('button', { name: '大阪: untracked', exact: true })).toBeVisible();
+  const cancelled = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'cancel_ocr'));
+  expect(cancelled).toHaveLength(1);
+  await page.evaluate(() => {
+    if (!window.__imageOcrControl.release) throw new Error('Native inference was not held');
+    window.__imageOcrControl.release();
+  });
+  await page.evaluate(() => window.__imageOcrControl.finished);
+  await expect(page.getByTestId('reader-recognizing')).toHaveCount(0);
+  await expect(page.getByTestId('reader-position')).toHaveText('2/3');
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toHaveCount(0);
+  if (entry === 'search') {
+    const requests = await page.evaluate(() => window.__imageReaderRequests);
+    expect(requests.filter(request => request.type === 'recognize_image')).toHaveLength(1);
+    expect(requests.filter(request => request.type === 'return_source_anchor')).toHaveLength(1);
+    await page.evaluate(() => { window.__imageOcrControl.hold = false; });
+    await (await readerOptions(page)).getByRole('button', { name: 'Search source', exact: true }).click();
+    await page.getByRole('button', { name: 'Return to reading position', exact: true }).click();
+    await expect(page.getByTestId('reader-position')).toHaveText('1/3');
+    // Returning to the page whose recognition was cancelled starts it again.
+    await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image').length)).toBe(2);
+  }
+});
+}
+
+test('opening an unrecognized page recognizes it in place and a learner stop waits for Retry @reader @ocr', async ({ page }) => {
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageOcrInitial = { hold: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  const working = page.getByTestId('reader-recognizing');
+  await expect(working.getByRole('button', { name: 'Recognizing…', exact: true })).toBeVisible();
+  await expect(page.getByTestId('reader-side-panel').getByText('Recognizing…', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await working.getByRole('button', { name: 'Recognizing…', exact: true }).click();
+  await page.evaluate(() => { window.__imageOcrControl.hold = false; window.__imageOcrControl.release?.(); });
+  await page.evaluate(() => window.__imageOcrControl.finished);
+  const notice = page.getByTestId('reader-recognition-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Text recognition stopped.');
+  const recognitions = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image').length);
+  expect(await recognitions()).toBe(1);
+  expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'cancel_ocr').length)).toBe(1);
+  await notice.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  expect(await recognitions()).toBe(2);
+});
+
+for (const failure of ['cancelled', 'committed'] as const) {
+test(`recognition retry resolves native ${failure} state without resurrecting or duplicating inference @reader @ocr`, async ({ page }) => {
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; });
+  await page.addInitScript(failure => { window.__imageOcrInitial = { fail: failure }; }, failure);
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  const notice = page.getByTestId('reader-recognition-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Text recognition didn’t finish.');
+  await notice.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  const requests = await page.evaluate(() => window.__imageReaderRequests);
+  const inference = requests.filter(request => request.type === 'recognize_image');
+  expect(inference).toHaveLength(failure === 'cancelled' ? 2 : 1);
+  expect(requests.filter(request => request.type === 'ocr_recovery')).toHaveLength(1);
+  if (failure === 'cancelled') expect(inference[0]).not.toEqual(inference[1]);
+});
+}
+
+test('original image targets open shared Inspector and RTL pairing preserves original page membership @reader @inspector', async ({ page }, testInfo) => {
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+  await expect(page.getByTestId('inspector-panel').getByText('Tokyo', { exact: true }).first()).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('image-reader-desktop-inspector.png') });
+  await page.keyboard.press('Escape');
+  await page.getByRole('combobox', { name: /^Page layout:/ }).click();
+  await page.getByRole('option', { name: 'Double Page', exact: true }).click();
+  await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
+  await page.getByRole('combobox', { name: /^Page order:/ }).click();
+  await page.getByRole('option', { name: 'Right to left', exact: true }).click();
+  const first = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
+  const second = await page.getByRole('img', { name: 'Page 2', exact: true }).boundingBox();
+  expect(first).not.toBeNull(); expect(second).not.toBeNull();
+  expect(first!.x).toBeGreaterThan(second!.x);
+  await expect(page.getByTestId('reader-position')).toHaveText('1/3');
+  await page.screenshot({ path: testInfo.outputPath('image-reader-spread-rtl.png') });
+});
+
+test('narrow image fit keeps a real source and its interactive region inside the viewport @reader', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await start(page);
+  const image = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
+  const word = await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).boundingBox();
+  expect(image).not.toBeNull(); expect(word).not.toBeNull();
+  expect(word!.x).toBeGreaterThanOrEqual(image!.x);
+  expect(word!.y).toBeGreaterThanOrEqual(image!.y);
+  expect(word!.x + word!.width).toBeLessThanOrEqual(image!.x + image!.width + 1);
+  expect(word!.y + word!.height).toBeLessThanOrEqual(image!.y + image!.height + 1);
+  await page.screenshot({ path: testInfo.outputPath('image-reader-narrow.png') });
+});
+
+for (const width of [1080, 393]) {
+test(`Inspector sense selection stays beside its heading and captures the chosen meaning at ${width}px @reader @inspector @material`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page, false, null, false, true);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  const first = inspector.getByRole('button', { name: 'Select sense 1 for capture', exact: true });
+  const second = inspector.getByRole('button', { name: 'Select sense 2 for capture', exact: true });
+  await expect(second).toBeVisible();
+  const heading = await inspector.getByText('place', { exact: true }).boundingBox();
+  const selector = await second.boundingBox();
+  if (!heading || !selector) throw new Error('Sense heading and selection must be laid out');
+  await page.screenshot({ path: testInfo.outputPath('inspector-sense-selection.png') });
+  expect(selector.y).toBeLessThan(heading.y + heading.height);
+  expect(selector.y + selector.height).toBeGreaterThan(heading.y);
+  expect(selector.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+  await expect(second).toHaveText(/^Use this meaning$/);
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await second.focus();
+  await page.keyboard.press('Enter');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(second).toHaveText(/Using this meaning$/);
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  // A further context for an existing card is a secondary action behind Inspect.
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  const footer = page.getByTestId('inspector-footer');
+  await expect(footer.getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(footer.getByRole('button', { name: 'Explain', exact: true })).toBeInViewport({ ratio: 1 });
+  const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
+  expect(captures).toHaveLength(1);
+  expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
+    sense: { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    meaning: 'Tokyo metropolitan area',
+    source: { sourceId: 'scan-book' },
+  } }] } });
+  await page.screenshot({ path: testInfo.outputPath('inspector-saved-actions.png') });
+});
+
+test(`Inspector captures the only meaning of a single-sense entry at ${width}px @reader @inspector @material`, async ({ page }) => {
+  // Given an entry whose dictionary offers exactly one sense.
+  await page.setViewportSize({ width, height: 900 });
+  await start(page, false, null, false, 'one');
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  // Then there is no choice to make, and a capture keeps that whole sense rather than the summary.
+  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: /^Select sense/ })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeVisible();
+  const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
+  expect(captures).toHaveLength(1);
+  expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
+    sense: { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
+    meaning: 'Tokyo metropolitan area',
+  } }] } });
+});
+
+test(`Inspector footer keeps primary actions visible and secondary actions reachable at ${width}px @reader @inspector @material`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  const details = inspector.getByRole('button', { name: 'Inspect', exact: true });
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  for (const name of ['Linguistic relationships', 'Dictionary source', 'Edit before capture'])
+    await expect(inspector.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath(`inspector-default-${width}.png`) });
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  for (const name of ['Linguistic relationships', 'Dictionary source'])
+    await expect(inspector.getByRole('button', { name, exact: true })).toBeVisible();
+  const relationships = inspector.getByRole('button', { name: 'Linguistic relationships', exact: true });
+  const labelBounds = await relationships.getByText('Linguistic relationships', { exact: true }).boundingBox();
+  const disclosureBounds = await relationships.locator('svg').boundingBox();
+  if (!labelBounds || !disclosureBounds) throw new Error('Disclosure label or control has no visible bounds');
+  expect(disclosureBounds.x).toBeGreaterThanOrEqual(labelBounds.x + labelBounds.width);
+  await page.screenshot({ path: testInfo.outputPath(`inspector-details-${width}.png`) });
+  await details.click();
+  const footer = page.getByTestId('inspector-footer');
+  // The golden footer: a word with no claim, Review evidence or inference shows no knowledge state,
+  // and the saved card and Explain are the only actions.
+  await expect(footer.getByRole('button', { name: /^Knowledge/ })).toHaveCount(0);
+  const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
+  await expect(card).toHaveText('Flashcard');
+  await expect(card).toBeInViewport();
+  const actions = footer.getByRole('button');
+  await expect(actions).toHaveCount(2);
+  const geometry = await actions.evaluateAll(nodes => nodes.map(node => {
+    const rect = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    return { top: rect.top, radius: style.borderRadius, material: style.backgroundImage };
+  }));
+  for (const action of geometry) {
+    expect(action.top).toBe(geometry[0].top);
+    expect(action.radius).toBe(geometry[0].radius);
+    expect(action.material).toContain('linear-gradient');
+  }
+  const overflow = await footer.evaluate(node => node.scrollWidth > node.clientWidth);
+  expect(overflow).toBe(false);
+  const explain = footer.getByRole('button', { name: 'Explain', exact: true });
+  await expect(explain).toBeInViewport({ ratio: 1 });
+  for (const action of [explain]) {
+    const background = (await action.evaluate(node => getComputedStyle(node).backgroundColor))
+      .match(/\d+(?:\.\d+)?/g)?.map(Number);
+    const foreground = (await action.getByText(/^Explain$/)
+      .evaluate(node => getComputedStyle(node).color)).match(/\d+(?:\.\d+)?/g)?.map(Number);
+    expect(background).toHaveLength(3);
+    expect(foreground).toHaveLength(3);
+    const luminance = (rgb: number[]) => rgb.map(value => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+    const ink = luminance(foreground!), surface = luminance(background!);
+    expect(ink).toBeGreaterThan(surface);
+    expect((ink + 0.05) / (surface + 0.05)).toBeGreaterThanOrEqual(4.5);
+  }
+  // While the entry is inspected, the secondary capture and source actions join the footer within its bounds.
+  await details.click();
+  const secondary = ['Capture this context: 東京', 'Exclude capture 東京', 'Edit before capture', 'Copy selected text',
+    'Copy context', 'Propose Material'].map(name => footer.getByRole('button', { name, exact: true }));
+  for (const action of [card, explain, ...secondary]) {
+    await expect(action).toBeVisible();
+    await action.focus();
+    const trailing = await action.boundingBox();
+    const viewport = await footer.boundingBox();
+    if (!trailing || !viewport) throw new Error('Inspector footer geometry is unavailable');
+    expect(trailing.x).toBeGreaterThanOrEqual(viewport.x);
+    // Scroll offsets round fractional CSS widths; compare the painted pixel edge.
+    const scale = await page.evaluate(() => window.devicePixelRatio);
+    expect(Math.round((trailing.x + trailing.width) * scale))
+      .toBeLessThanOrEqual(Math.round((viewport.x + viewport.width) * scale));
+  }
+  // Each dialog returns focus to the action that opened it.
+  const edit = footer.getByRole('button', { name: 'Edit before capture', exact: true });
+  await edit.click();
+  const editor = page.getByRole('dialog', { name: 'Capture Material', exact: true });
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+  await expect(edit).toBeFocused();
+  const propose = footer.getByRole('button', { name: 'Propose Material', exact: true });
+  await propose.click();
+  const proposals = page.getByRole('dialog', { name: 'Material proposals', exact: true });
+  await expect(proposals).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(proposals).toBeHidden();
+  await expect(propose).toBeFocused();
+  if (width === 1080) {
+    await page.setViewportSize({ width: 393, height: 900 });
+    const close = page.getByRole('button', { name: 'Close Inspector', exact: true });
+    await expect(close).toBeInViewport();
+    const panel = await page.getByTestId('inspector-panel').boundingBox();
+    if (!panel) throw new Error('Resized Inspector geometry is unavailable');
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(393);
+  }
+  await page.screenshot({ path: testInfo.outputPath(`inspector-footer-${width}.png`) });
+});
+
+test(`Escape dismisses Knowledge before its Inspector at ${width}px @reader @inspector @knowledge`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  const word = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
+  await word.click();
+  const inspector = page.getByTestId('inspector-panel');
+  // An unassessed word has no knowledge state; its claims are reached through Inspect.
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const knowledge = inspector.getByRole('button', { name: 'Knowledge', exact: true });
+  await knowledge.click();
+  const claim = inspector.getByRole('button', { name: 'Claim Reading known', exact: true });
+  await claim.focus();
+  await page.keyboard.press('Escape');
+  await expect(claim).toHaveCount(0);
+  await expect(inspector).toBeVisible();
+  await expect(knowledge).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(inspector).toHaveCount(0);
+  await expect(word).toBeFocused();
+});
+}
+
+test('nested capture focus wrap reveals its action without moving the source @reader @inspector @material', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 420, height: 560 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const author = inspector.getByRole('button', { name: 'Edit before capture', exact: true });
+  await author.click();
+  const dialog = page.getByRole('dialog', { name: 'Capture Material', exact: true });
+  const close = dialog.getByRole('button', { name: 'Close', exact: true });
+  await expect(close).toBeFocused();
+  const sourceScroll = await page.evaluate(() => ({ x: scrollX, y: scrollY }));
+
+  await page.keyboard.press('Shift+Tab');
+  const last = dialog.getByRole('button', { name: 'Import video', exact: true });
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => ({ x: scrollX, y: scrollY }))).toEqual(sourceScroll);
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Tab');
+  const save = dialog.getByRole('button', { name: 'Save Material', exact: true });
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => ({ x: scrollX, y: scrollY }))).toEqual(sourceScroll);
+  await page.screenshot({ path: testInfo.outputPath('nested-capture-focus-wrap.png') });
+  await page.keyboard.press('Escape');
+  await expect(inspector).toBeVisible();
+  await expect(author).toBeFocused();
+});
+
+test('source Inspector secondary capture actions remain readable on the media panel @reader @inspector @material', async ({ page }, testInfo) => {
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Exclude capture 東京', exact: true })).toBeVisible();
+  expect((await new AxeBuilder({ page }).include('[data-testid="inspector-panel"]')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath('image-reader-capture-contrast.png') });
+});
+
+test('publisher concealment changes only its actual pixel region and keyboard reveal preserves original source data @reader', async ({ page }, testInfo) => {
+  await start(page);
+  // Byte-exact region comparison: the open Vocabulary panel's live updates
+  // shift page compositing by a few antialiasing levels, unrelated to the source.
+  await page.getByRole('button', { name: 'Hide vocabulary', exact: true }).click();
+  const region = page.locator('[data-ocr-reading="reading-0"]');
+  const original = await region.screenshot();
+  const source = await page.getByRole('img', { name: 'Page 1', exact: true }).getAttribute('src');
+  const admitted = await page.evaluate(() => window.__imageReaderRequests.length);
+  await (await pageTools(page)).getByRole('button', { name: 'Cover printed readings', exact: true }).click();
+  // Close Reader settings so the compared page has the same layout as the original capture.
+  await page.getByTestId('reader-recognition-panel').getByRole('button', { name: 'Close Reader settings', exact: true }).click();
+  const reveal = page.getByRole('button', { name: 'Reveal reading annotation', exact: true });
+  await expect(reveal).toBeVisible();
+  const concealed = await region.screenshot({ path: testInfo.outputPath('publisher-reading-concealed.png') });
+  expect(concealed.equals(original)).toBe(false);
+  await reveal.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Hide reading annotation: とうきょう', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  expect((await region.screenshot({ path: testInfo.outputPath('publisher-reading-revealed.png') })).equals(original)).toBe(true);
+  await expect(page.getByRole('img', { name: 'Page 1', exact: true })).toHaveAttribute('src', source!);
+  expect(await page.evaluate(offset => window.__imageReaderRequests.slice(offset)
+    .filter(request => ['complete_ocr', 'correct_ocr', 'analyze_ocr'].includes(String(request.type))), admitted)).toEqual([]);
+});
+
+test('held image lens samples original pixels, wheel zoom is transient and release restores source interactions @reader', async ({ page }, testInfo) => {
+  await start(page);
+  const word = await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).boundingBox();
+  expect(word).not.toBeNull();
+  await page.mouse.move(word!.x + word!.width / 2, word!.y + word!.height / 2);
+  await page.keyboard.down('z');
+  const lens = page.getByRole('img', { name: 'Source image magnifier', exact: true });
+  await expect(lens).toBeVisible();
+  await expect(lens).toHaveAttribute('aria-busy', 'false');
+  await expect(lens).toContainText('2.0×');
+  await page.screenshot({ path: testInfo.outputPath('native-pixel-source-lens.png') });
+  await page.mouse.wheel(0, -10);
+  await expect(lens).toHaveAttribute('aria-busy', 'false');
+  await expect(lens).toContainText('2.3×');
+  await page.keyboard.up('z');
+  await expect(lens).toHaveCount(0);
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  await page.keyboard.down('z');
+  await expect(lens).toContainText('2.0×');
+  await page.keyboard.up('z');
+  expect(await page.evaluate(() => window.__imageReaderRequests.some(request =>
+    request.type === 'image_page_uri' && request.crop !== null))).toBe(false);
+});
+
+test('pending availability leaves a short source word on one readable line @reader', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 850 });
+  await start(page);
+  await page.evaluate(() => { window.__imageEligibilityControl.hold = true; });
+  const entered = page.evaluate(() => window.__imageEligibilityControl.entered);
+  await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  await entered;
+  const words = page.getByTestId('reader-side-panel');
+  try {
+    await expect(words.getByText('Checking capture availability…', { exact: true })).toBeVisible();
+    const lines = await words.getByRole('button', { name: '東京: untracked', exact: true }).evaluate(node => {
+      const text = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const tops = new Set<number>();
+      for (let current = text.nextNode(); current; current = text.nextNode()) {
+        if (!current.textContent?.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(current);
+        for (const rect of range.getClientRects()) {
+          if (rect.width && rect.height) tops.add(Math.round(rect.top * 100) / 100);
+        }
+      }
+      return tops.size;
+    });
+    await page.screenshot({ path: testInfo.outputPath('pending-source-word.png') });
+    expect(lines).toBe(1);
+  } finally {
+    await page.evaluate(() => { window.__imageEligibilityControl.hold = false; window.__imageEligibilityControl.release?.(); });
+  }
+  await expect(words.getByRole('button', { name: 'Open saved 東京', exact: true })).toBeVisible();
+});
+
+for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'narrow', width: 390, height: 844 }]) {
+test(`page word operations reuse shared capture and Inspector and locate the exact original token on ${viewport.name} @reader @inspector @material`, async ({ page }, testInfo) => {
+  await page.setViewportSize(viewport);
+  await start(page);
+  if (viewport.name === 'narrow') await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  const words = page.getByTestId('reader-side-panel');
+  await expect(words.getByRole('button', { name: 'Open saved 東京', exact: true })).toBeVisible();
+  if (viewport.name === 'desktop') {
+    const source = page.getByRole('document', { name: 'Image pages' });
+    await expect(source).toBeVisible();
+    await expect.poll(async () => {
+      const content = await source.boundingBox();
+      const panel = await words.boundingBox();
+      return content && panel ? content.x + content.width <= panel.x : false;
+    }).toBe(true);
+  }
+  await page.screenshot({ path: testInfo.outputPath('source-word-sidebar.png') });
+  const token = words.getByRole('button', { name: '東京: untracked', exact: true });
+  await token.click();
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+  await expect(page.getByTestId('inspector-panel').getByText('Tokyo', { exact: true }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(words).toBeVisible();
+  await expect(token).toBeFocused();
+  await words.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  const receipt = words.getByTestId('capture-receipt');
+  await expect(receipt).toHaveText('Saved for review');
+  await expect(receipt).toBeVisible();
+  await page.setViewportSize({ width: viewport.width === 1280 ? 390 : 1280, height: viewport.height });
+  await expect(receipt).toBeVisible();
+  await page.setViewportSize(viewport);
+  await expect(receipt).toBeVisible();
+  // The card itself locates its word; its padding is outside every control it holds.
+  await words.getByLabel('Locate 東京', { exact: true }).click({ position: { x: 6, y: 6 } });
+  if (viewport.name === 'narrow') await expect(words).toBeHidden();
+  else await expect(words).toBeVisible();
+  const original = page.locator('[data-ocr-region="line-0"] [data-source-start="0"][data-source-end="6"]');
+  await expect(original).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.getByTestId('reader-position')).toHaveText('1/3');
+  await page.screenshot({ path: testInfo.outputPath('source-word-original-location.png') });
+});
+}

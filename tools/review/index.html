@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mLearn visual review</title>
+<style>
+  :root {
+    --bg: #111214; --panel: #1b1c1f; --line: #2c2e33; --text: #e9e9ec; --muted: #9a9ca3;
+    --accent: #e8913a; --ok: #3fae6a; --bad: #d9534f; --mark: #ff3b6b;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.4; }
+  header {
+    position: sticky; top: 0; z-index: 10; display: flex; gap: 12px; align-items: center;
+    padding: 10px 16px; padding-top: max(10px, env(safe-area-inset-top));
+    background: rgba(17,18,20,.94); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px);
+  }
+  header h1 { font-size: 16px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  main { max-width: 1500px; margin: 0 auto; padding: 16px; display: grid; gap: 18px; }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  button, .chip {
+    font: inherit; font-size: 14px; color: var(--text); background: #26282d; border: 1px solid var(--line);
+    border-radius: 7px; padding: 7px 11px; cursor: pointer; min-height: 36px;
+  }
+  button:hover { border-color: #444851; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a1205; font-weight: 600; }
+  button.on, .chip.on { border-color: var(--accent); color: var(--accent); }
+  button.danger { color: var(--bad); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .spacer { flex: 1; }
+  .views { display: grid; gap: 10px; margin-top: 10px; }
+  .views.split { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 900px) { .views.split { grid-template-columns: 1fr; } }
+  figure { margin: 0; }
+  figcaption { font-size: 12px; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .stage { position: relative; line-height: 0; border-radius: 6px; overflow: hidden; background: #000; user-select: none; -webkit-user-select: none; }
+  .stage img { width: 100%; height: auto; display: block; -webkit-user-drag: none; }
+  .stage.marking { touch-action: none; cursor: crosshair; }
+  .box { position: absolute; border: 2px solid var(--mark); background: rgba(255,59,107,.12); border-radius: 3px; }
+  .box.active { border-color: #fff; box-shadow: 0 0 0 2px var(--mark); }
+  .box span {
+    position: absolute; top: -2px; left: -2px; background: var(--mark); color: #fff; font: 600 12px/1 -apple-system, sans-serif;
+    padding: 3px 5px; border-radius: 3px 0 3px 0;
+  }
+  .regions { display: grid; gap: 8px; margin-top: 10px; }
+  .region { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+  .region.active { border-color: var(--mark); }
+  input[type=text], textarea {
+    font: inherit; color: var(--text); background: #121316; border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%;
+  }
+  textarea { min-height: 60px; resize: vertical; }
+  .verdict button.on.ok { border-color: var(--ok); color: var(--ok); }
+  .verdict button.on.bad { border-color: var(--bad); color: var(--bad); }
+  .q { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; display: grid; gap: 8px; }
+  .q:first-of-type { border-top: 0; margin-top: 4px; padding-top: 0; }
+  .suggested { font-size: 11px; color: var(--muted); margin-left: 4px; }
+  .summary { white-space: pre-wrap; font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .hint { font-size: 13px; color: var(--muted); }
+  .idea { display: flex; gap: 8px; align-items: flex-start; border-top: 1px solid var(--line); padding-top: 8px; }
+  .idea p { margin: 0; flex: 1; white-space: pre-wrap; }
+  #ideas[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Loading…</h1>
+  <span id="progress" class="small muted"></span>
+  <span id="saved" class="small muted"></span>
+  <button id="idea">Idea</button>
+  <button id="submit" class="primary">Send to agent</button>
+</header>
+<main id="main"></main>
+
+<script>
+const token = new URLSearchParams(location.search).get('t') ?? '';
+const api = (p) => `${p}${p.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}`;
+const CATEGORIES = [
+  ['missing', 'Missing'], ['extra', 'Should not be there'], ['position', 'Wrong place'],
+  ['spacing', 'Spacing / size'], ['typography', 'Typography'], ['color', 'Colour / material'],
+  ['state', 'Wrong state'], ['text', 'Wording'], ['bug', 'Broken'], ['idea', 'Idea for later'],
+];
+let manifest, feedback, saveTimer, active = null;
+// randomUUID needs a secure context (HTTPS/localhost); the review link is plain HTTP over Tailscale.
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+const el = (tag, props = {}, ...children) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') node.className = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) node.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c !== null && c !== undefined) node.append(c.nodeType ? c : document.createTextNode(c));
+  return node;
+};
+
+function pairState(id) {
+  feedback.pairs[id] ??= { verdict: null, note: '', regions: [] };
+  return feedback.pairs[id];
+}
+
+function save() {
+  document.getElementById('saved').textContent = 'Saving…';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      const r = await fetch(api('/feedback'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(feedback) });
+      document.getElementById('saved').textContent = r.ok ? 'Saved' : 'Not saved';
+    } catch { document.getElementById('saved').textContent = 'Not saved (offline?)'; }
+  }, 500);
+  renderProgress();
+}
+
+function renderProgress() {
+  const done = manifest.pairs.filter((p) => feedback.pairs[p.id]?.verdict).length;
+  const qs = manifest.questions ?? [];
+  const answered = qs.filter((q) => feedback.questions[q.id]?.choice).length;
+  document.getElementById('progress').textContent =
+    `${done}/${manifest.pairs.length} screens` + (qs.length ? ` · ${answered}/${qs.length} questions` : '');
+  const submit = document.getElementById('submit');
+  submit.textContent = feedback.status === 'submitted' ? 'Sent ✓' : 'Send to agent';
+}
+
+function renderQuestions() {
+  const qs = manifest.questions ?? [];
+  if (!qs.length) return null;
+  return el('section', { class: 'card' },
+    el('h2', {}, 'Decisions'),
+    el('div', { class: 'hint' }, 'The suggested option is preselected. Change only what you disagree with.'),
+    qs.map((q) => {
+      const state = (feedback.questions[q.id] ??= { choice: q.default ?? null, note: '' });
+      const options = el('div', { class: 'row' }, (q.options ?? []).map((o) => {
+        const b = el('button', { class: state.choice === o ? 'on' : '', onclick: () => {
+          state.choice = o; options.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); save();
+        } }, o, o === q.default ? el('span', { class: 'suggested' }, 'suggested') : null);
+        return b;
+      }));
+      return el('div', { class: 'q' },
+        el('div', {}, el('strong', {}, `${q.id}. `), q.text),
+        options,
+        el('input', { type: 'text', placeholder: 'Other answer or note (optional)', value: state.note, oninput: (e) => { state.note = e.target.value; save(); } }));
+    }));
+}
+
+function renderPair(pair) {
+  const state = pairState(pair.id);
+  let mode = matchMedia('(max-width: 900px)').matches ? 'current' : 'split';
+  let marking = false;
+  const views = el('div', { class: 'views' });
+  const regionList = el('div', { class: 'regions' });
+  const card = el('section', { class: 'card', id: `pair-${pair.id}` });
+
+  const modeButtons = ['split', 'golden', 'current'].map((m) =>
+    el('button', { 'data-mode': m, onclick: () => { mode = m; drawViews(); syncButtons(); } },
+      { split: 'Side by side', golden: 'Golden', current: 'Current' }[m]));
+  const peek = el('button', { title: 'Hold to see the golden in place of the current screen' }, 'Hold: golden');
+  const markButton = el('button', { onclick: () => { marking = !marking; drawViews(); syncButtons(); } }, 'Mark problems');
+  function syncButtons() {
+    modeButtons.forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+    markButton.classList.toggle('on', marking);
+    markButton.textContent = marking ? 'Marking: drag on the screen' : 'Mark problems';
+    peek.hidden = mode !== 'current';
+  }
+
+  function stage(which) {
+    const src = pair[which];
+    const img = el('img', { src: api(`/img/${encodeURIComponent(src)}`), alt: `${which} screen`, draggable: 'false' });
+    const box = el('div', { class: `stage${marking ? ' marking' : ''}` }, img);
+    const paint = () => {
+      box.querySelectorAll('.box').forEach((b) => b.remove());
+      state.regions.forEach((r, i) => {
+        if (r.on !== which) return;
+        box.append(el('div', {
+          class: `box${active === r.id ? ' active' : ''}`,
+          style: `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`,
+        }, el('span', {}, String(i + 1))));
+      });
+    };
+    box.paint = paint;
+    paint();
+    let start = null, ghost = null;
+    const point = (e) => {
+      const rect = img.getBoundingClientRect();
+      return { x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)), y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)) };
+    };
+    box.addEventListener('pointerdown', (e) => {
+      if (!marking) return;
+      e.preventDefault(); box.setPointerCapture(e.pointerId);
+      start = point(e);
+      ghost = el('div', { class: 'box active' }); box.append(ghost);
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (!start) return;
+      const p = point(e);
+      Object.assign(ghost.style, {
+        left: `${Math.min(start.x, p.x) * 100}%`, top: `${Math.min(start.y, p.y) * 100}%`,
+        width: `${Math.abs(p.x - start.x) * 100}%`, height: `${Math.abs(p.y - start.y) * 100}%`,
+      });
+    });
+    const finish = (e) => {
+      if (!start) return;
+      const p = point(e);
+      const r = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+      start = null; ghost?.remove(); ghost = null;
+      if (r.w < 0.01 || r.h < 0.01) return; // a tap, not a box
+      const region = { id: newId(), on: which, ...round(r), category: null, scope: 'everywhere', note: '' };
+      state.regions.push(region);
+      active = region.id;
+      if (!state.verdict) state.verdict = 'needs-work';
+      drawViews(); drawRegions(); syncVerdict(); save();
+      regionList.querySelector(`[data-id="${region.id}"] input`)?.focus({ preventScroll: true });
+    };
+    box.addEventListener('pointerup', finish);
+    box.addEventListener('pointercancel', () => { start = null; ghost?.remove(); });
+    return el('figure', {}, el('figcaption', {}, which === 'golden' ? 'Golden (target)' : 'Current app'), box);
+  }
+
+  const round = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * 10000) / 10000]));
+
+  function drawViews() {
+    views.replaceChildren();
+    views.className = `views${mode === 'split' ? ' split' : ''}`;
+    if (mode === 'split') views.append(stage('golden'), stage('current'));
+    else views.append(stage(mode));
+  }
+  // Hold-to-peek: swap the current image for the golden while pressed.
+  const peekOn = () => { if (mode === 'current') { mode = 'golden'; drawViews(); mode = 'current'; } };
+  const peekOff = () => { if (mode === 'current') drawViews(); };
+  peek.addEventListener('pointerdown', peekOn);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => peek.addEventListener(t, peekOff));
+
+  function drawRegions() {
+    regionList.replaceChildren(...state.regions.map((r, i) => {
+      const chips = el('div', { class: 'row' }, CATEGORIES.map(([value, label]) =>
+        el('button', { class: `chip${r.category === value ? ' on' : ''}`, onclick: () => { r.category = value; drawRegions(); save(); } }, label)));
+      const scope = el('div', { class: 'row' },
+        el('button', { class: r.scope === 'everywhere' ? 'on' : '', onclick: () => { r.scope = 'everywhere'; drawRegions(); save(); } }, 'Everywhere like this'),
+        el('button', { class: r.scope === 'here' ? 'on' : '', onclick: () => { r.scope = 'here'; drawRegions(); save(); } }, 'Only here'),
+        el('span', { class: 'spacer' }),
+        el('button', { class: 'danger', onclick: () => { state.regions.splice(i, 1); drawViews(); drawRegions(); save(); } }, 'Delete'));
+      return el('div', { class: `region${active === r.id ? ' active' : ''}`, 'data-id': r.id,
+        onclick: () => { if (active !== r.id) { active = r.id; views.querySelectorAll('.stage').forEach((s) => s.paint()); regionList.querySelectorAll('.region').forEach((n) => n.classList.toggle('active', n.dataset.id === r.id)); } } },
+        el('div', { class: 'small muted' }, `Mark ${i + 1} on the ${r.on === 'golden' ? 'golden' : 'current'} screen`),
+        chips, scope,
+        el('input', { type: 'text', placeholder: 'What is wrong? (optional if the type says it)', value: r.note, oninput: (e) => { r.note = e.target.value; save(); } }));
+    }));
+  }
+
+  const verdict = el('div', { class: 'row verdict' });
+  function syncVerdict() {
+    verdict.replaceChildren(
+      el('button', { class: `ok${state.verdict === 'ok' ? ' on' : ''}`, onclick: () => { state.verdict = 'ok'; syncVerdict(); save(); } }, 'Looks right'),
+      el('button', { class: `bad${state.verdict === 'needs-work' ? ' on' : ''}`, onclick: () => { state.verdict = 'needs-work'; syncVerdict(); save(); } }, 'Needs work'),
+      el('button', { class: state.verdict === 'skip' ? 'on' : '', onclick: () => { state.verdict = 'skip'; syncVerdict(); save(); } }, 'Skip'));
+  }
+
+  card.append(
+    el('div', { class: 'row' }, el('h2', {}, pair.title ?? pair.id), el('span', { class: 'spacer' }), ...modeButtons, peek),
+    pair.summary ? el('p', { class: 'summary' }, pair.summary) : null,
+    el('div', { class: 'row', style: 'margin-top:8px' }, markButton),
+    views, regionList,
+    el('div', { class: 'row', style: 'margin-top:10px' }, verdict),
+    el('input', { type: 'text', placeholder: 'Note for this screen (optional)', value: state.note, style: 'margin-top:8px',
+      oninput: (e) => { state.note = e.target.value; save(); } }));
+  syncButtons(); drawViews(); drawRegions(); syncVerdict();
+  return card;
+}
+
+// Ideas for later: never treated as fixes; the agent files them in docs/product/BACKLOG.md.
+function renderIdeas() {
+  const list = el('div', { class: 'regions' });
+  const input = el('textarea', { placeholder: 'An idea for later. It goes to the backlog, not into this run.' });
+  const draw = () => list.replaceChildren(...feedback.ideas.map((idea, i) => el('div', { class: 'idea' },
+    el('p', {}, idea.text),
+    el('button', { class: 'danger', onclick: () => { feedback.ideas.splice(i, 1); draw(); save(); } }, 'Delete'))));
+  const add = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    feedback.ideas.push({ text, at: new Date().toISOString() });
+    input.value = ''; draw(); save();
+  };
+  const section = el('section', { class: 'card', id: 'ideas' },
+    el('h2', {}, 'Ideas for later'),
+    input,
+    el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { onclick: add }, 'Add idea')),
+    list);
+  section.hidden = feedback.ideas.length === 0;
+  document.getElementById('idea').addEventListener('click', () => {
+    section.hidden = false; section.scrollIntoView({ behavior: 'smooth', block: 'start' }); input.focus({ preventScroll: true });
+  });
+  draw();
+  return section;
+}
+
+async function init() {
+  manifest = await (await fetch(api('/manifest.json'))).json();
+  feedback = (await (await fetch(api('/feedback.json'))).json()) ?? {};
+  feedback.status ??= 'draft';
+  feedback.overall ??= '';
+  feedback.questions ??= {};
+  feedback.pairs ??= {};
+  feedback.ideas ??= [];
+  document.title = `Review: ${manifest.title ?? manifest.run}`;
+  document.getElementById('title').textContent = manifest.title ?? manifest.run;
+  const main = document.getElementById('main');
+  main.append(...[
+    renderIdeas(),
+    renderQuestions(), // null when the run has no questions; append() would print "null"
+    ...manifest.pairs.map(renderPair),
+    el('section', { class: 'card' },
+      el('h2', {}, 'Anything else'),
+      el('textarea', { placeholder: 'General feedback for the agent (optional)', oninput: (e) => { feedback.overall = e.target.value; save(); } }, feedback.overall)),
+  ].filter(Boolean));
+  document.getElementById('submit').addEventListener('click', () => {
+    const untyped = manifest.pairs.flatMap((p) => (feedback.pairs[p.id]?.regions ?? []).filter((r) => !r.category && !r.note));
+    if (untyped.length && !confirm(`${untyped.length} mark(s) have no type or note. Send anyway?`)) return;
+    feedback.status = 'submitted';
+    feedback.submittedAt = new Date().toISOString();
+    save();
+  });
+  renderProgress();
+}
+init().catch(() => { document.getElementById('title').textContent = 'Could not load this review (wrong or expired link?)'; });
+</script>
+</body>
+</html>
