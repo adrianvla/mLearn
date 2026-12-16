@@ -96,9 +96,12 @@ test('M23 touch layout: a rail or switcher leads every destination and the Inspe
     await expectTouchTargetOnScreen(inspector.getByRole('button', { name: 'Close Inspector', exact: true }), 'Close Inspector', tablet);
 
     // The page stays in use beside it: another word replaces the entry without closing the pane.
-    await expect(screen.getByRole('dialog', { name: 'child', exact: true })).toBeVisible();
+    // The docked dialog's own element has no box (the panel inside it is fixed), so its name is counted, not seen.
+    await expect(screen.getByRole('dialog', { name: 'child', exact: true })).toHaveCount(1);
     await text.getByRole('button', { name: /^bridge: / }).first().click();
-    await expect(screen.getByRole('dialog', { name: 'bridge', exact: true })).toBeVisible();
+    await expect(screen.getByRole('dialog', { name: 'bridge', exact: true })).toHaveCount(1);
+    await expect(screen.getByRole('dialog', { name: 'child', exact: true })).toHaveCount(0);
+    await expect(inspector).toBeVisible();
     await expect(inspector).toHaveCount(1);
     await inspector.getByRole('button', { name: 'Close Inspector', exact: true }).click();
     await expect(inspector).toHaveCount(0);
