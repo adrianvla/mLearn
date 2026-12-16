@@ -16,6 +16,7 @@ import { CollectionFilters, CollectionSelectionControls, useCollectionSelection 
 import { ActivityNavigation } from '../navigation';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { ProgressHistory, ProgressSummary } from '../progress';
 
 const preparationLabel: Record<CollectionPreparationStatus['phase'], string> = {
   preparing: 'Preparing words', cancelling: 'Stopping', succeeded: 'Words ready', cancelled: 'Preparation stopped', failed: 'Preparation failed',
@@ -44,6 +45,7 @@ export function KnowledgeScreen() {
   const [error, setError] = useState<Failure | null>(null);
   const [reload, setReload] = useState(0);
   const [inspection, setInspection] = useState<Inspection | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [practiceCapability, setPracticeCapability] = useState('');
   const [practicePending, setPracticePending] = useState(false);
   const [practiceError, setPracticeError] = useState<Failure | null>(null);
@@ -346,6 +348,12 @@ export function KnowledgeScreen() {
             <Button label="Refresh Knowledge" size="compact" variant="quiet" disabled={pending} onPress={() => setReload(value => value + 1)} />
           </Row></View>
         </> : null}
+        {packageId ? <View style={styles.notice}>
+          <ProgressSummary scope={collectionQuery} />
+          <Button label={historyOpen ? 'Hide history' : 'Show history'} size="compact" variant="quiet"
+            accessibilityState={{ expanded: historyOpen }} onPress={() => setHistoryOpen(value => !value)} />
+          {historyOpen ? <ProgressHistory scope={collectionQuery} /> : null}
+        </View> : null}
       </View>
       {inspection ? <Inspector inspection={inspection} packageId={packageId} client={host.client}
         onClose={() => {

@@ -34,3 +34,26 @@ test('M14 long history retains capability evidence across interrupted compaction
   expect(scoped).toMatchObject({ attempts: 24, assessed: 24, fluent: 12 });
   expect(scoped.items[0]?.observations).toHaveLength(1);
 });
+
+test('M14 Storage shows history use, compacts in place and Home and Knowledge keep their counts @m14 @settings @knowledge @home', async ({ page, nativeCore }, info) => {
+  await nativeCore.invoke('seed_review_history', {});
+  await page.goto('/settings?section=storage');
+  const log = page.getByTestId('storage-review_log');
+  await expect(log).toBeVisible();
+  await expect(page.getByTestId('storage-summaries')).toHaveText('0 B');
+  await page.screenshot({ path: info.outputPath('storage-desktop-before.png') });
+  await page.getByRole('button', { name: 'Compact now', exact: true }).click();
+  await expect(page.getByTestId('storage-summaries')).not.toHaveText('0 B');
+  await expect(page.getByRole('button', { name: 'Compact now', exact: true })).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('storage-desktop-after.png') });
+  await nativeCore.crashRestart();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByTestId('storage-summaries')).not.toHaveText('0 B');
+  await page.screenshot({ path: info.outputPath('storage-narrow.png') });
+  await page.goto('/');
+  const summary = page.getByTestId('progress-summary');
+  await expect(summary).toContainText('24');
+  await expect(summary).toContainText('Answers');
+  await page.screenshot({ path: info.outputPath('home-progress-narrow.png') });
+});

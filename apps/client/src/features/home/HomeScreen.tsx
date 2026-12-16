@@ -15,6 +15,7 @@ import type { Conversation, ConversationPreview, DocumentRecord, SourceRecord, S
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { useSourceImport } from '../source-entry';
 import { conversationPreviewText } from '../messenger';
+import { ProgressSummary } from '../progress';
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -189,6 +190,10 @@ export function HomeScreen() {
           </ActivityCard>
         </View>
       </View>
+      {host.available ? <View style={styles.recent}>
+        <Text variant="section" accessibilityRole="header">Progress</Text>
+        <ProgressSummary scope={null} />
+      </View> : null}
       {documents.length > 1 || sources.length > 1 ? <View style={styles.recent}>
         <Text variant="section" accessibilityRole="header">Recent sources</Text>
         {documents.length > 1 ? <View style={styles.group}>
