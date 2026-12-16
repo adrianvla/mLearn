@@ -8,6 +8,8 @@ before building a second implementation.
 | Concern | Owner | Consumers use | Enforced by |
 |---|---|---|---|
 | Interaction state (hover, press, focus, disabled; forced states for inspection) | `packages/ui/src/primitives/InteractionState.tsx` (`useInteractionState`, `InteractionStateOverride`) | `@mlearn/ui/interaction-state`; spread `handlers`, style from `state` | ESLint `mlearn/interaction-state` (zero tolerance) |
+| Pointer versus touch layout; pointer controls' extended hit box | `packages/ui/src/primitives/PointerLayout.ts` (`pointerLayout`, `extendedHit`) | Button and TextField heights; never a local `Platform.OS === 'web' && wide` | ESLint `mlearn/no-platform-split` (ratchet) |
+| Web-only backdrop layers (translucent material, scroll fades) | `packages/ui/src/primitives/BackdropLayer.tsx` (`BackdropLayer`) | AppShell, ContextPanel; never a local `Platform.OS === 'web' ? <View pointerEvents="none"> : null` | ESLint `mlearn/no-platform-split` (ratchet) |
 | Hover hints | `packages/ui/src/primitives/Tooltip.tsx` (`useTooltip`) | Button's `tooltip`; components never position their own hint | Ownership by convention |
 | Theme and tokens (colours, typography roles, spacing, radius, materials) | `packages/theme` (`resolveTheme`, `applyTheme`, built-in documents in `resources/themes`); Rust accepts and stores theme documents | `useUnistyles()` / `StyleSheet.create(theme => …)`; text roles via `@mlearn/ui/text` | ESLint `mlearn/no-color-literal` (ratchet) |
 | Shadows and elevation | `packages/theme` once elevation tokens exist; until then `packages/ui/src/primitives` | A primitive or theme token, never a literal `boxShadow`/`shadow*`/`textShadow` | ESLint `mlearn/no-own-shadow` (ratchet) |

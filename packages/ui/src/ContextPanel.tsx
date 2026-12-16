@@ -6,6 +6,7 @@ import { Text } from './Text';
 import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
+import { BackdropLayer } from './primitives/BackdropLayer';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
 export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false }: PropsWithChildren<{
@@ -106,8 +107,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         : { top: bounds.y + bounds.height + 12 }),
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                             ]}>
-                                {Platform.OS === 'web' ? <View pointerEvents="none"
-                                    style={[styles.material, { backgroundColor: anchored ? material : theme.media.chrome }]} /> : null}
+                                <BackdropLayer style={[styles.material, { backgroundColor: anchored ? material : theme.media.chrome }]} />
                                 <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>

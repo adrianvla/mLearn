@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native-unistyles';
-import { Platform } from 'react-native';
 import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
+import { extendedHit, pointerLayout } from './primitives/PointerLayout';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** Flush status-bar item: no outline or fill until hovered. */
@@ -29,7 +29,7 @@ const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant =
 
 /** Pointer buttons at the shared control height are shorter than a hit target, so the element itself grows past its surface. */
 const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
-  Platform.OS === 'web' && !touchLayout && size !== 'row' && !ownsHeight(variant);
+  pointerLayout(touchLayout) && size !== 'row' && !ownsHeight(variant);
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
@@ -43,8 +43,6 @@ export default StyleSheet.create(theme => ({
     const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const tinted = toned(variant, tone);
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
-    // The element is `pad` taller than its surface on each side: a transparent border outside the painted padding box,
-    // pulled back by a negative margin so the flow footprint and the paint stay those of the surface.
     const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
     const radius = variant === 'preview' ? height / 2 : theme.radius;
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
@@ -57,7 +55,7 @@ export default StyleSheet.create(theme => ({
       minHeight: size === 'row' ? 72 : 44,
       alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
       width: variant === 'dictionary' ? 300 : undefined,
-      minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || touchLayout || Platform.OS !== 'web' ? 44 : undefined,
+      minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || !pointerLayout(touchLayout) ? 44 : undefined,
       paddingVertical: theme.spacing.small,
       paddingHorizontal,
       ...(size !== 'row' ? side(44) : {}),
@@ -81,15 +79,8 @@ export default StyleSheet.create(theme => ({
           backgroundColor: theme.controls.quiet } : {}),
         ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
           : size !== 'row' ? { minHeight: height + 2 * pad, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
-        // The visible outline is drawn inside the painted padding box; the corner radius grows by `pad` vertically so the
-        // painted box keeps the theme radius.
-        ...(pad ? {
-          borderTopWidth: pad, borderBottomWidth: pad, borderLeftWidth: 0, borderRightWidth: 0, borderColor: 'transparent',
-          marginVertical: -pad, paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1),
-          backgroundClip: 'padding-box', outlineOffset: -pad,
-          borderRadius: `${radius}px / ${radius + pad}px`,
-          boxShadow: borderless ? undefined : `inset 0 0 0 1px ${borderColor}`,
-        } : {}),
+        ...(pad ? { ...extendedHit(pad, radius, borderless ? undefined : borderColor),
+          paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1) } : {}),
         ...(variant === 'pill' ? {
           backgroundImage: `linear-gradient(${pills[tone].top}, ${pills[tone].surface})`,
           boxShadow: 'inset 0 1px 0 #FFFFFF08',

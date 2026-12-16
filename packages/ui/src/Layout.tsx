@@ -6,6 +6,7 @@ import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
+import { BackdropLayer } from './primitives/BackdropLayer';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{
@@ -21,7 +22,7 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
   // padding inside scrolling navigation would disappear as the user scrolls.
   const top = Platform.OS === 'web' && compact ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
-    {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(windowMaterial)} /> : null}
+    <BackdropLayer style={styles.material(windowMaterial)} />
     {navigation ? <ScrollView
       style={styles.navigationViewport(compact)}
       contentContainerStyle={styles.navigation(compact)} keyboardShouldPersistTaps="handled">
@@ -37,7 +38,7 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
           <View style={styles.shellContent(contentInset)}>{children}</View>
         </ScrollView>
         {/* Content scrolling under the header fades out instead of meeting a hard edge. */}
-        {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.headerFade(!!navigation, windowMaterial)} /> : null}
+        <BackdropLayer style={styles.headerFade(!!navigation, windowMaterial)} />
       </View>
     </View>
   </View>;
