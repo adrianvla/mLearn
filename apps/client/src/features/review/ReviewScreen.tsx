@@ -23,6 +23,7 @@ import { AssessmentStatus } from './AssessmentStatus';
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider, surface } from '@mlearn/ui/surface';
 
 function practiceScope(mode: ReviewMode): string | null {
   switch (mode.kind) {
@@ -621,13 +622,12 @@ const checkedBadge: Record<ValidationResult, { readonly label: string; readonly 
 const styles = StyleSheet.create(theme => ({
   title: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small, flexShrink: 1, minWidth: 0 },
   workspace: { width: '100%', maxWidth: 500, alignSelf: 'center', minWidth: 0, gap: theme.spacing.medium },
-  optionGroup: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, borderTopWidth: 1, borderColor: theme.colors.border },
+  optionGroup: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, ...divider(theme, 'top') },
   sessionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
-    paddingVertical: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border },
+    paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
   sessionCopy: { flexGrow: 1, flexBasis: '50%', minWidth: 0, gap: theme.spacing.tiny },
   face: {
     minHeight: 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
-    padding: theme.spacing.large, gap: theme.spacing.medium, backgroundColor: theme.surfaces.glass,
-    borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
+    padding: theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'card'),
   },
 }));

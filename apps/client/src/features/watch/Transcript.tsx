@@ -17,6 +17,7 @@ import { AnnotatedText } from '../annotated-text';
 import type { Inspection } from '../inspector';
 import { cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type CaptureCandidate } from '../material';
 import { useRouter } from 'expo-router';
+import { divider } from '@mlearn/ui/surface';
 
 const known = (status: CaptureCandidate['knowledgeStatus']) => status === 'claimed_known' || status === 'assessed_known';
 
@@ -285,5 +286,5 @@ const styles = StyleSheet.create(theme => ({
   cueTime: { alignSelf: 'flex-start' },
   order: { alignSelf: 'flex-start', minWidth: 160 },
   cue: { gap: theme.spacing.small, paddingVertical: theme.spacing.small,
-    borderBottomWidth: 1, borderBottomColor: theme.colors.border },
+    ...divider(theme, 'bottom') },
 }));

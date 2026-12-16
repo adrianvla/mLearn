@@ -3,6 +3,7 @@ import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, View, useWindo
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { inlineSurface, surface } from './primitives/Surface';
 import { Button } from './Button';
 import { Text } from './Text';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
@@ -68,7 +69,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
               // Native Content claims the initial responder by default.
               // Leave pan ownership to its ScrollView, not the wrapper.
               onStartShouldSetResponder={Platform.OS === 'web' ? undefined : () => false}>
-              <View ref={contentRef} style={[styles.content(height), sidebar && styles.sidebarContent(height), { backgroundColor: sidebar ? theme.colors.background : theme.colors.surface, borderColor: theme.colors.border, borderRadius: sidebar ? 0 : theme.radius }]} testID="dialog-surface">
+              <View ref={contentRef} style={[styles.content(height), sidebar && styles.sidebarContent(height), sidebar ? inlineSurface(theme, 'pane', { edges: ['left'] }) : inlineSurface(theme, 'raised')]} testID="dialog-surface">
                 <View style={[styles.header, sidebar && styles.sidebarHeader]}>
                   <View style={styles.title}>
                     <Primitive.Title asChild><Text ref={titleTarget} accessibilityRole="header" accessible
@@ -106,7 +107,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
 const styles = StyleSheet.create((theme) => ({
   // Style the native View itself: RN Primitives adds unstyled DOM wrappers on web.
   // A fixed web overlay must not move when focus scrolls the underlying page.
-  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.comfortable, backgroundColor: theme.scrim, _web: { position: 'fixed', zIndex: 1000 } },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.comfortable, ...surface(theme, 'scrim'), _web: { position: 'fixed', zIndex: 1000 } },
   bounds: (wide: boolean) => ({ width: '100%', maxWidth: wide ? 768 : 640, maxHeight: '100%', flexShrink: 1 }),
   // RN Primitives' web overlay ref must remain a DOM-backed View, not the
   // KeyboardAvoidingView class instance. The keyboard owner stays inside it.
@@ -115,15 +116,15 @@ const styles = StyleSheet.create((theme) => ({
   sidebarOverlay: { alignItems: 'flex-end', padding: 0, backgroundColor: 'transparent' },
   sidebarBounds: { width: dialogSidebarWidth, maxWidth: '100%', height: '100%' },
   sidebarContent: (height: number) => ({ height, maxHeight: height, padding: 0, gap: 0,
-    borderTopWidth: 0, borderBottomWidth: 0, borderRightWidth: 0 }),
+    ...surface(theme, 'pane', { edges: ['left'] }), borderRadius: 0 }),
   header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   sidebarHeader: { alignItems: 'flex-start', padding: theme.spacing.medium,
-    paddingBottom: theme.spacing.compact, backgroundColor: theme.colors.surface },
+    paddingBottom: theme.spacing.compact, ...surface(theme, 'bar') },
   title: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   // Content crosses a third-party asChild/portal boundary. Resolve its palette
   // through useUnistyles so a surface mounted after a theme change cannot keep
   // the initial palette while its child controls use the active theme.
-  content: (height: number) => ({ width: '100%', maxHeight: Math.max(0, height - 2 * theme.spacing.comfortable), flexShrink: 1, gap: theme.spacing.medium, padding: theme.spacing.large, borderWidth: 1 }),
+  content: (height: number) => ({ width: '100%', maxHeight: Math.max(0, height - 2 * theme.spacing.comfortable), flexShrink: 1, gap: theme.spacing.medium, padding: theme.spacing.large, ...surface(theme, 'raised') }),
   scroll: { flexShrink: 1, minHeight: 0 },
   body: (sidebar: boolean) => ({ gap: theme.spacing.medium, padding: sidebar ? theme.spacing.medium : 0 }),
 }));

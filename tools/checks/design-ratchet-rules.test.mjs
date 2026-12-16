@@ -4,6 +4,7 @@ import { ESLint, RuleTester } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
 import noColorLiteral from '../eslint/no-color-literal.mjs';
 import noOwnShadow from '../eslint/no-own-shadow.mjs';
+import noOwnSurface from '../eslint/no-own-surface.mjs';
 import noPlatformSplit from '../eslint/no-platform-split.mjs';
 
 RuleTester.describe = describe;
@@ -38,6 +39,24 @@ tester.run('no-own-shadow', noOwnShadow, {
   ],
 });
 
+tester.run('no-own-surface', noOwnSurface, {
+  valid: [
+    `const style = { ...surface(theme, 'card'), padding: 8 };`,
+    `const style = { ...divider(theme, 'top'), gap: 4 };`,
+    `const style = { backgroundColor: 'transparent', borderWidth: 0, _web: { backdropFilter: 'none' } };`,
+    `const style = { borderRadius: undefined, filter: 'brightness(1.08)' };`,
+    `const display = { background: theme.surfaceRoles.stage.background };`,
+  ],
+  invalid: [
+    { code: `const style = { backgroundColor: theme.surfaces.glass };`, errors: [{ messageId: 'property', data: { name: 'backgroundColor' } }] },
+    { code: `const style = { borderRadius: theme.radius + 4 };`, errors: [{ messageId: 'property', data: { name: 'borderRadius' } }] },
+    { code: `const style = { borderTopWidth: 1, borderTopColor: theme.colors.border };`, errors: 2 },
+    { code: `const style = { _web: { backdropFilter: theme.media.backdrop } };`, errors: [{ messageId: 'property', data: { name: 'backdropFilter' } }] },
+    { code: `const display = { background: theme.media.background };`, errors: [{ messageId: 'property', data: { name: 'background' } }] },
+    { code: `<View style={{ borderWidth: wide ? 1 : 0 }} />`, errors: [{ messageId: 'property', data: { name: 'borderWidth' } }] },
+  ],
+});
+
 tester.run('no-platform-split', noPlatformSplit, {
   valid: [
     { code: `const touch = useWindowDimensions().width < 720;`, filename: 'packages/ui/src/Row.tsx' },
@@ -57,13 +76,14 @@ describe('design ratchet scope', () => {
     const host = await rules('apps/client/src/host/MediaPlayer.web.tsx');
     assert.equal(primitive['mlearn/no-platform-split'], undefined);
     assert.equal(primitive['mlearn/no-own-shadow'], undefined);
+    assert.equal(primitive['mlearn/no-own-surface'], undefined);
     assert.equal(host['mlearn/no-platform-split'], undefined);
     assert.equal(host['mlearn/no-own-shadow']?.[0], 2);
   });
   it('applies every ratchet to components and features', async () => {
     for (const file of ['packages/ui/src/Button.tsx', 'apps/client/src/features/watch/WatchScreen.tsx']) {
       const active = await rules(file);
-      for (const rule of ['no-color-literal', 'no-own-shadow', 'no-platform-split']) assert.equal(active[`mlearn/${rule}`]?.[0], 2, `${rule} on ${file}`);
+      for (const rule of ['no-color-literal', 'no-own-shadow', 'no-own-surface', 'no-platform-split']) assert.equal(active[`mlearn/${rule}`]?.[0], 2, `${rule} on ${file}`);
     }
   });
 });

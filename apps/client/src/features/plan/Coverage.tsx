@@ -5,6 +5,7 @@ import { Facts, Section } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { Badge } from '@mlearn/ui/badge';
 import { limitRow } from './limits';
+import { divider } from '@mlearn/ui/surface';
 
 const count = (value: number) => value.toLocaleString();
 
@@ -56,7 +57,7 @@ export function Limits({ limits, title, testID }: {
 const styles = StyleSheet.create(theme => ({
   rows: { gap: theme.spacing.small },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
-    gap: theme.spacing.small, paddingVertical: theme.spacing.tiny, borderBottomWidth: 1, borderColor: theme.colors.border },
+    gap: theme.spacing.small, paddingVertical: theme.spacing.tiny, ...divider(theme, 'bottom') },
   unavailable: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1 },
   requirement: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small },
   counts: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny },

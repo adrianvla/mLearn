@@ -9,6 +9,7 @@
     "./source-preview": "./src/SourcePreview.tsx",
     "./icon": "./src/Icon.tsx",
     "./interaction-state": "./src/primitives/InteractionState.tsx",
+    "./surface": "./src/primitives/Surface.ts",
     "./brand": "./src/brand.ts",
     "./select": "./src/Select.tsx",
     "./menu": "./src/Menu.tsx",

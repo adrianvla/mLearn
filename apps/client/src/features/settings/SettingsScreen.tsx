@@ -24,6 +24,7 @@ import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 type FeedbackTarget = 'runtime' | 'plugin' | 'theme';
 const failedAction: Record<FeedbackTarget, string> = {
@@ -280,5 +281,5 @@ const styles = StyleSheet.create(theme => ({
   chrome: { _web: { userSelect: 'none' } },
   search: { width: '100%', marginBottom: theme.spacing.compact },
   content: { minWidth: 0, gap: theme.spacing.large },
-  runtimeExample: { borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.large, gap: theme.spacing.medium },
+  runtimeExample: { ...divider(theme, 'top'), paddingTop: theme.spacing.large, gap: theme.spacing.medium },
 }));

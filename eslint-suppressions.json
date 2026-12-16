@@ -39,9 +39,17 @@
       "count": 6
     }
   },
+  "apps/client/src/features/reader/DocumentCanvas.tsx": {
+    "mlearn/no-own-surface": {
+      "count": 2
+    }
+  },
   "apps/client/src/features/reader/ImageCanvas.tsx": {
     "mlearn/no-color-literal": {
       "count": 1
+    },
+    "mlearn/no-own-surface": {
+      "count": 4
     }
   },
   "apps/client/src/features/reader/useSourceAnchor.ts": {
@@ -60,8 +68,8 @@
     }
   },
   "apps/client/src/host/MediaPlayer.web.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 1
+    "mlearn/no-own-surface": {
+      "count": 13
     }
   },
   "apps/ui-gallery/fixtures/DocumentFigure.gallery.tsx": {
@@ -75,30 +83,8 @@
     }
   },
   "packages/ui/src/ActivityCard.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 1
-    },
-    "mlearn/no-own-shadow": {
-      "count": 1
-    },
     "mlearn/no-platform-split": {
       "count": 3
-    }
-  },
-  "packages/ui/src/Badge.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 2
-    },
-    "mlearn/no-own-shadow": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/Button.styles.ts": {
-    "mlearn/no-color-literal": {
-      "count": 1
-    },
-    "mlearn/no-own-shadow": {
-      "count": 1
     }
   },
   "packages/ui/src/Button.tsx": {
@@ -107,14 +93,8 @@
     }
   },
   "packages/ui/src/ContextPanel.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 2
-    },
-    "mlearn/no-own-shadow": {
-      "count": 2
-    },
     "mlearn/no-platform-split": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/ui/src/Dialog.tsx": {
@@ -144,6 +124,9 @@
     }
   },
   "packages/ui/src/InlineWordElement.web.tsx": {
+    "mlearn/no-own-surface": {
+      "count": 1
+    },
     "mlearn/no-platform-split": {
       "count": 1
     }
@@ -177,23 +160,11 @@
     }
   },
   "packages/ui/src/Menu.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 1
-    },
-    "mlearn/no-own-shadow": {
-      "count": 1
-    },
     "mlearn/no-platform-split": {
       "count": 3
     }
   },
   "packages/ui/src/Select.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 1
-    },
-    "mlearn/no-own-shadow": {
-      "count": 1
-    },
     "mlearn/no-platform-split": {
       "count": 2
     }
@@ -204,6 +175,9 @@
     },
     "mlearn/no-own-shadow": {
       "count": 2
+    },
+    "mlearn/no-own-surface": {
+      "count": 5
     }
   },
   "packages/ui/src/SourcePreview.tsx": {
@@ -231,11 +205,6 @@
   },
   "packages/ui/src/TextFieldAccessory.ios.tsx": {
     "mlearn/no-platform-split": {
-      "count": 1
-    }
-  },
-  "packages/ui/src/primitives/Tooltip.tsx": {
-    "mlearn/no-color-literal": {
       "count": 1
     }
   },

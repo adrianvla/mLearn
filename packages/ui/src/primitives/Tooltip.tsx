@@ -3,6 +3,7 @@ import { Platform, View, useWindowDimensions, type PointerEvent } from 'react-na
 import { Portal } from '@rn-primitives/portal';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from '../Text';
+import { surface } from './Surface';
 
 type Bounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 // Long enough that passing over a toolbar does not flash hints; the delay is the behavior.
@@ -63,9 +64,6 @@ const styles = StyleSheet.create(theme => ({
   bubble: {
     position: 'absolute', maxWidth: 280, gap: 2,
     paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny + 1,
-    borderRadius: theme.radius - 2, borderWidth: 1, borderColor: theme.media.border,
-    backgroundColor: theme.media.chrome,
-    _web: { position: 'fixed', zIndex: 1200, userSelect: 'none', backdropFilter: theme.media.backdrop,
-      boxShadow: '0 6px 18px #00000059' },
+    ...surface(theme, 'popover', { web: { position: 'fixed', zIndex: 1200, userSelect: 'none' } }),
   },
 }));

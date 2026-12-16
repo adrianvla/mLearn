@@ -18,6 +18,7 @@ import { Coverage } from './Coverage';
 import { AssessmentResultView } from './AssessmentResultView';
 import { NextAction } from './NextAction';
 import { duration } from './limits';
+import { divider } from '@mlearn/ui/surface';
 
 type Draft = { readonly groups: readonly string[]; readonly deadline: string; readonly minutes: string };
 const empty: Draft = { groups: [], deadline: '', minutes: '' };
@@ -202,6 +203,6 @@ const styles = StyleSheet.create(theme => ({
   groups: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
   assessments: { gap: 0 },
   assessment: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
-    paddingVertical: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border },
+    paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
   assessmentCopy: { flexGrow: 1, flexBasis: '60%', minWidth: 0, gap: theme.spacing.tiny },
 }));

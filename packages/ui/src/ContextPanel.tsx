@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
+import { surface } from './primitives/Surface';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
 export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false }: PropsWithChildren<{
@@ -27,7 +28,6 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const { theme } = useUnistyles();
     // Bright content needs a denser backing, including message sources; it stays translucent.
     const solid = opaque || theme.shell.light;
-    const material = solid ? theme.media.denseTranslucentPanel : theme.media.translucentPanel;
     const [bounds, setBounds] = useState<TextBounds>(anchor);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
@@ -91,9 +91,6 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                             <View ref={contentRef} testID="inspector-panel" style={[
                                 styles.panel,
                                 {
-                                    backgroundColor: Platform.OS === 'web' ? 'transparent' : anchored ? theme.media.panel : theme.media.chrome,
-                                    borderColor: theme.media.border,
-                                    borderRadius: theme.radius + 4,
                                     width: panelWidth,
                                     maxHeight,
                                     minHeight: popover ? Math.min(maxHeight,
@@ -107,7 +104,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         : { top: bounds.y + bounds.height + 12 }),
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                             ]}>
-                                <BackdropLayer style={[styles.material, { backgroundColor: anchored ? material : theme.media.chrome }]} />
+                                <BackdropLayer style={styles.material(anchored ? solid ? 'dense' : undefined : 'opaque')} />
                                 <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
@@ -154,15 +151,13 @@ const styles = StyleSheet.create(theme => ({
             position: 'fixed', zIndex: 1000
         }
     }, panel: {
-        overflow: 'hidden', borderWidth: 1, _web: {
-            boxShadow: '0 18px 50px -10px #00000055'
-        }
-    }, material: {
+        overflow: 'hidden', ...surface(theme, 'overlay', { layer: 'container' })
+    }, material: (fill: 'dense' | 'opaque' | undefined) => ({
         // Keep blur off the content ancestor so an attached popover can blur
         // the dictionary text beneath it, not inherit a nested backdrop root.
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        _web: { backdropFilter: theme.media.backdrop }
-    }, header: {
+        ...surface(theme, 'overlay', { layer: 'backdrop', ...(fill ? { fill } : {}) })
+    }), header: {
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: theme.spacing.small, flexShrink: 0,
         paddingHorizontal: theme.spacing.medium, paddingTop: theme.spacing.medium, paddingBottom: theme.spacing.small
     }, heading: {
@@ -176,17 +171,14 @@ const styles = StyleSheet.create(theme => ({
     }, body: {
         gap: theme.spacing.compact, paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium
     }, footer: {
-        flexGrow: 0, flexShrink: 0, borderTopWidth: 1, borderTopColor: theme.media.border,
-        backgroundColor: theme.media.footer
+        flexGrow: 0, flexShrink: 0, ...surface(theme, 'overlayBar', { edges: ['top'] })
     }, footerContent: {
         padding: theme.spacing.small, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: theme.spacing.small
     }, footerWrap: {
         flexWrap: 'wrap'
     }, popover: (opaque: boolean) => ({
         position: 'absolute', left: theme.spacing.medium, right: theme.spacing.medium, maxWidth: 360,
-        borderWidth: 1, borderColor: theme.media.border, borderRadius: theme.radius / 2,
-        backgroundColor: theme.media.chrome, _web: { backgroundColor: opaque ? theme.media.panel : theme.media.translucentPanel,
-            backdropFilter: theme.media.backdrop, boxShadow: '0 8px 24px #00000040' }
+        ...surface(theme, 'popover', opaque ? { fill: 'opaque' } : {})
     }), popoverContent: {
         padding: theme.spacing.small, gap: theme.spacing.small
     }

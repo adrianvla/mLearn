@@ -41,9 +41,10 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                   export const Image = ({ accessibilityLabel }) => <img alt={accessibilityLabel} />;
                 `; break;
               case 'react-native-unistyles':
-                contents = `export const StyleSheet = { create: fn => fn({
-                  colors: {}, spacing: {}, radius: 8,
-                }) };`; break;
+                contents = `import { initialTheme, resolveTheme } from './packages/theme/src/theme';
+                  export const StyleSheet = { create: fn => fn(resolveTheme(initialTheme)) };`; break;
+              case '@mlearn/ui/surface':
+                contents = `export * from './packages/ui/src/primitives/Surface';`; break;
               case 'expo-router':
                 contents = `${common}
                   export const useFocusEffect = callback => React.useEffect(callback, [callback]);

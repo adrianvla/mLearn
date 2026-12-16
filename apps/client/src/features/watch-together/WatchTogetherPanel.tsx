@@ -8,6 +8,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Row } from '@mlearn/ui/layout';
 import type { WatchTogether } from './useWatchTogether';
+import { divider } from '@mlearn/ui/surface';
 
 type Tone = 'content' | 'media';
 const people = (count: number) => count <= 1 ? 'Only you so far' : `${count} watching`;
@@ -99,6 +100,6 @@ export function JoinWatchTogether({ together, onGoTo }: {
 const styles = StyleSheet.create(theme => ({
   state: { gap: theme.spacing.tiny, paddingTop: theme.spacing.tiny, maxWidth: 520 },
   failure: { maxWidth: 420 },
-  join: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, borderTopWidth: 1, borderColor: theme.colors.border },
+  join: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, ...divider(theme, 'top') },
   code: { flexGrow: 1, flexBasis: 180 },
 }));

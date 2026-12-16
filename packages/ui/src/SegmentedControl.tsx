@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
+import { surface } from './primitives/Surface';
 
 export function SegmentedControl({ value, options, onValueChange }: {
   readonly value: string;
@@ -16,6 +17,6 @@ export function SegmentedControl({ value, options, onValueChange }: {
 
 const styles = StyleSheet.create(theme => ({
   group: { flexDirection: 'row', padding: theme.spacing.tiny, gap: theme.spacing.tiny,
-    backgroundColor: theme.surfaces.secondary, borderRadius: theme.radius },
+    ...surface(theme, 'control', { outline: false }) },
   segment: { flex: 1, minWidth: 0 },
 }));

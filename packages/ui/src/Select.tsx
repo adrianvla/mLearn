@@ -6,6 +6,7 @@ import { Icon } from './Icon';
 import { Button } from './Button';
 import { Text } from './Text';
 import { DialogPortalContext } from './Dialog';
+import { inlineSurface, shape, surface } from './primitives/Surface';
 
 type Option = { readonly value: string; readonly label: string; readonly testID?: string };
 
@@ -51,8 +52,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
     <Primitive.Portal container={portal ?? undefined}>
       <Primitive.Overlay style={styles.overlay}>
         <Primitive.Content sideOffset={4} asChild>
-          <View style={[styles.content, {
-          backgroundColor: theme.colors.surface, borderColor: theme.colors.border,
+          <View style={[styles.content, inlineSurface(theme, 'raised'), {
           maxHeight: Math.min(320, height - 40), maxWidth: width - 24,
         }]}>
           {Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
@@ -68,12 +68,11 @@ export function Select({ label, value, options, onValueChange, disabled = false,
 const styles = StyleSheet.create(theme => ({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     ...(Platform.OS === 'web' ? { _web: { position: 'fixed', zIndex: 1100 } } : {}) },
-  content: { borderWidth: 1, borderRadius: theme.radius, padding: theme.spacing.tiny,
-    minWidth: 180, _web: { boxShadow: '0 8px 24px #00000040' } },
+  content: { ...surface(theme, 'raised'), padding: theme.spacing.tiny, minWidth: 180 },
   item: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.medium,
     justifyContent: 'space-between', paddingHorizontal: theme.spacing.compact,
-    paddingVertical: theme.spacing.small, borderRadius: theme.radius / 2,
+    paddingVertical: theme.spacing.small, ...shape(theme, 'popover'),
     _web: { minHeight: 32, paddingVertical: theme.spacing.tiny, cursor: 'pointer' } },
-  selected: { backgroundColor: theme.controls.selected },
+  selected: { ...surface(theme, 'control', { state: 'selected', outline: false }), ...shape(theme, 'popover') },
   indicator: { width: 16, height: 16 },
 }));

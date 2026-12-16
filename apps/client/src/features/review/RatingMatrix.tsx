@@ -9,6 +9,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { initialRating, rateAll, rateTarget, ratingActions, ratingGrade, ratingKey, type RatingState } from './rating';
 import { useReviewKeys } from './useReviewKeys';
+import { divider } from '@mlearn/ui/surface';
 
 /** One compatible physical attempt, with explicit exceptions and untested rows. */
 export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
@@ -85,5 +86,5 @@ const styles = StyleSheet.create(theme => ({
   matrixRow: { flexDirection: 'row', gap: theme.spacing.small, alignItems: 'center' },
   rowLabel: { flex: 1.5, minWidth: 0 },
   cell: { flex: 1, minWidth: 0 },
-  target: { gap: theme.spacing.small, paddingTop: theme.spacing.small, borderTopWidth: 1, borderColor: theme.colors.border },
+  target: { gap: theme.spacing.small, paddingTop: theme.spacing.small, ...divider(theme, 'top') },
 }));

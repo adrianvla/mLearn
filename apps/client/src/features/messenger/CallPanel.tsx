@@ -10,6 +10,7 @@ import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { failure, type Failure } from '../failure';
+import { divider, indicator, surface } from '@mlearn/ui/surface';
 
 type Phase = 'listening' | 'transcribing' | 'waiting' | 'speaking';
 const phaseLabel: Record<Phase, string> = {
@@ -122,8 +123,8 @@ export function CallPanel({ client, speech, conversation, participants, speaker,
 }
 
 const styles = StyleSheet.create(theme => ({
-  panel: { gap: theme.spacing.small, padding: theme.spacing.comfortable, borderTopWidth: 1, borderColor: theme.colors.border },
+  panel: { gap: theme.spacing.small, padding: theme.spacing.comfortable, ...divider(theme, 'top') },
   grow: { flex: 1, minWidth: 0 },
-  meter: { width: 96, height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: theme.surfaces.secondary },
-  level: { height: 6, backgroundColor: theme.colors.accent },
+  meter: { width: 96, height: 6, overflow: 'hidden', ...surface(theme, 'control', { capsule: true, outline: false }) },
+  level: { height: 6, ...indicator(theme) },
 }));

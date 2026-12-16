@@ -1,6 +1,7 @@
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { indicator, surface } from './primitives/Surface';
 
 /** Read-only native progress; an unknown total leaves the current value absent. */
 export function Progress({ label, value, style }: {
@@ -17,8 +18,7 @@ export function Progress({ label, value, style }: {
 
 const styles = StyleSheet.create(theme => ({
   track: {
-    height: 6, borderWidth: 1, borderRadius: 3, overflow: 'hidden',
-    borderColor: theme.controls.outline, backgroundColor: theme.controls.field,
+    height: 6, overflow: 'hidden', ...surface(theme, 'control', { capsule: true }),
   },
-  fill: { height: '100%', backgroundColor: theme.colors.accent },
+  fill: { height: '100%', ...indicator(theme) },
 }));

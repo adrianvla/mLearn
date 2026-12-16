@@ -22,6 +22,7 @@ import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 export type Inspection = {
     sourceForm: string;
     context: string;
@@ -489,7 +490,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
 }
 const styles = StyleSheet.create(theme => ({
     dictionary: {
-        borderTopWidth: 1, borderTopColor: theme.media.border, paddingTop: theme.spacing.compact, gap: theme.spacing.small
+        ...divider(theme, 'top', 'media'), paddingTop: theme.spacing.compact, gap: theme.spacing.small
     }, sense: {
         gap: 0
     }, definitionRow: {

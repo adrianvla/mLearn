@@ -14,6 +14,7 @@ import { useSourceImport } from './useSourceImport';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { JoinWatchTogether, useWatchTogether } from '../watch-together';
+import { divider, surface } from '@mlearn/ui/surface';
 
 /** Empty Reader/Watch entry; imports retain the same shared native source owner. */
 export function SourceEntryScreen({ kind, preferredPackage }: {
@@ -110,14 +111,13 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
 }
 
 const styles = StyleSheet.create(theme => ({
-  root: (bottom: number) => ({ flex: 1, minHeight: 0, paddingBottom: bottom, backgroundColor: theme.media.background }),
+  root: (bottom: number) => ({ flex: 1, minHeight: 0, paddingBottom: bottom, ...surface(theme, 'stage') }),
   header: (top: number, controls: number) => ({
     flexDirection: 'row', alignItems: 'center',
     paddingTop: top + theme.spacing.small, paddingBottom: theme.spacing.small,
     // Beside the traffic lights exactly as the Reader and Watch toolbars sit, and flush without them.
     paddingLeft: Math.max(controls, theme.spacing.compact),
-    paddingRight: theme.spacing.compact, backgroundColor: theme.colors.surface,
-    borderBottomWidth: 1, borderColor: theme.colors.border,
+    paddingRight: theme.spacing.compact, ...surface(theme, 'bar', { edges: ['bottom'] }),
   }),
   scroll: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.large },

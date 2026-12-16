@@ -4,6 +4,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 import { useInteractionState } from './primitives/InteractionState';
+import { shape, surface } from './primitives/Surface';
 
 export function ActivityCard({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, children }: PropsWithChildren<{
   readonly title: string;
@@ -39,24 +40,21 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
 
 const styles = StyleSheet.create(theme => ({
   card: { flexGrow: 1, minWidth: 0, position: 'relative', padding: theme.spacing.medium,
-    gap: theme.spacing.compact, borderRadius: theme.radius + 4,
-    borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.surfaces.glass },
+    gap: theme.spacing.compact, ...surface(theme, 'card') },
   stretchedAction: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    zIndex: 1, borderRadius: theme.radius + 4 },
+    zIndex: 1, ...shape(theme, 'card') },
   // Native sibling stacking does not lift descendant controls above an overlay.
   // Keep the header action separate so every preview/import retains its target.
   nativeAction: { minHeight: 44, justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: theme.controls.outline, borderRadius: theme.radius,
-    backgroundColor: theme.surfaces.glass },
+    ...surface(theme, 'control') },
   copy: { flex: 1, minWidth: 0 },
   // RN Web Views create stacking contexts. Lift the whole independent preview
   // region, not a descendant button that cannot escape its ancestors.
   content: { gap: theme.spacing.compact, _web: { zIndex: 2 } },
   disabledHeader: { opacity: 0.5 },
-  hover: { borderColor: theme.controls.outline, backgroundColor: theme.surfaces.secondary,
-    _web: { boxShadow: '0px 18px 50px -10px rgba(0, 0, 0, 0.2)' } },
+  hover: surface(theme, 'card', { state: 'hover' }),
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',
     outlineColor: theme.colors.accent, outlineOffset: 2 } },
 }));

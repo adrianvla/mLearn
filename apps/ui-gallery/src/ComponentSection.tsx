@@ -8,6 +8,7 @@ import type { CatalogEntry } from './catalog';
 import { fixtureFor, type GalleryFixture } from './fixtures';
 import { forcedInteraction, useGallerySettings } from './GallerySettings';
 import { variantsFor, type Variant } from './variants';
+import { divider, pill, surface } from '@mlearn/ui/surface';
 
 const interactionLabel = { hook: 'Interaction hook', composed: 'Via hook control', own: 'Own interaction', none: 'Static' } as const;
 
@@ -64,18 +65,19 @@ export function ComponentSection({ entry }: { readonly entry: CatalogEntry }) {
   </View>;
 }
 
+const stageRoles = ['page', 'pane', 'bar'] as const;
+
 const styles = StyleSheet.create(theme => ({
   section: { gap: theme.spacing.small, paddingVertical: theme.spacing.medium,
-    borderTopWidth: 1, borderColor: theme.controls.outline },
+    ...divider(theme, 'top') },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
   card: { width: 280, maxWidth: '100%', gap: theme.spacing.tiny },
-  stage: (surface: 0 | 1 | 2) => ({
-    minHeight: 64, padding: theme.spacing.compact, borderRadius: theme.radius, overflow: 'hidden',
-    justifyContent: 'center', borderWidth: 1, borderColor: theme.controls.outline,
-    backgroundColor: [theme.shell.canvas, theme.shell.navigation, theme.shell.content][surface],
+  stage: (stage: 0 | 1 | 2) => ({
+    minHeight: 64, padding: theme.spacing.compact, overflow: 'hidden', justifyContent: 'center',
+    // Each stage is outlined like an inset and filled with the material a component may sit on.
+    ...surface(theme, 'inset'), ...surface(theme, stageRoles[stage], { outline: false }),
   }),
   failure: { width: 280, maxWidth: '100%', gap: theme.spacing.tiny, padding: theme.spacing.compact,
-    borderRadius: theme.radius, borderWidth: 2, borderColor: theme.pills.negative.text,
-    backgroundColor: theme.pills.negative.surface },
+    ...pill(theme, { tone: 'negative' }) },
 }));

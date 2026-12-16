@@ -12,6 +12,7 @@ import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPrefer
 import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView } from './DocumentCanvas';
 import type { VisiblePassage } from './documentFlow';
 import { useSourceAnchor } from './useSourceAnchor';
+import { surface } from '@mlearn/ui/surface';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
  * coordinates. Functions stay here; the DOM bridge carries rectangles/IDs.
@@ -91,7 +92,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     const content = useMemo(() => <DocumentCanvas ref={canvas} identity={identity} parserRevision={source.parserRevision}
             blocks={window.blocks} batch={batch} appearance={source.appearance} target={target} inspecting={inspecting}
             selection={selection} images={images}
-            display={{ background: theme.shell.canvas, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
+            display={{ background: theme.surfaceRoles.page.background, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
                 inlineLevelScale, starCollapse, inspectionMode,
                 selectionColor: theme.source.selection,
                 muted: theme.colors.muted, selection: theme.controls.selected,
@@ -137,8 +138,8 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
     </View>;
 }
 const styles = StyleSheet.create(theme => ({
-    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', backgroundColor: theme.shell.canvas },
+    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', ...surface(theme, 'page') },
     loading: { position: 'absolute', top: theme.spacing.small, left: theme.spacing.small },
     imageFeedback: { position: 'absolute', bottom: 8, left: 8, right: 8, padding: theme.spacing.small,
-        gap: theme.spacing.small, borderRadius: theme.radius, backgroundColor: theme.colors.surface },
+        gap: theme.spacing.small, ...surface(theme, 'raised') },
 }));

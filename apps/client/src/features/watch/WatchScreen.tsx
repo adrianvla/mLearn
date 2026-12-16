@@ -27,6 +27,7 @@ import { failure, type Failure } from '../failure';
 import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 import { useWatchTogether, WatchTogetherPanel, type PlaybackState } from '../watch-together';
+import { surface } from '@mlearn/ui/surface';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
 };
@@ -921,15 +922,15 @@ const styles = StyleSheet.create(theme => ({
     }),
     preferenceFeedback: { maxWidth: 320, flexShrink: 1 },
     screen: (top: number, bottom: number) => ({
-        flex: 1, paddingTop: top, paddingBottom: bottom, backgroundColor: theme.media.background
+        flex: 1, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'stage')
     }), toolbar: {
-        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, backgroundColor: theme.media.background,
+        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, ...surface(theme, 'stage'),
         paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small, gap: theme.spacing.small,
         _web: { paddingVertical: theme.spacing.tiny },
     }, title: {
         flex: 1, flexBasis: 120, minWidth: 0
     }, stage: (toolbarHeight: number) => ({
-        flex: 1, minHeight: 240, paddingTop: toolbarHeight, backgroundColor: theme.media.background
+        flex: 1, minHeight: 240, paddingTop: toolbarHeight, ...surface(theme, 'stage')
     }), subtitle: (toolbarHeight: number, controlsHeight: number) => ({
         position: 'absolute', left: theme.spacing.comfortable, right: theme.spacing.comfortable,
         top: toolbarHeight + theme.spacing.small, bottom: controlsHeight + theme.spacing.large,
@@ -941,6 +942,6 @@ const styles = StyleSheet.create(theme => ({
     }, status: {
         position: 'absolute', top: 80, left: theme.spacing.medium, right: theme.spacing.medium, gap: theme.spacing.small
     }, feedback: {
-        padding: theme.spacing.compact, borderRadius: theme.radius, backgroundColor: theme.media.chrome
+        padding: theme.spacing.compact, ...surface(theme, 'popover')
     }
 }));

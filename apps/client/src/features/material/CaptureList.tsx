@@ -13,6 +13,7 @@ import { InlineWord, type TextAnchor } from '@mlearn/ui/inline-word';
 import { LinguisticWord, Pronunciation } from '../linguistic';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider, surface } from '@mlearn/ui/surface';
 
 export type CaptureCandidate = {
   readonly key: string;
@@ -311,18 +312,17 @@ const styles = StyleSheet.create(theme => ({
   batchActions: { alignSelf: 'flex-end' },
   // One header band: it continues the sidebar title's surface material above the darker card list.
   cardHeader: (wide: boolean) => ({ gap: theme.spacing.compact,
-    backgroundColor: wide ? theme.colors.surface : undefined,
+    ...(wide ? surface(theme, 'bar', { edges: ['bottom'] }) : {}),
     paddingHorizontal: wide ? theme.spacing.medium : 0,
     paddingBottom: wide ? theme.spacing.medium : 0,
     paddingTop: wide ? theme.spacing.medium : 0,
     marginHorizontal: wide ? -theme.spacing.medium : 0,
     marginTop: wide ? -theme.spacing.medium : 0,
-    marginBottom: wide ? theme.spacing.medium + theme.spacing.tiny : 0,
-    borderBottomWidth: wide ? 1 : 0, borderBottomColor: theme.colors.border }),
+    marginBottom: wide ? theme.spacing.medium + theme.spacing.tiny : 0 }),
   card: { gap: theme.spacing.small },
   wordHeading: (cards: boolean) => ({ flexDirection: 'row', flexWrap: cards ? 'nowrap' : 'wrap',
     alignItems: 'center', gap: cards ? theme.spacing.small : theme.spacing.compact }),
   meaning: { flex: 1, minWidth: 0 },
   item: (media: boolean) => ({ gap: theme.spacing.small, paddingVertical: theme.spacing.small,
-    borderBottomWidth: 1, borderBottomColor: media ? theme.media.border : theme.colors.border }),
+    ...divider(theme, 'bottom', media ? 'media' : 'content') }),
 }));

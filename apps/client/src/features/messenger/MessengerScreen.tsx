@@ -29,6 +29,7 @@ import { CallPanel } from './CallPanel';
 import { IntegrateDialog, MemoryDialog, SceneDialog } from './RoomDialogs';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { conversationPreviewText } from './conversationPreview';
+import { divider, surface } from '@mlearn/ui/surface';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 export function MessengerScreen() {
@@ -426,10 +427,10 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
 }
 
 const styles = StyleSheet.create(theme => ({
-  screen: (top: number, bottom: number) => ({ flex: 1, minHeight: 0, paddingTop: top, paddingBottom: bottom, backgroundColor: theme.shell.canvas }),
+  screen: (top: number, bottom: number) => ({ flex: 1, minHeight: 0, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'page') }),
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
-  rail: (wide: boolean, controls: number) => ({ width: wide ? 300 : '100%', minWidth: 0, backgroundColor: theme.shell.navigation,
-    borderRightWidth: wide ? 1 : 0, borderColor: theme.colors.border, paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
+  rail: (wide: boolean, controls: number) => ({ width: wide ? 300 : '100%', minWidth: 0,
+    ...surface(theme, 'pane', { edges: wide ? ['right'] : [] }), paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
   railHeader: { paddingHorizontal: theme.spacing.compact },
   railControls: { gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
   railList: { gap: theme.spacing.tiny, paddingHorizontal: theme.spacing.small, paddingBottom: theme.spacing.medium },
@@ -438,7 +439,7 @@ const styles = StyleSheet.create(theme => ({
   grow: { flex: 1, minWidth: 0 },
   header: (controls: number) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.comfortable,
     paddingLeft: Math.max(theme.spacing.comfortable, controls),
-    gap: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border }),
+    gap: theme.spacing.small, ...divider(theme, 'bottom') }),
   tools: { paddingHorizontal: theme.spacing.comfortable, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
   closedTools: { display: 'none' },
   scroll: { flex: 1, minHeight: 0 },
@@ -447,10 +448,9 @@ const styles = StyleSheet.create(theme => ({
   messageRow: { alignItems: 'flex-start', gap: theme.spacing.tiny, paddingBottom: theme.spacing.medium },
   authoredRow: { alignItems: 'flex-end' },
   bubble: { maxWidth: '92%', minWidth: 0, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
-    borderRadius: theme.radius * 2, borderBottomLeftRadius: theme.radius / 2,
-    borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.surfaces.secondary },
-  authoredBubble: { backgroundColor: theme.surfaces.authored, borderBottomLeftRadius: theme.radius * 2, borderBottomRightRadius: theme.radius / 2 },
-  composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, borderTopWidth: 1, borderColor: theme.colors.border },
+    ...surface(theme, 'message', { tail: 'start' }) },
+  authoredBubble: surface(theme, 'authoredMessage', { tail: 'end' }),
+  composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, ...divider(theme, 'top') },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.large,
-    gap: theme.spacing.small, backgroundColor: theme.shell.content },
+    gap: theme.spacing.small, ...surface(theme, 'bar') },
 }));

@@ -8,6 +8,7 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { useInteractionState } from '@mlearn/ui/interaction-state';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
+import { surface } from '@mlearn/ui/surface';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
@@ -204,7 +205,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     preload="metadata"
     aria-label="Local video player"
     style={{
-        width: '100%', height: '100%', objectFit: 'contain', background: '#000'
+        width: '100%', height: '100%', objectFit: 'contain', background: 'transparent'
     }}
     onLoadedMetadata={() => {
             if (ref.current) {
@@ -243,10 +244,11 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     </View></View>;
 }
 const styles = StyleSheet.create(theme => ({
-    player: { flex: 1, minHeight: 0 },
+    // Letterboxing shows the stage behind the video element.
+    player: { flex: 1, minHeight: 0, ...surface(theme, 'stage') },
     controls: {
         position: 'absolute', bottom: 0, left: 0, right: 0,
-        gap: 0, paddingBottom: 4, backgroundColor: theme.media.chrome,
+        gap: 0, paddingBottom: 4, ...surface(theme, 'popover', { fill: 'opaque', outline: false, flat: true }), borderRadius: 0,
     },
     controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
     spacer: { flex: 1 },

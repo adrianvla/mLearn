@@ -1,0 +1,136 @@
+import type { ResolvedTheme, SurfaceMaterial, SurfaceRole } from '@mlearn/theme';
+
+export type { SurfaceRole } from '@mlearn/theme';
+export type SurfaceEdge = 'top' | 'bottom' | 'left' | 'right';
+
+export interface SurfaceOptions {
+  /** Edges that carry the outline of a docked role (pane, bar). Other roles are outlined all round. */
+  readonly edges?: readonly SurfaceEdge[];
+  readonly state?: 'hover' | 'selected';
+  readonly capsule?: boolean;
+  /** A message's tail: the bottom corner on that side is tightened toward the sender. */
+  readonly tail?: 'start' | 'end';
+  /** The role's fill and shape without its outline, for a surface nested in an outlined one. */
+  readonly outline?: false;
+  /** The role's material without its elevation, for controls that sit in a row. */
+  readonly flat?: true;
+  /** A denser fill of a translucent role where content behind would show through. */
+  readonly fill?: 'dense' | 'opaque';
+  /** Web draws translucent material on a `BackdropLayer`: the container keeps outline, shape and elevation,
+   * the layer gets fill and blur. Native has no backdrop layer, so the container draws the fill there. */
+  readonly layer?: 'container' | 'backdrop';
+  /** Web-only layout the caller adds alongside the material (position, z-index). */
+  readonly web?: Readonly<Record<string, unknown>>;
+}
+
+/** The style of a surface role. Components request roles; only the theme decides their material. */
+export function surface(theme: ResolvedTheme, role: SurfaceRole, options: SurfaceOptions = {}) {
+  const material: SurfaceMaterial = theme.surfaceRoles[role];
+  const state = options.state ? material[options.state] : undefined;
+  const fill = options.fill && material.fills?.[options.fill];
+  const background = state?.background ?? (options.fill === 'opaque' ? fill : undefined) ?? material.background;
+  const webBackground = state?.background ?? fill ?? material.webBackground;
+  const border = options.outline === false ? undefined : state?.border ?? material.border;
+  const shadow = options.flat ? undefined : (options.state === 'hover' ? material.hover?.shadow : undefined) ?? material.shadow;
+  const radius = options.capsule ? 999 : material.radius;
+  const translucent = webBackground !== undefined || material.backdrop !== undefined;
+  if (options.layer === 'backdrop') {
+    return { ...(radius === undefined ? {} : { borderRadius: radius }),
+      _web: { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop, ...options.web } };
+  }
+  const edges = options.edges ?? [];
+  const selectedWidth = options.state === 'selected' ? material.selected?.borderWidth : undefined;
+  const widths = border === undefined ? {} : selectedWidth ? { borderWidth: selectedWidth } : material.edged
+    ? { borderTopWidth: edges.includes('top') ? 1 : 0, borderBottomWidth: edges.includes('bottom') ? 1 : 0,
+      borderLeftWidth: edges.includes('left') ? 1 : 0, borderRightWidth: edges.includes('right') ? 1 : 0 }
+    : { borderWidth: 1 };
+  const split = options.layer === 'container';
+  return {
+    backgroundColor: background,
+    ...(border === undefined ? {} : { borderColor: border, ...widths }),
+    ...(radius === undefined ? {} : { borderRadius: radius }),
+    ...(options.tail && radius !== undefined
+      ? options.tail === 'start' ? { borderBottomLeftRadius: radius / 4 } : { borderBottomRightRadius: radius / 4 } : {}),
+    _web: {
+      ...(split ? { backgroundColor: 'transparent' } : translucent
+        ? { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop } : {}),
+      ...(shadow ? { boxShadow: shadow } : {}),
+      ...options.web,
+    },
+  };
+}
+
+/** Only what a role's hover or selection changes, layered over the surface's own style. */
+export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected') {
+  const material: SurfaceMaterial = theme.surfaceRoles[role];
+  const change = material[state] ?? {};
+  return { ...(change.background === undefined ? {} : { backgroundColor: change.background }),
+    ...(change.border === undefined ? {} : { borderColor: change.border }) };
+}
+
+/** For inline styles outside `StyleSheet.create`, which ignore `_web`: fill, outline and shape only.
+ * The component's stylesheet applies the same role for its web material. */
+export function inlineSurface(theme: ResolvedTheme, role: SurfaceRole, options: SurfaceOptions = {}) {
+  const { _web: _webMaterial, ...style } = surface(theme, role, options);
+  return style;
+}
+
+export type PillTone = 'neutral' | 'info' | 'positive' | 'negative' | 'warning';
+export type PillMaterial =
+  | { readonly tone: PillTone; readonly palette?: 'content' | 'media'; readonly hovered?: boolean }
+  /** A package-supplied hue: a translucent tint of it over a dark floor, so a bright parent cannot wash it out. */
+  | { readonly hue: string }
+  | { readonly quiet: 'content' | 'media' | 'metadata' };
+
+/** The tinted material of state pills, readings and badges: a sheen from the tone's top to its surface. */
+export function pill(theme: ResolvedTheme, material: PillMaterial) {
+  const role = theme.surfaceRoles.pill;
+  const sheen = role.shadow;
+  if ('quiet' in material) {
+    return { borderRadius: role.radius, backgroundColor: material.quiet === 'metadata' ? theme.media.metadata
+      : material.quiet === 'media' ? theme.media.badge : theme.controls.surface };
+  }
+  if ('hue' in material) {
+    const channels = [1, 3, 5].map(offset => Number.parseInt(material.hue.slice(offset, offset + 2), 16)).join(',');
+    const tint = (alpha: number) => `rgba(${channels},${alpha})`;
+    return { borderRadius: role.radius, backgroundColor: tint(0.2),
+      _web: { backgroundImage: `linear-gradient(${tint(0.32)}, ${tint(0.18)}), linear-gradient(${role.background}, ${role.background})`, boxShadow: sheen } };
+  }
+  const colors = (material.palette === 'media' ? theme.media.pills : theme.pills)[material.tone];
+  if (material.hovered) return { backgroundColor: colors.top, borderColor: colors.top, _web: { filter: 'brightness(1.08)' } };
+  return { borderRadius: role.radius, backgroundColor: colors.surface, borderColor: colors.top,
+    _web: { backgroundImage: `linear-gradient(${colors.top}, ${colors.surface})`, boxShadow: sheen } };
+}
+
+/** A role's corner radius alone, for a hit area or clip that must follow the surface it covers. */
+export function shape(theme: ResolvedTheme, role: SurfaceRole) {
+  const material: SurfaceMaterial = theme.surfaceRoles[role];
+  return material.radius === undefined ? {} : { borderRadius: material.radius };
+}
+
+/** A data fill rather than a surface: progress and level bars, an unseen-item dot. */
+export function indicator(theme: ResolvedTheme, tone: 'accent' | 'info' = 'accent', options: { readonly round?: boolean } = {}) {
+  return { backgroundColor: tone === 'info' ? theme.pills.info.text : theme.colors.accent, ...(options.round ? { borderRadius: 999 } : {}) };
+}
+
+/** A rule between regions of one surface. `strong` is the 2 px muted marker that leads a section heading. */
+export function divider(theme: ResolvedTheme, edge: SurfaceEdge, tone: 'content' | 'media' | 'strong' = 'content') {
+  const color = tone === 'media' ? theme.media.border : tone === 'strong' ? theme.colors.muted : theme.colors.border;
+  const width = tone === 'strong' ? 2 : 1;
+  switch (edge) {
+    case 'top': return { borderTopWidth: width, borderTopColor: color };
+    case 'bottom': return { borderBottomWidth: width, borderBottomColor: color };
+    case 'left': return { borderLeftWidth: width, borderLeftColor: color };
+    case 'right': return { borderRightWidth: width, borderRightColor: color };
+  }
+}
+
+/** Web scroll edge: content fades into `color` toward the bottom of the region. */
+export function fadeInto(color: string) {
+  return { _web: { backgroundImage: `linear-gradient(180deg, transparent 0%, transparent 30%, ${color} 130%)` } };
+}
+
+/** Web scroll edge: `color` fades out from the top of the region. */
+export function fadeFrom(color: string) {
+  return { _web: { backgroundImage: `linear-gradient(180deg, ${color}, transparent)` } };
+}

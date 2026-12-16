@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
 import { extendedHit, pointerLayout } from './primitives/PointerLayout';
+import { pill, shape, surface as roleSurface, surfaceState } from './primitives/Surface';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** Flush status-bar item: no outline or fill until hovered. */
@@ -33,7 +34,6 @@ const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boole
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
-    const pills = surface === 'media' ? theme.media.pills : theme.pills;
     const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
     const borderless = variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
@@ -47,10 +47,20 @@ export default StyleSheet.create(theme => ({
     const radius = variant === 'preview' ? height / 2 : theme.radius;
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
         : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
-    const borderColor = tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
-        : variant === 'navigation' && !selected ? 'transparent'
-        : variant === 'preview' ? theme.controls.outline
-        : variant === 'primary' ? theme.colors.accent : variant === 'media' || variant === 'mediaFloating' ? theme.media.border : theme.colors.border;
+    // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
+    const material = tinted || variant === 'pill' ? pill(theme, { tone, palette: surface })
+      : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
+      : selectedSurface || selected && variant === 'navigation' && size === 'row'
+        ? roleSurface(theme, 'control', { state: 'selected', flat: true, ...(borderless ? { outline: false } : {}) })
+      : variant === 'preview' ? roleSurface(theme, 'card', { capsule: true, flat: true })
+      : variant === 'select' || variant === 'secondary' ? roleSurface(theme, 'control', { flat: true })
+      : variant === 'primary' ? roleSurface(theme, 'accent', { flat: true })
+      : variant === 'dictionary' ? roleSurface(theme, 'overlay', { outline: false, flat: true })
+      : variant === 'quiet' && !iconOnly ? roleSurface(theme, 'quiet', { flat: true })
+      : transparent ? { ...roleSurface(theme, 'control', { flat: true }), backgroundColor: 'transparent', borderColor: 'transparent', _web: {} }
+      : roleSurface(theme, 'popover', { flat: true });
+    const borderColor = variant === 'navigation' && !selected ? 'transparent'
+      : 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
     return {
       minHeight: size === 'row' ? 72 : 44,
       alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
@@ -63,32 +73,21 @@ export default StyleSheet.create(theme => ({
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center',
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
-      borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
-      borderWidth: borderless ? 0 : 1,
-      borderColor,
-      // A selected toggle must not read as an unselected field (dark themes give both the same tint).
-      backgroundColor: tinted ? pills[tone].surface : selected && variant === 'navigation' && size === 'row' ? theme.surfaces.secondary
-        : selected && variant === 'secondary' ? `${theme.colors.accent.slice(0, 7)}2E` : selectedSurface ? theme.controls.selected
-        : variant === 'preview' ? theme.surfaces.glass
-        : variant === 'select' || variant === 'secondary' ? theme.controls.field
-        : transparent ? 'transparent' : variant === 'pill' ? pills[tone].surface
-        : variant === 'primary' ? `${theme.colors.accent.slice(0, 7)}1F`
-        : variant === 'dictionary' ? theme.media.panel : theme.media.chrome,
+      ...material,
+      ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
+      ...(borderless ? { borderWidth: 0 } : {}),
+      ...(variant === 'navigation' && !selected ? { borderColor: 'transparent' } : {}),
       _web: {
-        ...(variant === 'quiet' && !iconOnly && !tinted ? { backdropFilter: theme.controls.backdrop,
-          backgroundColor: theme.controls.quiet } : {}),
+        ...material._web,
         ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
           : size !== 'row' ? { minHeight: height + 2 * pad, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
         ...(pad ? { ...extendedHit(pad, radius, borderless ? undefined : borderColor),
           paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1) } : {}),
         ...(variant === 'pill' ? {
-          backgroundImage: `linear-gradient(${pills[tone].top}, ${pills[tone].surface})`,
-          boxShadow: 'inset 0 1px 0 #FFFFFF08',
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
           ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 10 } : {}),
         } : {}),
-        ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0,
-          backgroundColor: theme.media.translucentPanel, backdropFilter: theme.media.backdrop } : {}),
+        ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0 } : {}),
         ...(variant === 'mediaSync' || variant === 'mediaClose' ? { minHeight: touchLayout ? 44 : 40,
           minWidth: iconOnly || variant === 'mediaClose' ? touchLayout ? 44 : 40 : 100 * theme.textScale,
           paddingVertical: 5, paddingHorizontal: 5, ...side(touchLayout ? 44 : 40) } : {}),
@@ -116,13 +115,10 @@ export default StyleSheet.create(theme => ({
     ...(position !== 'start' ? { borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginLeft: -1 } : {}),
     ...(position !== 'end' ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}),
   }),
-  hover: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface) => ({
-    backgroundColor: toned(variant, tone) ? (surface === 'media' ? theme.media.pills : theme.pills)[tone].top : variant === 'primary' ? `${theme.colors.accent.slice(0, 7)}33`
-      : variant === 'pill' ? (surface === 'media' ? theme.media.pills : theme.pills)[tone].top
-      : variant === 'mediaFloating' ? theme.media.border
-      : variant === 'mediaSync' || variant === 'mediaClose' ? theme.media.actionHover
-      : variant === 'media' || variant === 'mediaSelect' || variant === 'disclosure' ? theme.media.badge : theme.controls.hover,
-    _web: variant === 'pill' ? { filter: 'brightness(1.08)' } : {},
-  }),
+  hover: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface) => toned(variant, tone) || variant === 'pill'
+    ? pill(theme, { tone, palette: surface, hovered: true })
+    : variant === 'primary' ? surfaceState(theme, 'accent', 'hover')
+    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure'
+      ? surfaceState(theme, 'popover', 'hover') : surfaceState(theme, 'control', 'hover'),
   pressed: { transform: [{ scale: 0.98 }] },
 }));

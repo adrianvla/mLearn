@@ -8,6 +8,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
     readonly client: RuntimeClient;
@@ -124,6 +125,6 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
 
 const styles = StyleSheet.create(theme => ({
     stack: { gap: theme.spacing.small, minWidth: 0 },
-    observation: { gap: theme.spacing.small, borderTopWidth: 1, borderTopColor: theme.media.border,
+    observation: { gap: theme.spacing.small, ...divider(theme, 'top', 'media'),
         paddingTop: theme.spacing.small, minWidth: 0 },
 }));

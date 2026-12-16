@@ -261,13 +261,15 @@ test('ReviewAudio delivers real authored web audio, interrupts pause and support
         builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
+            import { initialTheme, resolveTheme } from './packages/theme/src/theme';
+            export * from './packages/ui/src/primitives/Surface';
             export const Platform = { OS: 'web' };
             export const View = ({ children }) => <div>{children}</div>;
             ${failureNoticeStub}
             export const Text = ({ children, accessibilityRole }) => <span role={accessibilityRole}>{children}</span>;
             export const Button = ({ label, disabled, onPress }) => <button disabled={disabled} onClick={onPress}>{label}</button>;
             export const StyleSheet = {
-              create: factory => factory({ radius: 8, colors: { background: '#ddd' } }),
+              create: factory => factory(resolveTheme(initialTheme)),
               flatten: style => style,
             };
           `,

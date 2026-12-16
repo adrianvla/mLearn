@@ -25,6 +25,7 @@ import { SourceEntryScreen } from '../source-entry';
 import { ImagePageTools, ReaderAppearancePanel, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
+import { divider, surface } from '@mlearn/ui/surface';
 
 export function ReaderScreen() {
     const host = useRuntime();
@@ -387,18 +388,17 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
 }
 const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,
-        backgroundColor: theme.colors.background }),
+        ...surface(theme, 'pane') }),
     workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
-    rail: { width: 160, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderColor: theme.colors.border },
+    rail: { width: 160, flexGrow: 0, flexShrink: 0, ...divider(theme, 'right') },
     railContent: { padding: theme.spacing.small, gap: theme.spacing.small },
-    overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, backgroundColor: theme.colors.surface },
+    overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, ...surface(theme, 'bar', { edges: ['right'] }) },
     canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
     // The side panel sits on the window's base material, below its cards.
-    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, borderLeftWidth: 1, borderColor: theme.colors.border,
-        backgroundColor: theme.colors.background },
+    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, ...surface(theme, 'pane', { edges: ['left'] }) },
     overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
-        borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.background },
+        ...surface(theme, 'pane', { edges: ['left'] }) },
     hidden: { display: 'none' },
     panelContent: { padding: theme.spacing.medium, gap: theme.spacing.compact },
 }));

@@ -7,7 +7,9 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { catalog } from '../catalog';
 import { ComponentSection } from '../ComponentSection';
+import { SurfaceRoles } from '../SurfaceRoles';
 import { useGallerySettings, type ForcedState, type GallerySettings } from '../GallerySettings';
+import { surface } from '@mlearn/ui/surface';
 
 const scales = ['0.85', '1', '1.25', '1.5'];
 const states: readonly { value: ForcedState; label: string }[] = [
@@ -51,12 +53,13 @@ export default function Gallery() {
     {unmigrated.length ? <Text variant="detail" muted selectable>
       {`Own interaction, not on useInteractionState yet: ${unmigrated.join(', ')}`}
     </Text> : null}
+    {!filter || 'surface roles'.includes(filter) ? <SurfaceRoles /> : null}
     {shown.map(entry => <ComponentSection key={entry.id} entry={entry} />)}
   </ScrollView>;
 }
 
 const styles = StyleSheet.create(theme => ({
-  page: { flex: 1, backgroundColor: theme.shell.canvas },
+  page: { flex: 1, ...surface(theme, 'page') },
   content: { padding: theme.spacing.large, gap: theme.spacing.small },
   header: { gap: theme.spacing.tiny },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.medium, paddingVertical: theme.spacing.small },

@@ -56,7 +56,7 @@ export function resolveTheme(saved: ThemeDocument) {
       WebkitFontSmoothing: 'antialiased' as const,
     },
   });
-  return {
+  const theme = {
     colors: { ...document.colors },
     controls: {
       selected: lightSurface ? '#FFFFFFB8' : `${document.colors.text.slice(0, 7)}14`,
@@ -164,8 +164,97 @@ export function resolveTheme(saved: ThemeDocument) {
     },
     scrim: '#00000066',
   };
+  return { ...theme, surfaceRoles: surfaceRoles(theme) };
 }
 export type ResolvedTheme = ReturnType<typeof resolveTheme>;
+
+/** A surface's material: fill, outline, corner radius, elevation and backdrop, and how hover and selection change them.
+ * Components request a role by name (`surface()` in `@mlearn/ui` primitives); none composes these values itself. */
+export interface SurfaceMaterial {
+  readonly background: string;
+  /** Web composites a translucent fill over `backdrop`; native has no backdrop blur and draws `background`. */
+  readonly webBackground?: string;
+  readonly border?: string;
+  readonly radius?: number;
+  readonly shadow?: string;
+  readonly backdrop?: string;
+  /** Denser fills where content behind would show through: `dense` (web only) keeps the blur,
+   * `opaque` hides what is behind on every platform. */
+  readonly fills?: { readonly dense?: string; readonly opaque?: string };
+  /** Docked surfaces draw their border only on the edges a layout gives them. */
+  readonly edged?: true;
+  readonly hover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
+  readonly selected?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>> & { readonly borderWidth?: number };
+}
+export type SurfaceRole = keyof ReturnType<typeof surfaceRoles>;
+
+interface BaseTheme {
+  readonly colors: ThemeDocument['colors'];
+  readonly controls: { readonly field: string; readonly hover: string; readonly selected: string; readonly outline: string;
+    readonly quiet: string; readonly backdrop: string };
+  readonly shell: { readonly canvas: string; readonly windowTint?: string; readonly windowFilter?: string };
+  readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
+  readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
+    readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
+    readonly badge: string; readonly footer: string };
+  readonly radius: number;
+  readonly scrim: string;
+}
+
+// One elevation per height: menus and small popovers float close, panels lift further.
+const floating = '0 8px 24px #00000040';
+const lifted = '0 18px 50px -10px #00000055';
+
+function surfaceRoles(theme: BaseTheme) {
+  const media = { webBackground: theme.media.translucentPanel, border: theme.media.border, backdrop: theme.media.backdrop,
+    fills: { dense: theme.media.denseTranslucentPanel, opaque: theme.media.panel } };
+  return {
+    /** The translucent desktop window behind the app shell, where the platform composites one. */
+    window: { background: theme.shell.windowTint ?? 'transparent', backdrop: theme.shell.windowFilter },
+    /** Behind a source or a screen's content: the window canvas. */
+    page: { background: theme.shell.canvas },
+    /** Docked regions beside or around content: rails, side panels, sidebars. */
+    pane: { background: theme.colors.background, border: theme.colors.border, edged: true },
+    /** Docked headers, toolbars and column heads that sit on a pane or page. */
+    bar: { background: theme.colors.surface, border: theme.colors.border, edged: true },
+    /** A selectable or grouped item on a page: activity, source row, panel. */
+    card: { background: theme.surfaces.glass, border: theme.colors.border, radius: theme.radius + 4,
+      fills: { opaque: theme.colors.surface }, hover: { background: theme.surfaces.secondary, border: theme.controls.outline, shadow: lifted },
+      selected: { border: theme.colors.accent, borderWidth: 2 } },
+    /** A quiet grouping inside a card or pane: tiles, fact lists, previews, notices. */
+    inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius },
+    /** Floats above its trigger on the content theme: menus, selects, dialogs. */
+    raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating },
+    /** Input-like controls: fields, tracks, segment groups, key caps. */
+    control: { background: theme.controls.field, border: theme.colors.border, radius: theme.radius,
+      hover: { background: theme.controls.hover }, selected: { background: theme.controls.selected } },
+    /** The accent-tinted action: primary buttons and a selected secondary toggle. */
+    accent: { background: `${theme.colors.accent.slice(0, 7)}1F`, border: theme.colors.accent,
+      hover: { background: `${theme.colors.accent.slice(0, 7)}33` }, selected: { background: `${theme.colors.accent.slice(0, 7)}2E` },
+      radius: theme.radius },
+    /** A borderless control over content that blurs what is behind it. */
+    quiet: { background: 'transparent', webBackground: theme.controls.quiet, backdrop: theme.controls.backdrop, radius: theme.radius,
+      hover: { background: theme.controls.hover } },
+    /** A conversation message from someone else; its tail corner points at the sender. */
+    message: { background: theme.surfaces.secondary, border: theme.colors.border, radius: theme.radius * 2 },
+    /** The learner's own message. */
+    authoredMessage: { background: theme.surfaces.authored, border: theme.colors.border, radius: theme.radius * 2 },
+    /** Tinted state pills, readings and badges: the background is the dark floor under a package hue,
+     * the shadow the top sheen; tone fills come from `theme.pills`. */
+    pill: { background: '#000000A6', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' },
+    /** Translucent media material for large panels over a source: the Inspector, media overlays. */
+    overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted },
+    /** A docked bar inside an overlay panel, such as the Inspector's action footer. */
+    overlayBar: { background: theme.media.footer, border: theme.media.border, edged: true },
+    /** The same media material for small floating chrome: tooltips, popovers, counters, status chips. */
+    popover: { ...media, background: theme.media.chrome, radius: theme.radius / 2, shadow: floating,
+      hover: { background: theme.media.badge } },
+    /** Behind video and page images. */
+    stage: { background: theme.media.background },
+    /** Dims the page behind a modal. */
+    scrim: { background: theme.scrim },
+  } satisfies Record<string, SurfaceMaterial>;
+}
 
 /** Immediate editor feedback, not a second settings authority. Native validation runs on every save. */
 export function parseThemePreview(source: string): ThemeDocument {

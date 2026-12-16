@@ -452,6 +452,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
             import { initialTheme, resolveTheme } from './packages/theme/src/theme';
+            export * from './packages/ui/src/primitives/Surface';
             export const View = ({ children }) => <div>{children}</div>;
             export const Row = View;
             export const Panel = View;

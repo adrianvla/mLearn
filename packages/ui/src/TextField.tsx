@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
+import { surface } from './primitives/Surface';
 import { Text } from './Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
@@ -79,9 +80,8 @@ const styles = StyleSheet.create((theme) => ({
   label: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny },
   help: { padding: theme.spacing.tiny / 2, _web: { cursor: 'help' } },
   search: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
-    borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius, backgroundColor: theme.controls.field },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: 1, borderColor: theme.colors.border,
-    borderRadius: theme.radius, backgroundColor: theme.surfaces.glass },
+    ...surface(theme, 'control') },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', ...surface(theme, 'control') },
   trailing: { padding: theme.spacing.tiny },
   // The ring sits on whichever element draws the field's border.
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 0 } },
@@ -92,9 +92,8 @@ const styles = StyleSheet.create((theme) => ({
     return { ...theme.typography[search ? 'caption' : 'body'], minWidth: 0, flex: search || composer ? 1 : undefined,
     minHeight: multiline && !composer ? compact ? control : 180 : composer ? 44 : control,
     maxHeight: composer ? 120 : compact ? 200 : undefined, height: (composer || compact) && height !== null ? Math.min(compact ? 200 : 120, height) : undefined,
-    borderWidth: search || composer ? 0 : 1, borderColor: theme.colors.border,
-    borderRadius: theme.radius, color: theme.colors.text,
-    backgroundColor: search || composer ? 'transparent' : theme.controls.field,
+    ...(search || composer ? { borderWidth: 0, backgroundColor: 'transparent' } : surface(theme, 'control')),
+    color: theme.colors.text,
     paddingVertical: search ? theme.spacing.small : composer || multiline && !compact ? theme.spacing.compact : fieldPadding,
     paddingHorizontal: search ? 0 : theme.spacing.compact,
     textAlignVertical: multiline ? 'top' : 'center',

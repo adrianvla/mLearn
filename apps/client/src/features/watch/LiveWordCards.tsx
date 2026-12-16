@@ -11,6 +11,7 @@ import type { Inspection } from '../inspector';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { surface } from '@mlearn/ui/surface';
 
 type Card = {
     readonly id: string;
@@ -164,7 +165,7 @@ const styles = StyleSheet.create(theme => ({
     scroll: { flexGrow: 0, flexShrink: 1 },
     cards: { flexDirection: 'row', gap: 10, paddingVertical: 10, paddingHorizontal: 10 },
     column: { gap: 10 },
-    feedback: { padding: theme.spacing.small, borderRadius: theme.radius, backgroundColor: theme.media.chrome },
+    feedback: { padding: theme.spacing.small, ...surface(theme, 'popover') },
     unavailable: { maxWidth: 300, gap: theme.spacing.tiny, padding: theme.spacing.small,
-        borderRadius: theme.radius, backgroundColor: theme.media.chrome },
+        ...surface(theme, 'popover') },
 }));

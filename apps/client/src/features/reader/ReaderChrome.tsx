@@ -14,6 +14,7 @@ import { ReaderSearch } from './ReaderSearch';
 import { notices, type ReaderNotice } from './readerNotice';
 import type { useImageReader } from './useImageReader';
 import type { useReader } from './useReader';
+import { divider } from '@mlearn/ui/surface';
 
 export type ReaderPanel = 'vocabulary' | 'appearance' | 'options';
 type Strip = { readonly message: string; readonly detail?: string | null; readonly action: ReaderNotice['action'];
@@ -306,7 +307,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
 const styles = StyleSheet.create(theme => ({
     toolbar: { flexShrink: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
         paddingRight: theme.spacing.small, paddingVertical: theme.spacing.small,
-        borderBottomWidth: 1, borderColor: theme.colors.border, _web: { userSelect: 'none' } },
+        ...divider(theme, 'bottom'), _web: { userSelect: 'none' } },
     leading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, flexGrow: 1, flexBasis: 136, minWidth: 0 },
     narrowToolbar: { rowGap: theme.spacing.small / 2, paddingVertical: theme.spacing.small / 2 },
     narrowLeading: { flexBasis: '100%' },
@@ -321,7 +322,7 @@ const styles = StyleSheet.create(theme => ({
     // A flush status bar: plain items and dropdowns, no raised controls.
     status: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact,
         paddingHorizontal: theme.spacing.small, minHeight: 28,
-        borderTopWidth: 1, borderColor: theme.colors.border, _web: { userSelect: 'none' } },
+        ...divider(theme, 'top'), _web: { userSelect: 'none' } },
     statusViewport: { flexGrow: 1, flexShrink: 1 },
     statusItems: { alignItems: 'center', gap: theme.spacing.small },
     trigger: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny / 2 },

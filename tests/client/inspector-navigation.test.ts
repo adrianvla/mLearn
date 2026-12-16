@@ -149,6 +149,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
             import { initialTheme, resolveTheme } from './packages/theme/src/theme';
+            export * from './packages/ui/src/primitives/Surface';
             export const View = React.forwardRef(({ children, testID }, ref) => <div ref={ref} data-testid={testID}>{children}</div>);
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight, scale: 1, fontScale: 1 });
             export const Row = View;

@@ -2,6 +2,7 @@ import { Image, Platform, Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from './Text';
 import { useInteractionState } from './primitives/InteractionState';
+import { indicator, surface } from './primitives/Surface';
 import type { SourceThumbnail } from './InlineWordDocument';
 export type { SourceThumbnail } from './InlineWordDocument';
 
@@ -40,24 +41,22 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
 
 const styles = StyleSheet.create(theme => ({
   preview: { minHeight: 44, minWidth: 44, overflow: 'hidden', position: 'relative',
-    borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
-    backgroundColor: theme.surfaces.glass },
+    ...surface(theme, 'card') },
   // An image page sits centred on the reader's own dark canvas, whatever its shape.
-  frame: { flexGrow: 1, minHeight: 44, justifyContent: 'center', backgroundColor: theme.media.background },
+  frame: { flexGrow: 1, minHeight: 44, justifyContent: 'center', ...surface(theme, 'stage') },
   image: (aspect: number) => ({ width: '100%', aspectRatio: aspect }),
   // Every text passage is the same page-shaped card, so the rail reads as pages.
   copy: { aspectRatio: 3 / 4, padding: theme.spacing.small, paddingBottom: theme.spacing.large },
   // Glass over the page: the shared translucent media material with the standard border.
   counter: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
-    minWidth: 22, alignItems: 'center', paddingHorizontal: theme.spacing.tiny + 1, borderRadius: theme.radius / 2,
-    overflow: 'hidden', borderWidth: 1, borderColor: theme.media.border, backgroundColor: theme.media.chrome,
-    _web: { backgroundColor: 'transparent' } },
+    minWidth: 22, alignItems: 'center', paddingHorizontal: theme.spacing.tiny + 1,
+    overflow: 'hidden', ...surface(theme, 'popover', { layer: 'container' }) },
   counterMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: theme.media.translucentPanel, _web: { backdropFilter: theme.media.backdrop } },
+    ...surface(theme, 'popover', { layer: 'backdrop' }) },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
-    width: 8, height: 8, borderRadius: 4, backgroundColor: theme.pills.info.text },
-  selected: { borderColor: theme.colors.accent, borderWidth: 2 },
-  hover: { backgroundColor: theme.surfaces.secondary },
+    width: 8, height: 8, ...indicator(theme, 'info', { round: true }) },
+  selected: surface(theme, 'card', { state: 'selected' }),
+  hover: surface(theme, 'card', { state: 'hover' }),
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',
     outlineColor: theme.colors.accent, outlineOffset: -2 } },
   disabled: { opacity: 0.5 },
