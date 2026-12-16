@@ -57,6 +57,19 @@ name: Watch Inspector Knowledge and native source resume
 - extendedWaitUntil:
     visible: child
     timeout: 60000
+- tapOn:
+    text: ^Inspect$
+    enabled: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # XCTest reports the clipped row's full frame. Scroll its actual body
+      # instead of letting scrollUntilVisible treat that frame as on screen.
+      - swipe:
+          from:
+            id: inspector-body
+          direction: UP
 - tapOn: 'Knowledge(,.*)?'
 - tapOn: Meaning
 - scrollUntilVisible:

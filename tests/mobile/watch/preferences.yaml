@@ -2,7 +2,9 @@ appId: net.kikan.mlearn.v3dev
 ---
 # Use the real source/player, native settings owner and process restart. The
 # authored second cue starts at15s; +500ms moves its navigation target to14.5s.
-- tapOn: Playback options
+- tapOn: More
+- tapOn:
+    id: menu-action-playback
 - scrollUntilVisible:
     element: Reset synchronization
     direction: DOWN
@@ -62,7 +64,7 @@ appId: net.kikan.mlearn.v3dev
     timeout: 15000
 - takeScreenshot: persisted-source-playback-settings
 - tapOn: Close
-- tapOn: Transcript
+- tapOn: More
 - tapOn:
     id: menu-action-transcript
 - tapOn:
@@ -106,6 +108,25 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: come
     timeout: 60000
+- tapOn:
+    text: ^Inspect$
+    enabled: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element: 'Knowledge(,.*)?'
+          direction: DOWN
+          centerElement: false
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          from:
+            id: inspector-body
+          direction: UP
 - tapOn: 'Knowledge(,.*)?'
 - tapOn: Meaning
 - scrollUntilVisible:
@@ -149,9 +170,11 @@ appId: net.kikan.mlearn.v3dev
     centerElement: false
 - tapOn: Continue m01-watch
 - extendedWaitUntil:
-    visible: Playback options
+    visible: More
     timeout: 60000
-- tapOn: Playback options
+- tapOn: More
+- tapOn:
+    id: menu-action-playback
 - assertVisible: 'Playback rate · 1\.25×'
 - scrollUntilVisible:
     element: 'Current offset: 500 ms'
