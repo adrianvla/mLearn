@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
-import { Animated, Easing, Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
+import { Animated, Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from './Text';
@@ -7,12 +7,10 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
+import { useSlideIn } from './primitives/SlideIn';
 import { useContextPane } from './Workspace';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
-
-const reducedMotion = () => Platform.OS === 'web' && typeof matchMedia === 'function'
-    && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** One inspection surface in three presentations: a popup anchored to the word with a pointer, a pane docked
  * beside the source on tablets (the source stays usable, so another word replaces the entry in place), and a
@@ -66,13 +64,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     }, [anchor, width, height, theme.textScale, theme.spacing.medium]);
     const { occupy } = pane;
     useEffect(() => docked ? occupy() : undefined, [docked, occupy]);
-    const slide = useRef(new Animated.Value(slideOver && !reducedMotion() ? 1 : 0)).current;
-    useEffect(() => {
-        if (!slideOver) return;
-        const entering = Animated.timing(slide, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' });
-        entering.start();
-        return () => entering.stop();
-    }, [slideOver, slide]);
+    const slide = useSlideIn(slideOver);
     // Only a pointer layout anchors the panel to the word; touch layouts own a fixed region.
     const desktop = !pane.presentation && Platform.OS === 'web' && width >= 720;
     // A region applies only to the anchored desktop panel; compact layouts use the full width.
@@ -159,7 +151,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const panel = (
                         <Primitive.Content asChild {...focus}>
                             <View ref={contentRef} testID="inspector-panel" style={[
-                                styles.panel,
+                                styles.panel, styles.floating,
                                 { backgroundColor: surface, borderColor: theme.media.border },
                                 // The dialog primitive wraps the panel in its own element on web, so the height is stated, not flexed.
                                 slideOver ? [styles.slidePanel, { height, borderTopLeftRadius: theme.radius + 4, borderBottomLeftRadius: theme.radius + 4,
@@ -206,14 +198,16 @@ const styles = StyleSheet.create(theme => ({
     }, slideFrame: {
         height: '100%'
     }, panel: {
-        overflow: 'hidden', borderWidth: 1, _web: {
+        overflow: 'hidden', borderWidth: 1
+    }, floating: {
+        _web: {
             boxShadow: '0 18px 50px -10px #00000055'
         }
     }, slidePanel: {
         borderRightWidth: 0, borderTopWidth: 0, borderBottomWidth: 0
     }, docked: {
         position: 'absolute', borderTopWidth: 0, borderRightWidth: 0, borderBottomWidth: 0, _web: {
-            position: 'fixed', zIndex: 1000, boxShadow: 'none'
+            position: 'fixed', zIndex: 1000
         }
     }, material: {
         // Keep blur off the content ancestor so an attached popover can blur

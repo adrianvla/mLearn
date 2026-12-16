@@ -3,7 +3,7 @@ import { AccessibilityInfo, Platform, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
 import { useInteractionState } from './primitives/InteractionState';
-import { useTouchLayout } from './formFactor';
+import { useTouchLayout } from './primitives/FormFactor';
 
 /** Media controls share hover/focus disclosure; touch always retains a close target. */
 export function MediaOverlay({ children, controls, onClose, closeLabel, variant, testID, backdrop = 'source', focusTarget }: {

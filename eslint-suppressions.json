@@ -173,7 +173,7 @@
   },
   "packages/ui/src/MediaOverlay.tsx": {
     "mlearn/no-platform-split": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/ui/src/Menu.tsx": {

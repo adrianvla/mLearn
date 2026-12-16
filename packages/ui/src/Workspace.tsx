@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
-import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
@@ -7,7 +7,8 @@ import { Icon, type IconName } from './Icon';
 import { Menu } from './Menu';
 import { Text } from './Text';
 import { dialogSidebarWidth } from './Dialog';
-import { useFormFactor } from './formFactor';
+import { useFormFactor } from './primitives/FormFactor';
+import { currentPage } from './primitives/CurrentPage';
 
 export interface Destination {
   readonly id: string;
@@ -113,13 +114,10 @@ function useForeground(tone: Tone, selected: boolean) {
   const { theme } = useUnistyles();
   return tone === 'media' ? selected ? theme.media.text : theme.media.muted : selected ? theme.colors.text : theme.colors.muted;
 }
-// A destination is the current page, not a pressed toggle: web says so with aria-current, native with selected.
-const current = (selected: boolean) => Platform.OS === 'web' ? { 'aria-current': selected ? 'page' as const : undefined }
-  : { accessibilityState: { selected } };
 
 function RailItem({ item, tone }: { readonly item: Destination; readonly tone: Tone }) {
   const color = useForeground(tone, item.selected);
-  return <Pressable accessibilityRole="button" accessibilityLabel={item.label} {...current(item.selected)} onPress={item.onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={item.label} {...currentPage(item.selected)} onPress={item.onPress}
     style={({ pressed }) => [styles.railItem, item.selected && styles.selected(tone), pressed && styles.pressed]}>
     <Icon name={item.icon} size={22} color={color} />
     <Text variant="detail" tone={tone} muted={!item.selected} numberOfLines={1}>{item.label}</Text>
@@ -128,7 +126,7 @@ function RailItem({ item, tone }: { readonly item: Destination; readonly tone: T
 
 function Segment({ item, tone }: { readonly item: Destination; readonly tone: Tone }) {
   const color = useForeground(tone, item.selected);
-  return <Pressable accessibilityRole="button" accessibilityLabel={item.label} {...current(item.selected)} onPress={item.onPress}
+  return <Pressable accessibilityRole="button" accessibilityLabel={item.label} {...currentPage(item.selected)} onPress={item.onPress}
     style={({ pressed }) => [styles.segment(item.selected), item.selected && styles.selected(tone), pressed && styles.pressed]}>
     <Icon name={item.icon} size={20} color={color} />
     {item.selected ? <Text variant="compactAction" tone={tone} numberOfLines={1}>{item.label}</Text> : null}
@@ -196,8 +194,7 @@ const styles = StyleSheet.create(theme => {
     dockedSlot: (width: number) => ({ width, flexGrow: 0, flexShrink: 0, minHeight: 0, borderLeftWidth: 1, borderColor: theme.colors.border,
       backgroundColor: theme.colors.background }),
     overSlot: (width: number) => ({ position: 'absolute', top: 0, right: 0, bottom: 0, width, zIndex: 1,
-      borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.background,
-      _web: { boxShadow: '-12px 0 32px -12px #00000040' } }),
+      borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.background }),
     hidden: { display: 'none' },
   };
 });

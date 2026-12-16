@@ -7,7 +7,7 @@ import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
-import { useFormFactor } from './formFactor';
+import { useFormFactor } from './primitives/FormFactor';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{

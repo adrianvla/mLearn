@@ -6,7 +6,7 @@ import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
-import { useTouchLayout } from './formFactor';
+import { useTouchLayout } from './primitives/FormFactor';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;

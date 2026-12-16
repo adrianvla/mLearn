@@ -19,7 +19,7 @@
     "./progress": "./src/Progress.tsx",
     "./layout": "./src/Layout.tsx",
     "./workspace": "./src/Workspace.tsx",
-    "./form-factor": "./src/formFactor.ts",
+    "./form-factor": "./src/primitives/FormFactor.ts",
     "./text-field": "./src/TextField.tsx",
     "./dialog": "./src/Dialog.tsx",
     "./keyboard-avoiding-view": "./src/KeyboardAvoidingView.tsx",
