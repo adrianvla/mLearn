@@ -2,7 +2,7 @@ import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Progress } from './Progress';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 
 /** One source continuation target; unavailable progress stays explicitly unknown. */

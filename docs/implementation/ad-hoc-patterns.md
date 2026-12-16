@@ -24,8 +24,8 @@ No fixes or visual changes were made when the baselines were recorded.
 
 ## Recorded violations
 
-ESLint baseline `eslint-suppressions.json`: mlearn/no-platform-split 75, mlearn/no-color-literal 28, mlearn/no-own-shadow 20.
-dependency-cruiser baseline: 1 (primitives-below-components: packages/ui/src/primitives/Tooltip.tsx -> packages/ui/src/Text.tsx).
+ESLint baseline `eslint-suppressions.json`: mlearn/no-platform-split 74, mlearn/no-color-literal 28, mlearn/no-own-shadow 17.
+dependency-cruiser baseline: 0 (the one recorded violation, `primitives/Tooltip.tsx -> Text.tsx`, cleared when Text moved into primitives).
 
 ### Colour literals outside the theme: 28 in 13 files (`mlearn/no-color-literal`)
 
@@ -43,10 +43,9 @@ dependency-cruiser baseline: 1 (primitives-below-components: packages/ui/src/pri
 - packages/ui/src/primitives/Tooltip.tsx (1)
 - packages/ui/src/Select.tsx (1)
 
-### Own shadows: 20 in 11 files (`mlearn/no-own-shadow`)
+### Own shadows: 17 in 10 files (`mlearn/no-own-shadow`)
 
 - packages/ui/src/InlineWordControl.native.tsx (6)
-- packages/ui/src/Text.tsx (3)
 - packages/ui/src/ContextPanel.tsx (2)
 - packages/ui/src/SourceImage.tsx (2)
 - packages/ui/src/ActivityCard.tsx (1)
@@ -57,7 +56,7 @@ dependency-cruiser baseline: 1 (primitives-below-components: packages/ui/src/pri
 - packages/ui/src/Menu.tsx (1)
 - packages/ui/src/Select.tsx (1)
 
-### Platform branches and platform-suffixed files outside primitives/host: 75 in 32 files (`mlearn/no-platform-split`)
+### Platform branches and platform-suffixed files outside primitives/host: 74 in 31 files (`mlearn/no-platform-split`)
 
 - apps/client/src/features/watch/WatchScreen.tsx (10)
 - packages/ui/src/Dialog.tsx (9)
@@ -89,6 +88,5 @@ dependency-cruiser baseline: 1 (primitives-below-components: packages/ui/src/pri
 - packages/ui/src/LevelStars.web.tsx (1)
 - packages/ui/src/scrollFocus.ts (1)
 - packages/ui/src/SourceRow.tsx (1)
-- packages/ui/src/Text.tsx (1)
 - packages/ui/src/TextFieldAccessory.ios.tsx (1)
 

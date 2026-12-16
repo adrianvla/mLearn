@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
 import { useInteractionState } from './primitives/InteractionState';

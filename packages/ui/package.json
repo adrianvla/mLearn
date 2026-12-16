@@ -13,7 +13,7 @@
     "./select": "./src/Select.tsx",
     "./menu": "./src/Menu.tsx",
     "./segmented-control": "./src/SegmentedControl.tsx",
-    "./text": "./src/Text.tsx",
+    "./text": "./src/primitives/Text.tsx",
     "./badge": "./src/Badge.tsx",
     "./progress": "./src/Progress.tsx",
     "./layout": "./src/Layout.tsx",

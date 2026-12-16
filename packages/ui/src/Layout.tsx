@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, View, useWindowDimensions, type Gestur
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { useWindowMaterial } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
 

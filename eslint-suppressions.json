@@ -219,14 +219,6 @@
       "count": 1
     }
   },
-  "packages/ui/src/Text.tsx": {
-    "mlearn/no-own-shadow": {
-      "count": 3
-    },
-    "mlearn/no-platform-split": {
-      "count": 1
-    }
-  },
   "packages/ui/src/TextField.tsx": {
     "mlearn/no-platform-split": {
       "count": 3

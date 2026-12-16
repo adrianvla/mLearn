@@ -2,7 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 
 export function ActivityCard({ title, description, icon, onPress, accessibilityLabel = title, testID, disabled = false, children }: PropsWithChildren<{

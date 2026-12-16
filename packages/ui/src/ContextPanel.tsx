@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type PropsWithChildren,
 import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';

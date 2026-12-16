@@ -4,7 +4,7 @@ import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { Button } from './Button';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { revealScrollFocus } from './scrollFocus';
 

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 
 export interface FailureNoticeProps {
   /** One plain sentence naming what did not happen. */
