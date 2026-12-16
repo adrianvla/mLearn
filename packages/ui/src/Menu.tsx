@@ -32,6 +32,8 @@ export const Menu = forwardRef<View, {
   const trigger = useRef<Primitive.TriggerRef | null>(null);
   const isOpen = useRef(false);
   const blocked = disabled || actions.length === 0;
+  // The popper keeps content inside these insets; the content may use all the height between them.
+  const insets = { top: safeArea.top + 12, right: safeArea.right + 12, bottom: safeArea.bottom + 12, left: safeArea.left + 12 };
   const web = Platform.OS === 'web';
   const triggerRef = useCallback((node: Primitive.TriggerRef | null) => {
     trigger.current = node;
@@ -68,10 +70,9 @@ export const Menu = forwardRef<View, {
       <Primitive.Overlay style={styles.overlay}>
         <Primitive.Content asChild side="top" align="end" sideOffset={4}
           {...(Platform.OS === 'web' ? { onCloseAutoFocus: publishChoice } : {})}
-          insets={{ top: safeArea.top + 12, right: safeArea.right + 12,
-            bottom: safeArea.bottom + 12, left: safeArea.left + 12 }}>
+          insets={insets}>
           <View testID="menu-surface" style={[styles.content, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border,
-            maxWidth: width - 24, maxHeight: Math.min(320, height - 40) }]}>
+            maxWidth: width - insets.left - insets.right, maxHeight: height - insets.top - insets.bottom }]}>
             <ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
               {actions.map(action => <Primitive.Item key={action.id} asChild textValue={action.label}
                 disabled={action.disabled} onPress={() => {
