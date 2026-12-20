@@ -108,13 +108,14 @@ test('M23 touch layout: Home hub, control capsule and an Inspector drawer that k
     expect(peek.width).toBe(screen.width);
     expect(Math.round(peek.y + peek.height)).toBe(screen.height);
     expect(peek.height).toBeLessThanOrEqual(screen.height * 0.7);
-    expect(resting.y + resting.height, 'the word began where the drawer now is').toBeGreaterThan(peek.y);
 
     // The tall detent still leaves the word in view; closing lets the page settle where it was.
     await expectTouchTargetOnScreen(drawer.getByRole('button', { name: 'Expand Inspector', exact: true }), 'Expand Inspector');
     await drawer.getByRole('button', { name: 'Expand Inspector', exact: true }).click();
     await expect(drawer.getByRole('button', { name: 'Collapse Inspector', exact: true })).toBeVisible();
     await expect.poll(async () => (await drawer.boundingBox())?.height ?? 0).toBeGreaterThan(screen.height * 0.8);
+    // The peek is short enough to leave a low word alone; the tall detent is where the screen has to rise.
+    expect(resting.y + resting.height, 'the word began where the tall drawer now is').toBeGreaterThan((await box(drawer, 'Tall Inspector drawer')).y);
     await expect.poll(inView).toBe(true);
     await expect(phone.getByTestId('inspector-footer').getByRole('button').first()).toBeInViewport({ ratio: 1 });
     await drawer.getByRole('button', { name: 'Close Inspector', exact: true }).click();
