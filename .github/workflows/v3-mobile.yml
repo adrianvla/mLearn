@@ -95,6 +95,8 @@ jobs:
           cp .mlearn/m01-ci-fixtures/watch-fixture.srt "$container/Documents/M01 fixtures/m01-watch.srt"
           cp .mlearn/m01-ci-fixtures/watch-japanese.mp4 "$container/Documents/M01 fixtures/m01-japanese.mp4"
           cp .mlearn/m01-ci-fixtures/watch-japanese.srt "$container/Documents/M01 fixtures/m01-japanese.srt"
+          mkdir -p test-results/mobile/provision
+          PATH="$PWD/tests/mobile/ios-driver:$PATH" maestro --device "$device" test --config tests/mobile/config.yaml --test-output-dir test-results/mobile/provision --debug-output test-results/mobile/provision tests/mobile/provision-ios-files.yaml 2>&1 | tee test-results/mobile/provision/run.log
           bash tests/mobile/run-ios.sh "$device"
       - name: Ensure build did not modify tracked source
         if: always()
