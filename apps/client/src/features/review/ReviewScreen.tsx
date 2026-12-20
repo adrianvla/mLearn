@@ -18,7 +18,7 @@ import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
 import { RatingMatrix } from './RatingMatrix';
-import { tabletWidth } from './rating';
+import { cardHeightShare, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
@@ -83,7 +83,8 @@ function ReviewWorkspace({ client, media, speech }: {
   readonly speech: SpeechHost | undefined;
 }) {
   const router = useRouter();
-  const tablet = useWindowDimensions().width >= tabletWidth;
+  const viewport = useWindowDimensions();
+  const tablet = viewport.width >= tabletWidth;
   const touch = useFormFactor() !== 'desktop';
   const params = useLocalSearchParams<{ sessionId?: string; activity?: string; packageId?: string; materialId?: string; origin?: string }>();
   const navigation = useNavigation();
@@ -547,7 +548,7 @@ function ReviewWorkspace({ client, media, speech }: {
           : session.state === 'complete' ? <Panel><Text>{purpose} complete</Text></Panel>
           : session.state === 'unavailable' ? <Panel><Text>{purpose} unavailable</Text></Panel>
           : encounter ? <>
-            <View style={styles.face(tablet)} testID="review-cue">
+            <View style={styles.face(tablet, viewport.height)} testID="review-cue">
               <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'}>{encounter.cue}</Text>
               {encounter.requiredMedia ? <ReviewAudio ref={audio} key={encounter.id} encounter={encounter} media={media}
                 disabled={blocked} onDelivery={delivery} /> : null}
@@ -652,8 +653,9 @@ const styles = StyleSheet.create(theme => ({
   sessionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
     paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
   sessionCopy: { flexGrow: 1, flexBasis: '50%', minWidth: 0, gap: theme.spacing.tiny },
-  face: (tablet: boolean) => ({
-    minHeight: tablet ? 440 : 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
+  // The card never claims more than its share of a short window, so Pause, Undo and Sessions stay on screen.
+  face: (tablet: boolean, windowHeight: number) => ({
+    minHeight: tablet ? Math.min(440, Math.round(windowHeight * cardHeightShare)) : 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
     padding: tablet ? theme.spacing.section : theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'card'),
   } as const),
 }));

@@ -2,6 +2,8 @@ import type { ReviewGrade, ReviewTarget, ResponseMethod } from '@mlearn/contract
 
 /** Width from which the card and its controls scale up. */
 export const tabletWidth = 768;
+/** Largest share of the window height the Review card may claim as its minimum. */
+export const cardHeightShare = 0.4;
 
 /** Grades share one tonal family from the theme's pill tones; Easy is the info tone, never an inverted block. */
 export const ratingActions = [
