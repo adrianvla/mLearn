@@ -48,8 +48,13 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const [portal, setPortal] = useState<HTMLElement | null>(null);
     // Opening moves focus to the word title, not to Close, so Close is not drawn as the primary control.
     const titleTarget = useRef<NativeText>(null);
+    // The slot re-attaches this ref on every commit; setting state only on a change keeps a native panel from re-rendering itself forever.
+    const portalNode = useRef<HTMLElement | null>(null);
     const contentRef = useCallback((node: View | null) => {
-        setPortal(Platform.OS === 'web' && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null);
+        const next = Platform.OS === 'web' && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null;
+        if (portalNode.current === next) return;
+        portalNode.current = next;
+        setPortal(next);
     }, []);
     useLayoutEffect(() => {
         let active = true;
