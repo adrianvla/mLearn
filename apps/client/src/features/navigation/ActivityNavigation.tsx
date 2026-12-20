@@ -5,6 +5,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Menu } from '@mlearn/ui/menu';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
+import { nativeTabBar } from '../../bootstrap/tabBar';
 
 type Destination = 'plan' | 'knowledge' | 'material' | 'review';
 type Back = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean };
@@ -24,10 +25,13 @@ export function ActivityNavigation({ active, packageId, back, children }: {
   const router = useRouter();
   const compact = useWindowDimensions().width < 700;
   const home = () => active === 'review' ? router.dismissTo('/') : router.navigate('/');
+  // Review sits above the tabs, so only the tabbed management views hand peers to the native bar.
+  const tabbed = nativeTabBar && active !== 'review';
   return <View style={styles.navigation}>
-    <ActivityBackButton {...(back ?? { label: 'Home', onPress: home })} />
+    {back ? <ActivityBackButton {...back} />
+      : tabbed ? null : <ActivityBackButton label="Home" onPress={home} />}
     {children}
-    {!compact && active !== 'review' ? <View style={styles.collections}>
+    {!tabbed && !compact && active !== 'review' ? <View style={styles.collections}>
       <SegmentedControl value={active} options={[
         { value: 'plan', label: 'Plan' }, { value: 'knowledge', label: 'Knowledge' }, { value: 'material', label: 'Material' },
       ]} onValueChange={value => {
@@ -38,7 +42,7 @@ export function ActivityNavigation({ active, packageId, back, children }: {
     </View> : null}
     <Menu label="More destinations" icon="more" variant="quiet" actions={[
       ...(back ? [{ id: 'home', label: 'Home', onPress: home }] : []),
-      ...(compact || active === 'review' ? [
+      ...(!tabbed && (compact || active === 'review') ? [
         { id: 'plan', label: 'Plan', current: active === 'plan', onPress: () => {
           const destination = { pathname: '/plan' as const, params: packageId ? { packageId } : {} };
           if (active === 'review') router.dismissTo(destination);
