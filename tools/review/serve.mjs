@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Visual review server: shows golden/current screenshot pairs to the maintainer
+// Visual review server: shows golden/current or before/after screenshot pairs to the maintainer
 // and stores their region annotations as .mlearn/review/<run>/feedback.json.
 // Development tooling only. No dependencies. Usage:
 //   node tools/review/serve.mjs .mlearn/review/<run> [--port 7790] [--hours 24] [--notify] [--detach]
@@ -45,10 +45,27 @@ if (!Array.isArray(manifest.pairs) || manifest.pairs.length === 0) {
   console.error(`${manifestFile} has no pairs.`);
   process.exit(2);
 }
+// A pair compares a reference with a candidate. A golden is a maintainer-approved
+// screenshot; a capture taken before a change is a "before" image, never a golden.
+// Pairs use { golden, current } or { before, after } (or "kind": "before").
+// The side keys are also the region "on" values written to feedback.json.
+const SIDES = {
+  golden: [{ key: 'golden', label: 'Golden', caption: 'Golden (target)' }, { key: 'current', label: 'Current', caption: 'Current app' }],
+  before: [{ key: 'before', label: 'Before', caption: 'Before' }, { key: 'after', label: 'After', caption: 'After' }],
+};
 for (const pair of manifest.pairs) {
-  for (const key of ['golden', 'current']) {
-    if (pair[key]) await stat(path.resolve(root, pair[key]));
+  const kind = pair.kind === 'before' || pair.before ? 'before' : 'golden';
+  const [reference, candidate] = SIDES[kind];
+  const files = kind === 'before'
+    ? [pair.before ?? pair.golden, pair.after ?? pair.current]
+    : [pair.golden, pair.current];
+  if (!files[0] || !files[1]) {
+    console.error(`Pair ${pair.id} needs ${reference.key} and ${candidate.key} images.`);
+    process.exit(2);
   }
+  for (const file of files) await stat(path.resolve(root, file));
+  pair.kind = kind;
+  pair.sides = { reference: { ...reference, src: files[0] }, candidate: { ...candidate, src: files[1] } };
 }
 
 const token = randomBytes(12).toString('base64url');
