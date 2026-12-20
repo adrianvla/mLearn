@@ -31,6 +31,9 @@ export function resolveTheme(saved: ThemeDocument) {
     && Object.entries(preset.colors).every(([key, value]) => document.colors[key as keyof ThemeDocument['colors']] === value));
   const canvas = lightSurface ? '#F3F5F7' : '#000000';
   const secondary = lightSurface ? '#FFFFFF99' : `${document.colors.text.slice(0, 7)}26`;
+  /** The hue at `strength` over a white (light) or black (dark) floor, opaque. */
+  const tint = (hue: string, strength: number, floor: 0 | 255) => `#${[1, 3, 5].map(offset =>
+    Math.round(floor + (Number.parseInt(hue.slice(offset, offset + 2), 16) - floor) * strength).toString(16).padStart(2, '0')).join('')}`;
   const mediaPills = {
     neutral: { text: '#D6D6DC', surface: '#303037', top: '#48484F' },
     info: { text: '#4DA3FF', surface: '#07253D', top: '#1A384E' },
@@ -154,7 +157,9 @@ export function resolveTheme(saved: ThemeDocument) {
         : mediaPills.negative,
       positive: lightSurface ? { text: '#276A1C', surface: '#E3F4DC', top: '#EFF9EA' }
         : mediaPills.positive,
-      warning: { ...mediaPills.warning, text: lightSurface ? '#7A5B00' : mediaPills.warning.text },
+      // Warning is an opaque tint of its own hue, like the other tones, not the media pill's stronger translucent fill.
+      warning: lightSurface ? { text: '#7A5B00', surface: tint(mediaPills.warning.text, 0.2, 255), top: tint(mediaPills.warning.text, 0.11, 255) }
+        : { ...mediaPills.warning, surface: tint(mediaPills.warning.text, 0.2, 0), top: tint(mediaPills.warning.text, 0.3, 0) },
     },
     radius: document.radius,
     textScale: document.textScale,
