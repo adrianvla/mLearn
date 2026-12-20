@@ -4,6 +4,112 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const PACKAGE: &str = "example.language";
 
+#[path = "support/review.rs"]
+pub mod review;
+
+#[test]
+fn knowledge_progress_matches_the_catalog_scope_and_assessed_state_after_archiving() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    catalog(&mut store, 2);
+    let capability = format!("{PACKAGE}:meaning");
+    for index in 0..2 {
+        save(&mut store, index);
+        let id = format!("entry-{index:03}");
+        let mut item = review::admission(&mut store, &format!("probe-{index}"));
+        let page = ready(
+            &store,
+            &query(
+                CollectionSurface::Material,
+                CollectionFilter::All { filters: vec![] },
+            ),
+        );
+        let saved = page
+            .items
+            .iter()
+            .find_map(|row| match row {
+                CollectionItem::Material { material, .. }
+                    if material.content.target_id.as_ref() == Some(&id) =>
+                {
+                    Some(material)
+                }
+                _ => None,
+            })
+            .unwrap();
+        item.subject = ReviewSubject::Material {
+            material_id: saved.id.clone(),
+            material_revision: saved.revision,
+        };
+        item.package_id = PACKAGE.into();
+        item.package_revision = "revision-one".into();
+        item.source = saved.content.source.clone();
+        item.probe.targets.truncate(1);
+        item.probe.targets[0].key = Some(KnowledgeKey {
+            package_id: PACKAGE.into(),
+            target_id: id.clone(),
+            capability: capability.clone(),
+        });
+        let s = review::start(&mut store, &id, &[item], ReviewMode::Finite { limit: 1 });
+        let s = review::reveal(&mut store, &s, &format!("show-{index}"));
+        review::submit(&mut store, &s, &format!("answer-{index}"));
+    }
+    let scope = query(
+        CollectionSurface::Knowledge,
+        CollectionFilter::All {
+            filters: vec![
+                CollectionFilter::Scope {
+                    id: format!("{PACKAGE}:even"),
+                },
+                CollectionFilter::Capability {
+                    capability,
+                    states: vec![CollectionKnowledgeState::AssessedKnown],
+                },
+            ],
+        },
+    );
+    assert_eq!(ready(&store, &scope).items.len(), 1);
+    let input = ProgressQuery {
+        scope: Some(scope),
+        capability: None,
+        after: None,
+    };
+    let before = store.progress(&input).unwrap();
+    assert_eq!(before.attempts, 1);
+    assert_eq!(before.items[0].observations[0].target_id, "entry-000");
+    store
+        .compact_history("manual", true, 1_735_689_600)
+        .unwrap();
+    let after = store.progress(&input).unwrap();
+    assert_eq!((after.attempts, after.assessed), (1, 1));
+    assert_eq!(after.items[0].observations[0].target_id, "entry-000");
+    assert!(matches!(
+        after.items[0].period,
+        HistoryPeriod::Summary { days: 7 }
+    ));
+}
+
+#[test]
+fn removing_a_package_evicts_its_catalog_but_keeps_saved_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    store.activate_plugin(PACKAGE, "{}").unwrap();
+    catalog(&mut store, 2);
+    save(&mut store, 0);
+    let query = MaterialQuery {
+        after: None,
+        query: String::new(),
+        source_id: None,
+        include_excluded: false,
+    };
+    let before = store.materials(&query).unwrap().items;
+    assert!(store.remove_plugin(PACKAGE).unwrap());
+    drop(store);
+    let reopened = ProfileStore::open(&path).unwrap();
+    assert_eq!(reopened.collection_catalog_revision(PACKAGE).unwrap(), None);
+    assert_eq!(reopened.materials(&query).unwrap().items, before);
+}
+
 #[test]
 fn amended_selection_keeps_frozen_preconditions_and_projects_only_requested_membership() {
     // Given a hand-built selection and a later edit to one selected identity.
@@ -1288,7 +1394,7 @@ fn schema_twelve_catalog_rebuild_preserves_material_claims_and_receipts() {
     assert_eq!(
         db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
             .unwrap(),
-        28
+        29
     );
 }
 

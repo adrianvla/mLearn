@@ -178,7 +178,8 @@ impl ProfileStore {
             }
         };
         let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1)",
+            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1
+             UNION ALL SELECT 1 FROM history_sessions WHERE id=?1 AND archived=1)",
             [&start.session_id.0],
             |r| r.get(0),
         )?;
@@ -244,6 +245,7 @@ impl ProfileStore {
             ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
         };
         review_admission::next(&tx, &mut session, None)?;
+        crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, &command, &session)?;
         tx.commit()?;
         Ok(result)
@@ -357,6 +359,7 @@ impl ProfileStore {
         }
         advance_revision(&mut session)?;
         review_state::apply(&tx, &mut session, command, admission, now)?;
+        crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, command, &session)?;
         tx.commit()?;
         Ok(result)

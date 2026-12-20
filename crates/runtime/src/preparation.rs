@@ -602,6 +602,9 @@ impl Runtime {
             }
             request @ (Request::Collection { .. }
             | Request::PlanGoals
+            | Request::StorageUsage
+            | Request::Progress { .. }
+            | Request::CompactHistory { .. }
             | Request::LearningDecision { .. }
             | Request::SavePlanGoal { .. }
             | Request::RemovePlanGoal { .. }

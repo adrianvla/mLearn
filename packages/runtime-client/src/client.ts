@@ -4,6 +4,7 @@ import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
 import { createReviewClient } from './reviewClient';
 import { createPlanClient } from './planClient';
+import { createStorageClient } from './storageClient';
 import { createDocumentClient } from './documentClient';
 import { createOcrClient } from './ocrClient';
 import { createConversationClient } from './conversationClient';
@@ -153,6 +154,7 @@ export function createRuntimeClient(transport: Transport) {
     return scopedRequest(command,capability,()=>capability.begin(),true,signal);
   }
   async function request(command:Request,signal?:AbortSignal):Promise<Response>{
+    if(command.type==='progress'||command.type==='storage_usage')return boundedRead(command,signal);
     if(command.type==='search_document'||command.type==='knowledge_evidence'||command.type==='graph_neighborhood'||command.type==='prepare_source_practice'||command.type==='prepare_calibration'||command.type==='preview_authored_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
       const capability=transport.reviewValidation;
@@ -220,6 +222,7 @@ export function createRuntimeClient(transport: Transport) {
     ...createMaterialProposalClient(request, () => transport.commandId(), execute),
     ...createReviewClient(request, () => transport.commandId()),
     ...createPlanClient(request, () => transport.commandId()),
+    ...createStorageClient(request, () => transport.commandId()),
     ...createDocumentClient(request),
     ...createOcrClient(request, () => transport.commandId()),
     async returnSourceAnchor(anchor: SourceAnchor) {

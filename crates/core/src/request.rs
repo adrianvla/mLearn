@@ -397,6 +397,13 @@ pub enum Request {
         query: crate::CalibrationQuery,
     },
     PlanGoals,
+    StorageUsage,
+    Progress { query: crate::ProgressQuery },
+    CompactHistory {
+        #[serde(rename = "commandId")]
+        command_id: String,
+        explicit: bool,
+    },
     LearningDecision {
         #[serde(rename = "packageId")]
         package_id: String,

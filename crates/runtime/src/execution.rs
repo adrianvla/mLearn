@@ -286,6 +286,8 @@ impl RuntimeExecutor {
                         | Request::PreviewAuthoredPractice { .. }
                         | Request::PrepareCalibration { .. }
                         | Request::KnowledgeEvidence { .. }
+                        | Request::Progress { .. }
+                        | Request::StorageUsage
                         | Request::SearchDocument { .. }
                 )
             {
@@ -552,6 +554,9 @@ fn guest_bearing(request: &Request) -> bool {
         Request::Collection { .. }
         | Request::PrepareCalibration { .. }
         | Request::PlanGoals
+        | Request::StorageUsage
+        | Request::Progress { .. }
+        | Request::CompactHistory { .. }
         | Request::LearningDecision { .. }
         | Request::SavePlanGoal { .. }
         | Request::RemovePlanGoal { .. }
