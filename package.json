@@ -17,7 +17,7 @@
     "codegen": "cargo run -p mlearn-core --features typescript --example export_contracts",
     "check:contracts": "cargo run -p mlearn-core --features typescript --example export_contracts -- --check",
     "lint": "node tools/checks/architecture.mjs",
-    "typecheck": "tsc --noEmit -p apps/client/tsconfig.json && npm run props -w @mlearn/ui-gallery && tsc --noEmit -p apps/ui-gallery/tsconfig.json",
+    "typecheck": "node tools/typed-routes.mjs && tsc --noEmit -p apps/client/tsconfig.json && npm run props -w @mlearn/ui-gallery && tsc --noEmit -p apps/ui-gallery/tsconfig.json",
     "dev:gallery": "npm run web -w @mlearn/ui-gallery",
     "lint:ui": "eslint apps/client/src packages/ui/src apps/ui-gallery/src apps/ui-gallery/fixtures",
     "check:deps": "depcruise apps/client/src packages/ui/src packages/theme/src packages/contracts/src packages/runtime-client/src --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json",
