@@ -95,6 +95,13 @@ jobs:
           cp .mlearn/m01-ci-fixtures/watch-fixture.srt "$container/Documents/M01 fixtures/m01-watch.srt"
           cp .mlearn/m01-ci-fixtures/watch-japanese.mp4 "$container/Documents/M01 fixtures/m01-japanese.mp4"
           cp .mlearn/m01-ci-fixtures/watch-japanese.srt "$container/Documents/M01 fixtures/m01-japanese.srt"
+          # Files resolves picked items through fileproviderd's index. Fixtures copied in by the
+          # host while the simulator runs are not reliably indexed ("Cannot get URL for item ID
+          # localstorage/did=N", FP -1005), so the picker returns nothing. A reboot after
+          # provisioning lets the provider index them at startup, as on a device.
+          xcrun simctl shutdown "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
           bash tests/mobile/run-ios.sh "$device"
       - name: Ensure build did not modify tracked source
         if: always()
