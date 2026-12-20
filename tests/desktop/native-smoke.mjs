@@ -397,7 +397,11 @@ try {
   assert.ok(liveCards.every(card=>card.width > 0));
   await click(liveCards[0].label);
   await click('Inspect');
-  await text('Dictionary source');
+  // Dictionary source lives in the Inspector's More menu; choosing it again must find it marked current.
+  await click('More actions');
+  await click('Dictionary source');
+  await click('More actions');
+  await click('Dictionary source, current');
   await closeInspector();
   await observeSourceView('!document.querySelector(\'[data-testid="live-word-cards"]\')');
   await watchAction('Live word translator, current');
