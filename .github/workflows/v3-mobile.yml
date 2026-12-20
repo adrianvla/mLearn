@@ -95,6 +95,14 @@ jobs:
           cp .mlearn/m01-ci-fixtures/watch-fixture.srt "$container/Documents/M01 fixtures/m01-watch.srt"
           cp .mlearn/m01-ci-fixtures/watch-japanese.mp4 "$container/Documents/M01 fixtures/m01-japanese.mp4"
           cp .mlearn/m01-ci-fixtures/watch-japanese.srt "$container/Documents/M01 fixtures/m01-japanese.srt"
+          # Host-copied fixtures can stay unresolvable by fileproviderd: Files
+          # lists them, then the picker gets no URL for the selected item
+          # ("Cannot get URL for item ID localstorage/did=N", FP -1005) and
+          # never returns to the app (49562596286). Restart the simulator so the
+          # file provider indexes the provisioned container from a clean start.
+          xcrun simctl shutdown "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
           bash tests/mobile/run-ios.sh "$device"
       - name: Ensure build did not modify tracked source
         if: always()
