@@ -414,7 +414,7 @@ const styles = StyleSheet.create(theme => ({
         ...surface(theme, 'pane', { edges: ['left'] }) },
     hidden: { display: 'none' },
     // The page's own ground continues under the title and the capsule, so the controls float on the page.
-    page: (image: boolean) => ({ backgroundColor: image ? theme.media.background : theme.shell.canvas }),
+    page: (image: boolean) => surface(theme, image ? 'stage' : 'page'),
     touchTitle: { flexShrink: 0, alignItems: 'center', justifyContent: 'center', minHeight: 28,
         paddingHorizontal: theme.spacing.large, _web: { userSelect: 'none' } },
     panelContent: { padding: theme.spacing.medium, gap: theme.spacing.compact },

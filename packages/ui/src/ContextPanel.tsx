@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
-import { Platform, Pressable, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
+import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -9,7 +9,8 @@ import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { surface } from './primitives/Surface';
-import { useFormFactor } from './formFactor';
+import { SheetGrabber } from './primitives/SheetGrabber';
+import { useFormFactor } from './primitives/FormFactor';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
@@ -140,16 +141,10 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 } : trayAbove ? {
                                     position: 'absolute', left: (width - panelWidth) / 2, bottom: height - bounds.y + 12,
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
-                                drawer ? [styles.drawer, { paddingBottom: insets.bottom,
-                                    paddingHorizontal: Math.max(0, (width - 640) / 2),
-                                    borderTopLeftRadius: theme.radius + 12, borderTopRightRadius: theme.radius + 12 }] : null,
+                                drawer ? [styles.drawer, { paddingBottom: insets.bottom, paddingHorizontal: Math.max(0, (width - 640) / 2) }] : null,
                             ]}>
-                                <BackdropLayer style={styles.material(anchored ? solid ? 'dense' : undefined : 'opaque')} />
-                                {drawer ? <Pressable accessibilityRole="button" accessibilityLabel={tall ? 'Collapse Inspector' : 'Expand Inspector'}
-                                    accessibilityState={{ expanded: tall }} disabled={expanded || !!popover}
-                                    onPress={() => setRaised(value => !value)} style={styles.grabber}>
-                                    <View style={styles.grabberBar} />
-                                </Pressable> : null}
+                                <BackdropLayer style={styles.material(anchored ? solid ? 'dense' : undefined : 'opaque', drawer)} />
+                                {drawer ? <SheetGrabber expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
                                 <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
@@ -199,19 +194,12 @@ const styles = StyleSheet.create(theme => ({
         overflow: 'hidden', ...surface(theme, 'overlay', { layer: 'container' })
     }, drawer: {
         width: '100%', alignSelf: 'stretch', marginHorizontal: 0, marginBottom: 0,
-        borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
-        borderLeftWidth: 0, borderRightWidth: 0, borderBottomWidth: 0
-    }, grabber: {
-        // A full touch target whose lower part lies over the header's own top inset.
-        alignSelf: 'center', width: 96, height: 44, marginBottom: -24, paddingTop: theme.spacing.small,
-        alignItems: 'center', zIndex: 1, _web: { outlineOffset: -4 }
-    }, grabberBar: {
-        width: 36, height: 4, borderRadius: 2, backgroundColor: theme.media.metadata
-    }, material: (fill: 'dense' | 'opaque' | undefined) => ({
+        ...surface(theme, 'overlay', { layer: 'container', sheet: true })
+    }, material: (fill: 'dense' | 'opaque' | undefined, sheet: boolean) => ({
         // Keep blur off the content ancestor so an attached popover can blur
         // the dictionary text beneath it, not inherit a nested backdrop root.
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        ...surface(theme, 'overlay', { layer: 'backdrop', ...(fill ? { fill } : {}) })
+        ...surface(theme, 'overlay', { layer: 'backdrop', ...(fill ? { fill } : {}), ...(sheet ? { sheet: true as const } : {}) })
     }), header: {
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: theme.spacing.small, flexShrink: 0,
         paddingHorizontal: theme.spacing.medium, paddingTop: theme.spacing.medium, paddingBottom: theme.spacing.small

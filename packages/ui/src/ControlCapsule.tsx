@@ -4,7 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { Text } from './Text';
-import { useSoftKeyboard } from './formFactor';
+import { BackdropLayer } from './primitives/BackdropLayer';
+import { divider, surface } from './primitives/Surface';
+import { useSoftKeyboard } from './primitives/FormFactor';
 
 const edge = 12;
 const height = 56;
@@ -32,13 +34,13 @@ export function ControlCapsule({ label, children, notice, placement = 'floating'
   const keyboard = useSoftKeyboard();
   if (placement === 'floating' && keyboard) return null;
   const pill = <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
-    <View pointerEvents="none" style={styles.material} />
+    <BackdropLayer style={styles.material} />
     {children}
   </View>;
   if (placement === 'inline') return pill;
   return <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, edge),
     paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}>
-    {notice ? <View style={styles.notice}><View pointerEvents="none" style={styles.noticeMaterial} />{notice}</View> : null}
+    {notice ? <View style={styles.notice}><BackdropLayer style={styles.noticeMaterial} />{notice}</View> : null}
     {pill}
   </View>;
 }
@@ -55,15 +57,12 @@ const styles = StyleSheet.create(theme => ({
   dock: { position: 'absolute', left: 0, right: 0, zIndex: 5, alignItems: 'center', gap: theme.spacing.small,
     _web: { userSelect: 'none' } },
   pill: (fill: boolean) => ({ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: height, maxWidth: '100%',
-    width: fill ? '100%' : undefined, padding: (height - theme.controls.height.touch) / 2 - 1,
-    borderRadius: height / 2, borderWidth: 1, borderColor: theme.media.border, overflow: 'hidden',
-    _web: { boxShadow: '0 10px 28px -10px #00000073', overflow: 'visible' } }),
-  material: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: height / 2,
-    backgroundColor: theme.media.panel, _web: { backdropFilter: theme.media.backdrop } },
-  notice: { maxWidth: 560, borderRadius: theme.radius + 4, borderWidth: 1, borderColor: theme.media.border,
-    paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact, overflow: 'hidden' },
-  noticeMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: theme.media.panel, _web: { backdropFilter: theme.media.backdrop } },
-  divider: { width: 1, height: 24, marginHorizontal: theme.spacing.tiny, backgroundColor: theme.media.border },
+    width: fill ? '100%' : undefined, padding: (height - theme.controls.height.touch) / 2 - 1, overflow: 'hidden',
+    ...surface(theme, 'overlay', { layer: 'container', capsule: true }), _web: { overflow: 'visible' } }),
+  material: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
+  notice: { maxWidth: 560, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact, overflow: 'hidden',
+    ...surface(theme, 'overlay', { layer: 'container' }) },
+  noticeMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop' }) },
+  divider: { height: 24, marginHorizontal: theme.spacing.tiny, ...divider(theme, 'left', 'media') },
   label: { minWidth: 44, paddingHorizontal: theme.spacing.tiny, alignItems: 'center', flexShrink: 1 },
 }));

@@ -262,11 +262,9 @@ const styles = StyleSheet.create(theme => ({
     // Letterboxing shows the stage behind the video element.
     player: { flex: 1, minHeight: 0, ...surface(theme, 'stage') },
     capsule: { left: capsuleEdge, right: capsuleEdge, bottom: capsuleEdge, maxWidth: 560, marginHorizontal: 'auto',
-        paddingTop: 8, paddingBottom: 5, paddingHorizontal: 5, gap: 2, borderRadius: 28,
-        borderWidth: 1, borderColor: theme.media.border, backgroundColor: 'transparent',
-        _web: { boxShadow: '0 10px 28px -10px #00000073' } },
-    capsuleMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 28,
-        backgroundColor: theme.media.panel, _web: { backdropFilter: theme.media.backdrop } },
+        paddingTop: 8, paddingBottom: 5, paddingHorizontal: 5, gap: 2,
+        ...surface(theme, 'overlay', { layer: 'container', capsule: true }) },
+    capsuleMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
     scrub: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 16 },
     controls: {
         position: 'absolute', bottom: 0, left: 0, right: 0,

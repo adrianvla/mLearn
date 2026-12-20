@@ -32,7 +32,7 @@
     "./dictionary-card": "./src/DictionaryCard.tsx",
     "./media-overlay": "./src/MediaOverlay.tsx",
     "./failure-notice": "./src/FailureNotice.tsx",
-    "./form-factor": "./src/formFactor.ts",
+    "./form-factor": "./src/primitives/FormFactor.ts",
     "./control-capsule": "./src/ControlCapsule.tsx"
   },
   "dependencies": {

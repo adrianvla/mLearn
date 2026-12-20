@@ -8,7 +8,7 @@ import { useWindowMaterial } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
-import { useFormFactor } from './formFactor';
+import { useFormFactor } from './primitives/FormFactor';
 import { useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */

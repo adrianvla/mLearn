@@ -10,6 +10,8 @@ export interface SurfaceOptions {
   readonly capsule?: boolean;
   /** A message's tail: the bottom corner on that side is tightened toward the sender. */
   readonly tail?: 'start' | 'end';
+  /** A docked bottom sheet: only the top corners are round and only the top edge is outlined. */
+  readonly sheet?: true;
   /** The role's fill and shape without its outline, for a surface nested in an outlined one. */
   readonly outline?: false;
   /** The role's material without its elevation, for controls that sit in a row. */
@@ -40,7 +42,8 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
   }
   const edges = options.edges ?? [];
   const selectedWidth = options.state === 'selected' ? material.selected?.borderWidth : undefined;
-  const widths = border === undefined ? {} : selectedWidth ? { borderWidth: selectedWidth } : material.edged
+  const widths = border === undefined ? {} : options.sheet ? { borderTopWidth: 1, borderBottomWidth: 0, borderLeftWidth: 0, borderRightWidth: 0 }
+    : selectedWidth ? { borderWidth: selectedWidth } : material.edged
     ? { borderTopWidth: edges.includes('top') ? 1 : 0, borderBottomWidth: edges.includes('bottom') ? 1 : 0,
       borderLeftWidth: edges.includes('left') ? 1 : 0, borderRightWidth: edges.includes('right') ? 1 : 0 }
     : { borderWidth: 1, ...(material.bottomWidth ? { borderBottomWidth: material.bottomWidth } : {}) };
@@ -48,7 +51,9 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
   return {
     backgroundColor: background,
     ...(border === undefined ? {} : { borderColor: border, ...widths }),
-    ...(radius === undefined ? {} : { borderRadius: radius }),
+    ...(radius === undefined ? {} : options.sheet
+      ? { borderTopLeftRadius: radius, borderTopRightRadius: radius, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }
+      : { borderRadius: radius }),
     ...(options.tail && radius !== undefined
       ? options.tail === 'start' ? { borderBottomLeftRadius: radius / 4 } : { borderBottomRightRadius: radius / 4 } : {}),
     _web: {
@@ -103,9 +108,9 @@ export function pill(theme: ResolvedTheme, material: PillMaterial) {
 }
 
 /** A role's corner radius alone, for a hit area or clip that must follow the surface it covers. */
-export function shape(theme: ResolvedTheme, role: SurfaceRole) {
+export function shape(theme: ResolvedTheme, role: SurfaceRole, options: { readonly capsule?: true } = {}) {
   const material: SurfaceMaterial = theme.surfaceRoles[role];
-  return material.radius === undefined ? {} : { borderRadius: material.radius };
+  return options.capsule ? { borderRadius: 999 } : material.radius === undefined ? {} : { borderRadius: material.radius };
 }
 
 /** A data fill rather than a surface: progress and level bars, an unseen-item dot. */

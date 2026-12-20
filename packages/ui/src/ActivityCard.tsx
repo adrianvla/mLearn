@@ -29,16 +29,17 @@ export function ActivityCard({ title, description, icon, onPress, accessibilityL
       {description ? <Text variant="caption" muted>{description}</Text> : null}
     </View>
   </View>;
+  const web = Platform.OS === 'web';
   const press = <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
     disabled={blocked} onPress={onPress} {...interaction.handlers}
-    style={Platform.OS === 'web' ? styles.stretchedAction : styles.nativeAction}>
-    {Platform.OS === 'web' ? null : header}
+    style={web ? styles.stretchedAction : styles.nativeAction}>
+    {web ? null : header}
   </Pressable>;
   // Web stretches the card's target under a plain heading; native keeps the heading itself as the target.
-  const heading = Platform.OS === 'web' ? header : press;
+  const heading = web ? header : press;
   return <View style={[styles.card(dense), !blocked && (hovered || pressed) && styles.hover,
     !blocked && focused && styles.focus]}>
-    {Platform.OS === 'web' ? press : null}
+    {web ? press : null}
     {action ? <View style={styles.headingRow}><View style={styles.copy}>{heading}</View>
       <View style={styles.action}>{action}</View></View> : heading}
     {Children.count(children) ? <View style={styles.content}>{children}</View> : null}

@@ -80,7 +80,7 @@ export default StyleSheet.create(theme => ({
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
       ...material,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
-      ...(variant === 'capsule' ? { borderRadius: 999 } : {}),
+      ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
       ...(borderless ? { borderWidth: 0 } : {}),
       ...(variant === 'navigation' && !selected ? { borderColor: 'transparent' } : {}),
       _web: {

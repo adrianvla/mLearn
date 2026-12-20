@@ -9,7 +9,7 @@ import { Icon } from './Icon';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { pointerLayout } from './primitives/PointerLayout';
-import { useFormFactor } from './formFactor';
+import { useFormFactor } from './primitives/FormFactor';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;

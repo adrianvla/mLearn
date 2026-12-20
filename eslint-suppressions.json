@@ -64,7 +64,7 @@
   },
   "apps/client/src/features/watch/WatchScreen.tsx": {
     "mlearn/no-platform-split": {
-      "count": 10
+      "count": 1
     }
   },
   "apps/client/src/host/MediaPlayer.web.tsx": {
@@ -84,7 +84,7 @@
   },
   "packages/ui/src/ActivityCard.tsx": {
     "mlearn/no-platform-split": {
-      "count": 3
+      "count": 1
     }
   },
   "packages/ui/src/Button.tsx": {
