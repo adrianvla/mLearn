@@ -155,6 +155,9 @@ function ReviewWorkspace({ client, media, speech }: {
     setValidating(controller !== null); setStopping(false);
     setPending(true); setError(null);
     const result = client.review(command, controller?.signal).then(commit => {
+      if (commit.session.mode.kind === 'practice' && ['submit', 'correct', 'undo'].includes(command.kind)) {
+        void client.deliverManaged().catch(() => undefined);
+      }
       failedCommand.current = null;
       if (scope.current === active && active) {
         publish(commit.session);
@@ -545,6 +548,7 @@ function ReviewWorkspace({ client, media, speech }: {
             {validating ? <Button label={stopping ? 'Stopping validation' : 'Stop validation'} variant="secondary"
               disabled={stopping} onPress={() => { setStopping(true); validation.current?.abort(); }} /> : null}
             {encounter.capture?.feedback ? <Stack>
+              <Text variant="caption" muted>Formative, not graded</Text>
               {encounter.capture.feedback.outcomes.map(outcome => <Row key={outcome.targetId}>
                 <Text>{encounter.targets.find(target => target.id === outcome.targetId)?.label}</Text>
                 <Badge variant="label" {...checkedBadge[outcome.result]} />

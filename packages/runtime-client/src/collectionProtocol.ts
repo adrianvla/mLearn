@@ -35,7 +35,7 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
         && value.states.every(state => typeof state === 'string'
           && ['untracked', 'claimed_known', 'claimed_unknown', 'assessed_known', 'assessed_unknown'].includes(state));
       case 'material': return typeof value.state === 'string'
-        && ['saved', 'unsaved', 'excluded', 'not_excluded'].includes(value.state);
+        && ['assigned', 'saved', 'unsaved', 'excluded', 'not_excluded'].includes(value.state);
       default: return false;
     }
   }
@@ -136,6 +136,9 @@ export function isCollectionResponse(value: unknown): value is Response {
         case 'ready': {
           const page = result.page;
           return object(page) && list(page.items, 24, item) && uint(page.count)
+            && (page.assignments === undefined || list(page.assignments, 24, badge =>
+              object(badge) && text(badge.materialId, 128) && text(badge.institution, 128)
+              && text(badge.title, 128) && typeof badge.completed === 'boolean'))
             && Array.isArray(page.items) && page.items.length <= page.count
             && (page.next === null || text(page.next, 8192))
             && (page.previous === null || text(page.previous, 8192))

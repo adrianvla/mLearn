@@ -602,6 +602,7 @@ impl Runtime {
                 Ok(Prepared::Immediate(Box::new(response?)))
             }
             request @ (Request::Collection { .. }
+            | Request::Managed { .. }
             | Request::PlanGoals
             | Request::StorageUsage
             | Request::Progress { .. }
@@ -659,6 +660,10 @@ impl Runtime {
     /// Uninstalls a downloaded package and deletes the stored files no remaining package uses.
     /// In-flight work keeps its own reference to the package; new work reports it not installed.
     fn remove_package(&mut self, plugin_id: &str) -> Result<Response, Failure> {
+        if self.store.managed_accounts().map_err(crate::review::storage_failure)?
+            .iter().any(|account| account.required.iter().any(|p| p == plugin_id)) {
+            return Err(Failure::Operation("Required by a managed account".into()));
+        }
         self.policy
             .authorize(mlearn_language_host::CodeOrigin::Download)?;
         if self.installs.active()? {
@@ -698,7 +703,7 @@ impl Runtime {
         }
         Ok(Response::PackageRemoved { plugin_id: plugin_id.into() })
     }
-    fn prepare_install(
+    pub(crate) fn prepare_install(
         &self,
         command: mlearn_core::PackageInstallCommand,
     ) -> Result<Prepared, Failure> {

@@ -237,6 +237,7 @@ pub enum Response {
     Calibration {
         items: Vec<crate::TargetPracticeItem>,
     },
+    Managed { accounts: Vec<crate::ManagedAccount> },
     PlanGoals {
         goals: Vec<crate::PlanGoal>,
     },

@@ -1,0 +1,98 @@
+#[path = "support/conversation.rs"]
+mod chat;
+#[path = "support/review.rs"]
+mod review;
+use mlearn_core::*;
+use mlearn_storage::{ProfileStore, managed::*};
+use review::*;
+
+fn connection(issuer: &str) -> Credentials {
+    Credentials { issuer: issuer.into(), subject: "learner".into(), token: "secret-token".into() }
+}
+
+fn policy() -> Policy {
+    Policy {
+        institution: "College".into(), role:"learner".into(), provider:"local".into(),
+        required:vec!["package".into()], completion:true, performance:true,
+        assignments:vec![Assignment { id:"lesson".into(), title:"One".into(),
+            key:key("meaning"), phrase:"word".into(), meaning:"answer".into() }],
+    }
+}
+
+fn complete(store:&mut ProfileStore,item:&ReviewAdmission,id:&str) {
+    let items=std::slice::from_ref(item);
+    let session=start(store,id,items,practice(items));
+    let session=reveal(store,&session,&format!("reveal-{id}"));
+    let command=format!("submit-{id}");
+    let done=submit(store,&session,&command);
+    assert_eq!(done.state,ReviewSessionState::Complete);
+    assert_eq!(submit(store,&session,&command),done);
+}
+
+#[test]
+fn only_authorized_assignment_observations_survive_the_outbound_projection() {
+    let (dir,mut store,thread)=chat::fixture();
+    let turn=chat::send(&mut store,&thread,"private-chat");
+    chat::finish(&mut store,&turn);
+    let messages=chat::page(&mut store,&thread);
+    let a=connection("https://one.invalid");
+    let b=connection("https://two.invalid");
+    store.apply_managed(&a,&policy()).unwrap();
+    store.apply_managed(&b,&policy()).unwrap();
+    let mut item=admission(&mut store,"personal-material");
+    item.source=None;
+    complete(&mut store,&item,"personal");
+    assert!(store.managed_queue(&a.id()).unwrap().is_empty());
+    assert!(schedule(&store,&item).is_none());
+    let personal=material_id(&item);
+    let assigned=store.managed_accounts().unwrap()[0].assignments[0].material_id.clone();
+    item.subject=ReviewSubject::Material{material_id:assigned.clone(),material_revision:1};
+    complete(&mut store,&item,"lesson");
+    assert_eq!(store.knowledge(&[key("reading")]).unwrap()[0].assessed,Some(true));
+    let queued=store.managed_queue(&a.id()).unwrap();
+    assert_eq!(queued.len(),1);
+    assert_eq!(queued[0]["commandId"].as_str().unwrap().len(),64);
+    // Exact allowlist: neither unrelated Knowledge nor conversation, source,
+    // personal Material, attempt identifiers or credentials can ride along.
+    assert_eq!(queued[0],serde_json::json!({
+        "assignment":"lesson","completed":true,"commandId":queued[0]["commandId"],
+        "performance":{"key":key("meaning"),"total":1,"assessed":1,"fluent":1}
+    }));
+    assert!(store.managed_queue(&b.id()).unwrap().is_empty());
+    drop(store);
+    let mut store=ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
+    store.apply_managed(&a,&policy()).unwrap();
+    assert_eq!(store.managed_queue(&a.id()).unwrap(),queued);
+    store.acknowledge_managed(&b.id(),&queued).unwrap();
+    assert_eq!(store.managed_queue(&a.id()).unwrap(),queued);
+    store.acknowledge_managed(&a.id(),&queued).unwrap();
+    store.managed_consent(&a.id(),true).unwrap();
+    complete(&mut store,&item,"again");
+    assert_eq!(store.managed_queue(&a.id()).unwrap()[0]["attempt"]["assessed"],true);
+    store.managed_consent(&a.id(),false).unwrap();
+    assert!(store.managed_queue(&a.id()).unwrap()[0].get("attempt").is_none());
+    let mut revoked=policy();
+    revoked.assignments.clear();
+    store.apply_managed(&a,&revoked).unwrap();
+    assert!(store.managed_queue(&a.id()).unwrap().is_empty());
+    store.disconnect_managed(&a.id()).unwrap();
+    assert_eq!(store.managed_accounts().unwrap()[0].id,b.id());
+    assert_eq!(chat::page(&mut store,&thread),messages);
+    assert_eq!(chat::person_get(&mut store).name,"person");
+    assert_eq!(store.review_practice_materials(&[PracticeItem{material_id:personal,source:None}]).unwrap()[0].content.phrase,"personal-material");
+}
+
+#[test]
+fn denied_role_or_undeclared_package_cannot_replace_last_policy() {
+    let dir=tempfile::tempdir().unwrap();
+    let mut store=ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let a=connection("https://one.invalid");
+    store.apply_managed(&a,&policy()).unwrap();
+    let mut denied=policy();
+    denied.role="staff".into();
+    assert!(store.apply_managed(&a,&denied).is_err());
+    denied.role="learner".into();
+    denied.required.clear();
+    assert!(store.apply_managed(&a,&denied).is_err());
+    assert_eq!(store.managed_accounts().unwrap()[0].assignments.len(),1);
+}

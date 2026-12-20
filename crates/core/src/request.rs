@@ -397,6 +397,7 @@ pub enum Request {
     PrepareCalibration {
         query: crate::CalibrationQuery,
     },
+    Managed { action: crate::ManagedAction },
     PlanGoals,
     StorageUsage,
     Progress { query: crate::ProgressQuery },

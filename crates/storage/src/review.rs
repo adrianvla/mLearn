@@ -378,6 +378,9 @@ impl ProfileStore {
         advance_revision(&mut session)?;
         review_state::apply(&tx, &mut session, command, admission, now)?;
         crate::history::track(&tx, &session, now)?;
+        if matches!(command, ReviewCommand::Submit { .. } | ReviewCommand::Undo { .. } | ReviewCommand::Correct { .. }) {
+            crate::managed::record(&tx, &session, identity(command).0)?;
+        }
         let result = commit(&tx, command, &session)?;
         append(&tx, EntryKind::Review, identity(command).0,
             &json!({"command": command, "admissions": admissions, "now": now}), None, origin)?;
