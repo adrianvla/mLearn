@@ -176,6 +176,8 @@ export interface SurfaceMaterial {
   readonly webBackground?: string;
   readonly border?: string;
   readonly radius?: number;
+  /** A thicker bottom outline, for a raised cap. */
+  readonly bottomWidth?: number;
   readonly shadow?: string;
   readonly backdrop?: string;
   /** Denser fills where content behind would show through: `dense` (web only) keeps the blur,
@@ -217,7 +219,7 @@ function surfaceRoles(theme: BaseTheme) {
     pane: { background: theme.colors.background, border: theme.colors.border, edged: true },
     /** Docked headers, toolbars and column heads that sit on a pane or page. */
     bar: { background: theme.colors.surface, border: theme.colors.border, edged: true },
-    /** A selectable or grouped item on a page: activity, source row, panel. */
+    /** A selectable or grouped item on a page: activity, source row, panel, source preview. Its corner is the 12 px previews keep. */
     card: { background: theme.surfaces.glass, border: theme.colors.border, radius: theme.radius + 4,
       fills: { opaque: theme.colors.surface }, hover: { background: theme.surfaces.secondary, border: theme.controls.outline, shadow: lifted },
       selected: { border: theme.colors.accent, borderWidth: 2 } },
@@ -225,7 +227,9 @@ function surfaceRoles(theme: BaseTheme) {
     inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius },
     /** Floats above its trigger on the content theme: menus, selects, dialogs. */
     raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating },
-    /** Input-like controls: fields, tracks, segment groups, key caps. */
+    /** A keyboard shortcut glyph: a small cap with a thicker bottom edge. */
+    keycap: { background: theme.controls.field, border: theme.colors.border, radius: 4, bottomWidth: 2 },
+    /** Input-like controls: fields, tracks, segment groups. */
     control: { background: theme.controls.field, border: theme.colors.border, radius: theme.radius,
       hover: { background: theme.controls.hover }, selected: { background: theme.controls.selected } },
     /** The accent-tinted action: primary buttons and a selected secondary toggle. */

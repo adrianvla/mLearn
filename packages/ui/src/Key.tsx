@@ -14,7 +14,7 @@ const styles = StyleSheet.create(theme => ({
   cap: {
     minWidth: theme.typography.detail.lineHeight + theme.spacing.tiny, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: theme.spacing.tiny + 2, paddingVertical: 1,
-    ...surface(theme, 'control'), flexShrink: 0,
+    ...surface(theme, 'keycap'), flexShrink: 0,
     _web: { userSelect: 'none' },
   },
   label: { ...theme.typography.detail, color: theme.colors.muted },

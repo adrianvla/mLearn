@@ -43,7 +43,7 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
   const widths = border === undefined ? {} : selectedWidth ? { borderWidth: selectedWidth } : material.edged
     ? { borderTopWidth: edges.includes('top') ? 1 : 0, borderBottomWidth: edges.includes('bottom') ? 1 : 0,
       borderLeftWidth: edges.includes('left') ? 1 : 0, borderRightWidth: edges.includes('right') ? 1 : 0 }
-    : { borderWidth: 1 };
+    : { borderWidth: 1, ...(material.bottomWidth ? { borderBottomWidth: material.bottomWidth } : {}) };
   const split = options.layer === 'container';
   return {
     backgroundColor: background,
