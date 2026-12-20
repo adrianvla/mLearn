@@ -241,6 +241,19 @@ test('opening a captured document Material dismisses Inspector before exposing i
   await expect(page.getByRole('button', { name: 'Return to source', exact: true })).toBeVisible();
 });
 
+test('the narrow Inspector tray never covers the inspected word @reader @inspector', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const word = canvas(page).getByRole('button', { name: '東京: untracked', exact: true, includeHidden: true });
+  const panel = page.getByTestId('inspector-panel');
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => {
+    const [wordBox, panelBox] = await Promise.all([word.boundingBox(), panel.boundingBox()]);
+    return !!wordBox && !!panelBox && (wordBox.y + wordBox.height <= panelBox.y || panelBox.y + panelBox.height <= wordBox.y);
+  }).toBe(true);
+});
+
 test('Review Return preserves its admitted passage after the Material source is cleared @reader @review @material', async ({ page }, testInfo) => {
   await start(page, true);
 

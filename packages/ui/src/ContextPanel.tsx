@@ -66,9 +66,16 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const anchored = desktop && Math.max(above, below) >= readableHeight;
     const preferredHeight = 350 * theme.textScale;
     const placeAbove = above >= Math.min(preferredHeight, height * 0.72) || above >= below;
+    // A tray never covers the inspected cue: below it when it fits, above it when only that side fits, over it only when neither does.
+    const trayGap = 32;
+    const belowRoom = height - bounds.y - bounds.height - trayGap;
+    const aboveRoom = bounds.y - trayGap;
+    const trayBelow = !anchored && belowRoom >= readableHeight;
+    const trayAbove = !anchored && !trayBelow && aboveRoom >= readableHeight;
+    const trayHeight = Math.min(height - 40, Math.max(height * 0.75, readableHeight));
     const maxHeight = anchored
         ? Math.min(preferredHeight, placeAbove ? above : below)
-        : Math.min(height - 40, Math.max(height * 0.75, readableHeight));
+        : trayBelow ? Math.min(trayHeight, belowRoom) : trayAbove ? Math.min(trayHeight, aboveRoom) : trayHeight;
     return (
         <DialogPortalContext.Provider value={portal}><Primitive.Root open onOpenChange={open => { if (!open) onClose(); }}>
             <Primitive.Portal>
@@ -102,6 +109,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     ...(placeAbove
                                         ? { bottom: height - bounds.y + 12 }
                                         : { top: bounds.y + bounds.height + 12 }),
+                                } : trayAbove ? {
+                                    position: 'absolute', left: (width - panelWidth) / 2, bottom: height - bounds.y + 12,
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                             ]}>
                                 <BackdropLayer style={styles.material(anchored ? solid ? 'dense' : undefined : 'opaque')} />
@@ -122,7 +131,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         </View>
                                 </View>
                                 <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-                                    {(!anchored || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
+                                    {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
                                 {footer ? <ScrollView testID="inspector-footer"
