@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { chooseMoreAction } from './inspector-knowledge';
 import type { DocumentWindow, ImageReaderSettings, OcrCorrection, OcrEvidence, OcrPage, OcrProvider, OcrRecovery, OcrRegion, OcrRequest, SourceAnchor } from '@mlearn/contracts';
 import { builtInThemes, initialTheme, resolveTheme } from '../../packages/theme/src/theme';
 
@@ -876,28 +877,27 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await start(page, false, null, false, true);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
-  const first = inspector.getByRole('button', { name: 'Select sense 1 for capture', exact: true });
-  const second = inspector.getByRole('button', { name: 'Select sense 2 for capture', exact: true });
+  // The first state names one meaning in a line; the senses to choose between are part of the expanded state.
+  await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  const first = inspector.getByRole('button', { name: /^Sense 1:/ });
+  const second = inspector.getByRole('button', { name: /^Sense 2:/ });
   await expect(second).toBeVisible();
   const heading = await inspector.getByText('place', { exact: true }).boundingBox();
   const selector = await second.boundingBox();
-  if (!heading || !selector) throw new Error('Sense heading and selection must be laid out');
+  if (!heading || !selector) throw new Error('Sense category and selection must be laid out');
   await page.screenshot({ path: testInfo.outputPath('inspector-sense-selection.png') });
-  expect(selector.y).toBeLessThan(heading.y + heading.height);
-  expect(selector.y + selector.height).toBeGreaterThan(heading.y);
-  expect(selector.x).toBeGreaterThanOrEqual(heading.x + heading.width);
-  await expect(second).toHaveText(/^Use this meaning$/);
+  // A sense row sits under its category line, so choosing a meaning needs no separate button.
+  expect(selector.y + selector.height / 2).toBeGreaterThan(heading.y + heading.height);
   await first.focus();
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await second.focus();
   await page.keyboard.press('Enter');
   await expect(second).toHaveAttribute('aria-pressed', 'true');
-  await expect(second).toHaveText(/Using this meaning$/);
   await expect(first).toHaveAttribute('aria-pressed', 'false');
-  // A further context for an existing card is a secondary action behind Inspect.
-  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  // A further context for an existing card is a rarer action in the More menu.
+  await chooseMoreAction(page, 'Recapture');
   const footer = page.getByTestId('inspector-footer');
   await expect(footer.getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(footer.getByRole('button', { name: 'Explain', exact: true })).toBeInViewport({ ratio: 1 });
@@ -918,10 +918,10 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
   // Then there is no choice to make, and a capture keeps that whole sense rather than the summary.
-  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toBeVisible();
-  await expect(inspector.getByRole('button', { name: /^Select sense/ })).toHaveCount(0);
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  await inspector.getByRole('button', { name: 'Capture this context: 東京', exact: true }).click();
+  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
+  await chooseMoreAction(page, 'Recapture');
   await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeVisible();
   const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
   expect(captures).toHaveLength(1);
@@ -938,13 +938,12 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const inspector = page.getByTestId('inspector-panel');
   const details = inspector.getByRole('button', { name: 'Inspect', exact: true });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
-  for (const name of ['Linguistic relationships', 'Dictionary source', 'Edit before capture'])
-    await expect(inspector.getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Knowledge', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath(`inspector-default-${width}.png`) });
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'true');
-  for (const name of ['Linguistic relationships', 'Dictionary source'])
-    await expect(inspector.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeVisible();
   const relationships = inspector.getByRole('button', { name: 'Linguistic relationships', exact: true });
   const labelBounds = await relationships.getByText('Linguistic relationships', { exact: true }).boundingBox();
   const disclosureBounds = await relationships.locator('svg').boundingBox();
@@ -959,42 +958,28 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
   await expect(card).toHaveText('Flashcard');
   await expect(card).toBeInViewport();
+  // Flashcard is the only labelled action; Explain, Copy and the More menu are icon buttons that share its row.
+  const more = footer.getByRole('button', { name: 'More actions', exact: true });
   const actions = footer.getByRole('button');
-  await expect(actions).toHaveCount(2);
-  const geometry = await actions.evaluateAll(nodes => nodes.map(node => {
-    const rect = node.getBoundingClientRect();
-    const style = getComputedStyle(node);
-    return { top: rect.top, radius: style.borderRadius, material: style.backgroundImage };
-  }));
-  for (const action of geometry) {
-    expect(action.top).toBe(geometry[0].top);
-    expect(action.radius).toBe(geometry[0].radius);
-    expect(action.material).toContain('linear-gradient');
-  }
+  await expect(actions).toHaveCount(4);
+  const geometry = await actions.evaluateAll(nodes => nodes.map(node => ({
+    top: node.getBoundingClientRect().top, material: getComputedStyle(node).backgroundImage, text: node.textContent })));
+  for (const action of geometry) expect(Math.abs(action.top - geometry[0].top)).toBeLessThan(8);
+  expect(geometry.filter(action => action.material.includes('linear-gradient'))).toHaveLength(1);
+  expect(geometry.filter(action => action.text)).toHaveLength(1);
   const overflow = await footer.evaluate(node => node.scrollWidth > node.clientWidth);
   expect(overflow).toBe(false);
   const explain = footer.getByRole('button', { name: 'Explain', exact: true });
   await expect(explain).toBeInViewport({ ratio: 1 });
-  for (const action of [explain]) {
-    const background = (await action.evaluate(node => getComputedStyle(node).backgroundColor))
-      .match(/\d+(?:\.\d+)?/g)?.map(Number);
-    const foreground = (await action.getByText(/^Explain$/)
-      .evaluate(node => getComputedStyle(node).color)).match(/\d+(?:\.\d+)?/g)?.map(Number);
-    expect(background).toHaveLength(3);
-    expect(foreground).toHaveLength(3);
-    const luminance = (rgb: number[]) => rgb.map(value => {
-      const channel = value / 255;
-      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-    }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
-    const ink = luminance(foreground!), surface = luminance(background!);
-    expect(ink).toBeGreaterThan(surface);
-    expect((ink + 0.05) / (surface + 0.05)).toBeGreaterThanOrEqual(4.5);
-  }
-  // While the entry is inspected, the secondary capture and source actions join the footer within its bounds.
+  await explain.hover();
+  await expect(page.getByTestId('tooltip')).toHaveText(/Explain/);
   await details.click();
-  const secondary = ['Capture this context: 東京', 'Exclude capture 東京', 'Edit before capture', 'Copy selected text',
-    'Copy context', 'Propose Material'].map(name => footer.getByRole('button', { name, exact: true }));
-  for (const action of [card, explain, ...secondary]) {
+  const secondary = ['Recapture', 'Exclude capture 東京', 'Edit before capture', 'Copy context', 'Propose Material', 'Dictionary source'];
+  await more.click();
+  for (const name of secondary) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  for (const action of [card, explain, footer.getByRole('button', { name: 'Copy selected text', exact: true }), more]) {
     await expect(action).toBeVisible();
     await action.focus();
     const trailing = await action.boundingBox();
@@ -1007,20 +992,18 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
       .toBeLessThanOrEqual(Math.round((viewport.x + viewport.width) * scale));
   }
   // Each dialog returns focus to the action that opened it.
-  const edit = footer.getByRole('button', { name: 'Edit before capture', exact: true });
-  await edit.click();
+  await chooseMoreAction(page, 'Edit before capture');
   const editor = page.getByRole('dialog', { name: 'Capture Material', exact: true });
   await expect(editor).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
-  await expect(edit).toBeFocused();
-  const propose = footer.getByRole('button', { name: 'Propose Material', exact: true });
-  await propose.click();
+  await expect(more).toBeFocused();
+  await chooseMoreAction(page, 'Propose Material');
   const proposals = page.getByRole('dialog', { name: 'Material proposals', exact: true });
   await expect(proposals).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(proposals).toBeHidden();
-  await expect(propose).toBeFocused();
+  await expect(more).toBeFocused();
   if (width === 1080) {
     await page.setViewportSize({ width: 393, height: 900 });
     const close = page.getByRole('button', { name: 'Close Inspector', exact: true });
@@ -1060,9 +1043,8 @@ test('nested capture focus wrap reveals its action without moving the source @re
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
-  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  const author = inspector.getByRole('button', { name: 'Edit before capture', exact: true });
-  await author.click();
+  const author = inspector.getByRole('button', { name: 'More actions', exact: true });
+  await chooseMoreAction(page, 'Edit before capture');
   const dialog = page.getByRole('dialog', { name: 'Capture Material', exact: true });
   const close = dialog.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeFocused();
@@ -1091,8 +1073,8 @@ test('nested capture focus wrap reveals its action without moving the source @re
 test('source Inspector secondary capture actions remain readable on the media panel @reader @inspector @material', async ({ page }, testInfo) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
-  await page.getByRole('button', { name: 'Inspect', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Exclude capture 東京', exact: true })).toBeVisible();
+  await page.getByTestId('inspector-panel').getByRole('button', { name: 'More actions', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Exclude capture 東京', exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).include('[data-testid="inspector-panel"]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath('image-reader-capture-contrast.png') });

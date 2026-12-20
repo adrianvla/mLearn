@@ -23,7 +23,9 @@ export const Menu = forwardRef<View, {
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
   readonly variant?: 'media' | 'quiet';
-}>(function Menu({ label, icon, actions, disabled = false, variant = 'media' }, ref) {
+  /** Muted until hovered; a menu that holds the only route to common actions turns this off. */
+  readonly recessive?: boolean;
+}>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media' }, ref) {
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
@@ -57,7 +59,7 @@ export const Menu = forwardRef<View, {
     if (open) chosen.current = false;
   }}>
     <Primitive.Trigger ref={triggerRef} asChild disabled={blocked}>
-      <Button label={label} icon={icon} iconOnly variant={variant} recessive={variant === 'media'} size="compact" disabled={blocked}
+      <Button label={label} icon={icon} iconOnly variant={variant} recessive={recessive} size="compact" disabled={blocked}
         // Use the same click path for pointer and AT activation on web.
         // Suppress Radix's pointer-down toggle, not its menu keyboard handling.
         onPointerDown={web ? event => { if (event.nativeEvent.button === 0) event.preventDefault(); } : undefined}

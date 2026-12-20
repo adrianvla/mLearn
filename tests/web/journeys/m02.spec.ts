@@ -110,6 +110,7 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     // Ambiguity and a long entry stay inside the Inspector.
     await subtitles.getByRole('button', { name: /^quiet: / }).click();
     const inspector = page.getByTestId('inspector-panel');
+    await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     await expect(inspector.getByRole('button', { name: /^Dictionary alternatives \(\d+\)/ })).toBeVisible();
     await inspector.getByRole('button', { name: /^Dictionary alternatives \(\d+\)/ }).click();
     const viewport = page.viewportSize();

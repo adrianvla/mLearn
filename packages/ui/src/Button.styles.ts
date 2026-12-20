@@ -5,6 +5,8 @@ import { extendedHit, pointerLayout } from './primitives/PointerLayout';
 import { pill, shape, surface as roleSurface, surfaceState } from './primitives/Surface';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
+  /** One choice in a list of alternatives: left-aligned, transparent until selected. */
+  | 'option'
   /** Flush status-bar item: no outline or fill until hovered. */
   | 'status';
 export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info';
@@ -18,10 +20,10 @@ const toned = (variant: ButtonVariant, tone: ButtonTone) => tone === 'warning'
 export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, tone: ButtonTone, selected = false, surface: ButtonSurface = 'content') {
   const pills = surface === 'media' ? theme.media.pills : theme.pills;
   return variant === 'mediaClose' ? theme.media.closeIcon
-    : variant === 'pill' || toned(variant, tone) ? pills[tone].text
+    : variant === 'pill' || toned(variant, tone) || variant === 'option' && selected ? pills[tone].text
     : (variant === 'navigation' || variant === 'segment') && !selected ? theme.colors.muted
     : variant === 'dictionary' || variant === 'mediaSync' ? theme.media.muted
-    : variant === 'disclosure' ? surface === 'media' ? theme.media.text : theme.colors.text
+    : variant === 'disclosure' || variant === 'option' ? surface === 'media' ? theme.media.text : theme.colors.text
     : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? theme.media.text : theme.colors.text;
 }
 
@@ -34,9 +36,9 @@ const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boole
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
-    const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const transparent = variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
-    const borderless = variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const borderless = variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
     // Icon-only buttons are square: their width is their height.
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
@@ -48,7 +50,7 @@ export default StyleSheet.create(theme => ({
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
         : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
-    const material = tinted || variant === 'pill' ? pill(theme, { tone, palette: surface })
+    const material = tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
       : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
       : selectedSurface || selected && variant === 'navigation' && size === 'row'
         ? roleSurface(theme, 'control', { state: 'selected', flat: true, ...(borderless ? { outline: false } : {}) })
@@ -63,13 +65,13 @@ export default StyleSheet.create(theme => ({
       : 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
     return {
       minHeight: size === 'row' ? 72 : 44,
-      alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
+      alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' || variant === 'option' ? 'stretch' : undefined,
       width: variant === 'dictionary' ? 300 : undefined,
       minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || !pointerLayout(touchLayout) ? 44 : undefined,
       paddingVertical: theme.spacing.small,
       paddingHorizontal,
       ...(size !== 'row' ? side(44) : {}),
-      justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
+      justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'option' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center',
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
@@ -96,7 +98,7 @@ export default StyleSheet.create(theme => ({
   },
   label: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, surface: ButtonSurface) => ({
     ...theme.typography[variant === 'mediaSync' ? 'subtitleOffset' : variant === 'dictionary' ? 'dictionaryMeaning'
-      : variant === 'disclosure' ? surface === 'media' ? 'inspectionBody' : size === 'compact' ? 'compactAction' : 'action'
+      : variant === 'disclosure' || variant === 'option' ? surface === 'media' ? 'inspectionBody' : size === 'compact' ? 'compactAction' : 'action'
       : variant === 'navigation' ? 'navigation' : variant === 'select' ? 'caption' : variant === 'status' ? 'detail'
       : variant === 'pill' ? size === 'compact' ? 'compactPill' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
       : size === 'default' ? 'action' : 'compactAction'],

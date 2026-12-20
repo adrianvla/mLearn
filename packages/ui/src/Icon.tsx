@@ -15,6 +15,7 @@ const paths = {
   stop: 'M6 6h12v12H6Z',
   send: 'm22 2-7 20-5.5-7.5L2 9Zm0 0L9.5 14.5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  copy: 'M9 9h11v11H9ZM5 15V4h11',
   volume: 'm11 5-6 5H2v4h3l6 5Zm4 3a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
   volumeOff: 'm11 5-6 5H2v4h3l6 5Zm5 4 6 6m0-6-6 6',
   expand: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',

@@ -45,7 +45,7 @@ function ExternalStorage({ refs, tone }: { readonly refs: readonly ExternalStora
 }
 
 /** One bounded availability read and one capture owner for every source surface. */
-export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, captureAllLabel = 'Save all for review', showSecondary = true }: {
+export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, captureAllLabel = 'Save all for review' }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];
   readonly onOpenMaterial?: (id: string) => void;
@@ -58,8 +58,6 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   readonly disabled?: boolean;
   readonly renderMenu?: (actions: ComponentProps<typeof Menu>['actions']) => ReactNode;
   readonly captureAllLabel?: string;
-  /** Inspector details are open: secondary capture actions join the primary state. */
-  readonly showSecondary?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const [availability, setAvailability] = useState<MaterialEligibility[]>([]);
@@ -218,6 +216,10 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           id: 'open-saved-material', label: `Open saved ${candidate.content.phrase}`,
           disabled: disabled || pending, onPress: () => onOpenMaterial?.(status.materialId),
         }] : []),
+        // A further context for a saved word: the primary Flashcard action already names the saved card.
+        ...(actions && !item && status?.state === 'existing' && !excluded ? [{
+          id: 'recapture', label: 'Recapture', disabled: disabled || pending, onPress: () => void begin([candidate]),
+        }] : []),
         ...(status && candidate.content.targetId ? [{
           id: 'capture-exclusion',
           label: excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`,
@@ -265,9 +267,9 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             disabled={disabled}
             onPress={() => onOpenMaterial?.(status.materialId)} /> : null}
           <ExternalStorage refs={eligibility(candidate)?.externalStorage ?? []} tone={tone} />
-          {!item && status?.state === 'existing' && !excluded && (!actions || showSecondary) ? <Button label={actions && width < 720 ? 'Recapture' : compact ? 'Recapture context' : `Capture this context: ${candidate.content.phrase}`}
+          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label={compact ? 'Recapture context' : `Capture this context: ${candidate.content.phrase}`}
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
-            icon={compact && (!actions || width >= 720) ? 'plusCircle' : undefined} tone={compact ? 'info' : undefined} surface={tone}
+            icon={compact ? 'plusCircle' : undefined} tone={compact ? 'info' : undefined} surface={tone}
             size={actionSize} variant={compact ? 'pill' : secondary} disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
           {actions && result?.state === 'saved' ? <Button label="Flashcard" accessibilityState={{ selected: true }}
             accessibilityLabel={`Open saved ${candidate.content.phrase}`}

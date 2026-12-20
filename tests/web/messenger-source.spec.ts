@@ -2,7 +2,7 @@
 import { expect, type Response, type Route } from '@playwright/test';
 import { EventEmitter, once } from 'node:events';
 import { test, openNativeConversation } from './messenger-native-fixture';
-import { closeInspector } from './inspector-knowledge';
+import { chooseMoreAction, closeInspector } from './inspector-knowledge';
 
 test('Home releases Messenger status polling without cancelling the native generation @messenger @home', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
@@ -286,7 +286,7 @@ test('opening accepted source proposals checkpoints the conversation and preserv
   await analysis.click();
   await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
   await page.getByTestId('inspector-panel').getByRole('button', { name: 'Inspect', exact: true }).click();
-  await page.getByTestId('inspector-panel').getByRole('button', { name: 'Propose Material', exact: true }).click();
+  await chooseMoreAction(page, 'Propose Material');
   const proposals = page.getByRole('dialog', { name: 'Material proposals', exact: true });
   await proposals.getByRole('textbox', { name: 'Meaning', exact: true }).fill('Accepted source meaning.');
   await proposals.getByRole('button', { name: 'Save proposal', exact: true }).click();
@@ -323,7 +323,7 @@ test('message proposal Return restores the captured original instead of only ope
   await analysis.click();
   await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
   await page.getByTestId('inspector-panel').getByRole('button', { name: 'Inspect', exact: true }).click();
-  await page.getByTestId('inspector-panel').getByRole('button', { name: 'Propose Material', exact: true }).click();
+  await chooseMoreAction(page, 'Propose Material');
   const proposals = page.getByRole('dialog', { name: 'Material proposals', exact: true });
   await proposals.getByRole('textbox', { name: 'Meaning', exact: true }).fill('Young people.');
   await proposals.getByRole('button', { name: 'Save proposal', exact: true }).click();

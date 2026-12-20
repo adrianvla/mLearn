@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from './messenger-native-fixture';
-import { closeInspector } from './inspector-knowledge';
+import { chooseMoreAction, closeInspector } from './inspector-knowledge';
 
 for (const action of ['Home', 'Reselect from Home'] as const) {
 for (const width of [1080, 390]) {
@@ -90,7 +90,7 @@ test('Watch proposal Return restores its exact captured subtitle selection @watc
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
     await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     await page.getByTestId('inspector-panel').getByRole('button', { name: 'Inspect', exact: true }).click();
-    await page.getByTestId('inspector-panel').getByRole('button', { name: 'Propose Material', exact: true }).click();
+    await chooseMoreAction(page, 'Propose Material');
     const proposals = page.getByRole('dialog', { name: 'Material proposals', exact: true });
     await proposals.getByRole('textbox', { name: 'Meaning', exact: true }).fill('A small feline.');
     await proposals.getByRole('button', { name: 'Save proposal', exact: true }).click();
@@ -100,7 +100,9 @@ test('Watch proposal Return restores its exact captured subtitle selection @watc
     await expect(page.getByTestId('returned-source-selection')).toContainText('cat');
     await expect(page.getByTestId('inspector-panel')).toHaveCount(1);
     await page.getByTestId('inspector-panel').getByRole('button', { name: 'Inspect', exact: true }).click();
-    await expect(page.getByTestId('inspector-panel').getByRole('button', { name: 'Dictionary source', exact: true })).toBeVisible();
+    await page.getByTestId('inspector-panel').getByRole('button', { name: 'More actions', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Dictionary source', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     expect(new URL(page.url()).searchParams.get('proposalId')).toBeTruthy();
     for (const width of [1080, 390]) {
       await page.setViewportSize({ width, height: 900 });
