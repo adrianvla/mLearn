@@ -32,6 +32,9 @@ impl Runtime {
                 "requires_executor",
                 "Watch Together requires the shared native executor".into(),
             )),
+            Request::Exchange { .. } => Err(Failure::Operation(
+                "Exchange requires the shared native executor".into(),
+            )),
             Request::ImportImageCollection {
                 paths,
                 title,
@@ -598,6 +601,13 @@ impl Runtime {
                 Ok(Prepared::Immediate(Box::new(response?)))
             }
             request @ (Request::Collection { .. }
+            | Request::PlanGoals
+            | Request::LearningDecision { .. }
+            | Request::SavePlanGoal { .. }
+            | Request::RemovePlanGoal { .. }
+            | Request::PlanCoverage { .. }
+            | Request::PrepareAssessment { .. }
+            | Request::AssessmentResult { .. }
             | Request::RefreshMaterialCollection { .. }
             | Request::CreateCollectionSelection { .. }
             | Request::CollectionSelection { .. }

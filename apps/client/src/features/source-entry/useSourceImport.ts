@@ -17,6 +17,8 @@ export function useSourceImport(packageId: string) {
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<ImportKind | null>(null);
   const [error, setError] = useState<Failure | null>(null);
+  // Dropping is offered only once the window accepts drops; screens say so in their own instruction.
+  const [droppable, setDroppable] = useState(false);
   const cancel = useCallback(() => {
     intent.current = null;
     selection.current?.abort();
@@ -147,13 +149,13 @@ export function useSourceImport(packageId: string) {
         void openVideo(paths[0]);
       }
     }).then(unsubscribe => {
-      if (active) stop = unsubscribe;
+      if (active) { stop = unsubscribe; setDroppable(true); }
       else unsubscribe();
-    }).catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'Dropping files here isn’t available right now.'));
+    }).catch(() => {
+      if (active) setDroppable(false);
     });
-    return () => { active = false; stop?.(); };
+    return () => { active = false; stop?.(); setDroppable(false); };
   }, [host, packageId]));
 
-  return { busy, opening, error, openVideo, openDocument, openImages, openExternal, cancel };
+  return { busy, opening, error, droppable, openVideo, openDocument, openImages, openExternal, cancel };
 }

@@ -34,7 +34,7 @@ name: Actual package validation and native encounter persistence
 - assertNotVisible: Check response
 - tapOn: Reveal
 - extendedWaitUntil:
-    visible: ".*accepted.*finite_match.*"
+    visible: Correct
     timeout: 15000
 - takeScreenshot: native-validated-response
 - scrollUntilVisible:

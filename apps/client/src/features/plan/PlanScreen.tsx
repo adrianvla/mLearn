@@ -1,0 +1,207 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { OutcomeAttribution } from './OutcomeAttribution';
+import { View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { StyleSheet } from 'react-native-unistyles';
+import type { AssessmentAvailability, LanguageDescription, PlanGoal, PluginSummary, ScopeCoverage, TargetPracticeItem } from '@mlearn/contracts';
+import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
+import { Button } from '@mlearn/ui/button';
+import { Text } from '@mlearn/ui/text';
+import { Select } from '@mlearn/ui/select';
+import { SegmentedControl } from '@mlearn/ui/segmented-control';
+import { TextField } from '@mlearn/ui/text-field';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { ActivityNavigation } from '../navigation';
+import { failure, type Failure } from '../failure';
+import { Coverage } from './Coverage';
+import { AssessmentResultView } from './AssessmentResultView';
+import { NextAction } from './NextAction';
+import { duration } from './limits';
+
+type Draft = { readonly groups: readonly string[]; readonly deadline: string; readonly minutes: string };
+const empty: Draft = { groups: [], deadline: '', minutes: '' };
+const validDate = (value: string) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value);
+const validMinutes = (value: string) => value === '' || /^[1-9]\d{0,3}$/.test(value) && Number(value) <= 1440;
+
+export function PlanScreen() {
+  const host = useRuntime();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ packageId?: string; result?: string }>();
+  const [packages, setPackages] = useState<PluginSummary[]>([]);
+  const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
+  const [description, setDescription] = useState<{ packageId: string; value: LanguageDescription } | null>(null);
+  const [goals, setGoals] = useState<PlanGoal[]>([]);
+  const [outcomeId, setOutcomeId] = useState('');
+  const [draft, setDraft] = useState<Draft>(empty);
+  const [coverage, setCoverage] = useState<ScopeCoverage | null>(null);
+  const [prepared, setPrepared] = useState<boolean | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
+  const [pending, setPending] = useState(false);
+  const [reload, setReload] = useState(0);
+  // Assessments the learner switched to self-grading; a package's checked form is the default.
+  const [selfGraded, setSelfGraded] = useState<ReadonlySet<string>>(new Set());
+  const client = host.available ? host.client : null;
+  const outcomes = description?.packageId === packageId ? description.value.catalog?.outcomes ?? [] : [];
+  const outcome = outcomes.find(value => value.id === outcomeId) ?? outcomes[0];
+  const saved = goals.find(goal => goal.packageId === packageId && goal.outcomeId === outcome?.id);
+  const result = typeof params.result === 'string' && params.result ? params.result : null;
+  useFocusEffect(useCallback(() => {
+    if (!client) return;
+    let live = true;
+    Promise.all([client.snapshot(), client.planGoals()]).then(([snapshot, stored]) => {
+      if (!live) return;
+      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('collection.targets.v1'));
+      setPackages(languages); setGoals(stored);
+      setPackageId(previous => previous || languages[0]?.id || '');
+    }, (cause: unknown) => { if (live) setError(failure(cause, 'Your Plan couldn’t be loaded.')); });
+    return () => { live = false; };
+  }, [client, reload]));
+  useEffect(() => {
+    if (!client || !packageId) return;
+    let live = true;
+    setPrepared(null);
+    client.describeLanguage(packageId).then(value => { if (live) setDescription({ packageId, value }); },
+      (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
+    return () => { live = false; };
+  }, [client, packageId, reload]);
+  // Words are prepared in Knowledge while this route stays mounted, so readiness is re-read on every visit.
+  useFocusEffect(useCallback(() => {
+    if (!client || !packageId) return;
+    let live = true;
+    client.collection({ packageId, surface: 'knowledge', filter: { kind: 'all', filters: [] }, sort: 'default', after: null })
+      .then(collection => { if (live) setPrepared(collection.state === 'ready'); },
+        (cause: unknown) => { if (live) setError(failure(cause, 'This language’s outcomes couldn’t be loaded.')); });
+    return () => { live = false; };
+  }, [client, packageId, reload]));
+  useEffect(() => {
+    setDraft(saved ? { groups: saved.groups, deadline: saved.deadline ?? '', minutes: saved.dailyMinutes ? String(saved.dailyMinutes) : '' } : empty);
+  }, [saved]);
+  const goal = useMemo<PlanGoal | null>(() => outcome && draft.groups.length && validDate(draft.deadline) && validMinutes(draft.minutes) ? {
+    packageId, outcomeId: outcome.id, groups: [...draft.groups], deadline: draft.deadline || null,
+    dailyMinutes: draft.minutes ? Number(draft.minutes) : null, revision: saved?.revision ?? 0,
+  } : null, [packageId, outcome, draft, saved]);
+  const scope = useMemo<PlanGoal | null>(() => outcome && draft.groups.length ? {
+    packageId, outcomeId: outcome.id, groups: [...draft.groups], deadline: null, dailyMinutes: null, revision: 0,
+  } : null, [packageId, outcome, draft.groups]);
+  useEffect(() => {
+    if (!client || !scope || !prepared) { setCoverage(null); return; }
+    let live = true;
+    client.planCoverage(scope).then(value => { if (live) setCoverage(value); },
+      (cause: unknown) => { if (live) setError(failure(cause, 'Coverage couldn’t be inspected.')); });
+    return () => { live = false; };
+  }, [client, scope, prepared, reload]);
+  async function run(action: () => Promise<void>, message: string) {
+    setPending(true); setError(null);
+    try { await action(); } catch (cause) { setError(failure(cause, message)); } finally { setPending(false); }
+  }
+  const save = () => void run(async () => {
+    if (!client || !goal) return;
+    const stored = await client.savePlanGoal(goal);
+    setGoals(previous => [...previous.filter(value => value.packageId !== stored.packageId || value.outcomeId !== stored.outcomeId), stored]);
+  }, 'Your scope couldn’t be saved.');
+  const remove = () => void run(async () => {
+    if (!client || !saved) return;
+    setGoals(await client.removePlanGoal(saved.packageId, saved.outcomeId));
+  }, 'Your scope couldn’t be removed.');
+  const start = (assessment: AssessmentAvailability) => void run(async () => {
+    if (!client || !outcome) return;
+    const query = { packageId, outcomeId: outcome.id, assessmentId: assessment.assessment,
+      checked: assessment.checkedOptions !== null && !selfGraded.has(assessment.assessment) };
+    const sections = await client.prepareAssessment(query);
+    const { session } = await client.review(client.prepareReviewStart({ kind: 'assessment', query, sections }));
+    router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
+  }, 'The assessment couldn’t be started.');
+  async function practise(items: TargetPracticeItem[]) {
+    if (!client || !items.length) return;
+    const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items }));
+    router.push({ pathname: '/review', params: { sessionId: session.id, origin: 'plan' } });
+  }
+  const changed = goal !== null && (!saved || JSON.stringify([saved.groups, saved.deadline, saved.dailyMinutes])
+    !== JSON.stringify([goal.groups, goal.deadline, goal.dailyMinutes]));
+  const toggle = (id: string) => setDraft(value => ({ ...value,
+    groups: value.groups.includes(id) ? value.groups.filter(item => item !== id) : [...value.groups, id] }));
+  return <AppShell header={<ActivityNavigation active="plan" {...(packageId ? { packageId } : {})}>
+    <Text variant="heading" accessibilityRole="header">Plan</Text>
+  </ActivityNavigation>}>
+    <View style={styles.workspace}>
+      {error ? <FailureNotice message={error.message} detail={error.detail}>
+        <Button label="Retry" variant="secondary" onPress={() => { setError(null); setReload(value => value + 1); }} />
+      </FailureNotice> : null}
+      {result && client ? <AssessmentResultView client={client} sessionId={result} onPractice={practise}
+        onClose={() => router.setParams({ result: '' })} /> : null}
+      {packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
+        options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))} /> : null}
+      {client && packageId && !result ? <NextAction key={`${packageId}/${outcome?.id ?? ''}`}
+        client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
+      {packageId && description?.packageId === packageId && !outcomes.length
+        ? <Text>This language package defines no curriculum or list to plan against.</Text> : null}
+      {outcome ? <Panel>
+        {outcomes.length > 1 ? <Select label="Outcome" value={outcome.id} onValueChange={setOutcomeId}
+          options={outcomes.map(item => ({ value: item.id, label: item.label }))} />
+          : <Text variant="section" accessibilityRole="header">{outcome.label}</Text>}
+        <OutcomeAttribution key={outcome.id} attribution={outcome.attribution} />
+        <Section title="Groups">
+          <View style={styles.groups}>
+            {outcome.groups.map(group => <Button key={group.id} label={group.label} variant="secondary" size="compact"
+              icon={draft.groups.includes(group.id) ? 'check' : undefined}
+              accessibilityState={{ selected: draft.groups.includes(group.id) }} onPress={() => toggle(group.id)} />)}
+          </View>
+        </Section>
+        <Row>
+          <TextField label="Deadline (YYYY-MM-DD)" value={draft.deadline} maxLength={10}
+            onChangeText={deadline => setDraft(value => ({ ...value, deadline }))} />
+          <TextField label="Minutes per day" value={draft.minutes} keyboardType="number-pad" maxLength={4}
+            onChangeText={minutes => setDraft(value => ({ ...value, minutes }))} />
+        </Row>
+        {!validDate(draft.deadline) ? <Text variant="caption">Use a date like 2027-07-04.</Text> : null}
+        {!validMinutes(draft.minutes) ? <Text variant="caption">Use 1 to 1440 minutes.</Text> : null}
+        <Row>
+          <Button label={saved ? 'Save changes' : 'Save scope'} disabled={pending || !changed} onPress={save} />
+          {saved ? <Button label="Remove scope" variant="quiet" disabled={pending} onPress={remove} /> : null}
+          {!draft.groups.length ? <Text variant="caption" muted>Choose at least one group.</Text> : null}
+        </Row>
+      </Panel> : null}
+      {outcome && prepared === false ? <Panel>
+        <Text>Words in this language need to be prepared before coverage can be inspected.</Text>
+        <Button label="Prepare words" variant="secondary"
+          onPress={() => router.push({ pathname: '/knowledge', params: { packageId } })} />
+      </Panel> : null}
+      {coverage && outcome ? <>
+        <Coverage coverage={coverage} capabilities={description?.value.catalog?.capabilities ?? []} />
+        <Section title="Assessments">
+          <View style={styles.assessments}>
+            {coverage.assessments.map(assessment => <View key={assessment.assessment} style={styles.assessment}
+              testID={`assessment-row-${assessment.assessment}`}>
+              <View style={styles.assessmentCopy}>
+                <Text variant="listTitle">{assessment.label}</Text>
+                <Text variant="caption" muted>{assessment.items} items · {assessment.timeLimitSeconds === null ? 'untimed'
+                  : `${duration(assessment.timeLimitSeconds)} limit`}</Text>
+                {assessment.unavailable ? <Text variant="caption">{assessment.unavailable}</Text> : null}
+              </View>
+              {assessment.checkedOptions !== null ? <SegmentedControl
+                value={selfGraded.has(assessment.assessment) ? 'self' : 'checked'}
+                options={[{ value: 'checked', label: `Checked · ${assessment.checkedOptions} choices` }, { value: 'self', label: 'Self-graded' }]}
+                onValueChange={value => setSelfGraded(previous => {
+                  const next = new Set(previous);
+                  if (value === 'self') next.add(assessment.assessment); else next.delete(assessment.assessment);
+                  return next;
+                })} /> : <Text variant="caption" muted>Self-graded</Text>}
+              <Button label="Start" accessibilityLabel={`Start ${assessment.label}`} variant="secondary" size="compact"
+                disabled={pending || assessment.unavailable !== null} onPress={() => start(assessment)} />
+            </View>)}
+          </View>
+        </Section>
+      </> : null}
+    </View>
+  </AppShell>;
+}
+
+const styles = StyleSheet.create(theme => ({
+  workspace: { width: '100%', maxWidth: 760, alignSelf: 'center', minWidth: 0, gap: theme.spacing.medium },
+  groups: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
+  assessments: { gap: 0 },
+  assessment: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
+    paddingVertical: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border },
+  assessmentCopy: { flexGrow: 1, flexBasis: '60%', minWidth: 0, gap: theme.spacing.tiny },
+}));

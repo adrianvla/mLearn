@@ -25,6 +25,9 @@ pub enum Request {
     Speech {
         command: crate::SpeechCommand,
     },
+    Exchange {
+        command: crate::ExchangeCommand,
+    },
     ImagePage {
         #[serde(rename = "sourceId")]
         source_id: String,
@@ -392,6 +395,35 @@ pub enum Request {
     },
     PrepareCalibration {
         query: crate::CalibrationQuery,
+    },
+    PlanGoals,
+    LearningDecision {
+        #[serde(rename = "packageId")]
+        package_id: String,
+        #[serde(rename = "outcomeId")]
+        outcome_id: Option<String>,
+    },
+    SavePlanGoal {
+        command: crate::PlanGoalSave,
+    },
+    RemovePlanGoal {
+        #[serde(rename = "commandId")]
+        command_id: String,
+        #[serde(rename = "packageId")]
+        package_id: String,
+        #[serde(rename = "outcomeId")]
+        outcome_id: String,
+    },
+    /// Passive inspection of a saved or draft scope; it records nothing.
+    PlanCoverage {
+        goal: crate::PlanGoal,
+    },
+    PrepareAssessment {
+        query: crate::AssessmentQuery,
+    },
+    AssessmentResult {
+        #[serde(rename = "sessionId")]
+        session_id: crate::ReviewSessionId,
     },
     PreviewAuthoredPractice {
         #[serde(rename = "materialId")]

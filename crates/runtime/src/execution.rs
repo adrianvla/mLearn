@@ -110,6 +110,7 @@ pub struct RuntimeExecutor {
     bulk: crate::material_bulk::MaterialBulkOwner,
     speech: crate::speech::SpeechOwner,
     together: crate::watch_together::WatchTogetherOwner,
+    exchange: crate::exchange::ExchangeOwner,
     pub(super) guest: GuestGate,
     operations: OperationLeases,
     admitted: AtomicUsize,
@@ -155,6 +156,7 @@ impl RuntimeExecutor {
             bulk: crate::material_bulk::MaterialBulkOwner::default(),
             speech: crate::speech::SpeechOwner::default(),
             together: crate::watch_together::WatchTogetherOwner::default(),
+            exchange: crate::exchange::ExchangeOwner::default(),
             guest: GuestGate::default(),
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
@@ -278,7 +280,8 @@ impl RuntimeExecutor {
             if !validation
                 && !matches!(
                     request,
-                    Request::GraphNeighborhood { .. }
+                    Request::AnalyzeSource { .. }
+                        | Request::GraphNeighborhood { .. }
                         | Request::PrepareSourcePractice { .. }
                         | Request::PreviewAuthoredPractice { .. }
                         | Request::PrepareCalibration { .. }
@@ -351,6 +354,9 @@ impl RuntimeExecutor {
                         .find_source(id)
                         .map_err(|error| Failure::Operation(error.to_string()))
                 });
+            }
+            Request::Exchange { command } => {
+                return self.exchange.execute(&self.runtime, &self.guest, command);
             }
             Request::Conversation { command } => match command {
                 command @ (mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
@@ -508,7 +514,7 @@ impl RuntimeExecutor {
 }
 fn guest_bearing(request: &Request) -> bool {
     match request {
-        Request::Speech { .. } | Request::WatchTogether { .. } => false,
+        Request::Speech { .. } | Request::WatchTogether { .. } | Request::Exchange { .. } => false,
         Request::Conversation { command } => matches!(
             command,
             mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
@@ -545,6 +551,13 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::InstallPackage { .. } => true,
         Request::Collection { .. }
         | Request::PrepareCalibration { .. }
+        | Request::PlanGoals
+        | Request::LearningDecision { .. }
+        | Request::SavePlanGoal { .. }
+        | Request::RemovePlanGoal { .. }
+        | Request::PlanCoverage { .. }
+        | Request::PrepareAssessment { .. }
+        | Request::AssessmentResult { .. }
         | Request::RefreshMaterialCollection { .. }
         | Request::CreateCollectionSelection { .. }
         | Request::CollectionSelection { .. }

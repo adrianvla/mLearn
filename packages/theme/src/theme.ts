@@ -68,6 +68,8 @@ export function resolveTheme(saved: ThemeDocument) {
       // WebKit blur alone misses the reference's dark backing; retain this
       // measured tint until the native renderer's composition matches.
       quiet: lightSurface ? 'transparent' : '#00000059',
+      // One height for every control that can share a row (buttons, selects, fields), so siblings align.
+      height: { regular: 36, compact: 32, touch: 44 },
     },
     shell: { navigation: document.colors.background, content: document.colors.surface, light: lightSurface,
       // WebKit's native-material composition needs a stronger light floor than
@@ -142,6 +144,10 @@ export function resolveTheme(saved: ThemeDocument) {
       ...mediaPills,
       info: lightSurface ? { text: '#176AC0', surface: '#DFF4FF', top: '#EDF8FF' }
         : mediaPills.info,
+      negative: lightSurface ? { text: '#B4233F', surface: '#FCE4EA', top: '#FFF0F3' }
+        : mediaPills.negative,
+      positive: lightSurface ? { text: '#276A1C', surface: '#E3F4DC', top: '#EFF9EA' }
+        : mediaPills.positive,
       warning: { ...mediaPills.warning, text: lightSurface ? '#7A5B00' : mediaPills.warning.text },
     },
     radius: document.radius,

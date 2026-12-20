@@ -1,4 +1,4 @@
-import type { AuthoredPracticePreview, CalibrationQuery, ChoiceOption, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, ValidationOutput } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, ValidationOutput } from '@mlearn/contracts';
 import { encodedBytes, isSourceAnchor } from './materialProtocol';
 import { isCollectionFilter } from './collectionProtocol';
 
@@ -75,12 +75,37 @@ function practiceItem(value: unknown): value is PracticeItem {
   return record(value, ['materialId', 'source']) && text(value.materialId)
     && nullable(value.source, isSourceAnchor);
 }
+export function isAssessmentQuery(value: unknown): value is AssessmentQuery {
+  return record(value, ['packageId', 'outcomeId', 'assessmentId', 'checked'])
+    && text(value.packageId) && text(value.outcomeId) && text(value.assessmentId) && typeof value.checked === 'boolean';
+}
+/** One package revision, one tested capability per item and no item drawn twice. */
+export function isAssessmentDraws(value: unknown, packageId: string): value is AssessmentDraw[] {
+  if (!list(value, 16, (draw): draw is AssessmentDraw => record(draw, ['section', 'items', 'choices'])
+    && text(draw.section) && list(draw.items, 64, targetPracticeItem) && draw.items.length > 0
+    && list(draw.choices, 64, choiceRequest) && (draw.choices.length === 0 || draw.choices.length === draw.items.length))
+    || value.length === 0) return false;
+  const items = value.flatMap(draw => draw.items);
+  return items.every(item => item.packageId === packageId && item.source === null && item.capabilities.length === 1
+    && item.packageRevision === items[0]?.packageRevision)
+    && new Set(items.map(item => item.targetId)).size === items.length;
+}
+function choiceRequest(value: unknown): value is ChoiceRequest {
+  return record(value, ['seed', 'distractors']) && uint(value.seed)
+    && list(value.distractors, 7, (id): id is string => text(id)) && value.distractors.length > 0
+    && new Set(value.distractors).size === value.distractors.length;
+}
 function targetPracticeItem(value: unknown): value is TargetPracticeItem {
   return record(value, ['packageId', 'packageRevision', 'targetId', 'capabilities', 'source'])
     && text(value.packageId) && text(value.packageRevision) && text(value.targetId)
     && list(value.capabilities, 32, (item): item is string => text(item)) && value.capabilities.length > 0
     && new Set(value.capabilities).size === value.capabilities.length
     && nullable(value.source, isSourceAnchor);
+}
+export function isDecisionPracticeMode(value: unknown): value is ReviewMode {
+  if (!record(value, ['kind', 'items'])) return false;
+  if (value.kind === 'practice') return list(value.items, 1, practiceItem) && value.items.length === 1;
+  return value.kind === 'target_practice' && list(value.items, 1, targetPracticeItem) && value.items.length === 1;
 }
 export function isCalibrationQuery(value: unknown): value is CalibrationQuery {
   return record(value, ['packageId', 'capability', 'filter', 'limit'])
@@ -161,6 +186,8 @@ function mode(value: unknown): value is ReviewMode {
     case 'collection_practice': return record(value, ['kind', 'selectionId', 'capabilities'])
       && text(value.selectionId, 128) && list(value.capabilities, 32, item => text(item))
       && value.capabilities.length > 0 && new Set(value.capabilities).size === value.capabilities.length;
+    case 'assessment': return record(value, ['kind', 'query', 'sections']) && isAssessmentQuery(value.query)
+      && isAssessmentDraws(value.sections, value.query.packageId);
     case 'calibration': {
       if (!record(value, ['kind', 'query', 'items']) || !isCalibrationQuery(value.query)
         || !list(value.items, 32, targetPracticeItem) || !value.items.length
@@ -232,8 +259,9 @@ export function isReviewSession(value: unknown): value is ReviewSession {
   if (currentEncounter !== null && !encounter(currentEncounter)) return false;
   if (currentEncounter !== null && currentEncounter.task !== undefined
     && value.mode.kind !== 'practice' && value.mode.kind !== 'target_practice'
-    && value.mode.kind !== 'collection_practice' && value.mode.kind !== 'calibration') return false;
-  if (value.state === 'stopped' && (value.mode.kind !== 'collection_practice'
+    && value.mode.kind !== 'collection_practice' && value.mode.kind !== 'calibration'
+    && value.mode.kind !== 'assessment') return false;
+  if (value.state === 'stopped' && (value.mode.kind !== 'collection_practice' && value.mode.kind !== 'assessment'
     || currentEncounter !== null || value.canUndo)) return false;
   switch (value.mode.kind) {
     case 'continuous': return value.total === null;
@@ -264,6 +292,17 @@ export function isReviewSession(value: unknown): value is ReviewSession {
       return uint(value.total) && value.total >= items.length && value.total <= items.length * 8
         && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
         && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
+          && items.some(item => item.targetId === currentEncounter.targetId
+            && item.packageId === currentEncounter.packageId
+            && item.packageRevision === currentEncounter.packageRevision
+            && currentEncounter.targets.every(row => row.key !== null && item.capabilities.includes(row.key.capability))));
+    }
+    case 'assessment': {
+      const items = value.mode.sections.flatMap(draw => draw.items);
+      return value.total === items.length
+        && (value.state !== 'complete' || currentEncounter === null && value.completed === value.total)
+        && (currentEncounter === null || 'targetId' in currentEncounter && currentEncounter.source === null
+          && currentEncounter.conditions.assistance.length === 0
           && items.some(item => item.targetId === currentEncounter.targetId
             && item.packageId === currentEncounter.packageId
             && item.packageRevision === currentEncounter.packageRevision

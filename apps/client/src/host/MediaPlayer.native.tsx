@@ -2,7 +2,7 @@ import { AppState } from 'react-native';
 import { useEffect, useRef } from 'react';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import type { MediaPlayerProps } from './MediaPlayer.types';
-export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const lastProgress = useRef({
         positionMs: initialPositionMs, durationMs: 0
     });
@@ -50,10 +50,6 @@ export function MediaPlayer({ uri, initialPositionMs, paused, playbackRate = 1, 
         // initial source. Changing speed must not start playback.
         if (!wasPlaying) player.pause();
     }, [player, playbackRate]);
-    useEffect(() => {
-        if (paused)
-            quietPause();
-    }, [paused, player]);
     useEffect(() => {
         const apply = () => {
             const tracks = player.availableAudioTracks;

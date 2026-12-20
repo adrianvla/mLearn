@@ -3,12 +3,15 @@ import { Platform, Pressable, Text, View, useWindowDimensions, type PressablePro
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { Icon, type IconName } from './Icon';
+import { Key } from './Key';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
   detail?: string;
+  /** Keyboard key that triggers this action, shown as a keycap. */
+  shortcut?: string;
   description?: string;
   meta?: string;
   busy?: boolean;
@@ -27,7 +30,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
@@ -77,6 +80,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       </View> : <>
         {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
+        {shortcut ? <Key label={shortcut} /> : null}
       </>}
       {icon && resolvedIconPosition === 'trailing' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
     </Pressable>

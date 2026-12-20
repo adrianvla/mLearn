@@ -75,7 +75,6 @@ pub(crate) fn create_in_transaction(
             return previous.result(tx);
         }
         let value = prepared_content(&command.content, &command.media_imports, media)?;
-        let encoded = content(&value)?;
         let identity = identity(&value)?;
         let mut previous = Receipt {
             digest,
@@ -120,18 +119,30 @@ pub(crate) fn create_in_transaction(
                 "material-{:x}",
                 Sha256::digest(command.command_id.as_bytes())
             );
-            for asset in media {
-                register_media(tx, &asset.media)?;
-            }
-            tx.execute("INSERT INTO materials(id,revision,excluded,content,package_id,target_id,source_id,exact_identity,capture_identity,search_text) VALUES(?1,1,0,?2,?3,?4,?5,?6,?7,?8)",
-                params![id, encoded, value.package_id, value.target_id, value.source.as_ref().map(|s| &s.source_id),
-                    identity.exact, identity.capture, search_text(&value)])?;
-            replace_references(tx, &id, &value)?;
+            insert_material(tx, &id, &value, media)?;
             previous.item_id = Some(id);
             previous.revision = Some(1);
         }
         previous.write(tx, &command.command_id)?;
         previous.result(tx)
+}
+
+/// Inserts a new Material at revision 1 with already prepared content and media.
+pub(crate) fn insert_material(
+    tx: &Connection,
+    id: &str,
+    value: &mlearn_core::MaterialContent,
+    media: &[PreparedAuthoredMedia],
+) -> Result<(), StorageError> {
+    let encoded = content(value)?;
+    let identity = identity(value)?;
+    for asset in media {
+        register_media(tx, &asset.media)?;
+    }
+    tx.execute("INSERT INTO materials(id,revision,excluded,content,package_id,target_id,source_id,exact_identity,capture_identity,search_text) VALUES(?1,1,0,?2,?3,?4,?5,?6,?7,?8)",
+        params![id, encoded, value.package_id, value.target_id, value.source.as_ref().map(|s| &s.source_id),
+            identity.exact, identity.capture, search_text(value)])?;
+    replace_references(tx, id, value)
 }
 
 impl ProfileStore {

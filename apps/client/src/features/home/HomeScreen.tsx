@@ -126,6 +126,8 @@ export function HomeScreen() {
     </View>
     <Row>
       <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={() => router.push('/settings')} />
+      <Button label="Plan" variant="quiet" size="compact"
+        onPress={() => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} })} />
       <Button label="Knowledge" variant="quiet" size="compact"
         onPress={() => router.navigate({ pathname: '/knowledge', params: selected ? { packageId: selected } : {} })} />
       <Button label="Material" variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />

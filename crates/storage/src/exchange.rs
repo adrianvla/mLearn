@@ -1,0 +1,362 @@
+//! Origins of exchanged Material, the external review history they carried and the
+//! memberships of Material in external stores. One record commits all of it or none.
+use crate::{
+    ProfileStore, StorageError,
+    material::{insert_material, update_in_transaction},
+    material_identity::identity,
+    material_media::{PreparedAuthoredMedia, prepared_content},
+    material_read::read_material,
+    material_validation::bounded,
+};
+use mlearn_core::{
+    ExchangeFormat, ExternalStorageRef, ImportedReview, Material, MaterialContent, MaterialEdit,
+    MaterialId, MaterialMediaImport,
+};
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+
+const PAYLOAD_BYTES: usize = 65_536;
+
+pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS exchange_origins(
+            origin TEXT PRIMARY KEY,format TEXT NOT NULL,material_id TEXT NOT NULL,
+            imported_revision INTEGER NOT NULL,peer_modified INTEGER,
+            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
+         CREATE INDEX IF NOT EXISTS exchange_origins_material ON exchange_origins(material_id,origin);
+         CREATE TABLE IF NOT EXISTS exchange_reviews(
+            origin TEXT NOT NULL,review_id TEXT NOT NULL,material_id TEXT NOT NULL,
+            answered_at INTEGER NOT NULL,rating INTEGER NOT NULL,interval_days INTEGER NOT NULL,
+            duration_ms INTEGER NOT NULL,PRIMARY KEY(origin,review_id));
+         CREATE INDEX IF NOT EXISTS exchange_reviews_material ON exchange_reviews(material_id,answered_at);
+         CREATE TABLE IF NOT EXISTS external_memberships(
+            material_id TEXT NOT NULL,provider_id TEXT NOT NULL,label TEXT NOT NULL,remote_id TEXT NOT NULL,
+            PRIMARY KEY(material_id,provider_id));
+         CREATE UNIQUE INDEX IF NOT EXISTS external_memberships_remote ON external_memberships(provider_id,remote_id);
+         CREATE TABLE IF NOT EXISTS anki_settings(id INTEGER PRIMARY KEY CHECK(id=1),
+            data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
+         INSERT OR IGNORE INTO anki_settings VALUES(1,'{\"revision\":0,\"endpoint\":\"\",\"deck\":\"\",\"noteType\":\"Basic\",\"phraseField\":\"Front\",\"readingField\":\"\",\"meaningField\":\"Back\"}');
+         CREATE TABLE IF NOT EXISTS exchange_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
+         PRAGMA user_version=25;",
+    )?;
+    Ok(())
+}
+
+/// One source record mapped onto Material, with everything that must commit with it.
+pub struct ExchangeRecord {
+    pub origin: String,
+    pub format: ExchangeFormat,
+    /// The identity to keep when the source carried a v3 Material identity.
+    pub material_id: Option<MaterialId>,
+    pub content: MaterialContent,
+    pub media_imports: Vec<MaterialMediaImport>,
+    /// Source data without a v3 owner, kept for inspection and re-export.
+    pub payload: serde_json::Value,
+    pub peer_modified: Option<i64>,
+    /// Earlier origins the source carried for the same item (an archive's v2 or Anki origin).
+    pub linked: Vec<(String, ExchangeFormat, serde_json::Value)>,
+    /// (origin, review id, review); the origin is `origin` or one of `linked`.
+    pub reviews: Vec<(String, String, ImportedReview)>,
+    pub membership: Option<(ExternalStorageRef, String)>,
+    pub now_ms: i64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExchangeOutcome {
+    Created,
+    /// Already present: linked to the existing Material, nothing rewritten.
+    Reused,
+    Updated,
+    /// The peer and this profile both changed it; the local Material is kept.
+    Conflict,
+}
+
+#[derive(Clone, Debug)]
+pub struct ExchangeLink {
+    pub material_id: MaterialId,
+    pub peer_modified: Option<i64>,
+    pub current: bool,
+}
+
+pub struct ExchangeEntry {
+    pub material: Material,
+    pub origins: Vec<(String, ExchangeFormat, serde_json::Value)>,
+    pub reviews: Vec<(String, String, ImportedReview)>,
+}
+
+pub(crate) fn format_name(format: ExchangeFormat) -> &'static str {
+    match format {
+        ExchangeFormat::MlearnV2 => "mlearn_v2",
+        ExchangeFormat::MlearnArchive => "mlearn_archive",
+        ExchangeFormat::Anki => "anki",
+    }
+}
+
+pub(crate) fn parse_format(value: &str) -> Result<ExchangeFormat, StorageError> {
+    match value {
+        "mlearn_v2" => Ok(ExchangeFormat::MlearnV2),
+        "mlearn_archive" => Ok(ExchangeFormat::MlearnArchive),
+        "anki" => Ok(ExchangeFormat::Anki),
+        _ => Err(StorageError::Invalid("Unknown exchange format".into())),
+    }
+}
+
+fn material_exists(db: &Connection, id: &str) -> Result<bool, StorageError> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM materials WHERE id=?1)",
+        [id],
+        |r| r.get(0),
+    )?)
+}
+
+fn link(db: &Connection, origin: &str) -> Result<Option<ExchangeLink>, StorageError> {
+    let row: Option<(String, u32, Option<i64>)> = db
+        .query_row(
+            "SELECT material_id,imported_revision,peer_modified FROM exchange_origins WHERE origin=?1",
+            [origin],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((material_id, imported, peer_modified)) = row else {
+        return Ok(None);
+    };
+    let revision: Option<u32> = db
+        .query_row(
+            "SELECT revision FROM materials WHERE id=?1",
+            [&material_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(Some(ExchangeLink {
+        material_id: MaterialId(material_id),
+        peer_modified,
+        current: revision == Some(imported),
+    }))
+}
+
+fn write_origin(
+    db: &Connection,
+    record: &ExchangeRecord,
+    material_id: &str,
+) -> Result<(), StorageError> {
+    let encode = |payload: &serde_json::Value| -> Result<String, StorageError> {
+        let payload = serde_json::to_string(payload)?;
+        if payload.len() > PAYLOAD_BYTES {
+            return Err(StorageError::Invalid("Exchange payload exceeds 64 KiB".into()));
+        }
+        Ok(payload)
+    };
+    let revision: u32 = db.query_row(
+        "SELECT revision FROM materials WHERE id=?1",
+        [material_id],
+        |r| r.get(0),
+    )?;
+    db.execute(
+        "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at)
+         VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(origin) DO UPDATE SET
+         imported_revision=excluded.imported_revision,peer_modified=excluded.peer_modified,payload=excluded.payload",
+        params![record.origin, format_name(record.format), material_id, revision, record.peer_modified, encode(&record.payload)?, record.now_ms],
+    )?;
+    for (origin, format, payload) in &record.linked {
+        bounded(origin, 256)?;
+        db.execute(
+            "INSERT OR IGNORE INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at)
+             VALUES(?1,?2,?3,?4,NULL,?5,?6)",
+            params![origin, format_name(*format), material_id, revision, encode(payload)?, record.now_ms],
+        )?;
+    }
+    Ok(())
+}
+
+fn write_reviews(
+    db: &Connection,
+    record: &ExchangeRecord,
+    material_id: &str,
+) -> Result<u32, StorageError> {
+    let mut added = 0;
+    for (origin, review_id, review) in &record.reviews {
+        bounded(review_id, 128)?;
+        if *origin != record.origin && !record.linked.iter().any(|(linked, _, _)| linked == origin) {
+            return Err(StorageError::Invalid("Review belongs to an origin outside this record".into()));
+        }
+        added += db.execute(
+            "INSERT OR IGNORE INTO exchange_reviews(origin,review_id,material_id,answered_at,rating,interval_days,duration_ms)
+             VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![origin, review_id, material_id, review.answered_at_ms, review.rating, review.interval_days, review.duration_ms],
+        )? as u32;
+    }
+    Ok(added)
+}
+
+fn write_membership(
+    db: &Connection,
+    record: &ExchangeRecord,
+    material_id: &str,
+) -> Result<(), StorageError> {
+    if let Some((provider, remote_id)) = &record.membership {
+        membership(db, material_id, provider, remote_id)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn membership(
+    db: &Connection,
+    material_id: &str,
+    provider: &ExternalStorageRef,
+    remote_id: &str,
+) -> Result<(), StorageError> {
+    bounded(&provider.provider_id, 128)?;
+    bounded(&provider.label, 128)?;
+    bounded(remote_id, 128)?;
+    db.execute(
+        "INSERT INTO external_memberships(material_id,provider_id,label,remote_id) VALUES(?1,?2,?3,?4)
+         ON CONFLICT(material_id,provider_id) DO UPDATE SET label=excluded.label,remote_id=excluded.remote_id",
+        params![material_id, provider.provider_id, provider.label, remote_id],
+    )?;
+    Ok(())
+}
+
+fn derived_id(origin: &str) -> String {
+    format!("material-{:x}", Sha256::digest(format!("exchange:{origin}")))
+}
+
+fn import(
+    tx: &Connection,
+    record: &ExchangeRecord,
+    media: &[PreparedAuthoredMedia],
+) -> Result<(ExchangeOutcome, MaterialId, u32), StorageError> {
+    bounded(&record.origin, 256)?;
+    if let Some(existing) = link(tx, &record.origin)? {
+        let id = existing.material_id.0.clone();
+        let newer = record
+            .peer_modified
+            .zip(existing.peer_modified)
+            .is_some_and(|(incoming, known)| incoming > known);
+        let outcome = if !material_exists(tx, &id)? {
+            // A removed Material is a learner decision; importing again does not resurrect it.
+            ExchangeOutcome::Reused
+        } else if newer && existing.current {
+            let current = read_material(tx, &existing.material_id)?;
+            let mut content = record.content.clone();
+            content.attachments = Vec::new();
+            let edit = MaterialEdit {
+                command_id: format!("exchange-update:{:x}", Sha256::digest(format!("{}:{:?}", record.origin, record.peer_modified))),
+                id: existing.material_id.clone(),
+                expected_revision: current.revision,
+                content,
+                excluded: current.excluded,
+                media_imports: record.media_imports.clone(),
+            };
+            update_in_transaction(tx, &edit, media)?;
+            write_origin(tx, record, &id)?;
+            ExchangeOutcome::Updated
+        } else if newer {
+            ExchangeOutcome::Conflict
+        } else {
+            ExchangeOutcome::Reused
+        };
+        let reviews = if material_exists(tx, &id)? {
+            write_membership(tx, record, &id)?;
+            write_reviews(tx, record, &id)?
+        } else {
+            0
+        };
+        return Ok((outcome, existing.material_id, reviews));
+    }
+    let value = prepared_content(&record.content, &record.media_imports, media)?;
+    let exact: Option<String> = tx
+        .query_row(
+            "SELECT id FROM materials WHERE exact_identity=?1 ORDER BY id LIMIT 1",
+            [identity(&value)?.exact],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let mut known = None;
+    if let Some((provider, remote_id)) = &record.membership {
+        known = tx
+            .query_row(
+                "SELECT m.material_id FROM external_memberships m JOIN materials t ON t.id=m.material_id
+                 WHERE m.provider_id=?1 AND m.remote_id=?2",
+                params![provider.provider_id, remote_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+    }
+    if known.is_none()
+        && let Some(id) = &record.material_id
+        && material_exists(tx, &id.0)?
+    {
+        known = Some(id.0.clone());
+    }
+    for (origin, _, _) in &record.linked {
+        if known.is_none()
+            && let Some(existing) = link(tx, origin)?
+            && material_exists(tx, &existing.material_id.0)?
+        {
+            known = Some(existing.material_id.0);
+        }
+    }
+    let (outcome, id) = match known.or(exact) {
+        Some(id) => (ExchangeOutcome::Reused, id),
+        None => {
+            let id = record
+                .material_id
+                .as_ref()
+                .map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
+            bounded(&id, 512)?;
+            insert_material(tx, &id, &value, media)?;
+            (ExchangeOutcome::Created, id)
+        }
+    };
+    write_origin(tx, record, &id)?;
+    write_membership(tx, record, &id)?;
+    let reviews = write_reviews(tx, record, &id)?;
+    Ok((outcome, MaterialId(id), reviews))
+}
+
+impl ProfileStore {
+    pub fn exchange_link(&self, origin: &str) -> Result<Option<ExchangeLink>, StorageError> {
+        link(&self.connection, origin)
+    }
+
+    pub fn exchange_imported(&self, origins: &[String]) -> Result<u32, StorageError> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT EXISTS(SELECT 1 FROM exchange_origins WHERE origin=?1)")?;
+        let mut count = 0;
+        for origin in origins {
+            if statement.query_row([origin], |r| r.get::<_, bool>(0))? {
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    pub fn import_exchange_record(
+        &mut self,
+        record: &ExchangeRecord,
+        media: &[PreparedAuthoredMedia],
+    ) -> Result<(ExchangeOutcome, MaterialId, u32), StorageError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let result = import(&tx, record, media)?;
+        tx.commit()?;
+        Ok(result)
+    }
+
+}
+
+pub(crate) fn memberships(
+    db: &Connection,
+    material_id: &str,
+) -> Result<Vec<(ExternalStorageRef, String)>, StorageError> {
+    let mut statement = db.prepare_cached(
+        "SELECT provider_id,label,remote_id FROM external_memberships WHERE material_id=?1 ORDER BY provider_id LIMIT 8",
+    )?;
+    Ok(statement
+        .query_map([material_id], |r| {
+            Ok((ExternalStorageRef { provider_id: r.get(0)?, label: r.get(1)? }, r.get(2)?))
+        })?
+        .collect::<Result<Vec<_>, _>>()?)
+}

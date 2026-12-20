@@ -5,6 +5,7 @@ mod tasks;
 pub(super) use composition::canonical_capabilities;
 pub(super) use composition::generate;
 pub(super) use tasks::generate as generate_tasks;
+pub(super) use tasks::validate as validate_task;
 
 #[cfg(test)]
 use {

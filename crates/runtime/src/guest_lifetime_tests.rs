@@ -206,6 +206,28 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
 }
 
 #[test]
+fn resumed_caption_analysis_waits_for_guest_capacity() {
+    let (_directory, executor, source) = fixture();
+    let admission = executor.guest.lock().unwrap();
+    let ready = executor.guest.observe_waiter();
+    let ticket = executor.begin_bounded_read().unwrap();
+    let request = json!({"type":"analyze_source","sourceId":source.id,"positionMs":26_500});
+    let executor = Arc::clone(&executor);
+    let worker = std::thread::spawn(move || {
+        serde_json::from_str::<Value>(
+            &executor.execute_bounded_read(&ticket, &request.to_string()),
+        )
+        .unwrap()
+    });
+    let waited = ready.recv_timeout(std::time::Duration::from_secs(2));
+    drop(admission);
+    let response = worker.join().unwrap();
+    assert_eq!(response["type"], "analysis", "{response}");
+    waited.expect("caption analysis did not wait for occupied guest capacity");
+    assert_eq!(response["batch"]["sourceId"], source.id);
+}
+
+#[test]
 fn foreground_lookup_waits_for_guest_capacity_without_holding_runtime() {
     // Given occupied guest capacity, a user lookup must not fail as busy merely
     // because background subtitle analysis is still running.

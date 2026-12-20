@@ -34,6 +34,7 @@ fn catalog(store: &mut ProfileStore, count: u32) {
             attribution: "Original storage fixture".into(),
         }],
         levels: vec![],
+        outcomes: None,
     };
     store
         .begin_collection_catalog(PACKAGE, REVISION, &description, count)

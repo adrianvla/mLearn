@@ -12,7 +12,7 @@ import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
-import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { Inspector, type Inspection } from '../inspector';
 import { blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
@@ -33,7 +33,7 @@ export function ReaderScreen() {
     if (!params.id && !params.materialId && !params.proposalId && !params.reviewSessionId && !params.reviewEncounterId)
         return <SourceEntryScreen kind="document" preferredPackage={typeof params.packageId === 'string' ? params.packageId : undefined} />;
     if (!host.available) return <AppShell header={<Row>
-        <Button label="Home" variant="quiet" onPress={() => router.dismissTo('/')} />
+        <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
         <Text variant="heading" accessibilityRole="header">Reader</Text>
     </Row>}><Text accessibilityRole="alert">{host.reason}</Text></AppShell>;
     return <ReaderWorkspace client={host.client} id={typeof params.id === 'string' ? params.id : ''}
@@ -56,6 +56,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const router = useRouter();
     const routeNavigation = useNavigation();
     const host = useRuntime();
+    const windowControls = useWindowControlsWidth();
     const viewport = useWindowDimensions();
     const { theme } = useUnistyles();
     const insets = useSafeAreaInsets();
@@ -276,7 +277,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     return <TextColoringScope packageId={source?.packageId}>
         <View style={styles.screen(insets.top, insets.bottom)}>
         <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
-            leadingInset={host.available ? Math.max(host.windowControlsWidth ?? 0, theme.spacing.small) : theme.spacing.small}
+            leadingInset={Math.max(windowControls, theme.spacing.small)}
             railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
             disabled={!source || reader.pending} homeDisabled={departing}
             writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}

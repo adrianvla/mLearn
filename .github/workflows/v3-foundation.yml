@@ -97,15 +97,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Four blocking shards plus one leg for @nonblocking checks (measurements, captures,
+        # Eight blocking shards plus one leg for @nonblocking checks (measurements, captures,
         # known-flaky tests), which reports but cannot fail the run. @corpus journeys need the
         # maintainer's local media corpus and run only where it exists. The focused Messenger
         # reproduction is one file; it runs on one shard.
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '[1]' || '[1, 2, 3, 4, "nonblocking"]') }}
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '[1]' || '[1, 2, 3, 4, 5, 6, 7, 8, "nonblocking"]') }}
     continue-on-error: ${{ matrix.shard == 'nonblocking' }}
     runs-on: ubuntu-latest
     # Run41971932567 completed 160/182 serial browser cases before a 40-minute
-    # budget expired; each shard runs about a quarter of the files.
+    # budget expired. Shards split by test count in file order, not by cost: the
+    # five cases that prepare a whole package collection take 4 to 10 minutes each
+    # and sort into the first quarter, which ran 28.5 minutes in run 49197357043.
+    # Eight shards keep at most three of them together.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -136,7 +139,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: web-fixtures }
       - run: tar -xf web-fixtures.tar && rm web-fixtures.tar
-      - run: npm run test:web -- ${{ matrix.shard == 'nonblocking' && '--grep @nonblocking --pass-with-no-tests' || format('--shard={0}/4 --grep-invert "@nonblocking|@corpus"', matrix.shard) }} --reporter=line
+      - run: npm run test:web -- ${{ matrix.shard == 'nonblocking' && '--grep @nonblocking --pass-with-no-tests' || format('--shard={0}/8 --grep-invert "@nonblocking|@corpus"', matrix.shard) }} --reporter=line
         if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
       - name: Reproduce native-backed Messenger analysis
         if: github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger'

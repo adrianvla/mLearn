@@ -11,7 +11,7 @@ use std::{
 
 const READING_SOURCE: &str = "SudachiDict Small 20260116; Apache-2.0";
 const PITCH_SOURCE: &str = "Uros Ozvatic / Kanjium; CC-BY-SA-4.0";
-const LEVEL_SOURCE: &str = "Reference JLPT vocabulary list, 1788f9c7; not an official syllabus";
+pub(super) const LEVEL_SOURCE: &str = "Reference JLPT vocabulary list, 1788f9c7; not an official syllabus";
 
 pub(super) fn vocabulary_level(level: u32) -> InlineLevel {
     InlineLevel {

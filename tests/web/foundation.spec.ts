@@ -160,7 +160,10 @@ test('Home exposes the native boundary without fabricated recents @home @review 
  await expect(page.getByRole('button',{name:'Run hello',exact:true})).toBeDisabled();
  const home = page.getByRole('button',{name:'Home',exact:true});
  await expect(home).toBeVisible();
- expect((await home.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ // Pointer layouts share one control height; touch layouts keep the 44 px target.
+ expect((await home.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+ await page.setViewportSize({ width: 390, height: 844 });
+ await expect.poll(async () => (await home.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
  await page.getByRole('button',{name:'Home',exact:true}).click();await expect(page.getByRole('heading',{name:'Home',exact:true})).toBeVisible();
 });
 

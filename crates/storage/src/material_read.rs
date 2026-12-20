@@ -59,6 +59,13 @@ pub(crate) fn eligibility(
             |r| r.get(0),
         )
         .optional()?;
+    let external_storage = match &existing {
+        Some(id) => crate::exchange::memberships(db, id)?
+            .into_iter()
+            .map(|(provider, _)| provider)
+            .collect(),
+        None => Vec::new(),
+    };
     let availability = match existing {
         Some(id) => CaptureAvailability::Existing {
             material_id: MaterialId(id),
@@ -75,8 +82,7 @@ pub(crate) fn eligibility(
     Ok(MaterialEligibility {
         target: target.clone(),
         availability,
-        // No external storage provider is connected yet; integrations add memberships here.
-        external_storage: Vec::new(),
+        external_storage,
     })
 }
 

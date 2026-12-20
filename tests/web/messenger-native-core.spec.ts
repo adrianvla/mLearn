@@ -76,6 +76,15 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await attachRuntimeBrowserQa(page, backend.url);
     // Exercise the real macOS overlay-chrome reservation on every CI host.
     await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }));
+    // The Rust browser harness has no window. Model a windowed Mac, including
+    // the resize subscription, without intercepting any runtime commands.
+    await page.route(`${backend.url}/invoke`, async route => {
+      const { command, args } = route.request().postDataJSON();
+      if (command === 'plugin:window|is_fullscreen') return route.fulfill({ json: { value: false } });
+      if (command === 'plugin:event|listen' && args.event === 'tauri://resize')
+        return route.fulfill({ json: { value: args.handler } });
+      await route.fallback();
+    });
     await page.addInitScript(() => {
       const request = window.requestIdleCallback.bind(window);
       const cancel = window.cancelIdleCallback.bind(window);

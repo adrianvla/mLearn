@@ -28,6 +28,32 @@ async function text(expected) { return until(async () => (await script('return d
 async function click(label) {
   await clickControl(rpc, session, label);
 }
+async function watchAction(label) {
+  await click('More');
+  await click(label);
+}
+// The claim controls exist only while the Knowledge popover is open.
+const knowledgePopover='[data-testid="inspector-panel"] [aria-label^="Claim "]';
+async function escapeUntilGone(selector, description) {
+  await script(`const selector=arguments[0];window.__m01Dismiss={};window.__m01Dismiss.promise=new Promise(resolve=>{
+    let settled=false;
+    const finish=pass=>{if(settled)return;settled=true;observer.disconnect();clearTimeout(timer);resolve(pass);};
+    const check=()=>{if(!document.querySelector(selector))finish(true);};
+    const observer=new MutationObserver(check);
+    const timer=setTimeout(()=>finish(false),5000);
+    window.__m01Dismiss.cancel=()=>finish(false);
+    observer.observe(document.documentElement,{subtree:true,childList:true});
+  });return true;`,[selector]);
+  try {
+    await rpc('POST',`/session/${session}/actions`,{actions:[
+      {type:'key',id:'dismiss-inspector',actions:[{type:'keyDown',value:'\uE00C'},{type:'keyUp',value:'\uE00C'}]},
+    ]});
+    const gone=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0];window.__m01Dismiss.promise.then(done);',args:[]});
+    assert.equal(gone,true,description);
+  } finally {
+    await script('window.__m01Dismiss.cancel();delete window.__m01Dismiss;return true;');
+  }
+}
 async function closeInspector() {
   // A newly reopened, above-cue panel grows upward when its real entry arrives.
   // Observe the completed entry and its layout before WebDriver chooses a point;
@@ -58,25 +84,31 @@ async function closeInspector() {
     mutations.observe(document.body,{subtree:true,childList:true,attributes:true});check();
   `,args:[]});
   assert.equal(ready.ready,true,JSON.stringify(ready));
-  await script(`window.__m01Dismiss={};window.__m01Dismiss.promise=new Promise(resolve=>{
-    let settled=false;
-    const finish=pass=>{if(settled)return;settled=true;observer.disconnect();clearTimeout(timer);resolve(pass);};
-    const check=()=>{if(!document.querySelector('[data-testid="inspector-panel"]'))finish(true);};
-    const observer=new MutationObserver(check);
-    const timer=setTimeout(()=>finish(false),5000);
-    window.__m01Dismiss.cancel=()=>finish(false);
-    observer.observe(document.documentElement,{subtree:true,childList:true});
-  });return true;`);
-  try {
-    // The desktop Inspector has no close button; Escape dismisses it.
-    await rpc('POST',`/session/${session}/actions`,{actions:[
-      {type:'key',id:'dismiss-inspector',actions:[{type:'keyDown',value:'\uE00C'},{type:'keyUp',value:'\uE00C'}]},
-    ]});
-    const closed=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0];window.__m01Dismiss.promise.then(done);',args:[]});
-    assert.equal(closed,true,'Inspector must finish dismissing before the next source interaction');
-  } finally {
-    await script('window.__m01Dismiss.cancel();delete window.__m01Dismiss;return true;');
-  }
+  // The desktop Inspector has no close button. Escape closes an open Knowledge
+  // popover first, then the Inspector itself.
+  if (await script('return !!document.querySelector(arguments[0])',[knowledgePopover]))
+    await escapeUntilGone(knowledgePopover,'Escape must close the Knowledge popover before its Inspector');
+  await escapeUntilGone('[data-testid="inspector-panel"]','Inspector must finish dismissing before the next source interaction');
+}
+// Failure evidence only: this document's last input, focus, media, cue and Inspector events.
+async function recordEvents() {
+  await script(`if(window.__smokeTrace)return true;
+    const trace=window.__smokeTrace=[];
+    const note=(kind,target)=>{
+      trace.push(Math.round(performance.now())+' '+kind+' '+(target?.closest?.('[aria-label]')?.getAttribute('aria-label')??target?.tagName??''));
+      if(trace.length>300)trace.shift();
+    };
+    for(const kind of ['pointerdown','pointerup','click','keydown','focusin','seeking','seeked','loadedmetadata','emptied','error'])
+      document.addEventListener(kind,event=>note(kind,event.target),true);
+    let panel=false,cue='';
+    new MutationObserver(()=>{
+      const open=!!document.querySelector('[data-testid="inspector-panel"]');
+      if(open!==panel){panel=open;note('inspector '+(open?'opened':'closed'));}
+      const captions=document.querySelector('[data-testid="subtitle-window"]');
+      const text=(captions?.textContent??'')+' words='+(captions?.querySelectorAll('button').length??0);
+      if(text!==cue){cue=text;note('cue '+text);}
+    }).observe(document.body,{subtree:true,childList:true,characterData:true});
+    return true;`);
 }
 // Subscribe before input. Native media properties do not all mutate the DOM.
 async function observeSourceView(condition) {
@@ -111,7 +143,11 @@ async function launch() {
   session = result.sessionId;
   assert.ok(session, 'WebDriver session missing');
   await click('Settings');
-  await click('Runtime');
+  await recordEvents();
+}
+async function openDeveloperSettings() {
+  await click('On');
+  await click('Developer');
   await text('Tauri desktop');
 }
 async function screenshot(name) {
@@ -121,7 +157,7 @@ async function screenshot(name) {
 async function styleState() {
   return script(`
     const heading = Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"],[role="header"]'))
-      .find(node => node.textContent === 'Settings');
+      .find(node => node.textContent === 'Settings' && node.getClientRects().length && !node.closest('[aria-hidden="true"]'));
     // Expo retains the hidden Home heading when Settings is pushed. Measure
     // the visible navigation control, not any node sharing its accessible name.
     const button = Array.from(document.querySelectorAll('button[aria-label="Home"],[role="button"][aria-label="Home"]'))
@@ -172,6 +208,7 @@ try {
   await launch();
   await assertStyled('quartz', 'rgb(17, 20, 24)');
   await screenshot('initial-quartz');
+  await openDeveloperSettings();
   // React Native Web omits aria-disabled on enabled controls.
   await observeSourceView(`!!document.querySelector('[aria-label="Run hello"]:not([aria-disabled="true"]):not(:disabled)')`);
   await click('Install SDK example');
@@ -180,7 +217,7 @@ try {
   await text('Hello, world!');
   await assertPluginFeedbackNearAction('Hello, world!');
   await screenshot('hello-result-beside-action');
-  await click('Appearance');
+  await click('General');
   await click('Select theme: Quartz');
   await observeSourceView(`!!document.querySelector('[aria-label="Select theme: Dark Quartz"]:not([aria-disabled="true"]):not(:disabled)')`);
   await click('Dark Quartz');
@@ -189,10 +226,9 @@ try {
   await screenshot('downloaded-plugin-and-saved-theme');
   await rpc('DELETE', `/session/${session}`); session = undefined;
   await launch();
-  await click('Appearance');
   await text('Dark Quartz');
   await assertStyled('restarted-dark-quartz', 'rgb(240, 240, 240)');
-  await click('Runtime');
+  await openDeveloperSettings();
   await click('Run hello');
   await text('Hello, world!');
   await screenshot('persisted-after-native-restart');
@@ -217,10 +253,9 @@ try {
   await script(`
     window.__m01NumericTheme = {};
     window.__m01NumericTheme.promise = new Promise(resolve => {
-      // Expo keeps the Home route mounted. Observe the active Settings heading,
-      // not the first (hidden) route heading, which can retain its old geometry.
+      // Observe the visible Developer heading on the route that owns Reload.
       const heading = Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"],[role="header"]'))
-        .find(node => node.textContent === 'Settings' && node.getClientRects().length);
+        .find(node => node.textContent === 'Developer' && node.getClientRects().length && !node.closest('[aria-hidden="true"]'));
       let settled = false;
       const finish = value => {
         if(settled)return;
@@ -313,7 +348,9 @@ try {
       const controls=document.querySelector('[data-testid="media-controls"]');
       const r=error.getBoundingClientRect();return {text:error.textContent,besideControls:controls.contains(error),
         visible:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight};`);
-    assert.match(feedback.text, /mlearn_test_rate_write_rejected/);
+    // The notice is a plain sentence; the storage error itself stays off screen.
+    assert.ok(feedback.text.trim() && !feedback.text.includes('mlearn_test_rate_write_rejected'),
+      `A rejected rate must be reported in plain words: ${feedback.text}`);
     assert.ok(feedback.besideControls && feedback.visible, 'Rate failure must remain visible beside its initiating control');
     assert.equal((await native({type:'recent_sources'})).sources.find(source=>source.id===id).playbackRate, 1);
   } finally {
@@ -352,9 +389,8 @@ try {
   assert.ok(inlineLayout.length > 0);
   assert.ok(inlineLayout.every(word=>word.height > 0 && word.height < word.viewport), JSON.stringify(inlineLayout));
   await observeSourceView('!!document.querySelector(\'[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])\')');
-  await click('Live word translator');
+  await watchAction('Live word translator');
   await observedSourceView('Live dictionary cards must come from the actual source analysis');
-  assert.equal(await script('return document.querySelector(\'[aria-label="Live word translator"]\').getAttribute("aria-expanded")'),'true');
   const liveCards = await script(`return Array.from(document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])'),
     node=>({label:node.getAttribute('aria-label'),width:node.getBoundingClientRect().width}));`);
   assert.ok(liveCards.length > 0 && liveCards.length <= 6, JSON.stringify(liveCards));
@@ -363,9 +399,15 @@ try {
   await click('Inspect');
   await text('Dictionary source');
   await closeInspector();
-  await observeSourceView('document.querySelector(\'[aria-label="Live word translator"]\').getAttribute("aria-expanded")==="false"');
-  await click('Live word translator');
-  await observedSourceView('The live dictionary control must announce its collapsed state');
+  await observeSourceView('!document.querySelector(\'[data-testid="live-word-cards"]\')');
+  await watchAction('Live word translator, current');
+  await observedSourceView('The selected live dictionary action must close its cards');
+  await observeSourceView('document.querySelector(\'[data-testid="menu-action-live-words"]\')?.getAttribute("aria-label")==="Live word translator"');
+  await click('More');
+  await observedSourceView('The live dictionary menu must announce its unselected state');
+  await rpc('POST', `/session/${session}/actions`, { actions: [
+    { type: 'key', id: 'dismiss-watch-menu', actions: [{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }] },
+  ] });
   await click('Children: untracked');await text('child');await click('Inspect');await click('Knowledge');await click('Meaning');
   await click('Claim Meaning known');await text('claimed known');await closeInspector();
   await click('Children: mixed');await closeInspector();
@@ -419,7 +461,9 @@ try {
         });
       };return true;`,[offset,id,checkpoint]);
     try {
-      await click('Playback options');
+      await watchAction('Playback options');
+      await until(() => script('return !!document.querySelector(\'[data-testid="subtitle-offset-input"]\')'),
+        'Playback options mounted the native subtitle-offset editor');
       const input=await rpc('POST',`/session/${session}/element`,{using:'css selector',value:'[data-testid="subtitle-offset-input"]'});
       const inputId=input['element-6066-11e4-a52e-4f735466cecf'];
       // WebKit's clear can leave React's controlled value intact: the second
@@ -494,7 +538,7 @@ try {
   await observedSourceView('Saved playback rate must reach the actual native video');
   const shifted=await native({type:'source_window',sourceId:id,positionMs:14500});
   assert.equal(shifted.window.cues.find(cue=>cue.index===1).startMs,15000);
-  await click('Transcript');await click('Transcript');
+  await watchAction('Transcript');
   // Vocabulary is a companion sidebar, not the reading-only Transcript mode:
   // the real source captions must remain visible beside its word controls.
   await observeSourceView(`(()=>{
@@ -506,7 +550,7 @@ try {
     }
     return true;
   })()`);
-  await click('Transcript');await click('Vocabulary');
+  await watchAction('Vocabulary');
   await observedSourceView('Vocabulary must preserve the current real source captions');
   await screenshot('native-vocabulary-with-source-captions');
   // Menu choices publish after their closing focus scope, not click dispatch.
@@ -514,7 +558,7 @@ try {
     const input=document.querySelector('[aria-label="Search transcript"]');
     return !!input&&input.getClientRects().length>0&&!input.closest('[aria-hidden="true"]')&&!document.querySelector('[role="menu"]');
   })()`);
-  await click('Transcript');await click('Transcript');
+  await watchAction('Transcript');
   await observedSourceView('Transcript selection must expose its real search input');
   const search=await rpc('POST',`/session/${session}/element`,{using:'css selector',value:'[aria-label="Search transcript"]'});
   const searchId=search['element-6066-11e4-a52e-4f735466cecf'];
@@ -535,7 +579,8 @@ try {
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
   await click('came: mixed');
   await text('come');
-  await click('Inspect');await click('Knowledge');await click('Meaning');
+  // An asserted claim states its Knowledge in the footer; that control opens the claims.
+  await click('Knowledge: Known');await click('Meaning');
   await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
   await click('Withdraw Meaning claim');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
@@ -753,7 +798,8 @@ try {
    await rpc('POST',windowPath,{...originalRect,width:420,height:560});
    const compact=await rpc('POST',`/session/${session}/execute/async`,{script:'const done=arguments[0],pending=window.__m01CompactCheck;delete window.__m01CompactCheck;pending.then(done);',args:[]});
    assert.equal(compact.pass,true,JSON.stringify(compact));
-   await click('Knowledge');
+   // The open popover covers the Knowledge control beneath it.
+   await escapeUntilGone(knowledgePopover,'Escape must close the Knowledge popover at the minimum window');
    await screenshot('watch-enlarged-minimum-inspector');
   } finally {
    await rpc('POST',windowPath,originalRect);
@@ -763,6 +809,7 @@ try {
   await screenshot('watch-inspector-claim-projection');
   await click('Home');
   await click('Settings');
+  await openDeveloperSettings();
   // Observe before opening/resizing: AX/DOM presence alone missed a clipped form.
   await script(`window.__overnightDialogCheck=new Promise(resolve=>{
    let settled=false,last;
@@ -803,7 +850,7 @@ try {
   }
   await click('Home');
   await restoreTheme();
-   await click('Settings');await click('Runtime');await click('Reload native state');await click('Home');
+   await click('Settings');await openDeveloperSettings();await click('Reload native state');await click('Home');
   const saved=(await native({type:'recent_sources'})).sources.find(source=>source.id===id);
   assert.ok(Math.abs(saved.positionMs-20000)<500);assert.equal(saved.subtitleRevision,attached.window.source.subtitleRevision);assert.equal(saved.packageId,'org.mlearn.english');
   const homeSources=(await native({type:'recent_sources'})).sources;
@@ -846,7 +893,8 @@ try {
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Exact source position after native restart');
   await click('Children: mixed');await closeInspector();await click('Home');
   await rename(fixture,fixture+'.missing');
-  try {await resumeWatch();await text('reselect');await click('Reselect from Home');}
+  // The notice is a plain sentence; the native cause stays behind Details.
+  try {await resumeWatch();await click('Details');await text('reselect');await click('Reselect from Home');}
   finally {await rename(fixture+'.missing',fixture);}
   await resumeWatch();
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Missing-source recovery keeps progress');
@@ -872,7 +920,7 @@ try {
     video.getClientRects().length&&video.readyState>=2&&!video.seeking&&Math.abs(video.currentTime-20)<0.01)`);
   await resumeWatch();
   await observedSourceView('Raw-subtitle source must finish restoring its native position before the seek');
-  await text('English');await text('字幕');
+  await click('Details');await text('English');await text('字幕');
   await observeSourceView(`Array.from(document.querySelectorAll('video')).some(video=>
     video.getClientRects().length&&!video.seeking&&Math.abs(video.currentTime-2)<0.01)&&document.body.innerText.includes('日本語')`);
   await script('document.querySelector("video").currentTime=2');
@@ -931,7 +979,7 @@ try {
   await click('Continue japanese-watch');
   await observedSourceView('Real Japanese source must render its package-owned contour');
   await observeSourceView('!!document.querySelector(\'[data-testid="dialog-surface"] button[aria-label^="つまり:"] [data-testid="pronunciation-reading"] span\')');
-  await click('Transcript');await click('Transcript');
+  await watchAction('Transcript');
   await observedSourceView('Transcript must reuse structured Japanese metadata');
   const contourStyle = await script(`const word=document.querySelector('[data-testid="dialog-surface"] button[aria-label^="つまり:"]');
     const glyph=word.querySelector('[data-testid="pronunciation-reading"] span');
@@ -947,23 +995,47 @@ try {
   assert.ok(pronunciations.length >= 2 && pronunciations.every(value=>value.width > 0 && value.height > 0),JSON.stringify(pronunciations));
   await screenshot('native-japanese-ruby-pitch-levels');
   await closeInspector();await click('Close');await click('Home');
-  await click('Settings');await click('Runtime');
+  await click('Settings');await openDeveloperSettings();
   const japaneseTheme = (await native({type:'snapshot'})).snapshot;
   assert.equal((await native({type:'save_theme',document:{...japaneseTheme.theme,textScale:2},
     expectedRevision:japaneseTheme.revision,commandId:randomUUID()})).type,'saved');
   await click('Reload native state');await click('Home');
-  await observeSourceView(`Array.from(document.querySelectorAll('button[aria-label^="銀河("]')).some(node=>
-    node.getClientRects().length&&!node.closest('[aria-hidden="true"]')&&getComputedStyle(node).fontSize==='80px')`);
+  const authoredRubyBase = '[data-testid="subtitle-window"] button[aria-label^="銀河:"] ruby > span:first-child';
+  await observeSourceView(`Array.from(document.querySelectorAll(${JSON.stringify(authoredRubyBase)})).some(node=>
+    node.textContent==='銀河'&&node.getClientRects().length&&!node.closest('[aria-hidden="true"]')&&getComputedStyle(node).fontSize==='80px')`);
   await click('Continue japanese-watch');
   await observedSourceView('Saved enlarged typography must reach actual Japanese source words');
   const japaneseWindowPath = `/session/${session}/window/rect`;
   const japaneseRect = await rpc('GET',japaneseWindowPath);
+  // A contour's following height is drawn over the next glyph without taking layout
+  // space, so it is the one box that may pass its word. Every glyph and every other
+  // box stays inside the word, and the word inside the window.
+  const containedWord = `(node=>{
+    const word=node.getBoundingClientRect();
+    if(word.right>innerWidth)return false;
+    if(Array.from(node.querySelectorAll('*')).some(part=>!part.closest('[data-testid="pronunciation-following"]')&&
+      part.getBoundingClientRect().right>word.right+1))return false;
+    const text=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),range=document.createRange();
+    while(text.nextNode()){
+      range.selectNodeContents(text.currentNode);
+      if(Array.from(range.getClientRects()).some(glyphs=>glyphs.right>word.right+1))return false;
+    }
+    return true;
+  })`;
+  const narrowCaptions = () => script(`const captions=document.querySelector('[data-testid="subtitle-window"]');
+    return {width:innerWidth,height:innerHeight,captions:captions?.getBoundingClientRect().toJSON(),
+      words:Array.from(captions?.querySelectorAll('button')??[],node=>({
+        label:node.getAttribute('aria-label'),rect:node.getBoundingClientRect().toJSON(),
+        scrollWidth:node.scrollWidth,clientWidth:node.clientWidth,contained:${containedWord}(node),
+        following:Array.from(node.querySelectorAll('[data-testid="pronunciation-following"]'),tail=>tail.getBoundingClientRect().toJSON())
+      }))};`);
   try {
-    await observeSourceView(`innerWidth<=420&&!!document.querySelector('[data-testid="subtitle-window"] button[aria-label^="銀河("]')&&Array.from(document.querySelectorAll('[data-testid="subtitle-window"] button')).every(node=>
-      node.scrollWidth<=node.clientWidth+1&&node.getBoundingClientRect().right<=innerWidth)`);
+    await observeSourceView(`innerWidth<=420&&!!document.querySelector(${JSON.stringify(authoredRubyBase)})&&
+      Array.from(document.querySelectorAll('[data-testid="subtitle-window"] button')).every(${containedWord})`);
     await rpc('POST',japaneseWindowPath,{...japaneseRect,width:420,height:560});
     await observedSourceView('Enlarged ruby bases must wrap without horizontal clipping');
     await screenshot('native-japanese-enlarged-narrow-ruby');
+    await writeFile('test-results/desktop/narrow-captions.json',JSON.stringify(await narrowCaptions(),null,2));
     await observeSourceView(`(()=>{
       const rail=document.querySelector('[data-testid="watch-source-overlays"]');
       const captions=document.querySelector('[data-testid="subtitle-window"]');
@@ -971,7 +1043,7 @@ try {
       return !!rail&&!!captions&&!!card&&captions.getBoundingClientRect().height>0&&
         captions.getBoundingClientRect().top>=rail.getBoundingClientRect().bottom;
     })()`);
-    await click('Live word translator');await click('Subtitle synchronization');
+    await watchAction('Live word translator');await watchAction('Subtitle synchronization');
     await observedSourceView('Measured source overlays must not cover enlarged captions');
     await screenshot('native-japanese-enlarged-source-overlays');
     await observeSourceView(`(()=>{
@@ -985,6 +1057,12 @@ try {
     await script(`document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])')[1].focus();return true;`);
     await observedSourceView('Keyboard focus must reveal the auxiliary card and close control in the narrow rail');
     await screenshot('native-japanese-focused-auxiliary-card');
+  } catch (error) {
+    // The outer handler measures after the window is restored; keep the narrow state here.
+    await screenshot('native-japanese-narrow-failure').catch(() => {});
+    const narrow = await narrowCaptions().catch(probeError => ({ probeError: String(probeError) }));
+    await writeFile('test-results/desktop/narrow-caption-failure.json', JSON.stringify(narrow, null, 2));
+    throw error;
   } finally {
     await rpc('POST',japaneseWindowPath,japaneseRect);
   }
@@ -994,6 +1072,7 @@ try {
     await screenshot('failure').catch(() => {});
     const body = await script('return document.body.innerText').catch(() => 'No DOM available');
     await writeFile('test-results/desktop/failure.txt', String(body));
+    await script('return window.__smokeTrace??null').then(trace=>writeFile('test-results/desktop/event-trace.json',JSON.stringify(trace,null,2))).catch(()=>{});
     await script(`return {
       viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY},
       regions:Array.from(document.querySelectorAll('[data-testid="inspector-panel"],[data-testid="inspector-panel"] button,[data-testid="annotated-text"],[data-testid="subtitle-window"],[data-testid="subtitle-window"] button')).map(node=>{

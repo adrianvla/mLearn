@@ -1,6 +1,6 @@
 //! Canonical tasks use the same admitted Review work without creating Materials.
 use super::*;
-use mlearn_core::{KnowledgeKey, ReviewAssistance, TargetPracticeItem};
+use mlearn_core::{ChoiceRequest, KnowledgeKey, ReviewAssistance, TargetPracticeItem};
 
 impl Runtime {
     pub(crate) fn validate_target_practice(
@@ -32,12 +32,13 @@ impl ReviewWork {
         store: &ProfileStore,
         items: &[TargetPracticeItem],
         assistance: &[ReviewAssistance],
+        choices: &[ChoiceRequest],
     ) -> Result<Vec<ReviewAdmission>, Failure> {
         store
             .review_practice_targets(items, assistance)
             .map_err(storage_failure)?;
         let mut admissions = Vec::new();
-        for item in items {
+        for (index, item) in items.iter().enumerate() {
             let package = self.packages.get(&item.package_id).ok_or_else(|| {
                 Failure::Operation(format!(
                     "Practice language package {} is unavailable",
@@ -75,7 +76,7 @@ impl ReviewWork {
                 })
                 .collect();
             // The package owner resolves identity and rejects unsupported scope.
-            let tasks = work.review_tasks(&item.target_id, &revision, Some(&keys))?;
+            let tasks = work.review_tasks(&item.target_id, &revision, Some(&keys), choices.get(index))?;
             for task in tasks {
                 use sha2::{Digest, Sha256};
                 let identity = serde_json::to_vec(&(

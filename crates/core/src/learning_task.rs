@@ -155,6 +155,38 @@ pub struct PackageTask {
     pub task: TaskContract,
 }
 
+/// A checked choice task for one target: its alternatives come from the same
+/// declared list, and the seed fixes the option order for this attempt.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct ChoiceRequest {
+    pub seed: u32,
+    pub distractors: Vec<String>,
+}
+
+/// Platform-independent seeded mixing (FNV-1a salt, splitmix64 finalizer), so a
+/// choice draw and its option order replay exactly on every host.
+#[must_use]
+pub fn choice_mix(seed: u32, salt: &str, step: u64) -> u64 {
+    let salt = salt.bytes().fold(0xCBF2_9CE4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
+    });
+    let mut z = (u64::from(seed) ^ salt).wrapping_add(step).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+impl ChoiceRequest {
+    /// Where the answer sits among the options, varying by item so no position is favoured.
+    #[must_use]
+    pub fn answer_position(&self, target: &str) -> usize {
+        let options = self.distractors.len() as u64 + 1;
+        (choice_mix(self.seed, target, u64::MAX) % options) as usize
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TaskInput {
@@ -163,6 +195,9 @@ pub struct TaskInput {
     pub package_revision: String,
     pub target_id: String,
     pub eligible_keys: Vec<KnowledgeKey>,
+    /// Present only for a checked choice form; the package returns that form or fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<ChoiceRequest>,
 }
 
 impl TaskInput {
@@ -175,7 +210,15 @@ impl TaskInput {
             return Err(TaskError::Contract);
         }
         let mut keys = BTreeSet::new();
-        (self.package_id == package
+        let mut distractors = BTreeSet::new();
+        let choice_valid = self.choice.as_ref().is_none_or(|choice| {
+            (1..=7).contains(&choice.distractors.len())
+                && choice.distractors.iter().all(|id| {
+                    bounded(id, 512) && *id != self.target_id && distractors.insert(id)
+                })
+        });
+        (choice_valid
+            && self.package_id == package
             && bounded(&self.package_id, 512)
             && bounded(&self.package_revision, 512)
             && bounded(&self.target_id, 512)

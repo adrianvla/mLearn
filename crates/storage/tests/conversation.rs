@@ -212,7 +212,7 @@ fn version_eight_migration_preserves_existing_profile_rows() {
     assert_eq!(
         db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
             .unwrap(),
-        24
+        28
     );
     assert_eq!(
         db.query_row(
@@ -223,7 +223,7 @@ fn version_eight_migration_preserves_existing_profile_rows() {
         .unwrap(),
         1
     );
-    db.pragma_update(None, "user_version", 25).unwrap();
+    db.pragma_update(None, "user_version", 29).unwrap();
     drop(db);
     assert!(ProfileStore::open(&path).is_err());
 }

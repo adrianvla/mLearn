@@ -45,7 +45,7 @@ pub(super) fn storage_failure(error: StorageError) -> Failure {
     }
 }
 
-fn now() -> Result<i64, Failure> {
+pub(crate) fn now() -> Result<i64, Failure> {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| Failure::Operation(e.to_string()))?
@@ -124,6 +124,10 @@ impl Runtime {
                     self.validate_target_practice(items, &[])?;
                     items.len() * 8
                 }
+                ReviewMode::Assessment { query, sections } => {
+                    self.validate_assessment(query, sections)?;
+                    ReviewMode::assessment_items(sections).len()
+                }
             },
             ReviewCommand::Next { mutation } => {
                 let session = self
@@ -165,6 +169,7 @@ impl Runtime {
                     | ReviewMode::Practice { .. }
                     | ReviewMode::TargetPractice { .. }
                     | ReviewMode::Calibration { .. }
+                    | ReviewMode::Assessment { .. }
                     | ReviewMode::AuthoredPractice { .. } => {
                         let commit = self
                             .store
@@ -246,6 +251,9 @@ impl Runtime {
                         .map_err(storage_failure)?;
                     self.validate_target_practice(items, &[])?;
                 }
+                ReviewMode::Assessment { query, sections } => {
+                    self.validate_assessment(query, sections)?;
+                }
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
             }
         }
@@ -320,6 +328,7 @@ impl ReviewWork {
                         &store,
                         items,
                         assistance.as_deref().unwrap_or_default(),
+                        &[],
                     );
                 }
                 ReviewMode::CollectionPractice {
@@ -333,13 +342,26 @@ impl ReviewWork {
                         &store,
                         &[item],
                         &[mlearn_core::ReviewAssistance::Source],
+                        &[],
                     );
                 }
                 ReviewMode::Calibration { query, items } => {
                     store
                         .validate_calibration(query, items)
                         .map_err(storage_failure)?;
-                    return self.run_target_practice(&store, items, &[]);
+                    return self.run_target_practice(&store, items, &[], &[]);
+                }
+                ReviewMode::Assessment { query, sections } => {
+                    store
+                        .validate_assessment(query, sections)
+                        .map_err(storage_failure)?;
+                    let choices: Vec<_> = sections.iter().flat_map(|draw| draw.choices.iter().cloned()).collect();
+                    return self.run_target_practice(
+                        &store,
+                        &ReviewMode::assessment_items(sections),
+                        &[],
+                        &choices,
+                    );
                 }
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
             }
@@ -360,6 +382,7 @@ impl ReviewWork {
                         &store,
                         &[item],
                         &[mlearn_core::ReviewAssistance::Source],
+                        &[],
                     ),
                     None => Ok(Vec::new()),
                 };

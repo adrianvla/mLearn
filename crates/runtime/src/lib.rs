@@ -1,4 +1,7 @@
 mod analysis;
+mod anki_connect;
+#[cfg(test)]
+mod anki_connect_tests;
 mod capture;
 pub mod catalog;
 mod collection;
@@ -10,6 +13,15 @@ mod document_import;
 mod document_projection;
 mod document_recovery;
 mod document_transport;
+mod exchange;
+mod exchange_anki;
+mod exchange_archive;
+mod exchange_export;
+mod exchange_source;
+mod exchange_knowledge;
+mod exchange_v2;
+mod exchange_v2_knowledge;
+mod exchange_write;
 mod execution;
 mod graph;
 mod guest;
@@ -35,6 +47,8 @@ pub mod ocr_package;
 mod ocr_source;
 mod operation_leases;
 mod packages;
+mod plan;
+mod learning_decision;
 mod review;
 mod source_file;
 mod speech;
@@ -238,6 +252,15 @@ impl Runtime {
     fn metadata(&mut self, request: Request) -> Result<Response, execution::Failure> {
         use execution::Failure;
         match request {
+            request @ (Request::PlanGoals
+            | Request::SavePlanGoal { .. }
+            | Request::RemovePlanGoal { .. }
+            | Request::PlanCoverage { .. }
+            | Request::PrepareAssessment { .. }
+            | Request::AssessmentResult { .. }) => self.plan(request),
+            Request::LearningDecision { package_id, outcome_id } => {
+                self.learning_decision(&package_id, outcome_id.as_deref())
+            }
             Request::Collection { query } => self.collection_query(query, false),
             Request::RefreshMaterialCollection { query } => self.collection_query(query, true),
             Request::CreateCollectionSelection { command } => {

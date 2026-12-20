@@ -17,7 +17,13 @@ export type DocumentHost = {
   releasePicked(path:string):Promise<void>;
   uri(location:import('@mlearn/contracts').DocumentResourceLocation):Promise<string>;
 };
-export type Host = { available: true; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost; label: string; windowControlsWidth?: number;
+/** Picks exchange sources and destinations. A picked source is a path the runtime only reads. */
+export type ExchangeHost = {
+  readonly supportsFolders: boolean;
+  pickSource(folder: boolean): Promise<{ path: string; release: () => Promise<void> } | null>;
+  pickDestination(name: string): Promise<string | null>;
+};
+export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost; label: string;
   copyText:(text:string)=>Promise<void>;
   ocrModels?: OcrModelsHost;
   speech?: SpeechHost;

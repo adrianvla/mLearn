@@ -35,21 +35,94 @@ public static class NativeMaterialQa {
     public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
     public Rect CaretBounds;
   }
+  [StructLayout(LayoutKind.Sequential)]
+  struct KeyboardInput {
+    public ushort Key, ScanCode;
+    public uint Flags, Time;
+    public UIntPtr ExtraInfo;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct MouseInput {
+    public int X, Y;
+    public uint Data, Flags, Time;
+    public UIntPtr ExtraInfo;
+  }
+  // INPUT contains a union whose size and alignment are set by MOUSEINPUT.
+  [StructLayout(LayoutKind.Explicit)]
+  struct InputData {
+    [FieldOffset(0)] public KeyboardInput Keyboard;
+    [FieldOffset(0)] public MouseInput Mouse;
+  }
+  [StructLayout(LayoutKind.Sequential)]
+  struct Input {
+    public uint Type;
+    public InputData Data;
+  }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", SetLastError = true)] static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll", SetLastError = true)]
+  static extern uint SendInput(uint count, Input[] inputs, int size);
+  [DllImport("user32.dll", SetLastError = true)]
+  static extern bool SetPhysicalCursorPos(int x, int y);
   [DllImport("dwmapi.dll")] static extern int DwmFlush();
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
+  // Handle, window class and owning process: keys reach the page only while the focus is inside WebView2.
+  static string Describe(IntPtr window) {
+    StringBuilder name = new StringBuilder(128);
+    uint process;
+    GetWindowThreadProcessId(window, out process);
+    return window + "/" + (GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : "?") + "/pid" + process;
+  }
+
   static void LogInputOwner(string stage, IntPtr expectedWindow) {
     // Native keyboard ownership can differ from the WebView's UIA/DOM focus.
+    // Read the target window's own input queue so a launch that is not yet foreground is described too.
     GuiThreadInfo info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf(typeof(GuiThreadInfo)) };
-    bool available = GetGUIThreadInfo(0, ref info);
+    uint owner;
+    bool available = GetGUIThreadInfo(GetWindowThreadProcessId(expectedWindow, out owner), ref info);
     int error = available ? 0 : Marshal.GetLastWin32Error();
     Console.WriteLine("Native theme " + stage + ": targetWindow=" + expectedWindow +
       ", foreground=" + GetForegroundWindow() + ", guiAvailable=" + available + ", guiError=" + error +
-      ", active=" + info.Active + ", focus=" + info.Focus + ", caret=" + info.Caret + ", flags=" + info.Flags);
+      ", active=" + info.Active + ", focus=" + Describe(info.Focus) + ", caret=" + info.Caret + ", flags=" + info.Flags);
+  }
+
+  static Input Key(ushort key, bool up = false) {
+    return new Input { Type = 1, Data = new InputData {
+      Keyboard = new KeyboardInput { Key = key, Flags = up ? 2u : 0u }
+    }};
+  }
+
+  static void DispatchInput(IntPtr window, string action, params Input[] events) {
+    if (GetForegroundWindow() != window)
+      throw new InvalidOperationException("The owned test window lost native input before " + action);
+    uint sent = SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input)));
+    int error = Marshal.GetLastWin32Error();
+    if (sent != events.Length)
+      throw new InvalidOperationException("Windows admitted " + sent + "/" + events.Length +
+        " events for " + action + " (Win32 error " + error + ")");
+  }
+
+  static void FocusThemeEditor(IntPtr window, AutomationElement editor) {
+    // UIA SetFocus reported success while the post-restart WebView routed keys
+    // to a different HWND. Use the same pointer focus path as a learner.
+    var point = editor.GetClickablePoint();
+    if (!SetPhysicalCursorPos((int)point.X, (int)point.Y))
+      throw new InvalidOperationException("Cannot move to the theme editor (Win32 error " + Marshal.GetLastWin32Error() + ")");
+    DispatchInput(window, "editor click",
+      new Input { Data = new InputData { Mouse = new MouseInput { Flags = 0x0002 } } },
+      new Input { Data = new InputData { Mouse = new MouseInput { Flags = 0x0004 } } });
+  }
+
+  static void PasteTheme(IntPtr window) {
+    const ushort control = 0x11;
+    // Submit a single ordered native batch, checking admission instead of assuming
+    // that two separate SendKeys calls reached the focused WebView.
+    DispatchInput(window, "theme paste", Key(control), Key('A'), Key('A', true), Key('V'), Key('V', true), Key(control, true));
   }
 
   // Subscribe before triggering the action; no timing sleeps or readiness polls.
@@ -95,23 +168,34 @@ public static class NativeMaterialQa {
     }
   }
 
-  static AutomationElement Find(AutomationElement root, string name, AutomationPattern pattern) {
+  static AutomationElement Find(AutomationElement root, string name, AutomationPattern pattern, bool visible = true) {
     AutomationElementCollection matches = root.FindAll(TreeScope.Descendants,
       new PropertyCondition(AutomationElement.NameProperty, name));
     foreach (AutomationElement match in matches) {
       object value;
-      if (match.Current.IsEnabled && !match.Current.IsOffscreen &&
+      if (match.Current.IsEnabled && (!visible || !match.Current.IsOffscreen) &&
           (pattern == null || match.TryGetCurrentPattern(pattern, out value))) return match;
     }
     return null;
   }
 
+  // A dialog trigger publishes ExpandCollapse instead of Invoke, and a tab publishes Toggle.
+  static AutomationElement FindAction(AutomationElement root, string name) {
+    return Find(root, name, InvokePattern.Pattern, false)
+      ?? Find(root, name, TogglePattern.Pattern, false)
+      ?? Find(root, name, ExpandCollapsePattern.Pattern, false);
+  }
+
   static void Invoke(AutomationElement root, string name) {
-    AutomationElement control = Find(root, name, null);
+    AutomationElement control = FindAction(root, name);
     if (control == null) throw new InvalidOperationException("Missing native action: " + name);
     object action;
+    if (control.Current.IsOffscreen && control.TryGetCurrentPattern(ScrollItemPattern.Pattern, out action))
+      ((ScrollItemPattern)action).ScrollIntoView();
     if (control.TryGetCurrentPattern(InvokePattern.Pattern, out action))
       ((InvokePattern)action).Invoke();
+    else if (control.TryGetCurrentPattern(TogglePattern.Pattern, out action))
+      ((TogglePattern)action).Toggle();
     else if (control.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out action))
       ((ExpandCollapsePattern)action).Expand();
     else throw new InvalidOperationException("No native activation pattern for " + name + ": " +
@@ -145,12 +229,22 @@ public static class NativeMaterialQa {
     });
     Console.WriteLine("Native mLearn HWND: " + window.Current.NativeWindowHandle);
     Wait("Home Settings action", window, delegate { return Find(window, "Settings", InvokePattern.Pattern); }, delegate {});
+    LogInputOwner("after launch", new IntPtr(window.Current.NativeWindowHandle));
     return window;
   }
 
   static void Settings(AutomationElement window) {
-    Wait("Edit theme JSON action", window, delegate { return Find(window, "Edit theme JSON", null); },
+    Wait("Developer mode setting", window, delegate { return Find(window, "On", TogglePattern.Pattern); },
       delegate { Invoke(window, "Settings"); });
+    if (Find(window, "Developer", TogglePattern.Pattern) == null)
+      Wait("Developer settings tab", window, delegate { return Find(window, "Developer", TogglePattern.Pattern); },
+        delegate { Invoke(window, "On"); });
+    OpenDeveloperSettings(window);
+  }
+
+  static void OpenDeveloperSettings(AutomationElement window) {
+    Wait("Edit theme JSON action", window, delegate { return FindAction(window, "Edit theme JSON"); },
+      delegate { Invoke(window, "Developer"); });
   }
 
   static void Save(AutomationElement window, string document, string theme) {
@@ -169,9 +263,10 @@ public static class NativeMaterialQa {
     SetForegroundWindow(handle);
     if (GetForegroundWindow() != handle)
       throw new InvalidOperationException("The owned test window cannot receive native input");
+    LogInputOwner("before editor focus " + theme, handle);
     Wait("Theme JSON keyboard focus", dialog,
       delegate { return editor.Current.HasKeyboardFocus ? editor : null; },
-      delegate { editor.SetFocus(); });
+      delegate { FocusThemeEditor(handle, editor); });
     string input = document.Replace("\r\n", "\n");
     Exception inputFailure = null;
     string receivedInput = "";
@@ -195,8 +290,7 @@ public static class NativeMaterialQa {
             Console.WriteLine("Native theme clipboard " + theme + ": expectedInput=" +
               String.Equals(Clipboard.GetText(), input, StringComparison.Ordinal));
             LogInputOwner("before select-all " + theme, handle);
-            SendKeys.SendWait("^a");
-            SendKeys.SendWait("^v");
+            PasteTheme(handle);
             LogInputOwner("after paste " + theme, handle);
           } catch (Exception error) { inputFailure = error; }
         });
@@ -213,10 +307,15 @@ public static class NativeMaterialQa {
         "Received: " + receivedInput.Replace("\r", "\\r").Replace("\n", "\\n"), error);
     }
     // The opaque custom palette closes the editor and remains named in the
-    // selector instead of falling back to an unselected placeholder.
+    // General selector instead of falling back to an unselected placeholder.
     string selection = theme == "Slate" ? "Slate (custom)" : theme;
+    Wait("completed " + theme + " editor save", window, delegate {
+      return Find(window, "Custom theme", WindowPattern.Pattern) == null
+        ? Find(window, "Developer", TogglePattern.Pattern) : null;
+    }, delegate { Invoke(dialog, "Save custom theme"); });
     Wait("saved " + theme + " selector", window, delegate { return Find(window, "Select theme: " + selection, null); },
-      delegate { Invoke(dialog, "Save custom theme"); });
+      delegate { Invoke(window, "General"); });
+    OpenDeveloperSettings(window);
   }
 
   static MaterialCapture Capture(AutomationElement target, string theme, string path, bool translucent, bool dark) {
@@ -272,6 +371,17 @@ public static class NativeMaterialQa {
         Save(window, slate, "Slate");
       }
       Save(window, dark, "Dark Quartz");
+      // The first edit after a restart lost native input in two runs while a single
+      // restart passed in three others. Restart repeatedly; any loss still ends Run.
+      for (int restart = 1; restart <= 4; restart++) {
+        Console.WriteLine("Native theme restart cycle " + restart + "/4");
+        Close(window, process);
+        process = null;
+        window = Start(application, output, delegate(Process launched) { process = launched; });
+        Settings(window);
+        if (restart % 2 == 1) Save(window, slate, "Slate");
+        else Save(window, dark, "Dark Quartz");
+      }
       Close(window, process);
       process = null;
       window = Start(application, output, delegate(Process launched) { process = launched; });
