@@ -1,10 +1,24 @@
+import { Tabs } from 'expo-router';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { Platform } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
+
+// PROBE — DEFAULT — review: Android uses the screen-header navigation of ManagementTabs.tsx.
+export function ManagementTabs() {
+  return Platform.OS === 'ios' ? <NativeManagementTabs /> : <Tabs initialRouteName="index" backBehavior="history" tabBar={() => null}
+    screenOptions={({ navigation }) => ({ headerShown: false,
+      sceneStyle: [{ backgroundColor: 'transparent' }, !navigation.isFocused() && { display: 'none' }] })}>
+    <Tabs.Screen name="index" />
+    <Tabs.Screen name="plan" />
+    <Tabs.Screen name="knowledge" />
+    <Tabs.Screen name="materials" />
+  </Tabs>;
+}
 
 // Only these bounded management views retain their presentation state; the platform tab
 // controller keeps each scene mounted. Activity workspaces keep the root Stack's lifetimes.
 // The bar stays beneath the software keyboard (tabBarRespectsIMEInsets is left off).
-export function ManagementTabs() {
+function NativeManagementTabs() {
   const { theme } = useUnistyles();
   const scene = { backgroundColor: 'transparent' };
   return <NativeTabs backBehavior="history" tintColor={theme.colors.accent}
