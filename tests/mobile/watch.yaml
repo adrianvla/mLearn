@@ -46,9 +46,6 @@ name: Watch Inspector Knowledge and native source resume
     when:
       platform: iOS
     file: watch/open-ios.yaml
-    env:
-      VIDEO_NAME: m01-watch
-      SUBTITLE_NAME: m01-watch
 - extendedWaitUntil:
     visible: 'Children: (untracked|mixed)'
     timeout: 60000

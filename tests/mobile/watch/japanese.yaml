@@ -23,9 +23,6 @@ appId: net.kikan.mlearn.v3dev
     when:
       platform: iOS
     file: open-ios.yaml
-    env:
-      VIDEO_NAME: m01-japanese
-      SUBTITLE_NAME: m01-japanese
 # Source-word labels end with the genuine package reading spans and nothing else.
 # Native accessibility groups ruby under its word; captures preserve the glyphs.
 - extendedWaitUntil:

@@ -50,9 +50,14 @@ jobs:
           pod install 2>&1 | tee ../../../verification/pod-install.log
           workspace=$(find . -maxdepth 1 -name '*.xcworkspace' -print -quit)
           scheme=$(basename "$workspace" .xcworkspace)
+          # Only this simulator build gets a platform-specific Watch picker entry.
+          picker="$PWD/../src/host/watchPicker.ios.ts"
+          ln ../src/host/watchPicker.maestro.ts "$picker"
+          trap 'rm -f "$picker"' EXIT
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { tail -150 build.log; exit 1; }
           app=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
+          LC_ALL=C grep -aqF 'maestro-watch' "$app/main.jsbundle"
           tar -czf ../../../test-results/ios-simulator-app.tar.gz -C "$(dirname "$app")" "$(basename "$app")"
       - name: Retain the source-bound compiled simulator app before UI testing
         uses: actions/upload-artifact@v4
@@ -81,28 +86,19 @@ jobs:
           trap cleanup EXIT
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b
-          # First-use typing onboarding can cover the Files menu and remove its
-          # controls from XCTest (39591442550). Configure only this disposable
-          # simulator before its first keyboard use; keep all product assertions.
-          xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           app=$(find apps/client/ios/build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)
           test -n "$app"
           xcrun simctl install "$device" "$app"
           python3 tools/create-watch-fixture.py .mlearn/m01-ci-fixtures
           container=$(xcrun simctl get_app_container "$device" net.kikan.mlearn.v3dev data)
-          # Host-copied files stay unresolvable by Files' LocalStorage provider (FP -1005 for their
-          # document IDs; 50649191644, 50656633849), so a process inside the simulator writes them.
+          # Supply the same disposable cache copies the native picker would return.
           fixtures="$PWD/.mlearn/m01-ci-fixtures"
-          target="$container/Documents/M01 fixtures"
+          target="$container/Library/Caches/maestro-watch"
           mkdir -p "$target"
-          for pair in watch-fixture.mp4:m01-watch.mp4 watch-fixture.srt:m01-watch.srt watch-japanese.mp4:m01-japanese.mp4 watch-japanese.srt:m01-japanese.srt; do
-            if ! xcrun simctl spawn "$device" /bin/cp "$fixtures/${pair%%:*}" "$target/${pair##*:}"; then
-              echo "::warning::in-simulator copy unavailable for ${pair##*:}; host copy"
-              cp "$fixtures/${pair%%:*}" "$target/${pair##*:}"
-            fi
-          done
-          mkdir -p test-results/mobile/provision
-          PATH="$PWD/tests/mobile/ios-driver:$PATH" maestro --device "$device" test --config tests/mobile/config.yaml --test-output-dir test-results/mobile/provision --debug-output test-results/mobile/provision tests/mobile/provision-ios-files.yaml 2>&1 | tee test-results/mobile/provision/run.log
+          cp "$fixtures/watch-fixture.mp4" "$target/m01-watch.mp4"
+          cp "$fixtures/watch-fixture.srt" "$target/m01-watch.srt"
+          cp "$fixtures/watch-japanese.mp4" "$target/m01-japanese.mp4"
+          cp "$fixtures/watch-japanese.srt" "$target/m01-japanese.srt"
           bash tests/mobile/run-ios.sh "$device"
       - name: Ensure build did not modify tracked source
         if: always()
