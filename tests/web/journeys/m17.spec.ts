@@ -133,8 +133,13 @@ test('M17 pair devices, continue Review, relay Material, reconcile offline edits
     if (written.status !== 'saved') throw new Error('Material was not saved');
     const created = written.material;
     const held = () => relay.mailboxes().filter(box => box.blobs > 0).map(box => box.id);
+    // The phone posts its changes, then collects its own mailbox. Its sync must finish before the
+    // desktop posts, or the phone would (correctly) collect the desktop's post as well.
+    const phoneSynced = phone.waitForResponse(response => response.url() === `${guest.url}/invoke`
+      && (response.request().postData() ?? '').includes('relay_sync'));
     await phone.getByRole('button', { name: 'Sync through relay', exact: true }).click();
-    await expect.poll(held).toHaveLength(1);
+    expect((await phoneSynced).ok()).toBe(true);
+    expect(held()).toHaveLength(1);
     const fromPhone = held()[0];
     await a.devices({ kind: 'relay_sync' });
     expect((await a.material(created.id)).content.phrase).toBe('harbour lantern');
