@@ -583,8 +583,9 @@ try {
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
   await click('came: mixed');
   await text('come');
-  // An asserted claim states its Knowledge in the footer; that control opens the claims.
-  await click('Knowledge: Known');await click('Meaning');
+  // The peek shows no Knowledge; Inspect expands to the full state, where an asserted
+  // claim states its Knowledge plainly and that control opens the claims.
+  await click('Inspect');await click('Knowledge: Known');await click('Meaning');
   await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
   await click('Withdraw Meaning claim');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
