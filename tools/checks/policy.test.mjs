@@ -90,6 +90,11 @@ test('document boundary cannot become another control or runtime owner', () => {
 });
 
 test('isolated document imports cannot eagerly initialize native themed widgets', () => {
+  const surface = 'packages/ui/src/primitives/DocumentSurface.ts';
+  assert.deepEqual(checkSource('packages/ui/src/SourceImage.tsx', 'import { documentSurface } from "./primitives/DocumentSurface";'), []);
+  assert.deepEqual(checkSource(surface, 'import { documentSurfaces } from "@mlearn/theme/document";'), []);
+  assert.ok(checkSource(surface, 'import "@mlearn/theme/runtime";').length);
+  assert.ok(checkSource('packages/theme/src/document.ts', 'import "./runtime";').length);
   const file = 'packages/ui/src/Document.tsx';
   assert.deepEqual(checkSource(file, 'export { DocumentWord } from "./InlineWordDocument";'), []);
   for (const source of [

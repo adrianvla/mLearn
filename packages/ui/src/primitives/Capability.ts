@@ -26,8 +26,28 @@ export function shownState(state: InteractionState): InteractionState {
 
 type Intersect<Union> = (Union extends unknown ? (value: Union) => void : never) extends (value: infer All) => void ? All : never;
 
+// Type-only evidence: even at rest the two capabilities can both emit {}.
+declare const interactive: unique symbol;
+declare const surfaceRole: unique symbol;
+type Interactive = { readonly [interactive]: true };
+export type SurfaceLayer = { readonly [surfaceRole]: true };
+type Fragment = StyleFragment | null | undefined;
+type HasSurface<Parts extends readonly Fragment[]> =
+  Parts extends readonly [infer First, ...infer Rest extends Fragment[]]
+    ? [First] extends [SurfaceLayer] ? true : HasSurface<Rest>
+    : false;
+
+/** Interactive layers require a definite role somewhere in the tuple, in either order. */
+export function compose<const Parts extends readonly Fragment[]>(
+  ...parts: Parts & (Extract<Parts[number], Interactive> extends never ? unknown
+    : HasSurface<Parts> extends true ? unknown : never)
+): Intersect<NonNullable<Parts[number]>>;
+export function compose(...parts: Fragment[]) {
+  return layer(...parts);
+}
+
 /** Layers fragments in order: later keys win, `_web` merges one level deep as separate stylesheet entries would. */
-export function compose<const Fragments extends readonly (StyleFragment | null | undefined)[]>(
+function layer<const Fragments extends readonly Fragment[]>(
   ...fragments: Fragments
 ): Intersect<NonNullable<Fragments[number]>> {
   let web: { [key: string]: unknown } | undefined;
@@ -43,7 +63,7 @@ export function compose<const Fragments extends readonly (StyleFragment | null |
 
 export function byFlag<Style extends StyleFragment>(state: InteractionState, perFlag: PerFlag<Style>): Style {
   const shown = shownState(state);
-  return compose(...interactionFlags.map(flag => shown[flag] ? perFlag[flag] : null)) as Style;
+  return layer(...interactionFlags.map(flag => shown[flag] ? perFlag[flag] : null)) as Style;
 }
 
 type Handler = ((event: never) => void) | null | undefined;
@@ -65,6 +85,7 @@ export type FeedbackStyle = { readonly opacity?: number; readonly _web?: {
   readonly outlineWidth: number; readonly outlineStyle: 'solid'; readonly outlineColor: string; readonly outlineOffset: number } };
 
 /** Keyboard focus draws the accent ring outside the control's edge; a disabled control fades. */
+export function interactionFeedback(theme: ResolvedTheme, state: InteractionState): Capability<FeedbackStyle & Interactive>;
 export function interactionFeedback(theme: ResolvedTheme, state: InteractionState): Capability<FeedbackStyle> {
   return { style: byFlag<FeedbackStyle>(state, {
     hovered: null,

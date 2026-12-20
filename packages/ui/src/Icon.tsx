@@ -39,6 +39,7 @@ const paths = {
   closeCircle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-12-3 6 6m0-6-6 6',
   circle: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v6m0-10v.01',
+  lightbulb: 'M9 16c0-3-3.5-3.6-3.5-7.5a6.5 6.5 0 1 1 13 0C18.5 12.4 15 13 15 16ZM9.5 19h5M11 22h2',
   locate: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM12 2v3m0 14v3M2 12h3m14 0h3m-7 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   // Rising-tone marker after a reading (a four-point star), filled like play.
   sparkle: 'M12 3c.6 4.6 3.4 7.4 8 8-4.6.6-7.4 3.4-8 8-.6-4.6-3.4-7.4-8-8 4.6-.6 7.4-3.4 8-8Z',

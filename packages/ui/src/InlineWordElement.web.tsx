@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
 import { LevelStars } from './LevelStars.web';
+import { documentSurface } from './primitives/DocumentSurface';
 
 /** Static ruby is the same inline source boundary without button semantics. */
 export function DocumentWordContent(props: InlineWordContentProps) {
@@ -126,7 +127,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        maxWidth: '100%', border: 0, margin: 0, background: 'transparent', font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        ...documentSurface('bare'), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</>}</button>;

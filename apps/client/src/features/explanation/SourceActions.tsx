@@ -271,10 +271,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   return <View style={styles.root}>
     <Row>
       <Dialog open={open} onOpenChange={changeOpen} title="Explain selected text"
-        trigger={compact ? <Button label="Explain" variant="media" size="compact" icon="conversation" iconOnly
+        trigger={compact ? <Button label="Explain" variant="media" size="compact" icon="lightbulb" iconOnly
           disabled={disabled || !selected || !!explanationDisabledReason} />
           : <Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
-          tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' && !narrow ? 'conversation' : undefined}
+          tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' && !narrow ? 'lightbulb' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
         <Text selectable>{selected}</Text>
         <Button label={contextOpen ? 'Hide original context' : 'Show original context'} variant="quiet"

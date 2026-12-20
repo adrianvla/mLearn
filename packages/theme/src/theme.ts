@@ -1,4 +1,5 @@
 import type { ThemeDocument } from '@mlearn/contracts';
+import { documentSurfaces } from './document';
 import quartz from '../../../resources/themes/quartz.json';
 import darkQuartz from '../../../resources/themes/dark-quartz.json';
 import retiredBuiltIns from '../../../resources/themes/retired-built-ins.json';
@@ -181,6 +182,8 @@ export type ResolvedTheme = ReturnType<typeof resolveTheme>;
 /** A surface's material: fill, outline, corner radius, elevation and backdrop, and how hover and selection change them.
  * Components request a role by name (`surface()` in `@mlearn/ui` primitives); none composes these values itself. */
 export interface SurfaceMaterial {
+  /** An alternate palette on the always-dark media stage. */
+  readonly media?: Omit<SurfaceMaterial, 'media'>;
   readonly background: string;
   /** Web composites a translucent fill over `backdrop`; native has no backdrop blur and draws `background`. */
   readonly webBackground?: string;
@@ -208,7 +211,7 @@ interface BaseTheme {
   readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
     readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
-    readonly badge: string; readonly footer: string };
+    readonly badge: string; readonly footer: string; readonly actionHover: string; readonly metadata: string };
   readonly radius: number;
   readonly scrim: string;
 }
@@ -239,8 +242,11 @@ function surfaceRoles(theme: BaseTheme) {
     raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating },
     /** A keyboard shortcut glyph: a small cap with a thicker bottom edge. */
     keycap: { background: theme.controls.field, border: theme.colors.border, radius: 4, bottomWidth: 2 },
-    /** Input-like controls: fields, tracks, segment groups. */
+    ...documentSurfaces,
+    /** Media controls keep their contrast on the dark overlay even in a light theme. */
     control: { background: theme.controls.field, border: theme.colors.border, radius: theme.radius,
+      media: { background: theme.media.badge, border: theme.media.border, radius: theme.radius,
+        hover: { background: theme.media.actionHover }, selected: { background: theme.media.metadata } },
       hover: { background: theme.controls.hover }, selected: { background: theme.controls.selected } },
     /** The accent-tinted action: primary buttons and a selected secondary toggle. */
     accent: { background: `${theme.colors.accent.slice(0, 7)}1F`, border: theme.colors.accent,

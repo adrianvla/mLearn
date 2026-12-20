@@ -17,6 +17,9 @@ export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info
 export type ButtonSize = 'default' | 'compact' | 'row' | 'large';
 export type ButtonSurface = 'content' | 'media';
 
+const mediaControl = (variant: ButtonVariant, surface: ButtonSurface) =>
+  surface === 'media' || variant.startsWith('media') || variant === 'capsule' || variant === 'dictionary';
+
 /** Action buttons carry their tone (danger, action, success, caution) in their fill, outline and label. */
 const toned = (variant: ButtonVariant, tone: ButtonTone) => tone === 'warning'
   || tone !== 'neutral' && (variant === 'primary' || variant === 'secondary' || variant === 'quiet' || variant === 'media' || variant === 'mediaFloating');
@@ -40,8 +43,8 @@ const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boole
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
-    const transparent = variant === 'capsule' || variant === 'quiet' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
-      || variant === 'status' || variant === 'media' && iconOnly;
+    const transparent = variant === 'capsule' || variant === 'navigation' || variant === 'segment' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+      || variant === 'status';
     const borderless = variant === 'capsule' || variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'disclosure' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
     // Icon-only buttons are square: their width is their height.
@@ -54,7 +57,9 @@ export default StyleSheet.create(theme => ({
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
         : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
-    const material = tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
+    const material = iconOnly ? roleSurface(theme, 'control', { flat: true, media: mediaControl(variant, surface),
+      state: selected ? 'selected' : undefined, ...(borderless ? { outline: false } : {}) })
+      : tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
       : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
       : selectedSurface || selected && variant === 'navigation' && size === 'row'
         ? roleSurface(theme, 'control', { state: 'selected', flat: true, ...(borderless ? { outline: false } : {}) })
@@ -62,11 +67,10 @@ export default StyleSheet.create(theme => ({
       : variant === 'select' || variant === 'secondary' ? roleSurface(theme, 'control', { flat: true })
       : variant === 'primary' ? roleSurface(theme, 'accent', { flat: true })
       : variant === 'dictionary' ? roleSurface(theme, 'overlay', { outline: false, flat: true })
-      : variant === 'quiet' && !iconOnly ? roleSurface(theme, 'quiet', { flat: true })
-      : transparent ? { ...roleSurface(theme, 'control', { flat: true }), backgroundColor: 'transparent', borderColor: 'transparent', _web: {} }
+      : variant === 'quiet' ? roleSurface(theme, 'quiet', { flat: true })
+      : transparent ? roleSurface(theme, 'bare', { outline: borderless ? false : 'reserved' })
       : roleSurface(theme, 'popover', { flat: true });
-    const borderColor = variant === 'navigation' && !selected ? 'transparent'
-      : 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
+    const borderColor = 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
     return {
       minHeight: size === 'row' ? 72 : 44,
       alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' || variant === 'option' ? 'stretch' : undefined,
@@ -83,7 +87,6 @@ export default StyleSheet.create(theme => ({
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
       ...(borderless ? { borderWidth: 0 } : {}),
-      ...(variant === 'navigation' && !selected ? { borderColor: 'transparent' } : {}),
       _web: {
         ...material._web,
         ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
@@ -123,10 +126,11 @@ export default StyleSheet.create(theme => ({
     ...(position !== 'end' ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}),
   }),
   // The surface role's hover, press motion, focus ring and disabled fade, layered in that order.
-  interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
+  interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, iconOnly: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
     const state = { hovered, pressed, focused, disabled };
     return compose(
-      surfaceInteraction(theme, state, toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
+      surfaceInteraction(theme, state, iconOnly ? { role: 'control', media: mediaControl(variant, surface) }
+        : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
         : { role: variant === 'primary' ? 'accent'
           : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure' || variant === 'capsule'
             ? 'popover' : 'control' }).style,

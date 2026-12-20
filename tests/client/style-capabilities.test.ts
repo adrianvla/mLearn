@@ -55,11 +55,12 @@ test('the surface capability layers the role or pill hover only while an enabled
 
 test('the control capabilities own disjoint style keys in every state, so their order cannot change a result', () => {
   for (const state of everyState) {
-    const parts = [surfaceInteraction(theme, state, { pill: { tone: 'negative' } }).style, pressMotion(state).style,
-      interactionFeedback(theme, state).style];
-    const owned = parts.flatMap(keys);
+    const surface = surfaceInteraction(theme, state, { pill: { tone: 'negative' } }).style;
+    const motion = pressMotion(state).style;
+    const feedback = interactionFeedback(theme, state).style;
+    const owned = [surface, motion, feedback].flatMap(keys);
     assert.equal(new Set(owned).size, owned.length, `${label(state)}: ${owned.join(', ')}`);
-    assert.deepEqual(compose(...parts), compose(...[...parts].reverse()), label(state));
+    assert.deepEqual(compose(surface, motion, feedback), compose(feedback, motion, surface), label(state));
   }
 });
 

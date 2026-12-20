@@ -1,11 +1,13 @@
 import type { ResolvedTheme, SurfaceMaterial, SurfaceRole } from '@mlearn/theme';
-import { byFlag, type Capability } from './Capability';
+import { webRole } from './DocumentSurface';
+import { byFlag, type Capability, type SurfaceLayer } from './Capability';
 import type { InteractionState } from './InteractionState';
 
 export type { SurfaceRole } from '@mlearn/theme';
 export type SurfaceEdge = 'top' | 'bottom' | 'left' | 'right';
 
 export interface SurfaceOptions {
+  readonly media?: boolean;
   /** Edges that carry the outline of a docked role (pane, bar). Other roles are outlined all round. */
   readonly edges?: readonly SurfaceEdge[];
   readonly state?: 'hover' | 'selected';
@@ -15,7 +17,7 @@ export interface SurfaceOptions {
   /** A docked bottom sheet: only the top corners are round and only the top edge is outlined. */
   readonly sheet?: true;
   /** The role's fill and shape without its outline, for a surface nested in an outlined one. */
-  readonly outline?: false;
+  readonly outline?: false | 'reserved';
   /** The role's material without its elevation, for controls that sit in a row. */
   readonly flat?: true;
   /** A denser fill of a translucent role where content behind would show through. */
@@ -27,14 +29,20 @@ export interface SurfaceOptions {
   readonly web?: Readonly<Record<string, unknown>>;
 }
 
+function materialFor(theme: ResolvedTheme, role: SurfaceRole, media = false): SurfaceMaterial {
+  const material: SurfaceMaterial = theme.surfaceRoles[role];
+  return media && material.media ? material.media : material;
+}
+
 /** The style of a surface role. Components request roles; only the theme decides their material. */
 export function surface(theme: ResolvedTheme, role: SurfaceRole, options: SurfaceOptions = {}) {
-  const material: SurfaceMaterial = theme.surfaceRoles[role];
+  const material = materialFor(theme, role, options.media);
   const state = options.state ? material[options.state] : undefined;
   const fill = options.fill && material.fills?.[options.fill];
   const background = state?.background ?? (options.fill === 'opaque' ? fill : undefined) ?? material.background;
   const webBackground = state?.background ?? fill ?? material.webBackground;
-  const border = options.outline === false ? undefined : state?.border ?? material.border;
+  const border = options.outline === 'reserved' ? theme.surfaceRoles.bare.background
+    : options.outline === false ? undefined : state?.border ?? material.border;
   const shadow = options.flat ? undefined : (options.state === 'hover' ? material.hover?.shadow : undefined) ?? material.shadow;
   const radius = options.capsule ? 999 : material.radius;
   const translucent = webBackground !== undefined || material.backdrop !== undefined;
@@ -59,6 +67,7 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
     ...(options.tail && radius !== undefined
       ? options.tail === 'start' ? { borderBottomLeftRadius: radius / 4 } : { borderBottomRightRadius: radius / 4 } : {}),
     _web: {
+      ...webRole(role),
       ...(split ? { backgroundColor: 'transparent' } : translucent
         ? { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop } : {}),
       ...(shadow ? { boxShadow: shadow } : {}),
@@ -68,21 +77,24 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
 }
 
 /** Only what a role's hover or selection changes, layered over the surface's own style. */
-export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected') {
-  const material: SurfaceMaterial = theme.surfaceRoles[role];
+export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected', media = false) {
+  const material = materialFor(theme, role, media);
   const change = material[state] ?? {};
   return { ...(change.background === undefined ? {} : { backgroundColor: change.background }),
     ...(change.border === undefined ? {} : { borderColor: change.border }) };
 }
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string; readonly _web?: { readonly filter?: string } };
+type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's.
  * The control's base material stays with `surface`/`pill`; this layers only what the state changes. */
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
-  material: { readonly role: SurfaceRole } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } }): Capability<SurfaceStateStyle> {
+  material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
+export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
+  material: InteractionMaterial): Capability<SurfaceStateStyle> {
   return { style: byFlag<SurfaceStateStyle>(state, {
-    hovered: 'role' in material ? surfaceState(theme, material.role, 'hover') : pill(theme, { ...material.pill, hovered: true }),
+    hovered: 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true }),
     pressed: null,
     focused: null,
     disabled: null,
@@ -120,7 +132,7 @@ export function pill(theme: ResolvedTheme, material: PillMaterial) {
   const colors = (material.palette === 'media' ? theme.media.pills : theme.pills)[material.tone];
   if (material.hovered) return { backgroundColor: colors.top, borderColor: colors.top, _web: { filter: 'brightness(1.08)' } };
   return { borderRadius: role.radius, backgroundColor: colors.surface, borderColor: colors.top,
-    _web: { backgroundImage: `linear-gradient(${colors.top}, ${colors.surface})`, boxShadow: sheen } };
+    _web: { ...webRole('pill'), backgroundImage: `linear-gradient(${colors.top}, ${colors.surface})`, boxShadow: sheen } };
 }
 
 /** A role's corner radius alone, for a hit area or clip that must follow the surface it covers. */
