@@ -2,7 +2,7 @@ import { Children, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 import { shape, surface } from './primitives/Surface';
 

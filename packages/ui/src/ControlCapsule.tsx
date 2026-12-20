@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, surface } from './primitives/Surface';
 import { useSoftKeyboard } from './primitives/FormFactor';

@@ -1,16 +1,1 @@
-[
-  {
-    "type": "dependency",
-    "from": "packages/ui/src/primitives/Tooltip.tsx",
-    "to": "packages/ui/src/Text.tsx",
-    "unresolvedTo": "../Text",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "primitives-below-components"
-    }
-  }
-]
+[]

@@ -4,7 +4,7 @@ import * as Primitive from '@rn-primitives/select';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from './Icon';
 import { Button } from './Button';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface } from './primitives/Surface';
 

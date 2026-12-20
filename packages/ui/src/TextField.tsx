@@ -3,7 +3,7 @@ import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } f
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { surface, surfaceState } from './primitives/Surface';
-import { Text } from './Text';
+import { Text } from './primitives/Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
 import { useTooltip } from './primitives/Tooltip';
