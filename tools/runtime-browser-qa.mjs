@@ -39,9 +39,12 @@ function nativeHost(binary, profile, trust) {
   let readyResolve, readyReject;
   const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
   const timer = setTimeout(() => readyReject(new Error('Native QA owner did not become ready')), 15000);
+  // Set once the runtime stops accepting commands (stdin ended or process gone); later commands reject with it.
+  let closed = null;
+  child.once('exit', (code, signal) => { closed ??= new Error(`Native QA owner exited (${code ?? signal})`); });
   const exit = new Promise(resolve => child.once('close', (code, signal) => {
     clearTimeout(timer);
-    const error = new Error(`Native QA owner exited (${code ?? signal})`);
+    const error = closed ?? new Error(`Native QA owner exited (${code ?? signal})`);
     readyReject(error);
     for (const waiter of pending.values()) waiter.reject(error);
     pending.clear();
@@ -89,6 +92,7 @@ function nativeHost(binary, profile, trust) {
         : ['cancel_bounded_read', 'cancel_review_validation'].includes(command) ? 'operation_cancel'
         : command === 'cancel_source_open' ? command : 'ordinary';
       const limit = lane === 'ordinary' ? 32 : lane === 'cancel_source_open' ? 1 : 2;
+      if (closed || !child.stdin.writable) return Promise.reject(closed ?? new Error('Native QA owner stdin is closed'));
       if ([...pending.values()].filter(waiter => waiter.lane === lane).length >= limit)
         return Promise.reject({ code: 'busy', message: 'Native QA transport lane is full' });
       const id = ++next;
@@ -101,6 +105,7 @@ function nativeHost(binary, profile, trust) {
       });
     },
     async stop(crash = false) {
+      closed ??= new Error('Native QA owner was stopped');
       if (crash) child.kill('SIGKILL');
       else child.stdin.end();
       let forced = false;

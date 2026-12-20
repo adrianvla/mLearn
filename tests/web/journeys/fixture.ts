@@ -34,6 +34,8 @@ export const test = base.extend<{ nativeCore: NativeCore; consoleErrors: string[
       await info.attach('console-errors.json', { body: JSON.stringify(consoleErrors, null, 2), contentType: 'application/json' });
       expect(product, 'renderer console errors').toEqual([]);
     } finally {
+      // Route handlers still serving the page must finish before the runtime stops taking commands.
+      await page.unrouteAll({ behavior: 'wait' });
       await native.close();
     }
   },
@@ -67,9 +69,16 @@ export async function attachNativeCore(page: Page, native: NativeCore) {
   await page.route(`${native.url}/invoke`, async route => {
     const body = route.request().postDataJSON();
     if (body?.command !== 'image_page_uri') { await route.fallback(); return; }
-    const reply = JSON.parse(await native.invoke('runtime_execute', { request: JSON.stringify({
-      type: 'image_page_location', sourceId: body.args.sourceId, resourceId: body.args.resourceId,
-    }) }));
+    let reply;
+    try {
+      reply = JSON.parse(await native.invoke('runtime_execute', { request: JSON.stringify({
+        type: 'image_page_location', sourceId: body.args.sourceId, resourceId: body.args.resourceId,
+      }) }));
+    } catch (error) {
+      // A runtime that cannot answer is a failed command for the app, as with the desktop host.
+      await route.fulfill({ status: 500, json: { error: error instanceof Error ? error.message : 'Runtime unavailable' } });
+      return;
+    }
     if (reply.type !== 'image_page_location') {
       // Like the desktop host, a runtime rejection reaches the app as a failed command.
       console.warn('image_page_uri rejected', JSON.stringify(reply).slice(0, 200));
