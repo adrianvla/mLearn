@@ -13,6 +13,10 @@ export function useSourcePractice(client: RuntimeClient, candidates: readonly Ca
   const current = useRef(identity); current.current = identity;
   const owner = useRef<object | null>(null);
   const operation = useRef<AbortController | null>(null);
+  // True while a started operation is still preparing, before its admission is sent.
+  const preparing = useRef(false);
+  // A learner's request whose preparation a change of words interrupted.
+  const requested = useRef(false);
   const command = useRef<ReviewCommand | null>(null);
   const commandContext = useRef({ client, scope, identity });
   const [pending, setPending] = useState(false);
@@ -29,8 +33,15 @@ export function useSourcePractice(client: RuntimeClient, candidates: readonly Ca
     setPending(false);
     if (!command.current) setError(null);
     setRetry(command.current !== null);
+    // Words that arrive while Practice prepares (a later passage's analysis) restart the
+    // request with the current view instead of dropping it; hiding the words cancels it.
+    if (requested.current) {
+      requested.current = false;
+      if (candidates.length > 0 && !command.current) void restart.current();
+    }
     return () => {
       if (owner.current === next) {
+        requested.current = operation.current !== null && preparing.current;
         owner.current = null; operation.current?.abort(); operation.current = null;
       }
     };
@@ -42,9 +53,11 @@ export function useSourcePractice(client: RuntimeClient, candidates: readonly Ca
     const capturedOwner = owner.current;
     const active = () => capturedOwner !== null && owner.current === capturedOwner && current.current === identity;
     setPending(true); setError(null);
+    preparing.current = true;
     try {
       const prepared = command.current ?? await prepareSourcePractice(client, candidates, controller.signal);
       if (!active()) return;
+      preparing.current = false;
       if (!command.current) commandContext.current = { client, scope, identity };
       command.current = prepared;
       const { session } = await client.review(prepared);
@@ -57,9 +70,10 @@ export function useSourcePractice(client: RuntimeClient, candidates: readonly Ca
         setRetry(command.current !== null);
       }
     } finally {
-      if (operation.current === controller) operation.current = null;
+      if (operation.current === controller) { operation.current = null; preparing.current = false; }
       if (active()) setPending(false);
     }
   }
+  const restart = useRef(start); restart.current = start;
   return { pending, error, retry, start };
 }

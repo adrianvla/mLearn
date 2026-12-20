@@ -235,13 +235,15 @@ test('shared source practice retries the original admission after an uncertain r
       import { createRuntimeClient } from './packages/runtime-client/src/client';
       const source = ${JSON.stringify(source)};
       window.mount = mode => {
-        let next = 0, attempts = 0;
+        let next = 0, attempts = 0, reads = 0;
         const commands = [], receipts = new Map();
         const client = createRuntimeClient({
           commandId: () => 'command-' + next++,
           boundedReads: {
             begin: async () => 'source-read',
             execute: async (_id, raw) => {
+              // 'grow' holds the first preparation open until the view's words have changed.
+              if (mode === 'grow' && reads++ === 0) await new Promise(resolve => { window.releaseRead = resolve; });
               const request = JSON.parse(raw);
               return JSON.stringify({ type: 'source_practice', items: request.targets.map(target => ({
                 ...target, packageId: request.packageId, packageRevision: request.packageRevision,
@@ -260,7 +262,7 @@ test('shared source practice retries the original admission after an uncertain r
             if (request.type !== 'review') throw new Error('Unexpected request: ' + request.type);
             const command = request.command;
             commands.push(structuredClone(command));
-            const first = attempts++ === 0;
+            const first = attempts++ === 0 && mode !== 'grow';
             if (first && mode === 'before') throw new Error('Rejected before commit');
             if (!receipts.has(command.start.commandId)) receipts.set(command.start.commandId, {
               commandId: command.start.commandId, committedRevision: 1, session: {
@@ -299,7 +301,7 @@ test('shared source practice retries the original admission after an uncertain r
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const mode of ['before', 'after', 'replacement'] as const) await t.test(mode, async () => {
+    for (const mode of ['before', 'after', 'replacement', 'grow'] as const) await t.test(mode, async () => {
       const page = await browser.newPage();
       page.setDefaultTimeout(3000);
       try {
@@ -307,6 +309,19 @@ test('shared source practice retries the original admission after an uncertain r
         await page.addScriptTag({ content: script.text });
         await page.evaluate(mode => Reflect.get(window, 'mount')(mode), mode);
         await page.getByRole('button', { name: 'Start', exact: true }).click();
+        if (mode === 'grow') {
+          // The view's words change while the requested practice is still preparing (Reader
+          // analysis of a later passage lands): the request starts with the current words.
+          await page.waitForFunction(() => typeof Reflect.get(window, 'releaseRead') === 'function');
+          await page.getByRole('button', { name: 'Replace words', exact: true }).click();
+          await page.evaluate(() => Reflect.get(window, 'releaseRead')());
+          await expect(page.locator('output')).not.toBeEmpty();
+          await expect(page.getByRole('alert')).toBeEmpty();
+          const state = await page.evaluate(() => Reflect.get(window, 'practiceState')());
+          assert.equal(state.commands.length, 1);
+          assert.equal(state.commands[0].start.mode.items[0].targetId, 'other');
+          return;
+        }
         await expect(page.getByRole('alert')).toHaveText('Practice couldn’t start.');
         await expect(page.getByTestId('failure-detail')).toContainText(mode === 'before' ? 'Rejected before commit' : 'Committed but reply rejected');
         await page.getByRole('button', { name: 'Hide words', exact: true }).click();
