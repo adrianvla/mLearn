@@ -483,6 +483,7 @@ test('pending writes do not show committed answers; pause and restart preserve e
   expect(await page.evaluate(() => window.__reviewTest.commands.some(command => command.kind === 'reveal'))).toBe(false);
   const bounds = await page.getByTestId('review-cue').boundingBox();
   expect(bounds).not.toBeNull();
-  expect(bounds?.width).toBeLessThanOrEqual(500);
+  // The card is a 500 px column below tablet widths and at most 760 px from 768 px up.
+  expect(bounds?.width).toBeLessThanOrEqual(760);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

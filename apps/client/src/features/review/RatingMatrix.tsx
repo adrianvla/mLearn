@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { ReviewGrade, ReviewTarget } from '@mlearn/contracts';
 import { Badge } from '@mlearn/ui/badge';
@@ -7,7 +7,7 @@ import { Key } from '@mlearn/ui/key';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
-import { initialRating, rateAll, rateTarget, ratingActions, ratingGrade, ratingKey, type RatingState } from './rating';
+import { initialRating, rateAll, rateTarget, ratingActions, ratingGrade, ratingKey, tabletWidth, type RatingState } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { divider } from '@mlearn/ui/surface';
 
@@ -18,6 +18,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
   readonly focused?: boolean;
   readonly onSubmit: (grades: ReviewGrade[]) => void;
 }) {
+  const gradeSize = useWindowDimensions().width >= tabletWidth ? 'large' : 'default';
   const [state, setState] = useState(() => initialRating(focused));
   const [workedOut, setWorkedOut] = useState(false);
   const current = useRef(state);
@@ -41,7 +42,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
       <Badge key={target.id} label={target.label} variant="label" />)}</Row>
     <View style={styles.actions}>
       {ratingActions.map(action => <View key={action.key} style={styles.bulk}>
-        <Button label={state.expanded ? `All ${action.label}` : action.label} tone={action.tone} variant="pill" disabled={disabled}
+        <Button label={state.expanded ? `All ${action.label}` : action.label} tone={action.tone} variant="pill" size={gradeSize} disabled={disabled}
           onPress={() => submit(rateAll(targets, current.current, action, method))} />
       </View>)}
     </View>
@@ -66,7 +67,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
               onPress={() => apply(rateTarget(targets, current.current, ratingGrade(target.id, action, method)))} /></View>;
           })}
         </View>
-        <Row><Button label="Untested" variant="secondary" disabled={disabled}
+        <Row><Button label="Untested" variant="quiet" disabled={disabled}
             accessibilityLabel={`${target.label}: Untested`} accessibilityState={{ selected: state.drafts[target.id]?.quality === null }}
             onPress={() => apply(rateTarget(targets, current.current, { targetId: target.id, quality: null, method, easy: false }))} /></Row>
       </View>)}
@@ -74,7 +75,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
     <Row><Button label={state.expanded ? 'Close Adjust' : 'Adjust'} variant="quiet"
       accessibilityState={{ expanded: state.expanded }} disabled={disabled}
       onPress={() => update({ ...current.current, expanded: !current.current.expanded, pending: null })} />
-      <Button label="Worked out" variant="secondary" disabled={disabled}
+      <Button label="Worked out" variant="quiet" disabled={disabled}
         accessibilityState={{ selected: workedOut }} onPress={() => setWorkedOut(value => !value)} />
     </Row>
   </View>;

@@ -10,7 +10,8 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'media
   /** Flush status-bar item: no outline or fill until hovered. */
   | 'status';
 export type ButtonTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info';
-export type ButtonSize = 'default' | 'compact' | 'row';
+/** `large` sizes a pill up for tablet widths. */
+export type ButtonSize = 'default' | 'compact' | 'row' | 'large';
 export type ButtonSurface = 'content' | 'media';
 
 /** Action buttons carry their tone (danger, action, success, caution) in their fill, outline and label. */
@@ -88,6 +89,7 @@ export default StyleSheet.create(theme => ({
         ...(variant === 'pill' ? {
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
           ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 10 } : {}),
+          ...(size === 'large' ? { minHeight: 56, paddingVertical: 8 } : {}),
         } : {}),
         ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0 } : {}),
         ...(variant === 'mediaSync' || variant === 'mediaClose' ? { minHeight: touchLayout ? 44 : 40,
@@ -100,7 +102,7 @@ export default StyleSheet.create(theme => ({
     ...theme.typography[variant === 'mediaSync' ? 'subtitleOffset' : variant === 'dictionary' ? 'dictionaryMeaning'
       : variant === 'disclosure' || variant === 'option' ? surface === 'media' ? 'inspectionBody' : size === 'compact' ? 'compactAction' : 'action'
       : variant === 'navigation' ? 'navigation' : variant === 'select' ? 'caption' : variant === 'status' ? 'detail'
-      : variant === 'pill' ? size === 'compact' ? 'compactPill' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
+      : variant === 'pill' ? size === 'compact' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
       : size === 'default' ? 'action' : 'compactAction'],
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, selected, surface),

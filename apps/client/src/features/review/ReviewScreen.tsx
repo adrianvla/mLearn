@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
@@ -15,6 +15,7 @@ import { PronunciationPlayback } from '../inspector';
 import { ReviewAudio } from '../review-media';
 import { ActivityBackButton, ActivityNavigation } from '../navigation';
 import { RatingMatrix } from './RatingMatrix';
+import { tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
@@ -78,6 +79,7 @@ function ReviewWorkspace({ client, media, speech }: {
   readonly speech: SpeechHost | undefined;
 }) {
   const router = useRouter();
+  const tablet = useWindowDimensions().width >= tabletWidth;
   const params = useLocalSearchParams<{ sessionId?: string; activity?: string; packageId?: string; materialId?: string; origin?: string }>();
   const navigation = useNavigation();
   const [sessions, setSessions] = useState<ReviewSession[]>([]);
@@ -469,7 +471,7 @@ function ReviewWorkspace({ client, media, speech }: {
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>
     </ActivityNavigation>}
   </Row>}>
-    <View style={styles.workspace}>
+    <View style={styles.workspace(tablet)}>
       {readError ? <Panel><FailureNotice message={readError.message} detail={readError.detail}><Button label="Retry Review sessions" onPress={() => void refresh()} /></FailureNotice></Panel> : null}
       {loading ? <Text accessibilityLiveRegion="polite">Loading Review sessions…</Text> : null}
       {!calibrationSetup && !authoringSetup ? recentSessions : null}
@@ -514,12 +516,12 @@ function ReviewWorkspace({ client, media, speech }: {
           : session.state === 'complete' ? <Panel><Text>{purpose} complete</Text></Panel>
           : session.state === 'unavailable' ? <Panel><Text>{purpose} unavailable</Text></Panel>
           : encounter ? <>
-            <View style={styles.face} testID="review-cue">
-              <Text selectable align="center" variant={encounter.direction === 'focused' ? 'reviewFocused' : 'reviewCue'}>{encounter.cue}</Text>
+            <View style={styles.face(tablet)} testID="review-cue">
+              <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'}>{encounter.cue}</Text>
               {encounter.requiredMedia ? <ReviewAudio ref={audio} key={encounter.id} encounter={encounter} media={media}
                 disabled={blocked} onDelivery={delivery} /> : null}
               {encounter.conditions.revealed && encounter.answer !== null ?
-                <Text testID="review-answer" selectable align="center" variant="reviewExample">{encounter.answer}</Text> : null}
+                <Text testID="review-answer" selectable align="center" variant={tablet ? 'reviewExampleTablet' : 'reviewExample'}>{encounter.answer}</Text> : null}
               {spoken?.id === revealedId && spoken.text !== null ? <PronunciationPlayback key={spoken.id} client={client} speech={speech} text={spoken.text}
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
                 : spoken?.id === revealedId ? <FailureNotice message="The pronunciation couldn’t be prepared.">
@@ -621,13 +623,13 @@ const checkedBadge: Record<ValidationResult, { readonly label: string; readonly 
 
 const styles = StyleSheet.create(theme => ({
   title: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small, flexShrink: 1, minWidth: 0 },
-  workspace: { width: '100%', maxWidth: 500, alignSelf: 'center', minWidth: 0, gap: theme.spacing.medium },
+  workspace: (tablet: boolean) => ({ width: '100%', maxWidth: tablet ? 760 : 500, alignSelf: 'center', minWidth: 0, gap: tablet ? theme.spacing.large : theme.spacing.medium } as const),
   optionGroup: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, ...divider(theme, 'top') },
   sessionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,
     paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
   sessionCopy: { flexGrow: 1, flexBasis: '50%', minWidth: 0, gap: theme.spacing.tiny },
-  face: {
-    minHeight: 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
-    padding: theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'card'),
-  },
+  face: (tablet: boolean) => ({
+    minHeight: tablet ? 440 : 300, width: '100%', minWidth: 0, alignItems: 'center', justifyContent: 'center',
+    padding: tablet ? theme.spacing.section : theme.spacing.large, gap: theme.spacing.medium, ...surface(theme, 'card'),
+  } as const),
 }));

@@ -124,6 +124,11 @@ export function resolveTheme(saved: ThemeDocument) {
       reviewCue: textRole(40, 56),
       reviewExample: textRole(24, 36),
       reviewFocused: textRole(20, 30),
+      // Tablet widths: the card holds the same hierarchy at a larger size.
+      reviewCueTablet: textRole(56, 72),
+      reviewExampleTablet: textRole(32, 46),
+      reviewFocusedTablet: textRole(28, 40),
+      gradeAction: textRole(20, 28, '700'),
       pronunciationPill: textRole(16, 28, '700'),
       dictionaryMeaning: textRole(20, 28),
       dictionaryReading: textRole(16, 24),

@@ -1,10 +1,14 @@
 import type { ReviewGrade, ReviewTarget, ResponseMethod } from '@mlearn/contracts';
 
+/** Width from which the card and its controls scale up. */
+export const tabletWidth = 768;
+
+/** Grades share one tonal family from the theme's pill tones; Easy is the info tone, never an inverted block. */
 export const ratingActions = [
   { key: '1', label: 'Missed', quality: 'missed', easy: false, tone: 'negative' },
   { key: '2', label: 'Struggled', quality: 'struggled', easy: false, tone: 'warning' },
   { key: '3', label: 'Fluent', quality: 'fluent', easy: false, tone: 'positive' },
-  { key: '4', label: 'Easy', quality: 'fluent', easy: true, tone: 'neutral' },
+  { key: '4', label: 'Easy', quality: 'fluent', easy: true, tone: 'info' },
 ] as const;
 export type RatingAction = typeof ratingActions[number];
 export type RatingState = {
