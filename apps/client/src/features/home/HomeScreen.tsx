@@ -15,6 +15,7 @@ import { SourceRow } from '@mlearn/ui/source-row';
 import { Select } from '@mlearn/ui/select';
 import type { Conversation, ConversationPreview, DocumentRecord, SourceRecord, Snapshot } from '@mlearn/contracts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
+import { nativeTabBar } from '../../bootstrap/tabBar';
 import { useSourceImport } from '../source-entry';
 import { conversationPreviewText } from '../messenger';
 
@@ -128,10 +129,13 @@ export function HomeScreen() {
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
   </>;
   return <AppShell capsule={touch ? <ControlCapsule label="Destinations">
-    <Button label="Plan" variant="capsule" size="compact" onPress={openPlan} />
-    <Button label="Knowledge" variant="capsule" size="compact" onPress={openKnowledge} />
-    <Button label="Material" variant="capsule" size="compact" onPress={() => router.navigate('/materials')} />
-    <CapsuleDivider />
+    {/* The platform tab bar already carries Plan, Knowledge and Material. */}
+    {nativeTabBar ? null : <>
+      <Button label="Plan" variant="capsule" size="compact" onPress={openPlan} />
+      <Button label="Knowledge" variant="capsule" size="compact" onPress={openKnowledge} />
+      <Button label="Material" variant="capsule" size="compact" onPress={() => router.navigate('/materials')} />
+      <CapsuleDivider />
+    </>}
     <Button label="Settings" icon="settings" iconOnly variant="capsule" size="compact" onPress={openSettings} />
   </ControlCapsule> : undefined} header={<View style={styles.header}>
     <View style={[styles.topRow, touch && styles.touchTopRow]}>

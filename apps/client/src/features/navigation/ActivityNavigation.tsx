@@ -79,6 +79,8 @@ export function ActivityNavigation({ active, packageId, back, children }: Place 
 /** Touch layouts: the way back and the collection peers at the thumb, as the screen's capsule. */
 export function ActivityCapsule({ active, packageId, back }: Place) {
   const go = useDestinations(active, packageId);
+  // The platform tab bar already carries Home and the collection peers.
+  if (nativeTabBar && active !== 'review') return null;
   return <ControlCapsule label="Destinations">
     <Button label={back?.label ?? 'Home'} icon={back ? 'arrowLeft' : 'home'} iconOnly variant="capsule" size="compact"
       disabled={back?.disabled} onPress={back?.onPress ?? go.home} />
