@@ -12,7 +12,8 @@
       "bundleIdentifier": "net.kikan.mlearn.v3dev",
       "infoPlist": {
         "UIFileSharingEnabled": true,
-        "LSSupportsOpeningDocumentsInPlace": true
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "EXDevMenuShowFloatingActionButton": false
       }
     },
     "android": {
