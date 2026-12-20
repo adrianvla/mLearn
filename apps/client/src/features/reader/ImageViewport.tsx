@@ -11,6 +11,7 @@ import ImageCanvas, { type ImageCanvasRef } from './ImageCanvas';
 import { imageFrame } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
 import { useSourceAnchor } from './useSourceAnchor';
+import { surface } from '@mlearn/ui/surface';
 
 /** The same native/DOM anchor owner serves ordinary documents and original
  * image regions. Only bounded IDs/rectangles return from the content surface.
@@ -65,9 +66,9 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
         pages={pages.map(item => ({ resourceId: item.descriptor.resourceId, index: item.descriptor.pageIndex,
             page: item.page, batch: item.batch ? { regions: item.batch.regions, annotations: item.batch.annotations } : null }))}
         settings={settings} cropMode={cropMode} magnifier={magnifier} selection={selected}
-        display={{ background: theme.media.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
+        display={{ background: theme.surfaceRoles.stage.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
             selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily, pageRadius: theme.radius,
-            lens: { color: theme.media.text, background: theme.media.chrome, border: theme.media.border,
+            lens: { color: theme.media.text, background: theme.surfaceRoles.popover.background, border: theme.surfaceRoles.popover.border,
                 caption: theme.typography.detail } }}
         dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,
             style: { flex: 1 }, contentInsetAdjustmentBehavior: 'never' }}
@@ -142,17 +143,17 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
     </View>;
 }
 const styles = StyleSheet.create(theme => ({
-    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', backgroundColor: theme.media.background },
+    viewport: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden', ...surface(theme, 'stage') },
     // Translucent over the page that stays visible underneath.
     opening: { position: 'absolute', top: theme.spacing.medium, alignSelf: 'center', flexDirection: 'row', alignItems: 'center',
         gap: theme.spacing.small, paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small,
-        borderRadius: 999, backgroundColor: theme.media.chrome, _web: { userSelect: 'none' } },
+        ...surface(theme, 'popover', { capsule: true, web: { userSelect: 'none' } }) },
     failure: { position: 'absolute', top: theme.spacing.medium, alignSelf: 'center', maxWidth: 360,
-        padding: theme.spacing.medium, borderRadius: theme.radius, backgroundColor: theme.media.chrome },
+        padding: theme.spacing.medium, ...surface(theme, 'popover') },
     status: { position: 'absolute', right: theme.spacing.medium, bottom: theme.spacing.medium,
         alignItems: 'flex-end', gap: theme.spacing.small },
-    chip: { borderRadius: theme.radius, backgroundColor: theme.colors.surface },
-    spinner: { padding: theme.spacing.small, borderRadius: theme.radius, backgroundColor: theme.colors.surface },
+    chip: surface(theme, 'raised'),
+    spinner: { padding: theme.spacing.small, ...surface(theme, 'raised') },
     notice: { maxWidth: 320, padding: theme.spacing.small, gap: theme.spacing.small, alignItems: 'flex-start',
-        borderRadius: theme.radius, backgroundColor: theme.colors.surface },
+        ...surface(theme, 'raised') },
 }));

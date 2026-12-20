@@ -11,6 +11,7 @@ import { AppShell, Row } from '@mlearn/ui/layout';
 import { Dialog, dialogSidebarBreakpoint, dialogSidebarWidth } from '@mlearn/ui/dialog';
 import { TextField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
@@ -27,6 +28,9 @@ import { failure, type Failure } from '../failure';
 import { cueAnchor, displayedText, emptyMaterial, MaterialEditor, type MaterialEditorHandle } from '../material';
 import { SourceEntryScreen } from '../source-entry';
 import { useWatchTogether, WatchTogetherPanel, type PlaybackState } from '../watch-together';
+import { surface } from '@mlearn/ui/surface';
+
+const web = Platform.OS === 'web';
 type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
 };
@@ -70,6 +74,9 @@ function WatchWorkspace() {
     const id = typeof params.id === 'string' ? params.id : '';
     const insets = useSafeAreaInsets();
     const viewport = useWindowDimensions();
+    // Touch web: the way back leads the player's capsule. Native players keep their own transport.
+    const formFactor = useFormFactor();
+    const capsule = web && formFactor !== 'desktop';
     const [subtitleInset, setSubtitleInset] = useState(128);
     const [subtitleHeight, setSubtitleHeight] = useState(0);
     const [toolbarHeight, setToolbarHeight] = useState(64);
@@ -115,7 +122,7 @@ function WatchWorkspace() {
     const [updating, setUpdating] = useState(false);
     const [transcriptOpen, setTranscriptOpen] = useState(false);
     const [vocabulary, setVocabulary] = useState(false);
-    const sidebarInset = transcriptOpen && Platform.OS === 'web' && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
+    const sidebarInset = transcriptOpen && web && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
     const sourceCovered = transcriptOpen && (!vocabulary || sidebarInset === 0);
     const [playbackOpen, setPlaybackOpen] = useState(false);
     const [synchronizationOpen, setSynchronizationOpen] = useState(false);
@@ -605,7 +612,7 @@ function WatchWorkspace() {
             onBeforeNavigate={pauseAndSave}
             onChanged={changedInspection} onClose={() => { setInspection(null); setReturnedSelection(null); }} />
     ) : null;
-    const overlayTop = insets.top + toolbarHeight + (Platform.OS === 'web' ? -2 : 8);
+    const overlayTop = insets.top + toolbarHeight + (web ? -2 : 8);
     const renderSynchronizationControls = (focusTarget?: () => View | null) => window && synchronizationOpen && window.source.subtitleRevision ? (
         <MediaOverlay variant="synchronization" closeLabel="Hide synchronization"
             backdrop={sidebarInset > 0 ? 'surface' : 'source'}
@@ -659,11 +666,11 @@ function WatchWorkspace() {
         setCaptureOpen(true);
     }
     const sourceActions = <>
-                    {Platform.OS === 'web' && window ? <Select label="Playback rate" variant="media"
+                    {web && window ? <Select label="Playback rate" variant="media"
                       value={String(window.source.playbackRate)} disabled={busy}
                       options={[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: `${rate}×` }))}
                       onValueChange={rate => void changeSource(client => client.setPlaybackRate(id, Number(rate)))} /> : null}
-                    {Platform.OS === 'web' && playbackError && !playbackOpen ? <View style={styles.preferenceFeedback}>
+                    {web && playbackError && !playbackOpen ? <View style={styles.preferenceFeedback}>
                       <Text testID="playback-preference-error" accessibilityRole="alert" variant="caption" tone="media">{playbackError.message}</Text>
                     </View> : null}
                     {window ? (
@@ -716,7 +723,7 @@ function WatchWorkspace() {
                         onSeek={seekTranscript}>{transcriptOpen ? inspector : null}</Transcript>
                       <Dialog open={playbackOpen} onOpenChange={setPlaybackOpen} title="Playback and subtitles"
                          focusTarget={() => playbackOpener.current === 'offset' ? offsetTrigger.current : moreTrigger.current}>
-                        {Platform.OS !== 'web' ? <><Text>Playback rate · {window.source.playbackRate}×</Text>
+                        {!web ? <><Text>Playback rate · {window.source.playbackRate}×</Text>
                         <Row>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate =>
                           <Button key={rate} label={`${rate}×`} accessibilityLabel={`Playback rate ${rate}`}
                             variant="secondary" disabled={busy}
@@ -740,7 +747,7 @@ function WatchWorkspace() {
                         </> : null}
                         <MediaTracks client={host.client} source={window.source} busy={busy}
                           playerAudioTracks={playerAudioTracks} onChange={changeSource} />
-                        {Platform.OS === 'web' ? <>
+                        {web ? <>
                           <Text>Desktop inspection</Text>
                           <Row>{([
                             ['click', 'Click'], ['immediate', 'Immediate hover'],
@@ -793,8 +800,8 @@ function WatchWorkspace() {
                 paddingLeft: Math.max(16, windowControls) }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
                     {/* Chrome over the video recedes until the learner reaches for it. */}
-                    <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
-                        disabled={busy} onPress={() => router.dismissTo('/')} />
+                    {capsule && window && host.available ? null : <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
+                        disabled={busy} onPress={() => router.dismissTo('/')} />}
                     <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
                         {window ? displayTitle(window.source) : 'Watch'}
                     </Text></View>
@@ -813,7 +820,7 @@ function WatchWorkspace() {
                     </Text> : null}
                     {returnedSelection ? <Button label="Clear returned selection" variant="media" size="compact"
                         onPress={() => { setReturnedSelection(null); setInspection(null); }} /> : null}
-                    {Platform.OS !== 'web' ? sourceActions : null}
+                    {!web ? sourceActions : null}
                 </Row>
                 {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
                     <Button label="Retry" accessibilityLabel="Retry source" variant="secondary" onPress={() => { setError(null); setSourceReload(v => v + 1); }} />
@@ -844,9 +851,11 @@ function WatchWorkspace() {
             </View> : null}
             </View> : null}
             {window && host.available ? <>
-                <View style={styles.stage(Platform.OS === 'web' ? 0 : toolbarHeight)}>
+                <View style={styles.stage(web ? 0 : toolbarHeight)}>
                     <MediaSurface key={window.source.id} uri={host.media.uri(window.source)}
-                        controls={Platform.OS === 'web' ? sourceActions : undefined}
+                        controls={web ? sourceActions : undefined}
+                        leading={capsule ? <Button label="Home" icon="home" iconOnly variant="capsule" size="compact"
+                            disabled={busy} onPress={() => router.dismissTo('/')} /> : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
                         audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
                         onUserPlayback={together.publish}
@@ -856,7 +865,7 @@ function WatchWorkspace() {
                         }}
                         onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
                     {cues.length ? <View pointerEvents="box-none" style={[styles.subtitle(toolbarHeight + overlayInset, subtitleInset), {
-                        opacity: sourceCovered || (Platform.OS !== 'web' && inspection) ? 0 : 1,
+                        opacity: sourceCovered || (!web && inspection) ? 0 : 1,
                     }]}>
                       <ScrollView testID="subtitle-window" accessibilityLabel="Subtitles"
                         style={[styles.subtitleScroll, { height: subtitleHeight }]}
@@ -921,15 +930,15 @@ const styles = StyleSheet.create(theme => ({
     }),
     preferenceFeedback: { maxWidth: 320, flexShrink: 1 },
     screen: (top: number, bottom: number) => ({
-        flex: 1, paddingTop: top, paddingBottom: bottom, backgroundColor: theme.media.background
+        flex: 1, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'stage')
     }), toolbar: {
-        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, backgroundColor: theme.media.background,
+        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, ...surface(theme, 'stage'),
         paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small, gap: theme.spacing.small,
         _web: { paddingVertical: theme.spacing.tiny },
     }, title: {
         flex: 1, flexBasis: 120, minWidth: 0
     }, stage: (toolbarHeight: number) => ({
-        flex: 1, minHeight: 240, paddingTop: toolbarHeight, backgroundColor: theme.media.background
+        flex: 1, minHeight: 240, paddingTop: toolbarHeight, ...surface(theme, 'stage')
     }), subtitle: (toolbarHeight: number, controlsHeight: number) => ({
         position: 'absolute', left: theme.spacing.comfortable, right: theme.spacing.comfortable,
         top: toolbarHeight + theme.spacing.small, bottom: controlsHeight + theme.spacing.large,
@@ -941,6 +950,6 @@ const styles = StyleSheet.create(theme => ({
     }, status: {
         position: 'absolute', top: 80, left: theme.spacing.medium, right: theme.spacing.medium, gap: theme.spacing.small
     }, feedback: {
-        padding: theme.spacing.compact, borderRadius: theme.radius, backgroundColor: theme.media.chrome
+        padding: theme.spacing.compact, ...surface(theme, 'popover')
     }
 }));

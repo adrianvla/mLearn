@@ -4,6 +4,7 @@ import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { PronunciationContour } from '@mlearn/contracts';
 import { Icon } from './Icon';
+import { pill as pillMaterial } from './primitives/Surface';
 
 type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionReading' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body' | 'listTitle' | 'entryTitle';
 
@@ -79,12 +80,12 @@ const styles = StyleSheet.create(theme => ({
     word: (pill: boolean, compact: boolean) => ({
         maxWidth: '100%', flexDirection: 'row', alignItems: 'stretch',
         ...(pill ? {
-            borderRadius: theme.radius + (compact ? 2 : 4), backgroundColor: theme.pills.neutral.surface,
+            ...pillMaterial(theme, { tone: 'neutral' }),
             paddingHorizontal: compact ? 10 : theme.spacing.small, paddingVertical: compact ? 5 : theme.spacing.tiny,
         } : {}),
         _web: {
             display: 'inline-flex', verticalAlign: 'baseline',
-            ...(pill ? { backgroundImage: `linear-gradient(${theme.pills.neutral.top}, ${theme.pills.neutral.surface})` } : {}),
+            ...(pill ? pillMaterial(theme, { tone: 'neutral' })._web : {}),
         },
     }),
     unit: { position: 'relative', flexShrink: 1 },

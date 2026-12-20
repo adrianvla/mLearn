@@ -188,6 +188,9 @@ test can reach every button.
 - Match each pictured surface structurally first: the same regions, the same
   controls in the same regions, the same labels and states. Then hierarchy,
   typography, density and materials. Colors, blur and pixel spacing come last.
+- A golden is only a maintainer-approved screenshot: the images in
+  `docs/product/screenshots/` and images the maintainer explicitly approved. A
+  capture of the app taken before a change is a "before" capture, never a golden.
 - The goldens are edited images, sometimes staged in DevTools. They show the
   intended presentation, not proof that v2 implemented it. Build it on the v3
   owners with real data.
@@ -396,14 +399,16 @@ The agent host is a 16 GB MacBook Air with limited disk.
 ## Visual review with the maintainer
 
 `tools/review/` is how the maintainer reviews UI from a phone or laptop: a page
-showing golden and current screens, where they draw boxes on problems and tag
+showing pairs of screens (golden and current, or before and after), where they draw boxes on problems and tag
 each with a type and a scope. It replaces asking UI questions in text.
 
 **At the end of a run that changed UI**, publish a review:
 
 1. Make `.mlearn/review/<YYYYMMDD-HHMM>-<topic>/`. For each changed surface,
    capture the real running app in the golden's state and save
-   `<id>-golden.png` (a copy of the golden) and `<id>-current.png`.
+   `<id>-golden.png` (a copy of the golden) and `<id>-current.png`. A surface
+   without a golden gets a before/after pair instead: `<id>-before.png` (the app
+   before your change) and `<id>-after.png`. Never label a before capture golden.
 2. Write `manifest.json` there:
    ```json
    { "run": "<dir name>", "title": "<what changed, few words>",
@@ -411,6 +416,8 @@ each with a type and a scope. It replaces asking UI questions in text.
                  "current": "reader-epub-current.png", "summary": "<what changed, what is still off>" }],
      "questions": [{ "id": 1, "text": "<product decision>", "options": ["<a>", "<b>"], "default": "<your recommendation>" }] }
    ```
+   A before/after pair uses `"before"` and `"after"` in place of `"golden"` and
+   `"current"`; the page then labels it Before/After.
    Questions are only for product decisions you could not settle from the
    sources of truth. Always give a recommended default.
 3. Start it detached: `node tools/review/serve.mjs <dir> --notify --detach`
@@ -430,7 +437,7 @@ reviews were applied).
 It holds:
 - `questions`: the chosen option per question; a non-empty `note` overrides it.
 - `pairs.<id>.verdict`: "ok", "needs-work" or "skip".
-- `pairs.<id>.regions`: boxes with `on` ("golden" or "current"), position as
+- `pairs.<id>.regions`: boxes with `on` ("golden" or "current", or "before" or "after"), position as
   fractions of the image (`x`, `y`, `w`, `h`), `category` (missing, extra,
   position, spacing, typography, color, state, text, bug, idea), `scope` and `note`.
 - `ideas`: free-text ideas for later. These, regions with category "idea", and

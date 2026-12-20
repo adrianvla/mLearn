@@ -48,7 +48,8 @@ test('triggerless Dialog restores native accessibility focus only after closing 
               export const ScrollView = View;
               export const useWindowDimensions = () => ({ width: 390, height: 844 });
             ` : args.path === 'react-native-unistyles' ? `
-              const theme = { colors: {}, spacing: {} };
+              import { initialTheme, resolveTheme } from './packages/theme/src/theme';
+              const theme = resolveTheme(initialTheme);
               export const StyleSheet = { create: factory => factory(theme) };
               export const useUnistyles = () => ({ theme });
             ` : args.path === '@rn-primitives/dialog' ? `

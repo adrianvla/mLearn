@@ -14,7 +14,8 @@
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true,
         "NSLocalNetworkUsageDescription": "mLearn connects to your other devices on this network to sync your learning.",
-        "NSBonjourServices": ["_mlearn-sync._tcp"]
+        "NSBonjourServices": ["_mlearn-sync._tcp"],
+        "EXDevMenuShowFloatingActionButton": false
       }
     },
     "android": {

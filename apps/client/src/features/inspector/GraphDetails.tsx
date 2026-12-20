@@ -8,6 +8,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 type Props = {
     readonly client: RuntimeClient;
@@ -160,5 +161,5 @@ const styles = StyleSheet.create(theme => ({
     stack: { gap: theme.spacing.small, minWidth: 0, maxWidth: '100%',
         _web: { overflowWrap: 'anywhere' } },
     relation: { gap: theme.spacing.small, minWidth: 0, maxWidth: '100%',
-        borderTopWidth: 1, borderTopColor: theme.media.border, paddingTop: theme.spacing.small },
+        ...divider(theme, 'top', 'media'), paddingTop: theme.spacing.small },
 }));

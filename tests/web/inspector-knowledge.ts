@@ -2,8 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Opens an inspected word's claim controls and returns the control that opened them.
- * A word with a knowledge state shows it in the footer; a word without one keeps
- * "Knowledge" under Inspect, enabled once the language's annotation skill is known.
+ * A word with a knowledge state shows it under Inspect, where a word without one shows a plain
+ * "Knowledge" button, enabled once the language's annotation skill is known.
  */
 /**
  * Dismisses the desktop Inspector the way a learner does: Escape. Escape closes an open
@@ -23,13 +23,23 @@ export async function closeInspector(page: Page) {
 export async function openKnowledge(scope: Page | Locator): Promise<Locator> {
   const inspect = scope.getByRole('button', { name: 'Inspect', exact: true });
   await expect(inspect).toBeEnabled();
-  const opened = await inspect.getAttribute('aria-expanded') !== 'true';
-  if (opened) await inspect.click();
+  if (await inspect.getAttribute('aria-expanded') !== 'true') await inspect.click();
+  // Open claims cover the body, so a second call closes them through their own control.
+  const close = scope.getByRole('button', { name: 'Close Knowledge', exact: true });
+  if (await close.count()) {
+    await close.click();
+    return scope.getByRole('button', { name: /^Knowledge/ }).first();
+  }
   const stated = scope.getByRole('button', { name: /^Knowledge:/ });
   const unstated = scope.getByRole('button', { name: 'Knowledge', exact: true, disabled: false });
   await expect(stated.or(unstated).first()).toBeVisible();
   if (await stated.count() === 0) { await unstated.click(); return unstated; }
-  if (opened) await inspect.click();
   await stated.click();
   return stated;
+}
+
+/** Chooses one of the Inspector's rarer actions from its More menu. */
+export async function chooseMoreAction(page: Page, name: string) {
+  await page.getByTestId('inspector-panel').getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
 }

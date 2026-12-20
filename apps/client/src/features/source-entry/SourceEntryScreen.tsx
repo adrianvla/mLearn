@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Snapshot } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
+import { ControlCapsule } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Panel, Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
@@ -14,6 +16,7 @@ import { useSourceImport } from './useSourceImport';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { JoinWatchTogether, useWatchTogether } from '../watch-together';
+import { divider, surface } from '@mlearn/ui/surface';
 
 /** Empty Reader/Watch entry; imports retain the same shared native source owner. */
 export function SourceEntryScreen({ kind, preferredPackage }: {
@@ -24,6 +27,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const windowControls = useWindowControlsWidth();
+  const touch = useFormFactor() !== 'desktop';
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState(preferredPackage ?? '');
   const [pending, setPending] = useState(true);
@@ -55,9 +59,9 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     ? 'Cancel image opening' : sourceImport.opening === 'document' ? 'Cancel document opening' : 'Cancel opening';
   const external = kind === 'document' && host.available ? host.externalCapture : undefined;
   return <View style={styles.root(insets.bottom)}>
-    <View style={styles.header(insets.top, windowControls)}>
+    {touch ? <View style={{ height: insets.top }} /> : <View style={styles.header(insets.top, windowControls)}>
       <Button label="Home" icon="arrowLeft" size="compact" variant="secondary" onPress={() => router.dismissTo('/')} />
-    </View>
+    </View>}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
       <View style={styles.card}><Panel inset="spacious" material="solid">
@@ -106,18 +110,20 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
           onGoTo={id => router.push({ pathname: '/watch', params: { id } })} /> : null}
       </Panel></View>
     </ScrollView>
+    {touch ? <ControlCapsule label="Destinations">
+      <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" onPress={() => router.dismissTo('/')} />
+    </ControlCapsule> : null}
   </View>;
 }
 
 const styles = StyleSheet.create(theme => ({
-  root: (bottom: number) => ({ flex: 1, minHeight: 0, paddingBottom: bottom, backgroundColor: theme.media.background }),
+  root: (bottom: number) => ({ flex: 1, minHeight: 0, paddingBottom: bottom, ...surface(theme, 'stage') }),
   header: (top: number, controls: number) => ({
     flexDirection: 'row', alignItems: 'center',
     paddingTop: top + theme.spacing.small, paddingBottom: theme.spacing.small,
     // Beside the traffic lights exactly as the Reader and Watch toolbars sit, and flush without them.
     paddingLeft: Math.max(controls, theme.spacing.compact),
-    paddingRight: theme.spacing.compact, backgroundColor: theme.colors.surface,
-    borderBottomWidth: 1, borderColor: theme.colors.border,
+    paddingRight: theme.spacing.compact, ...surface(theme, 'bar', { edges: ['bottom'] }),
   }),
   scroll: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing.large },

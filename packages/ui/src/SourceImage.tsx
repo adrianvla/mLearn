@@ -5,11 +5,13 @@ import { useInteractionState } from './primitives/InteractionState';
 export function DocumentReadingCover({ text }: { readonly text: string }) {
     const interaction = useInteractionState();
     const [revealed, setRevealed] = useState(false);
-    const visible = interaction.state.hovered || revealed;
+    const visible = interaction.state.hovered || interaction.state.pressed || revealed;
     return <button type="button" aria-label={revealed ? `Hide reading annotation: ${text}` : 'Reveal reading annotation'}
         aria-pressed={revealed} title={visible ? text : undefined}
         onPointerEnter={event => { if (event.pointerType === 'mouse') interaction.handlers.onHoverIn(); }}
-        onPointerLeave={interaction.handlers.onHoverOut}
+        onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
+        onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
+        onPointerCancel={interaction.handlers.onPressOut}
         onClick={() => { interaction.handlers.onHoverOut(); setRevealed(value => !value); }}
         style={{ display: 'block', width: '100%', height: '100%', padding: 0, margin: 0, border: 0,
             background: visible ? 'transparent' : '#FFFFFF', cursor: 'help', pointerEvents: 'auto' }} />;

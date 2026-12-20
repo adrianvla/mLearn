@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import type { MaterialEdit } from '@mlearn/contracts';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../apps/client/src/features/material/content';
+import { chooseMoreAction } from './inspector-knowledge';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 
 async function installEnglish(page: Page) {
@@ -317,7 +318,7 @@ test('source proposals retain edits and atomically recover acceptance after a lo
     await page.goto(`/reader?id=${document.source.id}`);
     await page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: untracked', exact: true }).click();
     await page.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await page.getByRole('button', { name: 'Propose Material', exact: true }).click();
+    await chooseMoreAction(page, 'Propose Material');
     const dialog = page.getByRole('dialog', { name: 'Material proposals', exact: true });
     await expect(dialog.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');
     const provenance = dialog.getByText(`Source reference · ${document.source.id}`, { exact: false });

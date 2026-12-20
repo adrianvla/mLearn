@@ -11,6 +11,7 @@ import { AttachmentPlayer } from './AttachmentPlayer';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { MAX_ATTACHMENTS, formatBytes, formatRangeMs, stageFile, type MaterialMediaHost, type StagedMedia } from './media';
+import { divider, surface } from '@mlearn/ui/surface';
 
 type PreviewState =
   | { readonly state: 'pending' }
@@ -241,6 +242,6 @@ export function MaterialMedia({ host, source, base, attachments, staged, disable
 
 const styles = StyleSheet.create(theme => ({
   section: { gap: theme.spacing.compact, minWidth: 0 },
-  attachment: { gap: theme.spacing.small, paddingVertical: theme.spacing.small, borderTopWidth: 1, borderTopColor: theme.colors.border },
-  image: { width: '100%', height: 200, borderRadius: theme.radius, backgroundColor: theme.colors.surface },
+  attachment: { gap: theme.spacing.small, paddingVertical: theme.spacing.small, ...divider(theme, 'top') },
+  image: { width: '100%', height: 200, ...surface(theme, 'inset', { outline: false }) },
 }));

@@ -12,6 +12,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 type Action = { readonly origin: string; readonly run: () => Promise<void> };
 type Actions = {
@@ -283,5 +284,5 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
   </Dialog>;
 }
 const styles = StyleSheet.create(theme => ({
-  trace: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border },
+  trace: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
 }));

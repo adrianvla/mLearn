@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, View, useWindowDimensions } from 'react-na
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
 import { useInteractionState } from './primitives/InteractionState';
+import { divider, surface } from './primitives/Surface';
 
 /** Media controls share hover/focus disclosure; touch always retains a close target. */
 export function MediaOverlay({ children, controls, onClose, closeLabel, variant, testID, backdrop = 'source', focusTarget }: {
@@ -15,9 +16,9 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
 } & ({ readonly variant: 'cards'; readonly controls?: never }
     | { readonly variant: 'synchronization'; readonly controls: ReactNode })) {
     const interaction = useInteractionState();
-    const { hovered, focused } = interaction.state;
+    const { hovered, focused, pressed } = interaction.state;
     const touchLayout = useWindowDimensions().width < 720 || Platform.OS !== 'web';
-    const revealed = touchLayout || hovered || focused;
+    const revealed = touchLayout || hovered || focused || pressed;
     const focus = Platform.OS === 'web' ? {
         onFocus: interaction.handlers.onFocus,
         onBlur: interaction.handlers.onBlur,
@@ -37,7 +38,9 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     </View>;
     return <View {...focus} testID={testID} style={styles.panel(variant, revealed)}
         onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
-        onPointerLeave={interaction.handlers.onHoverOut}>
+        onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
+        onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
+        onPointerCancel={interaction.handlers.onPressOut}>
         {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(variant, revealed, backdrop)} /> : null}
         {close}
         <View style={styles.content(variant)}>
@@ -49,20 +52,15 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
 
 const styles = StyleSheet.create(theme => ({
     panel: (variant: 'cards' | 'synchronization', revealed: boolean) => ({
-        flexDirection: 'row', alignItems: variant === 'cards' ? 'flex-end' : 'center',
-        maxWidth: '100%', borderRadius: theme.radius + 4,
-        backgroundColor: variant === 'synchronization' || revealed ? theme.media.panel : 'transparent',
-        _web: { backgroundColor: 'transparent' },
+        flexDirection: 'row', alignItems: variant === 'cards' ? 'flex-end' : 'center', maxWidth: '100%',
+        ...(variant === 'synchronization' || revealed
+            ? surface(theme, 'overlay', { layer: 'container', outline: false, flat: true }) : { backgroundColor: 'transparent' }),
     }),
     material: (variant: 'cards' | 'synchronization', revealed: boolean, backdrop: 'source' | 'surface') => ({
-        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: theme.radius + 4,
-        backgroundColor: variant === 'synchronization' || revealed ? theme.media.panel : 'transparent',
-        _web: {
-            backgroundColor: variant === 'synchronization' || revealed
-                ? backdrop === 'surface' && theme.shell.light ? theme.media.panel : theme.media.translucentPanel
-                : 'transparent',
-            backdropFilter: variant === 'synchronization' || revealed ? theme.media.backdrop : undefined,
-        },
+        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+        ...(variant === 'synchronization' || revealed
+            ? surface(theme, 'overlay', { layer: 'backdrop', ...(backdrop === 'surface' && theme.shell.light ? { fill: 'opaque' } : {}) })
+            : { backgroundColor: 'transparent' }),
     }),
     content: (variant: 'cards' | 'synchronization') => ({
         // Cards fill the band, so their measured width is the space available rather than their own size.
@@ -84,7 +82,7 @@ const styles = StyleSheet.create(theme => ({
     },
     syncHeader: (revealed: boolean, touchLayout: boolean) => ({
         width: revealed ? touchLayout ? 54 : 50 : 1,
-        borderRightWidth: 1, borderRightColor: revealed ? theme.media.border : 'transparent',
+        ...divider(theme, 'right', 'media'), ...(revealed ? {} : { borderRightColor: 'transparent' }),
         paddingLeft: revealed ? 5 : 0, alignSelf: 'stretch',
         alignItems: 'flex-start', justifyContent: 'center',
     }),

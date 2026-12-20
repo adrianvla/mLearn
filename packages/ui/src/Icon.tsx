@@ -4,6 +4,7 @@ const cueArrow = 'M12 10.1976C11.9771 10.1821 11.9537 10.1669 11.93 10.152L6.943
 // One portable, stroke-based family for chrome. Icons never own hit targets.
 const paths = {
   arrowLeft: 'M19 12H5m6-6-6 6 6 6',
+  home: 'm3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z',
   chevronDown: 'm6 9 6 6 6-6',
   chevronRight: 'm9 6 6 6-6 6',
   chevronLeft: 'm15 6-6 6 6 6',
@@ -14,7 +15,9 @@ const paths = {
   pause: 'M8 5v14M16 5v14',
   stop: 'M6 6h12v12H6Z',
   send: 'm22 2-7 20-5.5-7.5L2 9Zm0 0L9.5 14.5',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  // Three filled dots: zero-length stroked dots render at a 1.7 unit stroke and read as disabled.
+  more: 'M3.25 12a1.75 1.75 0 1 0 3.5 0 1.75 1.75 0 1 0-3.5 0ZM10.25 12a1.75 1.75 0 1 0 3.5 0 1.75 1.75 0 1 0-3.5 0ZM17.25 12a1.75 1.75 0 1 0 3.5 0 1.75 1.75 0 1 0-3.5 0Z',
+  copy: 'M9 9h11v11H9ZM5 15V4h11',
   volume: 'm11 5-6 5H2v4h3l6 5Zm4 3a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
   volumeOff: 'm11 5-6 5H2v4h3l6 5Zm5 4 6 6m0-6-6 6',
   expand: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
@@ -58,7 +61,7 @@ export function Icon({ name, size = 20, color }: {
   readonly color: string;
 }) {
   const cue = name === 'previousCue' || name === 'nextCue';
-  const solid = cue || name === 'sparkle';
+  const solid = cue || name === 'sparkle' || name === 'more';
   return <Svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' || solid ? color : 'none'}
     stroke={solid ? 'none' : color} opacity={cue ? 0.6 : 1}
     strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round"

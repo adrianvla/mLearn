@@ -149,32 +149,33 @@ function renderQuestions() {
 
 function renderPair(pair) {
   const state = pairState(pair.id);
-  let mode = matchMedia('(max-width: 900px)').matches ? 'current' : 'split';
+  const { reference, candidate } = pair.sides; // labels and region keys come from the manifest
+  let mode = matchMedia('(max-width: 900px)').matches ? 'candidate' : 'split';
   let marking = false;
   const views = el('div', { class: 'views' });
   const regionList = el('div', { class: 'regions' });
   const card = el('section', { class: 'card', id: `pair-${pair.id}` });
 
-  const modeButtons = ['split', 'golden', 'current'].map((m) =>
+  const modeButtons = ['split', 'reference', 'candidate'].map((m) =>
     el('button', { 'data-mode': m, onclick: () => { mode = m; drawViews(); syncButtons(); } },
-      { split: 'Side by side', golden: 'Golden', current: 'Current' }[m]));
-  const peek = el('button', { title: 'Hold to see the golden in place of the current screen' }, 'Hold: golden');
+      m === 'split' ? 'Side by side' : pair.sides[m].label));
+  const peek = el('button', { title: `Hold to see ${reference.label.toLowerCase()} in place of ${candidate.label.toLowerCase()}` }, `Hold: ${reference.label.toLowerCase()}`);
   const markButton = el('button', { onclick: () => { marking = !marking; drawViews(); syncButtons(); } }, 'Mark problems');
   function syncButtons() {
     modeButtons.forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
     markButton.classList.toggle('on', marking);
     markButton.textContent = marking ? 'Marking: drag on the screen' : 'Mark problems';
-    peek.hidden = mode !== 'current';
+    peek.hidden = mode !== 'candidate';
   }
 
   function stage(which) {
-    const src = pair[which];
-    const img = el('img', { src: api(`/img/${encodeURIComponent(src)}`), alt: `${which} screen`, draggable: 'false' });
+    const side = pair.sides[which];
+    const img = el('img', { src: api(`/img/${encodeURIComponent(side.src)}`), alt: `${side.label} screen`, draggable: 'false' });
     const box = el('div', { class: `stage${marking ? ' marking' : ''}` }, img);
     const paint = () => {
       box.querySelectorAll('.box').forEach((b) => b.remove());
       state.regions.forEach((r, i) => {
-        if (r.on !== which) return;
+        if (r.on !== side.key) return;
         box.append(el('div', {
           class: `box${active === r.id ? ' active' : ''}`,
           style: `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`,
@@ -208,7 +209,7 @@ function renderPair(pair) {
       const r = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
       start = null; ghost?.remove(); ghost = null;
       if (r.w < 0.01 || r.h < 0.01) return; // a tap, not a box
-      const region = { id: newId(), on: which, ...round(r), category: null, scope: 'everywhere', note: '' };
+      const region = { id: newId(), on: side.key, ...round(r), category: null, scope: 'everywhere', note: '' };
       state.regions.push(region);
       active = region.id;
       if (!state.verdict) state.verdict = 'needs-work';
@@ -217,7 +218,7 @@ function renderPair(pair) {
     };
     box.addEventListener('pointerup', finish);
     box.addEventListener('pointercancel', () => { start = null; ghost?.remove(); });
-    return el('figure', {}, el('figcaption', {}, which === 'golden' ? 'Golden (target)' : 'Current app'), box);
+    return el('figure', {}, el('figcaption', {}, side.caption), box);
   }
 
   const round = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * 10000) / 10000]));
@@ -225,12 +226,12 @@ function renderPair(pair) {
   function drawViews() {
     views.replaceChildren();
     views.className = `views${mode === 'split' ? ' split' : ''}`;
-    if (mode === 'split') views.append(stage('golden'), stage('current'));
+    if (mode === 'split') views.append(stage('reference'), stage('candidate'));
     else views.append(stage(mode));
   }
-  // Hold-to-peek: swap the current image for the golden while pressed.
-  const peekOn = () => { if (mode === 'current') { mode = 'golden'; drawViews(); mode = 'current'; } };
-  const peekOff = () => { if (mode === 'current') drawViews(); };
+  // Hold-to-peek: swap the candidate image for the reference while pressed.
+  const peekOn = () => { if (mode === 'candidate') { mode = 'reference'; drawViews(); mode = 'candidate'; } };
+  const peekOff = () => { if (mode === 'candidate') drawViews(); };
   peek.addEventListener('pointerdown', peekOn);
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((t) => peek.addEventListener(t, peekOff));
 
@@ -245,7 +246,7 @@ function renderPair(pair) {
         el('button', { class: 'danger', onclick: () => { state.regions.splice(i, 1); drawViews(); drawRegions(); save(); } }, 'Delete'));
       return el('div', { class: `region${active === r.id ? ' active' : ''}`, 'data-id': r.id,
         onclick: () => { if (active !== r.id) { active = r.id; views.querySelectorAll('.stage').forEach((s) => s.paint()); regionList.querySelectorAll('.region').forEach((n) => n.classList.toggle('active', n.dataset.id === r.id)); } } },
-        el('div', { class: 'small muted' }, `Mark ${i + 1} on the ${r.on === 'golden' ? 'golden' : 'current'} screen`),
+        el('div', { class: 'small muted' }, `Mark ${i + 1} on the ${(r.on === reference.key ? reference : candidate).label.toLowerCase()} screen`),
         chips, scope,
         el('input', { type: 'text', placeholder: 'What is wrong? (optional if the type says it)', value: r.note, oninput: (e) => { r.note = e.target.value; save(); } }));
     }));

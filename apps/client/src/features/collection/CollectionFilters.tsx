@@ -11,6 +11,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 type Predicate = Exclude<CollectionFilter, { kind: 'all' | 'any' | 'not' }>;
 type Draft = { id: number; negated: boolean } & (
@@ -233,6 +234,6 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
 
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.small, minWidth: 0 },
-  group: { gap: theme.spacing.small, paddingLeft: theme.spacing.compact, borderLeftWidth: 1, borderColor: theme.colors.border },
+  group: { gap: theme.spacing.small, paddingLeft: theme.spacing.compact, ...divider(theme, 'left') },
   field: { flexGrow: 1, flexShrink: 1, flexBasis: 180, minWidth: 0 },
 }));

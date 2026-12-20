@@ -6,6 +6,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Button } from './Button';
 import type { IconName } from './Icon';
 import { DialogPortalContext } from './Dialog';
+import { inlineSurface, surface } from './primitives/Surface';
 
 type Action = {
   readonly id: string;
@@ -21,8 +22,10 @@ export const Menu = forwardRef<View, {
   readonly icon: IconName;
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
-  readonly variant?: 'media' | 'quiet';
-}>(function Menu({ label, icon, actions, disabled = false, variant = 'media' }, ref) {
+  readonly variant?: 'media' | 'quiet' | 'capsule';
+  /** Muted until hovered; a menu that holds the only route to common actions turns this off. */
+  readonly recessive?: boolean;
+}>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media' }, ref) {
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
@@ -56,7 +59,7 @@ export const Menu = forwardRef<View, {
     if (open) chosen.current = false;
   }}>
     <Primitive.Trigger ref={triggerRef} asChild disabled={blocked}>
-      <Button label={label} icon={icon} iconOnly variant={variant} recessive={variant === 'media'} size="compact" disabled={blocked}
+      <Button label={label} icon={icon} iconOnly variant={variant} recessive={recessive} size="compact" disabled={blocked}
         // Use the same click path for pointer and AT activation on web.
         // Suppress Radix's pointer-down toggle, not its menu keyboard handling.
         onPointerDown={web ? event => { if (event.nativeEvent.button === 0) event.preventDefault(); } : undefined}
@@ -71,7 +74,7 @@ export const Menu = forwardRef<View, {
         <Primitive.Content asChild side="top" align="end" sideOffset={4}
           {...(Platform.OS === 'web' ? { onCloseAutoFocus: publishChoice } : {})}
           insets={insets}>
-          <View testID="menu-surface" style={[styles.content, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border,
+          <View testID="menu-surface" style={[styles.content, inlineSurface(theme, 'raised'), {
             maxWidth: width - insets.left - insets.right, maxHeight: height - insets.top - insets.bottom }]}>
             <ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
               {actions.map(action => <Primitive.Item key={action.id} asChild textValue={action.label}
@@ -96,8 +99,7 @@ const styles = StyleSheet.create(theme => ({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     // Native actions must win hit testing over absolute source chrome too.
     zIndex: 1100, _web: { position: 'fixed' } },
-  content: { minWidth: 180, borderWidth: 1, borderRadius: theme.radius,
-    _web: { boxShadow: '0 8px 24px #00000040' } },
+  content: { minWidth: 180, ...surface(theme, 'raised') },
   scroll: { flexShrink: 1 },
   actions: { padding: theme.spacing.tiny, gap: theme.spacing.tiny },
 }));

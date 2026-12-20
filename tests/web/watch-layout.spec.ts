@@ -54,6 +54,41 @@ test('enlarged Inspector clears the whole authored cue after caption reflow @wat
   }
 });
 
+test('the narrow Inspector tray never covers the inspected cue @watch @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(90_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-narrow-cue-'));
+  const client = createRuntimeBrowserClient(nativeCore);
+  try {
+    const video = path.join(directory, 'cue.mp4');
+    const subtitles = path.join(directory, 'cue.srt');
+    await writeFile(video, 'authored media identity for the layout fixture');
+    await writeFile(subtitles, '1\n00:00:00,000 --> 00:00:10,000\nChildren came\nhome.\n');
+    await client.availablePackages();
+    await client.installPackage(client.prepareInstall('org.mlearn.english'));
+    const opened = JSON.parse(await nativeCore.invoke('runtime_execute', {
+      request: JSON.stringify({ type: 'open_source', path: video, packageId: 'org.mlearn.english' }),
+    }));
+    expect(opened).toMatchObject({ type: 'source' });
+    const sourceId = opened.window.source.id;
+    expect(JSON.parse(await nativeCore.invoke('runtime_execute', {
+      request: JSON.stringify({ type: 'attach_subtitles', sourceId, path: subtitles }),
+    }))).toMatchObject({ type: 'source' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    const cue = page.getByTestId('subtitle-window').getByTestId('annotated-text');
+    await cue.getByRole('button', { name: 'home: untracked', exact: true }).click();
+    const word = cue.getByRole('button', { name: 'home: untracked', exact: true, includeHidden: true });
+    const inspector = page.getByTestId('inspector-panel');
+    await expect(inspector).toBeVisible();
+    await expect.poll(async () => {
+      const [wordBox, panelBox] = await Promise.all([word.boundingBox(), inspector.boundingBox()]);
+      return !!wordBox && !!panelBox && (wordBox.y + wordBox.height <= panelBox.y || panelBox.y + panelBox.height <= wordBox.y);
+    }).toBe(true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 for (const width of [1200, 500, 320] as const) {
 test(`focused live word card fits the ${width}px overlay when its close control appears @watch @inspector @material`, async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);

@@ -6,6 +6,8 @@ import type { Snapshot, ThemeDocument } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Section, Row, SettingRow } from '@mlearn/ui/layout';
+import { ControlCapsule } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { TextField } from '@mlearn/ui/text-field';
 import { Dialog } from '@mlearn/ui/dialog';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
@@ -26,6 +28,7 @@ import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 type FeedbackTarget = 'runtime' | 'plugin' | 'theme';
 const failedAction: Record<FeedbackTarget, string> = {
@@ -63,6 +66,7 @@ export function SettingsScreen() {
   const params = useLocalSearchParams<{ section?: string }>();
   const { theme } = useUnistyles();
   const { width } = useWindowDimensions();
+  const touch = useFormFactor() !== 'desktop';
   const [developerMode, setDeveloperMode] = useDeveloperMode();
   const [chosen, setChosen] = useState<SectionId>(sectionLinks[params.section ?? ''] ?? 'general');
   useEffect(() => { const linked = sectionLinks[params.section ?? '']; if (linked) setChosen(linked); }, [params.section]);
@@ -146,15 +150,18 @@ export function SettingsScreen() {
   const current = sections.find(item => item.value === section)!;
   const unavailable = !host.available ? <Text muted>{unavailableHere}</Text> : null;
 
-  return <AppShell header={<>
+  const leave = () => router.canGoBack() ? router.back() : router.replace('/');
+  return <AppShell capsule={touch ? <ControlCapsule label="Settings">
+    <Button label="Home" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={leave} />
+  </ControlCapsule> : undefined} header={<>
     <View style={styles.header}>
       <View style={styles.heading}>
         <View style={styles.title}><Icon name={current.icon} size={20} color={theme.colors.text} />
           <Text variant="heading" accessibilityRole="header" selectable={false}>
             {section === 'general' ? 'Settings' : current.label}</Text></View>
       </View>
-      <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
-        onPress={() => router.canGoBack() ? router.back() : router.replace('/')} /></View>
+      {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
+        onPress={leave} /></View>}
     </View>
   </>} navigation={<View style={styles.chrome}>
     <View style={styles.search}><TextField label="Search settings" variant="search" value={search} maxLength={128}
@@ -287,5 +294,5 @@ const styles = StyleSheet.create(theme => ({
   chrome: { _web: { userSelect: 'none' } },
   search: { width: '100%', marginBottom: theme.spacing.compact },
   content: { minWidth: 0, gap: theme.spacing.large },
-  runtimeExample: { borderTopWidth: 1, borderColor: theme.colors.border, paddingTop: theme.spacing.large, gap: theme.spacing.medium },
+  runtimeExample: { ...divider(theme, 'top'), paddingTop: theme.spacing.large, gap: theme.spacing.medium },
 }));

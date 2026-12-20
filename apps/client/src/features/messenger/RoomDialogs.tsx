@@ -11,6 +11,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 
 export function SceneDialog({ client, conversation }: { readonly client: RuntimeClient; readonly conversation: Conversation }) {
   const [open, setOpen] = useState(false);
@@ -154,5 +155,5 @@ export function MemoryDialog({ client, conversation, people }: {
 const styles = StyleSheet.create(theme => ({
   grow: { flex: 1, minWidth: 0 },
   position: { width: 96 },
-  memory: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border },
+  memory: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
 }));

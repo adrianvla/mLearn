@@ -226,6 +226,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await expect(inspector.getByText('child', { exact: true }).first()).toBeVisible();
     await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
     await expect(inspector.getByText('In text: Children', { exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     const alternatives = inspector.getByRole('button', { name: /^Dictionary alternatives \(/ });
     const alternativeLabel = await alternatives.getByText(/^Dictionary alternatives \(/).boundingBox();
     const alternativeIcon = await alternatives.locator('svg').boundingBox();

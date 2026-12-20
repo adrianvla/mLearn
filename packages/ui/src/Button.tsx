@@ -6,6 +6,7 @@ import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
+import { useFormFactor } from './primitives/FormFactor';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -34,20 +35,22 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
-  const touchLayout = useWindowDimensions().width < 720;
+  // A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls.
+  const narrow = useWindowDimensions().width < 720;
+  const touchLayout = useFormFactor() !== 'desktop' || narrow;
   const interaction = useInteractionState(disabled || busy);
-  const { hovered, pressed, disabled: blocked } = interaction.state;
+  const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
   const resolvedIconPosition = iconPosition ?? (variant === 'disclosure'
     || (icon === 'chevronRight' || icon === 'chevronDown') && state.expanded !== undefined ? 'trailing' : 'leading');
   const selected = state.selected === true;
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
-  const iconSize = row ? 40 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : variant === 'select' || variant === 'mediaSelect' || variant === 'status' ? 14 : size === 'default' && variant !== 'navigation' ? 20 : 18;
+  const iconSize = row ? 40 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : variant === 'select' || variant === 'mediaSelect' || variant === 'status' ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
   const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered;
   const foreground = muted ? variant === 'status' ? theme.colors.muted : theme.media.muted
     : buttonForeground(theme, variant, tone, selected, surface);
-  const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status';
+  const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const hint = useTooltip(target, tooltip ?? (iconOnly || blocked && props.accessibilityHint ? name : undefined),
     blocked ? props.accessibilityHint : undefined);
   return (<>
@@ -69,7 +72,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, blocked && styles.disabled]}>
+        joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, focused && !blocked && styles.focus, blocked && styles.disabled]}>
       {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>

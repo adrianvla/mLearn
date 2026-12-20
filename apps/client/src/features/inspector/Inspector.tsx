@@ -6,7 +6,6 @@ import type { TextAnchor } from '@mlearn/ui/inline-word';
 import { Text } from '@mlearn/ui/text';
 import { Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
-import { Badge } from '@mlearn/ui/badge';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
 import { useRouter } from 'expo-router';
@@ -17,11 +16,13 @@ import { Pronunciation } from '../linguistic';
 import { CaptureList, MaterialEditor, emptyMaterial } from '../material';
 import { SourceActions } from '../explanation';
 import { importedBasis } from './importedBasis';
+import { shortPartOfSpeech } from './partOfSpeech';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
 export type Inspection = {
     sourceForm: string;
     context: string;
@@ -284,21 +285,39 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         : practiceRetry?.capability ?? entry?.capabilities.find(cap => cap.id === annotationCapability)?.id
             ?? entry?.capabilities[0]?.id ?? null); };
     const narrow = useWindowDimensions().width < 720;
-    const actionTriggers = useRef(new Map<string, View | null>());
-    // The claims popover sits between header and footer; secondary actions step aside so it stays readable.
-    const showSecondary = showDetails && expandedCapability === null;
-    const moreActions = (captureActions: ComponentProps<typeof Menu>['actions'] = []) => {
-        const actions = [...captureActions, ...(materialContent && !readOnlySourceReason ? [{
-            id: 'edit-before-capture', label: 'Edit before capture', disabled: busy,
-            onPress: () => setCaptureOpen(true),
-        }] : [])];
-        // Each action keeps its own button so a dialog it opens returns focus to it.
-        return showSecondary ? <Row>{actions.map(action => <Button key={action.id} label={action.label} variant="media" size="compact"
-            ref={node => { actionTriggers.current.set(action.id, node); }}
-            disabled={busy || action.disabled} onPress={action.onPress} />)}</Row> : null;
+    // Flashcard is the one primary action; every rarer action shares this menu, and dialogs it opens return focus to it.
+    const moreTrigger = useRef<View>(null);
+    const moreMenu = (captureActions: ComponentProps<typeof Menu>['actions'] = []) => {
+        const actions = [...captureActions,
+            ...(materialContent && !readOnlySourceReason ? [{
+                id: 'edit-before-capture', label: 'Edit before capture', disabled: busy, onPress: () => setCaptureOpen(true),
+            }] : []),
+            ...(entry ? [{ id: 'dictionary-source', label: 'Dictionary source', current: showSource,
+                onPress: () => setShowSource(value => !value) }] : [])];
+        return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media" compact
+            disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
+            onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} />
+            : <Menu ref={moreTrigger} label="More actions" icon="more" recessive={false} disabled={busy} actions={actions} />;
     };
+    const knowledgeControl = claim ? <Button ref={knowledgeTrigger} variant="pill" surface="media" size={narrow ? 'compact' : 'default'}
+        label={claim.label}
+        tone={claim.tone}
+        icon={narrow ? undefined : claim.icon}
+        accessibilityLabel="Knowledge"
+        accessibilityValue={{ text: claim.inferred === null ? claim.label : `${claim.label} inferred` }}
+        accessibilityHint={claim.inferred === null ? undefined : 'Confirms this'}
+        accessibilityState={{ expanded: expandedCapability !== null }}
+        disabled={busy || result?.knowledge.claim === 'unavailable' || annotationCapability === undefined}
+        onPress={() => {
+            const inferred = claim.inferred;
+            if (inferred !== null && annotationCapability && entry) void commit(client.prepareClaim(
+                { packageId, targetId: entry.targetId, capability: annotationCapability }, inferred));
+            else openClaims();
+        }} /> : <Button ref={knowledgeTrigger} size="compact" label="Knowledge" variant="media"
+        disabled={busy || annotationCapability === undefined}
+        accessibilityState={{ expanded: expandedCapability !== null }} onPress={openClaims} />;
     return (
-        <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext}
+        <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
@@ -325,6 +344,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             label={cap.label} disabled={busy || practiceRetry !== null}
                             accessibilityState={{ selected: expandedCapability === cap.id }}
                             onPress={() => setExpandedCapability(cap.id)} />)}
+                        <Button label="Close Knowledge" icon="close" iconOnly size="compact" variant="media"
+                            onPress={() => { setExpandedCapability(null); knowledgeTrigger.current?.focus(); }} />
                     </View>
                     <Text tone="media">{activeCapability.label} · {activeProjection?.status.replaceAll('_', ' ') ?? 'untracked'}</Text>
                     <Row>
@@ -361,31 +382,12 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     </>}
                 </View> : null}
             footer={<>
-                {entry && claim ? <Button ref={knowledgeTrigger} variant="pill" surface="media" size={narrow ? 'compact' : 'default'}
-                label={claim.label}
-                tone={claim.tone}
-                icon={narrow ? undefined : claim.icon}
-                accessibilityLabel="Knowledge"
-                accessibilityValue={{ text: claim.inferred === null ? claim.label : `${claim.label} inferred` }}
-                accessibilityHint={claim.inferred === null ? undefined : 'Confirms this'}
-                accessibilityState={{ expanded: expandedCapability !== null }}
-                disabled={busy || result?.knowledge.claim === 'unavailable' || annotationCapability === undefined}
-                onPress={() => {
-                    const inferred = claim.inferred;
-                    if (inferred !== null && annotationCapability) void commit(client.prepareClaim(
-                        { packageId, targetId: entry.targetId, capability: annotationCapability }, inferred));
-                    else openClaims();
-                }} /> : null}
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
-                    key={JSON.stringify([inspection.sourceAnchor, entry.targetId, selectedSense])}
-                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreActions} showSecondary={showSecondary}
+                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu}
                     candidates={[{ key: entry.targetId, content: materialContent }]} refreshKey={captureRefresh}
-                    onOpenMaterial={id => void openMaterial(id)} /> : null}
-                {/* Offered once the lookup has settled, so the controls before it are in place and it does
-                    not move under the pointer; its request then survives capture updates. */}
-                {inspection.sourceAnchor && (result || error) ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media"
-                    showSecondary={showSecondary} disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
-                    onOpenMaterial={id => void openMaterial(id)} /> : null}
+                    onOpenMaterial={id => void openMaterial(id)} />
+                    // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
+                    : result || error ? <Row>{moreMenu()}</Row> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
@@ -407,16 +409,18 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {history.length || inspection.sourceForm !== entry.headword ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}
-                <Text selectable variant="inspectionBody" tone="media">{entry.summary ?? entry.definition}</Text>
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={entry.reading} headword={entry.headword} expanded={showPronunciation} />
                 {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="media"
                     accessibilityState={{ expanded: showPronunciation }}
                     onPress={() => setShowPronunciation(value => !value)} /> : null}
-                {showDetails ? <PronunciationPlayback key={entry.targetId} client={client} speech={host.available ? host.speech : undefined}
-                    text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} /> : null}
+                <PronunciationPlayback key={entry.targetId} client={client} speech={host.available ? host.speech : undefined}
+                    text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
                 </Row>
-                {!history.length && inspection.targets.length > 1 ? <>
+                {/* The senses state the meaning in full, so the one-line gloss shows only while they are not. */}
+                {!showDetails || !entry.senses ? <Text selectable variant="inspectionBody" tone="media"
+                    numberOfLines={showDetails ? undefined : 1}>{entry.summary ?? entry.definition}</Text> : null}
+                {showDetails && !history.length && inspection.targets.length > 1 ? <>
                 <Button size="compact" label={`Dictionary alternatives (${inspection.targets.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"
                     icon={showAlternatives ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: showAlternatives }} onPress={() => setShowAlternatives(v => !v)} />
@@ -429,34 +433,25 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
                 {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary alternatives · not context-ranked</Text> : null}
                 </> : null}
-                {entry.senses ? <View style={styles.dictionary}>
-                    {entry.senses.map((sense, senseIndex) => <View key={senseIndex} style={styles.sense}>
-                        <View style={styles.metadata}>
-                            <View style={styles.tags}>
-                                {sense.labels.length ? sense.labels.map((label, labelIndex) => <View key={labelIndex} accessible accessibilityLabel={label}>
-                                    <Badge label={label.split(' (')[0]} />
-                                </View>) : sense.heading ? <Badge label={sense.heading} /> : null}
-                            </View>
-                            {(entry.senses?.length ?? 0) > 1 ? <Button label={selectedSense === sense ? 'Using this meaning' : 'Use this meaning'}
-                                accessibilityLabel={`Select sense ${senseIndex + 1} for capture`} variant="media" size="compact"
+                {showDetails ? entry.senses ? <View style={styles.dictionary}>
+                    {entry.senses.map((sense, senseIndex) => {
+                        const categories = (sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [])
+                            .map(shortPartOfSpeech).join(' · ');
+                        const choosable = (entry.senses?.length ?? 0) > 1;
+                        return <View key={senseIndex} style={styles.sense}>
+                            {categories ? <Text tone="media" muted variant="caption" selectable>{categories}</Text> : null}
+                            {choosable ? <Button variant="option" surface="media" label={sense.definitions.join('; ')}
+                                accessibilityLabel={`Sense ${senseIndex + 1}: ${sense.definitions.join('; ')}`}
                                 accessibilityState={{ selected: selectedSense === sense }}
-                                onPress={() => setSelectedSense(sense)} /> : null}
-                        </View>
-                        {sense.definitions.map((definition, definitionIndex) => (
-                            <View key={definitionIndex} style={styles.definitionRow}>
-                                <Text variant="inspectionBody" tone="media">•</Text>
-                                <View style={styles.definitionText}><Text selectable variant="inspectionBody" tone="media">{definition}</Text></View>
-                            </View>
-                        ))}
-                        {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{note}</Text>)}
-                    </View>)}
-                </View> : entry.partOfSpeech ? <View style={styles.metadata}>
-                        <Badge label={entry.partOfSpeech} />
-                    </View> : null}
+                                onPress={() => setSelectedSense(sense)} />
+                                : sense.definitions.map((definition, definitionIndex) => (
+                                    <Text key={definitionIndex} selectable variant="inspectionBody" tone="media">{definition}</Text>))}
+                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{note}</Text>)}
+                        </View>;
+                    })}
+                </View> : entry.partOfSpeech ? <Text tone="media" muted variant="caption" selectable>{shortPartOfSpeech(entry.partOfSpeech)}</Text> : null : null}
                     {showDetails ? <>
-                    {!claim ? <Button ref={knowledgeTrigger} size="compact" label="Knowledge" variant="media"
-                        disabled={busy || annotationCapability === undefined}
-                        accessibilityState={{ expanded: expandedCapability !== null }} onPress={openClaims} /> : null}
+                    <Row>{knowledgeControl}</Row>
                     <Button ref={graphTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
                         icon={showGraph ? 'chevronDown' : 'chevronRight'}
                         accessibilityState={{ expanded: showGraph }} onPress={() => setShowGraph(value => !value)} />
@@ -465,17 +460,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             knowledge.map(projection => [projection.key.capability, projection.revision])])}
                         client={client} packageId={packageId} targetId={entry.targetId}
                         packageRevision={result.packageRevision} onInspectTarget={inspectGraphTarget} /> : null}
-                    <View style={styles.metadata}>
-                        <Button size="compact" label="Dictionary source" variant="media"
-                            accessibilityState={{ expanded: showSource }} onPress={() => setShowSource(v => !v)} />
-                    </View>
+                    </> : null}
                     {showSource ? <>
                         <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text>
                         {entry.senses?.map((sense, senseIndex) => <Text key={senseIndex} tone="media" muted variant="caption" selectable>{sense.labels.join(' · ')}</Text>)}
                     </> : null}
-                    </> : null}
                 {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture Material"
-                    focusTarget={() => actionTriggers.current.get('edit-before-capture') ?? knowledgeTrigger.current}>
+                    focusTarget={() => moreTrigger.current}>
                     <MaterialEditor key={JSON.stringify([inspection.sourceAnchor, entry.targetId, selectedSense])} client={client} authoredMedia={host.available ? host.authoredMedia : null} initial={materialContent}
                         onSaved={() => setCaptureRefresh(value => value + 1)} />
                 </Dialog> : null}
@@ -489,18 +480,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
 }
 const styles = StyleSheet.create(theme => ({
     dictionary: {
-        borderTopWidth: 1, borderTopColor: theme.media.border, paddingTop: theme.spacing.compact, gap: theme.spacing.small
+        ...divider(theme, 'top', 'media'), paddingTop: theme.spacing.compact, gap: theme.spacing.small
     }, sense: {
         gap: 0
-    }, definitionRow: {
-        flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.small, marginLeft: -theme.spacing.medium
-    }, definitionText: {
-        flex: 1, minWidth: 0
-    },
-    metadata: {
-        flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small
-    }, tags: {
-        flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny, flexShrink: 1
     }, alternatives: {
         flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small
     }, pills: {

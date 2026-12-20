@@ -8,6 +8,8 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentAppearance, SourceAnchor } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
+import { useCapsuleClearance } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
@@ -22,9 +24,11 @@ import { ImageViewport, type PageNotice } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
 import { ImageRecognition } from './ImageRecognition';
 import { SourceEntryScreen } from '../source-entry';
-import { ImagePageTools, ReaderAppearancePanel, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
+import { ImagePageTools, ReaderAppearancePanel, ReaderCapsule, ReaderOptionsPanel, ReaderSourceLanguage, ReaderStatusStrip, ReaderToolbar, type ReaderPanel } from './ReaderChrome';
+import { ImageLayoutControls } from './ImageReaderControls';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
+import { divider, surface } from '@mlearn/ui/surface';
 
 export function ReaderScreen() {
     const host = useRuntime();
@@ -60,6 +64,9 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const viewport = useWindowDimensions();
     const { theme } = useUnistyles();
     const insets = useSafeAreaInsets();
+    // Touch: the book fills the screen and its controls are one capsule in the page's bottom margin.
+    const touch = useFormFactor() !== 'desktop';
+    const clearance = useCapsuleClearance();
     const wide = viewport.width >= 900 * theme.textScale;
     const roomy = viewport.width >= 1200 * theme.textScale;
     const [inspection, setInspection] = useState<Inspection | null>(null);
@@ -267,33 +274,52 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const recognitionPanel = imageMode && source ? <View style={panel === 'options' ? undefined : styles.hidden}>
         <ImageRecognition client={client} reader={imageReader} onClose={() => {
             setPanel(null); requestAnimationFrame(() => optionsToggle.current?.focus());
-        }}>{pageTools}{languageControls}</ImageRecognition>
+        }}>{touch ? <Row><ImageLayoutControls reader={imageReader} onBeforeAction={() => setInspection(null)} /></Row> : null}{pageTools}{languageControls}</ImageRecognition>
     </View> : null;
     // An image collection has no title of its own (only the picked folder's
     // name), so it is named by what it is.
     // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
     const title = !source ? '' : source.title.trim() || (source.format === 'images'
         ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
+    const toolbar = {
+        title, position, imageMode, wide, roomy, optionsRef: optionsToggle,
+        leadingInset: Math.max(windowControls, theme.spacing.small),
+        railOpen: showRail, panelOpen: panel === 'vocabulary', appearanceOpen: panel === 'appearance', optionsOpen: panel === 'options',
+        disabled: !source || reader.pending, homeDisabled: departing,
+        writingMode: source?.appearance.writingMode ?? 'auto', imageReader: imageMode ? imageReader : null,
+        previousDisabled: imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous,
+        nextDisabled: imageMode ? imageNavigationDisabled('next') : reader.pending || !next,
+        onRail: () => { if (wide) setRailOpen(value => !value); else { setPanel(null); setNarrowRailOpen(value => !value); } },
+        onHome: () => router.dismissTo('/'),
+        onWritingMode: (writingMode: DocumentAppearance['writingMode']) => changeAppearance({ writingMode }),
+        onAppearance: () => { setNarrowRailOpen(false); togglePanel('appearance'); },
+        onOptions: () => { setNarrowRailOpen(false); togglePanel('options'); },
+        onPanel: () => { setNarrowRailOpen(false); togglePanel('vocabulary'); },
+        onBeforeLayout: () => setInspection(null),
+        onPrevious: () => { setInspection(null); if (imageMode) void imageReader.go('previous'); else if (previous) void reader.navigate(previous); },
+        onNext: () => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); },
+    };
+    const statusStrip = {
+        position, status, inspectionMode, onInspectionMode: setInspectionMode,
+        annotations: imageMode ? imageReader.settings?.showOverlay ?? true : annotations,
+        onAnnotations: () => {
+            setInspection(null);
+            if (!imageMode) setAnnotations(value => !value);
+            else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
+        },
+        crop: imageMode ? { active: cropMode, disabled: toolsDisabled, onToggle: () => {
+            setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
+        } } : null,
+        controlsDisabled: !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving)),
+        notice: strip,
+    };
     return <TextColoringScope packageId={source?.packageId}>
-        <View style={styles.screen(insets.top, insets.bottom)}>
-        <ReaderToolbar title={title} position={position} imageMode={imageMode} wide={wide} roomy={roomy} optionsRef={optionsToggle}
-            leadingInset={Math.max(windowControls, theme.spacing.small)}
-            railOpen={showRail} panelOpen={panel === 'vocabulary'} appearanceOpen={panel === 'appearance'} optionsOpen={panel === 'options'}
-            disabled={!source || reader.pending} homeDisabled={departing}
-            writingMode={source?.appearance.writingMode ?? 'auto'} imageReader={imageMode ? imageReader : null}
-            previousDisabled={imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous}
-            nextDisabled={imageMode ? imageNavigationDisabled('next') : reader.pending || !next}
-            onRail={() => { if (wide) setRailOpen(value => !value); else { setPanel(null); setNarrowRailOpen(value => !value); } }}
-            onHome={() => router.dismissTo('/')}
-            onWritingMode={writingMode => changeAppearance({ writingMode })}
-            onAppearance={() => { setNarrowRailOpen(false); togglePanel('appearance'); }}
-            onOptions={() => { setNarrowRailOpen(false); togglePanel('options'); }}
-            onPanel={() => { setNarrowRailOpen(false); togglePanel('vocabulary'); }}
-            onBeforeLayout={() => setInspection(null)}
-            onPrevious={() => { setInspection(null); if (imageMode) void imageReader.go('previous'); else if (previous) void reader.navigate(previous); }}
-            onNext={() => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); }} />
-        <View style={styles.workspace}>
-            {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]} contentContainerStyle={styles.railContent} testID="reader-page-rail">
+        <View style={[styles.screen(insets.top, touch ? 0 : insets.bottom), touch && styles.page(imageMode)]}>
+        {touch ? <View style={styles.touchTitle}><Text variant="detail" tone={imageMode ? 'media' : 'content'} muted numberOfLines={1}
+            accessibilityRole="header" testID="reader-title">{title}</Text></View> : <ReaderToolbar {...toolbar} />}
+        <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
+            {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]}
+                contentContainerStyle={[styles.railContent, touch && { paddingBottom: clearance }]} testID="reader-page-rail">
                 {sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
                     ordinal={sourceWindow.firstOrdinal + index}
                     text={block.image ? block.image.alt || 'Page image' : block.text || 'Text unavailable'}
@@ -360,23 +386,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 </View>}
             </View>
             {source ? <ScrollView style={[wide ? styles.panel : styles.overlayPanel, !panel && styles.hidden]}
-                contentContainerStyle={styles.panelContent}>
+                contentContainerStyle={[styles.panelContent, touch && { paddingBottom: clearance }]}>
                 {vocabularyPanel}{sidePanel}{recognitionPanel}
             </ScrollView> : null}
         </View>
-        <ReaderStatusStrip position={position} status={status}
-            inspectionMode={inspectionMode} onInspectionMode={setInspectionMode}
-            annotations={imageMode ? imageReader.settings?.showOverlay ?? true : annotations}
-            onAnnotations={() => {
-                setInspection(null);
-                if (!imageMode) setAnnotations(value => !value);
-                else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
-            }}
-            crop={imageMode ? { active: cropMode, disabled: toolsDisabled, onToggle: () => {
-                setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
-            } } : null}
-            controlsDisabled={!source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving))}
-            notice={strip} />
+        {touch ? <ReaderCapsule toolbar={toolbar} strip={statusStrip} /> : <ReaderStatusStrip {...statusStrip} />}
         {inspection && source && host.available ? <Inspector inspection={inspection} packageId={source.packageId} client={client}
             onBeforeNavigate={reader.persist}
             onChanged={async () => {
@@ -387,18 +401,21 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
 }
 const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,
-        backgroundColor: theme.colors.background }),
+        ...surface(theme, 'pane') }),
     workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
-    rail: { width: 160, flexGrow: 0, flexShrink: 0, borderRightWidth: 1, borderColor: theme.colors.border },
+    rail: { width: 160, flexGrow: 0, flexShrink: 0, ...divider(theme, 'right') },
     railContent: { padding: theme.spacing.small, gap: theme.spacing.small },
-    overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, backgroundColor: theme.colors.surface },
+    overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, ...surface(theme, 'bar', { edges: ['right'] }) },
     canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
     // The side panel sits on the window's base material, below its cards.
-    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, borderLeftWidth: 1, borderColor: theme.colors.border,
-        backgroundColor: theme.colors.background },
+    panel: { width: 360, maxWidth: '40%', minWidth: 0, flexGrow: 0, flexShrink: 0, ...surface(theme, 'pane', { edges: ['left'] }) },
     overlayPanel: { position: 'absolute', top: 0, right: 0, bottom: 0, width: '100%', maxWidth: 360,
-        borderLeftWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.background },
+        ...surface(theme, 'pane', { edges: ['left'] }) },
     hidden: { display: 'none' },
+    // The page's own ground continues under the title and the capsule, so the controls float on the page.
+    page: (image: boolean) => surface(theme, image ? 'stage' : 'page'),
+    touchTitle: { flexShrink: 0, alignItems: 'center', justifyContent: 'center', minHeight: 28,
+        paddingHorizontal: theme.spacing.large, _web: { userSelect: 'none' } },
     panelContent: { padding: theme.spacing.medium, gap: theme.spacing.compact },
 }));

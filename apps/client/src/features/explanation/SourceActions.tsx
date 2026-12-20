@@ -1,11 +1,12 @@
 import { StyleSheet } from 'react-native-unistyles';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { ConversationGeneration, ConversationRetry, SourceAnchor } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
+import { Menu } from '@mlearn/ui/menu';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
@@ -28,14 +29,17 @@ const running = (generation: ConversationGeneration | null) =>
   generation?.status === 'pending' || generation?.status === 'streaming';
 
 /** Presentation lifetime only; the shared native generation owner owns the job. */
-export function SourceActions({ client, source, tone = 'content', explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, showSecondary = true }: {
+export function SourceActions({ client, source, tone = 'content', explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, compact = false, menuActions = [], menuTrigger }: {
   readonly client: RuntimeClient;
   readonly source: SourceAnchor;
   readonly tone?: 'content' | 'media';
   readonly explanationDisabledReason?: string;
   readonly disabled?: boolean;
-  /** Copy and proposal actions are shown only while this is true. */
-  readonly showSecondary?: boolean;
+  /** Explain and Copy are icon buttons; Copy context and Propose Material join `menuActions` in one More menu. */
+  readonly compact?: boolean;
+  readonly menuActions?: ComponentProps<typeof Menu>['actions'];
+  /** The caller's handle on the More menu, so a dialog it opens can return focus there. */
+  readonly menuTrigger?: RefObject<View | null>;
   readonly onReturnToSource?: () => void;
   readonly onOpenMaterial?: (id: string) => void;
 }) {
@@ -44,7 +48,8 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
-  const proposalTrigger = useRef<View>(null);
+  const ownTrigger = useRef<View>(null);
+  const proposalTrigger = menuTrigger ?? ownTrigger;
   const [instruction, setInstruction] = useState('');
   const submittedInstruction = useRef('');
   const instructionChanged = instruction.trim() !== submittedInstruction.current;
@@ -266,7 +271,9 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   return <View style={styles.root}>
     <Row>
       <Dialog open={open} onOpenChange={changeOpen} title="Explain selected text"
-        trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
+        trigger={compact ? <Button label="Explain" variant="media" size="compact" icon="conversation" iconOnly
+          disabled={disabled || !selected || !!explanationDisabledReason} />
+          : <Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' && !narrow ? 'conversation' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
         <Text selectable>{selected}</Text>
@@ -301,14 +308,20 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
           }} />
         </Row>
       </Dialog>
-      {showSecondary ? <>
+      {compact ? <>
+      <Button label="Copy selected text" variant="media" size="compact" icon="copy" iconOnly disabled={disabled || !selected}
+        onPress={() => void copy(selected)} />
+      <Menu ref={proposalTrigger} label="More actions" icon="more" recessive={false} disabled={disabled} actions={[...menuActions,
+        { id: 'copy-context', label: 'Copy context', disabled: !source.text, onPress: () => void copy(source.text) },
+        { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} />
+      </> : <>
       <Button label="Copy selected text" variant={variant} size="compact" disabled={disabled || !selected}
         onPress={() => void copy(selected)} />
       <Button label="Copy context" variant={variant} size="compact" disabled={disabled || !source.text}
         onPress={() => void copy(source.text)} />
       <Button ref={proposalTrigger} label="Propose Material" variant={variant} size="compact" disabled={disabled || !selected}
         onPress={() => setProposalsOpen(true)} />
-      </> : null}
+      </>}
     </Row>
     <MaterialProposalReview client={client} open={proposalsOpen} onOpenChange={setProposalsOpen}
       focusTarget={() => proposalTrigger.current} seed={null} source={source}

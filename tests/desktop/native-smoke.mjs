@@ -286,6 +286,15 @@ try {
     // Use the shared scroll/hit-target readiness before real WebDriver input.
     await click('Continue watch-fixture');
   }
+  async function leaveWatchBeforeSubtitleReplacement() {
+    // A seeked event and a visible raw cue don't acknowledge the checkpoint
+    // or finish the display reads. Home awaits the save and source cancellation
+    // before navigating. Only then can fixture IPC bypass the client queue.
+    await observeSourceView(`!document.querySelector('video') &&
+      document.querySelector('[aria-label="Continue watch-fixture"]')?.getClientRects().length`);
+    await click('Home');
+    await observedSourceView('Watch must finish departure before replacing subtitles');
+  }
   assert.equal((await native({type:'install_plugin',pluginId:'org.mlearn.english'})).type,'installed');
   const fixture=path.resolve('.mlearn/m01-ci-fixtures/watch-fixture.mp4');
   const opened=await native({type:'open_source',path:fixture,packageId:'org.mlearn.english'});
@@ -397,7 +406,11 @@ try {
   assert.ok(liveCards.every(card=>card.width > 0));
   await click(liveCards[0].label);
   await click('Inspect');
-  await text('Dictionary source');
+  // Dictionary source lives in the Inspector's More menu; choosing it again must find it marked current.
+  await click('More actions');
+  await click('Dictionary source');
+  await click('More actions');
+  await click('Dictionary source, current');
   await closeInspector();
   await observeSourceView('!document.querySelector(\'[data-testid="live-word-cards"]\')');
   await watchAction('Live word translator, current');
@@ -579,8 +592,9 @@ try {
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
   await click('came: mixed');
   await text('come');
-  // An asserted claim states its Knowledge in the footer; that control opens the claims.
-  await click('Knowledge: Known');await click('Meaning');
+  // The peek shows no Knowledge; Inspect expands to the full state, where an asserted
+  // claim states its Knowledge plainly and that control opens the claims.
+  await click('Inspect');await click('Knowledge: Known');await click('Meaning');
   await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
   await click('Withdraw Meaning claim');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
@@ -910,10 +924,10 @@ try {
   } finally {await rename(subtitleCopy+'.missing',subtitleCopy);}
 
   // An unavailable language analysis must never freeze the raw subtitle window.
+  await leaveWatchBeforeSubtitleReplacement();
   const unsupported=path.resolve('.mlearn/m01-ci-fixtures/unsupported.srt');
   await writeFile(unsupported,'1\n00:00:00,000 --> 00:00:05,000\n日本語\n\n2\n00:00:10,000 --> 00:00:15,000\n語彙\n\n3\n00:00:20,000 --> 00:00:30,000\n字幕\n');
   assert.equal((await native({type:'attach_subtitles',sourceId:id,path:unsupported})).type,'source');
-  await click('Home');
   // As in the preference probe, a raw element seek must follow real resume
   // initialization; otherwise loadedmetadata restores 20s over the test's 2s.
   await observeSourceView(`Array.from(document.querySelectorAll('video')).some(video=>
@@ -928,10 +942,11 @@ try {
   await text('日本語');
   await screenshot('watch-raw-subtitles-with-analysis-unavailable');
   // Two seeks within the same two-second bucket must still change the cue window.
+  await leaveWatchBeforeSubtitleReplacement();
   await writeFile(unsupported,'1\n00:00:00,000 --> 00:00:00,250\nChildren.\n\n2\n00:00:00,250 --> 00:00:00,500\nwalked.\n\n3\n00:00:00,500 --> 00:00:01,500\nhome.\n');
   const subsecondAttached=await native({type:'attach_subtitles',sourceId:id,path:unsupported});
   assert.equal(subsecondAttached.type,'source',JSON.stringify(subsecondAttached));
-  await click('Home');await resumeWatch();
+  await resumeWatch();
   // A Resume click finishes before React mounts the player. Subscribe to its
   // real media/initial-seek events before seeking, retaining that active element.
   const subsecondVideo=await rpc('POST', `/session/${session}/execute/async`, {script: `

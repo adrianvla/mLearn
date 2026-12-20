@@ -149,6 +149,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
             import { initialTheme, resolveTheme } from './packages/theme/src/theme';
+            export * from './packages/ui/src/primitives/Surface';
             export const View = React.forwardRef(({ children, testID }, ref) => <div ref={ref} data-testid={testID}>{children}</div>);
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight, scale: 1, fontScale: 1 });
             export const Row = View;
@@ -209,7 +210,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByTestId('context')).toHaveText('original context');
           } else if (scenario === 'inferred') {
             // Then an inference is offered with a question mark, and pressing it asserts it as a claim.
-            const known = page.locator('footer').getByRole('button', { name: 'Knowledge', exact: true });
+            const known = page.getByRole('button', { name: 'Knowledge', exact: true });
             await expect(known).toHaveText('Known?');
             await known.click();
             await expect(known).toHaveText('Known');
@@ -218,7 +219,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
               [{ packageId: 'package', targetId: 'alternative', capability: 'meaning', known: true }]);
           } else if (scenario === 'assessed') {
             // Then Review evidence reads Known without a mark, and pressing it opens claims without asserting one.
-            const known = page.locator('footer').getByRole('button', { name: 'Knowledge', exact: true });
+            const known = page.getByRole('button', { name: 'Knowledge', exact: true });
             await expect(known).toHaveText('Known');
             await known.click();
             await expect(page.getByRole('button', { name: 'Claim Meaning known', exact: true })).toBeVisible();
@@ -228,8 +229,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // When: a related target is inspected and claimed.
             await page.getByRole('button', { name: 'Graph: deep', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword deep');
-            // A word with no claim, Review evidence or inference shows no state; its claims stay under Inspect.
-            await expect(page.locator('footer').getByRole('button', { name: 'Knowledge', exact: true })).toHaveCount(0);
+            // A word with no claim, Review evidence or inference shows no state, only the plain Knowledge control.
             await expect(page.getByRole('button', { name: 'Knowledge', exact: true })).toHaveText('Knowledge');
             await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
             await page.getByRole('button', { name: 'Claim Meaning known', exact: true }).click();

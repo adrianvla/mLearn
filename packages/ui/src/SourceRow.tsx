@@ -4,6 +4,7 @@ import { Icon, type IconName } from './Icon';
 import { Progress } from './Progress';
 import { Text } from './Text';
 import { useInteractionState } from './primitives/InteractionState';
+import { surface } from './primitives/Surface';
 
 /** One source continuation target; unavailable progress stays explicitly unknown. */
 export function SourceRow({ title, detail, meta, icon, progress, disabled = false, onPress }: {
@@ -42,11 +43,10 @@ export function SourceRow({ title, detail, meta, icon, progress, disabled = fals
 const styles = StyleSheet.create(theme => ({
   row: { minHeight: 72, minWidth: 0, flexDirection: 'row', alignItems: 'center',
     gap: theme.spacing.compact, padding: theme.spacing.small + theme.spacing.tiny / 2,
-    borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius + 4,
-    backgroundColor: theme.surfaces.glass },
+    ...surface(theme, 'card') },
   info: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   metadata: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
-  hover: { backgroundColor: theme.surfaces.secondary, borderColor: theme.controls.outline },
+  hover: surface(theme, 'card', { state: 'hover' }),
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',
     outlineColor: theme.colors.accent, outlineOffset: 2 } },
   disabled: { opacity: 0.5 },

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
-import { closeInspector } from '../inspector-knowledge';
+import { chooseMoreAction, closeInspector } from '../inspector-knowledge';
 
 // PLAN M03 Review: capture a word/context and segment, edit it, repeat the capture without
 // accidental duplication, inspect the saved source and reopen it. Fail one bulk item and retry
@@ -37,8 +37,9 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await expect(inspector.getByRole('button', { name: 'Capture children', exact: true })).toHaveCount(0);
     await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('Flashcard');
-    await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Capture this context: children', exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'More actions', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Recapture', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
     await closeInspector(page);
 
     // Capture the whole subtitle segment, then capture it again: a duplicate is resolved explicitly.

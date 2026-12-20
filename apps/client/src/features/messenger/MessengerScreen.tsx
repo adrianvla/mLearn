@@ -7,6 +7,8 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { Contact, Conversation, ConversationMessage } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
+import { CapsuleDivider, ControlCapsule, useCapsuleClearance } from '@mlearn/ui/control-capsule';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Dialog } from '@mlearn/ui/dialog';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -29,6 +31,7 @@ import { CallPanel } from './CallPanel';
 import { IntegrateDialog, MemoryDialog, SceneDialog } from './RoomDialogs';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { conversationPreviewText } from './conversationPreview';
+import { divider, surface } from '@mlearn/ui/surface';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 export function MessengerScreen() {
@@ -73,6 +76,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const wide = width >= 760;
+  // Touch: the way back is at the thumb, in the list's capsule and beside the composer.
+  const touch = useFormFactor() !== 'desktop';
+  const clearance = useCapsuleClearance();
   const [tab, setTab] = useState<'chats' | 'people'>('chats');
   const [filter, setFilter] = useState('all');
   const [rail, setRail] = useState(!initialId);
@@ -195,12 +201,28 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const filtered = filter !== 'all' || !!messenger.listQuery.trim();
   const noConversations = messenger.listsReady && !filtered && chats.length === 0;
   const selectedTrace = traceId ?? [...messenger.messages].reverse().find(message => message.generationId)?.generationId ?? null;
+  const composerField = chat ? <TextField testID="conversation-composer" label="Message" placeholder="Message…" variant="composer" multiline value={messenger.draft?.text ?? ''}
+            trailing={active ? <Button label="Stop" icon="stop" iconOnly variant="quiet" size="compact"
+              disabled={messenger.busy} onPress={stop} />
+              : <Button label="Send" icon="send" iconOnly variant="quiet" size="compact"
+                disabled={messenger.busy || messenger.retry?.origin === 'composer' || !messenger.draft?.text.trim() || !participantId}
+                onPress={() => messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId)} />}
+            onChangeText={messenger.changeDraft} editable={Boolean(messenger.draft) && !messenger.busy} maxLength={8192} onBlur={messenger.saveDraftOnBlur}
+            onKeyPress={event => {
+              const native = event.nativeEvent;
+              const shift = 'shiftKey' in native && native.shiftKey === true;
+              const composing = 'isComposing' in native && native.isComposing === true;
+              const code = 'keyCode' in native && typeof native.keyCode === 'number' ? native.keyCode : undefined;
+              if (Platform.OS === 'web' && shouldSendComposer(native.key, shift, composing, code)) {
+                event.preventDefault(); if (!active && !messenger.busy) messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId);
+              }
+            }} /> : null;
   return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={styles.workspace}
     behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS !== 'web'}>
     {wide || rail ? <View style={styles.rail(wide, windowControlsWidth)}>
       <View style={styles.railHeader}><Row>
-        <Button label="Home" icon="arrowLeft" iconOnly variant="quiet" size="compact" disabled={messenger.busy}
-          onPress={() => router.dismissTo('/')} />
+        {touch ? null : <Button label="Home" icon="arrowLeft" iconOnly variant="quiet" size="compact" disabled={messenger.busy}
+          onPress={() => router.dismissTo('/')} />}
         <View style={styles.grow}><Text variant="heading">{tab === 'chats' ? 'Chats' : 'People'}</Text></View>
         {tab === 'chats' ? <ConversationEditor key={`new:${messenger.id}`} actions={actions} conversation={null}
           people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
@@ -211,8 +233,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
       <View style={styles.railControls}>
         <TextField testID="conversation-search" label={tab === 'chats' ? 'Search conversations and history' : 'Search People'} variant="search"
           placeholder="Search" value={messenger.listQuery} onChangeText={messenger.setListQuery} maxLength={256} />
-        <SegmentedControl value={tab} options={[{ value: 'chats', label: 'Chats' }, { value: 'people', label: 'People' }]}
-          onValueChange={value => setTab(value === 'people' ? 'people' : 'chats')} />
+        {touch ? null : <SegmentedControl value={tab} options={[{ value: 'chats', label: 'Chats' }, { value: 'people', label: 'People' }]}
+          onValueChange={value => setTab(value === 'people' ? 'people' : 'chats')} />}
         {tab === 'chats' ? <Select label="Conversation filter" value={filter} onValueChange={setFilter}
           options={[{ value: 'all', label: 'All conversations' }, { value: 'room', label: 'Shared history' },
             { value: 'thread', label: 'Separate history' }, { value: 'direct', label: 'Direct conversations' }]} />
@@ -222,7 +244,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {messenger.error && messenger.origin === 'rail' ? <Button label="Retry loading lists" variant="quiet" size="compact"
           onPress={messenger.refreshLists} /> : null}
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.railList} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.railList, touch && { paddingBottom: clearance }]} keyboardShouldPersistTaps="handled">
         {tab === 'chats' ? <>
           {chats.map(value => {
             const preview = messenger.previews.find(item => item.conversationId === value.id);
@@ -261,10 +283,18 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           variant="quiet" size="compact" disabled={messenger.busy}
           onPress={() => void messenger.act({ origin: 'rail', run: () => messenger.moreLists(tab === 'people') })} /> : null}
       </ScrollView>
+      {touch ? <ControlCapsule label="Destinations">
+        <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" disabled={messenger.busy}
+          onPress={() => router.dismissTo('/')} />
+        <CapsuleDivider />
+        <Button label="Chats" variant="capsule" size="compact" accessibilityState={{ selected: tab === 'chats' }} onPress={() => setTab('chats')} />
+        <Button label="People" variant="capsule" size="compact" accessibilityState={{ selected: tab === 'people' }} onPress={() => setTab('people')} />
+      </ControlCapsule> : null}
     </View> : null}
     {wide || !rail ? <View style={styles.main}>
       <View style={styles.header(wide ? 0 : windowControlsWidth)}>
-        {!wide ? <Button label="Chats and People" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
+        {/* Touch seats this beside the composer; it stays here while there is no composer to sit beside. */}
+        {!wide && (!touch || !chat || calling) ? <Button label="Chats and People" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
         <View style={styles.grow}><Text variant="section" numberOfLines={1}>{chat?.title ?? 'Messenger'}</Text>
           {chat ? <Text muted variant="caption" numberOfLines={1}>{conversationSubtitle(chat)}</Text> : null}</View>
         {chat ? <Button label={calling ? 'End call' : 'Call'} icon="phone" iconOnly variant="quiet" size="compact"
@@ -390,22 +420,12 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             options={[...(chat.kind === 'room' ? [{ value: 'scene', label: 'Whoever the scene calls for' }] : []),
               ...chat.participants.filter(id => !chat.absent.includes(id))
                 .map(id => ({ value: id, label: messenger.participants.find(contact => contact.id === id)?.name ?? id }))]} /> : null}
-          <TextField testID="conversation-composer" label="Message" placeholder="Message…" variant="composer" multiline value={messenger.draft?.text ?? ''}
-            trailing={active ? <Button label="Stop" icon="stop" iconOnly variant="quiet" size="compact"
-              disabled={messenger.busy} onPress={stop} />
-              : <Button label="Send" icon="send" iconOnly variant="quiet" size="compact"
-                disabled={messenger.busy || messenger.retry?.origin === 'composer' || !messenger.draft?.text.trim() || !participantId}
-                onPress={() => messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId)} />}
-            onChangeText={messenger.changeDraft} editable={Boolean(messenger.draft) && !messenger.busy} maxLength={8192} onBlur={messenger.saveDraftOnBlur}
-            onKeyPress={event => {
-              const native = event.nativeEvent;
-              const shift = 'shiftKey' in native && native.shiftKey === true;
-              const composing = 'isComposing' in native && native.isComposing === true;
-              const code = 'keyCode' in native && typeof native.keyCode === 'number' ? native.keyCode : undefined;
-              if (Platform.OS === 'web' && shouldSendComposer(native.key, shift, composing, code)) {
-                event.preventDefault(); if (!active && !messenger.busy) messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId);
-              }
-            }} />
+          {touch && !wide ? <View style={styles.composerRow}>
+            <ControlCapsule label="Conversation" placement="inline">
+              <Button label="Chats and People" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={() => setRail(true)} />
+            </ControlCapsule>
+            <View style={styles.grow}>{composerField}</View>
+          </View> : composerField}
           <ActionFeedback actions={actions} origin="composer" />
         </View>}
       </> : !messenger.pending ? <View style={styles.empty}>
@@ -426,10 +446,10 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
 }
 
 const styles = StyleSheet.create(theme => ({
-  screen: (top: number, bottom: number) => ({ flex: 1, minHeight: 0, paddingTop: top, paddingBottom: bottom, backgroundColor: theme.shell.canvas }),
+  screen: (top: number, bottom: number) => ({ flex: 1, minHeight: 0, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'page') }),
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
-  rail: (wide: boolean, controls: number) => ({ width: wide ? 300 : '100%', minWidth: 0, backgroundColor: theme.shell.navigation,
-    borderRightWidth: wide ? 1 : 0, borderColor: theme.colors.border, paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
+  rail: (wide: boolean, controls: number) => ({ width: wide ? 300 : '100%', minWidth: 0,
+    ...surface(theme, 'pane', { edges: wide ? ['right'] : [] }), paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
   railHeader: { paddingHorizontal: theme.spacing.compact },
   railControls: { gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
   railList: { gap: theme.spacing.tiny, paddingHorizontal: theme.spacing.small, paddingBottom: theme.spacing.medium },
@@ -438,7 +458,7 @@ const styles = StyleSheet.create(theme => ({
   grow: { flex: 1, minWidth: 0 },
   header: (controls: number) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.comfortable,
     paddingLeft: Math.max(theme.spacing.comfortable, controls),
-    gap: theme.spacing.small, borderBottomWidth: 1, borderColor: theme.colors.border }),
+    gap: theme.spacing.small, ...divider(theme, 'bottom') }),
   tools: { paddingHorizontal: theme.spacing.comfortable, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
   closedTools: { display: 'none' },
   scroll: { flex: 1, minHeight: 0 },
@@ -447,10 +467,10 @@ const styles = StyleSheet.create(theme => ({
   messageRow: { alignItems: 'flex-start', gap: theme.spacing.tiny, paddingBottom: theme.spacing.medium },
   authoredRow: { alignItems: 'flex-end' },
   bubble: { maxWidth: '92%', minWidth: 0, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
-    borderRadius: theme.radius * 2, borderBottomLeftRadius: theme.radius / 2,
-    borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.surfaces.secondary },
-  authoredBubble: { backgroundColor: theme.surfaces.authored, borderBottomLeftRadius: theme.radius * 2, borderBottomRightRadius: theme.radius / 2 },
-  composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, borderTopWidth: 1, borderColor: theme.colors.border },
+    ...surface(theme, 'message', { tail: 'start' }) },
+  authoredBubble: surface(theme, 'authoredMessage', { tail: 'end' }),
+  composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: theme.spacing.small },
+  composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, ...divider(theme, 'top') },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.large,
-    gap: theme.spacing.small, backgroundColor: theme.shell.content },
+    gap: theme.spacing.small, ...surface(theme, 'bar') },
 }));

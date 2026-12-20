@@ -13,9 +13,11 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, type Inspection } from '../inspector';
 import { LinguisticWord, TextColoringScope } from '../linguistic';
 import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
-import { ActivityNavigation } from '../navigation';
+import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { divider, surface } from '@mlearn/ui/surface';
 
 const preparationLabel: Record<CollectionPreparationStatus['phase'], string> = {
   preparing: 'Preparing words', cancelling: 'Stopping', succeeded: 'Words ready', cancelled: 'Preparation stopped', failed: 'Preparation failed',
@@ -26,6 +28,7 @@ export function KnowledgeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ packageId?: string }>();
   const compact = useWindowDimensions().width < 700;
+  const touch = useFormFactor() !== 'desktop';
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
   const appliedRoutePackage = useRef(params.packageId);
@@ -196,7 +199,8 @@ export function KnowledgeScreen() {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
-  return <TextColoringScope packageId={packageId}><AppShell contentInset="none" header={<>
+  return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
+    capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
     <ActivityNavigation active="knowledge" packageId={packageId}>
       <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
     </ActivityNavigation>
@@ -370,16 +374,15 @@ const styles = StyleSheet.create(theme => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny,
     paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small },
   gridEntry: { minWidth: 96, maxWidth: '100%',
-    gap: theme.spacing.tiny, borderWidth: 1, borderColor: theme.colors.border,
-    borderRadius: theme.radius, backgroundColor: theme.colors.background },
+    gap: theme.spacing.tiny, ...surface(theme, 'inset') },
   gridWord: { minWidth: 0, alignSelf: 'stretch' },
   gridSelection: { alignItems: 'center', paddingHorizontal: theme.spacing.tiny, paddingBottom: theme.spacing.tiny },
   notice: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.compact, gap: theme.spacing.small },
   columns: { flexDirection: 'row', paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.compact,
-    gap: theme.spacing.compact, backgroundColor: theme.colors.surface, borderBottomWidth: 1, borderColor: theme.colors.border },
+    gap: theme.spacing.compact, ...surface(theme, 'bar', { edges: ['bottom'] }) },
   entry: (compact: boolean) => ({ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center',
     gap: compact ? theme.spacing.tiny : theme.spacing.compact, paddingHorizontal: theme.spacing.medium,
-    paddingVertical: theme.spacing.compact, borderBottomWidth: 1, borderColor: theme.colors.border }),
+    paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') }),
   word: (compact: boolean) => ({ flex: compact ? undefined : 3, minWidth: 0, alignItems: 'flex-start' }),
   meaning: (compact: boolean) => ({ flex: compact ? undefined : 5, minWidth: 0 }),
   level: (compact: boolean) => ({ width: compact ? undefined : 80, minWidth: 0 }),

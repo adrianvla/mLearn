@@ -1,4 +1,4 @@
-import { Children, type PropsWithChildren, type ReactNode } from 'react';
+import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -7,11 +7,16 @@ import { Text } from './Text';
 import { useWindowMaterial } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
+import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
+import { useFormFactor } from './primitives/FormFactor';
+import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
-export function AppShell({ header, navigation, contentInset = 'standard', children }: PropsWithChildren<{
+export function AppShell({ header, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
   readonly header: ReactNode;
   readonly navigation?: ReactNode;
+  /** Touch layouts: the screen's floating control capsule. The content ends above it. */
+  readonly capsule?: ReactNode;
   readonly contentInset?: 'standard' | 'none';
 }>) {
   const insets = useSafeAreaInsets();
@@ -20,7 +25,12 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
   const windowMaterial = useWindowMaterial();
   // Keep the scroll viewport itself below desktop overlay traffic lights;
   // padding inside scrolling navigation would disappear as the user scrolls.
-  const top = Platform.OS === 'web' && compact ? Math.max(insets.top, 28) : insets.top;
+  // A touch screen has no window titlebar over the content: only its own safe area applies.
+  const touch = useFormFactor() !== 'desktop';
+  const clearance = useCapsuleClearance();
+  // The content keeps clear of a capsule only while one is mounted: a screen may hand over an element that renders nothing.
+  const [docked, setDocked] = useState(false);
+  const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
     <BackdropLayer style={styles.material(windowMaterial)} />
     {navigation ? <ScrollView
@@ -30,10 +40,10 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
     </ScrollView> : null}
     <View style={styles.main(!!navigation, windowMaterial)}>
       <ScrollView testID="app-shell-header" scrollEnabled={compact}
-        style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact)}
+        style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
       <View style={styles.shellScroll}>
-        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={styles.shellBody(!!navigation && !compact, contentInset)}
+        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), docked ? { paddingBottom: clearance } : null]}
           keyboardShouldPersistTaps="handled">
           <View style={styles.shellContent(contentInset)}>{children}</View>
         </ScrollView>
@@ -41,6 +51,7 @@ export function AppShell({ header, navigation, contentInset = 'standard', childr
         <BackdropLayer style={styles.headerFade(!!navigation, windowMaterial)} />
       </View>
     </View>
+    <CapsulePresence.Provider value={setDocked}>{capsule}</CapsulePresence.Provider>
   </View>;
 }
 const interactive = 'button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]';
@@ -63,14 +74,14 @@ export function Panel({ children, inset = 'standard', material = 'glass', onPres
 }>) {
   const interaction = useInteractionState();
   const content = <>
-    {material === 'card' ? <View pointerEvents="none" style={styles.cardTint} /> : null}
     {children}
   </>;
   if (!onPress) return <View testID={testID} style={styles.panel(inset, material)}>{content}</View>;
   return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
     {...interaction.handlers}
     onPress={event => { if (!pressedInside(event)) onPress(); }}
-    style={[styles.panel(inset, material), interaction.state.hovered && styles.panelHover]}>{content}</Pressable>;
+    style={[styles.panel(inset, material), (interaction.state.hovered || interaction.state.pressed) && styles.panelHover,
+      interaction.state.pressed && styles.panelPressed]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
 export function Section({ title, children }: PropsWithChildren<{ readonly title: string }>) {
@@ -113,17 +124,15 @@ const styles = StyleSheet.create((theme) => ({
   navigationViewport: (compact: boolean) => ({
     width: compact ? '100%' : 200, maxHeight: compact ? '35%' : undefined,
     flexGrow: 0, flexShrink: compact ? 1 : 0,
-    borderRightWidth: compact ? 0 : 1, borderBottomWidth: compact ? 1 : 0,
-    borderColor: theme.colors.border,
+    ...divider(theme, compact ? 'bottom' : 'right'),
   }),
   shell: (top: number, bottom: number, compact: boolean, windowMaterial: boolean) => ({
-    flex: 1, minHeight: 0, backgroundColor: windowMaterial && theme.shell.windowTint ? 'transparent' : theme.shell.navigation,
+    flex: 1, minHeight: 0, ...(windowMaterial && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
     paddingTop: top, paddingBottom: bottom, flexDirection: compact ? 'column' : 'row',
   }),
   material: (windowMaterial: boolean) => ({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: windowMaterial && theme.shell.windowTint ? theme.shell.windowTint : 'transparent',
-    _web: windowMaterial ? { backdropFilter: theme.shell.windowFilter, WebkitBackdropFilter: theme.shell.windowFilter } : {},
+    ...(windowMaterial ? surface(theme, 'window') : {}),
   }),
   navigation: (compact: boolean) => ({
     width: compact ? '100%' : 200, paddingHorizontal: theme.spacing.compact,
@@ -134,18 +143,17 @@ const styles = StyleSheet.create((theme) => ({
   }),
   main: (sidebar: boolean, windowMaterial: boolean) => ({
     flex: 1, minWidth: 0, minHeight: 0,
-    backgroundColor: sidebar ? theme.shell.content : windowMaterial && theme.shell.windowTint ? 'transparent' : theme.colors.background,
-    _web: sidebar ? {} : { backgroundImage: `linear-gradient(180deg, transparent 0%, transparent 30%, ${theme.shell.canvas} 130%)` },
+    ...(sidebar ? surface(theme, 'bar') : windowMaterial && theme.shell.windowTint ? { backgroundColor: 'transparent' } : surface(theme, 'pane')),
+    ...(sidebar ? {} : fadeInto(theme.shell.canvas)),
   }),
-  shellHeader: (sidebar: boolean) => ({
+  shellHeader: (sidebar: boolean, touch: boolean) => ({
     flexShrink: 0, gap: sidebar ? theme.spacing.tiny : theme.spacing.small, paddingHorizontal: sidebar ? theme.spacing.section + theme.spacing.small : theme.spacing.large,
-    paddingTop: sidebar ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
-    paddingBottom: sidebar ? theme.spacing.small : theme.spacing.medium,
+    paddingTop: sidebar || touch ? theme.spacing.medium : theme.spacing.section + theme.spacing.small,
+    paddingBottom: sidebar || touch ? theme.spacing.small : theme.spacing.medium,
   }),
   headerFade: (sidebar: boolean, windowMaterial: boolean) => {
-    const behind = sidebar ? theme.shell.content : windowMaterial && theme.shell.windowTint ? null : theme.colors.background;
-    return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium,
-      _web: behind ? { backgroundImage: `linear-gradient(180deg, ${behind}, transparent)` } : {} };
+    const behind = sidebar ? theme.surfaceRoles.bar.background : windowMaterial && theme.shell.windowTint ? null : theme.surfaceRoles.pane.background;
+    return { position: 'absolute', top: 0, left: 0, right: 0, height: theme.spacing.medium, ...(behind ? fadeFrom(behind) : {}) };
   },
   headerViewport: (compact: boolean) => ({
     flexGrow: 0, flexShrink: compact ? 1 : 0, maxHeight: compact ? '35%' : undefined,
@@ -159,31 +167,27 @@ const styles = StyleSheet.create((theme) => ({
     paddingBottom: theme.spacing.large, alignItems: 'center' }),
   shellContent: (inset: 'standard' | 'none') => ({ width: '100%', maxWidth: inset === 'none' ? undefined : 1184, gap: inset === 'none' ? 0 : theme.spacing.comfortable }),
   panel: (inset: 'standard' | 'compact' | 'spacious', material: 'glass' | 'solid' | 'card') => ({
-    backgroundColor: material === 'solid' || material === 'card' ? theme.colors.surface : theme.surfaces.glass,
-    borderRadius: theme.radius + 4, borderWidth: 1, borderColor: theme.colors.border,
+    ...surface(theme, 'card', material === 'glass' ? {} : { fill: 'opaque' }),
     padding: inset === 'compact' ? material === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
       : inset === 'spacious' ? theme.spacing.large : theme.spacing.medium, gap: theme.spacing.compact }),
-  panelHover: { borderColor: theme.controls.outline },
-  cardTint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    borderRadius: theme.radius + 4, backgroundColor: theme.surfaces.card },
+  panelHover: surface(theme, 'card', { state: 'hover' }),
+  panelPressed: { transform: [{ scale: 0.99 }] },
   stack: { gap: theme.spacing.compact },
   section: { gap: theme.spacing.small },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
-  sectionMarker: { width: 2, height: theme.typography.groupTitle.fontSize, borderRadius: 1, backgroundColor: theme.colors.muted },
+  sectionMarker: { height: theme.typography.groupTitle.fontSize, ...divider(theme, 'left', 'strong') },
   // A row nested in another wrapping row stays within it, so its own children wrap instead of overflowing.
   row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact, maxWidth: '100%' }),
-  setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, borderBottomWidth: 1, borderColor: theme.colors.border },
+  setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
   tile: { flexGrow: 1, flexBasis: 160, minWidth: 0, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: theme.spacing.small, paddingVertical: theme.spacing.small,
-    paddingHorizontal: theme.spacing.compact, borderRadius: theme.radius, borderWidth: 1,
-    borderColor: theme.colors.border, backgroundColor: theme.surfaces.card },
-  facts: { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radius,
-    backgroundColor: theme.surfaces.card, overflow: 'hidden' },
+    paddingHorizontal: theme.spacing.compact, ...surface(theme, 'inset') },
+  facts: { ...surface(theme, 'inset'), overflow: 'hidden' },
   fact: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, rowGap: theme.spacing.tiny,
     paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
-  factDivided: { borderTopWidth: 1, borderColor: theme.colors.border },
+  factDivided: divider(theme, 'top'),
   factLabel: { flexBasis: 150, flexGrow: 0, flexShrink: 0 },
   factValue: { flexBasis: 200, flexGrow: 1, flexShrink: 1, minWidth: 0 },
 }));

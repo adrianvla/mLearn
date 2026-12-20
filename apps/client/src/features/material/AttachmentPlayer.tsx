@@ -2,6 +2,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
+import { surface } from '@mlearn/ui/surface';
 
 export type AttachmentPlaybackEvent =
   | { readonly kind: 'started' | 'completed' | 'interrupted' }
@@ -42,5 +43,5 @@ export function AttachmentPlayer({ uri, label, height, disabled = false, onPlayb
 }
 
 const styles = StyleSheet.create(theme => ({
-  player: (height: number) => ({ width: '100%', height, borderRadius: theme.radius, backgroundColor: theme.colors.background }),
+  player: (height: number) => ({ width: '100%', height, ...surface(theme, 'inset', { outline: false }) }),
 }));

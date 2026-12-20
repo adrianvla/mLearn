@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Text } from './Text';
@@ -7,9 +8,13 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
+import { surface } from './primitives/Surface';
+import { SheetGrabber } from './primitives/SheetGrabber';
+import { useFormFactor } from './primitives/FormFactor';
+import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
-export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false }: PropsWithChildren<{
+export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false }: PropsWithChildren<{
     title: string;
     anchor: TextAnchor;
     onClose: () => void;
@@ -20,6 +25,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     sourceContext?: string;
     alwaysShowContext?: boolean;
     opaque?: boolean;
+    /** Touch drawer: the content asks for the tall detent, as the learner can with the grabber. */
+    expanded?: boolean;
 }>) {
     const window = useWindowDimensions();
     const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
@@ -27,7 +34,14 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const { theme } = useUnistyles();
     // Bright content needs a denser backing, including message sources; it stays translucent.
     const solid = opaque || theme.shell.light;
-    const material = solid ? theme.media.denseTranslucentPanel : theme.media.translucentPanel;
+    const insets = useSafeAreaInsets();
+    // A touch device gets one bottom drawer at any width; a pointer window keeps the anchored panel.
+    const drawer = useFormFactor() !== 'desktop';
+    const { lift, setLift } = useSourceLift();
+    const applied = useRef(lift); applied.current = lift;
+    const [raised, setRaised] = useState(false);
+    const [panelHeight, setPanelHeight] = useState(0);
+    // Where the word sits with the screens at rest: a measurement includes the lift applied at that moment.
     const [bounds, setBounds] = useState<TextBounds>(anchor);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
@@ -42,7 +56,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         let revision = 0;
         const measure = () => {
             const current = ++revision;
-            anchor.measure(value => {
+            anchor.measure(measured => {
+                const value = { ...measured, y: measured.y + applied.current };
                 if (active && current === revision)
                     setBounds(previous => previous.x === value.x && previous.y === value.y &&
                         previous.width === value.width && previous.height === value.height ? previous : value);
@@ -51,8 +66,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         const stop = anchor.subscribe?.(measure);
         measure();
         return () => { active = false; stop?.(); };
-    }, [anchor, width, height, theme.textScale, theme.spacing.medium]);
-    const desktop = Platform.OS === 'web' && width >= 720;
+    }, [anchor, width, height, theme.textScale, theme.spacing.medium, lift]);
+    const desktop = !drawer && Platform.OS === 'web' && width >= 720;
     // A region applies only to the anchored desktop panel; compact layouts use the full width.
     const region = desktop ? anchor.region : undefined;
     const regionX = region?.x ?? 0;
@@ -66,9 +81,27 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const anchored = desktop && Math.max(above, below) >= readableHeight;
     const preferredHeight = 350 * theme.textScale;
     const placeAbove = above >= Math.min(preferredHeight, height * 0.72) || above >= below;
+    // A tray never covers the inspected cue: below it when it fits, above it when only that side fits, over it only when neither does.
+    const trayGap = 32;
+    const belowRoom = height - bounds.y - bounds.height - trayGap;
+    const aboveRoom = bounds.y - trayGap;
+    const trayBelow = !anchored && !drawer && belowRoom >= readableHeight;
+    const trayAbove = !anchored && !drawer && !trayBelow && aboveRoom >= readableHeight;
+    const trayHeight = Math.min(height - 40, Math.max(height * 0.75, readableHeight));
+    const tall = drawer && (raised || expanded || !!popover);
+    // The tallest drawer still leaves the inspected word, with the spacing the lift keeps around it, in view.
+    const drawerLimit = height - insets.top - Math.max(44,
+        Math.min(height * 0.25, bounds.height + theme.spacing.small + theme.spacing.compact));
     const maxHeight = anchored
         ? Math.min(preferredHeight, placeAbove ? above : below)
-        : Math.min(height - 40, Math.max(height * 0.75, readableHeight));
+        : drawer ? tall ? drawerLimit : Math.min(drawerLimit, Math.max(height * 0.46, Math.min(readableHeight + insets.bottom, height * 0.7)))
+        : trayBelow ? Math.min(trayHeight, belowRoom) : trayAbove ? Math.min(trayHeight, aboveRoom) : trayHeight;
+    // Raise the screens just far enough that the inspected word sits above the drawer, never past the top edge.
+    const wanted = drawer && panelHeight ? Math.round(Math.max(0, Math.min(
+        bounds.y + bounds.height + theme.spacing.compact - (height - panelHeight),
+        bounds.y - insets.top - theme.spacing.small))) : 0;
+    useLayoutEffect(() => { setLift(wanted); }, [wanted, setLift]);
+    useLayoutEffect(() => () => setLift(0), [setLift]);
     return (
         <DialogPortalContext.Provider value={portal}><Primitive.Root open onOpenChange={open => { if (!open) onClose(); }}>
             <Primitive.Portal>
@@ -88,14 +121,14 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                             event.preventDefault();
                             anchor.restoreFocus();
                         }}>
-                            <View ref={contentRef} testID="inspector-panel" style={[
+                            <View ref={contentRef} testID="inspector-panel"
+                                onLayout={drawer ? event => setPanelHeight(event.nativeEvent.layout.height) : undefined} style={[
                                 styles.panel,
                                 {
-                                    backgroundColor: Platform.OS === 'web' ? 'transparent' : anchored ? theme.media.panel : theme.media.chrome,
-                                    borderColor: theme.media.border,
-                                    borderRadius: theme.radius + 4,
                                     width: panelWidth,
                                     maxHeight,
+                                    // The tall detent is a height, not a limit: short content still fills the drawer.
+                                    height: drawer && (raised || expanded) ? maxHeight : undefined,
                                     minHeight: popover ? Math.min(maxHeight,
                                         headerHeight + footerHeight + (desktop ? 240 : 340) * theme.textScale) : undefined,
                                 },
@@ -105,9 +138,13 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     ...(placeAbove
                                         ? { bottom: height - bounds.y + 12 }
                                         : { top: bounds.y + bounds.height + 12 }),
+                                } : trayAbove ? {
+                                    position: 'absolute', left: (width - panelWidth) / 2, bottom: height - bounds.y + 12,
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
+                                drawer ? [styles.drawer, { paddingBottom: insets.bottom, paddingHorizontal: Math.max(0, (width - 640) / 2) }] : null,
                             ]}>
-                                <BackdropLayer style={[styles.material, { backgroundColor: anchored ? material : theme.media.chrome }]} />
+                                <BackdropLayer style={styles.material(anchored ? solid ? 'dense' : undefined : 'opaque', drawer)} />
+                                {drawer ? <SheetGrabber expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
                                 <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
@@ -124,8 +161,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-                                    {(!anchored || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
+                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={[styles.scroll, tall && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+                                    {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
                                 {footer ? <ScrollView testID="inspector-footer"
@@ -154,15 +191,16 @@ const styles = StyleSheet.create(theme => ({
             position: 'fixed', zIndex: 1000
         }
     }, panel: {
-        overflow: 'hidden', borderWidth: 1, _web: {
-            boxShadow: '0 18px 50px -10px #00000055'
-        }
-    }, material: {
+        overflow: 'hidden', ...surface(theme, 'overlay', { layer: 'container' })
+    }, drawer: {
+        width: '100%', alignSelf: 'stretch', marginHorizontal: 0, marginBottom: 0,
+        ...surface(theme, 'overlay', { layer: 'container', sheet: true })
+    }, material: (fill: 'dense' | 'opaque' | undefined, sheet: boolean) => ({
         // Keep blur off the content ancestor so an attached popover can blur
         // the dictionary text beneath it, not inherit a nested backdrop root.
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        _web: { backdropFilter: theme.media.backdrop }
-    }, header: {
+        ...surface(theme, 'overlay', { layer: 'backdrop', ...(fill ? { fill } : {}), ...(sheet ? { sheet: true as const } : {}) })
+    }), header: {
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: theme.spacing.small, flexShrink: 0,
         paddingHorizontal: theme.spacing.medium, paddingTop: theme.spacing.medium, paddingBottom: theme.spacing.small
     }, heading: {
@@ -173,20 +211,20 @@ const styles = StyleSheet.create(theme => ({
         marginTop: -theme.spacing.small, marginRight: -theme.spacing.small
     }, scroll: {
         flexShrink: 1, minHeight: 0
+    }, tallScroll: {
+        // Keeps the footer at the bottom of a drawer taller than its content.
+        flexGrow: 1
     }, body: {
         gap: theme.spacing.compact, paddingHorizontal: theme.spacing.medium, paddingBottom: theme.spacing.medium
     }, footer: {
-        flexGrow: 0, flexShrink: 0, borderTopWidth: 1, borderTopColor: theme.media.border,
-        backgroundColor: theme.media.footer
+        flexGrow: 0, flexShrink: 0, ...surface(theme, 'overlayBar', { edges: ['top'] })
     }, footerContent: {
         padding: theme.spacing.small, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: theme.spacing.small
     }, footerWrap: {
         flexWrap: 'wrap'
     }, popover: (opaque: boolean) => ({
         position: 'absolute', left: theme.spacing.medium, right: theme.spacing.medium, maxWidth: 360,
-        borderWidth: 1, borderColor: theme.media.border, borderRadius: theme.radius / 2,
-        backgroundColor: theme.media.chrome, _web: { backgroundColor: opaque ? theme.media.panel : theme.media.translucentPanel,
-            backdropFilter: theme.media.backdrop, boxShadow: '0 8px 24px #00000040' }
+        ...surface(theme, 'popover', opaque ? { fill: 'opaque' } : {})
     }), popoverContent: {
         padding: theme.spacing.small, gap: theme.spacing.small
     }

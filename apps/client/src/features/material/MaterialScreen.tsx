@@ -18,7 +18,8 @@ import { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 import { MaterialProposalReview } from './MaterialProposalReview';
 import { emptyMaterial } from './content';
 import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
-import { ActivityNavigation } from '../navigation';
+import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -52,6 +53,7 @@ function focus(target: View | NativeText | null | undefined) {
 export function MaterialScreen() {
   const { theme } = useUnistyles();
   const compact = useWindowDimensions().width < 700;
+  const touch = useFormFactor() !== 'desktop';
   const [viewOptions, setViewOptions] = useState(false);
   const [gridWidth, setGridWidth] = useState(0);
   const columns = Math.max(1, Math.floor((gridWidth + theme.spacing.medium) / (280 + theme.spacing.medium)));
@@ -297,7 +299,8 @@ export function MaterialScreen() {
       setEditor({ key: `manual:${Date.now()}`, content: emptyMaterial(packageId), trigger: 'add',
         items: currentItems.current, window: currentWindow.current, returnToOrigin: false });
     }} />;
-  return <AppShell contentInset="none" header={<>
+  return <AppShell contentInset="none"
+    capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
     <Row>
       <ActivityNavigation active="material" packageId={packageId}>
         <Text ref={collectionHeading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Material</Text>

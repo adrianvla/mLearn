@@ -43,6 +43,7 @@
   "tests/web/journeys/m19.spec.ts": ["@m19"],
   "tests/web/journeys/m20.spec.ts": ["@m20"],
   "tools/institution.mjs": ["@m20"],
+  "tests/web/journeys/m23.spec.ts": ["@m23"],
   "tests/web/messenger-native-fixture.ts": ["@messenger"],
   "tests/web/inspector-knowledge.ts": ["@inspector", "@knowledge"],
   "tests/web/collection-actions.ts": ["@collection"],
