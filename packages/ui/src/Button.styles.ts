@@ -2,7 +2,8 @@ import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
 import { extendedHit, pointerLayout } from './primitives/PointerLayout';
-import { pill, shape, surface as roleSurface, surfaceState } from './primitives/Surface';
+import { pill, shape, surface as roleSurface, surfaceInteraction } from './primitives/Surface';
+import { compose, interactionFeedback, pressMotion } from './primitives/Capability';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** One choice in a list of alternatives: left-aligned, transparent until selected. */
@@ -116,17 +117,20 @@ export default StyleSheet.create(theme => ({
   rowTitle: { ...theme.typography.listTitle, color: theme.colors.text, flex: 1, minWidth: 0 },
   rowMeta: { ...theme.typography.detail, color: theme.colors.muted, flexShrink: 0 },
   rowDetail: { ...theme.typography.caption, color: theme.colors.muted },
-  disabled: { opacity: 0.5 },
   // Neighbours overlap by one border so a joined row draws a single divider.
   joined: (position: 'start' | 'middle' | 'end') => ({
     ...(position !== 'start' ? { borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginLeft: -1 } : {}),
     ...(position !== 'end' ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}),
   }),
-  hover: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface) => toned(variant, tone) || variant === 'pill'
-    ? pill(theme, { tone, palette: surface, hovered: true })
-    : variant === 'primary' ? surfaceState(theme, 'accent', 'hover')
-    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure' || variant === 'capsule'
-      ? surfaceState(theme, 'popover', 'hover') : surfaceState(theme, 'control', 'hover'),
-  pressed: { transform: [{ scale: 0.98 }] },
-  focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 } },
+  // The surface role's hover, press motion, focus ring and disabled fade, layered in that order.
+  interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
+    const state = { hovered, pressed, focused, disabled };
+    return compose(
+      surfaceInteraction(theme, state, toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
+        : { role: variant === 'primary' ? 'accent'
+          : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure' || variant === 'capsule'
+            ? 'popover' : 'control' }).style,
+      pressMotion(state).style,
+      interactionFeedback(theme, state).style);
+  },
 }));

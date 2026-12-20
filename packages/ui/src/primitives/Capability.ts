@@ -1,0 +1,102 @@
+import type { ResolvedTheme } from '@mlearn/theme';
+import type { InteractionState } from './InteractionState';
+
+export type InteractionFlag = keyof InteractionState;
+
+/** A style a capability contributes. `_web` holds web-only keys, which Unistyles resolves per stylesheet entry. */
+export type StyleFragment = { readonly [key: string]: unknown; readonly _web?: { readonly [key: string]: unknown } };
+
+/** What a capability contributes for each interaction flag, `null` where the flag changes nothing it owns.
+ * A full record: adding a flag to `InteractionState` fails to compile until every capability decides. */
+export type PerFlag<Style extends StyleFragment> = { readonly [Flag in InteractionFlag]: Style | null };
+
+/** A capability's output. `handlers` only where the capability owns the events. */
+export type Capability<Style extends StyleFragment, Handlers = undefined> = Handlers extends undefined
+  ? { readonly style: Style } : { readonly style: Style; readonly handlers: Handlers };
+
+/** Precedence of flags, lowest first: a later flag wins where two write the same key. */
+const precedence: { readonly [Flag in InteractionFlag]: number } = { hovered: 0, pressed: 1, focused: 2, disabled: 3 };
+export const interactionFlags = (Object.keys(precedence) as InteractionFlag[]).sort((a, b) => precedence[a] - precedence[b]);
+
+/** The flags a control shows: a disabled control neither lights up under the pointer nor draws a focus ring.
+ * Press passes through, since a forced inspection state may combine it with disabled. */
+export function shownState(state: InteractionState): InteractionState {
+  return { ...state, hovered: state.hovered && !state.disabled, focused: state.focused && !state.disabled };
+}
+
+type Intersect<Union> = (Union extends unknown ? (value: Union) => void : never) extends (value: infer All) => void ? All : never;
+
+/** Layers fragments in order: later keys win, `_web` merges one level deep as separate stylesheet entries would. */
+export function compose<const Fragments extends readonly (StyleFragment | null | undefined)[]>(
+  ...fragments: Fragments
+): Intersect<NonNullable<Fragments[number]>> {
+  let web: { [key: string]: unknown } | undefined;
+  const style: { [key: string]: unknown } = {};
+  for (const fragment of fragments) {
+    if (!fragment) continue;
+    const { _web, ...rest } = fragment;
+    Object.assign(style, rest);
+    if (_web) web = { ...web, ..._web };
+  }
+  return (web ? { ...style, _web: web } : style) as Intersect<NonNullable<Fragments[number]>>;
+}
+
+export function byFlag<Style extends StyleFragment>(state: InteractionState, perFlag: PerFlag<Style>): Style {
+  const shown = shownState(state);
+  return compose(...interactionFlags.map(flag => shown[flag] ? perFlag[flag] : null)) as Style;
+}
+
+type Handler = ((event: never) => void) | null | undefined;
+type EventOf<Caller extends Handler> = NonNullable<Caller> extends (event: infer Event) => void ? Event : never;
+type Chained<Caller extends { readonly [name: string]: Handler }> = { [Name in keyof Caller]-?: (event: EventOf<Caller[Name]>) => void };
+
+/** Runs each capability handler, then the caller's handler of the same name with the event. */
+export function chainHandlers<Caller extends { readonly [name: string]: Handler }>(
+  own: { readonly [Name in keyof Caller]-?: () => void }, caller: Caller,
+): Chained<Caller> {
+  const chained: { [name: string]: (event: never) => void } = {};
+  for (const name of Object.keys(own) as (keyof Caller & string)[]) {
+    chained[name] = (event: never) => { own[name](); caller[name]?.(event); };
+  }
+  return chained as Chained<Caller>;
+}
+
+export type FeedbackStyle = { readonly opacity?: number; readonly _web?: {
+  readonly outlineWidth: number; readonly outlineStyle: 'solid'; readonly outlineColor: string; readonly outlineOffset: number } };
+
+/** Keyboard focus draws the accent ring outside the control's edge; a disabled control fades. */
+export function interactionFeedback(theme: ResolvedTheme, state: InteractionState): Capability<FeedbackStyle> {
+  return { style: byFlag<FeedbackStyle>(state, {
+    hovered: null,
+    pressed: null,
+    focused: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 } },
+    disabled: { opacity: 0.5 },
+  }) };
+}
+
+export type MotionStyle = { readonly transform?: [{ scale: number }] };
+
+/** A pressed control gives slightly under the finger or pointer. */
+export function pressMotion(state: InteractionState, scale = 0.98): Capability<MotionStyle> {
+  return { style: byFlag<MotionStyle>(state, {
+    hovered: null,
+    pressed: { transform: [{ scale }] },
+    focused: null,
+    disabled: null,
+  }) };
+}
+
+export type TooltipControl = {
+  readonly name: string;
+  readonly tooltip?: string;
+  readonly iconOnly: boolean;
+  /** Why the control is unavailable, from its accessibility hint. */
+  readonly hint?: string;
+};
+
+/** The hover hint a control shows: the caller's hint; else an icon-only control's name, or an unavailable
+ * control's name with the reason. Rendering, timing and pointer events stay with `useTooltip`. */
+export function tooltipContent(state: InteractionState, control: TooltipControl): { readonly title?: string; readonly detail?: string } {
+  const reason = state.disabled ? control.hint : undefined;
+  return { title: control.tooltip ?? (control.iconOnly || reason ? control.name : undefined), detail: reason };
+}

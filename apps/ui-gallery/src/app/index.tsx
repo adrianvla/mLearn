@@ -12,9 +12,10 @@ import { useGallerySettings, type ForcedState, type GallerySettings } from '../G
 import { surface } from '@mlearn/ui/surface';
 
 const scales = ['0.85', '1', '1.25', '1.5'];
-const states: readonly { value: ForcedState; label: string }[] = [
-  { value: 'none', label: 'Live' }, { value: 'hovered', label: 'Hover' }, { value: 'pressed', label: 'Pressed' },
-  { value: 'focused', label: 'Focus' }, { value: 'disabled', label: 'Disabled' }];
+// A record, so a new interaction state fails to compile until the gallery can force it.
+const stateLabels: { readonly [State in ForcedState]: string } = {
+  none: 'Live', hovered: 'Hover', pressed: 'Pressed', focused: 'Focus', disabled: 'Disabled' };
+const states = (Object.keys(stateLabels) as ForcedState[]).map(value => ({ value, label: stateLabels[value] }));
 
 function Control({ label, children }: { readonly label: string; readonly children: React.ReactNode }) {
   return <View style={styles.control}><Text variant="detail" muted>{label}</Text>{children}</View>;
