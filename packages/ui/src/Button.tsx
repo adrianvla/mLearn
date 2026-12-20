@@ -6,6 +6,7 @@ import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
+import { chainHandlers, tooltipContent } from './primitives/Capability';
 import { useFormFactor } from './primitives/FormFactor';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
@@ -51,18 +52,13 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const foreground = muted ? variant === 'status' ? theme.colors.muted : theme.media.muted
     : buttonForeground(theme, variant, tone, selected, surface);
   const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
-  const hint = useTooltip(target, tooltip ?? (iconOnly || blocked && props.accessibilityHint ? name : undefined),
-    blocked ? props.accessibilityHint : undefined);
+  const tip = tooltipContent(interaction.state, { name, tooltip, iconOnly, hint: props.accessibilityHint });
+  const hint = useTooltip(target, tip.title, tip.detail);
+  const handlers = chainHandlers(interaction.handlers, { onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur });
   return (<>
     <Pressable {...props} {...hint.handlers}
       {...(Platform.OS === 'web' && accessibilityRole === 'button' ? { 'aria-pressed': state.selected } : {})}
-      ref={target} accessibilityRole={accessibilityRole}
-      onHoverIn={event => { interaction.handlers.onHoverIn(); onHoverIn?.(event); }}
-      onHoverOut={event => { interaction.handlers.onHoverOut(); onHoverOut?.(event); }}
-      onPressIn={event => { interaction.handlers.onPressIn(); onPressIn?.(event); }}
-      onPressOut={event => { interaction.handlers.onPressOut(); onPressOut?.(event); }}
-      onFocus={event => { interaction.handlers.onFocus(); onFocus?.(event); }}
-      onBlur={event => { interaction.handlers.onBlur(); onBlur?.(event); }}
+      ref={target} accessibilityRole={accessibilityRole} {...handlers}
       accessibilityLabel={Platform.OS === 'web' && accessibilityValue?.text ? `${name}: ${accessibilityValue.text}` : name}
       accessibilityValue={Platform.OS === 'web' ? undefined : accessibilityValue}
       accessibilityState={state}
@@ -72,7 +68,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, focused && !blocked && styles.focus, blocked && styles.disabled]}>
+        joined && styles.joined(joined), styles.interaction(variant, tone, surface, hovered, pressed, focused, blocked)]}>
       {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>

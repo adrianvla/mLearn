@@ -1,0 +1,95 @@
+/// <reference types="node" />
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initialTheme, resolveTheme } from '../../packages/theme/src/theme';
+import type { InteractionState } from '../../packages/ui/src/primitives/InteractionState';
+import {
+  chainHandlers, compose, interactionFeedback, interactionFlags, pressMotion, tooltipContent, type StyleFragment,
+} from '../../packages/ui/src/primitives/Capability';
+import { surfaceInteraction, surfaceState, pill } from '../../packages/ui/src/primitives/Surface';
+
+const theme = resolveTheme(initialTheme);
+const flagNames: readonly (keyof InteractionState)[] = ['hovered', 'pressed', 'focused', 'disabled'];
+const everyState: readonly InteractionState[] = Array.from({ length: 16 }, (_, bits) => ({
+  hovered: (bits & 1) !== 0, pressed: (bits & 2) !== 0, focused: (bits & 4) !== 0, disabled: (bits & 8) !== 0,
+}));
+const label = (state: InteractionState) => flagNames.filter(flag => state[flag]).join('+') || 'idle';
+const keys = (style: StyleFragment) => {
+  const { _web, ...rest } = style;
+  return [...Object.keys(rest), ...Object.keys(_web ?? {}).map(key => `_web.${key}`)];
+};
+
+test('the precedence order lists every interaction flag exactly once', () => {
+  assert.deepEqual([...interactionFlags].sort(), [...flagNames].sort());
+  assert.deepEqual(interactionFlags, ['hovered', 'pressed', 'focused', 'disabled']);
+});
+
+test('feedback draws the focus ring only while an enabled control is focused and fades every disabled control', () => {
+  const ring = { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 };
+  for (const state of everyState) {
+    const expected = {
+      ...(state.disabled ? { opacity: 0.5 } : {}),
+      ...(state.focused && !state.disabled ? { _web: ring } : {}),
+    };
+    assert.deepEqual(interactionFeedback(theme, state).style, expected, label(state));
+  }
+});
+
+test('press motion follows the pressed flag in every state, a forced disabled press included', () => {
+  for (const state of everyState) {
+    assert.deepEqual(pressMotion(state).style, state.pressed ? { transform: [{ scale: 0.98 }] } : {}, label(state));
+  }
+  assert.deepEqual(pressMotion({ hovered: false, pressed: true, focused: false, disabled: false }, 0.99).style,
+    { transform: [{ scale: 0.99 }] });
+});
+
+test('the surface capability layers the role or pill hover only while an enabled control is hovered', () => {
+  for (const state of everyState) {
+    const shown = state.hovered && !state.disabled;
+    assert.deepEqual(surfaceInteraction(theme, state, { role: 'control' }).style,
+      shown ? surfaceState(theme, 'control', 'hover') : {}, `control ${label(state)}`);
+    assert.deepEqual(surfaceInteraction(theme, state, { pill: { tone: 'positive', palette: 'media' } }).style,
+      shown ? pill(theme, { tone: 'positive', palette: 'media', hovered: true }) : {}, `pill ${label(state)}`);
+  }
+});
+
+test('the control capabilities own disjoint style keys in every state, so their order cannot change a result', () => {
+  for (const state of everyState) {
+    const parts = [surfaceInteraction(theme, state, { pill: { tone: 'negative' } }).style, pressMotion(state).style,
+      interactionFeedback(theme, state).style];
+    const owned = parts.flatMap(keys);
+    assert.equal(new Set(owned).size, owned.length, `${label(state)}: ${owned.join(', ')}`);
+    assert.deepEqual(compose(...parts), compose(...[...parts].reverse()), label(state));
+  }
+});
+
+test('compose layers later fragments over earlier ones and merges their web styles', () => {
+  assert.deepEqual(compose({ opacity: 1, _web: { cursor: 'pointer', filter: 'none' } }, null, undefined,
+    { opacity: 0.5, _web: { filter: 'brightness(1.08)' } }),
+  { opacity: 0.5, _web: { cursor: 'pointer', filter: 'brightness(1.08)' } });
+  assert.deepEqual(compose({ opacity: 1 }, null), { opacity: 1 });
+  assert.deepEqual(compose(), {});
+});
+
+test('chained handlers run the capability first, then the caller with the event', () => {
+  const calls: string[] = [];
+  const handlers = chainHandlers(
+    { onHoverIn: () => calls.push('own hover'), onBlur: () => calls.push('own blur') },
+    { onHoverIn: (event: string) => calls.push(`caller hover ${event}`), onBlur: null },
+  );
+  handlers.onHoverIn('pointer');
+  handlers.onBlur('focus' as never);
+  assert.deepEqual(calls, ['own hover', 'caller hover pointer', 'own blur']);
+});
+
+test('the hover hint names icon-only and unavailable controls and gives the reason only while disabled', () => {
+  for (const state of everyState) {
+    const reason = state.disabled ? 'Open a source first' : undefined;
+    assert.deepEqual(tooltipContent(state, { name: 'Play', iconOnly: true }), { title: 'Play', detail: undefined }, label(state));
+    assert.deepEqual(tooltipContent(state, { name: 'Play', iconOnly: false, hint: 'Open a source first' }),
+      { title: reason ? 'Play' : undefined, detail: reason }, label(state));
+    assert.deepEqual(tooltipContent(state, { name: 'Play', iconOnly: false, tooltip: 'Play from here', hint: 'Open a source first' }),
+      { title: 'Play from here', detail: reason }, label(state));
+    assert.deepEqual(tooltipContent(state, { name: 'Play', iconOnly: false }), { title: undefined, detail: undefined }, label(state));
+  }
+});
