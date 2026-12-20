@@ -1,5 +1,5 @@
 import type { ResolvedTheme, SurfaceMaterial, SurfaceRole } from '@mlearn/theme';
-import { byFlag, type Capability } from './Capability';
+import { byFlag, type Capability, type SurfaceLayer } from './Capability';
 import type { InteractionState } from './InteractionState';
 
 export type { SurfaceRole } from '@mlearn/theme';
@@ -76,11 +76,14 @@ export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'ho
 }
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string; readonly _web?: { readonly filter?: string } };
+type InteractionMaterial = { readonly role: SurfaceRole } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's.
  * The control's base material stays with `surface`/`pill`; this layers only what the state changes. */
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
-  material: { readonly role: SurfaceRole } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } }): Capability<SurfaceStateStyle> {
+  material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
+export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
+  material: InteractionMaterial): Capability<SurfaceStateStyle> {
   return { style: byFlag<SurfaceStateStyle>(state, {
     hovered: 'role' in material ? surfaceState(theme, material.role, 'hover') : pill(theme, { ...material.pill, hovered: true }),
     pressed: null,
