@@ -67,10 +67,6 @@ jobs:
       - name: Exercise actual iOS UI and Rust persistence
         timeout-minutes: 20
         shell: bash
-        # After the post-provisioning restart the XCTest driver needed 133s to
-        # serve (50642217242), past Maestro's 120s iOS default.
-        env:
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
         run: |
           set -euo pipefail
           runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and ".iOS-" in x["identifier"]]; assert r, "No installed iOS runtime"; print(sorted(r, key=lambda x:tuple(map(int,x["version"].split("."))))[-1]["identifier"])')
