@@ -291,8 +291,8 @@ test can reach every button.
 
 **Which tests to run.**
 - Cheap checks always run, every time: `npm test`, `npm run typecheck`,
-  `npm run lint`, `npm run check:contracts` and the Rust owner tests of crates
-  you touched.
+  `npm run lint`, `npm run check:gallery`, `npm run check:contracts` and the
+  Rust owner tests of crates you touched. Run all of them before every push.
 - Expensive tests are selected: the Playwright web suite (`tests/web`, each
   native test starts a real runtime), desktop E2E and mobile flows. Locally, run
   only the ones affected by your change; CI runs all of them on push.
