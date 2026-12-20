@@ -36,7 +36,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   useImperativeHandle(ref, () => target.current as View);
   const touchLayout = useWindowDimensions().width < 720;
   const interaction = useInteractionState(disabled || busy);
-  const { hovered, pressed, disabled: blocked } = interaction.state;
+  const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
   const resolvedIconPosition = iconPosition ?? (variant === 'disclosure'
     || (icon === 'chevronRight' || icon === 'chevronDown') && state.expanded !== undefined ? 'trailing' : 'leading');
@@ -69,7 +69,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, blocked && styles.disabled]}>
+        joined && styles.joined(joined), hovered && !blocked && styles.hover(variant, tone, surface), pressed && styles.pressed, focused && !blocked && styles.focus, blocked && styles.disabled]}>
       {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>

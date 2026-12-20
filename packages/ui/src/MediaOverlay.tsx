@@ -16,9 +16,9 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
 } & ({ readonly variant: 'cards'; readonly controls?: never }
     | { readonly variant: 'synchronization'; readonly controls: ReactNode })) {
     const interaction = useInteractionState();
-    const { hovered, focused } = interaction.state;
+    const { hovered, focused, pressed } = interaction.state;
     const touchLayout = useWindowDimensions().width < 720 || Platform.OS !== 'web';
-    const revealed = touchLayout || hovered || focused;
+    const revealed = touchLayout || hovered || focused || pressed;
     const focus = Platform.OS === 'web' ? {
         onFocus: interaction.handlers.onFocus,
         onBlur: interaction.handlers.onBlur,
@@ -38,7 +38,9 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     </View>;
     return <View {...focus} testID={testID} style={styles.panel(variant, revealed)}
         onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
-        onPointerLeave={interaction.handlers.onHoverOut}>
+        onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
+        onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
+        onPointerCancel={interaction.handlers.onPressOut}>
         {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(variant, revealed, backdrop)} /> : null}
         {close}
         <View style={styles.content(variant)}>

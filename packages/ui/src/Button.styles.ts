@@ -125,4 +125,5 @@ export default StyleSheet.create(theme => ({
     : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'disclosure'
       ? surfaceState(theme, 'popover', 'hover') : surfaceState(theme, 'control', 'hover'),
   pressed: { transform: [{ scale: 0.98 }] },
+  focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 2 } },
 }));

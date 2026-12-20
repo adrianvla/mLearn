@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { surface } from './primitives/Surface';
+import { surface, surfaceState } from './primitives/Surface';
 import { Text } from './Text';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
@@ -31,7 +31,8 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const id = useId();
   const inputRef = useRef<TextInput>(null);
   const interaction = useInteractionState(props.editable === false);
-  const focused = interaction.state.focused;
+  const { focused, hovered, pressed, disabled: blocked } = interaction.state;
+  const engaged = !blocked && (hovered || pressed);
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const compact = multiline && variant === 'default' && multilineSize === 'compact';
   const growing = variant === 'composer' || compact;
@@ -65,10 +66,14 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     accessibilityHint={props.accessibilityHint ?? help}
     placeholderTextColor={theme.colors.muted}
     style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720),
-      variant === 'default' && focused && styles.focus]} />;
-  return <View style={styles.field}>
-    {variant === 'search' ? <View style={[styles.search, focused && styles.focus]}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
-      : variant === 'composer' ? <View style={[styles.composer, focused && styles.focus]}>{input}
+      variant === 'default' && engaged && styles.hover, variant === 'default' && focused && styles.focus]} />;
+  return <View style={styles.field}
+    onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
+    onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
+    onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
+    onPointerCancel={interaction.handlers.onPressOut}>
+    {variant === 'search' ? <View style={[styles.search, engaged && styles.hover, focused && styles.focus]}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
+      : variant === 'composer' ? <View style={[styles.composer, engaged && styles.hover, focused && styles.focus]}>{input}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}</View>
       : <>{variant === 'default' ? <View style={styles.label}><Text nativeID={id} variant="caption">{label}</Text>
         {help ? <Help text={help} /> : null}</View> : null}{input}</>}
@@ -83,6 +88,8 @@ const styles = StyleSheet.create((theme) => ({
     ...surface(theme, 'control') },
   composer: { flexDirection: 'row', alignItems: 'flex-end', ...surface(theme, 'control') },
   trailing: { padding: theme.spacing.tiny },
+  // A field is already the lightest fill, so the control role's hover wash would not show; the card role's also changes the outline.
+  hover: surfaceState(theme, 'card', 'hover'),
   // The ring sits on whichever element draws the field's border.
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 0 } },
   input: (multiline: boolean, search: boolean, composer: boolean, compact: boolean, height: number | null, touchLayout: boolean) => {

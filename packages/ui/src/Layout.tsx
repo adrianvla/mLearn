@@ -70,7 +70,8 @@ export function Panel({ children, inset = 'standard', material = 'glass', onPres
   return <Pressable testID={testID} accessibilityLabel={accessibilityLabel}
     {...interaction.handlers}
     onPress={event => { if (!pressedInside(event)) onPress(); }}
-    style={[styles.panel(inset, material), interaction.state.hovered && styles.panelHover]}>{content}</Pressable>;
+    style={[styles.panel(inset, material), (interaction.state.hovered || interaction.state.pressed) && styles.panelHover,
+      interaction.state.pressed && styles.panelPressed]}>{content}</Pressable>;
 }
 export function Stack({ children }: PropsWithChildren) { return <View style={styles.stack}>{children}</View>; }
 export function Section({ title, children }: PropsWithChildren<{ readonly title: string }>) {
@@ -160,6 +161,7 @@ const styles = StyleSheet.create((theme) => ({
     padding: inset === 'compact' ? material === 'card' ? theme.spacing.compact : theme.spacing.small + theme.spacing.tiny / 2
       : inset === 'spacious' ? theme.spacing.large : theme.spacing.medium, gap: theme.spacing.compact }),
   panelHover: surface(theme, 'card', { state: 'hover' }),
+  panelPressed: { transform: [{ scale: 0.99 }] },
   stack: { gap: theme.spacing.compact },
   section: { gap: theme.spacing.small },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
