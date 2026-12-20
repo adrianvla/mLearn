@@ -21,8 +21,8 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
     let stop: (() => void) | undefined;
     subscribeWindowControls(width => { if (active) setWindowControls(width); })
       .then(unsubscribe => { if (active) stop = unsubscribe; else unsubscribe(); })
-      // A window that can't report its state has no native traffic lights to leave room for.
-      .catch(() => { if (active) setWindowControls(0); });
+      // Without resize events the inset read at startup stands: it is 0 wherever no lights are drawn.
+      .catch(() => { /* kept: the startup inset is already the right default */ });
     return () => { active = false; stop?.(); };
   }, []);
   const [viewPreferences, setViewPreferences] = useState<ViewPreferences | null>(null);

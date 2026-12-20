@@ -69,6 +69,7 @@ export function resolveTheme(saved: ThemeDocument) {
       // measured tint until the native renderer's composition matches.
       quiet: lightSurface ? 'transparent' : '#00000059',
       // One height for every control that can share a row (buttons, selects, fields), so siblings align.
+      // Buttons never fall below the 44 px hit target; compact only describes the dense search input.
       height: { regular: 36, compact: 32, touch: 44 },
     },
     shell: { navigation: document.colors.background, content: document.colors.surface, light: lightSurface,

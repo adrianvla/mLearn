@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
-import { pointerLayout } from './primitives/PointerLayout';
+import { extendedHit, pointerLayout } from './primitives/PointerLayout';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** Flush status-bar item: no outline or fill until hovered. */
@@ -24,6 +24,13 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
     : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? theme.media.text : theme.colors.text;
 }
 
+/** Variants whose pointer height is not the shared control height keep their own and get no hit padding. */
+const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant === 'pill' || variant === 'dictionary' || variant === 'mediaSync' || variant === 'mediaClose';
+
+/** Pointer buttons at the shared control height are shorter than a hit target, so the element itself grows past its surface. */
+const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
+  pointerLayout(touchLayout) && size !== 'row' && !ownsHeight(variant);
+
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
     const pills = surface === 'media' ? theme.media.pills : theme.pills;
@@ -36,24 +43,29 @@ export default StyleSheet.create(theme => ({
     const selectedSurface = selected && (variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const tinted = toned(variant, tone);
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
+    const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
+    const radius = variant === 'preview' ? height / 2 : theme.radius;
+    const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
+        : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
+    const borderColor = tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
+        : variant === 'navigation' && !selected ? 'transparent'
+        : variant === 'preview' ? theme.controls.outline
+        : variant === 'primary' ? theme.colors.accent : variant === 'media' || variant === 'mediaFloating' ? theme.media.border : theme.colors.border;
     return {
       minHeight: size === 'row' ? 72 : 44,
+      alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
       width: variant === 'dictionary' ? 300 : undefined,
       minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || !pointerLayout(touchLayout) ? 44 : undefined,
       paddingVertical: theme.spacing.small,
-      paddingHorizontal: variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
-        : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium,
+      paddingHorizontal,
       ...(size !== 'row' ? side(44) : {}),
       justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
-      alignItems: 'center', alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' ? 'stretch' : undefined,
+      alignItems: 'center',
       flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
       borderRadius: variant === 'preview' ? 999 : variant === 'status' ? theme.radius / 2 : theme.radius,
       borderWidth: borderless ? 0 : 1,
-      borderColor: tinted ? pills[tone].top : selected && variant === 'secondary' ? theme.colors.accent
-        : variant === 'navigation' && !selected ? 'transparent'
-        : variant === 'preview' ? theme.controls.outline
-        : variant === 'primary' ? theme.colors.accent : variant === 'media' || variant === 'mediaFloating' ? theme.media.border : theme.colors.border,
+      borderColor,
       // A selected toggle must not read as an unselected field (dark themes give both the same tint).
       backgroundColor: tinted ? pills[tone].surface : selected && variant === 'navigation' && size === 'row' ? theme.surfaces.secondary
         : selected && variant === 'secondary' ? `${theme.colors.accent.slice(0, 7)}2E` : selectedSurface ? theme.controls.selected
@@ -66,7 +78,9 @@ export default StyleSheet.create(theme => ({
         ...(variant === 'quiet' && !iconOnly && !tinted ? { backdropFilter: theme.controls.backdrop,
           backgroundColor: theme.controls.quiet } : {}),
         ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
-          : size !== 'row' ? { minHeight: height, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
+          : size !== 'row' ? { minHeight: height + 2 * pad, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
+        ...(pad ? { ...extendedHit(pad, radius, borderless ? undefined : borderColor),
+          paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1) } : {}),
         ...(variant === 'pill' ? {
           backgroundImage: `linear-gradient(${pills[tone].top}, ${pills[tone].surface})`,
           boxShadow: 'inset 0 1px 0 #FFFFFF08',
