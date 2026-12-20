@@ -97,19 +97,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Eight blocking shards plus one leg for @nonblocking checks (measurements, captures,
-        # known-flaky tests), which reports but cannot fail the run. @corpus journeys need the
-        # maintainer's local media corpus and run only where it exists. The focused Messenger
-        # reproduction is one file; it runs on one shard.
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '[1]' || '[1, 2, 3, 4, 5, 6, 7, 8, "nonblocking"]') }}
+        # Shards are chosen by cost, not by count. Playwright shards by test count in file
+        # order, and the few cases that prepare a whole package collection sort together:
+        # in run 49737924137 two count-based shards took 16.5 and 23.4 minutes of tests
+        # while the other six took under 5. Measured there: the Inspector graph characters
+        # case 11.5 min, the M12 journey 9.6, M11 4.0, Knowledge browsing 4.0, M10 3.9,
+        # calibration 3.5; everything else together about 13. Each of those files gets a
+        # named shard (see the case in the test step), and "rest-N" splits everything
+        # else four ways by count. A new expensive file belongs in a named shard and in
+        # HEAVY_WEB_FILES below. One leg runs @nonblocking checks (measurements, captures,
+        # known-flaky tests) and reports without failing the run. @corpus journeys need the
+        # maintainer's local media corpus and run only where it exists. The focused
+        # Messenger reproduction is one file; it runs on one leg.
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger' && '["messenger"]' || '["graph", "m12", "m11-knowledge", "m10-calibration", "rest-1", "rest-2", "rest-3", "rest-4", "nonblocking"]') }}
     continue-on-error: ${{ matrix.shard == 'nonblocking' }}
     runs-on: ubuntu-latest
-    # Run41971932567 completed 160/182 serial browser cases before a 40-minute
-    # budget expired. Shards split by test count in file order, not by cost: the
-    # five cases that prepare a whole package collection take 4 to 10 minutes each
-    # and sort into the first quarter, which ran 28.5 minutes in run 49197357043.
-    # Eight shards keep at most three of them together.
-    timeout-minutes: 30
+    # About 1.5 minutes of setup plus at most about 12 of tests per shard; a shard
+    # that reaches 20 has drifted and needs rebalancing, not a longer budget.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Record exact source under test
@@ -139,8 +144,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: web-fixtures }
       - run: tar -xf web-fixtures.tar && rm web-fixtures.tar
-      - run: npm run test:web -- ${{ matrix.shard == 'nonblocking' && '--grep @nonblocking --pass-with-no-tests' || format('--shard={0}/8 --grep-invert "@nonblocking|@corpus"', matrix.shard) }} --reporter=line
+      - name: Run browser shard
         if: github.event_name != 'workflow_dispatch' || inputs.web_check != 'messenger'
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+          # Every file selected by a named shard; rest-N excludes them. Grep matches the
+          # file path as well as the title.
+          HEAVY_WEB_FILES: 'inspector-graph-native-core\.spec|journeys/m1[012]\.spec|knowledge-native-core\.spec|calibration-native-core\.spec'
+        run: |
+          set -euo pipefail
+          skip='@nonblocking|@corpus'
+          case "$SHARD" in
+            graph) args=(--grep 'inspector-graph-native-core\.spec' --grep-invert "$skip") ;;
+            m12) args=(--grep 'journeys/m12\.spec' --grep-invert "$skip") ;;
+            m11-knowledge) args=(--grep 'journeys/m11\.spec|knowledge-native-core\.spec' --grep-invert "$skip") ;;
+            m10-calibration) args=(--grep 'journeys/m10\.spec|calibration-native-core\.spec' --grep-invert "$skip") ;;
+            rest-[1-4]) args=(--shard="${SHARD#rest-}/4" --grep-invert "$skip|$HEAVY_WEB_FILES") ;;
+            nonblocking) args=(--grep @nonblocking --pass-with-no-tests) ;;
+            *) echo "unknown web shard $SHARD" >&2; exit 1 ;;
+          esac
+          npm run test:web -- "${args[@]}" --reporter=line
       - name: Reproduce native-backed Messenger analysis
         if: github.event_name == 'workflow_dispatch' && inputs.web_check == 'messenger'
         env:
