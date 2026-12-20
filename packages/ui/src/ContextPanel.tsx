@@ -38,10 +38,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // A touch device gets one bottom drawer at any width; a pointer window keeps the anchored panel.
     const drawer = useFormFactor() !== 'desktop';
     const { lift, setLift } = useSourceLift();
-    const applied = useRef(lift); applied.current = lift;
     const [raised, setRaised] = useState(false);
     const [panelHeight, setPanelHeight] = useState(0);
-    // Where the word sits with the screens at rest: a measurement includes the lift applied at that moment.
+    // Where the word sits with the screens at rest.
     const [bounds, setBounds] = useState<TextBounds>(anchor);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
@@ -56,16 +55,19 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         portalNode.current = next;
         setPortal(next);
     }, []);
+    // The raise is a transform on the screens. A measurement taken while it is applied can lag the committed tree,
+    // which would feed the raise back into its own input, so a new layout lowers the screens and is read at rest.
+    useLayoutEffect(() => { setLift(0); }, [anchor, width, height, theme.textScale, theme.spacing.medium, setLift]);
     useLayoutEffect(() => {
+        if (lift !== 0) return;
         let active = true;
         let revision = 0;
         const measure = () => {
             const current = ++revision;
             anchor.measure(measured => {
-                const value = { ...measured, y: measured.y + applied.current };
                 if (active && current === revision)
-                    setBounds(previous => previous.x === value.x && previous.y === value.y &&
-                        previous.width === value.width && previous.height === value.height ? previous : value);
+                    setBounds(previous => previous.x === measured.x && previous.y === measured.y &&
+                        previous.width === measured.width && previous.height === measured.height ? previous : measured);
             });
         };
         const stop = anchor.subscribe?.(measure);
@@ -105,7 +107,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const wanted = drawer && panelHeight ? Math.round(Math.max(0, Math.min(
         bounds.y + bounds.height + theme.spacing.compact - (height - panelHeight),
         bounds.y - insets.top - theme.spacing.small))) : 0;
-    useLayoutEffect(() => { setLift(wanted); }, [wanted, setLift]);
+    useLayoutEffect(() => { setLift(wanted); }, [wanted, lift, setLift]);
     useLayoutEffect(() => () => setLift(0), [setLift]);
     return (
         <DialogPortalContext.Provider value={portal}><Primitive.Root open onOpenChange={open => { if (!open) onClose(); }}>
