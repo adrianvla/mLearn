@@ -25,6 +25,12 @@ before building a second implementation.
 
 ## Ratchets
 
+`packages/ui/src/primitives/Surface.ts` emits `--mlearn-surface` with web
+materials via `primitives/DocumentSurface.ts`, which also applies the static
+`@mlearn/theme/document` roles (`bare`, `readingCover`) to isolated DOM targets.
+`tools/checks/ui-gallery.mjs` verifies rendered interactive targets and visible
+icon controls. `Button.styles.ts` selects `control` for all icon-only actions.
+
 Recorded violations stay until fixed; anything new fails `npm run check:gallery`.
 
 - ESLint: `eslint-suppressions.json`. After fixing, run

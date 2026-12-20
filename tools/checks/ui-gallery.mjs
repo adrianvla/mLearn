@@ -38,14 +38,49 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 
 const browser = await chromium.launch();
 const failures = [];
+
+// Runs in Chromium. RN Web maps Pressable/onPress to a click handler, even
+// without a role (Panel). Include disabled controls and portalled triggers.
+function missingSurfaces(root) {
+  const problems = [];
+  for (const element of root.querySelectorAll('*')) {
+    if (!element.matches('button,a[href],[role="button"],[role="link"],[role="combobox"],[role="pressable"]')
+        // React installs a delegated listener on the Expo mount, not an action.
+        && !(element.onclick && element !== document.getElementById('root')) && !element.onPress) continue;
+    const style = getComputedStyle(element);
+    const role = style.getPropertyValue('--mlearn-surface').trim();
+    const icon = !element.textContent.trim() && element.querySelector('svg');
+    const card = element.closest('[data-testid^="gallery-ok:"]');
+    const name = element.getAttribute('aria-label') || element.textContent.trim().slice(0, 60) || element.tagName;
+    const owner = card ? `${card.dataset.testid} ${card.firstElementChild.textContent}` : 'gallery';
+    if (!role) problems.push(`${owner}: ${name} missing surface`);
+    else if (icon && (role !== 'control' || style.backgroundColor === 'rgba(0, 0, 0, 0)'))
+      problems.push(`${owner}: ${name} needs visible control (got ${role})`);
+  }
+  return problems;
+}
+
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  // Exercise the same browser check on allowed and forbidden examples. A
+  // parent surface must not cover up a missing one on a nested target.
+  const reset = ':where(*) { --mlearn-surface: initial }';
+  await page.setContent(`<style>${reset}</style><div style="--mlearn-surface:card">
+    <button style="--mlearn-surface:control">Allowed</button>
+    <button>Button</button><span role="link">Link</span><div onclick="void 0">Press</div>
+  </div>`);
+  const examples = await page.locator('body').evaluate(missingSurfaces);
+  const expectedExamples = ['Button', 'Link', 'Press'].map(name => `gallery: ${name} missing surface`);
+  if (JSON.stringify(examples) !== JSON.stringify(expectedExamples))
+    throw new Error(`Surface check examples: ${JSON.stringify(examples)}`);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(url);
   await page.getByTestId('gallery-ready').waitFor({ timeout: 60_000 });
   // Errors thrown from effects reach their boundary one commit later.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.addStyleTag({ content: reset });
+  failures.push(...await page.locator('body').evaluate(missingSurfaces));
   const cards = await page.$$eval('[data-testid^="gallery-ok:"], [data-testid^="gallery-failed:"]', elements =>
     elements.map(element => ({ id: element.getAttribute('data-testid'), text: element.textContent ?? '' })));
   const rendered = new Set(cards.filter(card => card.id.startsWith('gallery-ok:')).map(card => card.id.slice('gallery-ok:'.length)));

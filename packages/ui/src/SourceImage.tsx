@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useInteractionState } from './primitives/InteractionState';
+import { documentSurface } from './primitives/DocumentSurface';
 
 /** A cover changes presentation, never the underlying source or observation. */
 export function DocumentReadingCover({ text }: { readonly text: string }) {
@@ -13,8 +14,8 @@ export function DocumentReadingCover({ text }: { readonly text: string }) {
         onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
         onPointerCancel={interaction.handlers.onPressOut}
         onClick={() => { interaction.handlers.onHoverOut(); setRevealed(value => !value); }}
-        style={{ display: 'block', width: '100%', height: '100%', padding: 0, margin: 0, border: 0,
-            background: visible ? 'transparent' : '#FFFFFF', cursor: 'help', pointerEvents: 'auto' }} />;
+        style={{ display: 'block', width: '100%', height: '100%', padding: 0, margin: 0,
+            ...documentSurface(visible ? 'bare' : 'readingCover'), cursor: 'help', pointerEvents: 'auto' }} />;
 }
 
 type Point = { readonly x: number; readonly y: number };

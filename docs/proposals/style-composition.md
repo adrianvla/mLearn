@@ -61,6 +61,18 @@ the record over flags is the exhaustive form that keeps combinations.
 
 ## Composition rules
 
+`compose` requires a definite `surfaceInteraction(...).style` whenever
+`interactionFeedback(...).style` is present. Their type-only markers survive
+idle states where both return `{}`. A background colour, motion, or conditional
+surface is not enough. `apps/ui-gallery/tests/composition.types.ts` checks
+both accepted and rejected calls during `npm run typecheck`.
+
+Icon-only Button variants always use the flat `control` role, including its
+media palette on overlays. The `bare` role is for intentionally unpainted hit
+areas such as inline text, not icon actions. `npm run check:gallery` checks
+the role on the actual target, resetting inherited `--mlearn-surface` values
+so a card cannot lend its role to an unstyled child.
+
 1. **Shown state.** `shownState` applies cross-cutting masks once: a disabled
    control shows no hover and no focus ring. Pressed passes through (a forced
    inspection state may combine it with disabled).

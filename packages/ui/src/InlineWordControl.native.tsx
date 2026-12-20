@@ -5,6 +5,7 @@ import type { InlineWordContentProps, InlineWordProps, TextBounds } from './Inli
 import { PronunciationReading } from './PronunciationReading';
 import { wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
+import { surface } from './primitives/Surface';
 
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
 export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
@@ -79,6 +80,7 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
 }
 const styles = StyleSheet.create(theme => ({
     target: {
+        ...surface(theme, 'bare'),
         minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end'
     },
     tile: { width: '100%', minHeight: 72, padding: theme.spacing.small, justifyContent: 'center', alignItems: 'center' },

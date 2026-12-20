@@ -53,10 +53,10 @@ const styles = StyleSheet.create(theme => ({
   // Like the content region, the heading action is lifted above the card's own stretched target.
   action: { flexShrink: 0, _web: { zIndex: 2 } },
   stretchedAction: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    zIndex: 1, ...shape(theme, 'card') },
+    zIndex: 1, ...surface(theme, 'bare'), ...shape(theme, 'card') },
   // Native sibling stacking does not lift descendant controls above an overlay.
   // Keep the header action separate so every preview/import retains its target.
-  nativeAction: { minHeight: 44, justifyContent: 'center' },
+  nativeAction: { minHeight: 44, justifyContent: 'center', ...surface(theme, 'bare') },
   header: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   icon: (dense: boolean) => ({ width: dense ? 36 : 40, height: dense ? 36 : 40, alignItems: 'center', justifyContent: 'center',
     ...surface(theme, 'control') }),

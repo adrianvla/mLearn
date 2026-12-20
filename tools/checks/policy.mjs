@@ -43,9 +43,12 @@ export function checkSource(filename, source) {
     errors.push(`${file}:${line + 1}: ${message}`);
   };
   const checkImport = (node, specifier) => {
+    if (file === 'packages/theme/src/document.ts'
+        || (file === 'packages/ui/src/primitives/DocumentSurface.ts' && specifier !== '@mlearn/theme/document'))
+      fail(node, 'Document surfaces may consume only static document tokens.');
     if (isolatedDocument && !new Set(['react', '@mlearn/contracts', './InlineWord.types',
       './InlineWordDocument', './InlineWordElement.web', './readingSegments', './wordColor', './levelFor', './SourceImage',
-      './LevelStars.web', './LevelStars.types', './primitives/InteractionState']).has(specifier))
+      './LevelStars.web', './LevelStars.types', './primitives/InteractionState', './primitives/DocumentSurface']).has(specifier))
       fail(node, 'Isolated document controls consume display data without booting a native theme registry.');
     if (sourceCanvas && specifier === '@mlearn/ui/inline-word')
       fail(node, 'Use the theme-free shared document entry inside the native DOM runtime.');

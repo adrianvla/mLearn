@@ -171,13 +171,13 @@
   },
   "packages/ui/src/SourceImage.tsx": {
     "mlearn/no-color-literal": {
-      "count": 5
+      "count": 4
     },
     "mlearn/no-own-shadow": {
       "count": 2
     },
     "mlearn/no-own-surface": {
-      "count": 5
+      "count": 4
     }
   },
   "packages/ui/src/SourcePreview.tsx": {
