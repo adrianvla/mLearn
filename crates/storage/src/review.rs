@@ -1,10 +1,13 @@
 use crate::{
-    ProfileStore, StorageError, review_admission, review_read,
+    ProfileStore, StorageError,
+    devices::{EntryKind, Origin, append},
+    review_admission, review_read,
     review_receipts::{commit, identity, receipt},
     review_state,
 };
 use mlearn_core::*;
 use rusqlite::{Connection, params};
+use serde_json::json;
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch("
@@ -65,6 +68,16 @@ impl ProfileStore {
         start: &ReviewStart,
         admissions: &[ReviewAdmission],
         now: i64,
+    ) -> Result<ReviewCommit, StorageError> {
+        self.review_start_from(start, admissions, now, None)
+    }
+
+    pub(crate) fn review_start_from(
+        &mut self,
+        start: &ReviewStart,
+        admissions: &[ReviewAdmission],
+        now: i64,
+        origin: Origin<'_>,
     ) -> Result<ReviewCommit, StorageError> {
         let command = ReviewCommand::Start {
             start: start.clone(),
@@ -247,6 +260,8 @@ impl ProfileStore {
         review_admission::next(&tx, &mut session, None)?;
         crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, &command, &session)?;
+        append(&tx, EntryKind::ReviewStart, &start.command_id,
+            &json!({"start": start, "admissions": admissions, "now": now}), None, origin)?;
         tx.commit()?;
         Ok(result)
     }
@@ -263,6 +278,7 @@ impl ProfileStore {
             },
             admission.map_or(&[], std::slice::from_ref),
             now,
+            None,
         )
     }
 
@@ -278,6 +294,7 @@ impl ProfileStore {
             },
             admissions,
             now,
+            None,
         )
     }
 
@@ -300,15 +317,16 @@ impl ProfileStore {
             | ReviewCommand::Correct { .. }
             | ReviewCommand::Pause { .. }
             | ReviewCommand::Stop { .. }
-            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now),
+            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now, None),
         }
     }
 
-    fn review_mutate(
+    pub(crate) fn review_mutate(
         &mut self,
         command: &ReviewCommand,
         admissions: &[ReviewAdmission],
         now: i64,
+        origin: Origin<'_>,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
@@ -361,6 +379,8 @@ impl ProfileStore {
         review_state::apply(&tx, &mut session, command, admission, now)?;
         crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, command, &session)?;
+        append(&tx, EntryKind::Review, identity(command).0,
+            &json!({"command": command, "admissions": admissions, "now": now}), None, origin)?;
         tx.commit()?;
         Ok(result)
     }

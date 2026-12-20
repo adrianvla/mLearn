@@ -10,7 +10,9 @@ use mlearn_core::{
     CaptureExclusion, MaterialCreate, MaterialEdit, MaterialEligibility, MaterialId,
     MaterialWriteResult,
 };
+use crate::devices::{EntryKind, append};
 use rusqlite::{Connection, params};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
@@ -120,6 +122,8 @@ pub(crate) fn create_in_transaction(
                 Sha256::digest(command.command_id.as_bytes())
             );
             insert_material(tx, &id, &value, media)?;
+            append(tx, EntryKind::MaterialPut, &command.command_id,
+                &json!({"id": id, "content": &*value, "excluded": false}), Some(format!("material:{id}").as_str()), None)?;
             previous.item_id = Some(id);
             previous.revision = Some(1);
         }
@@ -187,15 +191,13 @@ pub(crate) fn update_in_transaction(
             .checked_add(1)
             .ok_or_else(|| StorageError::Invalid("Material revision exhausted".into()))?;
         let value = prepared_content(&command.content, &command.media_imports, media)?;
-        let encoded = content(&value)?;
-        let identity = identity(&value)?;
         for asset in media {
             register_media(tx, &asset.media)?;
         }
-        tx.execute("UPDATE materials SET revision=?2,excluded=?3,content=?4,package_id=?5,target_id=?6,source_id=?7,exact_identity=?8,capture_identity=?9,search_text=?10 WHERE id=?1",
-            params![command.id.0, revision, command.excluded, encoded, value.package_id, value.target_id,
-                value.source.as_ref().map(|s| &s.source_id), identity.exact, identity.capture, search_text(&value)])?;
-        replace_references(tx, &command.id.0, &value)?;
+        write_revision(tx, &command.id.0, revision, command.excluded, &value)?;
+        append(tx, EntryKind::MaterialPut, &command.command_id,
+            &json!({"id": command.id, "content": &*value, "excluded": command.excluded}),
+            Some(format!("material:{}", command.id.0).as_str()), None)?;
         let previous = Receipt {
             digest,
             item_id: Some(command.id.0.clone()),
@@ -234,6 +236,21 @@ impl ProfileStore {
         tx.commit()?;
         Ok(result)
     }
+}
+
+pub(crate) fn write_revision(
+    tx: &Connection,
+    id: &str,
+    revision: u32,
+    excluded: bool,
+    value: &mlearn_core::MaterialContent,
+) -> Result<(), StorageError> {
+    let encoded = content(value)?;
+    let identity = identity(value)?;
+    tx.execute("UPDATE materials SET revision=?2,excluded=?3,content=?4,package_id=?5,target_id=?6,source_id=?7,exact_identity=?8,capture_identity=?9,search_text=?10 WHERE id=?1",
+        params![id, revision, excluded, encoded, value.package_id, value.target_id,
+            value.source.as_ref().map(|s| &s.source_id), identity.exact, identity.capture, search_text(value)])?;
+    replace_references(tx, id, value)
 }
 
 fn search_text(content: &mlearn_core::MaterialContent) -> String {

@@ -53,9 +53,7 @@ pub(crate) fn observe_guest_result(
     });
 }
 
-pub(crate) fn fixture() -> (NativeTestProfile, Arc<RuntimeExecutor>, SourceRecord) {
-    let directory = NativeTestProfile::new();
-    let profile = directory.path().join("profile");
+fn english_runtime(profile: &std::path::Path) -> (Runtime, String) {
     let cdn = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> = serde_json::from_slice(
         &std::fs::read(cdn.join("bundle.json")).expect("Prepare the existing plugin-cdn fixtures"),
@@ -78,7 +76,7 @@ pub(crate) fn fixture() -> (NativeTestProfile, Arc<RuntimeExecutor>, SourceRecor
         .collect::<BTreeMap<_, _>>();
     let version = manifest.version.clone();
     let runtime = Runtime::open(
-        &profile,
+        profile,
         CodePolicy::MobileBundled,
         None,
         vec![BundledPlugin {
@@ -88,6 +86,12 @@ pub(crate) fn fixture() -> (NativeTestProfile, Arc<RuntimeExecutor>, SourceRecor
         }],
     )
     .unwrap();
+    (runtime, version)
+}
+pub(crate) fn fixture() -> (NativeTestProfile, Arc<RuntimeExecutor>, SourceRecord) {
+    let directory = NativeTestProfile::new();
+    let profile = directory.path().join("profile");
+    let (runtime, version) = english_runtime(&profile);
     let source = SourceRecord {
         id: "held-guest-source".into(),
         title: "Fixture".into(),

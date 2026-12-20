@@ -1,5 +1,8 @@
-use crate::{ProfileStore, StorageError};
-use mlearn_core::{ClaimChange, KnowledgeKey, KnowledgeProjection};
+use crate::{
+    ProfileStore, StorageError,
+    devices::{EntryKind, Origin, append, newest, record_conflict},
+};
+use mlearn_core::{ClaimChange, DeviceConflictReason, KnowledgeKey, KnowledgeProjection};
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
@@ -197,6 +200,14 @@ impl ProfileStore {
         &mut self,
         change: &ClaimChange,
     ) -> Result<KnowledgeProjection, StorageError> {
+        self.admit_claim(change, None)
+    }
+
+    pub fn admit_claim(
+        &mut self,
+        change: &ClaimChange,
+        origin: Origin<'_>,
+    ) -> Result<KnowledgeProjection, StorageError> {
         if change.command_id.is_empty()
             || change.command_id.len() > 128
             || [
@@ -228,6 +239,11 @@ impl ProfileStore {
             }
             return Ok(serde_json::from_str(&result)?);
         }
+        let target = serde_json::to_string(&change.key)?;
+        let wins = newest(&tx, &target, origin, &change.command_id)?;
+        if !wins {
+            record_conflict(&tx, EntryKind::Claim, &change.command_id, DeviceConflictReason::Superseded)?;
+        } else {
         tx.execute(
             "UPDATE knowledge_revision SET revision=revision+1 WHERE id=1",
             [],
@@ -238,6 +254,7 @@ impl ProfileStore {
             |r| r.get(0),
         )?;
         tx.execute("INSERT INTO claims(package_id,target_id,capability,claim,revision) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(package_id,target_id,capability) DO UPDATE SET claim=excluded.claim,revision=excluded.revision",params![change.key.package_id,change.key.target_id,change.key.capability,change.claim,revision])?;
+        }
         let projection = crate::review_read::projection(&tx, &change.key)?;
         tx.execute(
             "INSERT INTO claim_receipts(command_id,digest,projection) VALUES(?1,?2,?3)",
@@ -247,6 +264,7 @@ impl ProfileStore {
                 serde_json::to_string(&projection)?
             ],
         )?;
+        append(&tx, EntryKind::Claim, &change.command_id, &serde_json::to_value(change)?, Some(target.as_str()), origin)?;
         // Receipts live with durable commands: retry identity must survive restart.
         tx.commit()?;
         Ok(projection)

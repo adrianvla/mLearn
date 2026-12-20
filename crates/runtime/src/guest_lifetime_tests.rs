@@ -1,6 +1,55 @@
 use super::*;
 use mlearn_core::{ClaimChange, KnowledgeKey};
 
+#[test]
+fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
+    let (directory, a, source) = fixture();
+    let b = RuntimeExecutor::new(english_runtime(&directory.path().join("peer")).0);
+    let (_, mut change) = claim_for_first_token(&a, &source);
+    let send = |executor: &RuntimeExecutor, request: Value| -> Value {
+        serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
+    };
+    let devices = |executor: &RuntimeExecutor, command: Value| {
+        send(executor,json!({"type":"devices","command":command}))
+    };
+    let connect = |peer: Value, correct: bool| {
+        let invite = devices(&a,json!({"kind":"receive","peer":peer}));
+        let status = &invite["status"];
+        let pin = if correct {status["pin"].clone()} else if status["pin"]=="00000000" {json!("11111111")} else {json!("00000000")};
+        let result = devices(&b,json!({"kind":"connect","peer":peer,"pin":pin,
+            "address":format!("127.0.0.1:{}",status["port"])}));
+        let deadline = std::time::Instant::now()+Duration::from_secs(5);
+        loop {
+            let host = devices(&a,json!({"kind":"status"}));
+            if host["status"]["port"].is_null() {
+                assert_eq!(host["status"]["failed"],!correct);
+                break;
+            }
+            assert!(std::time::Instant::now()<deadline);
+            thread::yield_now();
+        }
+        result
+    };
+    assert_eq!(send(&a,json!({"type":"change_claim","change":change}))["type"],"claim_changed");
+    assert_eq!(connect(Value::Null,false)["type"],"error");
+    let key = change.key.clone();
+    let read = |e: &RuntimeExecutor| send(e,json!({"type":"knowledge","keys":[key]}))["projections"][0].clone();
+    assert_eq!(read(&b)["status"],"untracked");
+    let first = connect(Value::Null,true);
+    assert_eq!(first["type"],"devices","{first}");
+    assert_eq!(read(&b)["claim"],true);
+    let peer = first["status"]["peers"][0]["id"].clone();
+    change.command_id = "second".into();
+    change.claim = Some(false);
+    assert_eq!(send(&b,json!({"type":"change_claim","change":change}))["type"],"claim_changed");
+    assert_eq!(connect(peer.clone(),true)["type"],"devices");
+    let after = read(&a);
+    assert_eq!(after["claim"],false);
+    assert_eq!(connect(peer.clone(),true)["type"],"devices");
+    assert_eq!(read(&a),after);
+    assert_eq!(devices(&a,json!({"kind":"unpair","peer":peer}))["status"]["peers"],json!([]));
+}
+
 fn claim_for_first_token(
     executor: &RuntimeExecutor,
     source: &SourceRecord,

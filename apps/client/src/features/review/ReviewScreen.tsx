@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, TaskResponse, ValidationResult } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse, ValidationResult } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge, type BadgeState } from '@mlearn/ui/badge';
@@ -14,6 +14,7 @@ import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { ReviewAudio } from '../review-media';
 import { ActivityBackButton, ActivityNavigation } from '../navigation';
+import { MissingSource, isSourceMissing } from '../source-entry';
 import { RatingMatrix } from './RatingMatrix';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
@@ -98,6 +99,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const [returning, setReturning] = useState(false);
   const returnLock = useRef(false);
   const [returnError, setReturnError] = useState<Failure | null>(null);
+  const [missingSource, setMissingSource] = useState<{ readonly encounterId: ReviewEncounterId; readonly anchor: SourceAnchor } | null>(null);
   const audio = useRef<{ readonly cancel: () => Promise<void> } | null>(null);
   const validation = useRef<AbortController | null>(null);
   const [validating, setValidating] = useState(false);
@@ -323,7 +325,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const value = current.current;
     const encounter = value?.encounter;
     if (!value || !encounter?.source || flight.current || failedCommand.current || returnLock.current) return;
-    returnLock.current = true; setReturning(true); setReturnError(null);
+    returnLock.current = true; setReturning(true); setReturnError(null); setMissingSource(null);
     const active = scope.current;
     try {
       // Persist changed retrieval conditions before opening any source content.
@@ -343,7 +345,9 @@ function ReviewWorkspace({ client, media, speech }: {
         }
       }
     } catch (cause) {
-      if (scope.current === active) setReturnError(failure(cause, 'The source for this item couldn’t be opened.'));
+      if (scope.current !== active) return;
+      if (isSourceMissing(cause)) setMissingSource({ encounterId: encounter.id, anchor: encounter.source });
+      else setReturnError(failure(cause, 'The source for this item couldn’t be opened.'));
     } finally {
       returnLock.current = false;
       if (scope.current === active) setReturning(false);
@@ -564,6 +568,8 @@ function ReviewWorkspace({ client, media, speech }: {
             </Stack> : null}
             {encounter.source ? <Button label="Return to source" variant="quiet" disabled={blocked || !!audioPlaying}
               onPress={() => void returnSource()} /> : null}
+            {missingSource?.encounterId === encounter.id ? <MissingSource anchor={missingSource.anchor}
+              onLocated={() => void returnSource()} onSkip={() => setMissingSource(null)} /> : null}
             {returnError ? <FailureNotice message={returnError.message} detail={returnError.detail}>
               <Button label="Retry" accessibilityLabel="Retry returning to source" variant="quiet" disabled={blocked || !!audioPlaying}
                 onPress={() => void returnSource()} />

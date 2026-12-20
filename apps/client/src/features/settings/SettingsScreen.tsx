@@ -20,6 +20,7 @@ import { usePackageInstall } from './usePackageInstall';
 import { OcrModels } from './OcrModels';
 import { InlineLevelScaleSetting } from './InlineLevelScaleSetting';
 import { VoiceSettings } from './VoiceSettings';
+import { Devices } from './Devices';
 import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -33,7 +34,7 @@ const failedAction: Record<FeedbackTarget, string> = {
 };
 type Feedback = { target: FeedbackTarget; message: string; error: boolean; detail?: string | null };
 
-type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'developer';
+type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'devices' | 'developer';
 const sections: readonly { value: SectionId; label: string; icon: IconName; terms: string; developer?: true }[] = [
   { value: 'general', label: 'General', icon: 'settings', terms: 'general appearance theme colors developer mode' },
   { value: 'reader', label: 'Reader', icon: 'book', terms: 'reader reading aids level marks scale display' },
@@ -41,6 +42,7 @@ const sections: readonly { value: SectionId; label: string; icon: IconName; term
   { value: 'plugins', label: 'Plugins', icon: 'package', terms: 'plugins language packages install update catalog' },
   { value: 'components', label: 'Components', icon: 'settings', terms: 'components text recognition ocr models install remove' },
   { value: 'data', label: 'Import and export', icon: 'sync', terms: 'import and export backup profile archive anki deck apkg colpkg ankiconnect sync material' },
+  { value: 'devices', label: 'Devices', icon: 'sync', terms: 'devices pair unpair pin sync nearby' },
   { value: 'developer', label: 'Developer', icon: 'settings', terms: 'developer runtime reload sdk example custom theme json', developer: true },
 ];
 // Older links name the previous sections; they keep opening the section that now owns that content.
@@ -48,6 +50,7 @@ const sectionLinks: Record<string, SectionId> = {
   general: 'general', appearance: 'general', reader: 'reader', ai: 'ai', voice: 'ai',
   plugins: 'plugins', languages: 'plugins', components: 'components', developer: 'developer', runtime: 'developer',
   data: 'data', import: 'data', export: 'data', anki: 'data',
+  devices: 'devices',
 };
 const unavailableHere = 'These settings need the mLearn app.';
 
@@ -210,6 +213,7 @@ export function SettingsScreen() {
         {!host.available ? unavailable : host.ocrModels ? <OcrModels models={host.ocrModels} />
           : <Text muted>Text recognition is built into this device.</Text>}
       </Section> : null}
+      {section === 'devices' ? host.available ? <Devices client={host.client} /> : unavailable : null}
       {section === 'data' ? <>
         <Section title="Import">
           {!host.available ? unavailable : host.exchange

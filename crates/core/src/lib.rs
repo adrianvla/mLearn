@@ -1,6 +1,7 @@
 mod collection;
 mod conversation;
 mod decision;
+mod devices;
 mod document;
 mod exchange;
 mod graph;
@@ -26,6 +27,7 @@ mod watch_together;
 pub use collection::*;
 pub use conversation::*;
 pub use decision::*;
+pub use devices::*;
 pub use document::*;
 pub use exchange::*;
 pub use graph::*;

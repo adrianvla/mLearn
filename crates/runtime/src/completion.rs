@@ -238,11 +238,11 @@ impl Runtime {
                             },
                         }
                     }
-                    (LanguageAction::Claim(change), GuestOutput::Entry(_)) => {
+                    (LanguageAction::Claim(change, clock), GuestOutput::Entry(_)) => {
                         Response::ClaimChanged {
                             projection: self
                                 .store
-                                .change_claim(change)
+                                .admit_claim(change, clock.as_ref().map(|(at, peer)| (*at, peer.as_str())))
                                 .map_err(|e| Failure::Operation(e.to_string()))?,
                         }
                     }

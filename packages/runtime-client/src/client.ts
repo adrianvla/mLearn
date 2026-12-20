@@ -1,4 +1,5 @@
 import { isWatchResponse } from './watchProtocol';
+import type { DeviceCommand, DeviceStatus } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -216,6 +217,24 @@ export function createRuntimeClient(transport: Transport) {
     ...createConversationClient(request, () => transport.commandId(), execute),
     ...createSpeechClient(request, () => transport.commandId()),
     ...createWatchTogetherClient(request, command => execute(command)),
+    async devices(command: DeviceCommand): Promise<DeviceStatus> {
+      const reply = await request({ type: 'devices', command });
+      const s = reply.type === 'devices' ? reply.status : null;
+      if (!s || !Array.isArray(s.peers) || s.peers.length > 128 ||
+          !s.peers.every(p => p && typeof p.id === 'string' && /^[a-f0-9]{64}$/.test(p.id) &&
+            (p.lastSync === null || (typeof p.lastSync === 'string' && p.lastSync.length === 19))) ||
+          !Array.isArray(s.nearby) || s.nearby.length > 16 || !s.nearby.every(a => typeof a === 'string' && a.length <= 64) ||
+          (s.port !== null && (!Number.isInteger(s.port) || s.port < 1024 || s.port > 65535)) ||
+          (s.relay !== null && (typeof s.relay !== 'string' || s.relay.length > 256)) ||
+          (s.address !== null && (typeof s.address !== 'string' || s.address.length > 64)) ||
+          (s.pin !== null && (typeof s.pin !== 'string' || !/^\d{8}$/.test(s.pin))) ||
+          !Array.isArray(s.conflicts) || s.conflicts.length > 20 || !s.conflicts.every(c => c
+            && ['knowledge', 'material', 'review'].includes(c.kind) && ['superseded', 'diverged', 'unavailable'].includes(c.reason)
+            && typeof c.at === 'string' && c.at.length === 19) ||
+          typeof s.failed !== 'boolean' || typeof s.warnLimit !== 'boolean')
+        throw new RuntimeError('protocol', 'Malformed device status.');
+      return s;
+    },
     ...createExchangeClient(request, () => transport.commandId()),
     ...createMaterialClient(request, () => transport.commandId()),
     ...createMaterialBulkClient(execute, () => transport.commandId()),
