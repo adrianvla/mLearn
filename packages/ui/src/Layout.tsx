@@ -1,4 +1,4 @@
-import { Children, type PropsWithChildren, type ReactNode } from 'react';
+import { Children, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -9,7 +9,7 @@ import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { divider, fadeFrom, fadeInto, surface } from './primitives/Surface';
 import { useFormFactor } from './primitives/FormFactor';
-import { useCapsuleClearance } from './ControlCapsule';
+import { CapsulePresence, useCapsuleClearance } from './ControlCapsule';
 
 /** Bounded application frame with independently scrolling compact controls and content. */
 export function AppShell({ header, navigation, capsule, contentInset = 'standard', children }: PropsWithChildren<{
@@ -28,6 +28,8 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
   // A touch screen has no window titlebar over the content: only its own safe area applies.
   const touch = useFormFactor() !== 'desktop';
   const clearance = useCapsuleClearance();
+  // The content keeps clear of a capsule only while one is mounted: a screen may hand over an element that renders nothing.
+  const [docked, setDocked] = useState(false);
   const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
     <BackdropLayer style={styles.material(windowMaterial)} />
@@ -41,7 +43,7 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
         style={styles.headerViewport(compact)} contentContainerStyle={styles.shellHeader(!!navigation && !compact, touch)}
         keyboardShouldPersistTaps="handled">{header}</ScrollView>
       <View style={styles.shellScroll}>
-        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), capsule ? { paddingBottom: clearance } : null]}
+        <ScrollView testID="app-shell-content" style={styles.shellScroll} contentContainerStyle={[styles.shellBody(!!navigation && !compact, contentInset), docked ? { paddingBottom: clearance } : null]}
           keyboardShouldPersistTaps="handled">
           <View style={styles.shellContent(contentInset)}>{children}</View>
         </ScrollView>
@@ -49,7 +51,7 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
         <BackdropLayer style={styles.headerFade(!!navigation, windowMaterial)} />
       </View>
     </View>
-    {capsule}
+    <CapsulePresence.Provider value={setDocked}>{capsule}</CapsulePresence.Provider>
   </View>;
 }
 const interactive = 'button, a, input, select, textarea, [role="button"], [role="combobox"], [role="link"]';

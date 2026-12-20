@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, type PropsWithChildren, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
@@ -10,6 +10,9 @@ import { useSoftKeyboard } from './primitives/FormFactor';
 
 const edge = 12;
 const height = 56;
+
+/** The screen's shell listens here: a floating capsule that is mounted tells it to keep the content clear of it. */
+export const CapsulePresence = createContext<(present: boolean) => void>(() => {});
 
 /** Bottom space a touch screen keeps clear so its last content does not end under the capsule. */
 export function useCapsuleClearance() {
@@ -32,6 +35,12 @@ export function ControlCapsule({ label, children, notice, placement = 'floating'
 }>) {
   const insets = useSafeAreaInsets();
   const keyboard = useSoftKeyboard();
+  const announce = useContext(CapsulePresence);
+  useLayoutEffect(() => {
+    if (placement !== 'floating') return undefined;
+    announce(true);
+    return () => announce(false);
+  }, [announce, placement]);
   if (placement === 'floating' && keyboard) return null;
   const pill = <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
     <BackdropLayer style={styles.material} />
