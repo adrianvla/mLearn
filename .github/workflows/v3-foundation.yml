@@ -55,10 +55,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
+      # Pinned sources and the outputs built from them. The prepare scripts still verify
+      # every digest and recipe receipt and rebuild anything that does not match.
+      - name: Restore prepared language data
+        uses: actions/cache@v4
+        with:
+          path: |
+            .mlearn/package-sources
+            target/wordnet
+            target/japanese
+          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
       - name: Prepare authenticated native browser fixtures
         timeout-minutes: 15
-        env:
-          CARGO_BUILD_JOBS: '1'
         shell: bash
         run: |
           set -o pipefail
@@ -171,6 +179,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
+      - name: Restore prepared language data
+        uses: actions/cache@v4
+        with:
+          path: |
+            .mlearn/package-sources
+            target/wordnet
+            target/japanese
+          key: language-data-${{ runner.os }}-${{ hashFiles('tools/prepare-wordnet.py', 'tools/acquire-japanese.mjs', 'tools/prepare-japanese.py', 'tools/japanese_characters.py', 'language-plugins/japanese/*-pin.json', 'language-plugins/english/WordNet-LICENSE.txt') }}
       - name: Acquire and verify pinned language data
         timeout-minutes: 15
         shell: bash
