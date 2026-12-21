@@ -400,11 +400,17 @@ The agent host is a 16 GB MacBook Air with limited disk.
 ## Design critic gate
 
 After any node that changes UI, a separate agent with fresh context (category
-visual-engineering) renders the affected screens and the gallery at 1280 and
-390 with forced hover, pressed, focus and disabled states, opens every image,
-and checks it against `DESIGN-RUBRIC.md`. Blocking findings go back to the
-builder, at most 3 rounds, then the node is BLOCKED. Only critic-passed screens
-go into the maintainer review.
+`unspecified-high`) judges it by the "Critic procedure" in `DESIGN-RUBRIC.md`.
+It first proves that the server it captures runs the commit under review. Then
+it puts each screen side by side with its approved screenshot and lists every
+visual difference before measuring anything. It renders the affected screens
+and the gallery at 1280 and 390 with forced hover, pressed, focus and disabled
+states, and drives each screen into its failure states. It opens every image.
+Blocking findings go back to the builder, at most 3 rounds, then the node is
+BLOCKED. Only critic-passed screens go into the maintainer review.
+
+No ChatGPT model builds or judges UI. When Claude is out of quota, wait for the
+reset rather than switching models.
 
 ## Visual review with the maintainer
 

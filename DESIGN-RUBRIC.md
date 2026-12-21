@@ -40,6 +40,15 @@ wins; report the conflict instead of choosing silently.
   tinted pills (JLPT green, kana red, part of speech neutral); "Inspect" as quiet
   text; a stable footer of **labelled** actions (icon + word) on tinted fills
   whose colour matches their meaning (Known green, Flashcard blue, Explain blue).
+  Explain uses the lightbulb icon (approved exception to the screenshots' robot,
+  2026-12-22). Copy lives in the ⋯ menu, and ⋯ stays quiet: no fill at rest,
+  only the hover and press surface.
+- **Knowledge state** (every surface that shows a word's state): "Known" or
+  "Unknown" only when the learner asserted it (or Review evidence did);
+  "Known?" or "Unknown?" when inferred; nothing at all when unclaimed. The
+  Inspector footer's Known action keeps its approved green look, but it reads
+  as an action (a button surface with hover and press), never as the word's
+  state. The state is shown only by the state label.
 - **Messenger:** chat list with raised selected row; segmented control with a
   raised selected segment; bubbles with hairline edges, the learner's own bubble
   warmly tinted; metadata quiet and small.
@@ -78,7 +87,23 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 
 ### Consistency
 - B: one icon means one thing across the app (the robot is Messenger/AI; it is
-  not Explain).
+  not Explain, which uses the lightbulb).
+- B: a word's Knowledge state follows the rule under Reference grammar: no
+  plain "Known" without an assertion, no state label when unclaimed, and no
+  control that can be read as the state.
+
+### Legibility
+- B: text contrast is at least 4.5:1 against its actual background (3:1 for
+  text of 24px and up, or 18.66px bold and up), in dark and light themes,
+  measured from computed colours or the rendered pixels. Disabled text is
+  exempt but must still read as disabled.
+
+### Failure states
+- B: every failure the screen can reach (missing file or package, provider
+  unavailable, offline, permission or clipboard denied, an empty result) shows
+  one plain sentence and one recovery action beside the action that caused it,
+  keeps the layout stable and covers no content. No raw error text, no silent
+  empty list, no fabricated result.
 - M: same role, same radius, padding and type role everywhere; no one-off values.
 - M: colour used only for meaning, from the theme; no new colours or shadows
   outside `packages/theme`.
@@ -90,17 +115,41 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 
 ## Critic procedure
 
+The critic is a fresh agent that did not build the work, routed to the
+`unspecified-high` category. No ChatGPT model builds or judges UI; when Claude
+is out of quota, wait for the reset instead of switching models.
+
+0. **Serving proof first.** Show that the server under test runs the commit
+   under review: the lane's `git rev-parse HEAD` equals the SHA, the served
+   `index.html` names the bundle, and the fetched bundle contains a token the
+   commit introduced (or the build's mtime is after the commit). Without this
+   proof the round is invalid.
 1. Render the affected screens and the gallery at 1280 and 390, dark theme
    first, plus forced hover/pressed/focus/disabled states.
-2. **Look at every image** (open the PNGs). Compare against the matching
-   approved screenshot when one exists.
-3. Report per screen: PASS or FAIL, then findings as
+2. **Side by side first.** For every screen with an approved screenshot, put
+   the capture next to it in the same state and list every visual difference
+   (regions, controls, labels, states, hierarchy, typography, density,
+   materials, colours) before measuring anything. Then measure (contrast,
+   targets, computed hover/pressed styles).
+3. **Forced-failure pass.** Drive each screen into its reachable failure states
+   and check them against "Failure states".
+4. **Look at every image** (open the PNGs).
+5. Report per screen: PASS or FAIL, then findings as
    `severity · check · what is wrong · where`. Quote nothing you did not see.
-4. Any B finding sends the work back to the builder. Repeat up to 3 rounds,
+6. Any B finding sends the work back to the builder. Repeat up to 3 rounds,
    then mark BLOCKED with the remaining findings.
-5. Only screens with zero B findings go to the maintainer's review.
-6. When the critic and an approved screenshot disagree, the screenshot wins and
+7. Only screens with zero B findings go to the maintainer's review.
+8. When the critic and an approved screenshot disagree, the screenshot wins and
    the critic proposes a rubric change instead.
+
+## Decisions (maintainer, 2026-12-22)
+
+- Explain keeps the lightbulb: an approved exception to the screenshots.
+- Copy moves into ⋯, which stays quiet.
+- Knowledge state: "Known" only when asserted, "Known?" when inferred,
+  nothing when unclaimed; the footer Known action keeps its green look but
+  does not read as the state.
+- Android uses the same navigation model as iOS (native tabs). DEFAULT — review.
 
 ## Open findings (2026-12-20, Inspector after the UI pass)
 
