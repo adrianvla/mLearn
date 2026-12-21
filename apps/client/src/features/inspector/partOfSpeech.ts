@@ -1,12 +1,13 @@
-/** Short forms of the grammatical category names dictionaries use; any other label is shown as the package supplied it. */
-const abbreviations: Readonly<Record<string, string>> = {
-    noun: 'n.', verb: 'v.', adjective: 'adj.', adverb: 'adv.', pronoun: 'pron.', preposition: 'prep.',
-    conjunction: 'conj.', interjection: 'interj.', particle: 'part.', auxiliary: 'aux.', determiner: 'det.',
-    numeral: 'num.', counter: 'ctr.', prefix: 'pref.', suffix: 'suf.', expression: 'expr.',
+/** The plain words for the abbreviations dictionaries print for a grammatical category. */
+const names: Readonly<Record<string, string>> = {
+    n: 'noun', v: 'verb', adj: 'adjective', adv: 'adverb', pron: 'pronoun', prep: 'preposition',
+    conj: 'conjunction', interj: 'interjection', int: 'interjection', part: 'particle', aux: 'auxiliary',
+    det: 'determiner', num: 'numeral', ctr: 'counter', pref: 'prefix', suf: 'suffix', expr: 'expression',
 };
 
-/** The category label without its qualifier ("noun (common)" is "n."). */
+/** The category label as a plain word, without its qualifier ("noun (common)" and "n." are both "noun").
+ * A label that is not a known abbreviation is shown as the package supplied it. */
 export function shortPartOfSpeech(label: string): string {
     const base = label.split(' (')[0]?.trim() ?? label;
-    return abbreviations[base.toLowerCase()] ?? base;
+    return names[base.toLowerCase().replace(/\.$/, '')] ?? base;
 }
