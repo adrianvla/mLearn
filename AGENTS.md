@@ -19,6 +19,7 @@ In order of authority when they conflict:
 1. **The prompt** decides the current scope.
 2. **`docs/product/screenshots/`** (21 edited images, grouped by surface) is the
    visual specification for the states it shows.
+   **`DESIGN-RUBRIC.md`** is the checklist every UI change is judged against.
 3. **`docs/product/SPEC.md` and `docs/product/FEATURES.md`** define required
    behavior. A FEATURES row is a requirement even when no screenshot shows it.
 4. **`DESIGN.md`** records layout decisions per surface. Sections marked
@@ -395,6 +396,15 @@ The agent host is a 16 GB MacBook Air with limited disk.
   generated contracts when Rust boundary types change. Generated bindings,
   XCFrameworks and native binaries are build outputs, never committed.
 - Do not commit `.mlearn/`, corpus media, profiles or secrets.
+
+## Design critic gate
+
+After any node that changes UI, a separate agent with fresh context (category
+visual-engineering) renders the affected screens and the gallery at 1280 and
+390 with forced hover, pressed, focus and disabled states, opens every image,
+and checks it against `DESIGN-RUBRIC.md`. Blocking findings go back to the
+builder, at most 3 rounds, then the node is BLOCKED. Only critic-passed screens
+go into the maintainer review.
 
 ## Visual review with the maintainer
 
