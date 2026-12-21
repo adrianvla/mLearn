@@ -278,8 +278,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         ? { label: 'Knowledge unavailable', tone: 'neutral', icon: 'circle', inferred: null }
         : annotation?.claim != null ? stated(annotation.claim)
         : annotation?.assessed != null ? stated(annotation.assessed)
-        : annotation?.prediction != null ? { label: annotation.prediction >= 0.5 ? 'Known?' : 'Unknown?', tone: 'neutral',
-            icon: 'circle', inferred: annotation.prediction >= 0.5 }
+        : annotation?.prediction != null ? { label: annotation.prediction >= 0.5 ? 'Known?' : 'Unknown?',
+            tone: annotation.prediction >= 0.5 ? 'positive' : 'negative', icon: 'circle', inferred: annotation.prediction >= 0.5 }
         : null;
     const openClaims = () => { setEvidenceCapability(null); setExpandedCapability(value => value ? null
         : practiceRetry?.capability ?? entry?.capabilities.find(cap => cap.id === annotationCapability)?.id
@@ -299,23 +299,22 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} />
             : <Menu ref={moreTrigger} label="More actions" icon="more" recessive={false} disabled={busy} actions={actions} />;
     };
-    const knowledgeControl = claim ? <Button ref={knowledgeTrigger} variant="pill" surface="media" size={narrow ? 'compact' : 'default'}
-        label={claim.label}
-        tone={claim.tone}
-        icon={narrow ? undefined : claim.icon}
+    // The footer control states the word's knowledge, or names the action when nothing is known yet.
+    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" surface="media" size={narrow ? 'compact' : 'default'}
+        label={claim?.label ?? 'Knowledge'}
+        tone={claim?.tone ?? 'neutral'}
+        icon={narrow ? undefined : claim?.icon ?? 'circle'}
         accessibilityLabel="Knowledge"
-        accessibilityValue={{ text: claim.inferred === null ? claim.label : `${claim.label} inferred` }}
-        accessibilityHint={claim.inferred === null ? undefined : 'Confirms this'}
+        accessibilityValue={claim ? { text: claim.inferred === null ? claim.label : `${claim.label} inferred` } : undefined}
+        accessibilityHint={claim?.inferred == null ? undefined : 'Confirms this'}
         accessibilityState={{ expanded: expandedCapability !== null }}
         disabled={busy || result?.knowledge.claim === 'unavailable' || annotationCapability === undefined}
         onPress={() => {
-            const inferred = claim.inferred;
+            const inferred = claim?.inferred ?? null;
             if (inferred !== null && annotationCapability && entry) void commit(client.prepareClaim(
                 { packageId, targetId: entry.targetId, capability: annotationCapability }, inferred));
             else openClaims();
-        }} /> : <Button ref={knowledgeTrigger} size="compact" label="Knowledge" variant="media"
-        disabled={busy || annotationCapability === undefined}
-        accessibilityState={{ expanded: expandedCapability !== null }} onPress={openClaims} />;
+        }} />;
     return (
         <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry}
@@ -383,11 +382,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
             footer={<>
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
-                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu}
+                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl}
                     candidates={[{ key: entry.targetId, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} />
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
-                    : result || error ? <Row>{moreMenu()}</Row> : null}
+                    : result || error ? <Row>{knowledgeControl}{moreMenu()}</Row> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
@@ -451,7 +450,6 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     })}
                 </View> : entry.partOfSpeech ? <Text tone="media" muted variant="caption" selectable>{shortPartOfSpeech(entry.partOfSpeech)}</Text> : null : null}
                     {showDetails ? <>
-                    <Row>{knowledgeControl}</Row>
                     <Button ref={graphTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
                         icon={showGraph ? 'chevronDown' : 'chevronRight'}
                         accessibilityState={{ expanded: showGraph }} onPress={() => setShowGraph(value => !value)} />
