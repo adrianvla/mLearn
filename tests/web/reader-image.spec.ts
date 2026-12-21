@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { chooseMoreAction } from './inspector-knowledge';
 import type { DocumentWindow, ImageReaderSettings, OcrCorrection, OcrEvidence, OcrPage, OcrProvider, OcrRecovery, OcrRegion, OcrRequest, SourceAnchor } from '@mlearn/contracts';
@@ -1022,6 +1022,29 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
     expect(panel.x + panel.width).toBeLessThanOrEqual(393);
   }
   await page.screenshot({ path: testInfo.outputPath(`inspector-footer-${width}.png`) });
+});
+
+test(`a pressed Inspector control looks different from a hovered one at ${width}px @reader @inspector`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  const footer = page.getByTestId('inspector-footer');
+  await expect(footer.getByRole('button', { name: 'More actions', exact: true })).toBeVisible();
+  const controls = [inspector.getByRole('button', { name: 'Inspect', exact: true }), ...await footer.getByRole('button').all()];
+  // Fill, filter and shadow only: scale alone is not a visible press.
+  const look = (control: Locator) => control.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.filter, style.boxShadow, style.backgroundColor, style.backgroundImage].join(' | ');
+  });
+  for (const control of controls) {
+    await control.hover();
+    const hovered = await look(control);
+    await page.mouse.down();
+    await expect.poll(() => look(control), { message: await control.getAttribute('aria-label') ?? 'control' }).not.toBe(hovered);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
 });
 
 test(`a failed Copy reports below the Inspector footer actions without moving them at ${width}px @reader @inspector`, async ({ page }) => {
