@@ -90,8 +90,8 @@ export function Section({ title, children }: PropsWithChildren<{ readonly title:
     <View>{children}</View>
   </View>;
 }
-export function Row({ children, wrap = true }: PropsWithChildren<{ readonly wrap?: boolean }>) {
-  return <View style={styles.row(wrap)}>{children}</View>;
+export function Row({ children, wrap = true, tight = false }: PropsWithChildren<{ readonly wrap?: boolean; readonly tight?: boolean }>) {
+  return <View style={styles.row(wrap, tight)}>{children}</View>;
 }
 /** Keep related setting information and actions together as the row wraps. */
 export function SettingRow({ label, description, children }: PropsWithChildren<{
@@ -177,7 +177,7 @@ const styles = StyleSheet.create((theme) => ({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   sectionMarker: { height: theme.typography.groupTitle.fontSize, ...divider(theme, 'left', 'strong') },
   // A row nested in another wrapping row stays within it, so its own children wrap instead of overflowing.
-  row: (wrap: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: theme.spacing.compact, maxWidth: '100%' }),
+  row: (wrap: boolean, tight: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: tight ? theme.spacing.small : theme.spacing.compact, maxWidth: '100%' }),
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },

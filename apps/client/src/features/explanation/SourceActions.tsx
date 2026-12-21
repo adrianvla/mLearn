@@ -269,7 +269,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     } catch (cause) { report(cause, 'The text wasn’t copied.'); }
   }
   return <View style={styles.root}>
-    <Row>
+    <Row tight={compact}>
       <Dialog open={open} onOpenChange={changeOpen} title="Explain selected text"
         trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' && !narrow ? 'lightbulb' : undefined}

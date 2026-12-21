@@ -939,7 +939,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const details = inspector.getByRole('button', { name: 'Inspect', exact: true });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
   await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
-  await expect(inspector.getByRole('button', { name: 'Knowledge', exact: true })).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Knowledge', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`inspector-default-${width}.png`) });
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'true');
@@ -953,26 +953,30 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await details.click();
   const footer = page.getByTestId('inspector-footer');
   // The golden footer: a word with no claim, Review evidence or inference shows no knowledge state,
-  // and the saved card and Explain are the only actions.
-  await expect(footer.getByRole('button', { name: /^Knowledge/ })).toHaveCount(0);
+  // only the plain Knowledge action beside the saved card and Explain.
+  const knowledge = footer.getByRole('button', { name: 'Knowledge', exact: true });
+  await expect(knowledge).toHaveText('Knowledge');
   const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
   await expect(card).toHaveText('Flashcard');
   await expect(card).toBeInViewport();
-  // Flashcard is the only labelled action; Explain, Copy and the More menu are icon buttons that share its row.
+  // Knowledge, Flashcard and Explain are labelled actions; Copy and the More menu are icon buttons that share their row.
   const more = footer.getByRole('button', { name: 'More actions', exact: true });
   const actions = footer.getByRole('button');
-  await expect(actions).toHaveCount(4);
+  await expect(actions).toHaveCount(5);
   const geometry = await actions.evaluateAll(nodes => nodes.map(node => ({
     top: node.getBoundingClientRect().top, material: getComputedStyle(node).backgroundImage, text: node.textContent })));
-  for (const action of geometry) expect(Math.abs(action.top - geometry[0].top)).toBeLessThan(8);
-  expect(geometry.filter(action => action.material.includes('linear-gradient'))).toHaveLength(1);
-  expect(geometry.filter(action => action.text)).toHaveLength(1);
+  // Three labelled actions and two icon buttons share one row on a desktop window and wrap to at most two on a phone.
+  const rows = geometry.map(action => action.top).sort((a, b) => a - b)
+    .reduce((count, top, index, tops) => index && top - tops[index - 1] >= 8 ? count + 1 : count, 1);
+  expect(rows).toBeLessThanOrEqual(width < 720 ? 2 : 1);
+  expect(geometry.filter(action => action.material.includes('linear-gradient'))).toHaveLength(3);
+  expect(geometry.filter(action => action.text)).toHaveLength(3);
   const overflow = await footer.evaluate(node => node.scrollWidth > node.clientWidth);
   expect(overflow).toBe(false);
   const explain = footer.getByRole('button', { name: 'Explain', exact: true });
   await expect(explain).toBeInViewport({ ratio: 1 });
-  await explain.hover();
-  await expect(page.getByTestId('tooltip')).toHaveText(/Explain/);
+  await footer.getByRole('button', { name: 'Copy selected text', exact: true }).hover();
+  await expect(page.getByTestId('tooltip')).toHaveText(/Copy selected text/);
   await details.click();
   const secondary = ['Recapture', 'Exclude capture 東京', 'Edit before capture', 'Copy context', 'Propose Material', 'Dictionary source'];
   await more.click();
