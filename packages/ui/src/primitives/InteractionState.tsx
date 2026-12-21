@@ -15,6 +15,15 @@ export function InteractionStateOverride({ state, children }: PropsWithChildren<
   return <Forced.Provider value={state}>{children}</Forced.Provider>;
 }
 
+type FocusEventLike = { readonly target?: unknown; readonly nativeEvent?: { readonly target?: unknown } };
+
+/** Whether a focus event is keyboard focus. On the web a click or tap also focuses a control but is not
+ * `:focus-visible`, so it draws no ring; a platform without that query keeps every focus. */
+export function showsFocusRing(event: FocusEventLike | undefined): boolean {
+  const target = (event?.target ?? event?.nativeEvent?.target) as { matches?: (selector: string) => boolean } | undefined;
+  return typeof target?.matches !== 'function' || target.matches(':focus-visible');
+}
+
 /** The one owner of hover, press and focus for interactive controls. Spread
  * `handlers` onto the Pressable (chaining any caller handlers) and style from `state`. */
 export function useInteractionState(disabled = false) {
@@ -32,7 +41,7 @@ export function useInteractionState(disabled = false) {
       onHoverOut: () => setHovered(false),
       onPressIn: () => setPressed(true),
       onPressOut: () => setPressed(false),
-      onFocus: () => setFocused(true),
+      onFocus: (event?: FocusEventLike) => setFocused(showsFocusRing(event)),
       onBlur: () => setFocused(false),
     },
   };
