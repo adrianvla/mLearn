@@ -96,7 +96,7 @@ appId: net.kikan.mlearn.v3dev
     direction: DOWN
     timeout: 60000
     centerElement: true
-- assertVisible: '0:20 · English · Subtitles'
+- assertVisible: '0:20 · English, Subtitles'
 - takeScreenshot: native-home-source-position
 - stopApp
 - launchApp:

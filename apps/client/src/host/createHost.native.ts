@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { pickWatchFile } from './watchPicker';
 import { File,Directory,Paths } from 'expo-file-system';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { randomUUID } from 'expo-crypto';
@@ -128,7 +129,10 @@ export function createHost(): Host {
     releasePicked,
     async pick(subtitles){
       for(const pending of pickerCache.keys())await releasePicked(pending);
-      const result=await DocumentPicker.getDocumentAsync({type:subtitles?'*/*':'video/*',copyToCacheDirectory:true,multiple:false});
+      const result=await pickWatchFile(subtitles, (directory, name) => {
+        const file = new File(Paths.cache, directory, name);
+        return file.exists ? { name, uri: file.uri, lastModified: file.modificationTime ?? 0 } : null;
+      });
       if(result.canceled)return null;
       const asset=result.assets[0];const cached=new File(asset.uri);
       if(!cached.uri.startsWith(Paths.cache.uri))throw new Error('The picker did not return an isolated cache copy. Please select the file again.');
