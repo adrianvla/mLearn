@@ -84,18 +84,20 @@ export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'ho
     ...(change.border === undefined ? {} : { borderColor: change.border }) };
 }
 
-export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string; readonly _web?: { readonly filter?: string } };
+export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string;
+  readonly _web?: { readonly filter?: string; readonly boxShadow?: string } };
 type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
-/** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's.
- * The control's base material stays with `surface`/`pill`; this layers only what the state changes. */
+/** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
+ * while pressed, the theme's pressed-in look over whatever hover left. The control's base material stays
+ * with `surface`/`pill`; this layers only what the state changes. */
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle> {
   return { style: byFlag<SurfaceStateStyle>(state, {
     hovered: 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true }),
-    pressed: null,
+    pressed: { _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
     disabled: null,
   }) };
