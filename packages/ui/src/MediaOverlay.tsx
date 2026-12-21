@@ -20,7 +20,8 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
     const touchLayout = useWindowDimensions().width < 720 || Platform.OS !== 'web';
     const revealed = touchLayout || hovered || focused || pressed;
     const focus = Platform.OS === 'web' ? {
-        onFocus: interaction.handlers.onFocus,
+        // Disclosure follows any focus inside, not only keyboard focus.
+        onFocus: () => interaction.handlers.onFocus(),
         onBlur: interaction.handlers.onBlur,
     } : {};
     const close = <View pointerEvents={revealed ? 'auto' : 'none'}
