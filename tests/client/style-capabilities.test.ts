@@ -44,12 +44,30 @@ test('press motion follows the pressed flag in every state, a forced disabled pr
 });
 
 test('the surface capability layers the role or pill hover only while an enabled control is hovered', () => {
+  const pressed = { _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } };
+  const expected = (state: InteractionState, hover: StyleFragment): StyleFragment => {
+    const shown = state.hovered && !state.disabled ? hover : {};
+    return state.pressed ? { ...shown, _web: { ...shown._web, ...pressed._web } } : shown;
+  };
   for (const state of everyState) {
-    const shown = state.hovered && !state.disabled;
     assert.deepEqual(surfaceInteraction(theme, state, { role: 'control' }).style,
-      shown ? surfaceState(theme, 'control', 'hover') : {}, `control ${label(state)}`);
+      expected(state, surfaceState(theme, 'control', 'hover')), `control ${label(state)}`);
     assert.deepEqual(surfaceInteraction(theme, state, { pill: { tone: 'positive', palette: 'media' } }).style,
-      shown ? pill(theme, { tone: 'positive', palette: 'media', hovered: true }) : {}, `pill ${label(state)}`);
+      expected(state, pill(theme, { tone: 'positive', palette: 'media', hovered: true })), `pill ${label(state)}`);
+  }
+});
+
+test('a pressed control looks different from a hovered one on every control material', () => {
+  const hovered: InteractionState = { hovered: true, pressed: false, focused: false, disabled: false };
+  const pressedOver: InteractionState = { ...hovered, pressed: true };
+  const materials = [{ role: 'control' as const }, { role: 'control' as const, media: true }, { role: 'accent' as const },
+    { pill: { tone: 'info' as const, palette: 'media' as const } }, { pill: { tone: 'positive' as const } }];
+  for (const material of materials) {
+    const hover = surfaceInteraction(theme, hovered, material).style;
+    const press = surfaceInteraction(theme, pressedOver, material).style;
+    assert.notDeepEqual(press, hover, JSON.stringify(material));
+    assert.notEqual(press._web?.filter, hover._web?.filter, JSON.stringify(material));
+    assert.equal(press._web?.boxShadow, theme.pressed.shadow, JSON.stringify(material));
   }
 });
 

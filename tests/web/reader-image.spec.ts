@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { chooseMoreAction } from './inspector-knowledge';
 import type { DocumentWindow, ImageReaderSettings, OcrCorrection, OcrEvidence, OcrPage, OcrProvider, OcrRecovery, OcrRegion, OcrRequest, SourceAnchor } from '@mlearn/contracts';
@@ -939,7 +939,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const details = inspector.getByRole('button', { name: 'Inspect', exact: true });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
   await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
-  await expect(inspector.getByRole('button', { name: 'Knowledge', exact: true })).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Knowledge', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`inspector-default-${width}.png`) });
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'true');
@@ -953,33 +953,41 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await details.click();
   const footer = page.getByTestId('inspector-footer');
   // The golden footer: a word with no claim, Review evidence or inference shows no knowledge state,
-  // and the saved card and Explain are the only actions.
-  await expect(footer.getByRole('button', { name: /^Knowledge/ })).toHaveCount(0);
+  // only the neutral Known action beside the saved card and Explain.
+  const knowledge = footer.getByRole('button', { name: 'Knowledge', exact: true });
+  await expect(knowledge).toHaveText('Known');
   const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
   await expect(card).toHaveText('Flashcard');
   await expect(card).toBeInViewport();
-  // Flashcard is the only labelled action; Explain, Copy and the More menu are icon buttons that share its row.
+  // Known, Flashcard and Explain are labelled actions in one row with the More menu; a desktop window also has Copy.
   const more = footer.getByRole('button', { name: 'More actions', exact: true });
   const actions = footer.getByRole('button');
-  await expect(actions).toHaveCount(4);
+  await expect(actions).toHaveCount(width < 720 ? 4 : 5);
   const geometry = await actions.evaluateAll(nodes => nodes.map(node => ({
-    top: node.getBoundingClientRect().top, material: getComputedStyle(node).backgroundImage, text: node.textContent })));
-  for (const action of geometry) expect(Math.abs(action.top - geometry[0].top)).toBeLessThan(8);
-  expect(geometry.filter(action => action.material.includes('linear-gradient'))).toHaveLength(1);
-  expect(geometry.filter(action => action.text)).toHaveLength(1);
+    top: node.getBoundingClientRect().top, material: getComputedStyle(node).backgroundImage, text: node.textContent, icon: node.querySelector('svg') !== null && !!node.textContent })));
+  // Every action shares one row, on a phone too.
+  const rows = geometry.map(action => action.top).sort((a, b) => a - b)
+    .reduce((count, top, index, tops) => index && top - tops[index - 1] >= 8 ? count + 1 : count, 1);
+  expect(rows).toBe(1);
+  expect(geometry.filter(action => action.icon)).toHaveLength(3);
+  expect(geometry.filter(action => action.material.includes('linear-gradient'))).toHaveLength(3);
+  expect(geometry.filter(action => action.text)).toHaveLength(3);
   const overflow = await footer.evaluate(node => node.scrollWidth > node.clientWidth);
   expect(overflow).toBe(false);
   const explain = footer.getByRole('button', { name: 'Explain', exact: true });
   await expect(explain).toBeInViewport({ ratio: 1 });
-  await explain.hover();
-  await expect(page.getByTestId('tooltip')).toHaveText(/Explain/);
+  if (width >= 720) {
+    await footer.getByRole('button', { name: 'Copy selected text', exact: true }).hover();
+    await expect(page.getByTestId('tooltip')).toHaveText(/Copy selected text/);
+  }
   await details.click();
-  const secondary = ['Recapture', 'Exclude capture 東京', 'Edit before capture', 'Copy context', 'Propose Material', 'Dictionary source'];
+  const secondary = ['Recapture', 'Exclude capture 東京', 'Edit before capture', 'Copy context', 'Propose Material', 'Dictionary source',
+    ...(width < 720 ? ['Copy selected text'] : [])];
   await more.click();
   for (const name of secondary) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
-  for (const action of [card, explain, footer.getByRole('button', { name: 'Copy selected text', exact: true }), more]) {
+  for (const action of [card, explain, ...(width >= 720 ? [footer.getByRole('button', { name: 'Copy selected text', exact: true })] : []), more]) {
     await expect(action).toBeVisible();
     await action.focus();
     const trailing = await action.boundingBox();
@@ -1016,13 +1024,67 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await page.screenshot({ path: testInfo.outputPath(`inspector-footer-${width}.png`) });
 });
 
+test(`a pressed Inspector control looks different from a hovered one at ${width}px @reader @inspector`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  const footer = page.getByTestId('inspector-footer');
+  await expect(footer.getByRole('button', { name: 'More actions', exact: true })).toBeVisible();
+  const controls = [inspector.getByRole('button', { name: 'Inspect', exact: true }), ...await footer.getByRole('button').all()];
+  // Fill, filter and shadow only: scale alone is not a visible press.
+  const look = (control: Locator) => control.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.filter, style.boxShadow, style.backgroundColor, style.backgroundImage].join(' | ');
+  });
+  for (const control of controls) {
+    await control.hover();
+    const hovered = await look(control);
+    await page.mouse.down();
+    await expect.poll(() => look(control), { message: await control.getAttribute('aria-label') ?? 'control' }).not.toBe(hovered);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  }
+});
+
+test(`a failed Copy reports below the Inspector footer actions without moving them at ${width}px @reader @inspector`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const footer = page.getByTestId('inspector-footer');
+  const actions = footer.getByRole('button');
+  await expect(footer.getByRole('button', { name: 'More actions', exact: true })).toBeVisible();
+  // Positions inside the footer: the panel itself may grow from its anchored edge.
+  const layout = () => footer.evaluate(node => {
+    const origin = node.getBoundingClientRect();
+    return [...node.querySelectorAll('[role="button"]')].filter(button => button.getAttribute('aria-label') !== 'Details')
+      .map(button => { const box = button.getBoundingClientRect(); return [box.x - origin.x, box.y - origin.y, box.width, box.height]; });
+  });
+  const before = await layout();
+  if (width >= 720) await footer.getByRole('button', { name: 'Copy selected text', exact: true }).click();
+  else {
+    await footer.getByRole('button', { name: 'More actions', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Copy selected text', exact: true }).click();
+  }
+  const message = footer.getByText('The text wasn’t copied.', { exact: true });
+  await expect(message).toBeVisible();
+  await expect(message).toBeInViewport({ ratio: 1 });
+  expect(await layout()).toEqual(before);
+  const bottom = Math.max(...(await actions.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().bottom))).slice(0, before.length));
+  expect((await message.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(bottom - 1);
+  const details = footer.getByRole('button', { name: 'Details', exact: true });
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await details.click();
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+});
+
 test(`Escape dismisses Knowledge before its Inspector at ${width}px @reader @inspector @knowledge`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
   const word = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
   await word.click();
   const inspector = page.getByTestId('inspector-panel');
-  // An unassessed word has no knowledge state; its claims are reached through Inspect.
+  // An unassessed word has no knowledge state; its claims open from the neutral Known action.
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
   const knowledge = inspector.getByRole('button', { name: 'Knowledge', exact: true });
   await knowledge.click();

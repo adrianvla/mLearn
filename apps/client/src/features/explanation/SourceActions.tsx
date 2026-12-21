@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -45,6 +45,9 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
 }) {
   const host = useRuntime();
   const narrow = useWindowDimensions().width < 720;
+  // Enlarged text widens the labelled actions as much as a narrow window squeezes them.
+  const { theme } = useUnistyles();
+  const condensed = narrow || theme.textScale > 1;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
@@ -268,13 +271,11 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       if (mounted.current) { setFeedback('Copied.'); setError(null); }
     } catch (cause) { report(cause, 'The text wasn’t copied.'); }
   }
-  return <View style={styles.root}>
-    <Row>
+  const actions = <>
+    <Row tight={compact}>
       <Dialog open={open} onOpenChange={changeOpen} title="Explain selected text"
-        trigger={compact ? <Button label="Explain" variant="media" size="compact" icon="lightbulb" iconOnly
-          disabled={disabled || !selected || !!explanationDisabledReason} />
-          : <Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
-          tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' && !narrow ? 'lightbulb' : undefined}
+        trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
+          tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' ? 'lightbulb' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
         <Text selectable>{selected}</Text>
         <Button label={contextOpen ? 'Hide original context' : 'Show original context'} variant="quiet"
@@ -309,9 +310,11 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
         </Row>
       </Dialog>
       {compact ? <>
-      <Button label="Copy selected text" variant="media" size="compact" icon="copy" iconOnly disabled={disabled || !selected}
-        onPress={() => void copy(selected)} />
+      {condensed ? null : <Button label="Copy selected text" variant="media" size="compact" icon="copy" iconOnly disabled={disabled || !selected}
+        onPress={() => void copy(selected)} />}
       <Menu ref={proposalTrigger} label="More actions" icon="more" recessive={false} disabled={disabled} actions={[...menuActions,
+        // A condensed footer keeps its width for the labelled actions, so Copy joins the rarer ones.
+        ...(condensed ? [{ id: 'copy-selected', label: 'Copy selected text', disabled: !selected, onPress: () => void copy(selected) }] : []),
         { id: 'copy-context', label: 'Copy context', disabled: !source.text, onPress: () => void copy(source.text) },
         { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} />
       </> : <>
@@ -327,12 +330,17 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       focusTarget={() => proposalTrigger.current} seed={null} source={source}
       onOpenMaterial={onOpenMaterial ?? (id => router.navigate({ pathname: '/materials', params: { id } }))}
       onReturnToSource={onReturnToSource} />
-    {feedback ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{feedback}</Text> : null}
-    {explanationDisabledReason ? <Text tone={tone} variant="caption" muted>{explanationDisabledReason}</Text> : null}
-    {!open && error ? <FailureNotice tone={tone} message={error.message} detail={error.detail} /> : null}
-  </View>;
+    {feedback || explanationDisabledReason || !open && error ? <View style={compact ? styles.notices : undefined}>
+      {feedback ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{feedback}</Text> : null}
+      {explanationDisabledReason ? <Text tone={tone} variant="caption" muted>{explanationDisabledReason}</Text> : null}
+      {!open && error ? <FailureNotice tone={tone} message={error.message} detail={error.detail} /> : null}
+    </View> : null}
+  </>;
+  // In a wrapping action row the result takes its own line below the actions, so they never move.
+  return compact ? actions : <View style={styles.root}>{actions}</View>;
 }
 
 const styles = StyleSheet.create({
   root: { flexShrink: 1, maxWidth: '100%' },
+  notices: { flexBasis: '100%', minWidth: 0 },
 });

@@ -91,7 +91,7 @@ export function resolveTheme(saved: ThemeDocument) {
     media: {
       background: '#000000',
       text: '#E8E8E8',
-      muted: '#A6A6A6',
+      muted: '#B3B3B3',
       closeIcon: '#FFFFFFB3',
       actionHover: '#FFFFFF26',
       chrome: '#1C1C1CE6',
@@ -101,7 +101,8 @@ export function resolveTheme(saved: ThemeDocument) {
       translucentPanel: '#3C3C3C80',
       // Translucent over bright pages: a denser tint keeps copy readable while
       // the blurred page still shows through.
-      denseTranslucentPanel: '#262626B8',
+      // Over any page, bright ones included, the blur needs this denser fill for secondary copy to stay at 4.5:1.
+      denseTranslucentPanel: '#262626E6',
       backdrop: 'blur(20px) saturate(2)',
       border: '#505050',
       footer: '#FFFFFF08',
@@ -174,6 +175,7 @@ export function resolveTheme(saved: ThemeDocument) {
       section: 32 * document.spacingScale,
     },
     scrim: '#00000066',
+    pressed: { filter: 'brightness(0.86)', shadow: 'inset 0 2px 4px #00000066' },
   };
   return { ...theme, surfaceRoles: surfaceRoles(theme) };
 }
@@ -214,6 +216,8 @@ interface BaseTheme {
     readonly badge: string; readonly footer: string; readonly actionHover: string; readonly metadata: string };
   readonly radius: number;
   readonly scrim: string;
+  /** How a pressed control reads: darker and set into its surface, distinct from the lighter hover. */
+  readonly pressed: { readonly filter: string; readonly shadow: string };
 }
 
 // One elevation per height: menus and small popovers float close, panels lift further.

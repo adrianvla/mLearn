@@ -134,8 +134,8 @@ test('Inspector graph navigation keeps source identity separate from active targ
             export const useRuntime = () => ({ available: false });
             export const Pronunciation = () => null;
             export const MaterialEditor = () => null;
-            export const CaptureList = ({ candidates, renderMenu }) =>
-              <><output data-testid="capture-content">{JSON.stringify(candidates[0].content)}</output>{renderMenu?.([])}</>;
+            export const CaptureList = ({ candidates, renderMenu, leading }) =>
+              <><output data-testid="capture-content">{JSON.stringify(candidates[0].content)}</output>{leading}{renderMenu?.([])}</>;
             export const SourceActions = ({ source }) =>
               <output data-testid="source-actions">{JSON.stringify(source)}</output>;
             export const KnowledgeEvidence = ({ knowledgeKey, onBack }) =>
@@ -230,7 +230,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await page.getByRole('button', { name: 'Graph: deep', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword deep');
             // A word with no claim, Review evidence or inference shows no state, only the plain Knowledge control.
-            await expect(page.getByRole('button', { name: 'Knowledge', exact: true })).toHaveText('Knowledge');
+            await expect(page.getByRole('button', { name: 'Knowledge', exact: true })).toHaveText('Known');
             await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
             await page.getByRole('button', { name: 'Claim Meaning known', exact: true }).click();
             await expect(page.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeEnabled();

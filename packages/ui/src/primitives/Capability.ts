@@ -70,13 +70,13 @@ type Handler = ((event: never) => void) | null | undefined;
 type EventOf<Caller extends Handler> = NonNullable<Caller> extends (event: infer Event) => void ? Event : never;
 type Chained<Caller extends { readonly [name: string]: Handler }> = { [Name in keyof Caller]-?: (event: EventOf<Caller[Name]>) => void };
 
-/** Runs each capability handler, then the caller's handler of the same name with the event. */
+/** Runs each capability handler, then the caller's handler of the same name, both with the event. */
 export function chainHandlers<Caller extends { readonly [name: string]: Handler }>(
-  own: { readonly [Name in keyof Caller]-?: () => void }, caller: Caller,
+  own: { readonly [Name in keyof Caller]-?: (event: never) => void }, caller: Caller,
 ): Chained<Caller> {
   const chained: { [name: string]: (event: never) => void } = {};
   for (const name of Object.keys(own) as (keyof Caller & string)[]) {
-    chained[name] = (event: never) => { own[name](); caller[name]?.(event); };
+    chained[name] = (event: never) => { own[name](event); caller[name]?.(event); };
   }
   return chained as Chained<Caller>;
 }
