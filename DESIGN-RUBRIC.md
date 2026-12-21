@@ -104,10 +104,10 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 
 ## Open findings (2026-12-20, Inspector after the UI pass)
 
-- B: Explain, Copy and More are bare glyphs with no surface.
+- B: Explain, Copy and More are bare glyphs with no surface. (fixed 51242175, 02d05817)
 - B: the footer lost its labels; the approved Inspector keeps labelled
-  Known / Flashcard / Explain. (The prompt that removed them was wrong.)
-- B: Explain uses the Messenger robot icon.
-- B: the focus ring stays on "Inspect" after a click.
-- B: part of speech shown as "n."
-- M: Knowledge is an empty bordered box instead of showing the word's state.
+  Known / Flashcard / Explain. (The prompt that removed them was wrong.) (fixed 02d05817)
+- B: Explain uses the Messenger robot icon. (fixed fabec2b1)
+- B: the focus ring stays on "Inspect" after a click. (fixed 893b4277)
+- B: part of speech shown as "n." (fixed f565b6f3)
+- M: Knowledge is an empty bordered box instead of showing the word's state. (fixed 02d05817)
