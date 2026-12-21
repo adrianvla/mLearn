@@ -261,7 +261,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           {cards ? exclusion : null}
           {!item && status?.state === 'eligible' ? <Button label={compact ? 'Flashcard' : `Capture ${candidate.content.phrase}`}
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : primary}
-            tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact && (!actions || width >= 720) ? 'plusCircle' : undefined}
+            tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact ? 'plusCircle' : undefined}
             size={actionSize} disabled={disabled || pending} onPress={() => begin([candidate])} /> : null}
           {/* A saved card keeps the Flashcard name; its checked style says it exists. */}
           {status?.state === 'existing' && result?.state !== 'saved' && (compact || !actions) ? <Button label={compact ? 'Flashcard' : `Open saved ${candidate.content.phrase}`}

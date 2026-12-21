@@ -82,7 +82,7 @@ export default StyleSheet.create(theme => ({
       justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'option' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center',
-      flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : theme.spacing.small, maxWidth: '100%',
+      flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small, maxWidth: '100%',
       ...material,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
@@ -95,7 +95,7 @@ export default StyleSheet.create(theme => ({
           paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1) } : {}),
         ...(variant === 'pill' ? {
           minHeight: touchLayout ? 44 : 32, paddingVertical: 5,
-          ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 10 } : {}),
+          ...(size === 'compact' ? { minHeight: touchLayout ? 44 : 28, paddingVertical: 5, paddingHorizontal: 6 } : {}),
           ...(size === 'large' ? { minHeight: 56, paddingVertical: 8 } : {}),
         } : {}),
         ...(variant === 'dictionary' ? { minHeight: touchLayout ? 44 : 30, paddingVertical: 0 } : {}),

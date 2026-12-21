@@ -6,6 +6,7 @@ import type { TextAnchor } from '@mlearn/ui/inline-word';
 import { Text } from '@mlearn/ui/text';
 import { Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
+import { Badge } from '@mlearn/ui/badge';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
 import { useRouter } from 'expo-router';
@@ -299,11 +300,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} />
             : <Menu ref={moreTrigger} label="More actions" icon="more" recessive={false} disabled={busy} actions={actions} />;
     };
-    // The footer control states the word's knowledge, or names the action when nothing is known yet.
+    // The footer control states the word's knowledge; with none yet it is the neutral action that opens the claims.
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" surface="media" size={narrow ? 'compact' : 'default'}
-        label={claim?.label ?? 'Knowledge'}
+        label={claim?.label ?? 'Known'}
         tone={claim?.tone ?? 'neutral'}
-        icon={narrow ? undefined : claim?.icon ?? 'circle'}
+        icon={claim?.icon ?? 'circle'}
         accessibilityLabel="Knowledge"
         accessibilityValue={claim ? { text: claim.inferred === null ? claim.label : `${claim.label} inferred` } : undefined}
         accessibilityHint={claim?.inferred == null ? undefined : 'Confirms this'}
@@ -435,10 +436,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {showDetails ? entry.senses ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
                         const categories = (sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [])
-                            .map(shortPartOfSpeech).join(' · ');
+                            .map(shortPartOfSpeech);
                         const choosable = (entry.senses?.length ?? 0) > 1;
                         return <View key={senseIndex} style={styles.sense}>
-                            {categories ? <Text tone="media" muted variant="caption" selectable>{categories}</Text> : null}
+                            {categories.length ? <Row>{categories.map(category => <Badge key={category} label={category} tone="media" selectable />)}</Row> : null}
                             {choosable ? <Button variant="option" surface="media" label={sense.definitions.join('; ')}
                                 accessibilityLabel={`Sense ${senseIndex + 1}: ${sense.definitions.join('; ')}`}
                                 accessibilityState={{ selected: selectedSense === sense }}
@@ -448,7 +449,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{note}</Text>)}
                         </View>;
                     })}
-                </View> : entry.partOfSpeech ? <Text tone="media" muted variant="caption" selectable>{shortPartOfSpeech(entry.partOfSpeech)}</Text> : null : null}
+                </View> : entry.partOfSpeech ? <Row><Badge label={shortPartOfSpeech(entry.partOfSpeech)} tone="media" selectable /></Row> : null : null}
                     {showDetails ? <>
                     <Button ref={graphTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
                         icon={showGraph ? 'chevronDown' : 'chevronRight'}
