@@ -101,8 +101,8 @@ export function resolveTheme(saved: ThemeDocument) {
       translucentPanel: '#3C3C3C80',
       // Translucent over bright pages: a denser tint keeps copy readable while
       // the blurred page still shows through.
-      // On a light page the blur needs this denser fill for secondary copy to stay at 4.5:1.
-      denseTranslucentPanel: lightSurface ? '#262626E6' : '#262626B8',
+      // Over any page, bright ones included, the blur needs this denser fill for secondary copy to stay at 4.5:1.
+      denseTranslucentPanel: '#262626E6',
       backdrop: 'blur(20px) saturate(2)',
       border: '#505050',
       footer: '#FFFFFF08',

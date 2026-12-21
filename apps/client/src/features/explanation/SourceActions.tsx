@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -45,6 +45,9 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
 }) {
   const host = useRuntime();
   const narrow = useWindowDimensions().width < 720;
+  // Enlarged text widens the labelled actions as much as a narrow window squeezes them.
+  const { theme } = useUnistyles();
+  const condensed = narrow || theme.textScale > 1;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
@@ -307,11 +310,11 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
         </Row>
       </Dialog>
       {compact ? <>
-      {narrow ? null : <Button label="Copy selected text" variant="media" size="compact" icon="copy" iconOnly disabled={disabled || !selected}
+      {condensed ? null : <Button label="Copy selected text" variant="media" size="compact" icon="copy" iconOnly disabled={disabled || !selected}
         onPress={() => void copy(selected)} />}
       <Menu ref={proposalTrigger} label="More actions" icon="more" recessive={false} disabled={disabled} actions={[...menuActions,
-        // A narrow footer keeps its width for the labelled actions, so Copy joins the rarer ones.
-        ...(narrow ? [{ id: 'copy-selected', label: 'Copy selected text', disabled: !selected, onPress: () => void copy(selected) }] : []),
+        // A condensed footer keeps its width for the labelled actions, so Copy joins the rarer ones.
+        ...(condensed ? [{ id: 'copy-selected', label: 'Copy selected text', disabled: !selected, onPress: () => void copy(selected) }] : []),
         { id: 'copy-context', label: 'Copy context', disabled: !source.text, onPress: () => void copy(source.text) },
         { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} />
       </> : <>

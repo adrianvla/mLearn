@@ -85,15 +85,18 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // Keep at least one readable body/action region when enlarged text leaves
     // too little space beside the cue. Compact inspection retains its context.
     const readableHeight = headerHeight + footerHeight + 128;
-    const anchored = desktop && Math.max(above, below) >= readableHeight;
+    // An anchored panel never covers its cue: with less than a readable body it still stays beside the cue
+    // down to a few lines of body, which then scroll, however tall the footer is.
+    const scrollableHeight = headerHeight + footerHeight + 64;
+    const anchored = desktop && Math.max(above, below) >= scrollableHeight;
     const preferredHeight = 350 * theme.textScale;
     const placeAbove = above >= Math.min(preferredHeight, height * 0.72) || above >= below;
     // A tray never covers the inspected cue: below it when it fits, above it when only that side fits, over it only when neither does.
     const trayGap = 32;
     const belowRoom = height - bounds.y - bounds.height - trayGap;
     const aboveRoom = bounds.y - trayGap;
-    const trayBelow = !anchored && !drawer && belowRoom >= readableHeight;
-    const trayAbove = !anchored && !drawer && !trayBelow && aboveRoom >= readableHeight;
+    const trayBelow = !anchored && !drawer && belowRoom >= scrollableHeight;
+    const trayAbove = !anchored && !drawer && !trayBelow && aboveRoom >= scrollableHeight;
     const trayHeight = Math.min(height - 40, Math.max(height * 0.75, readableHeight));
     const tall = drawer && (raised || expanded || !!popover);
     // The tallest drawer still leaves the inspected word, with the spacing the lift keeps around it, in view.
@@ -150,7 +153,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                                 drawer ? [styles.drawer, { paddingBottom: insets.bottom, paddingHorizontal: Math.max(0, (width - 640) / 2) }] : null,
                             ]}>
-                                <BackdropLayer style={styles.material(anchored ? solid ? 'dense' : undefined : 'opaque', drawer)} />
+                                <BackdropLayer style={styles.material(anchored ? 'dense' : 'opaque', drawer)} />
                                 {drawer ? <SheetGrabber expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
                                 <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
