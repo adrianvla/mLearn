@@ -14,7 +14,7 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
     const neutral = content ? theme.colors.text : theme.media.text;
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
     const computed = coloring ? wordColor(coloring, presentation, status,
-        { text: neutral, background: content ? theme.colors.surface : theme.media.panel }) ?? neutral : undefined;
+        { text: neutral, page: content ? theme.colors.surface : theme.media.panel }) ?? neutral : undefined;
     const tint = computed ? { color: computed } : null;
     return <View style={contentStyles.flow}>
         {segments.map((segment, index) => segment.reading ?

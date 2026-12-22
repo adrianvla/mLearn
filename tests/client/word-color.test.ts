@@ -7,8 +7,8 @@ const contour = (color: string | null) => ({ id: color ?? 'none', reading: 'あ'
   followingHeight: null, label: 'Fixture', color, attribution: 'Fixture' });
 const word = (contours: ReturnType<typeof contour>[], labels: LinguisticPresentation['labels'] = []): LinguisticPresentation =>
   ({ readings: [], labels, contours });
-const onBlack = { text: '#ffffff', background: '#000000' };
-const onWhite = { text: '#000000', background: '#ffffff' };
+const onBlack = { text: '#ffffff', page: '#000000' };
+const onWhite = { text: '#000000', page: '#ffffff' };
 const pitch: TextColoring = { layers: [{ property: 'contour', weight: 1 }], knownFade: 0.5, ink: 0.4 };
 
 test('a word takes its declared layer color as ink, faded once the learner has shown it', () => {
@@ -42,7 +42,7 @@ test('ambiguous or absent properties leave the neutral text color', () => {
 test('a coloured word keeps 4.5:1 against its surface by moving toward the neutral ink', () => {
   const full: TextColoring = { layers: [{ property: 'contour', weight: 1 }], knownFade: 0, ink: 1 };
   // Pale green on the light page reads at about 1.6:1 at full ink.
-  const color = wordColor(full, word([contour('#7fd36b')]), 'untracked', { text: '#111418', background: '#f3f5f7' });
+  const color = wordColor(full, word([contour('#7fd36b')]), 'untracked', { text: '#111418', page: '#f3f5f7' });
   const [red, green, blue] = color!.match(/\d+/g)!.map(Number);
   const lum = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   const l = 0.2126 * lum(red) + 0.7152 * lum(green) + 0.0722 * lum(blue);
