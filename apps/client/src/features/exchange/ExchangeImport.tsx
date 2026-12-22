@@ -53,7 +53,9 @@ export function ExchangeImport({ client, host, packages }: {
         packageId: defaultPackage(group, packages), processed: 0, total: group.items + group.knowledge, tally: null, running: false, error: null,
       }])));
     } catch (cause) {
-      if (alive.current) { setPreview(null); setError(exchangeFailure(cause, 'This file couldn’t be checked.')); }
+      if (alive.current) { setPreview(null); setError(folder
+        ? exchangeFailure(cause, 'This folder couldn’t be checked.', 'folder')
+        : exchangeFailure(cause, 'This file couldn’t be checked.')); }
     } finally { if (alive.current) setBusy(false); }
   }
 
@@ -115,7 +117,7 @@ export function ExchangeImport({ client, host, packages }: {
           {state.tally ? <Text variant="detail" tone={done ? 'success' : undefined} accessibilityLiveRegion="polite">{tallyText(state.tally)}</Text> : null}
           {state.tally ? <IssueList issues={state.tally.issues} /> : null}
           {state.error ? <FailureNotice message={state.error.message} detail={state.error.detail} /> : null}
-          {!packages.length ? <Text variant="detail" muted>Install a language in Plugins to import these items.</Text> : null}
+          {!packages.length ? <Text variant="detail" muted>Install a language in Settings › Languages to import these items.</Text> : null}
         </>}>
           {group.packageId ? null : <Select label={`Language for ${label}`} value={state.packageId}
             placeholder="Choose language" options={packages} disabled={busy}

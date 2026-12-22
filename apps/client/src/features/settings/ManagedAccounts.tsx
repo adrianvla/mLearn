@@ -3,36 +3,50 @@ import type { ManagedAccount, ManagedAction } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Facts, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
+import { Dialog } from '@mlearn/ui/dialog';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+
+/** The address shape the runtime accepts: a site root, nothing after the host. The runtime still decides. */
+const siteAddress = /^https?:\/\/[^\s/?#@]+\/?$/i;
+const addressHint = 'Enter the institution’s address, like https://school.example.';
+
+type Failed = { readonly at: string; readonly message: string };
 
 export function ManagedAccounts({ client }: { client: RuntimeClient }) {
   const [issuer, setIssuer] = useState('');
   const [token, setToken] = useState('');
   const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
   const [busy, setBusy] = useState<ManagedAction['kind'] | null>('list');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failed | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     client.managed().then(value => { if (active) setAccounts(value); },
-      () => { if (active) setError('Accounts couldn’t be loaded.'); })
+      () => { if (active) setError({ at: 'list', message: 'Accounts couldn’t be loaded.' }); })
       .finally(() => { if (active) setBusy(null); });
     return () => { active = false; };
   }, [client]);
 
-  async function apply(action: ManagedAction) {
-    setBusy(action.kind); setError(null);
+  async function apply(action: ManagedAction, at: string) {
+    setBusy(action.kind); setError(null); setLeaving(null);
     try {
       setAccounts(await client.managed(action));
       if (action.kind === 'connect') { setToken(''); setIssuer(''); }
     } catch (cause) {
-      setError(cause instanceof RuntimeError && cause.code === 'invalid_request'
+      setError({ at, message: cause instanceof RuntimeError && cause.code === 'invalid_request'
         ? 'Access denied. Check your institution address and access token.'
-        : 'Couldn’t reach the institution. Try again when connected.');
+        : 'Couldn’t reach the institution. Try again when connected.' });
     } finally { setBusy(null); }
   }
+  function connect() {
+    if (!siteAddress.test(issuer.trim())) { setError({ at: 'connect', message: addressHint }); return; }
+    void apply({ kind: 'connect', issuer: issuer.trim(), token: token.trim() }, 'connect');
+  }
+  const errorAt = (at: string) => error?.at === at ? <Text accessibilityRole="alert">{error.message}</Text> : null;
 
   return <>
+    {errorAt('list')}
     {accounts.map(account => <Section key={account.id} title={account.institution}>
       <Facts facts={[
         { label: 'Account', value: `Learner · ${account.issuer}` },
@@ -44,19 +58,28 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
         { label: 'Pending reports', value: String(account.pending), testID: `managed-pending-${account.institution}` },
       ]} />
       <Row>
-        <Button label="Sync now" variant="secondary" busy={busy === 'sync'} disabled={!!busy} onPress={() => void apply({ kind: 'sync', id: account.id })} />
+        <Button label="Sync now" variant="secondary" busy={busy === 'sync'} disabled={!!busy} onPress={() => void apply({ kind: 'sync', id: account.id }, account.id)} />
         {account.performance ? <Button label={account.detail ? 'Share summaries only' : 'Share attempt details'}
-          variant="secondary" disabled={!!busy} onPress={() => void apply({ kind: 'consent', id: account.id, detail: !account.detail })} /> : null}
-        <Button label="Disconnect" variant="quiet" disabled={!!busy} onPress={() => void apply({ kind: 'disconnect', id: account.id })} />
+          variant="secondary" disabled={!!busy} onPress={() => void apply({ kind: 'consent', id: account.id, detail: !account.detail }, account.id)} /> : null}
+        <Dialog title={`Disconnect ${account.institution}?`}
+          description="It stops receiving your completion and results. Your own Material, conversations and Knowledge stay on this device."
+          open={leaving === account.id} onOpenChange={open => setLeaving(open ? account.id : null)}
+          trigger={<Button label="Disconnect" variant="quiet" disabled={!!busy} />}>
+          <Button label="Disconnect" tone="negative" busy={busy === 'disconnect'} disabled={!!busy}
+            onPress={() => void apply({ kind: 'disconnect', id: account.id }, account.id)} />
+        </Dialog>
       </Row>
+      {errorAt(account.id)}
     </Section>)}
-    {error ? <Text accessibilityRole="alert">{error}</Text> : null}
     <Section title="Connect an institution">
-      <TextField label="Institution address" value={issuer} onChangeText={setIssuer} autoCapitalize="none" autoCorrect={false} maxLength={1024} />
-      <TextField label="Access token" value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={4096} />
-      <Text muted variant="caption">Connecting installs required language packages and shares assignment completion and summary results.</Text>
+      <TextField label="Institution address" value={issuer} onChangeText={setIssuer} autoCapitalize="none" autoCorrect={false}
+        maxLength={1024} placeholder="https://school.example" />
+      <TextField label="Access token" value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={4096}
+        help="Connecting installs the institution’s language packages and shares assignment completion and summary results." />
       <Row><Button label="Connect" busy={busy === 'connect'} disabled={!issuer.trim() || !token.trim() || !!busy}
-        onPress={() => void apply({ kind: 'connect', issuer: issuer.trim(), token: token.trim() })} /></Row>
+        accessibilityHint={!issuer.trim() || !token.trim() ? 'Enter the address and access token first.' : undefined}
+        onPress={connect} /></Row>
+      {errorAt('connect')}
     </Section>
   </>;
 }

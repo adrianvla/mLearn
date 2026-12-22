@@ -30,6 +30,32 @@ test('native SDK installation enables execution and retains accepted theme after
   expect(nativeCore.metadata().providerRequests).toBe(0);
 });
 
+test('the chosen section is in the URL, so a reload reopens it @settings', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Devices', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\?section=devices$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Devices', exact: true })).toBeVisible();
+});
+
+test('settings that fail to load say so with Retry instead of a silent preview @settings', async ({ page, nativeCore }) => {
+  let down = true;
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    const payload = route.request().postDataJSON();
+    const request = typeof payload?.args?.request === 'string' ? JSON.parse(payload.args.request) : null;
+    if (down && request?.type === 'snapshot') await route.abort('connectionrefused');
+    else await route.continue();
+  });
+  await page.goto('/settings');
+  const notice = page.getByTestId('settings-load-failure');
+  await expect(notice.getByRole('alert')).toHaveText('Settings couldn’t be loaded. Changes aren’t saved until they load.');
+  await expect(page.getByText('Preview only. Changes are not saved.', { exact: true })).toHaveCount(0);
+  down = false;
+  await notice.getByRole('button', { name: 'Retry loading settings', exact: true }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText('Select the visual theme for the application.', { exact: true })).toBeVisible();
+});
+
 for (const id of ['qa.saved-palette', initialTheme.id]) {
   test(`a custom theme remains selected after restart and can reset to its preset (${id}) @settings`, async ({ page, nativeCore }, info) => {
     const custom = {
@@ -47,6 +73,8 @@ for (const id of ['qa.saved-palette', initialTheme.id]) {
     await nativeCore.crashRestart();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
+    // The reload reopens Developer, the section in the URL; the theme choice is under General.
+    await page.getByRole('button', { name: 'General', exact: true }).click();
 
     const selector = page.getByRole('combobox', { name: /^Select theme:/ });
     await expect(selector).toBeInViewport();
@@ -87,7 +115,9 @@ test('package errors recover, cancelled downloads retry and installed data survi
   await page.screenshot({ path: info.outputPath('package-catalog-error.png') });
 
   nativeCore.catalogMode('complete');
-  await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
+  // Retry replaces the trigger while the failure shows, so recovery is one action.
+  await expect(page.getByRole('button', { name: 'Check for packages', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry checking for packages', exact: true }).click();
   const install = page.getByRole('button', { name: /^Install .*English/ });
   await expect(install).toBeEnabled();
   nativeCore.catalogMode('hold');

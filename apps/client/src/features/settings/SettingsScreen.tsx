@@ -28,7 +28,6 @@ import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { divider } from '@mlearn/ui/surface';
 
 type FeedbackTarget = 'runtime' | 'plugin' | 'theme';
 const failedAction: Record<FeedbackTarget, string> = {
@@ -43,11 +42,11 @@ const sections: readonly { value: SectionId; label: string; icon: IconName; term
   { value: 'general', label: 'General', icon: 'settings', terms: 'general appearance theme colors developer mode' },
   { value: 'reader', label: 'Reader', icon: 'book', terms: 'reader reading aids level marks scale display' },
   { value: 'ai', label: 'AI', icon: 'conversation', terms: 'ai voice speech service model listening default voice session key test' },
-  { value: 'plugins', label: 'Plugins', icon: 'package', terms: 'plugins language packages install update catalog' },
+  { value: 'plugins', label: 'Languages', icon: 'package', terms: 'languages plugins language packages install update catalog' },
   { value: 'components', label: 'Components', icon: 'settings', terms: 'components text recognition ocr models install remove' },
-  { value: 'data', label: 'Import and export', icon: 'sync', terms: 'import and export backup profile archive anki deck apkg colpkg ankiconnect sync material' },
+  { value: 'data', label: 'Data', icon: 'sync', terms: 'import and export backup profile archive anki deck apkg colpkg ankiconnect sync material' },
   { value: 'devices', label: 'Devices', icon: 'sync', terms: 'devices pair unpair pin sync nearby' },
-  { value: 'managed', label: 'Managed accounts', icon: 'book', terms: 'managed accounts institution school assignments policy sharing' },
+  { value: 'managed', label: 'Institutions', icon: 'book', terms: 'managed accounts institutions school assignments policy sharing' },
   { value: 'developer', label: 'Developer', icon: 'settings', terms: 'developer runtime reload sdk example custom theme json', developer: true },
 ];
 // Older links name the previous sections; they keep opening the section that now owns that content.
@@ -58,6 +57,10 @@ const sectionLinks: Record<string, SectionId> = {
   devices: 'devices',
 };
 const unavailableHere = 'These settings need the mLearn app.';
+const codePolicyLabel: Record<string, string> = {
+  'desktop-downloaded': 'Downloaded from the language catalog',
+  'mobile-bundled': 'Included in the app',
+};
 
 export function SettingsScreen() {
   const host = useRuntime();
@@ -68,13 +71,15 @@ export function SettingsScreen() {
   const { width } = useWindowDimensions();
   const touch = useFormFactor() !== 'desktop';
   const [developerMode, setDeveloperMode] = useDeveloperMode();
-  const [chosen, setChosen] = useState<SectionId>(sectionLinks[params.section ?? ''] ?? 'general');
-  useEffect(() => { const linked = sectionLinks[params.section ?? '']; if (linked) setChosen(linked); }, [params.section]);
+  // The section lives in the URL, so a reload or a shared link reopens it.
+  const chosen: SectionId = sectionLinks[params.section ?? ''] ?? 'general';
   const section: SectionId = chosen === 'developer' && !developerMode ? 'general' : chosen;
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [loadError, setLoadError] = useState<Failure | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [name, setName] = useState('world');
   const [editing, setEditing] = useState(false);
   const [themeJson, setThemeJson] = useState(JSON.stringify(initialTheme, null, 2));
@@ -86,15 +91,16 @@ export function SettingsScreen() {
   useEffect(() => {
     if (!host.available) return;
     let active = true;
+    setLoadError(null);
     host.client.snapshot().then((value) => {
       if (!active) return;
       setSnapshot(value);
       viewPreferences.publish(value.viewPreferences ?? null);
       setThemeJson(JSON.stringify(value.theme, null, 2));
       applyTheme(value.theme);
-    }).catch((cause: unknown) => { if (active) fail('runtime', failure(cause, 'Settings couldn’t be loaded.')); });
+    }).catch((cause: unknown) => { if (active) setLoadError(failure(cause, 'Settings couldn’t be loaded. Changes aren’t saved until they load.')); });
     return () => { active = false; };
-  }, [host]);
+  }, [host, loadAttempt]);
 
   async function refresh() {
     if (!host.available) return;
@@ -159,6 +165,7 @@ export function SettingsScreen() {
         <View style={styles.title}><Icon name={current.icon} size={20} color={theme.colors.text} />
           <Text variant="heading" accessibilityRole="header" selectable={false}>
             {section === 'general' ? 'Settings' : current.label}</Text></View>
+        {section === 'general' ? <View style={styles.subtitle}><Text muted selectable={false}>Configure mLearn to your preferences</Text></View> : null}
       </View>
       {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
         onPress={leave} /></View>}
@@ -169,13 +176,17 @@ export function SettingsScreen() {
     {visible.map(item =>
       <Button key={item.value} label={item.label} icon={item.icon}
         accessibilityState={{ selected: section === item.value }}
-        variant="navigation" onPress={() => setChosen(item.value)} />)}
+        variant="navigation" onPress={() => router.setParams({ section: item.value })} />)}
     {!visible.length ? <Text muted variant="caption" selectable={false}>No matching settings.</Text> : null}
   </View>}>
       <View style={[styles.content, styles.chrome]}>
+      {loadError ? <FailureNotice testID="settings-load-failure" message={loadError.message} detail={loadError.detail}>
+        <Button label="Retry" accessibilityLabel="Retry loading settings" variant="secondary"
+          onPress={() => setLoadAttempt(value => value + 1)} />
+      </FailureNotice> : null}
       {section === 'general' ? <Section title="Appearance">
         <SettingRow label="Theme" description={<Text variant="detail" muted>
-          {snapshot ? 'Select the visual theme for the application.' : 'Preview only. Changes are not saved.'}</Text>}>
+          {snapshot ? 'Select the visual theme for the application.' : !host.available ? 'Preview only. Changes are not saved.' : loadError ? 'Not saved until settings load.' : 'Loading…'}</Text>}>
           <Select label="Select theme" value={selectedPreset?.id ?? 'custom'}
             options={themeOptions}
             disabled={busy} onValueChange={id => {
@@ -241,15 +252,16 @@ export function SettingsScreen() {
       </> : null}
       {section === 'developer' ? <>
       <Section title="Runtime">
-      <Text>{host.label}</Text>
-      {!host.available ? <Text muted>{host.reason}</Text> : <>
-        <Text>Plugin code: {snapshot?.codePolicy ?? 'Connecting…'}</Text>
-        <Text variant="caption" muted>Desktop downloads executable plugins. iOS and Android ship their executable plugins in the app. Language data remains separately packaged.</Text>
-        <Row><Button label="Reload native state" variant="secondary" disabled={busy} onPress={() => void perform('runtime', refresh)} /></Row>
+      {!host.available ? <><Text>{host.label}</Text><Text muted>{host.reason}</Text></> : <>
+        <SettingRow label="Language packages" description={<Text variant="detail" muted>
+          {snapshot ? codePolicyLabel[snapshot.codePolicy] ?? 'Provided by this device' : 'Loading…'}</Text>}>
+          <Button label="Reload settings" variant="secondary" disabled={busy} onPress={() => void perform('runtime', refresh)} />
+        </SettingRow>
         {feedbackAt('runtime')}
       </>}
+      </Section>
+      <Section title="SDK example">
       <View style={styles.runtimeExample}>
-      <Text variant="section" accessibilityRole="header">SDK example</Text>
       <TextField label="Your name" value={name} onChangeText={setName} maxLength={128} autoCapitalize="none" editable={!busy} />
       <Row>
         {snapshot?.codePolicy === 'desktop-downloaded' && <Button label="Install SDK example" variant="secondary" disabled={!snapshot.catalogConfigured || busy} onPress={() => void perform('plugin', async () => {
@@ -265,8 +277,8 @@ export function SettingsScreen() {
       </Row>
       {!host.available ? <Text variant="caption" muted>Needs the native runtime.</Text>
         : !installed && snapshot?.codePolicy === 'desktop-downloaded' && snapshot.catalogConfigured ? <Text variant="caption" muted>Install the example before running it.</Text>
-        : !installed && snapshot?.codePolicy !== 'desktop-downloaded' ? <Text variant="caption" muted>The example isn’t bundled with this app.</Text> : null}
-      {snapshot?.codePolicy === 'desktop-downloaded' && !snapshot.catalogConfigured && <Text variant="caption" muted>No trusted catalog configured. Desktop development starts a local signed catalog; release builds need a publisher URL and public key.</Text>}
+        : !installed && snapshot && snapshot.codePolicy !== 'desktop-downloaded' ? <Text variant="caption" muted>The example isn’t bundled with this app.</Text> : null}
+      {snapshot?.codePolicy === 'desktop-downloaded' && !snapshot.catalogConfigured && <Text variant="caption" muted>No trusted catalog is set up, so the example can’t be installed.</Text>}
       </View>
       </Section>
       <Section title="Custom theme">
@@ -294,5 +306,6 @@ const styles = StyleSheet.create(theme => ({
   chrome: { _web: { userSelect: 'none' } },
   search: { width: '100%', marginBottom: theme.spacing.compact },
   content: { minWidth: 0, gap: theme.spacing.large },
-  runtimeExample: { ...divider(theme, 'top'), paddingTop: theme.spacing.large, gap: theme.spacing.medium },
+  subtitle: { paddingLeft: 20 + theme.spacing.compact },
+  runtimeExample: { gap: theme.spacing.medium },
 }));

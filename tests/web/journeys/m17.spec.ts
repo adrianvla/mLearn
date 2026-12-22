@@ -169,14 +169,15 @@ test('M17 pair devices, continue Review, relay Material, reconcile offline edits
     const [onB] = await b.knowledge([key]);
     expect([onA.claim, onA.status]).toEqual([onB.claim, onB.status]);
     expect(onA.claim).toBeNull();
-    // Equal device clocks after the full sync: the larger command identity (the phone's) wins,
-    // so only the phone receives a losing change and lists it.
+    // Equal device clocks after the full sync: the larger command identity (the phone's) wins the claim,
+    // so only the phone lists the losing claim. The desktop's offline edit lost to the removal, so both
+    // devices list it instead of dropping it silently.
     await phone.goto('/settings?section=devices');
     await expect(phone.getByText('Sync conflicts', { exact: true })).toBeVisible();
-    await expect(phone.getByText(/^Changed on both devices; the newer change was kept · /)).toHaveCount(1);
+    await expect(phone.getByText(/^Changed on both devices; the newer change was kept · /)).toHaveCount(2);
     await phone.getByText('Sync conflicts', { exact: true }).scrollIntoViewIfNeeded();
     await phone.screenshot({ path: info.outputPath('devices-conflicts-phone.png') });
-    expect((await a.devices({ kind: 'status' })).conflicts).toEqual([]);
+    expect((await a.devices({ kind: 'status' })).conflicts.map(c => [c.kind, c.reason])).toEqual([['material', 'superseded']]);
 
     // A device that was unpaired pairs again with a new PIN; nothing is admitted twice.
     await phone.goto('/settings?section=devices');

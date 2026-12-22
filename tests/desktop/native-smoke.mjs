@@ -274,7 +274,7 @@ try {
   try {
     const scaled = await native({type:'save_theme',document:{...numericBase.theme,textScale:2},expectedRevision:numericBase.revision,commandId:randomUUID()});
     assert.equal(scaled.type,'saved',JSON.stringify(scaled));
-    await click('Reload native state');
+    await click('Reload settings');
     const scaledText = await rpc('POST',`/session/${session}/execute/async`,{script:`
       const done=arguments[arguments.length-1];window.__m01NumericTheme.promise.then(done);`,args:[]});
     assert.equal(scaledText.fontSize,'40px',JSON.stringify(scaledText));
@@ -864,7 +864,7 @@ try {
   }
   await click('Home');
   await restoreTheme();
-   await click('Settings');await openDeveloperSettings();await click('Reload native state');await click('Home');
+   await click('Settings');await openDeveloperSettings();await click('Reload settings');await click('Home');
   const saved=(await native({type:'recent_sources'})).sources.find(source=>source.id===id);
   assert.ok(Math.abs(saved.positionMs-20000)<500);assert.equal(saved.subtitleRevision,attached.window.source.subtitleRevision);assert.equal(saved.packageId,'org.mlearn.english');
   const homeSources=(await native({type:'recent_sources'})).sources;
@@ -1014,7 +1014,7 @@ try {
   const japaneseTheme = (await native({type:'snapshot'})).snapshot;
   assert.equal((await native({type:'save_theme',document:{...japaneseTheme.theme,textScale:2},
     expectedRevision:japaneseTheme.revision,commandId:randomUUID()})).type,'saved');
-  await click('Reload native state');await click('Home');
+  await click('Reload settings');await click('Home');
   const authoredRubyBase = '[data-testid="subtitle-window"] button[aria-label^="銀河:"] ruby > span:first-child';
   await observeSourceView(`Array.from(document.querySelectorAll(${JSON.stringify(authoredRubyBase)})).some(node=>
     node.textContent==='銀河'&&node.getClientRects().length&&!node.closest('[aria-hidden="true"]')&&getComputedStyle(node).fontSize==='80px')`);

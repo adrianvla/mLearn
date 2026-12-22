@@ -98,8 +98,8 @@ export function OcrModels({ models }: { readonly models: Models }) {
         }
     }
     return <Stack>
-        <Row><Button label="Refresh OCR models" variant="secondary" disabled={loading}
-            onPress={() => { setError(null); setReload(value => value + 1); }} /></Row>
+        {error ? null : <Row><Button label="Refresh OCR models" variant="secondary" disabled={loading}
+            onPress={() => { setError(null); setReload(value => value + 1); }} /></Row>}
         {loading ? <Text variant="caption" accessibilityLiveRegion="polite">Checking models…</Text> : null}
         {inventory?.catalogReason ? <FailureNotice message="New models can’t be downloaded right now. Installed models still work."
             detail={inventory.catalogReason} /> : null}

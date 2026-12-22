@@ -23,9 +23,13 @@ export const peerMessage: Record<string, string> = {
   rejected: 'Anki refused the request. Check that AnkiConnect is up to date, then try again.',
 };
 
-export function exchangeFailure(cause: unknown, fallback: string): Failure {
+const folderRejected = 'This folder can’t be imported. It isn’t an mLearn 2 profile, or it was moved or can’t be opened.';
+
+/** A refused profile folder names the folder, not a file; the runtime's reason stays under Details. */
+export function exchangeFailure(cause: unknown, fallback: string, source: 'file' | 'folder' = 'file'): Failure {
   if (cause instanceof RuntimeError) {
     if (cause.code === 'anki_unavailable') return failure(cause, peerMessage[cause.message] ?? fallback);
+    if (cause.code === 'exchange_rejected' && source === 'folder') return failure(cause, folderRejected);
     const known = codeMessage[cause.code];
     if (known) return failure(cause, known);
   }
