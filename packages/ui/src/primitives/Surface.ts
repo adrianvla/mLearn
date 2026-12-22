@@ -85,7 +85,7 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
 }
 
 /** Only what a role's hover or selection changes, layered over the surface's own style. */
-export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected', media = false) {
+export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected' | 'selectedHover', media = false) {
   const material = materialFor(theme, role, media);
   const change = material[state] ?? {};
   return { ...(change.background === undefined ? {} : { backgroundColor: change.background }),
@@ -94,7 +94,9 @@ export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'ho
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string;
   readonly _web?: { readonly filter?: string; readonly boxShadow?: string; readonly backgroundImage?: string } };
-type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
+/** `selected` takes the role's selected hover where it defines one, so hover on the selection never falls below it. */
+type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean }
+  | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
  * while pressed, the same surface (a touch press has no hover) set in by the theme's pressed look; while
@@ -104,7 +106,9 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle> {
-  const hovered: SurfaceStateStyle = 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true });
+  const hovered: SurfaceStateStyle = 'role' in material ? surfaceState(theme, material.role,
+      material.selected && materialFor(theme, material.role, material.media).selectedHover ? 'selectedHover' : 'hover', material.media)
+    : pill(theme, { ...material.pill, hovered: true });
   return { style: byFlag<SurfaceStateStyle>(state, {
     hovered,
     pressed: { ...hovered, _web: { ...hovered._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
@@ -113,6 +117,14 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
     disabled: 'role' in material && material.role === 'accent' ? { backgroundColor: theme.surfaceRoles.control.background,
       borderColor: theme.surfaceRoles.control.border, _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
   }) };
+}
+
+/** The `word` role on a raw DOM word: the selection tint while its Inspector is open, otherwise the hover wash
+ * under the pointer, otherwise no fill. */
+export function wordSurface(theme: ResolvedTheme, state: { readonly hovered: boolean; readonly inspected: boolean }, media: boolean) {
+  const material = materialFor(theme, 'word', media);
+  const fill = state.inspected ? material.selected?.background : state.hovered ? material.hover?.background : undefined;
+  return { ...webRole('word'), background: fill ?? material.background, borderRadius: material.radius, border: 0 };
 }
 
 /** For inline styles outside `StyleSheet.create`, which ignore `_web`: fill, outline and shape only.
