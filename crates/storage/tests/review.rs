@@ -38,6 +38,39 @@ fn authored_admission_rejects_changed_private_content_and_retains_assistance() {
 }
 
 #[test]
+fn continuous_review_with_nothing_due_finishes_instead_of_lingering_unavailable() {
+    // Given a continuous Review started with nothing due, and one that runs out of due work.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let empty = start(&mut store, "empty", &[], ReviewMode::Continuous);
+    let item = admission(&mut store, "one");
+    let session = start(&mut store, "ran-out", &[item], ReviewMode::Continuous);
+    let session = reveal(&mut store, &session, "reveal");
+    let session = submit(&mut store, &session, "submit");
+    let ran_out = store
+        .review_next(&mutation(&session, "next"), None, 103)
+        .unwrap()
+        .session;
+    // Then both finish without a failure message, so neither stays a session to continue.
+    for finished in [&empty, &ran_out] {
+        assert_eq!(finished.state, ReviewSessionState::Complete);
+        assert_eq!(finished.message, None);
+        assert!(finished.encounter.is_none());
+    }
+    assert_eq!(ran_out.completed, 1);
+    drop(store);
+    let reopened = ProfileStore::open(&path).unwrap();
+    assert!(
+        reopened
+            .review_sessions()
+            .unwrap()
+            .iter()
+            .all(|value| value.state == ReviewSessionState::Complete)
+    );
+}
+
+#[test]
 fn sessions_list_the_last_touched_first_within_one_clock_second() {
     // Given two sessions paused in order within the same clock second.
     let dir = tempfile::tempdir().unwrap();
