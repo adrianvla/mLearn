@@ -285,6 +285,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           })}
           {messenger.listsReady && !chats.length
             ? <View style={styles.listEmpty}><Text muted variant="caption">{filtered ? 'No matching conversations.' : 'No conversations.'}</Text>
+              {filtered ? <Button label={messenger.listQuery.trim() ? 'Clear search' : 'Show all conversations'} variant="secondary" size="compact"
+                onPress={() => { messenger.setListQuery(''); setFilter('all'); }} /> : null}
               {noConversations ? <ConversationEditor actions={actions} conversation={null}
                 people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
                 trigger={<Button label="Start a conversation" variant="secondary" size="compact" disabled={messenger.busy} />} /> : null}</View> : null}
@@ -306,8 +308,10 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 actions={[{ id: 'archive', label: contact.archived ? 'Restore' : 'Archive', onPress: () => archive(contact) }]} />
             </Row>
           </View>)}
-          {messenger.listsReady && !messenger.contacts.length ? <Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
-            : messenger.archived ? 'No archived People.' : 'No People yet. Add one with +.'}</Text> : null}
+          {messenger.listsReady && !messenger.contacts.length ? <View style={styles.listEmpty}><Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
+            : messenger.archived ? 'No archived People.' : 'No People yet. Add one with +.'}</Text>
+            {messenger.listQuery.trim() ? <Button label="Clear search" variant="secondary" size="compact"
+              onPress={() => messenger.setListQuery('')} /> : null}</View> : null}
           <ActionFeedback actions={actions} origin="people" />
         </>}
         {(tab === 'people' ? messenger.contactNext : messenger.chatNext) ? <Button label={tab === 'people' ? 'More People' : 'More conversations'}
@@ -445,6 +449,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
                   onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></Row></View>
+              {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}
+              <ActionFeedback actions={actions} origin={`message:${message.id}`} />
               {retryable(message) ? <ReplyRecovery actions={actions} message={message} conversation={chat}
                 detail={messenger.generation?.assistantMessageId === message.id ? messenger.generation.error : null} /> : null}
             </View>;

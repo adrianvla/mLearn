@@ -176,13 +176,15 @@ export function ProviderDialog({ client, open, onOpenChange }: {
   const [endpoint, setEndpoint] = useState('');
   const [model, setModel] = useState('');
   const [credential, setCredential] = useState('');
+  // Each failure shows beside the action that caused it: endpoint and model, or the session key.
   const [error, setError] = useState<Failure | null>(null);
+  const [keyError, setKeyError] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef<ReturnType<RuntimeClient['prepareConversationProvider']> | null>(null);
   const epoch = useRef(0);
   async function load() {
     const owned = ++epoch.current;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setKeyError(null);
     try {
       const value = await client.conversationProvider();
       if (owned !== epoch.current) return;
@@ -212,11 +214,11 @@ export function ProviderDialog({ client, open, onOpenChange }: {
   }
   async function setKey(clear = false) {
     const key = clear ? null : credential;
-    setCredential(''); setBusy(true); setError(null);
+    setCredential(''); setBusy(true); setKeyError(null);
     try {
       const ready = await client.setConversationSessionCredential(key);
       setSettings(previous => previous && ({ ...previous, sessionCredentialReady: ready }));
-    } catch { setError({ message: 'The session key wasn’t updated. Enter it again to retry.', detail: null }); }
+    } catch { setKeyError({ message: 'The session key wasn’t updated. Enter it again to retry.', detail: null }); }
     finally { setBusy(false); }
   }
   // Opened from the tools row or from a failed send's "Set up provider"; either way it loads fresh settings.
@@ -232,14 +234,15 @@ export function ProviderDialog({ client, open, onOpenChange }: {
     <TextField testID="conversation-provider-model" label="Model" value={model} autoCapitalize="none" autoCorrect={false}
       editable={!busy && !pending.current} onChangeText={setModel} maxLength={256} />
     <Button label={pending.current ? 'Retry saving settings' : 'Save endpoint and model'} disabled={busy || !settings} onPress={() => void save()} />
+    {error ? <FailureNotice message={error.message} detail={error.detail}>
+      {!settings ? <Button label="Retry loading settings" variant="secondary" disabled={busy} onPress={() => void load()} /> : null}</FailureNotice> : null}
     <Text variant="caption" muted>The key is kept for this session only.</Text>
     <TextField label="Session-only API key" value={credential} onChangeText={setCredential} secureTextEntry
       autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={!busy} maxLength={4096} />
     <Row><Button label="Set session key" variant="secondary" disabled={busy || !credential} onPress={() => void setKey()} />
       <Button label="Clear session key" disabled={busy} variant="quiet" onPress={() => void setKey(true)} /></Row>
     <Text variant="caption">{settings?.sessionCredentialReady ? 'Session credential set' : 'No session credential set'}</Text>
-    {error ? <FailureNotice message={error.message} detail={error.detail}>
-      {!settings ? <Button label="Retry loading settings" variant="secondary" disabled={busy} onPress={() => void load()} /> : null}</FailureNotice> : null}
+    {keyError ? <FailureNotice message={keyError.message} /> : null}
   </Dialog>;
 }
 

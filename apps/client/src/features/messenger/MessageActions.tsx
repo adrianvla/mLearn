@@ -60,6 +60,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(message.text);
   const [feedback, setFeedback] = useState('');
+  const [copyFailed, setCopyFailed] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const origin = `message:${message.id}`;
@@ -77,7 +78,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
     ? messageAnchor(message, conversation.packageId, packageVersion, { start: 0, end: new TextEncoder().encode(message.text).length })
     : null;
   return <View>
-    <Dialog open={open} onOpenChange={setOpen}
+    <Dialog open={open} onOpenChange={value => { setOpen(value); setCopyFailed(false); setFeedback(''); }}
       title={message.role === 'user' ? 'Your message' : 'Message'}
       description={messageStatusLabel(message.status) ?? undefined}
       trigger={<Button label="Message actions" icon="more" iconOnly variant="quiet" size="compact" disabled={actions.busy} />}>
@@ -87,12 +88,13 @@ export function MessageActions({ actions, message, conversation, packageVersion,
           onPress={() => { onReply(); setOpen(false); }} />
         {mutable ? <><Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} />
           <Button label="Delete message" variant="quiet" tone="negative" disabled={actions.busy} onPress={() => edit(true)} /></> : null}
+        {/* Copying changes nothing to retry: a refused clipboard stays refused, so the
+            failure stays in this dialog and points to the selectable text above. */}
         {message.text ? <Button label="Copy message" variant="secondary" disabled={actions.busy} onPress={() => {
-          void actions.act({ origin, run: async () => {
-            if (!host.available) throw new Error(host.reason);
-            await host.copyText(message.text);
-            if (alive.current) setFeedback('Copied.');
-          } });
+          setCopyFailed(false); setFeedback('');
+          (host.available ? host.copyText(message.text) : Promise.reject(new Error(host.reason))).then(
+            () => { if (alive.current) setFeedback('Copied.'); },
+            () => { if (alive.current) setCopyFailed(true); });
         }} /> : null}
       </Row>
       {editing ? <>
@@ -106,8 +108,8 @@ export function MessageActions({ actions, message, conversation, packageVersion,
       {source ? <SourceActions client={actions.client} source={source} />
         : message.status === 'complete' ? <Text muted variant="caption">Analysis required</Text> : null}
       <ActionFeedback actions={actions} origin={origin} />
+      {copyFailed ? <FailureNotice message="This message couldn’t be copied. Select its text above to copy it." /> : null}
       {feedback ? <Text variant="caption" muted accessibilityLiveRegion="polite">{feedback}</Text> : null}
     </Dialog>
-    {!open ? <ActionFeedback actions={actions} origin={origin} /> : null}
   </View>;
 }
