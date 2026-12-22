@@ -94,8 +94,9 @@ export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'ho
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string;
   readonly _web?: { readonly filter?: string; readonly boxShadow?: string; readonly backgroundImage?: string } };
-/** `selected` takes the role's selected hover where it defines one, so hover on the selection never falls below it. */
-type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean }
+/** `selected` takes the role's selected hover where it defines one, so hover on the selection never falls below it.
+ * `padded`: the control's border is transparent hit padding (`extendedHit`), so a state edge is drawn only inset. */
+type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean; readonly padded?: boolean }
   | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
@@ -114,8 +115,10 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
     pressed: { ...hovered, _web: { ...hovered._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
     // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
+    // Painting a padded control's border would grow its surface to the whole hit target, a recessed plate.
     disabled: 'role' in material && material.role === 'accent' ? { backgroundColor: theme.surfaceRoles.control.background,
-      borderColor: theme.surfaceRoles.control.border, _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
+      ...(material.padded ? {} : { borderColor: theme.surfaceRoles.control.border }),
+      _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
   }) };
 }
 

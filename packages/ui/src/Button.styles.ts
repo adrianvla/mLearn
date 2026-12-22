@@ -145,7 +145,8 @@ export default StyleSheet.create(theme => ({
     const media = mediaControl(variant, surface);
     // A dictionary card is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
     const surfaceState = variant === 'dictionary' ? { ...state, hovered: hovered || focused } : state;
-    const layer = surfaceInteraction(theme, surfaceState, variant === 'quiet' && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
+    return compose(
+      surfaceInteraction(theme, surfaceState, variant === 'quiet' && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
         : iconOnly ? { role: 'control', media }
         : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
         : variant === 'dictionary' ? { role: 'overlay', media }
@@ -153,12 +154,7 @@ export default StyleSheet.create(theme => ({
         : variant === 'navigation' || variant === 'segment' || variant === 'option' ? { role: 'choice', media, selected }
         : { role: variant === 'primary' ? 'accent'
           : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'capsule'
-            ? 'popover' : 'control', media }).style;
-    // A pointer control's border is its transparent hit padding (`extendedHit`): painting it would grow the surface
-    // to the whole 44 px target, a recessed plate. Its edge is the inset shadow the state layer also draws.
-    const { borderColor: _padColor, ...unpadded } = layer;
-    return compose(
-      hitPad ? unpadded : layer,
+            ? 'popover' : 'control', media, padded: hitPad }).style,
       pressMotion(state).style,
       interactionFeedback(theme, state).style);
   },
