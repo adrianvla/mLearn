@@ -21,7 +21,7 @@ export function CollectionBulkBar({ bulk, surface, additionalActions = [], menuR
   const { disabled, proposal, triggers } = bulk;
   const proposedCount = proposal ? proposal.selection.targetCount + proposal.selection.materialCount : 0;
   return <>
-    {surface === 'knowledge' ? <Button label="Add selected to Material" variant="secondary" size="compact" disabled={disabled}
+    {surface === 'knowledge' ? <Button label="Add to Material" accessibilityLabel="Add selected to Material" variant="secondary" size="compact" disabled={disabled}
       ref={node => { triggers.current.add = node; }} onPress={() => bulk.propose({ kind: 'add', distinct: bulk.distinct })} />
       : <Button label="Edit selected" variant="secondary" size="compact" disabled={disabled}
         ref={node => { triggers.current.edit = node; }}
