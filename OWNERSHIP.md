@@ -29,7 +29,9 @@ before building a second implementation.
 materials via `primitives/DocumentSurface.ts`, which also applies the static
 `@mlearn/theme/document` roles (`bare`, `readingCover`) to isolated DOM targets.
 `tools/checks/ui-gallery.mjs` verifies rendered interactive targets and visible
-icon controls. `Button.styles.ts` selects `control` for all icon-only actions.
+icon controls. `Button.styles.ts` selects `control` for all icon-only actions;
+the one approved unfilled icon (`mediaSelect`, the Inspector's More menu) asks
+`surface` for `rest: 'quiet'`, which the check accepts only with that marker.
 
 Recorded violations stay until fixed; anything new fails `npm run check:gallery`.
 

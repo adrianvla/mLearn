@@ -20,6 +20,9 @@ export interface SurfaceOptions {
   readonly outline?: false | 'reserved';
   /** The role's material without its elevation, for controls that sit in a row. */
   readonly flat?: true;
+  /** No fill at rest: the role's hover and press surface appear only under the pointer (the Inspector's More menu).
+   * Marked on web so the gallery check can tell an approved quiet control from a missing surface. */
+  readonly rest?: 'quiet';
   /** A denser fill of a translucent role where content behind would show through. */
   readonly fill?: 'dense' | 'opaque';
   /** Web draws translucent material on a `BackdropLayer`: the container keeps outline, shape and elevation,
@@ -39,13 +42,14 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
   const material = materialFor(theme, role, options.media);
   const state = options.state ? material[options.state] : undefined;
   const fill = options.fill && material.fills?.[options.fill];
-  const background = state?.background ?? (options.fill === 'opaque' ? fill : undefined) ?? material.background;
-  const webBackground = state?.background ?? fill ?? material.webBackground;
+  const quiet = options.rest === 'quiet' && !state;
+  const background = quiet ? 'transparent' : state?.background ?? (options.fill === 'opaque' ? fill : undefined) ?? material.background;
+  const webBackground = quiet ? undefined : state?.background ?? fill ?? material.webBackground;
   const border = options.outline === 'reserved' ? theme.surfaceRoles.bare.background
     : options.outline === false ? undefined : state?.border ?? material.border;
   const shadow = options.flat ? undefined : (options.state === 'hover' ? material.hover?.shadow : undefined) ?? material.shadow;
   const radius = options.capsule ? 999 : material.radius;
-  const translucent = webBackground !== undefined || material.backdrop !== undefined;
+  const translucent = !quiet && (webBackground !== undefined || material.backdrop !== undefined);
   if (options.layer === 'backdrop') {
     return { ...(radius === undefined ? {} : { borderRadius: radius }),
       _web: { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop, ...options.web } };
@@ -68,6 +72,7 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
       ? options.tail === 'start' ? { borderBottomLeftRadius: radius / 4 } : { borderBottomRightRadius: radius / 4 } : {}),
     _web: {
       ...webRole(role),
+      ...(quiet ? { '--mlearn-rest': 'quiet' } : {}),
       ...(split ? { backgroundColor: 'transparent' } : translucent
         ? { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop } : {}),
       ...(shadow ? { boxShadow: shadow } : {}),
