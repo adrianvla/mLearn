@@ -14,7 +14,11 @@ Agent captures, earlier agent output and "before" images are never authority.
 A dated maintainer decision in "Decisions" below supersedes the approved
 screenshots where they conflict: the Knowledge decision of 2026-12-22 replaces
 the state-coloured footer pills ("Unknown", "Learning") shown in
-`inspector-internal-popover.png` and `messenger-analyzed-inspector.png`.
+`inspector-internal-popover.png` and `messenger-analyzed-inspector.png`, and
+the red "Unknown" footer button in the Reader goldens. Golden regions that show
+engine names, timings, detection scale, "Turbo" or "Debug" are developer-only:
+they appear only when developer mode (Debug) is on, where recognized regions
+are drawn on the page (maintainer review 2026-12-13, decision 7).
 If an approved screenshot contradicts a request in a task prompt, the screenshot
 wins; report the conflict instead of choosing silently.
 
