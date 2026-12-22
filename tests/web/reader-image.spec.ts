@@ -489,9 +489,19 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   const layout = width >= 900 ? [page.getByRole('combobox', { name: /^Image fit:/ }), page.getByRole('combobox', { name: /^Page layout:/ }),
     page.getByRole('combobox', { name: /^Page order:/ }), page.getByRole('button', { name: 'First page alone', exact: true })]
     : [page.getByRole('button', { name: 'More reader controls', exact: true })];
-  const controls = [page.getByRole('button', { name: 'Home', exact: true }), ...layout,
-    page.getByRole('button', { name: 'Previous page', exact: true }), page.getByRole('button', { name: 'Next page', exact: true }),
+  const turns = [page.getByRole('button', { name: 'Previous page', exact: true }), page.getByRole('button', { name: 'Next page', exact: true })];
+  // Narrow windows turn pages beside the position in the status strip, so the title keeps the toolbar's width.
+  const controls = [page.getByRole('button', { name: 'Home', exact: true }), ...layout, ...(width >= 900 ? turns : []),
     page.getByRole('button', { name: /^(Show|Hide) vocabulary$/ })];
+  if (width < 900) {
+    const strip = (await page.getByTestId('reader-status').boundingBox())!;
+    for (const turn of turns) {
+      const box = (await page.getByTestId('reader-status').locator(turn).boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y).toBeGreaterThanOrEqual(strip.y);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+  }
   const centers = new Set<number>();
   for (const control of controls) {
     const box = await control.boundingBox();
@@ -506,7 +516,7 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   if (width >= 900) expect(centers.size).toBe(1);
   else {
     await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
-    for (const name of ['Fit Page', 'Fit Height', 'Fit Width', 'Single Page', 'Double Page', 'Left to right', 'Right to left', 'Reader settings'])
+    for (const name of ['Fit Page', 'Fit Height', 'Fit Width', 'Single Page', 'Double Page', 'Left to right', 'Right to left', 'Reading annotations', 'Reader settings'])
       await expect(page.getByRole('menuitem', { name })).toBeVisible();
     await page.keyboard.press('Escape');
   }
@@ -516,7 +526,8 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   }
   await expect(page.getByTestId('reader-title')).toBeVisible();
   const footer = page.getByTestId('reader-status');
-  await expect(footer.getByRole('button', { name: 'Reading annotations: On', exact: true })).toHaveCount(1);
+  // Narrow strips keep the position, page turns and the inspection trigger; annotations are in More.
+  await expect(footer.getByRole('button', { name: 'Reading annotations: On', exact: true })).toHaveCount(width >= 900 ? 1 : 0);
   await expect(footer.getByRole('combobox', { name: /^Show tooltip on:/ })).toHaveCount(1);
   // Crop and the magnifier key live where their effect is seen; OCR diagnostics are not chrome.
   await expect(footer.getByRole('button', { name: 'Crop: Off', exact: true })).toHaveCount(1);

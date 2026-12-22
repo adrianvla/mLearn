@@ -300,8 +300,17 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // A collection keeps the name it was opened with; only an unnamed one is described by its pages.
     const title = !source ? '' : source.title.trim() || (source.format === 'images'
         ? `Images · ${source.totalPages} ${source.totalPages === 1 ? 'page' : 'pages'}` : '');
+    const controlsDisabled = !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving));
+    const readingAnnotations = {
+        on: imageMode ? imageReader.settings?.showOverlay ?? true : annotations, disabled: controlsDisabled,
+        onToggle: () => {
+            setInspection(null);
+            if (!imageMode) setAnnotations(value => !value);
+            else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
+        },
+    };
     const toolbar = {
-        title, position, imageMode, wide, roomy, optionsRef: optionsToggle,
+        title, position, imageMode, wide, roomy, optionsRef: optionsToggle, annotations: readingAnnotations,
         leadingInset: Math.max(windowControls, theme.spacing.small),
         railOpen: showRail, panelOpen: panel === 'vocabulary', appearanceOpen: panel === 'appearance', optionsOpen: panel === 'options',
         disabled: !source || reader.pending, homeDisabled: departing,
@@ -320,18 +329,14 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     };
     const statusStrip = {
         position, status, inspectionMode, onInspectionMode: setInspectionMode, compact: !wide,
-        annotations: imageMode ? imageReader.settings?.showOverlay ?? true : annotations,
-        onAnnotations: () => {
-            setInspection(null);
-            if (!imageMode) setAnnotations(value => !value);
-            else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
-        },
+        pageTurns: wide ? null : { unit: imageMode ? 'page' as const : 'passage' as const, opening: toolbar.disabled,
+            previousDisabled: toolbar.previousDisabled, nextDisabled: toolbar.nextDisabled, onPrevious: toolbar.onPrevious, onNext: toolbar.onNext },
+        annotations: readingAnnotations.on, onAnnotations: readingAnnotations.onToggle,
         crop: imageMode ? { active: cropMode, disabled: toolsDisabled || !imageReader.provider,
             reason: toolsDisabled || imageReader.provider ? null : (recognitionSetup ?? notices.recognitionUnavailable).message, onToggle: () => {
             setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
         } } : null,
-        controlsDisabled: !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving)),
-        notice: strip,
+        controlsDisabled, notice: strip,
     };
     return <TextColoringScope packageId={source?.packageId}>
         <View style={[styles.screen(insets.top, touch ? 0 : insets.bottom), touch && styles.page(imageMode)]}>
