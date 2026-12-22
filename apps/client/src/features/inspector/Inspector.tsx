@@ -240,10 +240,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setError(null);
         try {
             await client.changeClaim(change);
-            if (!owner || scope.current !== owner) return;
-            setRetry(null);
+            // The claim is saved even when the panel was closed or navigated meanwhile, so the source always learns it;
+            // only this panel's own state belongs to the scope that started the claim.
+            if (owner && scope.current === owner) setRetry(null);
             await onChanged();
-            if (scope.current !== owner) return;
+            if (!owner || scope.current !== owner) return;
             const refreshed = await client.inspectTarget(packageId, change.key.targetId, inspection.packageRevision ?? null);
             if (scope.current === owner) setResult(refreshed);
         }

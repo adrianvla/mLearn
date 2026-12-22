@@ -73,7 +73,10 @@ test('Inspector graph navigation keeps source identity separate from active targ
             capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }],
             annotationCapability: 'meaning', attribution: 'Fixture' }),
           prepareClaim: (key, known) => ({ commandId: 'claim-' + command++, key, known }),
-          changeClaim: async change => { claims.push(change); },
+          // A held claim stays in flight until the test releases it, as a slow native write would.
+          changeClaim: change => window.holdClaim
+            ? new Promise(resolve => { window.releaseClaim = () => { claims.push(change); resolve(); }; })
+            : (claims.push(change), Promise.resolve()),
           graphNeighborhood: async query => ({
             packageId: 'package', packageVersion: '1', packageRevision: revision,
             entity: { id: 'entity:' + query.targetId, targetId: query.targetId, label: 'Graph entry',
@@ -100,7 +103,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           }), [changed]);
           return <><button onClick={() => setChanged(true)}>Replace source</button>
             <Inspector inspection={inspection} packageId="package" client={client}
-              onChanged={async () => {}} onClose={() => {}} /></>;
+              onChanged={async () => { window.sourceRefreshes = (window.sourceRefreshes ?? 0) + 1; }} onClose={() => {}} /></>;
         }
         createRoot(document.getElementById('root')).render(<Fixture />);
       };
@@ -163,9 +166,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
               <button ref={ref} aria-label={accessibilityLabel ?? label}
                 aria-expanded={accessibilityState?.expanded} disabled={disabled} onClick={onPress}>{label}</button>);
             export const Menu = Button;
-            export const ContextPanel = ({ title, anchor, sourceContext, headerAction, footer, popover, children }) =>
+            export const ContextPanel = ({ title, anchor, sourceContext, headerAction, footer, popover, children, onClose }) =>
               <section data-testid="panel" data-original-anchor={anchor === window.originalAnchor}>
-                <h1>{title}</h1><output data-testid="context">{sourceContext}</output>
+                <h1>{title}</h1><button onClick={onClose}>Close Inspector</button><output data-testid="context">{sourceContext}</output>
                 {headerAction}{children}<footer>{footer}</footer>{popover}
               </section>;
             export const Dialog = ({ trigger }) => trigger;
@@ -180,7 +183,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed'] as const) {
+    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed', 'closedDuringClaim'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
         page.setDefaultTimeout(3000);
@@ -221,6 +224,16 @@ test('Inspector graph navigation keeps source identity separate from active targ
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims.map((change: { key: object; known: boolean }) => ({ ...change.key, known: change.known })),
               [{ packageId: 'package', targetId: 'alternative', capability: 'meaning', known: true }]);
+          } else if (scenario === 'closedDuringClaim') {
+            // When the learner presses Known and closes the Inspector before the claim is saved (M05-7),
+            await page.evaluate(() => Reflect.set(window, 'holdClaim', true));
+            await page.getByRole('button', { name: 'Known', exact: true }).click();
+            await page.getByRole('button', { name: 'Close Inspector', exact: true }).click();
+            await page.evaluate(() => Reflect.get(window, 'releaseClaim')());
+            // then the saved claim still reaches the source, which refreshes its annotations once.
+            await expect.poll(() => page.evaluate(() => Reflect.get(window, 'sourceRefreshes'))).toBe(1);
+            const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
+            assert.deepEqual(claims.map((change: { known: boolean }) => change.known), [true]);
           } else if (scenario === 'assessed') {
             // Then Review evidence reads plain "Known", and the Known action asserts it as the learner's own claim.
             await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
