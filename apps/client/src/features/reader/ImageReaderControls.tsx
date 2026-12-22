@@ -7,6 +7,26 @@ const fits = [{ value: 'contain', label: 'Fit Page' }, { value: 'height', label:
 const spreads = [{ value: 'single', label: 'Single Page' }, { value: 'paired', label: 'Double Page' }];
 const directions = [{ value: 'ltr', label: 'Left to right' }, { value: 'rtl', label: 'Right to left' }];
 
+/** The same layout choices as menu actions, for windows too narrow for the selects. */
+export function imageLayoutActions({ reader, onBeforeAction }: Parameters<typeof ImageLayoutControls>[0]) {
+    const settings = reader.settings;
+    const disabled = !settings || reader.saving;
+    const change = (value: Partial<ImageReaderSettings>) => { onBeforeAction(); void reader.changeSettings(value); };
+    const fit = settings?.fit ?? 'height';
+    const paired = !!settings?.paired;
+    const direction = settings?.direction ?? 'rtl';
+    return [
+        ...fits.map(item => ({ id: `fit-${item.value}`, label: item.label, current: fit === item.value, disabled,
+            onPress: () => { if (item.value === 'contain' || item.value === 'height' || item.value === 'width') change({ fit: item.value }); } })),
+        ...spreads.map(item => ({ id: `spread-${item.value}`, label: item.label, current: (item.value === 'paired') === paired, disabled,
+            onPress: () => change(item.value === 'paired' ? { paired: true, collate: true } : { paired: false }) })),
+        ...directions.map(item => ({ id: `order-${item.value}`, label: item.label, current: direction === item.value, disabled,
+            onPress: () => change({ direction: item.value === 'rtl' ? 'rtl' : 'ltr' }) })),
+        ...(paired ? [{ id: 'first-solo', label: 'First page alone', current: !!settings?.firstPageSingle, disabled,
+            onPress: () => { if (settings) change({ firstPageSingle: !settings.firstPageSingle }); } }] : []),
+    ];
+}
+
 /** Double Page joins the spread into one image (paired + collate). */
 export function ImageLayoutControls({ reader, onBeforeAction }: {
     readonly reader: ReturnType<typeof useImageReader>;

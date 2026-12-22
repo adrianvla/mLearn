@@ -65,7 +65,7 @@ name: Reader imports real PDF text and retains original empty-page identity
     visible:
       id: reader-document-ready
     timeout: 60000
-- assertVisible: Text unavailable for this source block.
+- assertVisible: No text on this page.
 - takeScreenshot: reader-pdf-empty-original-page
 - tapOn: Next passage
 - extendedWaitUntil:

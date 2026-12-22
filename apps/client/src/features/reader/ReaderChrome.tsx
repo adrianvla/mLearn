@@ -11,7 +11,7 @@ import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
-import { ImageLayoutControls } from './ImageReaderControls';
+import { ImageLayoutControls, imageLayoutActions } from './ImageReaderControls';
 import { ReaderSearch } from './ReaderSearch';
 import { notices, type ReaderNotice } from './readerNotice';
 import type { useImageReader } from './useImageReader';
@@ -27,6 +27,8 @@ const triggers: readonly { value: InspectionMode; label: string }[] = [
     { value: 'delayed', label: 'Delayed hover' }, { value: 'modifier', label: 'Shift + Hover' },
 ];
 const onOff = (value: boolean) => value ? 'On' : 'Off';
+const writingDirections: readonly { value: DocumentWritingMode; label: string }[] = [
+    { value: 'auto', label: 'Automatic direction' }, { value: 'horizontal', label: 'Horizontal text' }, { value: 'vertical', label: 'Vertical text' }];
 
 export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
     disabled, homeDisabled, writingMode, imageReader, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
@@ -63,9 +65,9 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     const navigation = <>
         <View style={styles.segmented} accessibilityRole="toolbar" accessibilityLabel={`Previous or next ${unit}`}>
             <Button label={`Previous ${unit}`} icon="chevronLeft" iconOnly variant="secondary" size="compact" joined="start"
-                disabled={previousDisabled} onPress={onPrevious} />
+                disabled={previousDisabled} accessibilityHint={!previousDisabled ? undefined : disabled ? 'Opening…' : `This is the first ${unit}.`} onPress={onPrevious} />
             <Button label={`Next ${unit}`} icon="chevronRight" iconOnly variant="secondary" size="compact" joined="end"
-                disabled={nextDisabled} onPress={onNext} />
+                disabled={nextDisabled} accessibilityHint={!nextDisabled ? undefined : disabled ? 'Opening…' : `This is the last ${unit}.`} onPress={onNext} />
         </View>
         <Button label={panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly size="compact"
             variant="secondary" accessibilityState={{ expanded: panelOpen }} onPress={onPanel} />
@@ -83,25 +85,31 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     // Page layout exists only for sources shown as page images.
     const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
     const actions = <>{writing}{appearance}{layout}{options}</>;
-    // Wide windows reflow in source order. Narrow windows keep page turns and Vocabulary beside the
-    // title and give the remaining controls one scrolling row, so the toolbar stays two rows high.
+    // Narrow windows keep one row: Home, the title, page turns and Vocabulary stay visible; the page
+    // rail, layout and settings move into one More menu, and the position stays in the status strip.
+    const more = !wide ? <Menu ref={optionsRef} label="More reader controls" icon="more" variant="quiet" recessive={false} actions={[
+        { id: 'rail', label: 'Page rail', current: railOpen, onPress: onRail },
+        ...(imageMode && imageReader ? imageLayoutActions({ reader: imageReader, onBeforeAction: onBeforeLayout })
+            : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
+                current: writingMode === direction.value, disabled, onPress: () => onWritingMode(direction.value) }))),
+        ...(imageMode ? [] : [{ id: 'appearance', label: 'Appearance', current: appearanceOpen, disabled, onPress: onAppearance }]),
+        { id: 'options', label: 'Reader settings', current: optionsOpen, disabled, onPress: onOptions },
+    ]} /> : null;
     return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar, { paddingLeft: leadingInset }]}>
         <View style={[styles.leading, !wide && styles.narrowLeading]}>
-            <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
-                variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} />
+            {wide ? <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
+                variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} /> : null}
             <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
             {/* The position is repeated beside the centred title so it is in reach at the top and bottom. */}
             <View style={[styles.title, !wide && styles.narrowTitle]}>
                 <View style={styles.titleText}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
                     testID="reader-title">{title}</Text></View>
-                {position ? <View style={styles.toolbarPosition}><Text variant="caption" muted numberOfLines={1}
+                {position && wide ? <View style={styles.toolbarPosition}><Text variant="caption" muted numberOfLines={1}
                     testID="reader-toolbar-position">{position}</Text></View> : null}
             </View>
-            {!wide ? <View style={styles.trailing}>{navigation}</View> : null}
+            {!wide ? <View style={styles.trailing}>{navigation}{more}</View> : null}
         </View>
-        {wide ? <>{actions}<View style={styles.trailing}>{navigation}</View></>
-            : <ScrollView horizontal style={styles.narrowActions} contentContainerStyle={styles.actions}
-                keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>{actions}</ScrollView>}
+        {wide ? <>{actions}<View style={styles.trailing}>{navigation}</View></> : null}
     </View>;
 }
 
@@ -110,8 +118,10 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
  * toggle and reading covers live in View options beside the recognized text.
  */
 export function ReaderStatusStrip({ position, status, inspectionMode, onInspectionMode, annotations, onAnnotations,
-    crop, controlsDisabled, notice }: {
+    crop, controlsDisabled, notice, compact = false }: {
     readonly position: string | null;
+    /** Narrow windows keep only the controls and the state; captions and key hints go to tooltips. */
+    readonly compact?: boolean;
     readonly status: string;
     readonly inspectionMode: InspectionMode;
     readonly onInspectionMode: (value: InspectionMode) => void;
@@ -127,7 +137,7 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
             keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
             {position ? <View style={styles.position}><Text variant="detail" muted numberOfLines={1} testID="reader-position">{position}</Text></View> : null}
             <View style={styles.trigger}>
-                <Text variant="detail" muted>Show Tooltip On:</Text>
+                {compact ? null : <Text variant="detail" muted>Show Tooltip On:</Text>}
                 <Select label="Show tooltip on" variant="status" value={inspectionMode} options={triggers}
                     onValueChange={value => {
                         const selected = triggers.find(item => item.value === value);
@@ -139,14 +149,15 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
                 onPress={crop.onToggle} /> : null}
             <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />
-            {crop ? <Text variant="detail" muted>Press Z to open magnifier</Text> : null}
+            {crop && !compact ? <Text variant="detail" muted>Press Z to open magnifier</Text> : null}
         </ScrollView>
-        {notice ? <View style={styles.notice}>
-            <FailureNotice message={notice.message} detail={notice.detail} testID="reader-status-notice">
-                {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed language version' : 'Retry'} variant="secondary" size="compact"
-                    onPress={notice.onAction} /> : null}
-                {notice.onRetry ? <Button label="Retry" variant="secondary" size="compact" onPress={notice.onRetry} /> : null}
-            </FailureNotice>
+        {/* A failure is one line of the strip: it never grows the strip over the page. Its full
+            explanation (and any raw detail) is beside its consequence, in the Vocabulary panel. */}
+        {notice ? <View style={styles.notice} testID="reader-status-notice">
+            <View style={styles.noticeText}><Text variant="detail" numberOfLines={1} accessibilityRole="alert">{notice.message}</Text></View>
+            {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed version' : 'Retry'}
+                variant="status" onPress={notice.onAction} /> : null}
+            {notice.onRetry ? <Button label="Retry" variant="status" onPress={notice.onRetry} /> : null}
         </View> : <View style={styles.state}><Text variant="detail" muted numberOfLines={1} accessibilityLiveRegion="polite"
             testID="reader-status-text">{status}</Text></View>}
     </View>;
@@ -162,8 +173,6 @@ export function ReaderCapsule({ toolbar, strip }: {
 }) {
     const unit = toolbar.imageMode ? 'page' : 'passage';
     const { notice, crop } = strip;
-    const directions: readonly { value: DocumentWritingMode; label: string }[] = [
-        { value: 'auto', label: 'Automatic direction' }, { value: 'horizontal', label: 'Horizontal text' }, { value: 'vertical', label: 'Vertical text' }];
     return <ControlCapsule label="Reader controls" testID="reader-toolbar" notice={notice
         ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
             {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed language version' : 'Retry'}
@@ -190,7 +199,7 @@ export function ReaderCapsule({ toolbar, strip }: {
             { id: 'annotations', label: 'Reading annotations', current: strip.annotations, disabled: strip.controlsDisabled,
                 onPress: strip.onAnnotations },
             ...(crop ? [{ id: 'crop', label: 'Recognize an area', current: crop.active, disabled: crop.disabled, onPress: crop.onToggle }] : []),
-            ...(toolbar.imageMode ? [] : directions.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
+            ...(toolbar.imageMode ? [] : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
                 current: toolbar.writingMode === direction.value, disabled: toolbar.disabled,
                 onPress: () => toolbar.onWritingMode(direction.value) }))),
         ]} />
@@ -358,8 +367,6 @@ const styles = StyleSheet.create(theme => ({
     leading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, flexGrow: 1, flexBasis: 136, minWidth: 0 },
     narrowToolbar: { rowGap: theme.spacing.small / 2, paddingVertical: theme.spacing.small / 2 },
     narrowLeading: { flexBasis: '100%' },
-    narrowActions: { flexGrow: 1, flexBasis: '100%', minWidth: 0 },
-    actions: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
     title: { flexShrink: 1, flexGrow: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: theme.spacing.small },
     titleText: { flexShrink: 1, minWidth: 0 },
     toolbarPosition: { flexShrink: 0 },
@@ -375,7 +382,8 @@ const styles = StyleSheet.create(theme => ({
     trigger: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny / 2 },
     state: { flexShrink: 0 },
     position: { maxWidth: 320 },
-    notice: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },
+    notice: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, minWidth: 0, maxWidth: '70%' },
+    noticeText: { flexShrink: 1, minWidth: 0 },
     panel: { gap: theme.spacing.compact },
     heading: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.small },
     headingTitle: { flex: 1, minWidth: 0 },

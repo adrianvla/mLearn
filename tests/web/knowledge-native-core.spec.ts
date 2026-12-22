@@ -10,7 +10,15 @@ import { openKnowledge, closeInspector } from './inspector-knowledge';
 
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
-  if (!await panel.isVisible()) await page.getByRole('button', { name: 'Reader settings', exact: true }).click();
+  if (!await panel.isVisible()) {
+    // Narrow toolbars keep Reader settings in More.
+    const button = page.getByRole('button', { name: 'Reader settings', exact: true });
+    if (await button.isVisible()) await button.click();
+    else {
+      await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+    }
+  }
   await panel.getByRole('button', { name: 'Save position', exact: true }).click();
 }
 

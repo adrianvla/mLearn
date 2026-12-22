@@ -119,7 +119,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
         <View style={styles.heading}>
             <View style={styles.title}>
                 <Text variant="groupTitle" accessibilityRole="header">Vocabulary</Text>
-                {words.length ? <Text variant="caption" muted>{filtered.length} words</Text> : null}
+                {words.length ? <Text variant="caption" muted>{filtered.length} {filtered.length === 1 ? 'word' : 'words'}</Text> : null}
             </View>
             <Button ref={close} label="Close vocabulary" icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
         </View>

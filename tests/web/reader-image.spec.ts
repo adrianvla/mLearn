@@ -21,17 +21,26 @@ declare global { interface Window {
 
 // These are real exported controls/pixels/geometry with substituted native IPC.
 // Recognition quality and persistence are verified separately through real hosts.
+/** Wide toolbars show Reader settings; narrow ones keep it in More. */
+async function openReaderSettings(page: Page) {
+  const toolbar = page.getByTestId('reader-toolbar');
+  const button = toolbar.getByRole('button', { name: 'Reader settings', exact: true });
+  if (await button.isVisible()) { await button.click(); return; }
+  await toolbar.getByRole('button', { name: 'More reader controls', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+}
+
 async function readerOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
   if (await panel.isVisible()) return panel;
-  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true }).click();
+  await openReaderSettings(page);
   await expect(panel).toBeVisible();
   return panel;
 }
 
 async function pageTools(page: Page) {
   const tools = page.getByTestId('reader-page-tools');
-  if (!await tools.isVisible()) await page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true }).click();
+  if (!await tools.isVisible()) await openReaderSettings(page);
   await expect(tools).toBeVisible();
   return tools;
 }
@@ -458,9 +467,11 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   await start(page);
   const toolbar = await page.getByTestId('reader-toolbar').boundingBox();
   if (!toolbar) throw new Error('Reader toolbar geometry is unavailable');
-  const controls = [page.getByRole('button', { name: 'Home', exact: true }),
-    page.getByRole('combobox', { name: /^Image fit:/ }), page.getByRole('combobox', { name: /^Page layout:/ }),
-    page.getByRole('combobox', { name: /^Page order:/ }), page.getByRole('button', { name: 'First page alone', exact: true }),
+  // Narrow windows keep one toolbar row: the layout choices are in More.
+  const layout = width >= 900 ? [page.getByRole('combobox', { name: /^Image fit:/ }), page.getByRole('combobox', { name: /^Page layout:/ }),
+    page.getByRole('combobox', { name: /^Page order:/ }), page.getByRole('button', { name: 'First page alone', exact: true })]
+    : [page.getByRole('button', { name: 'More reader controls', exact: true })];
+  const controls = [page.getByRole('button', { name: 'Home', exact: true }), ...layout,
     page.getByRole('button', { name: 'Previous page', exact: true }), page.getByRole('button', { name: 'Next page', exact: true }),
     page.getByRole('button', { name: /^(Show|Hide) vocabulary$/ })];
   const centers = new Set<number>();
@@ -475,6 +486,12 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
     } else expect(box.height).toBeGreaterThanOrEqual(44);
   }
   if (width >= 900) expect(centers.size).toBe(1);
+  else {
+    await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
+    for (const name of ['Fit Page', 'Fit Height', 'Fit Width', 'Single Page', 'Double Page', 'Left to right', 'Right to left', 'Reader settings'])
+      await expect(page.getByRole('menuitem', { name })).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
   for (const name of ['Previous page', 'Next page', 'Home']) {
     const box = await page.getByRole('button', { name, exact: true }).boundingBox();
     expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
@@ -485,7 +502,8 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   await expect(footer.getByRole('combobox', { name: /^Show tooltip on:/ })).toHaveCount(1);
   // Crop and the magnifier key live where their effect is seen; OCR diagnostics are not chrome.
   await expect(footer.getByRole('button', { name: 'Crop: Off', exact: true })).toHaveCount(1);
-  await expect(footer.getByText('Press Z to open magnifier', { exact: true })).toBeVisible();
+  // The key hint is a caption; narrow strips keep only controls and state.
+  await expect(footer.getByText('Press Z to open magnifier', { exact: true })).toHaveCount(width >= 900 ? 1 : 0);
   await expect(footer.getByRole('button', { name: 'OCR reading filter: Off', exact: true })).toHaveCount(0);
   const tools = await pageTools(page);
   for (const name of ['Cover printed readings', 'Magnifier'])
@@ -516,7 +534,7 @@ test(`Reader chrome preserves the dark reference materials at ${width}px @reader
   await expect(page.getByTestId('reader-title')).toBeInViewport({ ratio: 1 });
   const toolbar = page.getByTestId('reader-toolbar');
   const footer = page.getByTestId('reader-status');
-  await expect(page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true })).toBeVisible();
+  await expect(page.getByTestId('reader-toolbar').getByRole('button', { name: width >= 900 ? 'Reader settings' : 'More reader controls', exact: true })).toBeVisible();
   await expect(footer.getByRole('button', { name: /^Debug/ })).toHaveCount(0);
   const title = await toolbar.getByTestId('reader-title').boundingBox();
   const frame = await toolbar.boundingBox();
@@ -683,8 +701,14 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
 test(`recognition correction retains uncertain identity, refreshes alignment and exposes original evidence on ${viewport.name} @reader @ocr`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
-  const debug = page.getByTestId('reader-toolbar').getByRole('button', { name: 'Reader settings', exact: true });
-  await debug.click();
+  // Narrow toolbars open Reader settings from More; closing the panel returns focus to that toggle.
+  const debug = page.getByTestId('reader-toolbar').getByRole('button',
+    { name: viewport.width >= 900 ? 'Reader settings' : 'More reader controls', exact: true });
+  const openSettings = async () => {
+    await debug.click();
+    if (viewport.width < 900) await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+  };
+  await openSettings();
   const dialog = page.getByTestId('reader-recognition-panel');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('recognition-region-draft.png') });
@@ -696,7 +720,7 @@ test(`recognition correction retains uncertain identity, refreshes alignment and
   await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
   await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
   await expect(debug).toBeFocused();
-  await debug.click();
+  await openSettings();
   await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
   await expect(dialog.getByRole('textbox', { name: 'Recognized text', exact: true })).toHaveValue('東京都');
   await dialog.getByRole('button', { name: 'Retry same correction', exact: true }).click();
@@ -857,6 +881,55 @@ test('original image targets open shared Inspector and RTL pairing preserves ori
   await expect(page.getByTestId('reader-position')).toHaveText('1/3');
   await page.screenshot({ path: testInfo.outputPath('image-reader-spread-rtl.png') });
 });
+
+const darkQuartz = () => {
+  const dark = builtInThemes.find(theme => theme.id === 'mlearn.dark-quartz');
+  if (!dark) throw new Error('Dark Quartz fixture is unavailable');
+  return dark;
+};
+
+test('a Double Page spread at Fit Height fits beside the Vocabulary panel with its pages joined @reader', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, false, null, false, false, darkQuartz());
+  await expect(page.getByTestId('reader-side-panel')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: /^Image fit: Fit Height/ })).toBeVisible();
+  await page.getByRole('combobox', { name: /^Page layout:/ }).click();
+  await page.getByRole('option', { name: 'Double Page', exact: true }).click();
+  await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
+  const area = (await page.getByTestId('reader-canvas').boundingBox())!;
+  const pages = await Promise.all(['Page 1', 'Page 2'].map(name => page.getByRole('img', { name, exact: true }).boundingBox()));
+  for (const box of pages) {
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(area.x - 1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(area.x + area.width + 1);
+  }
+  // Collated: the two pages meet at the gutter instead of each floating in its own half.
+  const [left, right] = pages.sort((a, b) => a!.x - b!.x);
+  expect(Math.abs(left!.x + left!.width - right!.x)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath('reader-double-page-dark-1280.png') });
+});
+
+for (const developer of [true, false]) {
+test(`recognized regions are outlined on the page only in developer mode (${developer ? 'on' : 'off'}) @reader @ocr`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(on => localStorage.setItem('mlearn.developerMode', String(on)), developer);
+  await start(page, false, null, false, false, darkQuartz());
+  const outlines = canvas(page).locator('canvas[data-ocr-debug]');
+  if (!developer) { await expect(outlines).toHaveCount(0); return; }
+  await expect(outlines.first()).toBeVisible();
+  // The outline is painted on its recognized region: the pixel at the region's corner is drawn.
+  const region = (await canvas(page).locator('[data-ocr-region]').first().boundingBox())!;
+  const drawing = (await outlines.first().boundingBox())!;
+  const painted = () => outlines.first().evaluate((node, [x, y]) => {
+    if (!(node instanceof HTMLCanvasElement)) throw new Error('Expected the region drawing canvas');
+    const scale = node.width / node.getBoundingClientRect().width;
+    const pixels = node.getContext('2d')!.getImageData(Math.round(x * scale) - 2, Math.round(y * scale) - 2, 5, 5).data;
+    return pixels.some((value, index) => index % 4 === 3 && value > 0);
+  }, [region.x - drawing.x, region.y - drawing.y]);
+  await expect.poll(painted).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('reader-debug-regions-dark-1280.png') });
+});
+}
 
 test('narrow image fit keeps a real source and its interactive region inside the viewport @reader', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 393, height: 852 });

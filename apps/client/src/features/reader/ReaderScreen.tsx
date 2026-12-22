@@ -15,6 +15,7 @@ import { AppShell, Row } from '@mlearn/ui/layout';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
+import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { Inspector, type Inspection } from '../inspector';
 import { blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
@@ -60,6 +61,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const router = useRouter();
     const routeNavigation = useNavigation();
     const host = useRuntime();
+    const [developerMode] = useDeveloperMode();
     const windowControls = useWindowControlsWidth();
     const viewport = useWindowDimensions();
     const { theme } = useUnistyles();
@@ -197,9 +199,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const analyzing = imageMode ? imageReader.pages.some(item => item.analyzing) : reader.analysisPending;
     const status = imageMode && imageReader.progress ? `Processing ${imageReader.progress.current}/${imageReader.progress.total}`
         : reader.pending || imageReader.pending ? 'Opening…' : analyzing ? 'Looking up words…' : 'Ready';
+    // Recognition is set up in Settings › Components, where its models are installed.
+    const recognitionSettings = () => void depart(() => router.push({ pathname: '/settings', params: { section: 'components' } }));
     const recognitionNotice: PageNotice | null = imageReader.recognition === 'not_installed'
-        ? { message: notices.recognitionNotInstalled.message, action: 'Install', onAction: () => void depart(() => router.push('/settings')) }
-        : imageReader.recognition === 'unavailable' ? { message: notices.recognitionUnavailable.message, action: null, onAction: () => {} }
+        ? { message: notices.recognitionNotInstalled.message, action: 'Install', onAction: recognitionSettings }
+        : imageReader.recognition === 'unavailable' ? { message: notices.recognitionUnavailable.message, action: 'Settings', onAction: recognitionSettings }
         : imageReader.recognition === 'failed' ? { message: notices.recognitionFailed.message, action: 'Retry', onAction: imageReader.retry }
         : imageReader.recognition === 'stopped' ? { message: notices.recognitionStopped.message, action: 'Retry', onAction: imageReader.retry }
         : null;
@@ -225,6 +229,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             ready={!analyzing && !reader.pending && !imageReader.pending}
             status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
                 : analyzing && !words.length ? 'Looking up words…'
+                // A failed lookup is never an empty page: the panel names it, the strip offers Retry.
+                : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : notices.lookupFailed.message
                 : recognizedWithoutWords ? languageUpdated ? notices.languageUpdated.message
                     : imageLookupFailed ? notices.lookupFailed.message
                     : 'Text recognized, but no words were found with the current language.' : null}
@@ -300,7 +306,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         onNext: () => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); },
     };
     const statusStrip = {
-        position, status, inspectionMode, onInspectionMode: setInspectionMode,
+        position, status, inspectionMode, onInspectionMode: setInspectionMode, compact: !wide,
         annotations: imageMode ? imageReader.settings?.showOverlay ?? true : annotations,
         onAnnotations: () => {
             setInspection(null);
@@ -322,7 +328,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 contentContainerStyle={[styles.railContent, touch && { paddingBottom: clearance }]} testID="reader-page-rail">
                 {sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
                     ordinal={sourceWindow.firstOrdinal + index}
-                    text={block.image ? block.image.alt || 'Page image' : block.text || 'Text unavailable'}
+                    text={block.image ? block.image.alt || 'Page image' : block.text || 'No text'}
                     thumbnail={block.image ? thumbnails[block.image.resourceId] : undefined}
                     page={block.page}
                     selected={imageMode && block.page !== null ? imageReader.indices.includes(block.page)
@@ -338,7 +344,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 {sourceWindow && focused && imageMode && imageReader.settings ? <ImageViewport source={sourceWindow.source}
                     pages={imageReader.pages} settings={imageReader.settings} returned={highlighted ?? reader.returned} cropMode={cropMode}
                     magnifier={magnifier} inspectionMode={inspectionMode}
-                    recognizing={imageReader.recognition === 'working'} notice={recognitionNotice} onCancelRecognition={imageReader.stop}
+                    recognizing={imageReader.recognition === 'working'} notice={recognitionNotice} debug={developerMode} onCancelRecognition={imageReader.stop}
                     onRetry={imageReader.retry}
                     onDismissInspection={() => setInspection(null)}
                     onThumbnail={(resourceId, thumbnail) => setThumbnails(previous => previous[resourceId]?.uri === thumbnail.uri

@@ -9,8 +9,22 @@ import { closeInspector } from './inspector-knowledge';
 
 async function openOptions(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
-  if (!await panel.isVisible()) await page.getByRole('button', { name: 'Reader settings', exact: true }).click();
+  if (await panel.isVisible()) return panel;
+  // Narrow toolbars keep Reader settings in More.
+  const button = page.getByRole('button', { name: 'Reader settings', exact: true });
+  if (await button.isVisible()) await button.click();
+  else {
+    await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+  }
   return panel;
+}
+async function openAppearance(page: Page) {
+  // Narrow toolbars keep Appearance in More.
+  const button = page.getByRole('button', { name: 'Appearance', exact: true });
+  if (await button.isVisible()) return button.click();
+  await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
 }
 async function savePosition(page: Page) {
   await (await openOptions(page)).getByRole('button', { name: 'Save position', exact: true }).click();
@@ -56,7 +70,7 @@ for (const width of [390, 1080]) test(`Reader Back retains failed checkpoint rec
       else await route.continue();
     });
     const appearanceFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openAppearance(page);
     await page.getByRole('button', { name: 'Larger text', exact: true }).click();
     await appearanceFailed;
     await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();
@@ -120,7 +134,7 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
 
     // A real appearance change is dirty while native checkpoints are unavailable.
     const appearanceFailed = page.waitForEvent('requestfailed', { predicate: isCheckpoint });
-    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openAppearance(page);
     await page.getByRole('button', { name: 'Larger text', exact: true }).click();
     await appearanceFailed;
     await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();

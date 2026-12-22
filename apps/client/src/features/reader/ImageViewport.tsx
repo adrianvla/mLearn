@@ -18,9 +18,11 @@ import { surface } from '@mlearn/ui/surface';
  */
 export type PageNotice = { readonly message: string; readonly action: string | null; readonly onAction: () => void };
 
-export function ImageViewport({ source, pages, settings, returned, cropMode, magnifier, inspectionMode, recognizing, notice,
+export function ImageViewport({ source, pages, settings, returned, cropMode, magnifier, inspectionMode, recognizing, notice, debug,
     onCancelRecognition, onInspect, onCrop, onDismissInspection, onThumbnail, onNavigate, onRetry }: {
     readonly source: DocumentRecord;
+    /** Developer mode draws the recognized regions on the page. */
+    readonly debug: boolean;
     readonly pages: readonly ImageReaderPage[];
     readonly settings: ImageReaderSettings;
     readonly returned: SourceAnchor | null;
@@ -69,7 +71,8 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
         display={{ background: theme.surfaceRoles.stage.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
             selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily, pageRadius: theme.radius,
             lens: { color: theme.media.text, background: theme.surfaceRoles.popover.background, border: theme.surfaceRoles.popover.border,
-                caption: theme.typography.detail } }}
+                caption: theme.typography.detail },
+            debug: debug ? { outline: theme.colors.accent, label: theme.media.background } : null }}
         dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,
             style: { flex: 1 }, contentInsetAdjustmentBehavior: 'never' }}
         onImage={async (key, resourceId) => {
@@ -104,14 +107,14 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
         onImageError={async key => { if (key === anchors.active.current) setFailure(key); }}
         onNavigate={async (key, direction) => {
             if (key === anchors.active.current) handlers.current.onNavigate(direction);
-        }} />, [identity, pixelIdentity, pages, settings, cropMode, magnifier, returned, inspectionMode, theme.media.background, theme.colors.text,
+        }} />, [identity, pixelIdentity, pages, settings, cropMode, magnifier, returned, inspectionMode, debug, theme.colors.accent, theme.media.background, theme.colors.text,
         theme.media.text, theme.media.chrome, theme.media.border, theme.typography.detail,
         theme.feedback.success, theme.source.selection, theme.typography.body._web.fontFamily]);
     // Recognition status sits at the bottom-right of the rendered spread, not
     // in the letterbox margin; unknown page sizes fall back to the viewport edge.
     const spreadAspect = pages.reduce((total, item) => total + (aspects[item.descriptor.resourceId] ?? NaN), 0);
     const frame = size.width && Number.isFinite(spreadAspect)
-        ? imageFrame(spreadAspect, 1, { x: 0, y: 0, ...size }, settings.fit) : null;
+        ? imageFrame(spreadAspect, 1, { x: 0, y: 0, ...size }, pages.length > 1 && settings.fit !== 'width' ? 'contain' : settings.fit) : null;
     const statusPlacement = frame ? {
         right: Math.max(0, size.width - Math.min(size.width, frame.x + frame.width)) + theme.spacing.medium,
         bottom: Math.max(0, size.height - Math.min(size.height, frame.y + frame.height)) + theme.spacing.medium,
