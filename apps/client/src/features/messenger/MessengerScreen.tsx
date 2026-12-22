@@ -285,6 +285,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           })}
           {messenger.listsReady && !chats.length
             ? <View style={styles.listEmpty}><Text muted variant="caption">{filtered ? 'No matching conversations.' : 'No conversations.'}</Text>
+              {filtered ? <Button label={messenger.listQuery.trim() ? 'Clear search' : 'Show all conversations'} variant="secondary" size="compact"
+                onPress={() => { messenger.setListQuery(''); setFilter('all'); }} /> : null}
               {noConversations ? <ConversationEditor actions={actions} conversation={null}
                 people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
                 trigger={<Button label="Start a conversation" variant="secondary" size="compact" disabled={messenger.busy} />} /> : null}</View> : null}
@@ -306,8 +308,10 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 actions={[{ id: 'archive', label: contact.archived ? 'Restore' : 'Archive', onPress: () => archive(contact) }]} />
             </Row>
           </View>)}
-          {messenger.listsReady && !messenger.contacts.length ? <Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
-            : messenger.archived ? 'No archived People.' : 'No People yet. Add one with +.'}</Text> : null}
+          {messenger.listsReady && !messenger.contacts.length ? <View style={styles.listEmpty}><Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
+            : messenger.archived ? 'No archived People.' : 'No People yet. Add one with +.'}</Text>
+            {messenger.listQuery.trim() ? <Button label="Clear search" variant="secondary" size="compact"
+              onPress={() => messenger.setListQuery('')} /> : null}</View> : null}
           <ActionFeedback actions={actions} origin="people" />
         </>}
         {(tab === 'people' ? messenger.contactNext : messenger.chatNext) ? <Button label={tab === 'people' ? 'More People' : 'More conversations'}

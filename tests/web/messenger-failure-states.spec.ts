@@ -99,6 +99,23 @@ test('a failed copy says so inside the message dialog, offers no futile retry an
   expect(await meta.boundingBox()).toEqual(before);
 });
 
+test('a search with no match offers Clear search beside its message and brings the list back @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
+  const search = page.getByTestId('conversation-search');
+  await search.fill('zzzz');
+  const empty = page.getByText('No matching conversations.', { exact: true });
+  await expect(empty).toBeVisible();
+  const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+  await expect(clear).toBeVisible();
+  const [message, action] = await Promise.all([empty.boundingBox(), clear.boundingBox()]);
+  expect((action?.y ?? 0) - ((message?.y ?? 0) + (message?.height ?? 0))).toBeLessThan(48);
+  await clear.click();
+  await expect(search).toHaveValue('');
+  await expect(empty).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Coach', exact: true }).first()).toBeVisible();
+});
+
 test('an empty chat list offers Start a conversation beside its message at every width @messenger', async ({ page }) => {
   const backend = await startRuntimeBrowserQa({ profile: `.mlearn/m03-m07/m07-messenger/empty-${randomUUID()}` });
   try {
