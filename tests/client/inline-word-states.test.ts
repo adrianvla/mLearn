@@ -6,13 +6,13 @@ import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 import { builtInThemes, resolveTheme } from '../../packages/theme/src/theme';
 
-const cssColor = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map(at => Number.parseInt(hex.slice(at, at + 2), 16));
-  const alpha = hex.length > 7 ? Number.parseInt(hex.slice(7, 9), 16) / 255 : 1;
-  return alpha === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
-};
-const sameColor = (actual: string, expected: string) =>
-  actual.replace(/(\.\d{3})\d+/g, '$1') === expected;
+const channels = (color: string) => color.startsWith('#')
+  ? [...[1, 3, 5].map(at => Number.parseInt(color.slice(at, at + 2), 16)), color.length > 7 ? Number.parseInt(color.slice(7, 9), 16) / 255 : 1]
+  : (([r, g, b, a = 1]) => [r, g, b, a])(color.match(/[\d.]+/g)!.map(Number));
+// Browsers round a computed alpha to about two decimals.
+const sameColor = (actual: string, hex: string | undefined) => hex !== undefined
+  && channels(actual).every((value, index) => Math.abs(value - channels(hex)[index]) <= (index === 3 ? 0.01 : 0));
+const bare = 'rgba(0, 0, 0, 0)';
 
 test('an analyzed word shows a hover surface and stays marked while its Inspector is open, in both themes', { timeout: 60_000 }, async () => {
   // Given the real themed InlineWord and a panel that, like ContextPanel, holds the word's subscription while open.
@@ -73,19 +73,25 @@ test('an analyzed word shows a hover surface and stays marked while its Inspecto
       const fill = () => word.evaluate(element => getComputedStyle(element).backgroundColor);
       const close = page.getByRole('button', { name: 'Close', exact: true });
       await page.mouse.move(0, 200);
-      assert.equal(await fill(), 'rgba(0, 0, 0, 0)', `${document.id}: no fill at rest`);
+      assert.equal(await fill(), bare, `${document.id}: no fill at rest`);
       // When the pointer rests on the word, then it shows the word role's hover wash.
       await word.hover();
-      assert.ok(sameColor(await fill(), cssColor(theme.surfaceRoles.word.hover.background)), `${document.id}: hover ${await fill()}`);
+      await expect(word).not.toHaveCSS('background-color', bare);
+      const hovered = await fill();
+      assert.notEqual(hovered, bare, `${document.id}: hover shows a surface`);
+      assert.ok(sameColor(hovered, theme.surfaceRoles.word.hover.background), `${document.id}: hover ${hovered}`);
       // When the word opens its Inspector, then it keeps the selection tint, even after the pointer leaves.
       await word.click();
       await expect(close).toBeVisible();
       await page.mouse.move(0, 200);
-      assert.ok(sameColor(await fill(), cssColor(theme.surfaceRoles.word.selected.background)), `${document.id}: inspected ${await fill()}`);
+      await expect(word).not.toHaveCSS('background-color', hovered);
+      const inspected = await fill();
+      assert.ok(inspected !== bare && inspected !== hovered, `${document.id}: inspected word is marked (${inspected})`);
+      assert.ok(sameColor(inspected, theme.surfaceRoles.word.selected.background), `${document.id}: inspected ${inspected}`);
       // When the Inspector closes, then the mark goes with it.
       await close.click();
       await expect(close).toBeHidden();
-      assert.equal(await fill(), 'rgba(0, 0, 0, 0)', `${document.id}: mark released`);
+      await expect(word, `${document.id}: mark released`).toHaveCSS('background-color', bare);
     }
     assert.deepEqual(errors, []);
   } finally {
