@@ -7,7 +7,7 @@ import { InteractionStateOverride } from '@mlearn/ui/interaction-state';
 import type { CatalogEntry } from './catalog';
 import { fixtureFor, type GalleryFixture } from './fixtures';
 import { forcedInteraction, useGallerySettings } from './GallerySettings';
-import { variantsFor, type Variant } from './variants';
+import { stagedOnMedia, variantsFor, type Variant } from './variants';
 import { divider, pill, surface } from '@mlearn/ui/surface';
 
 const interactionLabel = { hook: 'Interaction hook', composed: 'Via hook control', own: 'Own interaction', none: 'Static' } as const;
@@ -28,13 +28,10 @@ function NeedsFixture({ entry, variant, message }: { readonly entry: CatalogEntr
   </View>;
 }
 
-/** A media-tone variant is drawn over video or the media panel in the product, so it is staged there too. */
-const mediaValue = (value: unknown) => typeof value === 'string' && (value === 'media' || value.startsWith('media') || value === 'capsule' || value === 'subtitle');
-
 function VariantCard({ entry, variant, fixture }: { readonly entry: CatalogEntry; readonly variant: Variant; readonly fixture?: GalleryFixture }) {
   const { settings } = useGallerySettings();
   const Rendered = entry.component!;
-  const media = fixture?.stage === 'media' || Object.values(variant.props).some(mediaValue);
+  const media = fixture?.stage === 'media' || stagedOnMedia(variant.props);
   return <RenderBoundary key={`${variant.key}:${settings.scheme}:${settings.state}:${settings.textScale}`}
     fallback={error => <NeedsFixture entry={entry} variant={variant.label} message={error.message} />}>
     <View style={styles.card} testID={`gallery-ok:${entry.id}`}>
