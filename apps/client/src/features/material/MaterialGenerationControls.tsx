@@ -4,7 +4,8 @@ import { StyleSheet } from 'react-native-unistyles';
 import type {
   MaterialGenerationBasis, MaterialGenerationPage, MaterialGenerationReport,
 } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { useRouter } from 'expo-router';
+import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -36,6 +37,8 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
   const [controlling, setControlling] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const [listError, setListError] = useState<Failure | null>(null);
+  const [needsProvider, setNeedsProvider] = useState(false);
+  const router = useRouter();
   const [retry, setRetry] = useState<(() => Promise<MaterialGenerationReport>) | null>(null);
   const mounted = useRef(true);
   const actionOwner = useRef<object | null>(null);
@@ -83,7 +86,7 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
   async function execute(action: () => Promise<MaterialGenerationReport>) {
     if (actionOwner.current) return;
     const actionScope = {}; actionOwner.current = actionScope;
-    setPending(true); setError(null);
+    setPending(true); setError(null); setNeedsProvider(false);
     try {
       const value = await action();
       // A concurrent Cancel may already have a newer terminal readback.
@@ -93,8 +96,15 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
       }
     } catch (cause) {
       if (mounted.current && actionOwner.current === actionScope) {
-        setError(failure(cause, 'This generation action didn’t finish.'));
-        setRetry(() => action);
+        if (cause instanceof RuntimeError && cause.code === 'provider_unavailable') {
+          // Nothing was admitted: there is no job to cancel or recover, and Generate works again once a provider exists.
+          uncertain.current = null;
+          setNeedsProvider(true); setRetry(null);
+          setError(failure(cause, 'No AI provider is set up.'));
+        } else {
+          setError(failure(cause, 'This generation action didn’t finish.'));
+          setRetry(() => action);
+        }
       }
     } finally {
       if (actionOwner.current === actionScope) {
@@ -207,6 +217,8 @@ export function MaterialGenerationControls({ client, open, basis, onProposal, on
       {uncertain.current || report && active(report) ? <Button label="Cancel proposal generation" variant="secondary"
         busy={controlling} onPress={() => void cancel()} /> : null}
       {error ? <FailureNotice message={error.message} detail={error.detail}>
+        {needsProvider ? <Button label="Set up AI provider" variant="secondary"
+          onPress={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
         {retry ? <Button label="Recover generation action" variant="secondary" disabled={pending || controlling}
         onPress={() => void execute(retry)} /> : null}
       </FailureNotice> : retry ? <Button label="Recover generation action" variant="secondary" disabled={pending || controlling}
