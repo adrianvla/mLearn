@@ -277,7 +277,7 @@ function surfaceRoles(theme: BaseTheme) {
     authoredMessage: { background: theme.surfaces.authored, border: theme.colors.border, radius: theme.radius * 2 },
     /** Tinted state pills, readings and badges: the background is the dark floor under a package hue,
      * the shadow the top sheen; tone fills come from `theme.pills`. */
-    pill: { background: '#000000A6', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' },
+    pill: { background: '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' },
     /** Translucent media material for large panels over a source: the Inspector, media overlays. */
     overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted,
       falloff: 'linear-gradient(180deg, #FFFFFF14 0%, #FFFFFF05 40%, #FFFFFF00 70%)' },

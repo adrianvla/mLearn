@@ -1,30 +1,6 @@
 import type { LinguisticPresentation, TextColoring } from '@mlearn/contracts';
 
-type Rgb = readonly number[];
-
-function parse(color: string | null | undefined): Rgb | null {
-    const match = color?.trim().match(/^#([\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/iu);
-    if (!match) return null;
-    const hex = match[1].length === 3 ? [...match[1]].map(digit => digit + digit).join('') : match[1].slice(0, 6);
-    return [0, 2, 4].map(offset => Number.parseInt(hex.slice(offset, offset + 2), 16));
-}
-
-const mix = (from: Rgb, to: Rgb, share: number): Rgb =>
-    from.map((channel, index) => channel * share + to[index] * (1 - share));
-
-const luminance = (color: Rgb) => {
-    const [red, green, blue] = color.map(channel => {
-        const value = channel / 255;
-        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-};
-const contrast = (a: Rgb, b: Rgb) => {
-    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-    return (light + 0.05) / (dark + 0.05);
-};
-/** Body text keeps 4.5:1 against its surface (DESIGN-RUBRIC Legibility). */
-const legible = 4.5;
+import { css, legibleOn, mix, parseHex as parse, type Rgb } from './primitives/Contrast';
 
 /** The surface a word is drawn on: its neutral ink and the colour of the page behind it. */
 export interface WordSurface { readonly text: string; readonly page: string }
@@ -66,9 +42,5 @@ export function wordColor(coloring: TextColoring, presentation: LinguisticPresen
     const blend = sum.map(channel => channel / weight);
     const shown = status === 'claimed_known' || status === 'assessed_known';
     const faded = shown ? mix(blend, neutral, 1 - coloring.knownFade) : blend;
-    let color = mix(faded, neutral, coloring.ink);
-    // Each step keeps 85% of the color; the neutral ink itself is the floor.
-    for (let step = 0; step < 32 && contrast(color, page) < legible; step += 1) color = mix(color, neutral, 0.85);
-    const [red, green, blue] = color.map(Math.round);
-    return `rgb(${red}, ${green}, ${blue})`;
+    return css(legibleOn(mix(faded, neutral, coloring.ink), neutral, page));
 }

@@ -1,7 +1,7 @@
 import { View, Text as NativeText } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { pill as pillMaterial } from './primitives/Surface';
+import { hueInk, pill as pillMaterial } from './primitives/Surface';
 
 export type BadgeState = 'neutral' | 'info' | 'positive' | 'negative' | 'warning';
 
@@ -16,13 +16,12 @@ export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'c
   readonly size?: 'default' | 'compact';
 }) {
   const { theme } = useUnistyles();
-  const channels = color ? [1, 3, 5].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16)) : null;
-  // Package hues are valid hex colors, not contrast-certified ink: the ink keeps the hue but is lifted toward white.
   const pill = state ? theme.pills[state] : variant === 'reading' ? theme.pills.neutral : null;
   const material = color ? pillMaterial(theme, { hue: color })
     : pill ? pillMaterial(theme, { tone: state ?? 'neutral' })
     : pillMaterial(theme, { quiet: variant === 'partOfSpeech' ? 'metadata' : tone === 'media' ? 'media' : 'content' });
-  const foreground = channels ? `rgb(${channels.map(channel => Math.round(channel * 0.7 + 255 * 0.3)).join(',')})` : (pill ? pill.text
+  // Package hues are valid hex colors, not contrast-certified ink: the ink keeps the hue but reads at 4.5:1 on its pill.
+  const foreground = color ? hueInk(theme, color) : (pill ? pill.text
     : variant === 'label' && tone === 'content' ? theme.colors.text : theme.media.text);
   return <View style={[styles.root(variant, size === 'compact'), styles.material(material)]}>
     <NativeText selectable={selectable} style={[styles.label(variant, size === 'compact'), { color: foreground }]}>{label}</NativeText>
