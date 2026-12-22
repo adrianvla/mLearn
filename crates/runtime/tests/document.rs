@@ -922,7 +922,6 @@ fn a_long_plain_text_book_opens_with_generated_contents_within_storage_bounds() 
     assert!(!contents["page"]["items"].as_array().unwrap().is_empty());
 }
 
-
 #[test]
 fn every_passage_of_ordinary_prose_is_analysed_within_the_package_and_knowledge_bounds() {
     // Given: ordinary book paragraphs. An English paragraph carries many sense alternatives per
@@ -966,12 +965,18 @@ fn every_passage_of_ordinary_prose_is_analysed_within_the_package_and_knowledge_
                 for slice in analysis["batch"]["blocks"].as_array().unwrap() {
                     assert_eq!(slice["blockId"], block["id"]);
                     let start = slice["start"].as_u64().unwrap() as usize;
-                    assert!(end.is_none_or(|end| end == start), "{path:?}: spans are contiguous");
+                    assert!(
+                        end.is_none_or(|end| end == start),
+                        "{path:?}: spans are contiguous"
+                    );
                     end = Some(start + slice["text"].as_str().unwrap().len());
                 }
                 let first = analysis["batch"]["blocks"][0]["start"].as_u64().unwrap() as usize;
                 let end = end.unwrap();
-                assert!(first <= offset && end > offset, "{path:?} {offset}: {first}..{end}");
+                assert!(
+                    first <= offset && end > offset,
+                    "{path:?} {offset}: {first}..{end}"
+                );
                 offset = end;
                 analysed += 1;
             }
