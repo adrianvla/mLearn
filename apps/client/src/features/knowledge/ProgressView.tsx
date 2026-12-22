@@ -147,7 +147,8 @@ export function ProgressView({ client, language, compact }: {
       </View> : null}
       {after !== null || page.next !== null ? <View style={styles.notice}><Row>
         <Button label="First page" size="compact" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
-        <Button label="Next page" size="compact" variant="secondary" disabled={pending || page.next === null} onPress={() => setAfter(page.next)} />
+        <Button label="Next page" size="compact" variant="secondary" disabled={pending || page.next === null}
+          accessibilityHint={page.next === null ? 'This is the last page.' : undefined} onPress={() => setAfter(page.next)} />
       </Row></View> : null}
     </> : null}
   </View>;

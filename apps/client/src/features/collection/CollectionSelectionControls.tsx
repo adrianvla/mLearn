@@ -28,12 +28,14 @@ export function CollectionSelectionToggle({ state }: { readonly state: Selection
  * actions (children). It lives in the screen header, so it stays in view while the
  * list scrolls, and a pending update changes its count in place instead of adding rows.
  */
-export function CollectionSelectionBar({ state, bulk, count, ready, surface, packages, children }: {
+export function CollectionSelectionBar({ state, bulk, count, ready, surface, scope, packages, children }: {
   readonly state: SelectionState;
   readonly bulk: CollectionBulkActions;
   readonly count: number;
   readonly ready: boolean;
   readonly surface: 'knowledge' | 'material';
+  /** The language the screen's own picker shows (null: all languages). */
+  readonly scope: string | null;
   readonly packages: readonly PluginSummary[];
   readonly children?: ReactNode;
 }) {
@@ -45,9 +47,11 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, pac
     : packages.find(value => value.id === id)?.displayName ?? id;
   return <View style={styles.bar}>
     <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? 'Updating…' : `${state.count} selected`}</Text>
-    {state.selection ? <Text variant="caption" muted>{language(state.selection.packageId)}</Text> : null}
+    {/* The selection's language is named only when it differs from the language picker beside the list. */}
+    {state.selection && state.selection.packageId !== scope
+      ? <Text variant="caption" muted>{language(state.selection.packageId)}</Text> : null}
     <CollectionBulkBar bulk={bulk} surface={surface} menuRef={actions} additionalActions={[
-      { id: 'matching', label: `Select all ${count} matching`, disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
+      { id: 'matching', label: `Select all ${count.toLocaleString()} matching`, disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
       { id: 'clear', label: 'Clear selection', disabled: !state.selection || state.blocked, onPress: () => void state.clear() },
       { id: 'saved', label: 'Saved selections', disabled: state.pending || !retained.length, onPress: () => setSavedOpen(true) },
       { id: 'refresh-selection', label: 'Refresh selections', disabled: state.pending, onPress: () => void state.refresh() },
