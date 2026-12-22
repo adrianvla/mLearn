@@ -38,6 +38,9 @@ export interface LevelStarsProps {
 export const LEVEL_STARS = {
   maxRank: 7, bottom: -10, padding: 5, glow: 10, margin: 8,
   baseColor: '#f00', opacity: 0.9, countWeight: '600',
+  /** Web: stroke width (in the 24-unit star box) of the word-ink rim under each star's fill, so stars keep
+   * their shape against a page of either lightness. Not in v2, whose stars only sat on dark pages. */
+  edge: 4,
   sizes: {
     small: { star: 6, count: 7 },
     medium: { star: 10, count: 9 },
