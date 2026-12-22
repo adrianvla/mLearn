@@ -1,4 +1,4 @@
-use super::super::{validate_target, PACKAGE};
+use super::super::{PACKAGE, validate_target};
 use mlearn_language_sdk::{
     learning::{
         KnowledgeKey, MediaKind, ProbeInput, ProbeMedia, ProbeOutput, ReviewDirection, ReviewProbe,
