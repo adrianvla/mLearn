@@ -328,6 +328,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
         </View> : null}
         {generation?.status === 'cancelled' && !error ? <Text muted variant="caption" accessibilityLiveRegion="polite">
           {`This explanation was stopped.${answer.trim() ? ' Its partial text is kept.' : ''}`}</Text> : null}
+        {answer ? <View style={styles.provenance}>
+          <Icon name="conversation" size={14} color={theme.colors.muted} />
+          <Text variant="detail" muted>{provenance(providerEndpoint)}</Text>
+        </View> : null}
         {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
         <TextField testID="source-explanation-question" label="Question or correction request" value={instruction} onChangeText={setInstruction}
           maxLength={2048} editable={!pending && !running(generation)} />
@@ -348,10 +352,6 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
             router.push('../messenger');
           }} />
         </Row>
-        {answer ? <View style={styles.provenance}>
-          <Icon name="conversation" size={14} color={theme.colors.muted} />
-          <Text variant="detail" muted>{provenance(providerEndpoint)}</Text>
-        </View> : null}
       </Dialog>
       {compact ? <>
       {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
