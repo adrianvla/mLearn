@@ -8,7 +8,6 @@ import { Text } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
 import { useInteractionState } from './primitives/InteractionState';
-import { chainHandlers } from './primitives/Capability';
 
 type Option = { readonly value: string; readonly label: string; readonly testID?: string };
 
@@ -17,11 +16,12 @@ type Option = { readonly value: string; readonly label: string; readonly testID?
 function SelectItem({ option, chosen }: { readonly option: Option; readonly chosen: boolean }) {
   const { theme } = useUnistyles();
   const interaction = useInteractionState();
-  const { hovered, focused } = interaction.state;
-  // Radix moves focus by script for the pointer too, so any focus here marks the highlighted option.
-  const handlers = chainHandlers(interaction.handlers, { onFocus: () => interaction.handlers.onHoverIn(), onBlur: () => interaction.handlers.onHoverOut() });
-  return <Primitive.Item value={option.value} label={option.label} aria-label={option.label} {...handlers} style={styles.itemFrame}>
-    <View testID={option.testID} style={[styles.item, chosen && styles.selected, (hovered || focused) && !chosen && styles.highlighted]}>
+  // Radix moves focus to the option under the pointer or the arrow keys, so focus marks the highlighted option.
+  // The option element is Radix's own DOM node: only DOM events and a plain inline style reach it. A zero-width
+  // solid outline replaces the browser's `auto` ring, which ignores its width.
+  return <Primitive.Item value={option.value} label={option.label} aria-label={option.label}
+    onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
+    <View testID={option.testID} style={[styles.item, chosen && styles.selected, interaction.state.hovered && !chosen && styles.highlighted]}>
       <Text variant="caption">{option.label}</Text>
       <Primitive.ItemIndicator><View style={styles.indicator}>
         <Icon name="check" size={16} color={theme.colors.text} />
@@ -88,6 +88,5 @@ const styles = StyleSheet.create(theme => ({
     _web: { minHeight: 32, paddingVertical: theme.spacing.tiny, cursor: 'pointer' } },
   selected: { ...surface(theme, 'control', { state: 'selected', outline: false }), ...shape(theme, 'popover') },
   highlighted: { ...surfaceState(theme, 'control', 'hover'), ...shape(theme, 'popover') },
-  itemFrame: { _web: { outlineStyle: 'none' } },
   indicator: { width: 16, height: 16 },
 }));

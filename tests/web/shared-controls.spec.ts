@@ -16,7 +16,8 @@ const look = (control: Locator) => control.evaluate(node => {
 const fill = (control: Locator) => control.evaluate(node => getComputedStyle(node).backgroundColor);
 const ring = (control: Locator) => control.evaluate(node => {
   const style = getComputedStyle(node);
-  return style.outlineStyle === 'none' || style.outlineWidth === '0px' ? 'none' : `${style.outlineStyle} ${style.outlineColor}`;
+  // Chrome draws an `auto` outline whatever its width.
+  return style.outlineStyle === 'none' || style.outlineWidth === '0px' && style.outlineStyle !== 'auto' ? 'none' : `${style.outlineStyle} ${style.outlineColor}`;
 });
 const alpha = (color: string) => {
   const channels = color.match(/rgba?\(([^)]+)\)/)?.[1].split(',').map(Number) ?? [];
@@ -80,6 +81,10 @@ test('a select is pressed in while its list is open and keeps no ring after a mo
   expect(held).not.toBe(hovered);
   expect(held).not.toBe(rest);
   await page.mouse.up();
+  // The option under the pointer shows the themed hover surface, never the browser's outline.
+  const option = page.locator('[role="option"]').first();
+  await option.hover();
+  await expect.poll(() => ring(option)).toBe('none');
   await page.getByRole('option', { name: 'Dark Quartz', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Select theme: Dark Quartz', exact: true })).toBeEnabled();
   await settle(page);
