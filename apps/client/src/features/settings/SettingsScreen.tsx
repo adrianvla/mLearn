@@ -227,7 +227,9 @@ export function SettingsScreen() {
           {snapshot?.codePolicy === 'desktop-downloaded'
             ? <LanguagePackageInstall client={host.client} snapshot={snapshot} install={packageInstall} onRemoved={refresh} />
             : snapshot ? <Text muted>{snapshot.codePolicy === 'mobile-bundled'
-              ? 'Languages are included with this app.' : 'Language downloads aren’t available here.'}</Text> : null}
+              ? 'Languages are included with this app.' : 'Language downloads aren’t available here.'}</Text>
+            : <Text testID="language-packages-pending" variant="detail" muted>
+              {loadError ? 'Language packages appear once settings load.' : 'Loading…'}</Text>}
         </>}
       </Section> : null}
       {section === 'components' ? <Section title="OCR models">

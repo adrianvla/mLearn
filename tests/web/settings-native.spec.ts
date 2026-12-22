@@ -56,6 +56,24 @@ test('settings that fail to load say so with Retry instead of a silent preview @
   await expect(page.getByText('Select the visual theme for the application.', { exact: true })).toBeVisible();
 });
 
+test('languages say why the list is empty while settings fail to load, and fill in after Retry @settings', async ({ page, nativeCore }) => {
+  let down = true;
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    const payload = route.request().postDataJSON();
+    const request = typeof payload?.args?.request === 'string' ? JSON.parse(payload.args.request) : null;
+    if (down && request?.type === 'snapshot') await route.abort('connectionrefused');
+    else await route.continue();
+  });
+  await page.goto('/settings?section=languages');
+  const notice = page.getByTestId('settings-load-failure');
+  await expect(notice.getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('language-packages-pending')).toHaveText('Language packages appear once settings load.');
+  down = false;
+  await notice.getByRole('button', { name: 'Retry loading settings', exact: true }).click();
+  await expect(page.getByTestId('language-packages-pending')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Check for packages', exact: true })).toBeVisible();
+});
+
 for (const id of ['qa.saved-palette', initialTheme.id]) {
   test(`a custom theme remains selected after restart and can reset to its preset (${id}) @settings`, async ({ page, nativeCore }, info) => {
     const custom = {
