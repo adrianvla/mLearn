@@ -127,8 +127,8 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
     readonly onInspectionMode: (value: InspectionMode) => void;
     readonly annotations: boolean;
     readonly onAnnotations: () => void;
-    /** Page images only: area recognition, toggled where its effect is seen. */
-    readonly crop: { readonly active: boolean; readonly disabled: boolean; readonly onToggle: () => void } | null;
+    /** Page images only: area recognition, toggled where its effect is seen; `reason` says why it can't be used. */
+    readonly crop: { readonly active: boolean; readonly disabled: boolean; readonly reason: string | null; readonly onToggle: () => void } | null;
     readonly controlsDisabled: boolean;
     readonly notice: Strip | null;
 }) {
@@ -147,7 +147,7 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
                     }} />
             </View>
             {crop ? <Button label={`Crop: ${onOff(crop.active)}`} variant="status" disabled={crop.disabled}
-                accessibilityHint="Drag over the page to recognize that area" accessibilityState={{ selected: crop.active }}
+                accessibilityHint={crop.reason ?? 'Drag over the page to recognize that area'} accessibilityState={{ selected: crop.active }}
                 onPress={crop.onToggle} /> : null}
             <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />

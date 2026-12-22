@@ -63,7 +63,8 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const currentPages = useRef(pages); currentPages.current = pages;
     const operation = useRef<{ readonly owner: object; readonly controller: AbortController;
         readonly settled: Promise<void> } | null>(null);
-    const failedTurn = useRef<'previous' | 'next' | null>(null);
+    /** The page a failed turn was heading to; Retry turns there again. */
+    const failedTurn = useRef<number | null>(null);
     const retry = useRef<{ readonly owner: object; readonly request: OcrRequest } | null>(null);
     const attempted = useRef(new Set<string>());
     // Pages recognized by another provider are recognized again only when the learner asks:
@@ -271,10 +272,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     }, [enabled, pending, recognizing, provider?.id, pages, upgrade]);
     const outdated = !!provider && pages.some(item => item.page && item.page.provider.id !== provider.id);
 
-    async function go(direction: 'previous' | 'next') {
-        if (!host || !source || !settings || !indices.length || navigating.current) return;
-        const index = direction === 'next' ? indices[indices.length - 1] + 1 : indices[0] - 1;
-        if (index < 0 || index >= (source.totalPages ?? 0)) return;
+    function go(direction: 'previous' | 'next') {
+        if (!indices.length) return Promise.resolve();
+        return turnTo(direction === 'next' ? indices[indices.length - 1] + 1 : indices[0] - 1);
+    }
+    /** Shows the spread holding `index`, any page of the collection. */
+    async function turnTo(index: number) {
+        if (!host || !source || !settings || navigating.current) return;
+        if (index < 0 || index >= (source.totalPages ?? 0) || indices.includes(index)) return;
         const owner = scope.current;
         navigating.current = true; setPending(true); setNotice(null); failedTurn.current = null;
         const running = operation.current;
@@ -297,7 +302,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             if (target && !await callbacks.current.navigate(target.descriptor.position)) preparedPages.current = null;
         } catch (cause) {
             // The current spread is still on screen; only the turn failed.
-            if (scope.current === owner) { failedTurn.current = direction; setNotice(noticeOf(notices.pageTurnFailed, cause)); }
+            if (scope.current === owner) { failedTurn.current = index; setNotice(noticeOf(notices.pageTurnFailed, cause)); }
         }
         finally { navigating.current = false; if (scope.current === owner) setPending(false); }
     }
@@ -322,14 +327,14 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             setUpgrade(true);
         },
         progress: recognizingIndex >= 0 ? { current: recognizingIndex + 1, total: pages.length } : null,
-         changeSettings, recognize, go, navigate, refreshKnowledge, analyze, receive, displayImage,
+         changeSettings, recognize, go, turnTo, navigate, refreshKnowledge, analyze, receive, displayImage,
         cancel: () => operation.current?.controller.abort(),
         stop: () => { if (operation.current) { stopping.current = true; operation.current.controller.abort(); } },
         retry: () => {
             const previous = retry.current;
             const turn = failedTurn.current;
             setRecognitionFailed(false); setStopped(false);
-            if (turn) void go(turn);
+            if (turn !== null) void turnTo(turn);
             else if (previous) void recognize(previous.request.resourceId, previous.request.crop, true);
             // A failed pixel load already has accepted settings. Retry that
             // spread directly, rather than depending on a transient null

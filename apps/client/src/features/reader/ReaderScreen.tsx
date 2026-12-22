@@ -110,6 +110,17 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         reader.languages.some(plugin => plugin.id === source?.packageId && plugin.capabilities.includes('image.ocr.postprocess.v1')),
         reader.navigate);
     const showRail = wide ? railOpen : narrowRailOpen;
+    // A page-image rail lists every page of the source, not only the bounded window around
+    // the reading position, so any page (and the whole visible spread) is one press away.
+    const railPages = useMemo(() => {
+        if (!imageMode || !sourceWindow?.source.totalPages) return [];
+        const known = new Map<number, { readonly resourceId: string; readonly alt: string }>();
+        for (const block of sourceWindow.blocks)
+            if (block.page !== null && block.image) known.set(block.page, { resourceId: block.image.resourceId, alt: block.image.alt });
+        for (const item of imageReader.pages)
+            if (!known.has(item.descriptor.pageIndex)) known.set(item.descriptor.pageIndex, { resourceId: item.descriptor.resourceId, alt: '' });
+        return Array.from({ length: sourceWindow.source.totalPages }, (_, page) => ({ page, image: known.get(page) ?? null }));
+    }, [imageMode, sourceWindow, imageReader.pages]);
     const optionsToggle = useRef<View>(null);
     const known = useRef({ thumbnails, recognized, spread: imageReader.indices });
     known.current = { thumbnails, recognized, spread: imageReader.indices };
@@ -315,7 +326,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             if (!imageMode) setAnnotations(value => !value);
             else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
         },
-        crop: imageMode ? { active: cropMode, disabled: toolsDisabled, onToggle: () => {
+        crop: imageMode ? { active: cropMode, disabled: toolsDisabled || !imageReader.provider,
+            reason: toolsDisabled || imageReader.provider ? null : (recognitionSetup ?? notices.recognitionUnavailable).message, onToggle: () => {
             setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
         } } : null,
         controlsDisabled: !source || reader.pending || (imageMode && (!imageReader.settings || imageReader.saving)),
@@ -328,18 +340,25 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
             {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]}
                 contentContainerStyle={[styles.railContent, touch && { paddingBottom: clearance }]} testID="reader-page-rail">
-                {sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
+                {imageMode ? railPages.map(({ page, image }) => <SourcePreview key={page}
+                    text={image?.alt || 'Page image'}
+                    thumbnail={image ? thumbnails[image.resourceId] : undefined}
+                    page={page} selected={imageReader.indices.includes(page)}
+                    marked={!!image && recognized.has(image.resourceId)}
+                    disabled={reader.pending || imageReader.pending} onPress={() => {
+                        if (!wide) setNarrowRailOpen(false);
+                        setInspection(null);
+                        void imageReader.turnTo(page);
+                    }} />)
+                : sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
                     ordinal={sourceWindow.firstOrdinal + index}
                     text={block.image ? block.image.alt || 'Page image' : block.text || 'No text'}
                     thumbnail={block.image ? thumbnails[block.image.resourceId] : undefined}
                     page={block.page}
-                    selected={imageMode && block.page !== null ? imageReader.indices.includes(block.page)
-                        : reader.position?.resource === block.resource && reader.position.blockId === block.id}
-                    marked={imageMode && !!block.image && recognized.has(block.image.resourceId)}
+                    selected={reader.position?.resource === block.resource && reader.position.blockId === block.id}
                     disabled={reader.pending} onPress={() => {
                         if (!wide) setNarrowRailOpen(false);
-                        const target = blockPosition(sourceWindow.source, block);
-                        void (imageMode ? imageReader.navigate(target) : reader.navigate(target));
+                        void reader.navigate(blockPosition(sourceWindow.source, block));
                     }} />)}
             </ScrollView> : null}
             <View style={styles.canvas} testID="reader-canvas">

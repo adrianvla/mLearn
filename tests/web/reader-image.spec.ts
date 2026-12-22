@@ -16,6 +16,8 @@ declare global { interface Window {
   __imageUriControl: { available: boolean };
   __imageUnsaved?: string[];
   __imageProviders?: OcrProvider[];
+  /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
+  __imageWindowSize?: number;
   __imageOcrInitial?: { hold?: boolean; fail?: 'cancelled' | 'committed' };
   __documentAnalysisControl: { first: Promise<void>; second: Promise<void> };
 } }
@@ -48,6 +50,8 @@ async function pageTools(page: Page) {
 
 async function start(page: Page, home = false, orientation: 'topToBottom' | 'vertical-rl' | null = null, pdf = false, withSenses: boolean | 'one' = false, theme = initialTheme, status = 'untracked', recognized = true) {
   await page.addInitScript(({ theme, orientation, pdf, withSenses, status }) => {
+    const collection: DocumentWindow['blocks'] = Array.from({ length: 3 }, (_, index) => ({ resource: `image-${index}`, id: `page-${index}`, kind: 'image',
+      text: pdf ? ['東京', '大阪', '京都'][index] : '', readings: [], image: { resourceId: `image-${index}`, alt: `Original ${index + 1}` }, page: index, writingMode: null }));
     const source: DocumentWindow = {
       source: { id: 'scan-book', title: 'Original image collection', documentPath: '/owned/collection.images',
         format: pdf ? 'pdf' : 'images', contentRevision: 'original-pixels', parserRevision: 'images-1', packageId: 'package', packageVersion: '1',
@@ -55,8 +59,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
         appearance: { writingMode: 'auto', font: 'source', fontSize: 24, lineHeight: 1.6, letterSpacing: 0 },
         totalBlocks: 3, totalPages: 3, progression: null, fidelity: [] },
       firstOrdinal: 0,
-      blocks: Array.from({ length: 3 }, (_, index) => ({ resource: `image-${index}`, id: `page-${index}`, kind: 'image',
-        text: pdf ? ['東京', '大阪', '京都'][index] : '', readings: [], image: { resourceId: `image-${index}`, alt: `Original ${index + 1}` }, page: index, writingMode: null })),
+      blocks: collection.slice(0, window.__imageWindowSize ?? collection.length),
       previous: null, next: null,
     };
     const provider: OcrProvider = { id: 'fixture-sdk', label: 'Fixture on-device provider', revision: '1',
@@ -314,10 +317,11 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             } });
             case 'document_window': {
               const position = request.position;
-              const index = object(position) ? source.blocks.findIndex(block =>
+              const index = object(position) ? collection.findIndex(block =>
                 block.resource === position.resource && block.id === position.blockId) : 0;
               if (index < 0) throw new Error('Requested source window is unavailable');
-              return JSON.stringify({ type: 'document', window: { ...source, firstOrdinal: index, blocks: source.blocks.slice(index) } });
+              return JSON.stringify({ type: 'document', window: { ...source, firstOrdinal: index,
+                blocks: collection.slice(index, index + (window.__imageWindowSize ?? collection.length)) } });
             }
             case 'checkpoint_document':
               if (!object(request.checkpoint) || !object(request.checkpoint.position)) throw new Error('Missing original position');
@@ -329,11 +333,11 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               Object.assign(settings, request.settings);
               return JSON.stringify({ type: 'image_reader_settings', sourceId: source.source.id, settings });
             case 'image_page': {
-              const index = Number(request.pageIndex), block = source.blocks[index];
-              if (!block) throw new Error('No such original page');
+              const index = Number(request.pageIndex);
+              if (!Number.isInteger(index) || index < 0 || index >= 3) throw new Error('No such original page');
               return JSON.stringify({ type: 'image_page', page: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
-                pageIndex: index, resourceId: block.resource, position: {
-                  parserRevision: 'images-1', resource: block.resource, blockId: block.id, offset: 0 } } });
+                pageIndex: index, resourceId: `image-${index}`, position: {
+                  parserRevision: 'images-1', resource: `image-${index}`, blockId: `page-${index}`, offset: 0 } } });
             }
             case 'read_ocr': return JSON.stringify({ type: 'ocr_cached', page: unsaved.has(String(request.resourceId)) ? null
               : recognized.get(String(request.resourceId)) ?? null });
@@ -938,6 +942,31 @@ test(`recognition that isn't available here is reported in the status strip with
   await expect(page).toHaveURL(/\/settings\?section=components/);
 });
 }
+
+test('the page rail lists every page of the collection, not only the loaded window, and marks the visible page @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageWindowSize = 1; });
+  await start(page);
+  const rail = page.getByTestId('reader-page-rail');
+  const entry = (number: number) => rail.getByRole('button', { name: new RegExp(`^Page ${number}(,|$)`) });
+  await expect(rail.getByRole('button')).toHaveCount(3);
+  await expect(entry(1)).toHaveAttribute('aria-pressed', 'true');
+  await entry(3).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('3/3');
+  await expect(entry(3)).toHaveAttribute('aria-pressed', 'true');
+  await expect(entry(1)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Crop is unavailable, with its reason, when no recognition provider is set up @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageProviders = []; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await expect(page.getByTestId('reader-status-notice').getByRole('alert')).toBeVisible();
+  const crop = page.getByRole('button', { name: 'Crop: Off', exact: true });
+  await expect(crop).toBeDisabled();
+  await crop.hover();
+  await expect(page.getByTestId('tooltip')).toContainText('Text recognition isn’t available on this device.');
+});
 
 for (const developer of [true, false]) {
 test(`recognized regions are outlined on the page only in developer mode (${developer ? 'on' : 'off'}) @reader @ocr`, async ({ page }, testInfo) => {
