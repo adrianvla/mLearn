@@ -19,7 +19,7 @@ import { SourceActions } from '../explanation';
 import { importedBasis } from './importedBasis';
 import { knowledgeState, type KnowledgeState } from './knowledgeState';
 import { shortPartOfSpeech } from './partOfSpeech';
-import { firstSense, glossParts } from './gloss';
+import { firstSense, glossParts, readable } from './gloss';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -388,6 +388,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
+                {/* A claim made from the footer fails beside it; the open claim controls show their own failure. */}
+                {error && retry && retry.key.capability !== activeCapability?.id ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
+                    <Button size="compact" variant="media" label="Retry claim" disabled={busy} onPress={() => void commit(retry)} />
+                </FailureNotice> : null}
             </>}>
             {history.length ? <Row>
                 <Button ref={returnTrigger} label="Return to source entry" size="compact" variant="media"
@@ -403,14 +407,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
-                {/* The gloss sits directly under the headword; the senses state the meaning in full, so it shows only while they are not. */}
-                {!showDetails ? <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
-                    {firstSense(entry.summary ?? entry.definition)}</Text> : !entry.senses ? <>
+                {/* The gloss sits directly under the headword as one line; an entry without senses states it in full under Inspect. */}
+                {showDetails && !entry.senses ? <>
                     {/* Inline usage examples read as examples under the meaning, not as part of it. */}
                     <Text selectable variant="inspectionBody" tone="media">{fullGloss?.meaning}</Text>
                     {fullGloss?.examples.map(example =>
                         <Text key={example} tone="media" muted variant="caption" selectable>{example}</Text>)}
-                </> : null}
+                </> : <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
+                    {firstSense(entry.summary ?? entry.definition)}</Text>}
                 {history.length || inspection.sourceForm !== entry.headword ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}
@@ -436,23 +440,25 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
                 {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary order · not context-ranked</Text> : null}
                 </> : null}
-                {showDetails ? entry.senses ? <View style={styles.dictionary}>
+                {/* Senses and their parts of speech come first, at rest; Inspect adds relationships and provenance. */}
+                {entry.senses ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
                         const categories = (sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [])
                             .map(shortPartOfSpeech);
                         const choosable = (entry.senses?.length ?? 0) > 1;
+                        const meaning = readable(sense.definitions.join('; '));
                         return <View key={senseIndex} style={styles.sense}>
                             {categories.length ? <Row>{categories.map(category => <Badge key={category} label={category} tone="media" selectable />)}</Row> : null}
-                            {choosable ? <Button variant="option" surface="media" label={sense.definitions.join('; ')}
-                                accessibilityLabel={`Sense ${senseIndex + 1}: ${sense.definitions.join('; ')}`}
+                            {choosable ? <Button variant="option" surface="media" label={meaning}
+                                accessibilityLabel={`Sense ${senseIndex + 1}: ${meaning}`}
                                 accessibilityState={{ selected: selectedSense === sense }}
                                 onPress={() => setSelectedSense(sense)} />
                                 : sense.definitions.map((definition, definitionIndex) => (
-                                    <Text key={definitionIndex} selectable variant="inspectionBody" tone="media">{definition}</Text>))}
-                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{note}</Text>)}
+                                    <Text key={definitionIndex} selectable variant="inspectionBody" tone="media">{readable(definition)}</Text>))}
+                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{readable(note)}</Text>)}
                         </View>;
                     })}
-                </View> : entry.partOfSpeech ? <Row><Badge label={shortPartOfSpeech(entry.partOfSpeech)} tone="media" selectable /></Row> : null : null}
+                </View> : entry.partOfSpeech ? <Row><Badge label={shortPartOfSpeech(entry.partOfSpeech)} tone="media" selectable /></Row> : null}
                     {showDetails ? <>
                     <Button ref={graphTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
                         icon={showGraph ? 'chevronDown' : 'chevronRight'}

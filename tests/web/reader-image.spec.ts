@@ -1020,9 +1020,8 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   await start(page, false, null, false, true);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
   const inspector = page.getByTestId('inspector-panel');
-  // The first state names one meaning in a line; the senses to choose between are part of the expanded state.
-  await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
-  await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
+  // The senses to choose between sit under the one-line gloss at rest; Inspect stays closed.
+  await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
   const first = inspector.getByRole('button', { name: /^Sense 1:/ });
   const second = inspector.getByRole('button', { name: /^Sense 2:/ });
   await expect(second).toBeVisible();
