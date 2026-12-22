@@ -466,6 +466,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             <View style={styles.grow}>{composerField}</View>
           </View> : composerField}
           <ActionFeedback actions={actions} origin="composer" />
+          <Text muted variant="caption">This is AI and can make mistakes.</Text>
         </View>}
       </> : !messenger.pending ? <View style={styles.empty}>
         <ActionFeedback actions={actions} origin="history" />
