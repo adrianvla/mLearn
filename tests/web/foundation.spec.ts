@@ -89,7 +89,7 @@ test('one shared surface is honest about missing native capabilities @settings',
 test('navigation buttons expose their selected state @settings', async ({ page }) => {
   await page.goto('/settings');
   const general = page.getByRole('button', { name: 'General', exact: true });
-  const plugins = page.getByRole('button', { name: 'Plugins', exact: true });
+  const plugins = page.getByRole('button', { name: 'Languages', exact: true });
   await expect(general).toHaveAttribute('aria-pressed', 'true');
   await plugins.click();
   await expect(plugins).toHaveAttribute('aria-pressed', 'true');

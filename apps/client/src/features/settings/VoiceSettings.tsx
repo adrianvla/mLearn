@@ -112,23 +112,26 @@ export function VoiceSettings({ client, speech }: { readonly client: RuntimeClie
     <View style={styles.actions}>
       <Row>
         <Button label={pending ? 'Retry saving voice settings' : 'Save voice settings'} busy={busy === 'save'}
-          disabled={!settings || busy !== null || (!pending && !changed)} onPress={save} />
+          disabled={!settings || busy !== null || (!pending && !changed)} onPress={save}
+          tooltip={settings && !pending && !changed ? 'Nothing to save.' : undefined}
+          accessibilityHint={settings && !pending && !changed ? 'Nothing to save.' : undefined} />
         {pending && busy === null ? <Button label="Discard change" variant="quiet"
           onPress={() => { setPending(null); setError(null); if (settings) adopt(settings); }} /> : null}
       </Row>
       {!settings && busy === 'load' ? <Text variant="detail" muted>Loading voice settings…</Text> : null}
-      {settings && !pending && !changed && busy === null && !saved ? <Text variant="detail" muted>No unsaved changes.</Text> : null}
       {saved ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">Saved.</Text> : null}
       {notice('save')}
     </View>
     <View style={styles.field}>
       <TextField label="Session key" value={credential} onChangeText={setCredential} secureTextEntry
-        autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={settings !== null && busy === null} maxLength={4096} />
-      <Text variant="detail" muted>{settings?.sessionCredentialReady
-        ? 'A key is set until mLearn closes. It is never saved.' : 'No key set. Some speech services need one. It is never saved.'}</Text>
+        autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={settings !== null && busy === null} maxLength={4096}
+        help="Some speech services need a key. It is kept until mLearn closes and never saved." />
+      <Text variant="detail" muted>{settings?.sessionCredentialReady ? 'Key set' : 'No key'}</Text>
       <Row>
         <Button label="Set" accessibilityLabel="Set session key" variant="secondary" busy={busy === 'key'}
-          disabled={!settings || busy !== null || !credential} onPress={() => setKey(false)} />
+          disabled={!settings || busy !== null || !credential} onPress={() => setKey(false)}
+          tooltip={settings && !credential ? 'Enter a key first.' : undefined}
+          accessibilityHint={settings && !credential ? 'Enter a key first.' : undefined} />
         <Button label="Clear" accessibilityLabel="Clear session key" variant="quiet"
           disabled={!settings?.sessionCredentialReady || busy !== null} onPress={() => setKey(true)} />
       </Row>
@@ -151,11 +154,8 @@ function Field({ label, description, value, onChange, editable, maxLength }: {
   readonly label: string; readonly description: string; readonly value: string;
   readonly onChange: (value: string) => void; readonly editable: boolean; readonly maxLength: number;
 }) {
-  return <View style={styles.field}>
-    <TextField label={label} value={value} onChangeText={onChange} editable={editable}
-      autoCapitalize="none" autoCorrect={false} maxLength={maxLength} />
-    <Text variant="detail" muted>{description}</Text>
-  </View>;
+  return <TextField label={label} value={value} onChangeText={onChange} editable={editable} help={description}
+    autoCapitalize="none" autoCorrect={false} maxLength={maxLength} />;
 }
 
 const styles = StyleSheet.create(theme => ({
