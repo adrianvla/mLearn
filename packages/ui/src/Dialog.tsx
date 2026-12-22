@@ -82,7 +82,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
                       }}>{title}</Text></Primitive.Title>
                     {sidebar ? descriptionText : null}
                   </View>
-                  <Primitive.Close asChild><Button ref={closeTarget} label={closeLabel} icon={sidebar ? 'chevronDown' : 'close'} iconOnly variant="quiet" size="compact" /></Primitive.Close>
+                  <Primitive.Close asChild><Button ref={closeTarget} label={closeLabel} icon="close" iconOnly variant="quiet" size="compact" /></Primitive.Close>
                 </View>
                 {!sidebar ? descriptionText : null}
                 <ScrollView onFocus={revealScrollFocus} style={styles.scroll} contentContainerStyle={styles.body(sidebar)} keyboardShouldPersistTaps="handled">

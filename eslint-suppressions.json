@@ -72,16 +72,6 @@
       "count": 13
     }
   },
-  "apps/ui-gallery/fixtures/DocumentFigure.gallery.tsx": {
-    "mlearn/no-color-literal": {
-      "count": 1
-    }
-  },
-  "apps/ui-gallery/fixtures/documentDisplay.ts": {
-    "mlearn/no-color-literal": {
-      "count": 3
-    }
-  },
   "packages/ui/src/ActivityCard.tsx": {
     "mlearn/no-platform-split": {
       "count": 1

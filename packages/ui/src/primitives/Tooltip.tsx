@@ -64,6 +64,7 @@ const styles = StyleSheet.create(theme => ({
   bubble: {
     position: 'absolute', maxWidth: 280, gap: 2,
     paddingHorizontal: theme.spacing.small, paddingVertical: theme.spacing.tiny + 1,
-    ...surface(theme, 'popover', { web: { position: 'fixed', zIndex: 1200, userSelect: 'none' } }),
+    // Dense: over a light page the thin popover fill lets the page lift it until the reason line no longer reads.
+    ...surface(theme, 'popover', { fill: 'dense', web: { position: 'fixed', zIndex: 1200, userSelect: 'none' } }),
   },
 }));

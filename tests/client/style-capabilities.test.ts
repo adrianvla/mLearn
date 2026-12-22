@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialTheme, resolveTheme } from '../../packages/theme/src/theme';
+import { builtInThemes, initialTheme, resolveTheme } from '../../packages/theme/src/theme';
+import { contrast, parseHex } from '../../packages/ui/src/primitives/Contrast';
 import type { InteractionState } from '../../packages/ui/src/primitives/InteractionState';
 import {
   chainHandlers, compose, interactionFeedback, interactionFlags, pressMotion, tooltipContent, type StyleFragment,
@@ -55,6 +56,38 @@ test('the surface capability shows the role or pill hover while hovered or press
       expected(state, surfaceState(theme, 'control', 'hover')), `control ${label(state)}`);
     assert.deepEqual(surfaceInteraction(theme, state, { pill: { tone: 'positive', palette: 'media' } }).style,
       expected(state, pill(theme, { tone: 'positive', palette: 'media', hovered: true })), `pill ${label(state)}`);
+  }
+});
+
+test('a hovered tinted pill drops its rest sheen, so the hover fill is what shows', () => {
+  // The sheen is a gradient image painted over the fill: a hover that changes only the fill stays invisible.
+  for (const document of builtInThemes) {
+    const resolved = resolveTheme(document);
+    for (const palette of ['content', 'media'] as const) {
+      for (const tone of ['neutral', 'info', 'positive', 'negative', 'warning'] as const) {
+        const rest = pill(resolved, { tone, palette });
+        const hover = pill(resolved, { tone, palette, hovered: true });
+        const where = `${document.name} ${palette} ${tone}`;
+        assert.match(String(rest._web?.backgroundImage), /gradient/, where);
+        assert.equal(hover._web?.backgroundImage, 'none', where);
+      }
+    }
+  }
+});
+
+test('a dimmed media card reads at 4.5:1 once hovered, over the darkest and the brightest frame', () => {
+  const dark = resolveTheme(builtInThemes.find(document => document.id !== initialTheme.id) ?? initialTheme);
+  for (const resolved of [theme, dark]) {
+    const fill = surfaceState(resolved, 'overlay', 'hover', true).backgroundColor;
+    const rgb = parseHex(fill);
+    assert.ok(fill && rgb, 'the overlay role defines a hover fill');
+    const alpha = Number.parseInt(fill.slice(7, 9) || 'FF', 16) / 255;
+    for (const frame of [0, 255]) {
+      const shown = rgb.map(channel => channel * alpha + frame * (1 - alpha));
+      for (const ink of [resolved.media.text, resolved.media.muted]) {
+        assert.ok(contrast(parseHex(ink) ?? [], shown) >= 4.5, `${ink} over frame ${frame}`);
+      }
+    }
   }
 });
 

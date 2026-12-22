@@ -13,7 +13,8 @@ export const Text = forwardRef<NativeText, Props>(function Text({ variant = 'bod
 const styles = StyleSheet.create((theme) => ({
   text: (variant: TextRole, muted: boolean, tone: 'content' | 'media' | 'success', align: 'left' | 'center' | 'right') => ({
     ...theme.typography[variant],
-    color: tone === 'success' ? theme.feedback.success : tone === 'media' ? (muted ? theme.media.muted : theme.media.text) : (muted ? theme.colors.muted : theme.colors.text),
+    // A subtitle is drawn over video, so it takes the media ink in every theme.
+    color: tone === 'success' ? theme.feedback.success : tone === 'media' || variant === 'subtitle' ? (muted ? theme.media.muted : theme.media.text) : (muted ? theme.colors.muted : theme.colors.text),
     textAlign: align,
     ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
   }),

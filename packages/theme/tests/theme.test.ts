@@ -112,6 +112,18 @@ test('Inspector copy and action labels remain legible over their shared material
       }
     }
   }
+  // Web: the dense overlay fill over a white page, lifted further by the light falloff at the panel's top edge,
+  // where the Inspector's quiet header actions sit.
+  const { overlay } = resolveTheme(initialTheme).surfaceRoles;
+  const falloff = overlay.falloff.match(/#[0-9A-F]{8}/i)?.[0];
+  const dense = overlay.fills.dense;
+  if (!falloff || !dense) throw new Error('The overlay defines a falloff and a dense fill.');
+  const header = compose(falloff, compose(dense, [255, 255, 255]));
+  for (const foreground of [media.text, media.muted]) {
+    const a = luminance(channels(foreground)), b = luminance(header);
+    assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5,
+      `Inspector header foreground ${foreground} is unreadable under the falloff over a bright page`);
+  }
   for (const theme of builtInThemes) {
     const { pills } = resolveTheme(theme);
     for (const tone of ['neutral', 'info', 'positive', 'negative'] as const) {

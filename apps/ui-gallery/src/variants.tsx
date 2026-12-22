@@ -11,8 +11,14 @@ function humanize(name: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** A typed stand-in so a required prop never blocks rendering; a fixture replaces it. */
-function placeholder(prop: PropMeta): unknown {
+/** A media-tone variant is drawn over video or the media panel in the product, so it is staged there too. */
+const mediaValue = (value: unknown) => typeof value === 'string'
+  && (value === 'media' || value.startsWith('media') || value === 'capsule' || value === 'subtitle' || value === 'inspectionTitle');
+export const stagedOnMedia = (props: Record<string, unknown>) => Object.values(props).some(mediaValue);
+
+/** A typed stand-in so a required prop never blocks rendering; a fixture replaces it. Text stand-ins take the
+ * ink of the stage they are drawn on. */
+function placeholder(prop: PropMeta, media: boolean): unknown {
   switch (prop.kind) {
     case 'string': return humanize(prop.name);
     case 'number': return 1;
@@ -20,7 +26,7 @@ function placeholder(prop: PropMeta): unknown {
     case 'union': return prop.values?.[0];
     case 'function': return noop;
     case 'node':
-    case 'element': return <Text>{prop.name === 'children' ? 'Content' : humanize(prop.name)}</Text>;
+    case 'element': return <Text tone={media ? 'media' : 'content'}>{prop.name === 'children' ? 'Content' : humanize(prop.name)}</Text>;
     case 'array': return [];
     case 'object': return {};
   }
@@ -68,21 +74,25 @@ export function variantsFor(props: readonly PropMeta[], fixture: GalleryFixture 
     if (prop.kind === 'boolean') axes.set(prop.name, [false, true]);
     else if (prop.kind === 'union' && prop.values?.length) axes.set(prop.name, prop.values);
   }
-  const base: Record<string, unknown> = {};
-  for (const prop of props) {
-    if (prop.name in fixed || axes.has(prop.name)) continue;
-    if (prop.required || prop.name === 'children') base[prop.name] = placeholder(prop);
-  }
-  Object.assign(base, fixed);
+  const baseFor = (media: boolean) => {
+    const base: Record<string, unknown> = {};
+    for (const prop of props) {
+      if (prop.name in fixed || axes.has(prop.name)) continue;
+      if (prop.required || prop.name === 'children') base[prop.name] = placeholder(prop, media);
+    }
+    return Object.assign(base, fixed);
+  };
+  const bases = { content: baseFor(false), media: baseFor(true) };
+  const base = (chosen: Record<string, unknown>) => bases[stagedOnMedia({ ...fixed, ...chosen }) ? 'media' : 'content'];
   const rank = (name: string) => leading.includes(name) ? leading.indexOf(name) : leading.length;
   const entries = [...axes.entries()].sort(([left], [right]) => rank(left) - rank(right));
   const total = entries.reduce((product, [, values]) => product * values.length, 1);
   const generated = combinations(entries.map(([, values]) => values.length), fixture?.cap ?? defaultCap).map((digits, index) => {
     const chosen = Object.fromEntries(entries.map(([name, values], axis) => [name, values[digits[axis]]]));
     const label = entries.map(([name]) => describe(name, chosen[name])).filter(Boolean).join(' · ') || 'default';
-    return { key: `generated-${index}`, label, props: { ...base, ...chosen } };
+    return { key: `generated-${index}`, label, props: { ...base(chosen), ...chosen } };
   });
   const authored = (fixture?.variants ?? []).map((variant, index) => ({ key: `fixture-${index}`,
-    label: variant.name, props: { ...base, ...variant.props } }));
+    label: variant.name, props: { ...base(variant.props), ...variant.props } }));
   return { variants: [...generated, ...authored], total };
 }

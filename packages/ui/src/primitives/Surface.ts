@@ -93,7 +93,7 @@ export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'ho
 }
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string;
-  readonly _web?: { readonly filter?: string; readonly boxShadow?: string } };
+  readonly _web?: { readonly filter?: string; readonly boxShadow?: string; readonly backgroundImage?: string } };
 type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
@@ -104,10 +104,10 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle> {
-  const hovered = 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true });
+  const hovered: SurfaceStateStyle = 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true });
   return { style: byFlag<SurfaceStateStyle>(state, {
     hovered,
-    pressed: { ...hovered, _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
+    pressed: { ...hovered, _web: { ...hovered._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
     // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
     disabled: 'role' in material && material.role === 'accent' ? { backgroundColor: theme.surfaceRoles.control.background,
@@ -145,7 +145,10 @@ export function pill(theme: ResolvedTheme, material: PillMaterial) {
       _web: { backgroundImage: `linear-gradient(${tint(hueTint.top)}, ${tint(hueTint.bottom)}), linear-gradient(${css(floor)}, ${css(floor)})`, boxShadow: sheen } };
   }
   const colors = (material.palette === 'media' ? theme.media.pills : theme.pills)[material.tone];
-  if (material.hovered) return { backgroundColor: colors.top, borderColor: colors.top, _web: { filter: 'brightness(1.08)' } };
+  // The rest sheen is a gradient image over the fill, so hover replaces the image (a fill change alone never shows)
+  // and rims the pill in its tone: the tone's top is already the lightest fill its label can hold at 4.5:1.
+  if (material.hovered) return { backgroundColor: colors.top,
+    _web: { backgroundImage: 'none', boxShadow: `inset 0 0 0 1px ${colors.text.slice(0, 7)}99`, filter: 'brightness(1.08)' } };
   return { borderRadius: role.radius, backgroundColor: colors.surface, borderColor: colors.top,
     _web: { ...webRole('pill'), backgroundImage: `linear-gradient(${colors.top}, ${colors.surface})`, boxShadow: sheen } };
 }

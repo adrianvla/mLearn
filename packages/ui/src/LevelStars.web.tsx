@@ -110,7 +110,10 @@ export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', ma
     }}>
     {collapsed ? <span aria-hidden data-level-stars-count="" style={{
       position: 'relative', top: -metrics.star / 2, display: 'inline-block',
-      color: LEVEL_STARS.baseColor, fontSize: metrics.count, lineHeight: `${metrics.star}px`,
+      // The glyph keeps the v2 palette; `color` stays the word's ink, which rims it, so the digit reads on light
+      // and dark pages alike. The palette filter leaves near-black and near-white ink as it is.
+      WebkitTextFillColor: LEVEL_STARS.baseColor, WebkitTextStroke: '2px currentColor', paintOrder: 'stroke fill',
+      fontSize: metrics.count, lineHeight: `${metrics.star}px`,
       fontWeight: LEVEL_STARS.countWeight, opacity: LEVEL_STARS.opacity, filter: palette.filter,
     }}>{visualRank}</span> : null}
     {Array.from({ length: collapsed ? 1 : visualRank }, (_, index) => <span key={index} aria-hidden
@@ -118,6 +121,7 @@ export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', ma
         display: 'inline-block', position: 'relative', width: metrics.star, height: metrics.star, flexShrink: 0,
       }}>
       <svg width={metrics.star} height={metrics.star} viewBox="0 0 24 24" fill={LEVEL_STARS.baseColor}
+        stroke="currentColor" strokeWidth={LEVEL_STARS.edge} strokeLinejoin="round" paintOrder="stroke"
         aria-hidden focusable="false" style={{
           position: 'absolute', top: 0, left: '50%', transform: 'translate(-50%, -50%)',
           overflow: 'visible', opacity: LEVEL_STARS.opacity,

@@ -97,7 +97,8 @@ export function resolveTheme(saved: ThemeDocument) {
     media: {
       background: '#000000',
       text: '#E8E8E8',
-      muted: '#B3B3B3',
+      // Secondary media copy keeps 4.5:1 on the light theme's overlay, where the page behind lifts the dense fill.
+      muted: '#C2C2C2',
       closeIcon: '#FFFFFFB3',
       // Hover on media controls must read against their 0.125 rest fill.
       actionHover: '#FFFFFF42',
@@ -280,6 +281,8 @@ function surfaceRoles(theme: BaseTheme) {
     pill: { background: '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' },
     /** Translucent media material for large panels over a source: the Inspector, media overlays. */
     overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted,
+      // A dimmed card over video becomes dense under the pointer or focus, so its text reads at 4.5:1 on any frame.
+      hover: { background: theme.media.denseTranslucentPanel },
       falloff: 'linear-gradient(180deg, #FFFFFF14 0%, #FFFFFF05 40%, #FFFFFF00 70%)' },
     /** A docked bar inside an overlay panel, such as the Inspector's action footer. */
     overlayBar: { background: theme.media.footer, border: theme.media.border, edged: true },

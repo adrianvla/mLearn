@@ -24,15 +24,19 @@ const mediaControl = (variant: ButtonVariant, surface: ButtonSurface) =>
 const toned = (variant: ButtonVariant, tone: ButtonTone) => tone === 'warning'
   || tone !== 'neutral' && (variant === 'primary' || variant === 'secondary' || variant === 'quiet' || variant === 'media' || variant === 'mediaFloating');
 
-export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, tone: ButtonTone, selected = false, surface: ButtonSurface = 'content') {
+/** The label and icon ink. A control drawn on media takes the media ink, whatever its variant, so it matches the
+ * media material `root` gives it; `muted` is recessive chrome at rest. */
+export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, tone: ButtonTone,
+  { selected = false, surface = 'content', muted = false }: { readonly selected?: boolean; readonly surface?: ButtonSurface; readonly muted?: boolean } = {}) {
+  const media = mediaControl(variant, surface);
   const pills = surface === 'media' ? theme.media.pills : theme.pills;
-  return variant === 'mediaClose' ? theme.media.closeIcon
+  return muted ? media ? theme.media.muted : theme.colors.muted
+    : variant === 'mediaClose' ? theme.media.closeIcon
     : variant === 'pill' || toned(variant, tone) || variant === 'option' && selected ? pills[tone].text
     // An unselected segment sits on the control track, which muted ink cannot hold at 4.5:1; its raised neighbour marks the choice.
-    : variant === 'navigation' && !selected ? theme.colors.muted
+    : variant === 'navigation' && !selected ? media ? theme.media.muted : theme.colors.muted
     : variant === 'dictionary' || variant === 'mediaSync' ? theme.media.muted
-    : variant === 'disclosure' || variant === 'option' ? surface === 'media' ? theme.media.text : theme.colors.text
-    : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'capsule' ? theme.media.text : theme.colors.text;
+    : media ? theme.media.text : theme.colors.text;
 }
 
 /** Variants whose pointer height is not the shared control height keep their own and get no hit padding. */
@@ -51,6 +55,7 @@ export default StyleSheet.create(theme => ({
     // Icon-only buttons are square: their width is their height.
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
     const selectedSurface = selected && (variant === 'capsule' || variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
+    const media = mediaControl(variant, surface);
     const tinted = toned(variant, tone);
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
     const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
@@ -61,16 +66,16 @@ export default StyleSheet.create(theme => ({
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
     // Quiet icons (the Inspector's More menu, header actions, a dialog's close) have no fill at rest;
     // their hover and press surface still apply.
-    const material = iconOnly ? roleSurface(theme, 'control', { flat: true, media: mediaControl(variant, surface),
+    const material = iconOnly ? roleSurface(theme, 'control', { flat: true, media,
       state: selected ? 'selected' : undefined, ...(borderless ? { outline: false } : {}),
       ...(variant === 'mediaSelect' || variant === 'quiet' ? { rest: 'quiet' } : {}) })
       : tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
       : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
       : selectedSurface || selected && variant === 'navigation' && size === 'row'
-        ? roleSurface(theme, 'control', { state: 'selected', flat: true, ...(borderless ? { outline: false } : {}) })
+        ? roleSurface(theme, 'control', { state: 'selected', flat: true, media, ...(borderless ? { outline: false } : {}) })
       : variant === 'preview' ? roleSurface(theme, 'card', { capsule: true, flat: true })
       // A disclosure is an object you open: it keeps the control's fill and edge at rest.
-      : variant === 'select' || variant === 'secondary' || variant === 'disclosure' ? roleSurface(theme, 'control', { flat: true, media: variant === 'disclosure' && surface === 'media' })
+      : variant === 'select' || variant === 'secondary' || variant === 'disclosure' ? roleSurface(theme, 'control', { flat: true, media })
       : variant === 'primary' ? roleSurface(theme, 'accent', { flat: true })
       : variant === 'dictionary' ? roleSurface(theme, 'overlay', { outline: false, flat: true })
       : variant === 'quiet' ? roleSurface(theme, 'quiet', { flat: true })
@@ -121,7 +126,7 @@ export default StyleSheet.create(theme => ({
       : variant === 'pill' ? size === 'compact' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
       : size === 'default' ? 'action' : 'compactAction'],
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
-    color: buttonForeground(theme, variant, tone, selected, surface),
+    color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),
   detail: { ...theme.typography.dictionaryReading, flexShrink: 1, maxWidth: '40%', color: theme.media.muted },
   rowCopy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
@@ -137,14 +142,17 @@ export default StyleSheet.create(theme => ({
   // The surface role's hover, press motion, focus ring and disabled fade, layered in that order.
   interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, iconOnly: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
     const state = { hovered, pressed, focused, disabled };
+    const media = mediaControl(variant, surface);
+    // A dictionary card is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
+    const surfaceState = variant === 'dictionary' ? { ...state, hovered: hovered || focused } : state;
     return compose(
-      surfaceInteraction(theme, state, variant === 'quiet' && !mediaControl(variant, surface) && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
-        : iconOnly ? { role: 'control', media: mediaControl(variant, surface) }
+      surfaceInteraction(theme, surfaceState, variant === 'quiet' && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
+        : iconOnly ? { role: 'control', media }
         : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
-        : variant === 'disclosure' ? { role: 'control', media: surface === 'media' }
+        : variant === 'dictionary' ? { role: 'overlay', media }
         : { role: variant === 'primary' ? 'accent'
           : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'capsule'
-            ? 'popover' : 'control' }).style,
+            ? 'popover' : 'control', media }).style,
       pressMotion(state).style,
       interactionFeedback(theme, state).style);
   },
