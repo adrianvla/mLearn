@@ -19,7 +19,7 @@ import { SourceActions } from '../explanation';
 import { importedBasis } from './importedBasis';
 import { knowledgeState, type KnowledgeState } from './knowledgeState';
 import { shortPartOfSpeech } from './partOfSpeech';
-import { firstSense, glossParts } from './gloss';
+import { firstSense, glossParts, readable } from './gloss';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -446,15 +446,16 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         const categories = (sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [])
                             .map(shortPartOfSpeech);
                         const choosable = (entry.senses?.length ?? 0) > 1;
+                        const meaning = readable(sense.definitions.join('; '));
                         return <View key={senseIndex} style={styles.sense}>
                             {categories.length ? <Row>{categories.map(category => <Badge key={category} label={category} tone="media" selectable />)}</Row> : null}
-                            {choosable ? <Button variant="option" surface="media" label={sense.definitions.join('; ')}
-                                accessibilityLabel={`Sense ${senseIndex + 1}: ${sense.definitions.join('; ')}`}
+                            {choosable ? <Button variant="option" surface="media" label={meaning}
+                                accessibilityLabel={`Sense ${senseIndex + 1}: ${meaning}`}
                                 accessibilityState={{ selected: selectedSense === sense }}
                                 onPress={() => setSelectedSense(sense)} />
                                 : sense.definitions.map((definition, definitionIndex) => (
-                                    <Text key={definitionIndex} selectable variant="inspectionBody" tone="media">{definition}</Text>))}
-                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{note}</Text>)}
+                                    <Text key={definitionIndex} selectable variant="inspectionBody" tone="media">{readable(definition)}</Text>))}
+                            {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{readable(note)}</Text>)}
                         </View>;
                     })}
                 </View> : entry.partOfSpeech ? <Row><Badge label={shortPartOfSpeech(entry.partOfSpeech)} tone="media" selectable /></Row> : null}
