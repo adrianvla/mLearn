@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -6,6 +6,8 @@ import type { ConversationGeneration, ConversationRetry, SourceAnchor } from '@m
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
+import { Icon } from '@mlearn/ui/icon';
+import { surface } from '@mlearn/ui/surface';
 import { Menu } from '@mlearn/ui/menu';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -14,6 +16,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { MaterialProposalReview } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { answerRegions, contextParts, explanationRequest, provenance } from './answer';
 
 type Flight = {
   readonly admit: () => Promise<ConversationGeneration>;
@@ -44,6 +47,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   readonly onOpenMaterial?: (id: string) => void;
 }) {
   const host = useRuntime();
+  const { theme } = useUnistyles();
   const narrow = useWindowDimensions().width < 720;
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -53,7 +57,6 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   const [instruction, setInstruction] = useState('');
   const submittedInstruction = useRef('');
   const instructionChanged = instruction.trim() !== submittedInstruction.current;
-  const [contextOpen, setContextOpen] = useState(false);
   const [generation, setGeneration] = useState<ConversationGeneration | null>(null);
   const [answer, setAnswer] = useState('');
   const [pending, setPending] = useState(false);
@@ -63,6 +66,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   const [copyRetry, setCopyRetry] = useState<string | null>(null);
   // Explain needs a text provider; without one it says so beside the action instead of opening a doomed dialog.
   const [providerMissing, setProviderMissing] = useState(false);
+  const [providerEndpoint, setProviderEndpoint] = useState<string | null>(null);
   const mounted = useRef(true);
   const active = useRef<Flight | null>(null);
   const displayed = useRef<Flight | null>(null);
@@ -71,10 +75,9 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   const sourceIdentity = JSON.stringify(source);
   const currentSource = useRef(sourceIdentity);
   currentSource.current = sourceIdentity;
-  const bytes = new TextEncoder().encode(source.text);
-  const selected = new TextDecoder().decode(bytes.subarray(
-    source.locator.selectionStart, source.locator.selectionEnd,
-  ));
+  const context = contextParts(source.text, source.locator.selectionStart, source.locator.selectionEnd);
+  const selected = context.selected;
+  const regions = answerRegions(answer);
   const variant = tone === 'media' ? 'pill' : 'quiet';
 
   function report(cause: unknown, message = 'This explanation didn’t finish.') {
@@ -219,8 +222,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     }
     if (!mounted.current || currentSource.current !== sourceIdentity || intentEpoch.current !== owned) return;
     const question = instruction.trim();
-    const command = client.prepareConversationExplanation(source,
-      question || 'Explain the selected text using its original source context. State uncertainty; do not grade the learner.');
+    const command = client.prepareConversationExplanation(source, question || explanationRequest);
     submittedInstruction.current = question;
     setGeneration(null);
     setAnswer('');
@@ -257,6 +259,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     try {
       const provider = await client.conversationProvider();
       missing = !provider.endpoint.trim() || !provider.model.trim();
+      setProviderEndpoint(provider.endpoint);
     } catch { /* Unreadable settings: the dialog reports the real failure. */ }
     if (!mounted.current || currentSource.current !== sourceIdentity) return;
     setProviderMissing(missing);
@@ -304,19 +307,30 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
         trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' ? 'lightbulb' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
-        <Text selectable>{selected}</Text>
-        <Button label="Original context" variant="disclosure" size="compact"
-          accessibilityState={{ expanded: contextOpen }} onPress={() => setContextOpen(value => !value)} />
-        {contextOpen ? <Text selectable variant="caption">{source.text}</Text> : null}
-        <TextField testID="source-explanation-question" label="Question or correction request" value={instruction} onChangeText={setInstruction}
-          maxLength={2048} editable={!pending && !running(generation)} />
+        <View style={styles.region} testID="explanation-translation">
+          <Text variant="sidebarTitle" muted accessibilityRole="header">Translation</Text>
+          <Text selectable>{context.before}<Text selectable variant="listTitle">{context.selected}</Text>{context.after}</Text>
+          {regions.translation ? <Text selectable muted>{regions.translation}</Text> : null}
+        </View>
         {pending ? <Text accessibilityLiveRegion="polite">{
           generation ? 'Receiving explanation…' : 'Opening explanation…'
         }</Text> : null}
-        {answer ? <Text selectable>{answer}</Text> : null}
+        {regions.explanation ? <View style={styles.region} testID="explanation-explanation">
+          <Text variant="sidebarTitle" muted accessibilityRole="header">Explanation</Text>
+          <Text selectable>{regions.explanation}</Text>
+        </View> : null}
+        {regions.grammar.length ? <View style={styles.region} testID="explanation-grammar">
+          <Text variant="sidebarTitle" muted accessibilityRole="header">Grammar</Text>
+          {regions.grammar.map((item, index) => <View key={`${index}:${item.point}`} style={styles.point}>
+            <Text selectable variant="listTitle">{item.point}</Text>
+            {item.note ? <Text selectable variant="caption" muted>{item.note}</Text> : null}
+          </View>)}
+        </View> : null}
         {generation?.status === 'cancelled' && !error ? <Text muted variant="caption" accessibilityLiveRegion="polite">
           {`This explanation was stopped.${answer.trim() ? ' Its partial text is kept.' : ''}`}</Text> : null}
         {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
+        <TextField testID="source-explanation-question" label="Question or correction request" value={instruction} onChangeText={setInstruction}
+          maxLength={2048} editable={!pending && !running(generation)} />
         <Row>
           {running(generation) || pending || uncertain.current ? <Button label="Stop explanation" variant="secondary"
             onPress={() => {
@@ -334,6 +348,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
             router.push('../messenger');
           }} />
         </Row>
+        {answer ? <View style={styles.provenance}>
+          <Icon name="conversation" size={14} color={theme.colors.muted} />
+          <Text variant="detail" muted>{provenance(providerEndpoint)}</Text>
+        </View> : null}
       </Dialog>
       {compact ? <>
       {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
@@ -372,7 +390,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   return compact ? actions : <View style={styles.root}>{actions}</View>;
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(theme => ({
   root: { flexShrink: 1, maxWidth: '100%' },
   notices: { flexBasis: '100%', minWidth: 0 },
-});
+  region: { ...surface(theme, 'inset'), padding: theme.spacing.medium, gap: theme.spacing.small },
+  point: { gap: theme.spacing.tiny },
+  provenance: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
+}));
