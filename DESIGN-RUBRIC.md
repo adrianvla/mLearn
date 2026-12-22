@@ -79,7 +79,9 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 - B: the quiet role has no fill at rest in either theme; it shows its surface
   only on hover and press. (DEFAULT — review)
 - B: nothing covers the content the user is acting on (the inspected word, the
-  line being read, the subtitle being looked up).
+  line being read, the subtitle being looked up). The Watch sync capsule may
+  overlap sidebar chrome, as approved in `watch-sidebar-subtitle-sync.png`, but
+  never cards or subtitles. (DEFAULT — review)
 - M: the most important information is in the first visible screenful (peek
   states included); nothing important is cut off mid-line.
 
@@ -103,7 +105,10 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 - B: text contrast is at least 4.5:1 against its actual background (3:1 for
   text of 24px and up, or 18.66px bold and up), in dark and light themes,
   measured from computed colours or the rendered pixels. Disabled text is
-  exempt but must still read as disabled.
+  exempt but must still read as disabled. Resting live-word cards over video
+  are exempt (approved dimming in
+  `watch-subtitles-sync-non-hovered-live-word-translator.png`) as long as
+  hover or focus raises them to 4.5:1. (DEFAULT — review)
 
 ### Failure states
 - B: every failure the screen can reach (missing file or package, provider
