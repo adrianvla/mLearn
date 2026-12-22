@@ -54,8 +54,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
   const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered;
-  const foreground = muted ? variant === 'status' ? theme.colors.muted : theme.media.muted
-    : buttonForeground(theme, variant, tone, selected, surface);
+  const foreground = buttonForeground(theme, variant, tone, { selected, surface, muted });
   const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const tip = tooltipContent(interaction.state, { name, tooltip, iconOnly, hint: props.accessibilityHint });
   const hint = useTooltip(target, tip.title, tip.detail);
@@ -84,7 +83,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       </View> : <>
         {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
-        {shortcut ? <Key label={shortcut} /> : null}
+        {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}
       {icon && resolvedIconPosition === 'trailing' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
     </Pressable>

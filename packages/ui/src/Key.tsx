@@ -3,10 +3,11 @@ import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { surface } from './primitives/Surface';
 
-/** A keyboard key shown as a keycap, for shortcut hints beside an action. */
-export function Key({ label }: { readonly label: string }) {
+/** A keyboard key shown as a keycap, for shortcut hints beside an action. `ink` is the host control's label ink,
+ * so the key reads on whatever fill that control shows in its current state. */
+export function Key({ label, ink }: { readonly label: string; readonly ink?: string }) {
   return <View style={styles.cap} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Text style={styles.label}>{label}</Text>
+    <Text style={styles.label(ink)}>{label}</Text>
   </View>;
 }
 
@@ -17,5 +18,5 @@ const styles = StyleSheet.create(theme => ({
     ...surface(theme, 'keycap'), flexShrink: 0,
     _web: { userSelect: 'none' },
   },
-  label: { ...theme.typography.detail, color: theme.colors.muted },
+  label: (ink: string | undefined) => ({ ...theme.typography.detail, color: ink ?? theme.colors.muted }),
 }));
