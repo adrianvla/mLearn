@@ -187,13 +187,13 @@ export function CollectionBulkActions({ client, selection, blocked, surface, onC
         }}
         actions={[
           ...(surface === 'knowledge' ? [{
-            id: 'distinct', label: 'Create distinct copies', disabled, current: distinct, onPress: () => setDistinct(value => !value),
+            id: 'distinct', label: 'One Material per item', disabled, current: distinct, onPress: () => setDistinct(value => !value),
           }] : [
             { id: 'exclude', label: 'Exclude selected', disabled, onPress: () => propose({ kind: 'exclude', excluded: true }) },
             { id: 'include', label: 'Include selected', disabled, onPress: () => propose({ kind: 'exclude', excluded: false }) },
             { id: 'remove', label: 'Remove selected', disabled, onPress: () => propose({ kind: 'remove' }) },
           ]),
-          { id: 'refresh', label: 'Refresh bulk results', disabled: loading, onPress: () => { latestChanged.current(); void load(); } },
+          { id: 'refresh', label: 'Refresh changes', disabled: loading, onPress: () => { latestChanged.current(); void load(); } },
           ...additionalActions,
         ]} />
       </Row>

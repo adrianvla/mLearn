@@ -202,7 +202,7 @@ export function CollectionFilters({ client, packageId, value, sourceId, onApply 
         <Row><Button label="Add condition" accessibilityLabel={`${prefix} add condition`} variant="secondary" size="compact"
           ref={target => { if (target) groupActions.current.set(node.id, target); else groupActions.current.delete(node.id); }}
           onPress={() => update({ ...node, children: [...node.children, { id: sequence.current++, kind: 'rule', negated: false, predicate: { kind: 'text', text: '' } }] })} />
-          <Button label="Add group" accessibilityLabel={`${prefix} add group`} variant="quiet" size="compact"
+          <Button label="Add group" accessibilityLabel={`${prefix} add group`} variant="secondary" size="compact"
             onPress={() => update({ ...node, children: [...node.children, { id: sequence.current++, kind: 'group', negated: false, mode: 'all', children: [] }] })} /></Row>
       </> : null}
     </View>;

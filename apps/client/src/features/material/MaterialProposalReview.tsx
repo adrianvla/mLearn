@@ -96,7 +96,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
     setRetry(null); setConflict(false);
     setDuplicates(receipt.acceptance?.state === 'duplicate' ? receipt.acceptance.materialIds : []);
     if (receipt.acceptance?.state === 'saved') {
-      setFeedback(`${receipt.acceptance.reused ? 'Reused' : 'Saved'} Material · committed revision ${receipt.acceptance.committedRevision}`);
+      setFeedback(receipt.acceptance.reused ? 'Already saved' : 'Saved');
       onChanged?.();
     } else if (receipt.acceptance?.state === 'duplicate') {
       setFeedback('Existing Material found. This proposal remains pending.');

@@ -124,7 +124,7 @@ test('Material collections preserve exact counts and native order through paging
     await origin.click();
     await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Retain the originating collection page.');
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(page.getByTestId('material-result')).toContainText('Saved Material');
+    await expect(page.getByTestId('material-result')).toHaveText('Saved');
     await page.getByRole('button', { name: 'Material destinations', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Knowledge', exact: true }).click();
     const resumed = page.waitForResponse(response => {
