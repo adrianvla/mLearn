@@ -192,7 +192,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     {analysisError ? <FailureNotice message={analysisError.message} detail={analysisError.detail}>
       <Button label="Retry" accessibilityLabel="Retry transcript analysis" onPress={() => void refreshAnalysis().catch((cause: unknown) =>
         setAnalysisError(failure(cause, 'Words in this transcript couldn’t be analyzed.')))} /></FailureNotice> : null}
-    {!pending && !error && page?.cues.length === 0 ? <Text>No matching cues</Text> : null}
+    {!pending && !error && page?.cues.length === 0 ? <Text>No matching lines</Text> : null}
   </>;
   const dictionaryFeedback = <>
     {dictionaryPending ? <Text variant="caption" accessibilityLiveRegion="polite">Loading dictionary entries…</Text> : null}
@@ -230,13 +230,13 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     <Dialog open={open} onOpenChange={onOpenChange} title={vocabulary ? 'Vocabulary' : 'Transcript'} presentation="sidebar" modal={false}
     description={vocabulary ? dictionaryPending ? 'Loading words…'
       : dictionaryError ? 'Words unavailable' : `${resolvedCandidates.length} words in this range`
-      : 'Exact, case-sensitive subtitle search.'}
+      : undefined}
     floatingControls={floatingControls}
     focusTarget={() => trigger.current}>
     {!vocabulary ? <><TextField testID="transcript-search-input" label="Search transcript" variant="search" value={draft} onChangeText={setDraft}
-      maxLength={128} autoCapitalize="none" autoCorrect={false} />
+      help="Matches exact case." maxLength={128} autoCapitalize="none" autoCorrect={false} />
     <Row>
-      <Button label="Search" size="compact" disabled={pending} onPress={() => {
+      <Button label="Search" size="compact" variant="secondary" disabled={pending} onPress={() => {
         setPage(null); setAfter(null); setQuery(draft); setReload(value => value + 1);
       }} />
       <Button label="First page" icon="arrowLeft" iconOnly size="compact" variant="secondary" disabled={pending || after === null}
