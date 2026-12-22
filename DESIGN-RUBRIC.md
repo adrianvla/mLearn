@@ -90,8 +90,9 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
   every icon-only action has a tooltip.
 
 ### Consistency
-- B: one icon means one thing across the app (the robot is Messenger/AI; it is
-  not Explain, which uses the lightbulb).
+- B: one icon means one thing across the app's actions (the robot is
+  Messenger/AI; it is not Explain, which uses the lightbulb). Section glyphs in
+  a sidebar may repeat, as in the approved `settings.png`.
 - B: a word's Knowledge state follows the rule under Reference grammar: no
   plain "Known" without an assertion, no state label when unclaimed, and no
   control that can be read as the state.
@@ -113,6 +114,9 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
   outside `packages/theme`.
 
 ### Layout
+- B: every UI gallery card renders its component; an empty card or a broken
+  variant blocks, because the gallery is the evidence surface for every
+  component. (DEFAULT — review)
 - M: desktop (1280) and narrow (390) both checked; nothing wraps into a second
   control panel; no miniature layouts on tablet.
 - N: alignment to a shared grid; text baselines line up in rows.
