@@ -277,7 +277,8 @@ const styles = StyleSheet.create(theme => ({
     scrub: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 16 },
     controls: {
         position: 'absolute', bottom: 0, left: 0, right: 0,
-        gap: 0, paddingBottom: 4, ...surface(theme, 'popover', { fill: 'opaque', outline: false, flat: true }), borderRadius: 0,
+        // Room below the buttons for the focus ring, which sits outside a pointer button's extended hit box.
+        gap: 0, paddingBottom: 10, ...surface(theme, 'popover', { fill: 'opaque', outline: false, flat: true }), borderRadius: 0,
     },
     controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
     spacer: { flex: 1 },
