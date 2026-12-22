@@ -115,6 +115,51 @@ test('management selection survives paging, edits, a lost receipt and native res
   }
 });
 
+test('a failed selection change with room for more selections offers Retry, not releasing one @collection @material', async ({ page }, info) => {
+  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('selection-failure-profile') });
+  const client = createRuntimeClient({
+    commandId: randomUUID,
+    execute: request => backend.invoke('runtime_execute', { request }),
+  });
+  try {
+    await attachRuntimeBrowserQa(page, backend.url);
+    await page.goto('/settings?section=languages');
+    await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
+    await page.getByRole('button', { name: /^Install .*English/ }).click();
+    await expect(page.getByLabel(/^English.* installed$/)).toBeVisible();
+    // Given: one saved selection, far below the retained bound, and a second unselected entry.
+    for (const phrase of ['failure-0', 'failure-1']) {
+      const result = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase }));
+      if (result.status !== 'saved') throw new Error('Fresh failure fixture was not saved');
+      if (phrase === 'failure-0') await client.createCollectionSelection(client.prepareCollectionSelection({
+        kind: 'items',
+        query: { surface: 'material', packageId: null, sort: 'default', after: null, filter: { kind: 'all', filters: [] } },
+        items: [{ kind: 'material', id: result.material.id }],
+      }));
+    }
+    await page.goto('/materials');
+    await page.getByRole('button', { name: 'Select items', exact: true }).click();
+    await expectSelectionReady(page);
+    // When: the runtime fails the selection write for a reason that is not the retained bound.
+    const isCreate = (body: string | null) => JSON.parse(JSON.parse(body ?? '{}').args?.request ?? '{}').type === 'create_collection_selection';
+    await page.route(`${backend.url}/invoke`, async route => {
+      if (!isCreate(route.request().postData())) { await route.continue(); return; }
+      await route.fulfill({ status: 500, json: { error: { code: 'operation_failed', message: 'database is locked' } } });
+    });
+    await page.getByRole('button', { name: 'Select failure-1', exact: true }).click();
+    // Then: the learner is told the change failed and offered Retry, never sent to release a selection.
+    const alert = page.getByRole('alert');
+    await expect(alert).toContainText('Your selection wasn’t changed.');
+    await expect(alert).not.toContainText('Release');
+    await page.unroute(`${backend.url}/invoke`);
+    await page.getByRole('button', { name: 'Retry selection', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Select failure-1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});
+
 test('a full saved-selection list remains manageable after a new selection is rejected @collection @material', async ({ page }, info) => {
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('selection-capacity-profile') });
   const client = createRuntimeClient({

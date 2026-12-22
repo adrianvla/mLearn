@@ -235,14 +235,15 @@ export function KnowledgeScreen() {
   const selectedTargetCount = selection.selection?.targetCount ?? 0;
   // Practice sits in the selection bar from the moment selection starts, so choosing items never moves the list.
   const practiceControls = <View style={styles.practice(compact)}>
-    <Select label="Practice" value={practiceChoice} disabled={practicePending || !selectedTargetCount || !practiceOptions.length}
+    <View style={styles.practiceChoice(compact)}><Select label="Practice" value={practiceChoice} disabled={practicePending || !selectedTargetCount || !practiceOptions.length}
       options={[{ value: '', label: practiceOptions.length ? 'Choose what to practise' : 'Nothing to practise' },
         ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
       onValueChange={value => {
         // A new choice replaces a failed start; Retry only ever resends the choice shown.
         practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
-      }} />
+      }} /></View>
     <Button label="Practise selected" size="compact"
+      accessibilityHint={!selectedTargetCount ? 'Select words first.' : !practiceChoice ? 'Choose what to practise first.' : undefined}
       disabled={selection.blocked || practicePending || practiceCommand.current !== null || !practiceChoice || !selectedTargetCount}
       onPress={() => void practice()} />
     {practicePending || practiceError || practiceCommand.current
@@ -291,7 +292,7 @@ export function KnowledgeScreen() {
         disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
       {!compact ? languageControl : null}</Row> : null}
     {selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
-      ready={!!page && !pending} surface="knowledge" packages={packages}>{practiceControls}</CollectionSelectionBar> : null}
+      ready={!!page && !pending} surface="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : view === 'progress' ? <>{bodyControls}<ProgressView client={host.client} compact={compact} language={packageId && description ? {
@@ -307,7 +308,7 @@ export function KnowledgeScreen() {
       <View style={styles.viewOptions}>
       {compact ? <>
         <Row>{viewControl}{languageControl}
-          <Button label="View" accessibilityLabel="View options" variant="quiet" size="compact"
+          <Button label="View" accessibilityLabel="View options" variant="secondary" size="compact"
             icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
             onPress={() => setViewOptions(value => !value)} />
           {filters}</Row>
@@ -421,6 +422,9 @@ const styles = StyleSheet.create(theme => ({
   // On narrow screens Practice takes its own line in the selection bar, so the bar never wraps into a third row.
   practice: (compact: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.compact,
     flexBasis: compact ? '100%' : undefined }),
+  // Narrow: the choice shrinks (its label truncates) so it shares one line with Practise selected;
+  // the header has a bounded height and a third bar line would push the bar under the list.
+  practiceChoice: (compact: boolean) => compact ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 } : {},
   barNote: { flexBasis: '100%', gap: theme.spacing.small },
   results: { gap: 0 },
   // The collection page remains the only data window and AppShell owns scrolling.
