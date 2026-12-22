@@ -153,7 +153,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.screenshot({ path: info.outputPath('knowledge-capability-picker.png') });
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.screenshot({ path: info.outputPath('knowledge-claim-controls.png') });
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
@@ -215,7 +215,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await closeInspector(page);
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
@@ -230,7 +230,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: `Capture ${target.summary.headword}`, exact: true }).click();
     await inspector.getByRole('button', { name: `Open saved ${target.summary.headword}: revision 1`, exact: true }).click();

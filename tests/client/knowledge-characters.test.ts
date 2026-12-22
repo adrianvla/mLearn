@@ -143,6 +143,8 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                 `; break;
               case '../inspector':
                 contents = `${common}
+                  export { knowledgeState } from './apps/client/src/features/inspector/knowledgeState';
+                  export { firstSense } from './apps/client/src/features/inspector/gloss';
                   export const Inspector = ({ inspection, packageId, onClose }) =>
                     <section data-testid="inspector" data-package={packageId}
                       data-target={inspection.targets[0]} data-revision={inspection.packageRevision}

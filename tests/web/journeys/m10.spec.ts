@@ -77,7 +77,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await openKnowledge(inspector);
   await inspector.getByRole('button', { name: capability.label, exact: true }).click();
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-  await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: info.outputPath('m10-status-basis.png') });
   await closeInspector(page);
   await expect(document.getByRole('button', { name: /^Children: / })).not.toHaveAccessibleName(/untracked/);
@@ -113,7 +113,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('option', { name: 'Claimed known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
   const row = page.getByTestId(`knowledge-target-${targetId}`);
-  await expect(row).toContainText('claimed known');
+  await expect(row).toContainText('Known');
   await expect(page.getByTestId(/^knowledge-target-/)).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('m10-knowledge-filter.png') });
 

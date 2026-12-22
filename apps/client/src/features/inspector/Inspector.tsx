@@ -17,7 +17,9 @@ import { Pronunciation } from '../linguistic';
 import { CaptureList, MaterialEditor, emptyMaterial } from '../material';
 import { SourceActions } from '../explanation';
 import { importedBasis } from './importedBasis';
+import { knowledgeState, type KnowledgeState } from './knowledgeState';
 import { shortPartOfSpeech } from './partOfSpeech';
+import { firstSense } from './gloss';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -44,8 +46,8 @@ type InspectorProps = {
     onBeforeNavigate?: () => Promise<void>;
     readOnlySourceReason?: string;
 };
-type KnownState = { readonly label: string; readonly tone: 'neutral' | 'positive' | 'negative';
-    readonly icon: 'circle' | 'checkCircle' | 'closeCircle'; readonly inferred: boolean | null };
+const StateLabel = ({ state }: { readonly state: KnowledgeState | null }) => state
+    ? <View testID="knowledge-state"><Badge label={state.label} state={state.tone} variant="label" tone="media" /></View> : null;
 
 export function Inspector(props: InspectorProps) {
     const { inspection, packageId } = props;
@@ -267,29 +269,31 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const activeProjection = knowledge.find(projection =>
         projection.key.packageId === packageId && projection.key.targetId === entry?.targetId
         && projection.key.capability === expandedCapability);
-    // The Known control reports the projection behind the word's colour in text. An asserted claim or Review
-    // evidence is stated plainly; the learner model's inference carries "?" and one press asserts it as a claim.
-    // A word with neither shows no state.
+    // The state label reports the projection behind the word's colour in text.
     const annotation = knowledge.find(projection => projection.key.packageId === packageId
         && projection.key.targetId === entry?.targetId && projection.key.capability === annotationCapability);
-    const stated = (known: boolean): KnownState => known
-        ? { label: 'Known', tone: 'positive', icon: 'checkCircle', inferred: null }
-        : { label: 'Unknown', tone: 'negative', icon: 'closeCircle', inferred: null };
-    const claim: KnownState | null = !result ? null : result.knowledge.claim === 'unavailable'
-        ? { label: 'Knowledge unavailable', tone: 'neutral', icon: 'circle', inferred: null }
-        : annotation?.claim != null ? stated(annotation.claim)
-        : annotation?.assessed != null ? stated(annotation.assessed)
-        : annotation?.prediction != null ? { label: annotation.prediction >= 0.5 ? 'Known?' : 'Unknown?',
-            tone: annotation.prediction >= 0.5 ? 'positive' : 'negative', icon: 'circle', inferred: annotation.prediction >= 0.5 }
-        : null;
-    const openClaims = () => { setEvidenceCapability(null); setExpandedCapability(value => value ? null
-        : practiceRetry?.capability ?? entry?.capabilities.find(cap => cap.id === annotationCapability)?.id
-            ?? entry?.capabilities[0]?.id ?? null); };
+    const unavailable = result?.knowledge.claim === 'unavailable';
+    const wordState = !result || unavailable ? null : knowledgeState(annotation);
+    // Claims return focus to whichever control opened them: the Known action or the More menu.
+    const claimsOpener = useRef<View | null>(null);
+    const openClaims = (opener: View | null) => {
+        claimsOpener.current = opener;
+        setEvidenceCapability(null);
+        setExpandedCapability(value => value ?? practiceRetry?.capability
+            ?? entry?.capabilities.find(cap => cap.id === annotationCapability)?.id ?? entry?.capabilities[0]?.id ?? null);
+    };
+    const closeClaims = () => {
+        setExpandedCapability(null);
+        (claimsOpener.current ?? knowledgeTrigger.current)?.focus();
+    };
     const narrow = useWindowDimensions().width < 720;
     // Flashcard is the one primary action; every rarer action shares this menu, and dialogs it opens return focus to it.
     const moreTrigger = useRef<View>(null);
     const moreMenu = (captureActions: ComponentProps<typeof Menu>['actions'] = []) => {
         const actions = [...captureActions,
+            ...(entry ? [{ id: 'adjust-knowledge', label: 'Adjust knowledge',
+                disabled: busy || unavailable || annotationCapability === undefined,
+                onPress: () => openClaims(moreTrigger.current) }] : []),
             ...(materialContent && !readOnlySourceReason ? [{
                 id: 'edit-before-capture', label: 'Edit before capture', disabled: busy, onPress: () => setCaptureOpen(true),
             }] : []),
@@ -298,33 +302,26 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media" compact
             disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} />
-            : <Menu ref={moreTrigger} label="More actions" icon="more" recessive={false} disabled={busy} actions={actions} />;
+            : <Menu ref={moreTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={busy} actions={actions} />;
     };
-    // The footer control states the word's knowledge; with none yet it is the neutral action that opens the claims.
-    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" surface="media" size={narrow ? 'compact' : 'default'}
-        label={claim?.label ?? 'Known'}
-        tone={claim?.tone ?? 'neutral'}
-        icon={claim?.icon ?? 'circle'}
-        accessibilityLabel="Knowledge"
-        accessibilityValue={claim ? { text: claim.inferred === null ? claim.label : `${claim.label} inferred` } : undefined}
-        accessibilityHint={claim?.inferred == null ? undefined : 'Confirms this'}
-        accessibilityState={{ expanded: expandedCapability !== null }}
-        disabled={busy || result?.knowledge.claim === 'unavailable' || annotationCapability === undefined}
+    // Known is an action, never the word's state: it asserts the word known, and once the learner has claimed that
+    // it opens the claims to change or withdraw it. The state label above is the only place the state shows.
+    const claimedKnown = annotation?.claim === true;
+    const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" surface="media" size={narrow ? 'compact' : 'default'}
+        label="Known" icon="checkCircle"
+        accessibilityHint={unavailable ? 'Knowledge is unavailable for this word' : claimedKnown ? 'Opens the claims for this word' : 'Marks this word known'}
+        disabled={busy || unavailable || annotationCapability === undefined}
         onPress={() => {
-            const inferred = claim?.inferred ?? null;
-            if (inferred !== null && annotationCapability && entry) void commit(client.prepareClaim(
-                { packageId, targetId: entry.targetId, capability: annotationCapability }, inferred));
-            else openClaims();
+            if (!claimedKnown && annotationCapability && entry) void commit(client.prepareClaim(
+                { packageId, targetId: entry.targetId, capability: annotationCapability }, true));
+            else openClaims(knowledgeTrigger.current);
         }} />;
     return (
         <ContextPanel title={entry?.headword ?? inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
-            onPopoverClose={() => {
-                setExpandedCapability(null);
-                knowledgeTrigger.current?.focus();
-            }}
+            onPopoverClose={closeClaims}
             popover={entry && activeCapability ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
                         <Text tone="media">{`Practice ${activeCapability.label}`}</Text>
@@ -344,10 +341,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             label={cap.label} disabled={busy || practiceRetry !== null}
                             accessibilityState={{ selected: expandedCapability === cap.id }}
                             onPress={() => setExpandedCapability(cap.id)} />)}
-                        <Button label="Close Knowledge" icon="close" iconOnly size="compact" variant="media"
-                            onPress={() => { setExpandedCapability(null); knowledgeTrigger.current?.focus(); }} />
+                        <Button label="Close Knowledge" icon="close" iconOnly size="compact" variant="mediaSelect"
+                            onPress={closeClaims} />
                     </View>
-                    <Text tone="media">{activeCapability.label} · {activeProjection?.status.replaceAll('_', ' ') ?? 'untracked'}</Text>
+                    <Row><Text tone="media">{activeCapability.label}</Text><StateLabel state={knowledgeState(activeProjection)} /></Row>
                     <Row>
                         <Button size="compact" label="Known" accessibilityLabel={`Claim ${activeCapability.label} known`}
                             variant="pill" tone="positive" surface="media" disabled={busy}
@@ -358,12 +355,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             accessibilityState={{ selected: activeProjection?.claim === false }}
                             onPress={() => void commit(client.prepareClaim({ packageId, targetId: entry.targetId, capability: activeCapability.id }, false))} />
                         <Button size="compact" label="Withdraw" accessibilityLabel={`Withdraw ${activeCapability.label} claim`}
+                            accessibilityHint={activeProjection?.claim == null ? 'You haven’t claimed this yet' : undefined}
                             variant="media" disabled={busy || activeProjection?.claim == null}
                             onPress={() => void commit(client.prepareClaim({ packageId, targetId: entry.targetId, capability: activeCapability.id }, null))} />
                     </Row>
-                    <Text tone="media" muted variant="caption">
-                        Assessed: {activeProjection?.assessed == null ? 'unmeasured' : String(activeProjection.assessed)} · Prediction: {activeProjection?.prediction == null ? 'unavailable' : String(activeProjection.prediction)}
-                    </Text>
                     {activeProjection?.imported ? <Text tone="media" muted variant="caption">
                         {importedBasis(activeProjection.imported)}</Text> : null}
                     <Row>
@@ -406,20 +401,22 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
+                {/* The gloss sits directly under the headword; the senses state the meaning in full, so it shows only while they are not. */}
+                {!showDetails || !entry.senses ? <Text selectable variant="inspectionBody" tone="media"
+                    numberOfLines={showDetails ? undefined : 1}>{showDetails ? entry.summary ?? entry.definition
+                        : firstSense(entry.summary ?? entry.definition)}</Text> : null}
                 {history.length || inspection.sourceForm !== entry.headword ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={entry.reading} headword={entry.headword} expanded={showPronunciation} />
-                {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="media"
+                <StateLabel state={wordState} />
+                {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="mediaSelect"
                     accessibilityState={{ expanded: showPronunciation }}
                     onPress={() => setShowPronunciation(value => !value)} /> : null}
                 <PronunciationPlayback key={entry.targetId} client={client} speech={host.available ? host.speech : undefined}
                     text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
                 </Row>
-                {/* The senses state the meaning in full, so the one-line gloss shows only while they are not. */}
-                {!showDetails || !entry.senses ? <Text selectable variant="inspectionBody" tone="media"
-                    numberOfLines={showDetails ? undefined : 1}>{entry.summary ?? entry.definition}</Text> : null}
                 {showDetails && !history.length && inspection.targets.length > 1 ? <>
                 <Button size="compact" label={`Dictionary alternatives (${inspection.targets.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"
                     icon={showAlternatives ? 'chevronDown' : 'chevronRight'}

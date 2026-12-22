@@ -10,7 +10,7 @@ import { Select } from '@mlearn/ui/select';
 import { TextField } from '@mlearn/ui/text-field';
 import { Badge } from '@mlearn/ui/badge';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { Inspector, type Inspection } from '../inspector';
+import { Inspector, firstSense, knowledgeState, type Inspection } from '../inspector';
 import { LinguisticWord, TextColoringScope } from '../linguistic';
 import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
 import { ActivityCapsule, ActivityNavigation } from '../navigation';
@@ -326,7 +326,7 @@ export function KnowledgeScreen() {
                   ? <Text variant="caption" muted>{target.summary.reading}</Text> : null}
               </View>
               {layout === 'list' ? <>
-                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary}</Text></View>
+                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary === null ? null : firstSense(target.summary.summary)}</Text></View>
                 <View style={styles.level(compact)}><Text variant="caption">{target.levels.map(level => level.level).join(' · ') || '—'}</Text></View>
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>
@@ -336,7 +336,7 @@ export function KnowledgeScreen() {
                   onPress={() => selection.toggle({ kind: 'target', targetId: target.summary.targetId })} /> : null}
                 {layout === 'list' ? <>
                   {compact && capabilityLabel ? <Text variant="caption" muted>{capabilityLabel}</Text> : null}
-                  {supportsColumn ? <Badge label={projection?.status.replaceAll('_', ' ') ?? 'Knowledge unavailable'} />
+                  {supportsColumn ? (state => state ? <Badge label={state.label} state={state.tone} /> : null)(knowledgeState(projection))
                     : <Text variant="caption">—</Text>}
                 </> : null}
               </View> : null}

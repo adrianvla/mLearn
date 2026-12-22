@@ -57,8 +57,8 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
-    await expect(inspector.getByText(`${capability.label} · claimed known`, { exact: true })).toBeVisible();
-    await expect(graph.getByText(`${capability.label}: claimed known`, { exact: true })).toHaveCount(1);
+    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
     const changed = await client.graphNeighborhood({
       packageId, targetId, expectedRevision: root.packageRevision, after: null,
     });
@@ -113,15 +113,15 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
       }, false));
       await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
       await expect(graph.getByRole('button', { name: 'Stop loading relations', exact: true })).toHaveCount(0);
-      await expect(graph.getByText(`${capability.label}: claimed unknown`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText(`${capability.label}: Unknown`, { exact: true })).toHaveCount(1);
       release();
       await completion;
-      await expect(graph.getByText(`${capability.label}: claimed unknown`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText(`${capability.label}: Unknown`, { exact: true })).toHaveCount(1);
       await client.changeClaim(client.prepareClaim({
         packageId, targetId, capability: capability.id,
       }, true));
       await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
-      await expect(graph.getByText(`${capability.label}: claimed known`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
     } finally {
       release();
       await completion;
@@ -134,11 +134,11 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
       name: `Inspect ${related.entity.label} target ${related.entity.targetId}`, exact: true,
     }).first().click();
     await expect(inspector.getByRole('button', { name: 'Return to source entry', exact: true })).toBeFocused();
-    await expect(inspector.getByRole('button', { name: /^Knowledge:/ })).toHaveCount(0);
+    await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
     await expect(inspector.getByText('Source selection: run', { exact: true })).toBeVisible();
     await inspector.getByRole('button', { name: 'Return to source entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
-    await expect(graph.getByText(`${capability.label}: claimed known`, { exact: true })).toHaveCount(1);
+    await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
     await closeInspector(page);
     await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^run:/ })).toBeFocused();
     await backend.crashRestart();
@@ -157,7 +157,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
       await page.getByTestId('reader-document-ready').getByRole('button', { name: `run: ${reopened.knowledge.claim}`, exact: true }).click();
       await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
       await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
-      await expect(graph.getByText(`${capability.label}: claimed known`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await graph.evaluate(element => element.scrollIntoView({ block: 'start' }));
