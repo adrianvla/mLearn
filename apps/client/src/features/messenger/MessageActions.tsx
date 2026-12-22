@@ -87,13 +87,13 @@ export function MessageActions({ actions, message, conversation, packageVersion,
           onPress={() => { onReply(); setOpen(false); }} />
         {mutable ? <><Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} />
           <Button label="Delete message" variant="quiet" tone="negative" disabled={actions.busy} onPress={() => edit(true)} /></> : null}
-        <Button label="Copy message" variant="secondary" disabled={actions.busy || !message.text} onPress={() => {
+        {message.text ? <Button label="Copy message" variant="secondary" disabled={actions.busy} onPress={() => {
           void actions.act({ origin, run: async () => {
             if (!host.available) throw new Error(host.reason);
             await host.copyText(message.text);
             if (alive.current) setFeedback('Copied.');
           } });
-        }} />
+        }} /> : null}
       </Row>
       {editing ? <>
         <TextField label="Message text" value={text} onChangeText={setText} multiline editable={!actions.busy} maxLength={8192} />

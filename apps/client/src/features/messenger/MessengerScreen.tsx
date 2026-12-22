@@ -11,6 +11,7 @@ import { CapsuleDivider, ControlCapsule, useCapsuleClearance } from '@mlearn/ui/
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Dialog } from '@mlearn/ui/dialog';
 import { AppShell, Row } from '@mlearn/ui/layout';
+import { Menu } from '@mlearn/ui/menu';
 import { Select } from '@mlearn/ui/select';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { KeyboardAvoidingView } from '@mlearn/ui/keyboard-avoiding-view';
@@ -98,11 +99,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const [loadingOlder, setLoadingOlder] = useState(false);
   const list = useRef<FlatList<ConversationMessage>>(null);
   const position = useRef({ y: 0, height: 0, viewport: 0 });
-  // The offset this screen last scrolled to itself; its scroll event is not the learner leaving the tail.
-  const requested = useRef<number | null>(null);
-  function toTail() {
-    const offset = Math.max(0, position.current.height - position.current.viewport);
-    requested.current = offset;
+  // The tail scroll this screen last issued; its scroll event is not the learner leaving the tail.
+  const requested = useRef<{ readonly offset: number; readonly height: number } | null>(null);
+  function toTail(height = position.current.height, viewport = position.current.viewport) {
+    const offset = Math.max(0, height - viewport);
+    requested.current = { offset, height };
     list.current?.scrollToOffset({ offset, animated: false });
   }
   const prepend = useRef<{ id: string; y: number } | null>(null);
@@ -295,14 +296,14 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               {!contact.archived ? <Dialog open={directPerson?.id === contact.id}
                 onOpenChange={value => { if (!messenger.busy) { setDirectPerson(value ? contact : null); if (value) setDirectLanguage(messenger.languages[0]?.id ?? ''); } }}
                 title={`Message ${contact.name}`}
-                trigger={<Button label="Message" variant="quiet" size="compact" disabled={messenger.busy} />}>
+                trigger={<Button label="Message" icon="conversation" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />}>
                 <Select label="Language for direct conversation" value={directLanguage} onValueChange={setDirectLanguage}
                   options={messenger.languages.map(language => ({ value: language.id, label: language.displayName ?? language.id }))} />
                 <Button label="Open conversation" disabled={!directLanguage || messenger.busy} onPress={() => messagePerson(contact)} />
                 <ActionFeedback actions={actions} origin="people" />
               </Dialog> : null}
-              <Button label={contact.archived ? 'Restore' : 'Archive'} variant="quiet" size="compact"
-                disabled={messenger.busy} onPress={() => archive(contact)} />
+              <Menu label={`More for ${contact.name}`} icon="more" variant="quiet" disabled={messenger.busy}
+                actions={[{ id: 'archive', label: contact.archived ? 'Restore' : 'Archive', onPress: () => archive(contact) }]} />
             </Row>
           </View>)}
           {messenger.listsReady && !messenger.contacts.length ? <Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
@@ -364,11 +365,12 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           onScroll={event => {
             const y = event.nativeEvent.contentOffset.y;
             const tail = event.nativeEvent.contentSize.height - event.nativeEvent.layoutMeasurement.height;
-            if (requested.current !== null) {
-              // Our tail scroll may have been issued before the list measured itself and
-              // landed short; finish it with the measured extent instead of unfollowing.
-              requested.current = null;
-              if (following && y < tail - 1) { requested.current = tail; list.current?.scrollToOffset({ offset: tail, animated: false }); }
+            const pending = requested.current;
+            requested.current = null;
+            // Our tail scroll lands at its offset, or short of it when it was issued before the list
+            // measured its viewport; then finish it with the measured extent instead of unfollowing.
+            if (pending && Math.abs(y - Math.min(pending.offset, pending.height - event.nativeEvent.layoutMeasurement.height)) < 1) {
+              if (following && y < tail - 1) toTail(event.nativeEvent.contentSize.height, event.nativeEvent.layoutMeasurement.height);
             }
             // Content growth can emit a scroll event without moving the view.
             // That is not the learner leaving the live tail.
@@ -424,7 +426,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 : 'Spoken in full'}</Text> : null}
               {message.integratedFrom ? <Text muted variant="detail">Added from practice</Text> : null}
               <View style={styles.meta}><Row><Text muted variant="detail">{new Date(message.createdAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                {message.status !== 'complete' && (message.text || message.status !== 'pending') ? ` · ${messageStatusLabel(message.status)}` : ''}</Text>
+                {message.status !== 'complete' && (message.text || message.status !== 'pending')
+                  && !(message.status === 'failed' && retryable(message)) ? ` · ${messageStatusLabel(message.status)}` : ''}</Text>
                 {message.status === 'complete' ? <Button
                   label={shownAnalysis.has(message.id) ? 'Hide analysis' : 'Show analysis'} variant="quiet" size="compact"
                   disabled={!analyzed} accessibilityState={{ expanded: shownAnalysis.has(message.id) }}
