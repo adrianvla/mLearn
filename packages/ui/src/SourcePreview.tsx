@@ -51,8 +51,9 @@ const styles = StyleSheet.create(theme => ({
   counter: { position: 'absolute', right: theme.spacing.tiny, bottom: theme.spacing.tiny,
     minWidth: 22, alignItems: 'center', paddingHorizontal: theme.spacing.tiny + 1,
     overflow: 'hidden', ...surface(theme, 'popover', { layer: 'container' }) },
+  // Over a white page the light translucent fill leaves the number unreadable; the dense fill keeps it at 4.5:1.
   counterMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    ...surface(theme, 'popover', { layer: 'backdrop' }) },
+    ...surface(theme, 'popover', { layer: 'backdrop', fill: 'dense' }) },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
     width: 8, height: 8, ...indicator(theme, 'info', { round: true }) },
   selected: surface(theme, 'card', { state: 'selected' }),

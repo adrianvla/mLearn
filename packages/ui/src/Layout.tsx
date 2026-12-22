@@ -33,7 +33,8 @@ export function AppShell({ header, navigation, capsule, contentInset = 'standard
   const top = Platform.OS === 'web' && compact && !touch ? Math.max(insets.top, 28) : insets.top;
   return <View testID="app-shell" style={styles.shell(top, insets.bottom, compact, windowMaterial)}>
     <BackdropLayer style={styles.material(windowMaterial)} />
-    {navigation ? <ScrollView
+    {/* Compact layouts keep navigation to one scrolling strip, so the content starts near the top. */}
+    {navigation ? <ScrollView horizontal={compact} showsHorizontalScrollIndicator={false}
       style={styles.navigationViewport(compact)}
       contentContainerStyle={styles.navigation(compact)} keyboardShouldPersistTaps="handled">
       {navigation}
@@ -122,8 +123,8 @@ export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; read
 }
 const styles = StyleSheet.create((theme) => ({
   navigationViewport: (compact: boolean) => ({
-    width: compact ? '100%' : 200, maxHeight: compact ? '35%' : undefined,
-    flexGrow: 0, flexShrink: compact ? 1 : 0,
+    width: compact ? '100%' : 200,
+    flexGrow: 0, flexShrink: 0,
     ...divider(theme, compact ? 'bottom' : 'right'),
   }),
   shell: (top: number, bottom: number, compact: boolean, windowMaterial: boolean) => ({
@@ -135,11 +136,10 @@ const styles = StyleSheet.create((theme) => ({
     ...(windowMaterial ? surface(theme, 'window') : {}),
   }),
   navigation: (compact: boolean) => ({
-    width: compact ? '100%' : 200, paddingHorizontal: theme.spacing.compact,
+    minWidth: compact ? '100%' : 200, paddingHorizontal: theme.spacing.compact,
     paddingTop: compact ? theme.spacing.small : theme.spacing.section + theme.spacing.small,
     paddingBottom: theme.spacing.small, gap: theme.spacing.tiny,
-    // Only the compact strip wraps; a wrapping column sizes to its widest item and loses its right inset.
-    flexDirection: compact ? 'row' : 'column', flexWrap: compact ? 'wrap' : 'nowrap',
+    flexDirection: compact ? 'row' : 'column', flexWrap: 'nowrap',
   }),
   main: (sidebar: boolean, windowMaterial: boolean) => ({
     flex: 1, minWidth: 0, minHeight: 0,

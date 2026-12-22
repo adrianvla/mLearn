@@ -8,7 +8,7 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
-import { surface } from './primitives/Surface';
+import { fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
 import { useFormFactor } from './primitives/FormFactor';
 import { useSourceLift } from './Provider';
@@ -44,6 +44,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const [bounds, setBounds] = useState<TextBounds>(anchor);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
+    // Body content past the visible edge: a fade above the footer says there is more to scroll to.
+    const [bodyExtent, setBodyExtent] = useState({ viewport: 0, content: 0, offset: 0 });
+    const moreBelow = bodyExtent.content - bodyExtent.viewport - bodyExtent.offset > 4;
     const [portal, setPortal] = useState<HTMLElement | null>(null);
     // Opening moves focus to the word title, not to Close, so Close is not drawn as the primary control.
     const titleTarget = useRef<NativeText>(null);
@@ -171,10 +174,15 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                             {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={[styles.scroll, tall && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={[styles.scroll, tall && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}
+                                    scrollEventThrottle={32}
+                                    onLayout={event => { const viewport = event.nativeEvent.layout.height; setBodyExtent(extent => extent.viewport === viewport ? extent : { ...extent, viewport }); }}
+                                    onContentSizeChange={(_, content) => setBodyExtent(extent => extent.content === content ? extent : { ...extent, content })}
+                                    onScroll={event => { const offset = event.nativeEvent.contentOffset.y; setBodyExtent(extent => extent.offset === offset ? extent : { ...extent, offset }); }}>
                                     {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
+                                {moreBelow ? <BackdropLayer testID="inspector-more-below" style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
                                 {footer ? <ScrollView testID="inspector-footer"
                                     onFocus={revealScrollFocus}
                                     onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
@@ -222,6 +230,8 @@ const styles = StyleSheet.create(theme => ({
         marginTop: -theme.spacing.small, marginRight: -theme.spacing.small
     }, scroll: {
         flexShrink: 1, minHeight: 0
+    }, moreBelow: {
+        position: 'absolute', left: 0, right: 0, height: theme.spacing.section, ...fadeInto(theme.media.panel)
     }, tallScroll: {
         // Keeps the footer at the bottom of a drawer taller than its content.
         flexGrow: 1
