@@ -38,9 +38,6 @@ function observeResize(element: Element, callback: () => void): () => void {
   };
 }
 
-/** A one-pixel rim in the word's ink around the count digit. */
-const inkEdge = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => `${x}px ${y}px 0 currentColor`).join(', ');
-
 /** A rectangle in the line's own axes: in vertical flow the inline axis runs down the page. */
 function rectangle(element: Element | null, vertical: boolean): LevelStarsRect | null {
   if (!element) return null;
@@ -115,7 +112,8 @@ export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', ma
       position: 'relative', top: -metrics.star / 2, display: 'inline-block',
       // The glyph keeps the v2 palette; `color` stays the word's ink, which rims it, so the digit reads on light
       // and dark pages alike. The palette filter leaves near-black and near-white ink as it is.
-      WebkitTextFillColor: LEVEL_STARS.baseColor, textShadow: inkEdge, fontSize: metrics.count, lineHeight: `${metrics.star}px`,
+      WebkitTextFillColor: LEVEL_STARS.baseColor, WebkitTextStroke: '2px currentColor', paintOrder: 'stroke fill',
+      fontSize: metrics.count, lineHeight: `${metrics.star}px`,
       fontWeight: LEVEL_STARS.countWeight, opacity: LEVEL_STARS.opacity, filter: palette.filter,
     }}>{visualRank}</span> : null}
     {Array.from({ length: collapsed ? 1 : visualRank }, (_, index) => <span key={index} aria-hidden
