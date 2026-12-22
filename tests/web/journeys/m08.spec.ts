@@ -71,6 +71,27 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
       await expect(page.getByRole('button', { name: 'Play pronunciation', exact: true })).toHaveCount(0);
       const spokenBefore = speech.requests.filter(request => request.path === '/v1/audio/speech').length;
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+      // On a content page the speaker draws in content ink, visible against the page (3:1 for a control's icon).
+      const iconContrast = await page.getByRole('button', { name: 'Play pronunciation', exact: true }).evaluate(button => {
+        const icon = button.querySelector('svg');
+        if (!icon) throw new Error('Pronunciation button draws no icon');
+        const ink = (icon.getAttribute('stroke') !== 'none' ? getComputedStyle(icon).stroke : getComputedStyle(icon).fill)
+          .match(/[\d.]+/g)?.map(Number);
+        let node: Element | null = button, paper: number[] | undefined;
+        while (node && !paper) {
+          const value = getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.map(Number);
+          if (value && (value[3] ?? 1) > 0.5) paper = value;
+          node = node.parentElement;
+        }
+        if (!ink || !paper) throw new Error('Pronunciation icon colours are not measurable');
+        const luminance = (channels: number[]) => channels.slice(0, 3).map(value => {
+          const channel = value / 255;
+          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+        const [a, b] = [luminance(ink), luminance(paper)];
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      expect(iconContrast).toBeGreaterThanOrEqual(3);
       await page.getByRole('button', { name: 'Play pronunciation', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Stop pronunciation', exact: true })).toBeVisible();
       const spoken = speech.requests.filter(request => request.path === '/v1/audio/speech');
