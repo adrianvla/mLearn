@@ -156,6 +156,12 @@ export function SettingsScreen() {
   const query = search.trim().toLowerCase();
   const visible = sections.filter(item => (!item.developer || developerMode) && item.terms.includes(query));
   const current = sections.find(item => item.value === section)!;
+  // Below the AppShell sidebar width the sections become one row: search beside a section switcher.
+  const compact = width < 700;
+  const switchable = visible.some(item => item.value === section) ? visible : [current, ...visible];
+  const searchField = <TextField label="Search settings" variant="search" value={search} maxLength={128}
+    onChangeText={setSearch} placeholder="Search settings…" autoCorrect={false} />;
+  const noMatch = !visible.length ? <Text muted variant="caption" selectable={false}>No matching settings.</Text> : null;
   const unavailable = !host.available ? <Text muted>{unavailableHere}</Text> : null;
 
   const leave = () => router.canGoBack() ? router.back() : router.replace('/');
@@ -169,17 +175,24 @@ export function SettingsScreen() {
             {section === 'general' ? 'Settings' : current.label}</Text></View>
         {section === 'general' ? <View style={styles.subtitle}><Text muted selectable={false}>Configure mLearn to your preferences</Text></View> : null}
       </View>
-      {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={width < 700} size="compact" variant="secondary"
+      {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary"
         onPress={leave} /></View>}
     </View>
-  </>} navigation={<View style={styles.chrome}>
-    <View style={styles.search}><TextField label="Search settings" variant="search" value={search} maxLength={128}
-      onChangeText={setSearch} placeholder="Search settings…" autoCorrect={false} /></View>
+  </>} navigation={compact ? <View style={[styles.chrome, styles.compactNavigation]}>
+    <View style={styles.compactRow}>
+      <View style={styles.compactItem}>{searchField}</View>
+      <View style={styles.compactItem}><Select label="Settings section" value={section}
+        options={switchable.map(item => ({ value: item.value, label: item.label }))}
+        onValueChange={value => router.setParams({ section: value })} /></View>
+    </View>
+    {noMatch}
+  </View> : <View style={styles.chrome}>
+    <View style={styles.search}>{searchField}</View>
     {visible.map(item =>
       <Button key={item.value} label={item.label} icon={item.icon}
         accessibilityState={{ selected: section === item.value }}
         variant="navigation" onPress={() => router.setParams({ section: item.value })} />)}
-    {!visible.length ? <Text muted variant="caption" selectable={false}>No matching settings.</Text> : null}
+    {noMatch}
   </View>}>
       <View style={[styles.content, styles.chrome]}>
       {loadError ? <FailureNotice testID="settings-load-failure" message={loadError.message} detail={loadError.detail}>
@@ -229,7 +242,9 @@ export function SettingsScreen() {
           {snapshot?.codePolicy === 'desktop-downloaded'
             ? <LanguagePackageInstall client={host.client} snapshot={snapshot} install={packageInstall} onRemoved={refresh} />
             : snapshot ? <Text muted>{snapshot.codePolicy === 'mobile-bundled'
-              ? 'Languages are included with this app.' : 'Language downloads aren’t available here.'}</Text> : null}
+              ? 'Languages are included with this app.' : 'Language downloads aren’t available here.'}</Text>
+            : <Text testID="language-packages-pending" variant="detail" muted>
+              {loadError ? 'Language packages appear once settings load.' : 'Loading…'}</Text>}
         </>}
       </Section> : null}
       {section === 'components' ? <Section title="OCR models">
@@ -308,6 +323,9 @@ const styles = StyleSheet.create(theme => ({
   title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   chrome: { _web: { userSelect: 'none' } },
   search: { width: '100%', marginBottom: theme.spacing.compact },
+  compactNavigation: { width: '100%', gap: theme.spacing.tiny },
+  compactRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
+  compactItem: { flex: 1, minWidth: 0 },
   content: { minWidth: 0, gap: theme.spacing.large },
   subtitle: { paddingLeft: 20 + theme.spacing.compact },
   runtimeExample: { gap: theme.spacing.medium },

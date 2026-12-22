@@ -90,9 +90,15 @@ test(`native OCR models install, cancel, test and remove through their genuine h
   });
   await expect(page.getByRole('button', { name: 'Test Text recognition model', exact: true })).toBeVisible();
   // Engine diagnostics are a Developer-mode surface; the recognized text is not.
-  await page.getByRole('button', { name: 'General', exact: true }).click();
+  // Narrow Settings switch sections with one selector beside the search field.
+  const openSection = async (name: string) => {
+    if (viewport.width >= 700) return page.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('combobox', { name: /^Settings section/ }).click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  await openSection('General');
   await page.getByRole('button', { name: 'On', exact: true }).click();
-  await page.getByRole('button', { name: 'Components', exact: true }).click();
+  await openSection('Components');
   await page.getByRole('button', { name: 'Test Native detector and recognizer', exact: true }).click();
   await expect(page.getByText('3 detected regions · 845.2719 ms engine work', { exact: true })).toBeVisible();
   await expect(page.getByText('日本語を読む', { exact: true })).toBeVisible();
