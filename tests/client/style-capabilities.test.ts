@@ -91,6 +91,39 @@ test('a dimmed media card reads at 4.5:1 once hovered, over the darkest and the 
   }
 });
 
+// The light theme's Inspector over a white page: the dense overlay fill, lifted by its top falloff. The brightest
+// backdrop a media control or a word drawn on the overlay sits on.
+const over = (fill: string, backdrop: readonly number[]) => {
+  const alpha = Number.parseInt(fill.slice(7, 9) || 'FF', 16) / 255;
+  return (parseHex(fill) ?? []).map((channel, index) => channel * alpha + backdrop[index] * (1 - alpha));
+};
+const brightOverlay = (resolved: typeof theme) => {
+  const { overlay } = resolved.surfaceRoles;
+  const falloff = overlay.falloff.match(/#[0-9A-F]{8}/i)?.[0] ?? '';
+  return over(falloff, over(overlay.fills.dense, [255, 255, 255]));
+};
+
+test('a hovered media control on the light Inspector keeps its label at 4.5:1 and still lifts above its rest', () => {
+  const backdrop = brightOverlay(theme);
+  const hover = surfaceState(theme, 'control', 'hover', true).backgroundColor ?? '';
+  const rest = theme.surfaceRoles.control.media.background;
+  assert.ok(contrast(parseHex(theme.media.text) ?? [], over(hover, backdrop)) >= 4.5,
+    `${theme.media.text} under the ${hover} hover on the light overlay`);
+  assert.ok(over(hover, backdrop)[0] > over(rest, backdrop)[0], 'the hover reads lighter than the rest fill');
+});
+
+test('a known word drawn on media reads at 4.5:1 on every media backdrop in every theme', () => {
+  for (const document of builtInThemes) {
+    const resolved = resolveTheme(document);
+    const ink = parseHex(resolved.media.success);
+    assert.ok(ink, `${document.id} defines a media success ink`);
+    const backdrops = [[0, 0, 0], over(resolved.media.panel, [255, 255, 255]), brightOverlay(resolved)];
+    for (const backdrop of backdrops) {
+      assert.ok(contrast(ink, backdrop) >= 4.5, `${document.id} known-word ink over ${backdrop.map(Math.round)}`);
+    }
+  }
+});
+
 test('a disabled accent control takes the neutral control material; other roles keep theirs', () => {
   const disabled: InteractionState = { hovered: false, pressed: false, focused: false, disabled: true };
   const control = theme.surfaceRoles.control;

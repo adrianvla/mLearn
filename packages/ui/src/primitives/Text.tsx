@@ -10,11 +10,13 @@ export const Text = forwardRef<NativeText, Props>(function Text({ variant = 'bod
   return <NativeText {...props} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
     style={[styles.text(variant, muted, tone, align), tabIndex === -1 && styles.focusTarget]} />;
 });
+const onMedia = (variant: TextRole) => variant === 'subtitle' || variant.startsWith('inspection');
 const styles = StyleSheet.create((theme) => ({
   text: (variant: TextRole, muted: boolean, tone: 'content' | 'media' | 'success', align: 'left' | 'center' | 'right') => ({
     ...theme.typography[variant],
-    // A subtitle is drawn over video, so it takes the media ink in every theme.
-    color: tone === 'success' ? theme.feedback.success : tone === 'media' || variant === 'subtitle' ? (muted ? theme.media.muted : theme.media.text) : (muted ? theme.colors.muted : theme.colors.text),
+    // A subtitle and the Inspector's roles are drawn on media, so they take the media inks in every theme.
+    color: tone === 'success' ? onMedia(variant) ? theme.media.success : theme.feedback.success
+      : tone === 'media' || variant === 'subtitle' ? (muted ? theme.media.muted : theme.media.text) : (muted ? theme.colors.muted : theme.colors.text),
     textAlign: align,
     ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
   }),
