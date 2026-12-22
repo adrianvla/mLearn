@@ -407,14 +407,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
-                {/* The gloss sits directly under the headword; the senses state the meaning in full, so it shows only while they are not. */}
-                {!showDetails ? <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
-                    {firstSense(entry.summary ?? entry.definition)}</Text> : !entry.senses ? <>
+                {/* The gloss sits directly under the headword as one line; an entry without senses states it in full under Inspect. */}
+                {showDetails && !entry.senses ? <>
                     {/* Inline usage examples read as examples under the meaning, not as part of it. */}
                     <Text selectable variant="inspectionBody" tone="media">{fullGloss?.meaning}</Text>
                     {fullGloss?.examples.map(example =>
                         <Text key={example} tone="media" muted variant="caption" selectable>{example}</Text>)}
-                </> : null}
+                </> : <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
+                    {firstSense(entry.summary ?? entry.definition)}</Text>}
                 {history.length || inspection.sourceForm !== entry.headword ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}
@@ -440,7 +440,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
                 {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary order · not context-ranked</Text> : null}
                 </> : null}
-                {showDetails ? entry.senses ? <View style={styles.dictionary}>
+                {/* Senses and their parts of speech come first, at rest; Inspect adds relationships and provenance. */}
+                {entry.senses ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
                         const categories = (sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [])
                             .map(shortPartOfSpeech);
@@ -456,7 +457,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{note}</Text>)}
                         </View>;
                     })}
-                </View> : entry.partOfSpeech ? <Row><Badge label={shortPartOfSpeech(entry.partOfSpeech)} tone="media" selectable /></Row> : null : null}
+                </View> : entry.partOfSpeech ? <Row><Badge label={shortPartOfSpeech(entry.partOfSpeech)} tone="media" selectable /></Row> : null}
                     {showDetails ? <>
                     <Button ref={graphTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
                         icon={showGraph ? 'chevronDown' : 'chevronRight'}

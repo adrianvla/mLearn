@@ -50,7 +50,10 @@ test('Inspector graph navigation keeps source identity separate from active targ
         const lookup = targetId => ({
           packageRevision: revision,
           entry: { targetId, headword: 'headword ' + targetId, definition: 'meaning ' + targetId,
-            summary: null, reading: null, presentation: null, senses: null,
+            summary: null, reading: null, presentation: null,
+            senses: scenario === 'senses' ? [
+              { heading: '', labels: ['adverb'], definitions: ['that is to say'], notes: [] },
+              { heading: '', labels: ['conjunction'], definitions: ['in other words'], notes: [] }] : null,
             attribution: 'fixture', capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }] },
           knowledge: { claim: window.graphKnowledgeScenario || seed ? aggregate(projection(targetId))
               : targetId === 'alternative' ? 'claimed_known' : 'untracked',
@@ -186,7 +189,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed', 'closedDuringClaim', 'failedClaim'] as const) {
+    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed', 'closedDuringClaim', 'failedClaim', 'senses'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
         page.setDefaultTimeout(3000);
@@ -199,6 +202,13 @@ test('Inspector graph navigation keeps source identity separate from active targ
           if (scenario === 'identity') {
             await expect(page.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
             await expect(page.getByText('In text: original phrase', { exact: true })).toBeVisible();
+          }
+          if (scenario === 'senses') {
+            // Senses and their part of speech sit under the gloss at rest; Inspect is only for relationships and provenance.
+            await expect(page.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
+            await expect(page.getByText('adverb', { exact: true })).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Sense 2: in other words', exact: true })).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
           }
           if (scenario === 'failedClaim') {
             // When the footer's Known claim fails while the claim controls are closed,
