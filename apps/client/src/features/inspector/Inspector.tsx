@@ -19,7 +19,7 @@ import { SourceActions } from '../explanation';
 import { importedBasis } from './importedBasis';
 import { knowledgeState, type KnowledgeState } from './knowledgeState';
 import { shortPartOfSpeech } from './partOfSpeech';
-import { firstSense } from './gloss';
+import { firstSense, glossParts } from './gloss';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -240,10 +240,11 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setError(null);
         try {
             await client.changeClaim(change);
-            if (!owner || scope.current !== owner) return;
-            setRetry(null);
+            // The claim is saved even when the panel was closed or navigated meanwhile, so the source always learns it;
+            // only this panel's own state belongs to the scope that started the claim.
+            if (owner && scope.current === owner) setRetry(null);
             await onChanged();
-            if (scope.current !== owner) return;
+            if (!owner || scope.current !== owner) return;
             const refreshed = await client.inspectTarget(packageId, change.key.targetId, inspection.packageRevision ?? null);
             if (scope.current === owner) setResult(refreshed);
         }
@@ -266,6 +267,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         meaning: capturedSense?.definitions.join('; ') ?? entry.summary ?? entry.definition,
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
+    const fullGloss = entry ? glossParts(entry.summary ?? entry.definition) : null;
     const activeProjection = knowledge.find(projection =>
         projection.key.packageId === packageId && projection.key.targetId === entry?.targetId
         && projection.key.capability === expandedCapability);
@@ -402,9 +404,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
                 {/* The gloss sits directly under the headword; the senses state the meaning in full, so it shows only while they are not. */}
-                {!showDetails || !entry.senses ? <Text selectable variant="inspectionBody" tone="media"
-                    numberOfLines={showDetails ? undefined : 1}>{showDetails ? entry.summary ?? entry.definition
-                        : firstSense(entry.summary ?? entry.definition)}</Text> : null}
+                {!showDetails ? <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
+                    {firstSense(entry.summary ?? entry.definition)}</Text> : !entry.senses ? <>
+                    {/* Inline usage examples read as examples under the meaning, not as part of it. */}
+                    <Text selectable variant="inspectionBody" tone="media">{fullGloss?.meaning}</Text>
+                    {fullGloss?.examples.map(example =>
+                        <Text key={example} tone="media" muted variant="caption" selectable>{example}</Text>)}
+                </> : null}
                 {history.length || inspection.sourceForm !== entry.headword ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}
@@ -418,7 +424,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
                 </Row>
                 {showDetails && !history.length && inspection.targets.length > 1 ? <>
-                <Button size="compact" label={`Dictionary alternatives (${inspection.targets.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"
+                <Button size="compact" label={`Dictionary entries (${inspection.targets.length})`} variant="disclosure" surface="media" iconPosition="leading"
                     icon={showAlternatives ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: showAlternatives }} onPress={() => setShowAlternatives(v => !v)} />
                 {showAlternatives ? <View style={styles.alternatives}>
@@ -428,7 +434,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Button size="compact" label="›" accessibilityLabel="Next sense" variant="media"
                         disabled={index + 1 >= inspection.targets.length || busy} onPress={() => setIndex(i => i + 1)} />
                 </View> : null}
-                {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary alternatives · not context-ranked</Text> : null}
+                {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary order · not context-ranked</Text> : null}
                 </> : null}
                 {showDetails ? entry.senses ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {

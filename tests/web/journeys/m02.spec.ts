@@ -111,8 +111,8 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await subtitles.getByRole('button', { name: /^quiet: / }).click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: /^Dictionary alternatives \(\d+\)/ })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Dictionary alternatives \(\d+\)/ }).click();
+    await expect(inspector.getByRole('button', { name: /^Dictionary entries \(\d+\)/ })).toBeVisible();
+    await inspector.getByRole('button', { name: /^Dictionary entries \(\d+\)/ }).click();
     const viewport = page.viewportSize();
     const bounds = await inspector.boundingBox();
     expect(bounds && viewport && bounds.y + bounds.height <= viewport.height + 1).toBe(true);
