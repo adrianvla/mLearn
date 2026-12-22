@@ -502,16 +502,14 @@ function ReviewWorkspace({ client, media, speech }: {
   const nextItem = session && !encounter && (session.state === 'active' || session.state === 'unavailable')
     ? <Button label={session.state === 'unavailable' ? 'Prepare next words' : 'Next'} disabled={blocked}
       onPress={() => void mutate({ kind: 'next' })} /> : null;
-  const narrow = viewport.width < 600;
   const sessionActions = [{ id: 'sessions', label: 'Sessions', disabled: blocked || !!audioPlaying, onPress: leaveSession }, ...endActions];
-  // Session controls sit beside the title, so an open Adjust or a long answer never pushes them away.
+  // Session controls open the session, above the card, so an open Adjust or a long answer never pushes them away.
   const sessionControls = session && !touch ? <View style={styles.sessionControls}>
     {session.state === 'active' ? <Button label="Pause" variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'pause' })} /> : null}
-    {assessment ? null : <Button label="Undo" shortcut={narrow ? undefined : 'Z'} variant="quiet" size="compact" disabled={undoBlocked}
+    {assessment ? null : <Button label="Undo" shortcut="Z" variant="quiet" size="compact" disabled={undoBlocked}
       {...(undoReason ? { accessibilityHint: undoReason } : {})} onPress={() => void mutate({ kind: 'undo' })} />}
-    {narrow ? <Menu label="Session" icon="more" variant="quiet" actions={sessionActions} />
-      : sessionActions.map(action => <Button key={action.id} label={action.label} variant="quiet" size="compact"
-        disabled={action.disabled} onPress={action.onPress} />)}
+    {sessionActions.map(action => <Button key={action.id} label={action.label} variant="quiet" size="compact"
+      disabled={action.disabled} onPress={action.onPress} />)}
   </View> : null;
   const saveFailure = error ? <FailureNotice message={error.message} detail={error.detail}>
     {failed ? <Button label="Retry Review save" busy={pending} onPress={() => {
@@ -545,7 +543,6 @@ function ReviewWorkspace({ client, media, speech }: {
         <Text variant="heading" accessibilityRole="header" numberOfLines={1}>{purpose}</Text>
         {session ? <Text variant="caption" muted numberOfLines={1}>{session.total === null ? `${session.completed} ${selectedScope ? 'completed' : 'reviewed'}` : `${session.completed} / ${session.total}`}</Text> : null}
       </View>
-      {sessionControls}
     </> : <ActivityNavigation active="review" {...(packageId ? { packageId } : {})} {...setupBack}>
       <Text variant="heading" accessibilityRole="header">{purpose}</Text>
     </ActivityNavigation>}
@@ -586,6 +583,7 @@ function ReviewWorkspace({ client, media, speech }: {
         </View>
         </>}
       </Panel> : session ? <>
+        {sessionControls}
         {selectedScope ? <Text variant="caption" muted>{selectedScope}</Text> : null}
         {assessment ? <AssessmentStatus client={client} session={session} onResults={() => router.dismissTo({
           pathname: '/plan', params: { result: session.id, packageId: assessment.query.packageId } })} /> : null}
@@ -682,7 +680,7 @@ const checkedBadge: Record<ValidationResult, { readonly label: string; readonly 
 
 const styles = StyleSheet.create(theme => ({
   title: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small, flexShrink: 1, minWidth: 0 },
-  sessionControls: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny, marginLeft: 'auto', flexShrink: 0 },
+  sessionControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.tiny },
   workspace: (tablet: boolean) => ({ width: '100%', maxWidth: tablet ? 760 : 500, alignSelf: 'center', minWidth: 0, gap: tablet ? theme.spacing.large : theme.spacing.medium } as const),
   optionGroup: { gap: theme.spacing.small, paddingTop: theme.spacing.medium, ...divider(theme, 'top') },
   sessionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small,

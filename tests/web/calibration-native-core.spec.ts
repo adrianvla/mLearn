@@ -44,8 +44,6 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
         await page.screenshot({ path: info.outputPath(`calibration-question-${theme.id}-${width}.png`) });
       }
       await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
-      // At 390 the session's less frequent controls sit in its menu.
-      await page.getByRole('button', { name: 'Session', exact: true }).click();
       await page.getByRole('button', { name: 'Sessions', exact: true }).click();
       // The only session is the continuation row, named by its purpose rather than an identifier.
       const reopen = page.getByRole('button', { name: /^Continue Word Sync: / });
@@ -81,7 +79,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     const revealed = await client.reviewSession(started.id);
     expect(revealed.encounter?.capture?.feedback?.outcomes.map(outcome => outcome.result)).toEqual(['accepted']);
     expect(revealed.encounter?.capture?.id).toBe(captured.encounter?.capture?.id);
-    await page.getByRole('button', { name: 'All Fluent', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(page.getByTestId('review-cue')).toHaveCount(0);
 
     // Then measured state, purpose and Undo come from the same native evidence owner.
@@ -107,7 +105,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
       && response.request().postDataJSON().command === 'runtime_execute'
       && JSON.parse(response.request().postDataJSON().args.request).command?.kind === 'correct');
     const firstCorrection = correctionCommitted();
-    await page.getByRole('button', { name: 'All Missed', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Missed$/ }).click();
     await firstCorrection;
     await expect(page.getByTestId('review-answer')).toHaveCount(0);
     const corrected = await client.knowledgeEvidence({ key, after: null });
@@ -123,7 +121,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await expect(page.getByTestId('review-answer')).toBeVisible();
     await page.getByRole('button', { name: 'Worked out', exact: true }).click();
     const workedOutCorrection = correctionCommitted();
-    await page.getByRole('button', { name: 'All Missed', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Missed$/ }).click();
     await workedOutCorrection;
     await expect(page.getByTestId('review-answer')).toHaveCount(0);
     const assisted = await client.knowledgeEvidence({ key, after: null });

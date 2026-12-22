@@ -101,7 +101,8 @@ test('typed Practice preserves the actual package-validated response through res
       expect((await client.reviewSession(started.id)).encounter).toEqual(revealed.encounter);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const label of ['All Missed', 'All Struggled', 'All Fluent', 'All Easy']) {
+        // A single-target task has no Adjust, so its grades carry no "All".
+        for (const label of ['Missed', 'Struggled', 'Fluent', 'Easy']) {
           const rating = page.getByRole('button', { name: label, exact: true });
           await expect(rating).toHaveText(label);
           await expect.poll(async () => (await rating.boundingBox())?.height ?? 0)
@@ -114,7 +115,7 @@ test('typed Practice preserves the actual package-validated response through res
         await page.screenshot({ path: info.outputPath(`typed-revealed-${theme.id}-${width}.png`) });
       }
     }
-    await page.getByRole('button', { name: 'All Fluent', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(page.getByTestId('review-rating')).toHaveCount(0);
     expect((await client.reviewSession(started.id)).completed).toBe(1);
     expect(backend.metadata().providerRequests).toBe(0);
@@ -236,7 +237,7 @@ test('declared contrast choices and retrospective recall keep their actual respo
     await expect(page.getByTestId('review-answer')).toBeVisible();
     const revealed = await client.reviewSession(session.id);
     expect(revealed.encounter?.capture?.feedback?.outcomes.map(value => value.result)).toEqual(['accepted']);
-    await page.getByRole('button', { name: 'All Fluent', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
 
     // Then the next self-report task has no invented input or validator outcome.
     await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
@@ -248,7 +249,7 @@ test('declared contrast choices and retrospective recall keep their actual respo
     await expect(page.getByRole('textbox', { name: 'Your response', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
-    await page.getByRole('button', { name: 'All Fluent', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(page.getByText('Word Practice complete', { exact: true })).toBeVisible();
     expect((await client.reviewSession(session.id)).completed).toBe(3);
   } finally {
