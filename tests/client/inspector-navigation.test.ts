@@ -31,7 +31,8 @@ test('Inspector graph navigation keeps source identity separate from active targ
       window.mount = scenario => {
         window.graphKnowledgeScenario = scenario === 'knowledge';
         // An unclaimed word carrying only the learner model's inference, or only Review evidence.
-        const seed = scenario === 'inferred' ? { assessed: null, prediction: 0.8 }
+        const seed = scenario === 'failedClaim' ? { assessed: null, prediction: null }
+          : scenario === 'inferred' ? { assessed: null, prediction: 0.8 }
           : scenario === 'inferredUnknown' ? { assessed: null, prediction: 0.2 }
           : scenario === 'assessed' ? { assessed: true, prediction: null } : null;
         const calls = [], claims = [];
@@ -74,7 +75,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             annotationCapability: 'meaning', attribution: 'Fixture' }),
           prepareClaim: (key, known) => ({ commandId: 'claim-' + command++, key, known }),
           // A held claim stays in flight until the test releases it, as a slow native write would.
-          changeClaim: change => window.holdClaim
+          changeClaim: change => window.failClaim
+            ? (window.failClaim = false, Promise.reject(new Error('claim refused')))
+            : window.holdClaim
             ? new Promise(resolve => { window.releaseClaim = () => { claims.push(change); resolve(); }; })
             : (claims.push(change), Promise.resolve()),
           graphNeighborhood: async query => ({
@@ -183,7 +186,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed', 'closedDuringClaim'] as const) {
+    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed', 'closedDuringClaim', 'failedClaim'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
         page.setDefaultTimeout(3000);
@@ -196,6 +199,19 @@ test('Inspector graph navigation keeps source identity separate from active targ
           if (scenario === 'identity') {
             await expect(page.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
             await expect(page.getByText('In text: original phrase', { exact: true })).toBeVisible();
+          }
+          if (scenario === 'failedClaim') {
+            // When the footer's Known claim fails while the claim controls are closed,
+            await page.evaluate(() => Reflect.set(window, 'failClaim', true));
+            await page.getByRole('button', { name: 'Known', exact: true }).click();
+            // then the failure and its retry show beside the footer, and Retry saves the same claim.
+            await expectFailure(page, 'Your knowledge change wasn’t saved.', 'claim refused');
+            await page.getByRole('button', { name: 'Retry claim', exact: true }).click();
+            await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
+            await expect(page.getByRole('alert')).toHaveCount(0);
+            const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
+            assert.deepEqual(claims.map((change: { known: boolean }) => change.known), [true]);
+            return;
           }
           await page.getByRole('button', { name: 'Inspect', exact: true }).click();
           await page.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();

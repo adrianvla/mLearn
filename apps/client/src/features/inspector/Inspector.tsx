@@ -388,6 +388,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
+                {/* A claim made from the footer fails beside it; the open claim controls show their own failure. */}
+                {error && retry && retry.key.capability !== activeCapability?.id ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
+                    <Button size="compact" variant="media" label="Retry claim" disabled={busy} onPress={() => void commit(retry)} />
+                </FailureNotice> : null}
             </>}>
             {history.length ? <Row>
                 <Button ref={returnTrigger} label="Return to source entry" size="compact" variant="media"
