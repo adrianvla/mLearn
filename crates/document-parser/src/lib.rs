@@ -25,8 +25,9 @@ pub use writing::WritingMode;
 // document identity instead of colliding with the stored immutable projection.
 pub const PARSER_REVISION: &str = "mlearn-document-1";
 /// EPUB's projection changed (book-sized bounds, imported/aliased writing mode,
-/// per-character ruby); text and PDF projections did not, so they keep their identity.
-pub const EPUB_PARSER_REVISION: &str = "mlearn-document-2";
+/// per-character ruby, collapsed source whitespace); text and PDF projections did not, so
+/// they keep their identity.
+pub const EPUB_PARSER_REVISION: &str = "mlearn-document-3";
 
 #[cfg(test)]
 mod tests;
@@ -138,6 +139,7 @@ pub fn parse_cancellable(
             Format::Text | Format::Pdf => PARSER_REVISION,
         },
         format,
+        title: None,
         progression: None,
         spine: Vec::new(),
         navigation: Vec::new(),

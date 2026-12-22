@@ -220,11 +220,20 @@ test('the narrow Reader toolbar is one row with the full title and every control
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page);
   const toolbar = (await page.getByTestId('reader-toolbar').boundingBox())!;
-  for (const name of ['Home', 'Previous passage', 'Next passage', 'Show vocabulary', 'More reader controls']) {
+  for (const name of ['Home', 'Show vocabulary', 'More reader controls']) {
     const control = (await page.getByTestId('reader-toolbar').getByRole('button', { name, exact: true }).boundingBox())!;
     expect(control.x + control.width, name).toBeLessThanOrEqual(toolbar.x + toolbar.width + 1);
     // One row: no control sits below another.
     expect(control.height, name).toBeGreaterThan(toolbar.height / 2);
+  }
+  // The title keeps the row's free width: it is shown whole, not cut to an ellipsis.
+  const title = page.getByTestId('reader-title');
+  expect(await title.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  // Page turns sit beside the position in the status strip, inside the window.
+  const strip = (await page.getByTestId('reader-status').boundingBox())!;
+  for (const name of ['Previous passage', 'Next passage']) {
+    const control = (await page.getByTestId('reader-status').getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(control.x + control.width, name).toBeLessThanOrEqual(strip.x + strip.width + 1);
   }
   await page.getByTestId('reader-toolbar').getByRole('button', { name: 'More reader controls', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Page rail' })).toBeVisible();

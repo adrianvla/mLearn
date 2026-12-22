@@ -1,11 +1,29 @@
 use super::*;
 use xml::{Node, Piece};
+/// Appends source text as rendered HTML reads it: outside `pre`, a run of XML whitespace
+/// (hard wraps, indentation) is one space, and none opens a block or follows a line break.
+pub(super) fn push_text(text: &mut String, value: &str, preserve: bool) {
+    if preserve {
+        text.push_str(value);
+        return;
+    }
+    for character in value.chars() {
+        if matches!(character, ' ' | '\t' | '\n' | '\r') {
+            if !text.is_empty() && !text.ends_with([' ', '\n']) {
+                text.push(' ');
+            }
+        } else {
+            text.push(character);
+        }
+    }
+}
 pub(super) fn inline(
     node: &Node,
     text: &mut String,
     readings: &mut Vec<Reading>,
     anchors: &mut Vec<(String, usize)>,
     limits: Limits,
+    preserve: bool,
 ) -> Result<(), Error> {
     if !matches!(
         node.name.as_str(),
@@ -37,7 +55,7 @@ pub(super) fn inline(
             let mut start = ByteOffset(text.len());
             for piece in &node.children {
                 match piece {
-                    Piece::Text(value) => text.push_str(value),
+                    Piece::Text(value) => push_text(text, value, preserve),
                     Piece::Element(child) if child.name == "rt" => {
                         let annotation = child.text();
                         check(annotation.len(), limits.block_bytes, "ruby bytes")?;
@@ -51,15 +69,19 @@ pub(super) fn inline(
                         });
                         start = ByteOffset(text.len());
                     }
-                    Piece::Element(child) => inline(child, text, readings, anchors, limits)?,
+                    Piece::Element(child) => {
+                        inline(child, text, readings, anchors, limits, preserve)?
+                    }
                 }
             }
         }
         _ => {
             for piece in &node.children {
                 match piece {
-                    Piece::Text(value) => text.push_str(value),
-                    Piece::Element(child) => inline(child, text, readings, anchors, limits)?,
+                    Piece::Text(value) => push_text(text, value, preserve),
+                    Piece::Element(child) => {
+                        inline(child, text, readings, anchors, limits, preserve)?
+                    }
                 }
                 check(text.len(), limits.block_bytes, "canonical block bytes")?;
             }

@@ -24,6 +24,13 @@ pub(super) fn parse_epub(
         .ok_or_else(|| invalid("missing EPUB rootfile"))?;
     let opf_path = resolve("", rootfile.attr("full-path")?)?;
     let package = parse_xml(&archive.text(&opf_path)?, limits)?;
+    // A title beyond storage's bound is ignored rather than failing the book.
+    document.title = package
+        .descendants("metadata")
+        .flat_map(|metadata| metadata.elements())
+        .find(|node| node.name == "title")
+        .map(|node| node.text().split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|title| !title.is_empty() && title.len() <= 4096);
     let manifest = package
         .descendants("manifest")
         .next()

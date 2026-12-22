@@ -160,6 +160,8 @@ pub struct Document {
     pub content_revision: String,
     pub parser_revision: &'static str,
     pub format: Format,
+    /// The package's authored title (EPUB `dc:title`); the caller names untitled sources.
+    pub title: Option<String>,
     pub progression: Option<String>,
     pub spine: Vec<SpineItem>,
     pub navigation: Vec<Navigation>,
