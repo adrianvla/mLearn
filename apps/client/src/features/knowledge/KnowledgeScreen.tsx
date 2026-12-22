@@ -14,7 +14,10 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, firstSense, knowledgeState, type Inspection } from '../inspector';
 import { LinguisticWord, TextColoringScope } from '../linguistic';
-import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
+import {
+  CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
+  useCollectionBulkActions, useCollectionSelection,
+} from '../collection';
 import { ActivityCapsule, ActivityNavigation } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -85,6 +88,8 @@ export function KnowledgeScreen() {
   const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'target'
     ? [{ kind: 'target' as const, targetId: item.target.summary.targetId }] : []) ?? [], [page]);
   const selection = useCollectionSelection(host.available ? host.client : null, collectionQuery, visibleItems);
+  const bulk = useCollectionBulkActions({ client: host.available ? host.client : null, selection: selection.selection,
+    blocked: selection.blocked, onChanged: () => { setAfter(null); setReload(value => value + 1); } });
   useFocusEffect(useCallback(() => {
     if (!host.available) return;
     const scope = {};
@@ -226,38 +231,30 @@ export function KnowledgeScreen() {
     onValueChange={value => router.setParams({ view: value === 'progress' ? 'progress' : undefined })} />;
   // Narrow headers keep only search; the view and language controls sit in the first body row.
   const bodyControls = compact ? <View style={styles.viewOptions}><Row>{viewControl}{languageControl}</Row></View> : null;
-  return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
-    capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
-    <ActivityNavigation active="knowledge" packageId={packageId}>
-      <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
-    </ActivityNavigation>
-    {!compact || view === 'words' ? <Row>{!compact ? viewControl : null}
-      {view === 'words' ? <><View style={styles.search}><TextField label="Search Knowledge" variant="search" placeholder="Search Knowledge" value={search} onChangeText={setSearch}
-      onSubmitEditing={() => { setAfter(null); setQuery(search); }} /></View>
-      <Button label="Search" icon="search" iconOnly={compact} size="compact" variant="secondary"
-        disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
-      {!compact ? languageControl : null}</Row> : null}
-  </>}>
-    {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
-    : view === 'progress' ? <>{bodyControls}<ProgressView client={host.client} compact={compact} language={packageId && description ? {
-      label: packages.find(item => item.id === packageId)?.displayName ?? description.label,
-      query: collectionQuery, narrowed, capabilities: description.capabilities,
-    } : null} /></>
-    : languagesLoaded && !packages.length ? <View style={styles.notice}>
-      {compact ? <Row>{viewControl}</Row> : null}
-      <Text>Install a language package to see and practise its words.</Text>
-      <Row><Button label="Get language packages" icon="package"
-        onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
-    </View> : <>
-      <View style={styles.viewOptions}>
-      <Row>
-      {compact ? viewControl : null}
-      {compact ? languageControl : null}
-      {compact ? <Button label="View options" variant="quiet" size="compact"
-        icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
-        onPress={() => setViewOptions(value => !value)} /> : null}
-      <View style={compact && !viewOptions ? styles.hidden : undefined}><Row>
-      {!compact ? <Text variant="caption" muted>View</Text> : null}
+  const selectable = host.available && view === 'words' && packages.length > 0;
+  const selectedTargetCount = selection.selection?.targetCount ?? 0;
+  // Practice sits in the selection bar from the moment selection starts, so choosing items never moves the list.
+  const practiceControls = <View style={styles.practice(compact)}>
+    <Select label="Practice" value={practiceChoice} disabled={practicePending || !selectedTargetCount || !practiceOptions.length}
+      options={[{ value: '', label: practiceOptions.length ? 'Choose what to practise' : 'Nothing to practise' },
+        ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
+      onValueChange={value => {
+        // A new choice replaces a failed start; Retry only ever resends the choice shown.
+        practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
+      }} />
+    <Button label="Practise selected" size="compact"
+      disabled={selection.blocked || practicePending || practiceCommand.current !== null || !practiceChoice || !selectedTargetCount}
+      onPress={() => void practice()} />
+    {practicePending || practiceError || practiceCommand.current
+      ? <View style={styles.barNote}>
+        {practicePending ? <Text accessibilityLiveRegion="polite">Starting selected Practice…</Text> : null}
+        {practiceError ? <FailureNotice message={practiceError.message} detail={practiceError.detail} /> : null}
+        {practiceCommand.current && !practicePending ? <Row>
+          <Button label="Retry" size="compact" variant="secondary" onPress={() => void practice()} />
+        </Row> : null}
+      </View> : null}
+  </View>;
+  const viewSelects = <>
       <Select label="Knowledge order" value={sort} size="compact" options={[
         { value: 'default', label: 'Default order' },
         { value: 'label_ascending', label: 'Entry A–Z' },
@@ -276,38 +273,52 @@ export function KnowledgeScreen() {
       <Select label="Knowledge layout" value={layout} size="compact" options={[
         { value: 'list', label: 'List' }, { value: 'grid', label: 'Grid' },
       ]} onValueChange={value => { if (value === 'list' || value === 'grid') setLayout(value); }} />
-    </Row></View>
-    {packageId ? <CollectionFilters key={packageId} client={host.client} packageId={packageId}
-      value={filter} onApply={value => { setAfter(null); setFilter(value); }} /> : null}
-      </Row>
+  </>;
+  const filters = host.available && packageId ? <CollectionFilters key={packageId} client={host.client} packageId={packageId}
+    value={filter} onApply={value => { setAfter(null); setFilter(value); }} /> : null;
+  return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
+    capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
+    <Row>
+      <ActivityNavigation active="knowledge" packageId={packageId}>
+        <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
+      </ActivityNavigation>
+      {selectable ? <><View style={styles.headerSpace} /><CollectionSelectionToggle state={selection} /></> : null}
+    </Row>
+    {!compact || view === 'words' ? <Row>{!compact ? viewControl : null}
+      {view === 'words' ? <><View style={styles.search}><TextField label="Search Knowledge" variant="search" placeholder="Search Knowledge" value={search} onChangeText={setSearch}
+      onSubmitEditing={() => { setAfter(null); setQuery(search); }} /></View>
+      <Button label="Search" icon="search" iconOnly={compact} size="compact" variant="secondary"
+        disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
+      {!compact ? languageControl : null}</Row> : null}
+    {selectable && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
+      ready={!!page && !pending} surface="knowledge" packages={packages}>{practiceControls}</CollectionSelectionBar> : null}
+  </>}>
+    {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
+    : view === 'progress' ? <>{bodyControls}<ProgressView client={host.client} compact={compact} language={packageId && description ? {
+      label: packages.find(item => item.id === packageId)?.displayName ?? description.label,
+      query: collectionQuery, narrowed, capabilities: description.capabilities,
+    } : null} /></>
+    : languagesLoaded && !packages.length ? <View style={styles.notice}>
+      {compact ? <Row>{viewControl}</Row> : null}
+      <Text>Install a language package to see and practise its words.</Text>
+      <Row><Button label="Get language packages" icon="package"
+        onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
+    </View> : <>
+      <View style={styles.viewOptions}>
+      {compact ? <>
+        <Row>{viewControl}{languageControl}
+          <Button label="View" accessibilityLabel="View options" variant="quiet" size="compact"
+            icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
+            onPress={() => setViewOptions(value => !value)} />
+          {filters}</Row>
+        {viewOptions ? <Row>{viewSelects}</Row> : null}
+      </> : <Row><Text variant="caption" muted>View</Text>{viewSelects}{filters}</Row>}
       </View>
       <View style={styles.results} accessibilityLiveRegion="polite">
-        <View style={styles.notice}><View style={styles.summary}>
+        <View style={styles.notice}>
           {page ? <Text variant="caption">{page.count.toLocaleString()} {page.count === 1 ? 'entry' : 'entries'}</Text> : null}
-          <View style={styles.selection(selection.enabled)}><CollectionSelectionControls state={selection} count={page?.count ?? 0}
-          ready={!!page && !pending} surface="knowledge" packages={packages} client={host.client}
-          onChanged={() => { setAfter(null); setReload(value => value + 1); }} /></View>
-        </View></View>
-        {selection.enabled && selection.selection?.targetCount ? <View style={styles.notice}>
-          <Row>
-            <Select label="Practice" value={practiceChoice} disabled={practicePending || !practiceOptions.length}
-              options={[{ value: '', label: practiceOptions.length ? 'Choose what to practise' : 'Nothing to practise' },
-                ...practiceOptions.map(capability => ({ value: capability.id, label: capability.label }))]}
-              onValueChange={value => {
-                // A new choice replaces a failed start; Retry only ever resends the choice shown.
-                practiceCommand.current = null; setPracticeError(null); setPracticeCapability(value);
-              }} />
-            <Button label="Practise selected" size="compact"
-              disabled={selection.blocked || practicePending || practiceCommand.current !== null || !practiceChoice}
-              onPress={() => void practice()} />
-          </Row>
-          {!practiceOptions.length ? <Text muted>The selected items have nothing they can all be practised in. Change the selection.</Text> : null}
-          {practicePending ? <Text accessibilityLiveRegion="polite">Starting selected Practice…</Text> : null}
-          {practiceError ? <FailureNotice message={practiceError.message} detail={practiceError.detail} /> : null}
-          {practiceCommand.current && !practicePending ? <Row>
-            <Button label="Retry" size="compact" variant="secondary" onPress={() => void practice()} />
-          </Row> : null}
-        </View> : null}
+          <CollectionSelectionStatus state={selection} bulk={bulk} />
+        </View>
         {pending ? <View style={styles.notice}><Text>Loading Knowledge…</Text></View> : null}
         {error ? <View style={styles.notice}><FailureNotice message={error.message} detail={error.detail}>
           <Button label="Retry Knowledge" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null}
@@ -406,10 +417,12 @@ export function KnowledgeScreen() {
 const styles = StyleSheet.create(theme => ({
   search: { flexGrow: 1, flexShrink: 1, minWidth: 220, maxWidth: '100%', flexBasis: 220 },
   viewOptions: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
-  hidden: { display: 'none' },
+  headerSpace: { flexGrow: 1 },
+  // On narrow screens Practice takes its own line in the selection bar, so the bar never wraps into a third row.
+  practice: (compact: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.compact,
+    flexBasis: compact ? '100%' : undefined }),
+  barNote: { flexBasis: '100%', gap: theme.spacing.small },
   results: { gap: 0 },
-  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
-  selection: (enabled: boolean) => ({ width: enabled ? '100%' : undefined, maxWidth: '100%', minWidth: 0, flexShrink: 1 }),
   // The collection page remains the only data window and AppShell owns scrolling.
   // Shared inline controls retain activation, Knowledge color and focus semantics.
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.tiny,

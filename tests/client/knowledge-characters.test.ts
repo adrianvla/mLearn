@@ -138,6 +138,13 @@ function bundleKnowledgeScreen() {
                     <button aria-label="Selection" onClick={() => state.setEnabled(!state.enabled)}>Selection</button>
                     <output data-testid="selected-count">{state.count}</output>
                   </>;
+                  export const useCollectionBulkActions = () => ({});
+                  export const CollectionSelectionToggle = ({ state }) =>
+                    <button aria-label="Selection" onClick={() => state.setEnabled(!state.enabled)}>Selection</button>;
+                  export const CollectionSelectionBar = ({ state, children }) => <div>
+                    <output data-testid="selected-count">{state.count}</output>{children}
+                  </div>;
+                  export const CollectionSelectionStatus = () => null;
                   export const CollectionFilters = ({ onApply }) =>
                     <button aria-label="Fixture compound filter" onClick={() =>
                       onApply({ kind: 'any', filters: [{ kind: 'material', state: 'saved' }, { kind: 'source', sourceId: 'source-7' }] })
@@ -307,6 +314,27 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await browser.close();
     }
   });
+
+test('selecting an entry keeps the list in place', { timeout: 30_000 }, async () => {
+  const bundle = await bundleKnowledgeScreen();
+  assert.ok(bundle.outputFiles[0]);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<div id="root"></div>');
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await page.getByRole('button', { name: 'Selection', exact: true }).click();
+    const row = page.getByTestId('knowledge-target-opaque-b');
+    await expect(row).toBeVisible();
+    const before = (await row.boundingBox())?.y;
+    // When the first entry is selected, nothing is inserted above the list.
+    await page.getByRole('button', { name: 'Select 木', exact: true }).click();
+    await expect(page.getByTestId('selected-count')).toHaveText('1');
+    assert.equal((await row.boundingBox())?.y, before);
+  } finally {
+    await browser.close();
+  }
+});
 
 test('selected Practice offers only what the selected targets support, and a rejected choice can be changed',
   { timeout: 30_000 }, async () => {

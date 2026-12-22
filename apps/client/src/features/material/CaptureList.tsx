@@ -34,14 +34,10 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
 }
 
-/** "In" followed by a monogram per connected external store holding the item; nothing when none do. */
+/** The capture state: "In" and the names of the connected destinations holding the item; nothing when none do. */
 function ExternalStorage({ refs, tone }: { readonly refs: readonly ExternalStorageRef[]; readonly tone: 'content' | 'media' }) {
   if (!refs.length) return null;
-  const names = refs.map(ref => ref.label).join(', ');
-  return <View accessible accessibilityLabel={`In ${names}`} style={styles.storage}>
-    <Text tone={tone} variant="caption">In</Text>
-    {refs.map(ref => <Badge key={ref.providerId} label={ref.label.slice(0, 2)} variant="label" size="compact" tone={tone} />)}
-  </View>;
+  return <Text tone={tone} variant="caption">In {refs.map(ref => ref.label).join(', ')}</Text>;
 }
 
 /** One bounded availability read and one capture owner for every source surface. */
@@ -316,7 +312,6 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
 }
 const styles = StyleSheet.create(theme => ({
   action: { gap: theme.spacing.small },
-  storage: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny },
   actionsList: { flexShrink: 1, maxWidth: '100%' },
   choice: { gap: theme.spacing.small, minWidth: 0, flexBasis: '100%' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, minWidth: 0 },

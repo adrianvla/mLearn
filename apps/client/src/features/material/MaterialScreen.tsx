@@ -17,7 +17,10 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 import { MaterialProposalReview } from './MaterialProposalReview';
 import { emptyMaterial } from './content';
-import { CollectionFilters, CollectionSelectionControls, useCollectionSelection } from '../collection';
+import {
+  CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
+  useCollectionBulkActions, useCollectionSelection,
+} from '../collection';
 import { ActivityCapsule, ActivityNavigation } from '../navigation';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
@@ -118,6 +121,8 @@ export function MaterialScreen() {
   const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'material'
     ? [{ kind: 'material' as const, id: item.material.id }] : []) ?? [], [page]);
   const selection = useCollectionSelection(host.available ? host.client : null, collectionQuery, visibleItems);
+  const bulk = useCollectionBulkActions({ client: host.available ? host.client : null, selection: selection.selection,
+    blocked: selection.blocked, onChanged: () => { setAfter(null); setReload(value => value + 1); } });
   currentItems.current = page?.items.flatMap(item => item.kind === 'material'
     ? [{ value: item.material.id, label: item.material.content.phrase || item.material.id }] : []) ?? [];
   currentWindow.current = page && loadedQuery.current === queryKey
@@ -309,6 +314,33 @@ export function MaterialScreen() {
     disabled={!packageId || !!opening?.pending} onPress={startNew} />;
   // "This source only" narrows the list only when Material was opened from a source.
   const narrowed = query !== '' || !(filter.kind === 'all' && filter.filters.length === 0) || sourceId !== null && sourceOnly || assigned;
+  const listControls = host.available ? <>
+    {page ? <Text variant="caption" muted>{page.items.length} of {page.count} {page.count === 1 ? 'item' : 'items'}</Text> : null}
+    <Button label="Refresh Material" icon="sync" iconOnly variant="quiet" size="compact" disabled={pending}
+      onPress={() => { setAfter(null); setReload(value => value + 1); }} />
+    <Button ref={proposalTrigger} label="Review proposals" variant="secondary" size="compact" onPress={() => {
+      proposalFocus.current = proposalTrigger.current;
+      setProposalSeed(null); setProposalsOpen(true);
+    }} />
+    {page?.assignments || assigned ? <Button label="Assignments" variant="secondary" size="compact"
+      icon={assigned ? 'check' : undefined}
+      accessibilityState={{ selected: assigned }} onPress={() => { setAfter(null); setAssigned(value => !value); }} /> : null}
+  </> : null;
+  const viewControls = <>
+    <Select label="Material order" value={sort} options={orders} size="compact" onValueChange={value => {
+      const selected = orders.find(item => item.value === value);
+      if (selected) { setAfter(null); setSort(selected.value); }
+    }} />
+    {/* Toggles carry their state as a check, like every other on/off chip. */}
+    <Button label="Include excluded" variant="secondary" size="compact" icon={includeExcluded ? 'check' : undefined}
+      accessibilityState={{ selected: includeExcluded }}
+      onPress={() => { setAfter(null); setIncludeExcluded(value => !value); }} />
+    {sourceId ? <Button label="This source only" variant="secondary" size="compact" icon={sourceOnly ? 'check' : undefined}
+      accessibilityState={{ selected: sourceOnly }}
+      onPress={() => { setAfter(null); setSourceOnly(value => !value); }} /> : null}
+  </>;
+  const filters = host.available ? <CollectionFilters key={collectionPackageId ?? '*'} client={host.client} packageId={collectionPackageId}
+    sourceId={sourceId} value={filter} onApply={value => { setAfter(null); setFilter(value); }} /> : null;
   const clearSearch = () => {
     setSearch(''); setQuery(''); setFilter({ kind: 'all', filters: [] });
     setSourceOnly(false); setAssigned(false); setAfter(null);
@@ -320,10 +352,11 @@ export function MaterialScreen() {
         <Text ref={collectionHeading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Material</Text>
       </ActivityNavigation>
     {host.available ? <>
-      {!compact ? <View style={styles.headerSpace} /> : null}
+      <View style={styles.headerSpace} />
       {packages.length > 1 ? <Select label="New Material language" value={packageId} size="compact"
         options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))}
         onValueChange={setPackageId} /> : null}
+      <CollectionSelectionToggle state={selection} />
       {!compact ? addMaterial : null}
     </> : null}
     </Row>
@@ -336,43 +369,21 @@ export function MaterialScreen() {
         onPress={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} />
       {compact ? addMaterial : collectionLanguage}
     </Row> : null}
+    {host.available && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
+      ready={!!page && !pending} surface="material" packages={packages} /> : null}
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View> : <>
       <View style={styles.collectionTools}>
-      <Row>
-      {compact ? collectionLanguage : null}
-      {page?.assignments || assigned ? <Button label="Assignments" variant="secondary" size="compact"
-        icon={assigned ? 'check' : undefined}
-        accessibilityState={{ selected: assigned }} onPress={() => { setAfter(null); setAssigned(value => !value); }} /> : null}
-      {compact ? <Button label="View options" variant="quiet" size="compact"
-        icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
-        onPress={() => setViewOptions(value => !value)} /> : null}
-      {page ? <Text variant="caption" muted>{page.items.length} of {page.count} {page.count === 1 ? 'item' : 'items'}</Text> : null}
-      <Button label="Refresh Material" icon="sync" iconOnly variant="quiet" size="compact" disabled={pending}
-        onPress={() => { setAfter(null); setReload(value => value + 1); }} />
-      <Button ref={proposalTrigger} label="Review proposals" variant="secondary" size="compact" onPress={() => {
-        proposalFocus.current = proposalTrigger.current;
-        setProposalSeed(null); setProposalsOpen(true);
-      }} />
-      <View style={compact && !viewOptions ? styles.hidden : undefined}><Row>
-      <Select label="Material order" value={sort} options={orders} size="compact" onValueChange={value => {
-        const selected = orders.find(item => item.value === value);
-        if (selected) { setAfter(null); setSort(selected.value); }
-      }} />
-      {/* Toggles carry their state as a check, like every other on/off chip. */}
-      <Button label="Include excluded" variant="secondary" size="compact" icon={includeExcluded ? 'check' : undefined}
-        accessibilityState={{ selected: includeExcluded }}
-        onPress={() => { setAfter(null); setIncludeExcluded(value => !value); }} />
-      {sourceId ? <Button label="This source only" variant="secondary" size="compact" icon={sourceOnly ? 'check' : undefined}
-        accessibilityState={{ selected: sourceOnly }}
-        onPress={() => { setAfter(null); setSourceOnly(value => !value); }} /> : null}
-      </Row></View>
-      <CollectionFilters key={collectionPackageId ?? '*'} client={host.client} packageId={collectionPackageId}
-        sourceId={sourceId} value={filter} onApply={value => { setAfter(null); setFilter(value); }} />
-      </Row>
-      <CollectionSelectionControls state={selection} count={page?.count ?? 0}
-        ready={!!page && !pending} surface="material" packages={packages} client={host.client}
-        onChanged={() => { setAfter(null); setReload(value => value + 1); }} />
+      {compact ? <>
+        <Row>{collectionLanguage}
+          <Button label="View" accessibilityLabel="View options" variant="quiet" size="compact"
+            icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
+            onPress={() => setViewOptions(value => !value)} />
+          {filters}</Row>
+        {viewOptions ? <Row>{viewControls}</Row> : null}
+        <Row>{listControls}</Row>
+      </> : <Row>{listControls}{viewControls}{filters}</Row>}
+      <CollectionSelectionStatus state={selection} bulk={bulk} />
       </View>
       {opening?.trigger === null && !editor ? openStatus(opening.id) : null}
       {editor ? <MaterialEditor key={editor.key} ref={editorActions} client={host.client}
@@ -499,7 +510,6 @@ const styles = StyleSheet.create(theme => ({
   search: { flexGrow: 1, flexShrink: 1, flexBasis: 220, minWidth: 220, maxWidth: '100%' },
   headerSpace: { flexGrow: 1 },
   collectionTools: { paddingHorizontal: theme.spacing.large, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
-  hidden: { display: 'none' },
   editorSelection: { flexGrow: 1, flexShrink: 1, flexBasis: 100, minWidth: 0 },
   notice: { paddingHorizontal: theme.spacing.large, gap: theme.spacing.small },
   gridInset: { padding: theme.spacing.large },
