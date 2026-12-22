@@ -7,6 +7,11 @@ import retiredBuiltIns from '../../../resources/themes/retired-built-ins.json';
 export const builtInThemes: readonly ThemeDocument[] = [quartz, darkQuartz];
 export const initialTheme: ThemeDocument = quartz;
 
+/** The theme to paint while the saved one is unknown (the runtime has not answered, or cannot): the system's appearance. */
+export function systemTheme(scheme: string | null | undefined): ThemeDocument {
+  return scheme === 'dark' ? darkQuartz : quartz;
+}
+
 // Import boundary for whole documents saved before the reference-parity rewrite.
 // ID alone is not authority: same-ID user palettes, radii and extensions remain
 // custom. Resolve untouched old presentation, never rewrite learner preferences.
@@ -66,12 +71,12 @@ export function resolveTheme(saved: ThemeDocument) {
       selected: lightSurface ? '#FFFFFFB8' : `${document.colors.text.slice(0, 7)}14`,
       surface: `${document.colors.text.slice(0, 7)}0D`,
       field: lightSurface ? '#FFFFFF80' : `${document.colors.text.slice(0, 7)}14`,
-      hover: lightSurface ? '#FFFFFFE6' : `${document.colors.text.slice(0, 7)}20`,
+      // Dark hover lifts the 8% field to 20%, so a toolbar select visibly answers the pointer.
+      hover: lightSurface ? '#FFFFFFE6' : `${document.colors.text.slice(0, 7)}33`,
       outline: lightSurface ? '#00000040' : '#FFFFFF40',
       backdrop: 'blur(8px)',
-      // WebKit blur alone misses the reference's dark backing; retain this
-      // measured tint until the native renderer's composition matches.
-      quiet: lightSurface ? 'transparent' : '#00000059',
+      // The quiet role's hover wash: the text ink at low alpha, so it shows on light and dark pages alike.
+      quiet: `${document.colors.text.slice(0, 7)}${lightSurface ? '1A' : '24'}`,
       // One height for every control that can share a row (buttons, selects, fields), so siblings align.
       // Buttons never fall below the 44 px hit target; compact only describes the dense search input.
       height: { regular: 36, compact: 32, touch: 44 },
@@ -84,7 +89,8 @@ export function resolveTheme(saved: ThemeDocument) {
       canvas },
     surfaces: { glass: lightSurface ? '#FFFFFF80' : '#82828233',
       card: lightSurface ? '#FFFFFF40' : `${document.colors.text.slice(0, 7)}04`, secondary, authored },
-    feedback: { success: lightSurface ? '#2F7D20' : '#58C333' },
+    // Light success keeps 4.5:1 on the light pane (#CACACB).
+    feedback: { success: lightSurface ? '#1F5E14' : '#58C333' },
     source: { selection: `${document.colors.accent.slice(0, 7)}33` },
     pronunciation: { high: '#E8687B', low: '#4E86CA', strokeWidth: 2,
       pill: { high: '#FF4A64', low: '#3387FF' } },
@@ -93,8 +99,11 @@ export function resolveTheme(saved: ThemeDocument) {
       text: '#E8E8E8',
       muted: '#B3B3B3',
       closeIcon: '#FFFFFFB3',
-      actionHover: '#FFFFFF26',
+      // Hover on media controls must read against their 0.125 rest fill.
+      actionHover: '#FFFFFF42',
       chrome: '#1C1C1CE6',
+      // Hovered chrome: lighter than its rest, still dense enough to keep labels at 4.5:1 over video.
+      hoverChrome: '#3A3A3AE6',
       // Keep the dark-media luminance while preserving copy contrast over white
       // page pixels. The blur remains shared with media and source inspection.
       panel: '#212121EB',
@@ -175,7 +184,9 @@ export function resolveTheme(saved: ThemeDocument) {
       section: 32 * document.spacingScale,
     },
     scrim: '#00000066',
-    pressed: { filter: 'brightness(0.86)', shadow: 'inset 0 2px 4px #00000066' },
+    // A dark inset alone vanishes on near-black fills, so dark themes add a faint inner rim.
+    pressed: { filter: 'brightness(0.86)', shadow: lightSurface ? 'inset 0 2px 4px #00000066'
+      : 'inset 0 2px 4px #000000CC, inset 0 0 0 1px #FFFFFF2E' },
   };
   return { ...theme, surfaceRoles: surfaceRoles(theme) };
 }
@@ -200,6 +211,8 @@ export interface SurfaceMaterial {
   readonly fills?: { readonly dense?: string; readonly opaque?: string };
   /** Docked surfaces draw their border only on the edges a layout gives them. */
   readonly edged?: true;
+  /** Web: light from above, layered over the fill (the Inspector's glass). */
+  readonly falloff?: string;
   readonly hover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
   readonly selected?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>> & { readonly borderWidth?: number };
 }
@@ -213,7 +226,7 @@ interface BaseTheme {
   readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
     readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
-    readonly badge: string; readonly footer: string; readonly actionHover: string; readonly metadata: string };
+    readonly badge: string; readonly footer: string; readonly actionHover: string; readonly hoverChrome: string; readonly metadata: string };
   readonly radius: number;
   readonly scrim: string;
   /** How a pressed control reads: darker and set into its surface, distinct from the lighter hover. */
@@ -256,9 +269,8 @@ function surfaceRoles(theme: BaseTheme) {
     accent: { background: `${theme.colors.accent.slice(0, 7)}1F`, border: theme.colors.accent,
       hover: { background: `${theme.colors.accent.slice(0, 7)}33` }, selected: { background: `${theme.colors.accent.slice(0, 7)}2E` },
       radius: theme.radius },
-    /** A borderless control over content that blurs what is behind it. */
-    quiet: { background: 'transparent', webBackground: theme.controls.quiet, backdrop: theme.controls.backdrop, radius: theme.radius,
-      hover: { background: theme.controls.hover } },
+    /** A borderless control with no fill at rest; only hover and press give it a surface. */
+    quiet: { background: 'transparent', radius: theme.radius, hover: { background: theme.controls.quiet } },
     /** A conversation message from someone else; its tail corner points at the sender. */
     message: { background: theme.surfaces.secondary, border: theme.colors.border, radius: theme.radius * 2 },
     /** The learner's own message. */
@@ -267,12 +279,13 @@ function surfaceRoles(theme: BaseTheme) {
      * the shadow the top sheen; tone fills come from `theme.pills`. */
     pill: { background: '#000000A6', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' },
     /** Translucent media material for large panels over a source: the Inspector, media overlays. */
-    overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted },
+    overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted,
+      falloff: 'linear-gradient(180deg, #FFFFFF14 0%, #FFFFFF05 40%, #FFFFFF00 70%)' },
     /** A docked bar inside an overlay panel, such as the Inspector's action footer. */
     overlayBar: { background: theme.media.footer, border: theme.media.border, edged: true },
     /** The same media material for small floating chrome: tooltips, popovers, counters, status chips. */
     popover: { ...media, background: theme.media.chrome, radius: theme.radius / 2, shadow: floating,
-      hover: { background: theme.media.badge } },
+      hover: { background: theme.media.hoverChrome } },
     /** Behind video and page images. */
     stage: { background: theme.media.background },
     /** Dims the page behind a modal. */
