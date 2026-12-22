@@ -11,6 +11,10 @@ about whether a screen is good; this rubric does.
 3. Inference from 1 and 2.
 
 Agent captures, earlier agent output and "before" images are never authority.
+A dated maintainer decision in "Decisions" below supersedes the approved
+screenshots where they conflict: the Knowledge decision of 2026-12-22 replaces
+the state-coloured footer pills ("Unknown", "Learning") shown in
+`inspector-internal-popover.png` and `messenger-analyzed-inspector.png`.
 If an approved screenshot contradicts a request in a task prompt, the screenshot
 wins; report the conflict instead of choosing silently.
 
