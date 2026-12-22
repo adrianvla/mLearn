@@ -307,7 +307,8 @@ export function MaterialScreen() {
   const addMaterial = <Button label="Add Material" icon="plus" iconOnly={compact} size="compact"
     testID="material-add" ref={node => { if (node) triggers.current.set('add', node); else triggers.current.delete('add'); }}
     disabled={!packageId || !!opening?.pending} onPress={startNew} />;
-  const narrowed = query !== '' || !(filter.kind === 'all' && filter.filters.length === 0) || sourceOnly || assigned;
+  // "This source only" narrows the list only when Material was opened from a source.
+  const narrowed = query !== '' || !(filter.kind === 'all' && filter.filters.length === 0) || sourceId !== null && sourceOnly || assigned;
   const clearSearch = () => {
     setSearch(''); setQuery(''); setFilter({ kind: 'all', filters: [] });
     setSourceOnly(false); setAssigned(false); setAfter(null);
@@ -472,10 +473,14 @@ export function MaterialScreen() {
         {!pending && page?.items.length === 0 ? narrowed ? <Row>
           <Text>No Material matches your search.</Text>
           <Button label="Clear search" variant="secondary" size="compact" onPress={clearSearch} />
-        </Row> : <Row>
+        </Row> : packageId ? <Row>
           <Text>No Material yet.</Text>
           <Button label="Add Material" accessibilityLabel="Add your first Material" icon="plus" size="compact"
-            disabled={!packageId || !!opening?.pending} onPress={startNew} />
+            variant="secondary" disabled={!!opening?.pending} onPress={startNew} />
+        </Row> : <Row>
+          <Text>Install a language package to add Material.</Text>
+          <Button label="Get language packages" icon="package" size="compact"
+            onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
         </Row> : null}
         {after !== null || page?.next != null ? <Row>
           <Button label="First Material page" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
