@@ -1,11 +1,12 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, Text as NativeText, View, AccessibilityInfo, findNodeHandle } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { PronunciationReading } from './PronunciationReading';
 import { wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
-import { surface } from './primitives/Surface';
+import { surface, surfaceState } from './primitives/Surface';
+import { useInteractionState } from './primitives/InteractionState';
 import type { ResolvedTheme } from '@mlearn/theme';
 
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
@@ -73,14 +74,24 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
     };
     const measure = (publish: (bounds: TextBounds) => void) =>
         ref.current?.measureInWindow((x, y, width, height) => publish({ x, y, width, height }));
-    const activate = () => measure(bounds => onActivate({ ...bounds, measure, restoreFocus }));
+    const interaction = useInteractionState();
+    // An open Inspector holds the word's subscription for as long as it shows this word.
+    const [inspections, setInspections] = useState(0);
+    const subscribe = () => {
+        setInspections(count => count + 1);
+        return () => setInspections(count => count - 1);
+    };
+    const activate = () => measure(bounds => onActivate({ ...bounds, measure, subscribe, restoreFocus }));
+    const media = variant !== 'body';
     return <Pressable
       ref={ref}
+      {...interaction.handlers}
       accessible
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? `${text}: ${status.replaceAll('_', ' ')}`}
       onPress={activate}
-      style={[styles.target, layout === 'tile' ? styles.tile : undefined]}>
+      style={[styles.target, layout === 'tile' ? styles.tile : undefined,
+        inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered ? styles.mark('hover', media) : undefined]}>
     {layout === 'tile' ? <View style={styles.tileWord}>
       {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
       {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
@@ -95,6 +106,7 @@ const styles = StyleSheet.create(theme => ({
         minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end'
     },
     tile: { width: '100%', minHeight: 72, padding: theme.spacing.small, justifyContent: 'center', alignItems: 'center' },
+    mark: (state: 'hover' | 'selected', media: boolean) => ({ ...surfaceState(theme, 'word', state, media), borderRadius: theme.surfaceRoles.word.radius }),
     tileWord: { maxWidth: '100%', position: 'relative', alignItems: 'center' },
     word: (status: string, variant: 'subtitle' | 'body') => ({
         ...theme.typography[variant],
