@@ -23,6 +23,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { MissingSource, isSourceMissing } from '../source-entry';
 
 const orders = [
   { value: 'default', label: 'Default order' },
@@ -87,7 +88,9 @@ export function MaterialScreen() {
   const [pending, setPending] = useState(false);
   const [opening, setOpening] = useState<{ id: string; pending: boolean; error: Failure | null; trigger: string | null;
     returnToOrigin: boolean; step?: MaterialStep } | null>(null);
-  const [returning, setReturning] = useState<{ material: Material; location: string; pending: boolean; error: Failure | null } | null>(null);
+  const [returning, setReturning] = useState<{
+    material: Material; location: string; pending: boolean; error: Failure | null; missing?: boolean;
+  } | null>(null);
   const [reload, setReload] = useState(0);
   const [proposalsOpen, setProposalsOpen] = useState(false);
   const [proposalSeed, setProposalSeed] = useState<Material | null>(null);
@@ -243,7 +246,8 @@ export function MaterialScreen() {
       }
     } catch (cause) {
       if (owner.current === scope && returnRequest.current === request)
-        setReturning({ material, location, pending: false, error: failure(cause, 'The source for this Material couldn’t be reopened.') });
+        setReturning({ material, location, pending: false, missing: isSourceMissing(cause),
+          error: failure(cause, 'The source for this Material couldn’t be reopened.') });
     } finally { if (returnRequest.current === request) returnRequest.current = null; }
   }
   function openStatus(id: string) {
@@ -257,7 +261,10 @@ export function MaterialScreen() {
   function returnStatus(location: string) {
     return returning?.location === location ? <>
       {returning.pending ? <Text accessibilityLiveRegion="polite">Returning to source…</Text> : null}
-      {returning.error ? <FailureNotice message={returning.error.message} detail={returning.error.detail}>
+      {/* A source that is not on this device is found again here, not retried. */}
+      {returning.missing && returning.material.content.source ? <MissingSource anchor={returning.material.content.source}
+        onLocated={() => void returnSource(returning.material, location)} onSkip={() => setReturning(null)} />
+      : returning.error ? <FailureNotice message={returning.error.message} detail={returning.error.detail}>
         <Button label="Retry" accessibilityLabel="Retry returning to source" onPress={() => void returnSource(returning.material, location)} /></FailureNotice> : null}
     </> : null;
   }
@@ -291,14 +298,21 @@ export function MaterialScreen() {
     onValueChange={value => {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setCollectionPackageId(value === '*' ? null : value);
     }} />;
+  const startNew = () => {
+    if (returnRequest.current?.location === 'editor') returnRequest.current = null;
+    setReturning(previous => previous?.location === 'editor' ? null : previous);
+    setEditor({ key: `manual:${Date.now()}`, content: emptyMaterial(packageId), trigger: 'add',
+      items: currentItems.current, window: currentWindow.current, returnToOrigin: false });
+  };
   const addMaterial = <Button label="Add Material" icon="plus" iconOnly={compact} size="compact"
     testID="material-add" ref={node => { if (node) triggers.current.set('add', node); else triggers.current.delete('add'); }}
-    disabled={!packageId || !!opening?.pending} onPress={() => {
-      if (returnRequest.current?.location === 'editor') returnRequest.current = null;
-      setReturning(previous => previous?.location === 'editor' ? null : previous);
-      setEditor({ key: `manual:${Date.now()}`, content: emptyMaterial(packageId), trigger: 'add',
-        items: currentItems.current, window: currentWindow.current, returnToOrigin: false });
-    }} />;
+    disabled={!packageId || !!opening?.pending} onPress={startNew} />;
+  // "This source only" narrows the list only when Material was opened from a source.
+  const narrowed = query !== '' || !(filter.kind === 'all' && filter.filters.length === 0) || sourceId !== null && sourceOnly || assigned;
+  const clearSearch = () => {
+    setSearch(''); setQuery(''); setFilter({ kind: 'all', filters: [] });
+    setSourceOnly(false); setAssigned(false); setAfter(null);
+  };
   return <AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
     <Row>
@@ -317,7 +331,8 @@ export function MaterialScreen() {
       <View style={styles.search}><TextField label="Search Material" testID="material-search" value={search}
         placeholder="Search Material" onChangeText={setSearch} maxLength={2048} variant="search"
         onSubmitEditing={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} /></View>
-      <Button label="Search Material" testID="material-search-submit" icon="search" iconOnly size="compact" variant="secondary" disabled={pending}
+      <Button label="Search" accessibilityLabel="Search Material" testID="material-search-submit" icon="search" iconOnly={compact}
+        size="compact" variant="secondary" disabled={pending}
         onPress={() => { setAfter(null); setQuery(search); setReload(value => value + 1); }} />
       {compact ? addMaterial : collectionLanguage}
     </Row> : null}
@@ -327,6 +342,7 @@ export function MaterialScreen() {
       <Row>
       {compact ? collectionLanguage : null}
       {page?.assignments || assigned ? <Button label="Assignments" variant="secondary" size="compact"
+        icon={assigned ? 'check' : undefined}
         accessibilityState={{ selected: assigned }} onPress={() => { setAfter(null); setAssigned(value => !value); }} /> : null}
       {compact ? <Button label="View options" variant="quiet" size="compact"
         icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
@@ -334,7 +350,7 @@ export function MaterialScreen() {
       {page ? <Text variant="caption" muted>{page.items.length} of {page.count} {page.count === 1 ? 'item' : 'items'}</Text> : null}
       <Button label="Refresh Material" icon="sync" iconOnly variant="quiet" size="compact" disabled={pending}
         onPress={() => { setAfter(null); setReload(value => value + 1); }} />
-      <Button ref={proposalTrigger} label="Review proposals" variant="quiet" size="compact" onPress={() => {
+      <Button ref={proposalTrigger} label="Review proposals" variant="secondary" size="compact" onPress={() => {
         proposalFocus.current = proposalTrigger.current;
         setProposalSeed(null); setProposalsOpen(true);
       }} />
@@ -343,9 +359,12 @@ export function MaterialScreen() {
         const selected = orders.find(item => item.value === value);
         if (selected) { setAfter(null); setSort(selected.value); }
       }} />
-      <Button label="Include excluded" variant="secondary" size="compact" accessibilityState={{ selected: includeExcluded }}
+      {/* Toggles carry their state as a check, like every other on/off chip. */}
+      <Button label="Include excluded" variant="secondary" size="compact" icon={includeExcluded ? 'check' : undefined}
+        accessibilityState={{ selected: includeExcluded }}
         onPress={() => { setAfter(null); setIncludeExcluded(value => !value); }} />
-      {sourceId ? <Button label="This source only" variant="secondary" size="compact" accessibilityState={{ selected: sourceOnly }}
+      {sourceId ? <Button label="This source only" variant="secondary" size="compact" icon={sourceOnly ? 'check' : undefined}
+        accessibilityState={{ selected: sourceOnly }}
         onPress={() => { setAfter(null); setSourceOnly(value => !value); }} /> : null}
       </Row></View>
       <CollectionFilters key={collectionPackageId ?? '*'} client={host.client} packageId={collectionPackageId}
@@ -451,7 +470,18 @@ export function MaterialScreen() {
       </View>
       </View>
       <View style={styles.notice}>
-        {!pending && page?.items.length === 0 ? <Text>No Material matches this query.</Text> : null}
+        {!pending && page?.items.length === 0 ? narrowed ? <Row>
+          <Text>No Material matches your search.</Text>
+          <Button label="Clear search" variant="secondary" size="compact" onPress={clearSearch} />
+        </Row> : packageId ? <Row>
+          <Text>No Material yet.</Text>
+          <Button label="Add Material" accessibilityLabel="Add your first Material" icon="plus" size="compact"
+            variant="secondary" disabled={!!opening?.pending} onPress={startNew} />
+        </Row> : <Row>
+          <Text>Install a language package to add Material.</Text>
+          <Button label="Get language packages" icon="package" size="compact"
+            onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
+        </Row> : null}
         {after !== null || page?.next != null ? <Row>
           <Button label="First Material page" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
           <Button label="Next Material page" variant="secondary" disabled={pending || page?.next == null} onPress={() => setAfter(page?.next ?? null)} />

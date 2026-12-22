@@ -371,7 +371,7 @@ test('source proposals retain edits and atomically recover acceptance after a lo
     await dialog.getByRole('button', { name: 'Retry proposal action', exact: true }).click();
 
     // Then: replay returns the original commit, without duplicate Material or lost edits.
-    await expect(dialog.getByTestId('material-proposal-result')).toContainText('Saved Material · committed revision 1');
+    await expect(dialog.getByTestId('material-proposal-result')).toHaveText('Saved');
     expect(submissions).toHaveLength(2);
     expect(submissions[1]).toBe(submissions[0]);
     const accepted = await client.materialProposal(pending[0].id);
@@ -503,7 +503,7 @@ test('generation cancellation bypasses a held admission and retained retry expos
     await page.setViewportSize({ width: 1080, height: 900 });
     await page.screenshot({ path: info.outputPath('generated-proposal-desktop.png') });
     await dialog.getByRole('button', { name: 'Accept proposal', exact: true }).click();
-    await expect(dialog.getByTestId('material-proposal-result')).toContainText('Saved Material · committed revision 2');
+    await expect(dialog.getByTestId('material-proposal-result')).toHaveText('Saved');
     expect((await client.material(material.material.id)).content.notes).toBe('Reviewed generated note.');
     expect((await client.materials({ after: null, sourceId: null, includeExcluded: true, query: '' })).items).toHaveLength(1);
   } finally {
@@ -579,7 +579,7 @@ test('opening an accepted replacement explicitly reloads the saved revision inst
     await dialog.getByRole('textbox', { name: 'Meaning', exact: true }).fill('Accepted replacement meaning.');
     await dialog.getByRole('button', { name: 'Save proposal', exact: true }).click();
     await dialog.getByRole('button', { name: 'Accept proposal', exact: true }).click();
-    await expect(dialog.getByTestId('material-proposal-result')).toContainText('Saved Material · committed revision 2');
+    await expect(dialog.getByTestId('material-proposal-result')).toHaveText('Saved');
 
     // When: the user explicitly chooses the now-saved Material.
     await dialog.getByRole('button', { name: 'Open saved Material', exact: true }).click();

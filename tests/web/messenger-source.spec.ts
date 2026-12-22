@@ -292,7 +292,7 @@ test('opening accepted source proposals checkpoints the conversation and preserv
   await proposals.getByRole('textbox', { name: 'Meaning', exact: true }).fill('Accepted source meaning.');
   await proposals.getByRole('button', { name: 'Save proposal', exact: true }).click();
   await proposals.getByRole('button', { name: 'Accept proposal', exact: true }).click();
-  await expect(proposals.getByTestId('material-proposal-result')).toContainText('Saved Material · committed revision 1');
+  await expect(proposals.getByTestId('material-proposal-result')).toHaveText('Saved');
   await proposals.getByRole('button', { name: 'Open saved Material', exact: true }).click();
   await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();

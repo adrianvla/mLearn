@@ -152,7 +152,9 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
           setBase(outcome.material);
           setDraft(outcome.material.content);
           setExcluded(outcome.material.excluded);
-          setReceipt(`${outcome.reused ? 'Reused' : 'Saved'} Material · committed revision ${outcome.committedRevision}${outcome.material.revision !== outcome.committedRevision ? ` · current revision ${outcome.material.revision}` : ''}`);
+          // Revision numbers are runtime bookkeeping; the learner needs to know the save landed.
+          setReceipt(outcome.reused ? 'Already saved' : outcome.material.revision !== outcome.committedRevision
+            ? 'Saved. This Material has changed since; showing the latest.' : 'Saved');
           onSaved?.(outcome.material);
           break;
       }
@@ -269,7 +271,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       <Text variant="caption">{excluded ? 'Excluded from learning' : 'Included in learning'}</Text></Row> : null}
     {base && onPropose ? <Button ref={proposeTrigger} label="Propose changes to saved Material" variant="secondary"
       disabled={pending || !!retry || mediaPending || navigationPending} onPress={() => onPropose(base, proposeTrigger.current)} /> : null}
-    {base && onAuthor ? <Button label="Author probes" variant="secondary"
+    {base && onAuthor ? <Button label="Create practice questions" variant="secondary"
       disabled={dirty || pending || mediaPending || navigationPending || base.excluded}
       onPress={() => onAuthor(base)} /> : null}
   </View>;

@@ -61,7 +61,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
       selectionId: selection.id, capabilities: [`${packageId}:listening`] }))).rejects.toThrow();
     expect((await client.reviewSessions()).map(value => value.id)).toEqual(previousSessions.map(value => value.id));
     await attachRuntimeBrowserQa(page, backend.url);
-    const start = page.getByRole('button', { name: 'Practice selected targets', exact: true });
+    const start = page.getByRole('button', { name: 'Practise selected', exact: true });
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto(`/knowledge?packageId=${packageId}`);
@@ -71,7 +71,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
       await page.getByRole('combobox', { name: /^Retained selection:/ }).click();
       const retainedIndex = (await client.collectionSelections()).findIndex(value => value.id === selection.id) + 1;
       await page.getByRole('option', { name: new RegExp(`^${retainedIndex}: ${selection.targetCount} items`) }).click();
-      await page.getByRole('combobox', { name: /^Practice capability:/ }).click();
+      await page.getByRole('combobox', { name: /^Practice:/ }).click();
       await page.getByRole('option', { name: 'Meaning', exact: true }).click();
       await expect(start).toBeEnabled();
       await capture(`collection-scope-${theme.id}`, start);
@@ -94,7 +94,7 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     await committed;
     await capture('collection-pending', page.getByText('Starting selected Practice…', { exact: true }));
     release();
-    const retry = page.getByRole('button', { name: 'Retry selected Practice', exact: true });
+    const retry = page.getByRole('button', { name: 'Retry', exact: true });
     await expect(retry).toBeVisible();
     await page.getByRole('textbox', { name: 'Search Knowledge', exact: true }).fill('bridge');
     await page.getByRole('textbox', { name: 'Search Knowledge', exact: true }).press('Enter');

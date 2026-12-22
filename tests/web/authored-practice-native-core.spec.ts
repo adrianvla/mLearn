@@ -46,7 +46,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     if (saved.status !== 'saved') throw new Error('Expected saved authoring input');
     await attachRuntimeBrowserQa(page, backend.url);
     await page.goto(`/materials?id=${saved.material.id}`);
-    const author = page.getByRole('button', { name: 'Author probes', exact: true });
+    const author = page.getByRole('button', { name: 'Create practice questions', exact: true });
     await expect(author).toBeEnabled();
     await page.getByRole('textbox', { name: 'Meaning', exact: true }).fill('Revised authored answer');
     await expect(author).toBeDisabled();

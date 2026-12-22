@@ -7,12 +7,14 @@ import { chromium, expect } from '@playwright/test';
 import type { CollectionItemId, CollectionQuery } from '@mlearn/contracts';
 import { expectFailure, failureNoticeStub } from './failure-notice-stub';
 
-test('package kind scopes both bounded pages and selection while grid/list retain target inspection identity',
-  { timeout: 30_000 }, async () => {
-    // Given the real screen with portable controls/runtime replaced at their
-    // boundaries. Opaque package kind and target IDs deliberately carry no
-    // language code, character suffix or dictionary prefix.
-    const bundle = await build({
+const PRACTICE_CHOICE = 'Practice';
+const PRACTICE_START = 'Practise selected';
+
+// The real screen with portable controls/runtime replaced at their boundaries.
+// Opaque package kind and target IDs deliberately carry no language code,
+// character suffix or dictionary prefix.
+function bundleKnowledgeScreen() {
+    return build({
       stdin: { loader: 'tsx', resolveDir: resolve('.'), contents: `
         import React from 'react';
         import { createRoot } from 'react-dom/client';
@@ -54,13 +56,16 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                 `; break;
               case '../../bootstrap/RuntimeProvider':
                 contents = `
+                  import { RuntimeError } from '@mlearn/runtime-client';
                   const kinds = [
                     { id: 'unit-v9', label: 'Script units', color: null, attribution: 'Fixture' },
                     { id: 'entry-v4', label: 'Lexical entries', color: null, attribution: 'Fixture' },
                   ];
                   const capability = { id: 'decode-v3', label: 'Decode' };
+                  // A package capability no fixture target supports.
+                  const unsupported = { id: 'listen-v2', label: 'Listen' };
                   const description = { language: 'fixture', label: 'Fixture',
-                    capabilities: [capability], annotationCapability: capability.id,
+                    capabilities: [capability, unsupported], annotationCapability: capability.id,
                     attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
                   const row = (id, headword, kind, supported) => ({
                     kind: 'target', target: { kind, summary: {
@@ -78,6 +83,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                     row('opaque-d', 'word', 'entry-v4', true),
                   ];
                   window.requests = [];
+                  window.reviews = [];
                   function kindOf(filter) {
                     if (filter.kind === 'entity_kind') return filter.id;
                     if (filter.kind === 'all') return filter.filters.map(kindOf).find(Boolean);
@@ -89,6 +95,11 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                     ] }),
                     currentCollectionPreparation: async () => null,
                     describeLanguage: async () => description,
+                    prepareReviewStart: mode => ({ commandId: 'practice-' + window.reviews.length, mode }),
+                    review: async command => {
+                      window.reviews.push(command);
+                      throw new RuntimeError('invalid_review', 'Canonical Practice omitted a requested capability');
+                    },
                     collection: async query => {
                       window.requests.push(query);
                       if (window.holdNextCollection) {
@@ -116,7 +127,8 @@ test('package kind scopes both bounded pages and selection while grid/list retai
                     const [enabled, setEnabled] = React.useState(false);
                     const [ids, setIds] = React.useState([]);
                     window.selectionInput = { query, items };
-                    return { enabled, setEnabled, count: ids.length, canToggle: true,
+                    return { enabled, setEnabled, count: ids.length, canToggle: true, blocked: false,
+                      selection: ids.length ? { id: 'selection-1', targetCount: ids.length, materialCount: 0 } : null,
                       selected: item => ids.includes(item.targetId),
                       toggle: item => setIds(old => old.includes(item.targetId)
                         ? old.filter(id => id !== item.targetId) : [...old, item.targetId]),
@@ -196,6 +208,11 @@ test('package kind scopes both bounded pages and selection while grid/list retai
         },
       }],
     });
+}
+
+test('package kind scopes both bounded pages and selection while grid/list retain target inspection identity',
+  { timeout: 30_000 }, async () => {
+    const bundle = await bundleKnowledgeScreen();
     assert.ok(bundle.outputFiles[0]);
     const browser = await chromium.launch({ headless: true });
     try {
@@ -259,7 +276,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
 
       // Native cursors are used unchanged, and changing kind returns to page one
       // rather than locally filtering the previous page or reusing its cursor.
-      await page.getByRole('button', { name: 'Next Knowledge page' }).click();
+      await page.getByRole('button', { name: 'Next page', exact: true }).click();
       await expect(page.getByTestId('knowledge-target-opaque-c')).toBeVisible();
       assert.equal(await page.evaluate('window.requests.at(-1).after'), 'opaque-cursor');
       await page.getByLabel('Knowledge entity kind').selectOption('entry-v4');
@@ -286,6 +303,42 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await page.getByLabel('Knowledge entity kind').selectOption('');
       await expect(page.getByTestId('knowledge-target-opaque-a')).toBeVisible();
       await expect(page.getByLabel('Knowledge entity kind')).toHaveValue('');
+    } finally {
+      await browser.close();
+    }
+  });
+
+test('selected Practice offers only what the selected targets support, and a rejected choice can be changed',
+  { timeout: 30_000 }, async () => {
+    const bundle = await bundleKnowledgeScreen();
+    assert.ok(bundle.outputFiles[0]);
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.setContent('<div id="root"></div>');
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+      await page.getByRole('button', { name: 'Selection', exact: true }).click();
+      await page.getByRole('button', { name: 'Select 木', exact: true }).click();
+
+      // Given a selected target that supports only one package capability, the
+      // Practice choice must not offer the capability it cannot be practised in.
+      const choice = page.getByLabel(PRACTICE_CHOICE, { exact: true });
+      await expect(choice).toBeEnabled();
+      const offered = await choice.locator('option').evaluateAll(options =>
+        options.map(option => (option as HTMLOptionElement).value).filter(Boolean));
+      assert.deepEqual(offered, ['decode-v3']);
+
+      // When the runtime still rejects the choice, the failure names a way on:
+      // no Retry resends the rejected command and the choice stays changeable.
+      await choice.selectOption('decode-v3');
+      await page.getByRole('button', { name: PRACTICE_START, exact: true }).click();
+      await expect(page.getByText('These items can’t be practised this way. Choose something else to practise.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /Retry/ })).toHaveCount(0);
+      await expect(choice).toBeEnabled();
+      assert.equal(await page.evaluate('window.reviews.length'), 1);
+      assert.deepEqual(errors, []);
     } finally {
       await browser.close();
     }

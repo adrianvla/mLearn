@@ -461,7 +461,8 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
   }, { theme, orientation, pdf, withSenses, status });
   await page.goto(home ? '/' : '/reader?id=scan-book');
   if (home) {
-    await page.getByRole('button', { name: 'Open document', exact: true }).click();
+    // The Read card leads to every way into Reader; its Open document action goes straight to the picker.
+    await page.getByRole('button', { name: 'Read', exact: true }).press('Enter');
     await expect(page.getByRole('button', { name: 'Open images', exact: true })).toBeEnabled();
     return;
   }
