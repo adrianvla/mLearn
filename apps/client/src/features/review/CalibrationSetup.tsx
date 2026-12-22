@@ -142,7 +142,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
       iconPosition="trailing" accessibilityState={{ expanded: scopeOptions }}
       onPress={() => setScopeOptions(value => !value)} />
     {scopeOptions ? <Stack>
-    <TextField label="Scope text" placeholder="All words and topics, or search to narrow" value={text} maxLength={2048}
+    <TextField label="Scope text" placeholder="Words or their meanings" value={text} maxLength={2048}
       onChangeText={value => { changed(); setText(value); }} />
     <CollectionFilters key={packageId} client={client} packageId={packageId || null} value={filter}
       onApply={value => { changed(); setFilter(value); }} />
