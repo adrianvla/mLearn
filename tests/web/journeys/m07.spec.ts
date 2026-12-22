@@ -41,7 +41,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await started;
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
-  await expect(history.getByText(/cancelled/).last()).toBeVisible();
+  await expect(history.getByText(/Reply stopped/).last()).toBeVisible();
   nativeCore.providerMode('complete');
   await page.getByRole('button', { name: 'Message actions', exact: true }).last().click();
   await page.getByRole('button', { name: 'Retry response', exact: true }).click();

@@ -74,7 +74,7 @@ test('Home releases Messenger status polling without cancelling the native gener
   const closed = nativeCore.nextProviderClose();
   await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await closed;
-  await expect(page.getByText(/· cancelled$/)).toBeVisible();
+  await expect(page.getByText(/· Reply stopped$/)).toBeVisible();
   expect(nativeCore.metadata()).toMatchObject({ providerRequests: 1, activeProvider: false });
 });
 

@@ -7,7 +7,9 @@ import { Dialog } from '@mlearn/ui/dialog';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { messageAnchor } from './messageFlow';
+import { messageStatusLabel } from './conversationPreview';
 import { ActionFeedback } from './MessengerDialogs';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { SourceActions } from '../explanation';
@@ -19,9 +21,38 @@ type Actions = {
   readonly act: (action: { readonly origin: string; readonly run: () => Promise<void> }) => Promise<void>;
   readonly refreshCurrent: () => Promise<void>;
 };
-export function MessageActions({ actions, message, conversation, packageVersion, onReply, onTrace }: {
-  readonly actions: Actions; readonly message: ConversationMessage; readonly conversation: Conversation;
-  readonly packageVersion: string | null;
+type Reply = { readonly actions: Actions; readonly message: ConversationMessage; readonly conversation: Conversation };
+
+/** Asks for a fresh response to the message this unfinished reply answered; one stable command per click. */
+function retryResponse({ actions, message, conversation }: Reply) {
+  const generationId = message.generationId;
+  if (!generationId) return;
+  let retry: ReturnType<RuntimeClient['prepareConversationRetry']> | null = null;
+  let previous: ConversationGeneration | null = null;
+  void actions.act({ origin: `message:${message.id}`, run: async () => {
+    if (!retry) {
+      const [generation, current] = await Promise.all([
+        actions.client.conversationGeneration(generationId), actions.client.conversation(conversation.id),
+      ]);
+      previous = generation;
+      retry = actions.client.prepareConversationRetry(generation, current);
+    }
+    if (!previous) return;
+    await actions.client.retryConversationGeneration(retry, previous);
+    await actions.refreshCurrent();
+  } });
+}
+
+/** An unfinished reply says what happened and offers Retry beside it. */
+export function ReplyRecovery({ actions, message, conversation, detail }: Reply & { readonly detail: string | null }) {
+  const retry = <Button label="Retry response" variant="secondary" size="compact" disabled={actions.busy}
+    onPress={() => retryResponse({ actions, message, conversation })} />;
+  return message.status === 'failed'
+    ? <FailureNotice message="This reply couldn’t be generated." detail={detail}>{retry}</FailureNotice> : retry;
+}
+
+export function MessageActions({ actions, message, conversation, packageVersion, retryable, onReply, onTrace }: Reply & {
+  readonly packageVersion: string | null; readonly retryable: boolean;
   readonly onReply: () => void; readonly onTrace?: () => void;
 }) {
   const host = useRuntime();
@@ -42,45 +73,27 @@ export function MessageActions({ actions, message, conversation, packageVersion,
       await actions.refreshCurrent();
     } });
   }
-  function retryGeneration() {
-    const generationId = message.generationId;
-    if (!generationId) return;
-    let retry: ReturnType<RuntimeClient['prepareConversationRetry']> | null = null;
-    let previous: ConversationGeneration | null = null;
-    void actions.act({ origin, run: async () => {
-      if (!retry) {
-        const [generation, current] = await Promise.all([
-          actions.client.conversationGeneration(generationId), actions.client.conversation(conversation.id),
-        ]);
-        previous = generation;
-        retry = actions.client.prepareConversationRetry(generation, current);
-      }
-      if (!previous) return;
-      await actions.client.retryConversationGeneration(retry, previous);
-      await actions.refreshCurrent();
-    } });
-  }
   const source = packageVersion && message.status === 'complete' && message.text
     ? messageAnchor(message, conversation.packageId, packageVersion, { start: 0, end: new TextEncoder().encode(message.text).length })
     : null;
   return <View>
     <Dialog open={open} onOpenChange={setOpen}
       title={message.role === 'user' ? 'Your message' : 'Message'}
-      description={`Message ${message.sequence} · ${message.status}`}
+      description={messageStatusLabel(message.status) ?? undefined}
       trigger={<Button label="Message actions" icon="more" iconOnly variant="quiet" size="compact" disabled={actions.busy} />}>
-      <Text selectable>{message.text || message.status}</Text>
+      {message.text ? <Text selectable>{message.text}</Text> : null}
       <Row>
         <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}
           onPress={() => { onReply(); setOpen(false); }} />
         {mutable ? <><Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} />
           <Button label="Delete message" variant="quiet" tone="negative" disabled={actions.busy} onPress={() => edit(true)} /></> : null}
-        <Button label="Copy message" variant="quiet" disabled={actions.busy} onPress={() => {
+        {message.text ? <Button label="Copy message" variant="secondary" disabled={actions.busy} onPress={() => {
           void actions.act({ origin, run: async () => {
             if (!host.available) throw new Error(host.reason);
             await host.copyText(message.text);
             if (alive.current) setFeedback('Copied.');
           } });
-        }} />
+        }} /> : null}
       </Row>
       {editing ? <>
         <TextField label="Message text" value={text} onChangeText={setText} multiline editable={!actions.busy} maxLength={8192} />
@@ -88,12 +101,12 @@ export function MessageActions({ actions, message, conversation, packageVersion,
           <Button label="Cancel edit" variant="quiet" disabled={actions.busy} onPress={() => { setEditing(false); setText(message.text); }} /></Row>
       </> : null}
       {message.generationId && onTrace ? <Button label="Inspect execution" variant="secondary" onPress={() => { onTrace(); setOpen(false); }} /> : null}
-      {message.generationId && ['failed', 'cancelled', 'interrupted'].includes(message.status)
-        ? <Button label="Retry response" disabled={actions.busy} onPress={retryGeneration} /> : null}
+      {retryable ? <Button label="Retry response" disabled={actions.busy}
+        onPress={() => retryResponse({ actions, message, conversation })} /> : null}
       {source ? <SourceActions client={actions.client} source={source} />
         : message.status === 'complete' ? <Text muted variant="caption">Analysis required</Text> : null}
       <ActionFeedback actions={actions} origin={origin} />
-      {feedback ? <><Text variant="caption" muted>Action feedback · not learner evidence</Text><Text selectable>{feedback}</Text></> : null}
+      {feedback ? <Text variant="caption" muted accessibilityLiveRegion="polite">{feedback}</Text> : null}
     </Dialog>
     {!open ? <ActionFeedback actions={actions} origin={origin} /> : null}
   </View>;

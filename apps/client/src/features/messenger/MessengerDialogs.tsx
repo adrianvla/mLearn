@@ -22,11 +22,15 @@ type Actions = {
   readonly origin: string;
   readonly act: (action: Action) => Promise<void>;
   readonly retry: Action | null;
+  readonly needsProvider?: boolean;
+  readonly setUpProvider?: () => void;
 };
 export function ActionFeedback({ actions, origin }: { readonly actions: Actions; readonly origin: string }) {
   if (!actions.error || actions.origin !== origin) return null;
   return <FailureNotice message={actions.error.message} detail={actions.error.detail}>
-    {actions.retry?.origin === origin ? <Button label="Retry action" size="compact" variant="secondary"
+    {actions.needsProvider && actions.setUpProvider ? <Button label="Set up provider" size="compact" variant="secondary"
+      onPress={actions.setUpProvider} />
+      : actions.retry?.origin === origin ? <Button label="Retry action" size="compact" variant="secondary"
       disabled={actions.busy} onPress={() => { if (actions.retry) void actions.act(actions.retry); }} /> : null}</FailureNotice>;
 }
 
@@ -165,8 +169,9 @@ export function ConversationEditor({ actions, conversation, people, languages, o
   </Dialog>;
 }
 
-export function ProviderDialog({ client }: { readonly client: RuntimeClient }) {
-  const [open, setOpen] = useState(false);
+export function ProviderDialog({ client, open, onOpenChange }: {
+  readonly client: RuntimeClient; readonly open: boolean; readonly onOpenChange: (open: boolean) => void;
+}) {
   const [settings, setSettings] = useState<ConversationProviderSettings | null>(null);
   const [endpoint, setEndpoint] = useState('');
   const [model, setModel] = useState('');
@@ -214,22 +219,24 @@ export function ProviderDialog({ client }: { readonly client: RuntimeClient }) {
     } catch { setError({ message: 'The session key wasn’t updated. Enter it again to retry.', detail: null }); }
     finally { setBusy(false); }
   }
-  return <Dialog open={open} onOpenChange={value => {
-    if (busy) return;
-    setOpen(value); setCredential('');
-    if (value) void load(); else { epoch.current++; pending.current = null; }
-  }} title="Conversation provider"
+  // Opened from the tools row or from a failed send's "Set up provider"; either way it loads fresh settings.
+  const loadOnOpen = useRef(load); loadOnOpen.current = load;
+  useEffect(() => {
+    setCredential('');
+    if (open) void loadOnOpen.current(); else { epoch.current++; pending.current = null; }
+  }, [open]);
+  return <Dialog open={open} onOpenChange={value => { if (!busy) onOpenChange(value); }} title="Conversation provider"
     trigger={<Button label="Provider" size="compact" variant="quiet" />}>
     <TextField testID="conversation-provider-endpoint" label="Chat completions endpoint" value={endpoint} autoCapitalize="none" autoCorrect={false}
       editable={!busy && !pending.current} onChangeText={setEndpoint} maxLength={2048} />
     <TextField testID="conversation-provider-model" label="Model" value={model} autoCapitalize="none" autoCorrect={false}
       editable={!busy && !pending.current} onChangeText={setModel} maxLength={256} />
     <Button label={pending.current ? 'Retry saving settings' : 'Save endpoint and model'} disabled={busy || !settings} onPress={() => void save()} />
-    <Text variant="caption">API key is not saved or included in traces.</Text>
+    <Text variant="caption" muted>The key is kept for this session only.</Text>
     <TextField label="Session-only API key" value={credential} onChangeText={setCredential} secureTextEntry
       autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={!busy} maxLength={4096} />
-    <Row><Button label="Set session key" disabled={busy || !credential} onPress={() => void setKey()} />
-      <Button label="Clear session key" disabled={busy} variant="secondary" onPress={() => void setKey(true)} /></Row>
+    <Row><Button label="Set session key" variant="secondary" disabled={busy || !credential} onPress={() => void setKey()} />
+      <Button label="Clear session key" disabled={busy} variant="quiet" onPress={() => void setKey(true)} /></Row>
     <Text variant="caption">{settings?.sessionCredentialReady ? 'Session credential set' : 'No session credential set'}</Text>
     {error ? <FailureNotice message={error.message} detail={error.detail}>
       {!settings ? <Button label="Retry loading settings" variant="secondary" disabled={busy} onPress={() => void load()} /> : null}</FailureNotice> : null}
@@ -268,11 +275,11 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
     {busy ? <Text accessibilityLiveRegion="polite">Reading execution trace…</Text> : null}
     {page ? <>
       <Text selectable>{page.generation.id} · {page.generation.status}</Text>
-      <Text variant="caption" selectable>Started: {page.generation.startedAtMs ?? 'not started'} · Finished: {page.generation.finishedAtMs ?? 'not finished'}</Text>
+      <Text variant="caption" selectable>Started: {clock(page.generation.startedAtMs) ?? 'not started'} · Finished: {clock(page.generation.finishedAtMs) ?? 'not finished'}</Text>
       {page.generation.error ? <Text accessibilityRole="alert">{page.generation.error}</Text> : null}
       <Text variant="caption" selectable>Source inputs: {page.inputs.map(input => `${input.id}@${input.revision}`).join(', ') || 'none'}</Text>
       {page.items.map(row => <View key={row.sequence} style={styles.trace}>
-        <Text variant="caption" muted>{row.sequence} · {row.kind} · {row.atMs}</Text>
+        <Text variant="caption" muted>{row.sequence} · {row.kind} · {clock(row.atMs)}</Text>
         <Text selectable>{row.content}</Text>
       </View>)}
       {!page.items.length ? <Text muted>No execution rows recorded.</Text> : null}
@@ -283,6 +290,8 @@ export function RuntimeTrace({ client, generationId, openRevision = 0 }: {
     {generationId ? <Button label="Refresh trace" disabled={busy} variant="quiet" onPress={() => setAttempt(value => value + 1)} /> : null}
   </Dialog>;
 }
+const clock = (ms: number | null) => ms === null ? null
+  : new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const styles = StyleSheet.create(theme => ({
   trace: { gap: theme.spacing.tiny, paddingVertical: theme.spacing.small, ...divider(theme, 'bottom') },
 }));
