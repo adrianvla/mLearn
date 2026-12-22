@@ -1,5 +1,5 @@
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import * as Primitive from '@rn-primitives/select';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from './Icon';
@@ -26,6 +26,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   const { theme } = useUnistyles();
   const portal = useContext(DialogPortalContext);
   const { height, width } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
   const items = options.map(option => <Primitive.Item key={option.value} value={option.value}
     label={option.label} aria-label={option.label}>
@@ -36,13 +37,13 @@ export function Select({ label, value, options, onValueChange, disabled = false,
       </View></Primitive.ItemIndicator>
     </View>
   </Primitive.Item>);
-  return <Primitive.Root value={selected} onValueChange={option => {
+  return <Primitive.Root value={selected} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
   }}>
     <Primitive.Trigger asChild disabled={disabled || !options.length}>
       <Button testID={testID} label={selected?.label ?? placeholder} accessibilityLabel={label}
         role="combobox" accessibilityRole="combobox"
-        accessibilityValue={{ text: selected?.label ?? placeholder }}
+        accessibilityValue={{ text: selected?.label ?? placeholder }} accessibilityState={{ expanded: open }}
         variant={variant === 'media' ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={variant === 'media' ? 'compact' : size}
         icon="chevronDown" iconPosition="trailing"
         disabled={disabled || !options.length} />

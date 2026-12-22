@@ -32,7 +32,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon: ownIcon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
@@ -42,9 +42,14 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const interaction = useInteractionState(disabled || busy);
   const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
+  // A disclosure always shows which way it opens.
+  const icon = ownIcon ?? (variant === 'disclosure' ? state.expanded ? 'chevronDown' : 'chevronRight' : undefined);
   const resolvedIconPosition = iconPosition ?? (variant === 'disclosure'
     || (icon === 'chevronRight' || icon === 'chevronDown') && state.expanded !== undefined ? 'trailing' : 'leading');
   const selected = state.selected === true;
+  // A select opens its list under the pointer on press, which takes the pointer away from the trigger;
+  // the trigger stays pressed-in while its list is open.
+  const held = pressed || state.expanded === true && (variant === 'select' || variant === 'mediaSelect' || variant === 'status');
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
@@ -68,7 +73,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), styles.interaction(variant, tone, surface, iconOnly, hovered, pressed, focused, blocked)]}>
+        joined && styles.joined(joined), styles.interaction(variant, tone, surface, iconOnly, hovered, held, focused, blocked)]}>
       {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>
@@ -77,7 +82,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
         {description ? <Text numberOfLines={1} style={styles.rowDetail}>{description}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.rowDetail}>{detail}</Text> : null}
       </View> : <>
-        {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
+        {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
         {shortcut ? <Key label={shortcut} /> : null}
       </>}

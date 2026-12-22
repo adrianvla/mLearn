@@ -17,11 +17,20 @@ export function InteractionStateOverride({ state, children }: PropsWithChildren<
 
 type FocusEventLike = { readonly target?: unknown; readonly nativeEvent?: { readonly target?: unknown } };
 
-/** Whether a focus event is keyboard focus. On the web a click or tap also focuses a control but is not
- * `:focus-visible`, so it draws no ring; a platform without that query keeps every focus. */
+/** The input that last moved focus on the web. Chromium still matches `:focus-visible` after a click on a
+ * toggle and after a menu or select hands focus back by script, so the selector alone draws rings the
+ * learner never asked for. Pointer input since the last key press means no ring. */
+let pointerLast = false;
+const page = (globalThis as { document?: { addEventListener: (type: string, listener: () => void, capture: boolean) => void } }).document;
+page?.addEventListener('pointerdown', () => { pointerLast = true; }, true);
+page?.addEventListener('keydown', () => { pointerLast = false; }, true);
+
+/** Whether a focus event is keyboard focus. On the web a click or tap also focuses a control, and a script
+ * may return focus after one; neither draws a ring. A platform without `:focus-visible` keeps every focus. */
 export function showsFocusRing(event: FocusEventLike | undefined): boolean {
   const target = (event?.target ?? event?.nativeEvent?.target) as { matches?: (selector: string) => boolean } | undefined;
-  return typeof target?.matches !== 'function' || target.matches(':focus-visible');
+  if (typeof target?.matches !== 'function') return true;
+  return !pointerLast && target.matches(':focus-visible');
 }
 
 /** The one owner of hover, press and focus for interactive controls. Spread
