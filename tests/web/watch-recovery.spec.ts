@@ -72,6 +72,24 @@ test.describe('Watch recovery and real-time inspection', () => {
     await expect(offset).toHaveValue('0');
   });
 
+  // Critic r1 Watch: at 390 the desktop control bar wrapped into two rows and its sliders were 12 px and 32 px tall.
+  test('a narrow window keeps the control bar in one row with touch-sized sliders @watch', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    const { sourceId } = await watched(page, nativeCore, directory);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+    const controls = page.getByTestId('media-controls');
+    const centres = await controls.getByRole('button').evaluateAll(buttons => buttons
+      .map(button => button.getBoundingClientRect()).filter(box => box.height > 0)
+      .map(box => box.top + box.height / 2));
+    expect(centres.length).toBeGreaterThan(3);
+    expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(2);
+    const sliders = await controls.getByRole('slider').all();
+    expect(sliders.length).toBeGreaterThan(0);
+    for (const slider of sliders) expect((await slider.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  });
+
   // Learner QA f1 BUG A: a removed package left only a Retry that could never succeed.
   test('a video whose language package was removed leads to installing it @watch @settings', async ({ page, nativeCore }) => {
     test.setTimeout(120_000);

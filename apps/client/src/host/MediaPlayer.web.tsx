@@ -2,12 +2,13 @@
 // Rust owns saved position. Range inputs adapt desktop media controls, while
 // ordinary actions use shared primitives. Native VideoView retains native input.
 import { useRef, useEffect, useState, useCallback } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { useInteractionState } from '@mlearn/ui/interaction-state';
 import { useFormFactor } from '@mlearn/ui/form-factor';
+import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
 import { surface } from '@mlearn/ui/surface';
 function timeLabel(seconds: number) {
@@ -16,18 +17,20 @@ function timeLabel(seconds: number) {
 }
 /** Keep the native range's keyboard and pointer semantics, with media-owned visuals. */
 const thumbWidth = (compact: boolean) => compact ? 10 : 4;
-function MediaRange({ label, value, maximum, onChange, valueText, compact = false }: {
+function MediaRange({ label, value, maximum, onChange, valueText, compact = false, touch = false }: {
     readonly label: string;
     readonly value: number;
     readonly maximum: number;
     readonly onChange: (value: number) => void;
     readonly valueText?: string;
     readonly compact?: boolean;
+    /** A narrow or touch layout: the slim track keeps a 44 px target around it. */
+    readonly touch?: boolean;
 }) {
     const interaction = useInteractionState(!maximum);
     const focused = interaction.state.focused;
     const ratio = maximum ? Math.min(1, Math.max(0, value / maximum)) : 0;
-    return <View style={[styles.range(compact), focused && styles.rangeFocus]}>
+    return <View style={[styles.range(compact, touch), focused && styles.rangeFocus]}>
         <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
         {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
         <View pointerEvents="none" style={styles.thumbLane(compact)}>
@@ -58,6 +61,10 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     const formFactor = useFormFactor();
     const capsule = formFactor !== 'desktop';
     const dock = capsule ? capsuleEdge : 0;
+    // A narrow window or a touch screen: the position slider gets its own row beside the time, at a touch
+    // target's height, and loudness stays with Mute and the device's keys, so the buttons keep one row.
+    const { width } = useWindowDimensions();
+    const stacked = capsule || width < dialogSidebarBreakpoint;
     const [fullscreen, setFullscreen] = useState(false);
     const [playback, setPlayback] = useState({
         position: initialPositionMs / 1000, duration: 0, playing: false, muted: false, volume: 1,
@@ -231,11 +238,11 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/>
     <View testID="media-controls" style={[styles.controls, capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
         {capsule ? <View pointerEvents="none" style={styles.capsuleMaterial} /> : null}
-        <View style={capsule ? styles.scrub : null}>
-            <View style={capsule ? styles.spacer : null}><MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
-                valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`}
+        <View style={stacked ? styles.scrub : null}>
+            <View style={stacked ? styles.spacer : null}><MediaRange label="Playback position" value={playback.position} maximum={playback.duration}
+                valueText={`${timeLabel(playback.position)} of ${timeLabel(playback.duration)}`} touch={stacked}
                 onChange={value => userSeek(value * 1000)} /></View>
-            {capsule ? time : null}
+            {stacked ? time : null}
         </View>
         <View style={styles.controlRow}>
             {leading}
@@ -245,9 +252,11 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
                 <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
                     iconOnly variant="media" size="compact" recessive
                     onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
-                <MediaRange label="Volume" compact value={playback.volume} maximum={1}
-                    onChange={value => { if (ref.current) ref.current.volume = value; }} />
-                {time}
+                {stacked ? null : <>
+                    <MediaRange label="Volume" compact value={playback.volume} maximum={1}
+                        onChange={value => { if (ref.current) ref.current.volume = value; }} />
+                    {time}
+                </>}
             </>}
             <View style={styles.spacer} />
             {controls}
@@ -272,7 +281,7 @@ const styles = StyleSheet.create(theme => ({
     },
     controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
     spacer: { flex: 1 },
-    range: (compact: boolean) => ({ height: compact ? 32 : 12, width: compact ? 96 : '100%',
+    range: (compact: boolean, touch: boolean) => ({ height: compact ? 32 : touch ? 44 : 12, width: compact ? 96 : '100%',
         justifyContent: 'center', paddingHorizontal: compact ? 0 : 3, marginRight: compact ? 8 : 0 }),
     rangeFocus: { borderRadius: 3, borderWidth: 1, borderColor: theme.media.text },
     // The volume fader (Watch golden): a recessed outlined well with a quiet inset level and a
