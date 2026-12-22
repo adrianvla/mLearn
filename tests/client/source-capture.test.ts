@@ -389,7 +389,8 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             if (request.type === 'material_eligibility') {
               if (mode === 'availability' && reads++ === 0) throw new Error('Availability unavailable');
               return JSON.stringify({ type: 'material_eligibility', items: request.targets.map(target => ({
-                target, availability: receipts.size ? { state: 'existing', materialId: 'saved', excluded: false } : { state: 'eligible' }, externalStorage: []
+                target, availability: receipts.size ? { state: 'existing', materialId: 'saved', excluded: false } : { state: 'eligible' },
+                externalStorage: receipts.size && mode === 'actions' ? [{ providerId: 'fixture.notebook', label: 'Notebook' }] : []
               })) });
             }
             if (request.type === 'capture_materials') {
@@ -560,6 +561,8 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
         }
         if (mode === 'actions') {
           await page.getByRole('button', { name: 'Capture word0', exact: true }).click();
+          // The capture state names the connected destination that holds the word, whichever it is.
+          await expect(page.getByText('In Notebook', { exact: true })).toBeVisible();
           await page.getByRole('button', { name: 'Open saved word0', exact: true }).click();
           const state = await page.evaluate(() => Reflect.get(window, 'captureState')());
           assert.equal(state.openedMaterialId, 'saved-command-0');
