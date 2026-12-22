@@ -363,11 +363,15 @@ pub(super) fn prepare(
             .collect(),
     };
     let source_path = journal.source_path(root)?;
-    let title = path
-        .file_stem()
-        .ok_or_else(|| Failure::Operation("Document filename is missing".into()))?
-        .to_string_lossy()
-        .into_owned();
+    // A source is named by its own title; only an untitled one falls back to its file name.
+    let title = match &parsed.title {
+        Some(title) => title.clone(),
+        None => path
+            .file_stem()
+            .ok_or_else(|| Failure::Operation("Document filename is missing".into()))?
+            .to_string_lossy()
+            .into_owned(),
+    };
     let mut projection = project(
         &parsed,
         id.clone(),

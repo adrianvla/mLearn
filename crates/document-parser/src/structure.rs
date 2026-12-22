@@ -1,5 +1,5 @@
 use super::*;
-use crate::inline::inline;
+use crate::inline::{inline, push_text};
 use archive::{Archive, resolve};
 use xml::{Node, Piece};
 
@@ -30,6 +30,7 @@ pub(super) fn collect_blocks(
         archive,
         styles: &styles,
         mode: None,
+        preserve: false,
         anchors: &mut anchors,
         pending: Vec::new(),
     }
@@ -46,6 +47,8 @@ struct Flow<'a, 'b> {
     archive: &'a Archive<'b>,
     styles: &'a writing::Styles,
     mode: Option<WritingMode>,
+    /// Inside `pre`, source whitespace is content.
+    preserve: bool,
     anchors: &'a mut Anchors,
     pending: Vec<String>,
 }
@@ -113,10 +116,11 @@ impl Flow<'_, '_> {
         {
             self.pending.push(id.clone());
         }
-        let inherited = self.mode;
-        self.mode = self.styles.mode(node, inherited)?;
+        let inherited = (self.mode, self.preserve);
+        self.mode = self.styles.mode(node, inherited.0)?;
+        self.preserve |= node.name == "pre";
         let result = self.walk_contents(node);
-        self.mode = inherited;
+        (self.mode, self.preserve) = inherited;
         result
     }
     fn walk_contents(&mut self, node: &Node) -> Result<(), Error> {
@@ -131,7 +135,14 @@ impl Flow<'_, '_> {
                 let mut text = String::new();
                 let mut readings = Vec::new();
                 let mut anchors = Vec::new();
-                inline(node, &mut text, &mut readings, &mut anchors, self.limits)?;
+                inline(
+                    node,
+                    &mut text,
+                    &mut readings,
+                    &mut anchors,
+                    self.limits,
+                    self.preserve,
+                )?;
                 self.flush(node, &mut text, &mut readings, &mut anchors, 0)?;
                 return Ok(());
             }
@@ -143,7 +154,7 @@ impl Flow<'_, '_> {
         let mut offset = 0usize;
         for piece in &node.children {
             match piece {
-                Piece::Text(value) => text.push_str(value),
+                Piece::Text(value) => push_text(&mut text, value, self.preserve),
                 Piece::Element(child)
                     if structural(&child.name) || matches!(child.name.as_str(), "img" | "svg") =>
                 {
@@ -161,7 +172,14 @@ impl Flow<'_, '_> {
                             self.flush(node, &mut text, &mut readings, &mut anchors, offset)?;
                         self.walk(child)?;
                     } else {
-                        inline(child, &mut text, &mut readings, &mut anchors, self.limits)?;
+                        inline(
+                            child,
+                            &mut text,
+                            &mut readings,
+                            &mut anchors,
+                            self.limits,
+                            self.preserve,
+                        )?;
                     }
                 }
             }
@@ -180,11 +198,21 @@ impl Flow<'_, '_> {
     ) -> Result<usize, Error> {
         let length = text.len();
         // Inter-element indentation has no authored reading content.
-        if text.trim().is_empty() && node.name != "pre" {
+        if text.trim().is_empty() && !self.preserve {
             text.clear();
             readings.clear();
             self.pending.extend(anchors.drain(..).map(|(id, _)| id));
             return Ok(offset.saturating_add(length));
+        }
+        if !self.preserve {
+            // The run before a block's end is collapsed but not yet trimmed.
+            text.truncate(text.trim_end_matches(' ').len());
+            for reading in readings.iter_mut() {
+                reading.end = ByteOffset(reading.end.0.min(text.len()));
+            }
+            for (_, at) in anchors.iter_mut() {
+                *at = (*at).min(text.len());
+            }
         }
         let id = if offset == 0 {
             node_id(node)?

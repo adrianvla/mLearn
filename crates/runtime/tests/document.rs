@@ -222,6 +222,19 @@ fn reopening_identical_bytes_applies_the_requested_language_without_resetting_pr
 }
 
 #[test]
+fn an_imported_epub_is_titled_by_its_package_not_its_file_name() {
+    let directory = tempfile::tempdir().unwrap();
+    let renamed = directory.path().join("renamed-book.epub");
+    std::fs::copy(fixture("epub"), &renamed).unwrap();
+    let mut runtime = open(directory.path());
+    let imported = call(
+        &mut runtime,
+        json!({"type":"open_document","path":renamed,"packageId":"org.mlearn.english"}),
+    );
+    assert_eq!(imported["window"]["source"]["title"], "A small journey");
+}
+
+#[test]
 fn imported_epub_retains_authored_ruby_images_flow_and_exact_progress_after_profile_relocation() {
     let directory = tempfile::tempdir().unwrap();
     let original = directory.path().join("selected.epub");

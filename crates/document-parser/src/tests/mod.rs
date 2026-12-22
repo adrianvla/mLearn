@@ -109,4 +109,5 @@ mod archive;
 mod fidelity;
 mod native;
 mod pdf;
+mod projection;
 mod sandbox;
