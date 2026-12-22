@@ -297,12 +297,14 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   }
   const actions = <>
     <Row tight={compact}>
+      {/* The answer sits in a panel beside the source, not a modal over it (golden reader-ocr-ai-explanation-and-magnifier). */}
       <Dialog open={open} onOpenChange={value => value ? void openExplanation() : changeOpen(false)} title="Explain selected text"
+        presentation="sidebar" modal={false}
         trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' ? 'lightbulb' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
         <Text selectable>{selected}</Text>
-        <Button label={contextOpen ? 'Hide original context' : 'Show original context'} variant="quiet"
+        <Button label="Original context" variant="disclosure" size="compact"
           accessibilityState={{ expanded: contextOpen }} onPress={() => setContextOpen(value => !value)} />
         {contextOpen ? <Text selectable variant="caption">{source.text}</Text> : null}
         <TextField testID="source-explanation-question" label="Question or correction request" value={instruction} onChangeText={setInstruction}
@@ -326,7 +328,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
               ).then(setGeneration).catch(stopFailed);
             }} /> : null}
           {!pending ? <Button label={error && !instructionChanged ? 'Retry explanation' : 'Ask another question'} onPress={retry} /> : null}
-          <Button label="Provider settings in Chats" variant="quiet" onPress={() => {
+          <Button label="Provider settings" variant="secondary" onPress={() => {
             changeOpen(false);
             router.push('../messenger');
           }} />
