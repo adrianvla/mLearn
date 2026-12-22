@@ -23,7 +23,14 @@ import { divider } from '@mlearn/ui/surface';
 
 type Draft = { readonly groups: readonly string[]; readonly deadline: string; readonly minutes: string };
 const empty: Draft = { groups: [], deadline: '', minutes: '' };
-const validDate = (value: string) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value);
+// A real calendar day: 2027-13-45 has the right shape but no such date.
+const validDate = (value: string) => {
+  if (value === '') return true;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
 const validMinutes = (value: string) => value === '' || /^[1-9]\d{0,3}$/.test(value) && Number(value) <= 1440;
 
 export function PlanScreen() {
@@ -40,6 +47,8 @@ export function PlanScreen() {
   const [coverage, setCoverage] = useState<ScopeCoverage | null>(null);
   const [prepared, setPrepared] = useState<boolean | null>(null);
   const [error, setError] = useState<Failure | null>(null);
+  // A scope change that failed: shown beside Save, and its Retry repeats that change.
+  const [scopeFailure, setScopeFailure] = useState<{ failure: Failure; retry: () => void } | null>(null);
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
   // Assessments the learner switched to self-grading; a package's checked form is the default.
@@ -98,15 +107,19 @@ export function PlanScreen() {
     setPending(true); setError(null);
     try { await action(); } catch (cause) { setError(failure(cause, message)); } finally { setPending(false); }
   }
-  const save = () => void run(async () => {
+  async function changeScope(action: () => Promise<void>, message: string, retry: () => void) {
+    setPending(true); setScopeFailure(null);
+    try { await action(); } catch (cause) { setScopeFailure({ failure: failure(cause, message), retry }); } finally { setPending(false); }
+  }
+  const save = (): void => void changeScope(async () => {
     if (!client || !goal) return;
     const stored = await client.savePlanGoal(goal);
     setGoals(previous => [...previous.filter(value => value.packageId !== stored.packageId || value.outcomeId !== stored.outcomeId), stored]);
-  }, 'Your scope couldn’t be saved.');
-  const remove = () => void run(async () => {
+  }, 'Your scope couldn’t be saved.', () => save());
+  const remove = (): void => void changeScope(async () => {
     if (!client || !saved) return;
     setGoals(await client.removePlanGoal(saved.packageId, saved.outcomeId));
-  }, 'Your scope couldn’t be removed.');
+  }, 'Your scope couldn’t be removed.', () => remove());
   const start = (assessment: AssessmentAvailability) => void run(async () => {
     if (!client || !outcome) return;
     const query = { packageId, outcomeId: outcome.id, assessmentId: assessment.assessment,
@@ -174,6 +187,10 @@ export function PlanScreen() {
           {saved ? <Button label="Remove scope" variant="quiet" disabled={pending} onPress={remove} /> : null}
           {!draft.groups.length ? <Text variant="caption" muted>Choose at least one group.</Text> : null}
         </Row>
+        {scopeFailure ? <FailureNotice message={scopeFailure.failure.message} detail={scopeFailure.failure.detail}>
+          <Button label="Retry" variant="secondary" disabled={pending}
+            onPress={scopeFailure.retry} />
+        </FailureNotice> : null}
       </Panel> : null}
       {outcome && prepared === false ? <Panel>
         <Text>Words in this language need to be prepared before coverage can be inspected.</Text>
