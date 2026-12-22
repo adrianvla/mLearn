@@ -106,7 +106,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     expect(entries).toHaveLength(24);
     expect(first.page.next).not.toBeNull();
     const language = await client.describeLanguage(packageId);
-    await expect(page.getByText(`${first.page.count} entries`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`${first.page.count.toLocaleString('en-US')} entries`, { exact: true })).toBeVisible();
     for (const entry of entries) {
       const status = entry.capabilities.includes(language.annotationCapability) ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)

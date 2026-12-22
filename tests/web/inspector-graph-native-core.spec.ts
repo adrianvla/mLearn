@@ -228,7 +228,7 @@ test('packaged characters retain their identity from Knowledge through Material 
       page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true }).click(),
     ]);
     expect(preparationResponse.ok()).toBe(true);
-    await expect(page.getByText('232031 entries', { exact: true })).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText('232,031 entries', { exact: true })).toBeVisible({ timeout: 120_000 });
     await info.attach('character-catalog.json', {
       body: JSON.stringify({ packageId, preparationMs: performance.now() - preparationStarted }),
       contentType: 'application/json',
@@ -247,7 +247,7 @@ test('packaged characters retain their identity from Knowledge through Material 
         if (width < 700) await page.getByRole('button', { name: 'View options', exact: true }).click();
         await page.getByRole('combobox', { name: /^Knowledge entity kind:/ }).click();
         await page.getByRole('option', { name: kind.label, exact: true }).click();
-        await expect(page.getByText('13108 entries', { exact: true })).toBeVisible();
+        await expect(page.getByText('13,108 entries', { exact: true })).toBeVisible();
         await page.getByRole('combobox', { name: /^Knowledge layout:/ }).click();
         await page.getByRole('option', { name: 'Grid', exact: true }).click();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

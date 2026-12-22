@@ -165,7 +165,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
     theme: dark ? builtInThemes[1] : initialTheme, practice });
   if (fromHome) {
     await page.goto(`${origin}/`);
-    await page.getByTestId('home-open-review').click();
+    await page.getByTestId('home-open-review').press('Enter');
   } else await page.goto(`${origin}/review${practice ? '?sessionId=selected-practice' : ''}`);
   if (practice) {
     // Reader already admitted this native session; entering Review must only resume it.
