@@ -6,6 +6,12 @@ import type {
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
 
+// The runtime rejects a new selection once the retained ones reach its bound, and says so;
+// only then is releasing one the learner's recovery. Every other failure keeps plain Retry.
+function full(cause: unknown): boolean {
+  return cause instanceof Error && /release an existing selection/i.test(cause.message);
+}
+
 function key(item: CollectionItemId): string {
   switch (item.kind) {
     case 'target': return item.targetId;
@@ -76,8 +82,7 @@ export function useCollectionSelection(
       const values = await client.collectionSelections();
       if (owner.current === scope) setRetained(values);
     } catch (cause) {
-      // Retained selections are bounded; releasing one is the recovery the learner can take.
-      if (owner.current === scope) setError(failure(cause, retained.length
+      if (owner.current === scope) setError(failure(cause, full(cause)
         ? 'Your selection wasn’t changed. Release an existing selection, then try again.'
         : 'Your selection wasn’t changed.'));
     } finally {
