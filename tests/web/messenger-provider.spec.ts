@@ -21,6 +21,14 @@ test('an explicitly rejected provider endpoint can be corrected in the same dial
     type: 'error', code: 'provider_unavailable',
   });
   await expect(dialog.getByRole('alert')).toBeVisible();
+  // The rejection sits with the endpoint and model it names, above the session key section.
+  const [save, alert, key] = await Promise.all([
+    dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).boundingBox(),
+    dialog.getByRole('alert').boundingBox(),
+    dialog.getByRole('textbox', { name: 'Session-only API key', exact: true }).boundingBox(),
+  ]);
+  expect(alert!.y).toBeLessThan(key!.y);
+  expect(Math.abs(alert!.y - (save!.y + save!.height))).toBeLessThan(48);
   await expect(endpoint).toBeEditable();
   await endpoint.fill(`${nativeCore.url}/v1`);
   await dialog.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
