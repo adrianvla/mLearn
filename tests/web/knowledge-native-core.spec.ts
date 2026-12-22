@@ -120,7 +120,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await page.setViewportSize({ width, height: 900 });
       for (const kind of ['document', 'video']) {
         const draft = `Unsubmitted ${kind} search at ${width}`;
-        await expect(page.getByRole('button', { name: 'Next Knowledge page', exact: true })).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Next page', exact: true })).toBeEnabled();
         await page.getByRole('textbox', { name: 'Search Knowledge', exact: true }).fill(draft);
         await page.getByRole('button', { name: 'Home', exact: true }).click();
         await page.getByRole('button', { name: `Open ${kind}`, exact: true }).click();
@@ -134,7 +134,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         await page.getByRole('button', { name: 'Home', exact: true }).click();
         await page.getByRole('button', { name: 'Knowledge', exact: true }).click();
         await expect(page.getByRole('textbox', { name: 'Search Knowledge', exact: true })).toHaveValue(draft);
-        await expect(page.getByRole('button', { name: 'Next Knowledge page', exact: true })).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Next page', exact: true })).toBeEnabled();
         await page.screenshot({ path: info.outputPath(`navigation-after-empty-${kind}-${width}.png`) });
       }
     }
@@ -143,7 +143,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
 
     // When: the user pages, inspects an entry, claims its package-selected
     // capability and captures it through the existing Inspector.
-    await page.getByRole('button', { name: 'Next Knowledge page', exact: true }).click();
+    await page.getByRole('button', { name: 'Next page', exact: true }).click();
     const second = await client.collection({ ...query, after: first.page.next });
     if (second.state !== 'ready') throw new Error('Next native collection page was not ready');
     const next = second.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
@@ -227,7 +227,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await openKnowledge(inspector);
     await closeInspector(page);
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
-    await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeDisabled();
     const target = entries.find(entry => entry.capabilities.includes(capability.id));
     if (!target) throw new Error('First page has no target supporting the captured capability');
     const word = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
@@ -325,9 +325,9 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await page.getByRole('option', { name: 'Entry Z–A', exact: true }).click();
       await page.getByRole('combobox', { name: /^Knowledge layout:/ }).click();
       await page.getByRole('option', { name: 'Grid', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'Next Knowledge page', exact: true })).toBeEnabled();
-      await page.getByRole('button', { name: 'Next Knowledge page', exact: true }).click();
-      await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'Next page', exact: true })).toBeEnabled();
+      await page.getByRole('button', { name: 'Next page', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeEnabled();
       const rows = page.locator('[data-testid^="knowledge-target-"]');
       const identities = await rows.evaluateAll(elements => elements.map(element => element.getAttribute('data-testid')));
       expect(identities).toHaveLength(24);
@@ -362,7 +362,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await expect(page.getByRole('textbox', { name: 'Search Knowledge', exact: true })).toHaveValue(knowledgeDraft);
       await expect(page.getByRole('combobox', { name: /^Knowledge order:/ })).toContainText('Entry Z–A');
       await expect(page.getByRole('combobox', { name: /^Knowledge layout:/ })).toContainText('Grid');
-      await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeEnabled();
       expect(await rows.evaluateAll(elements => elements.map(element => element.getAttribute('data-testid')))).toEqual(identities);
       const knowledgeAfterHome = await page.getByRole('textbox', { name: 'Search Knowledge', exact: true }).inputValue();
       await page.screenshot({ path: info.outputPath(`navigation-knowledge-${width}-after-home.png`) });
@@ -400,7 +400,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await expect(page.getByRole('textbox', { name: 'Search Knowledge', exact: true })).toHaveValue(knowledgeDraft);
       await expect(page.getByRole('combobox', { name: /^Knowledge order:/ })).toContainText('Entry Z–A');
       await expect(page.getByRole('combobox', { name: /^Knowledge layout:/ })).toContainText('Grid');
-      await expect(page.getByRole('button', { name: 'First Knowledge page', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeEnabled();
       expect(await rows.evaluateAll(elements => elements.map(element => element.getAttribute('data-testid')))).toEqual(identities);
       expect((await client.resumeDocument(document.source.id)).source.position).toEqual(saved);
       await switchManagement('Material', width);
