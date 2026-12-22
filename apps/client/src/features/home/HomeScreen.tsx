@@ -98,6 +98,9 @@ export function HomeScreen() {
   }
   const openRead = () => router.push({ pathname: '/reader', params: { packageId: selected } });
   const openWatch = () => router.push({ pathname: '/watch', params: { packageId: selected } });
+  // "Open document" and "Open video" open the picker in one press; the card itself leads to every way in.
+  const pickDocument = () => void sourceImport.openDocument();
+  const pickVideo = () => void sourceImport.openVideo();
   const openReview = () => router.push({ pathname: '/review', params: selected ? { packageId: selected } : {} });
   const openSync = () => router.push({ pathname: '/review', params: { packageId: selected, activity: 'calibration' } });
   const openPlan = () => router.navigate({ pathname: '/plan', params: selected ? { packageId: selected } : {} });
@@ -121,6 +124,8 @@ export function HomeScreen() {
   }
 
   const needsPackages = !!snapshot && !busy && !languages.length;
+  // An activity that needs a language says so in place rather than only greying out.
+  const languageReason = snapshot && !selected ? <Text variant="caption" muted>Needs a language package.</Text> : null;
   const sourceTools = <>
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
       options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
@@ -146,7 +151,8 @@ export function HomeScreen() {
       {touch ? <View style={styles.touchTools}>{sourceTools}</View> : <Row>{sourceTools}</Row>}
     </View>
     {touch ? null : <Row>
-      <Button label="Settings" icon="settings" variant="quiet" size="compact" onPress={openSettings} />
+      {/* Narrow windows keep the four destinations on one row. */}
+      <Button label="Settings" icon="settings" iconOnly={width < 700} variant="quiet" size="compact" onPress={openSettings} />
       <Button label="Plan" variant="quiet" size="compact" onPress={openPlan} />
       <Button label="Knowledge" variant="quiet" size="compact" onPress={openKnowledge} />
       <Button label="Material" variant="quiet" size="compact" onPress={() => router.navigate('/materials')} />
@@ -169,18 +175,22 @@ export function HomeScreen() {
       <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
           <ActivityCard title="Read" icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}
-            action={touch ? opener('Open document', openRead, busy || !selected, 'home-open-read') : undefined}>
+            action={touch ? opener('Open document', pickDocument, busy || !selected, 'home-open-read') : undefined}>
             {documents[0] ? documentRow(documents[0]) : null}
+            {languageReason}
             {touch ? null : <Button testID="home-open-read" label="Open document" icon="book"
-              variant="quiet" size="compact" disabled={busy || !selected} onPress={openRead} />}
+              variant="secondary" size="compact" disabled={busy || !selected}
+              busy={sourceImport.opening === 'document'} onPress={pickDocument} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns)}>
           <ActivityCard title="Watch" icon="video" onPress={openWatch} disabled={busy || !selected} dense={touch}
-            action={touch ? opener('Open video', openWatch, busy || !selected, 'home-open-watch') : undefined}>
+            action={touch ? opener('Open video', pickVideo, busy || !selected, 'home-open-watch') : undefined}>
             {sources[0] ? videoRow(sources[0]) : null}
+            {languageReason}
             {touch ? null : <Button testID="home-open-watch" label="Open video" icon="video"
-              variant="quiet" size="compact" disabled={busy || !selected} onPress={openWatch} />}
+              variant="secondary" size="compact" disabled={busy || !selected}
+              busy={sourceImport.opening === 'video'} onPress={pickVideo} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns)}>
@@ -197,19 +207,22 @@ export function HomeScreen() {
               <Button label="Retry conversation preview" variant="quiet" disabled={conversationPending}
                 onPress={() => setConversationReload(value => value + 1)} />
             </FailureNotice> : null}
-            {touch ? null : <Button testID="home-open-conversation" label="Conversation" variant="quiet" onPress={() => router.push('/messenger')} />}
+            {touch ? null : <Button testID="home-open-conversation" label="Conversation" icon="conversation"
+              variant="secondary" size="compact" onPress={() => router.push('/messenger')} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns, paired)}>
-          <ActivityCard title="Review" icon="book" testID="home-open-review" onPress={openReview} dense={touch}
+          <ActivityCard title="Review" icon="clock" testID="home-open-review" onPress={openReview} dense={touch}
             action={touch && !paired ? opener('Open Review', openReview) : undefined}>
-            {touch ? null : <Button label="Open Review" onPress={openReview} />}
+            {touch ? null : <Button label="Open Review" icon="clock" variant="secondary" size="compact" onPress={openReview} />}
           </ActivityCard>
         </View>
         <View style={styles.activity(columns, paired)}>
           <ActivityCard title="Word Sync" icon="sync" testID="home-open-sync" onPress={openSync} disabled={!selected} dense={touch}
             action={touch && !paired ? opener('Open Word Sync', openSync, !selected) : undefined}>
-            {touch ? null : <Button label="Open Word Sync" disabled={!selected} onPress={openSync} />}
+            {languageReason}
+            {touch ? null : <Button label="Open Word Sync" icon="sync" variant="secondary" size="compact"
+              disabled={!selected} onPress={openSync} />}
           </ActivityCard>
         </View>
       </View>
