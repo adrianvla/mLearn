@@ -91,8 +91,10 @@ for (const id of ['qa.saved-palette', initialTheme.id]) {
     await nativeCore.crashRestart();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    // The reload reopens Developer, the section in the URL; the theme choice is under General.
-    await page.getByRole('button', { name: 'General', exact: true }).click();
+    // The reload reopens Developer, the section in the URL; the theme choice is under General,
+    // chosen at this width with the section selector.
+    await page.getByRole('combobox', { name: /^Settings section/ }).click();
+    await page.getByRole('option', { name: 'General', exact: true }).click();
 
     const selector = page.getByRole('combobox', { name: /^Select theme:/ });
     await expect(selector).toBeInViewport();

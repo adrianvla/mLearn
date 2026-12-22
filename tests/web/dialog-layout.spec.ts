@@ -28,7 +28,11 @@ for (const viewport of [{ width: 1080, height: 900 }, { width: 390, height: 740 
       expect(search!.y).toBeGreaterThanOrEqual(28);
     }
     await page.getByRole('button', { name: 'On', exact: true }).click();
-    await page.getByRole('button', { name: 'Developer', exact: true }).click();
+    if (viewport.width < 700) {
+      // Narrow Settings switch sections with one selector beside the search field.
+      await page.getByRole('combobox', { name: /^Settings section/ }).click();
+      await page.getByRole('option', { name: 'Developer', exact: true }).click();
+    } else await page.getByRole('button', { name: 'Developer', exact: true }).click();
     await page.getByRole('button', { name: 'Edit theme JSON', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Custom theme' });
     await expect(dialog).toBeVisible();
