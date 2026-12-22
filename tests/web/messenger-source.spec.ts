@@ -412,9 +412,8 @@ test('Inspector explanation admits the actual selected message and source contex
   });
   const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
   await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
-  await expect(explanation.getByText('Children walked home.', { exact: true })).toBeVisible();
-  await explanation.getByRole('button', { name: 'Original context', exact: true }).click();
-  await expect(explanation.getByText('Children walked home.', { exact: true })).toHaveCount(2);
+  await expect(explanation.getByTestId('explanation-translation')).toContainText('Children walked home.');
+  await expect(explanation.getByTestId('explanation-explanation').getByText('Children walked home.', { exact: true })).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(2);
   await info.attach('actual-explanation-source.json', {
     body: JSON.stringify(command.source, null, 2), contentType: 'application/json',
