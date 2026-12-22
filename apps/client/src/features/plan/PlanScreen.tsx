@@ -31,7 +31,7 @@ export function PlanScreen() {
   const touch = useFormFactor() !== 'desktop';
   const router = useRouter();
   const params = useLocalSearchParams<{ packageId?: string; result?: string }>();
-  const [packages, setPackages] = useState<PluginSummary[]>([]);
+  const [packages, setPackages] = useState<PluginSummary[] | null>(null);
   const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
   const [description, setDescription] = useState<{ packageId: string; value: LanguageDescription } | null>(null);
   const [goals, setGoals] = useState<PlanGoal[]>([]);
@@ -134,12 +134,21 @@ export function PlanScreen() {
       </FailureNotice> : null}
       {result && client ? <AssessmentResultView client={client} sessionId={result} onPractice={practise}
         onClose={() => router.setParams({ result: '' })} /> : null}
-      {packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
+      {packages?.length === 0 ? <Panel>
+        <Text>Install a language package to plan what to learn.</Text>
+        <Row><Button label="Get language packages" icon="package"
+          onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
+      </Panel> : null}
+      {packages && packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
         options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))} /> : null}
       {client && packageId && !result ? <NextAction key={`${packageId}/${outcome?.id ?? ''}`}
         client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
       {packageId && description?.packageId === packageId && !outcomes.length
-        ? <Text>This language package defines no curriculum or list to plan against.</Text> : null}
+        ? <Panel>
+          <Text>This language has no curriculum to plan against. You can still choose words to practise in Knowledge.</Text>
+          <Row><Button label="Open Knowledge" variant="secondary"
+            onPress={() => router.navigate({ pathname: '/knowledge', params: { packageId } })} /></Row>
+        </Panel> : null}
       {outcome ? <Panel>
         {outcomes.length > 1 ? <Select label="Outcome" value={outcome.id} onValueChange={setOutcomeId}
           options={outcomes.map(item => ({ value: item.id, label: item.label }))} />

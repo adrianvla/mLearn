@@ -33,7 +33,7 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
 
   // No observed opportunity. Deferring must not invent a task or start an empty Review.
   await page.goto(`/plan?packageId=${packageId}`);
-  await expect(panel.getByText('Defer for now', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Nothing to do right now', { exact: true })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Open activity' })).toHaveCount(0);
   expect(await client.reviewSessions()).toHaveLength(0);
 
@@ -55,7 +55,7 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
   await page.screenshot({ path: info.outputPath('m13-recommendation.png') });
   await inspect();
   await expect(inspector.getByText(/^Continue reading · /)).toBeVisible();
-  await expect(inspector.getByText('Defer for now', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('Nothing to do right now', { exact: true })).toBeVisible();
   await expect(inspector.getByText(/3 independent responses/)).toBeVisible();
   const weak = await inspector.getByTestId('decision-estimate').innerText();
   await expect(inspector.getByTestId('decision-estimate')).toContainText(/plausible range \d+%–\d+%/);

@@ -19,7 +19,7 @@ const labels: Record<LearningAction['kind'], string> = {
   teach: 'Practise a gap',
   maintain: 'Practise for retention',
   diagnose: 'Check an unmeasured skill',
-  defer: 'Defer for now',
+  defer: 'Nothing to do right now',
 };
 
 const reasons: Record<LearningAction['kind'], string> = {
@@ -123,7 +123,9 @@ export function NextAction({ client, packageId, outcomeId, goalRevision }: {
     </FailureNotice> : null}
     {!decision && !problem ? <Text accessibilityLiveRegion="polite" muted>Checking next action…</Text> : null}
     {decision && selected ? <>
-      <Text variant="listTitle" accessibilityLiveRegion="polite">{labels[selected.action.kind]}</Text>
+      {/* Deferring is a state, not an action: it reads as a sentence, never as an activity title. */}
+      <Text variant={selected.action.kind === 'defer' ? 'body' : 'listTitle'} muted={selected.action.kind === 'defer'}
+        accessibilityLiveRegion="polite">{labels[selected.action.kind]}</Text>
       {'title' in selected.action ? <Text variant="caption" muted>{selected.action.title}</Text> : null}
       <Row>
         {selected.action.kind !== 'defer' ? <Button label="Open activity" disabled={starting}
