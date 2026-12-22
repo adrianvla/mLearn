@@ -9,6 +9,7 @@ import { Text } from '@mlearn/ui/text';
 import { Select } from '@mlearn/ui/select';
 import { TextField } from '@mlearn/ui/text-field';
 import { Badge } from '@mlearn/ui/badge';
+import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, firstSense, knowledgeState, type Inspection } from '../inspector';
@@ -19,6 +20,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider, surface } from '@mlearn/ui/surface';
+import { ProgressView } from './ProgressView';
 
 const preparationLabel: Record<CollectionPreparationStatus['phase'], string> = {
   preparing: 'Preparing words', cancelling: 'Stopping', succeeded: 'Words ready', cancelled: 'Preparation stopped', failed: 'Preparation failed',
@@ -27,7 +29,9 @@ const preparationLabel: Record<CollectionPreparationStatus['phase'], string> = {
 export function KnowledgeScreen() {
   const host = useRuntime();
   const router = useRouter();
-  const params = useLocalSearchParams<{ packageId?: string }>();
+  const params = useLocalSearchParams<{ packageId?: string; view?: string }>();
+  // The view lives in the URL, so a reload or a link reopens Progress.
+  const view = params.view === 'progress' ? 'progress' : 'words';
   const compact = useWindowDimensions().width < 700;
   const touch = useFormFactor() !== 'desktop';
   const [packages, setPackages] = useState<PluginSummary[]>([]);
@@ -212,31 +216,42 @@ export function KnowledgeScreen() {
     const timer = setTimeout(() => void preparationControl(false), 1000);
     return () => clearTimeout(timer);
   }, [preparation]);
-  const languageControl = <Select label="Knowledge language" value={packageId} size="compact"
+  const languageControl = !packages.length ? null : <Select label="Knowledge language" value={packageId} size="compact"
     options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))}
     onValueChange={value => {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
+  const viewControl = <SegmentedControl value={view} options={[{ value: 'words', label: 'Words' }, { value: 'progress', label: 'Progress' }]}
+    onValueChange={value => router.setParams({ view: value === 'progress' ? 'progress' : undefined })} />;
+  // Narrow headers keep only search; the view and language controls sit in the first body row.
+  const bodyControls = compact ? <View style={styles.viewOptions}><Row>{viewControl}{languageControl}</Row></View> : null;
   return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
     <ActivityNavigation active="knowledge" packageId={packageId}>
       <Text ref={heading} variant="heading" accessibilityRole="header" accessible tabIndex={-1}>Knowledge</Text>
     </ActivityNavigation>
-    <Row><View style={styles.search}><TextField label="Search Knowledge" variant="search" placeholder="Search Knowledge" value={search} onChangeText={setSearch}
+    {!compact || view === 'words' ? <Row>{!compact ? viewControl : null}
+      {view === 'words' ? <><View style={styles.search}><TextField label="Search Knowledge" variant="search" placeholder="Search Knowledge" value={search} onChangeText={setSearch}
       onSubmitEditing={() => { setAfter(null); setQuery(search); }} /></View>
       <Button label="Search" icon="search" iconOnly={compact} size="compact" variant="secondary"
-        disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} />
-      {!compact ? languageControl : null}</Row>
+        disabled={pending} onPress={() => { setAfter(null); setQuery(search); }} /></> : null}
+      {!compact ? languageControl : null}</Row> : null}
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
+    : view === 'progress' ? <>{bodyControls}<ProgressView client={host.client} compact={compact} language={packageId && description ? {
+      label: packages.find(item => item.id === packageId)?.displayName ?? description.label,
+      query: collectionQuery, narrowed, capabilities: description.capabilities,
+    } : null} /></>
     : languagesLoaded && !packages.length ? <View style={styles.notice}>
+      {compact ? <Row>{viewControl}</Row> : null}
       <Text>Install a language package to see and practise its words.</Text>
       <Row><Button label="Get language packages" icon="package"
         onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
     </View> : <>
       <View style={styles.viewOptions}>
       <Row>
+      {compact ? viewControl : null}
       {compact ? languageControl : null}
       {compact ? <Button label="View options" variant="quiet" size="compact"
         icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
