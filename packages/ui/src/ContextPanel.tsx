@@ -178,7 +178,10 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     scrollEventThrottle={32}
                                     onLayout={event => { const viewport = event.nativeEvent.layout.height; setBodyExtent(extent => extent.viewport === viewport ? extent : { ...extent, viewport }); }}
                                     onContentSizeChange={(_, content) => setBodyExtent(extent => extent.content === content ? extent : { ...extent, content })}
-                                    onScroll={event => { const offset = event.nativeEvent.contentOffset.y; setBodyExtent(extent => extent.offset === offset ? extent : { ...extent, offset }); }}>
+                                    onScroll={event => {
+                                        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+                                        setBodyExtent({ viewport: layoutMeasurement.height, content: contentSize.height, offset: contentOffset.y });
+                                    }}>
                                     {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
