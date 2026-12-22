@@ -2,6 +2,7 @@ import type { ResolvedTheme, SurfaceMaterial, SurfaceRole } from '@mlearn/theme'
 import { webRole } from './DocumentSurface';
 import { byFlag, type Capability, type SurfaceLayer } from './Capability';
 import type { InteractionState } from './InteractionState';
+import { black, contrast, css, legibleOn, mix, parseHex, white } from './Contrast';
 
 export type { SurfaceRole } from '@mlearn/theme';
 export type SurfaceEdge = 'top' | 'bottom' | 'left' | 'right';
@@ -137,15 +138,31 @@ export function pill(theme: ResolvedTheme, material: PillMaterial) {
       : material.quiet === 'media' ? theme.media.badge : theme.controls.surface };
   }
   if ('hue' in material) {
-    const channels = [1, 3, 5].map(offset => Number.parseInt(material.hue.slice(offset, offset + 2), 16)).join(',');
-    const tint = (alpha: number) => `rgba(${channels},${alpha})`;
-    return { borderRadius: role.radius, backgroundColor: tint(0.2),
-      _web: { backgroundImage: `linear-gradient(${tint(0.32)}, ${tint(0.18)}), linear-gradient(${role.background}, ${role.background})`, boxShadow: sheen } };
+    const { hue, floor } = hueLayers(theme, material.hue);
+    const tint = (alpha: number) => `rgba(${hue.map(Math.round).join(',')},${alpha})`;
+    // Opaque under its tint: the page never shows through, so `hueInk` can certify the label on the pill itself.
+    return { borderRadius: role.radius, backgroundColor: css(mix(hue, floor, hueTint.middle)),
+      _web: { backgroundImage: `linear-gradient(${tint(hueTint.top)}, ${tint(hueTint.bottom)}), linear-gradient(${css(floor)}, ${css(floor)})`, boxShadow: sheen } };
   }
   const colors = (material.palette === 'media' ? theme.media.pills : theme.pills)[material.tone];
   if (material.hovered) return { backgroundColor: colors.top, borderColor: colors.top, _web: { filter: 'brightness(1.08)' } };
   return { borderRadius: role.radius, backgroundColor: colors.surface, borderColor: colors.top,
     _web: { ...webRole('pill'), backgroundImage: `linear-gradient(${colors.top}, ${colors.surface})`, boxShadow: sheen } };
+}
+
+const hueTint = { top: 0.32, middle: 0.25, bottom: 0.18 };
+const hueLayers = (theme: ResolvedTheme, hue: string) => {
+  const floor = parseHex(theme.surfaceRoles.pill.background) ?? black;
+  return { hue: parseHex(hue) ?? floor, floor };
+};
+
+/** The label ink for a package hue's pill: the hue lifted toward white, then on toward white or black (whichever the
+ * pill favours) until it reads at 4.5:1 on the pill's weakest point of its tint gradient. */
+export function hueInk(theme: ResolvedTheme, color: string) {
+  const { hue, floor } = hueLayers(theme, color);
+  const [top, bottom] = [mix(hue, floor, hueTint.top), mix(hue, floor, hueTint.bottom)];
+  const toward = contrast(white, top) >= contrast(black, top) ? white : black;
+  return css(legibleOn(mix(hue, white, 0.7), toward, toward === white ? top : bottom));
 }
 
 /** A role's corner radius alone, for a hit area or clip that must follow the surface it covers. */

@@ -3,10 +3,50 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
-import { chromium, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import { chromium, expect, type Page } from '@playwright/test';
 
-test('package-colored labels remain readable on content and media surfaces in both themes', { timeout: 30_000 }, async () => {
+const luminance = ([r, g, b]: readonly number[]) => {
+  const [red, green, blue] = [r, g, b].map(channel => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+const contrast = (a: readonly number[], b: readonly number[]) => {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+};
+
+/** Each label's ink against every rendered pixel of its pill's middle band, inks hidden for one screenshot:
+ * gradients and the page showing through are measured as drawn. */
+async function lowestContrasts(page: Page) {
+  const labels = await page.evaluate(() => [...document.querySelectorAll('span')].filter(node => /^#[0-9A-F]{6}$/.test(node.textContent ?? ''))
+    .map(node => {
+      const ink = getComputedStyle(node).color.match(/\d+/g)!.map(Number);
+      const { x, y, width, height } = node.parentElement!.getBoundingClientRect();
+      node.style.color = 'transparent';
+      return { label: node.textContent!, ink, box: { x: x + scrollX, y: y + scrollY, width, height } };
+    }));
+  const png = (await page.screenshot({ fullPage: true })).toString('base64');
+  const bands = await page.evaluate(async ({ source, boxes }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${source}`;
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return boxes.map(box => {
+      const { data, width } = context.getImageData(Math.round(box.x + box.width / 4), Math.round(box.y + 2),
+        Math.round(box.width / 2), Math.round(box.height - 4));
+      const band: number[][] = [];
+      for (let at = 0; at < data.length; at += 4) band.push([data[at], data[at + 1], data[at + 2]]);
+      return width ? band : [];
+    });
+  }, { source: png, boxes: labels.map(item => item.box) });
+  return labels.map((item, index) => ({ label: item.label, lowest: Math.min(...bands[index].map(pixel => contrast(item.ink, pixel))) }));
+}
+
+test('package-colored labels remain readable on content and media surfaces in both themes', { timeout: 60_000 }, async () => {
   const bundle = await build({
     stdin: { loader: 'tsx', resolveDir: resolve('.'), contents: `
       import React from 'react';
@@ -19,10 +59,10 @@ test('package-colored labels remain readable on content and media surfaces in bo
         {builtInThemes.map(document => {
           const theme = resolveTheme(document);
           return <ThemeFixture key={document.id} value={theme}>
-            {['content', 'media'].map(tone => <section key={tone}
-              style={{padding:12,background:tone === 'media' ? '#212121' : theme.colors.surface}}>
-              {colors.map(color => <Badge key={color} label={color} color={color} tone={tone} variant="label" />)}
-            </section>)}
+            {[['content', theme.colors.surface], ['media', '#212121'], ['media', '#FFFFFF'], ['content', '#000000']].map(([tone, page]) =>
+              <section key={tone + page} style={{padding:12,background:page}}>
+                {colors.map(color => <Badge key={color} label={color} color={color} tone={tone} variant="label" />)}
+              </section>)}
           </ThemeFixture>;
         })}
       </>);
@@ -63,11 +103,13 @@ test('package-colored labels remain readable on content and media surfaces in bo
     const page = await context.newPage();
     await page.setContent('<main id="root"></main>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
-    await expect(page.getByText('#FF0000', { exact: true })).toHaveCount(4);
-    const contrast = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
-    assert.deepEqual(contrast.violations, []);
+    await expect(page.getByText('#FF0000', { exact: true })).toHaveCount(8);
+    // Measured from pixels: axe reports text over a gradient as incomplete, never as a violation.
     const red = await page.getByText('#FF0000', { exact: true }).first().evaluate(node =>
       node.parentElement ? getComputedStyle(node.parentElement).backgroundColor.match(/\d+/g)?.map(Number) : null);
+    const measured = await lowestContrasts(page);
+    assert.equal(measured.length, 56);
+    assert.deepEqual(measured.filter(item => item.lowest < 4.5).map(item => `${item.label} ${item.lowest.toFixed(2)}:1`), []);
     const [r, g, b] = red ?? [];
     assert.ok(r !== undefined && g !== undefined && b !== undefined);
     assert.ok(r > g && r > b, 'The package hue remains visible in its label surface');

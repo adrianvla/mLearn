@@ -64,5 +64,6 @@ const styles = StyleSheet.create(theme => ({
   content: { padding: theme.spacing.large, gap: theme.spacing.small },
   header: { gap: theme.spacing.tiny },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.medium, paddingVertical: theme.spacing.small },
-  control: { gap: theme.spacing.tiny, minWidth: 180 },
+  // A control never outgrows the page: a long segmented control gives way instead of touching the edge.
+  control: { gap: theme.spacing.tiny, minWidth: 180, maxWidth: '100%' },
 }));
