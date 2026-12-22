@@ -22,6 +22,8 @@ export function Devices({ client }: { client: RuntimeClient }) {
   const [busy, setBusy] = useState<DeviceCommand['kind'] | null>(null);
   const [searched, setSearched] = useState(false);
   const [failed, setFailed] = useState(false);
+  // An invitation the other device closed without pairing: its PIN was used (wrong) or it expired.
+  const [spent, setSpent] = useState(false);
   useEffect(() => {
     let active = true;
     void client.devices({ kind: 'status' }).then(s => { if (active) setState(s); })
@@ -36,14 +38,20 @@ export function Devices({ client }: { client: RuntimeClient }) {
     let active = true;
     // The other device completes the invitation; follow it until it closes or expires.
     const follow = setTimeout(() => {
-      void client.devices({ kind: 'status' }).then(s => { if (active) setState(s); })
-        .catch(() => { if (active) setFailed(true); });
+      void client.devices({ kind: 'status' }).then(s => {
+        if (!active) return;
+        // A pairing that went through adds a peer or records its sync; anything else closed unused.
+        const paired = s.peers.some(p => state?.peers.find(o => o.id === p.id)?.lastSync !== p.lastSync);
+        if (state?.address && !s.address && !paired) setSpent(true);
+        setState(s);
+      }).catch(() => { if (active) setFailed(true); });
     }, 1000);
     return () => { active = false; clearTimeout(follow); };
   }, [client, open, state]);
   async function run(command: DeviceCommand) {
     setBusy(command.kind);
     setFailed(false);
+    setSpent(false);
     setSearched(false);
     try {
       const next = await client.devices(command);
@@ -59,7 +67,8 @@ export function Devices({ client }: { client: RuntimeClient }) {
   }
   return <>
     <Section title="Local sync">
-      {failed || state?.failed ? <Text accessibilityRole="alert">Connection failed. Check both devices and try again.</Text> : null}
+      {spent ? <Text accessibilityRole="alert">That PIN was used or has expired. Show a new PIN to try again.</Text>
+        : failed || state?.failed ? <Text accessibilityRole="alert">Connection failed. Check both devices and try again.</Text> : null}
       {state?.address ? <>
         <SettingRow label={state.address} description={<Text muted variant="detail">Open for two minutes</Text>}>
           {state.pin ? <Text testID="device-pin" variant="heading">{state.pin}</Text> : <Text>Waiting for the paired device</Text>}

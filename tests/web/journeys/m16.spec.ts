@@ -154,8 +154,8 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     await page.getByLabel('AnkiConnect address', { exact: true }).fill(anki.url);
     await page.getByLabel('Deck', { exact: true }).fill('Vocabulary');
     await page.getByRole('button', { name: 'Save Anki settings', exact: true }).click();
-    // The connection check itself shows the state.
-    await expect(page.getByTestId('anki-status')).toHaveAccessibleName('Connected');
+    // The state is shown beside the check, never as the check button itself.
+    await expect(page.getByTestId('anki-status')).toHaveText('Connected');
     await page.getByRole('button', { name: 'Get notes', exact: true }).click();
     await expect(page.getByText(/^2 of 2 notes · 1 added · 0 already here · 1 past reviews kept$/)).toBeVisible({ timeout: 60_000 });
     await page.getByRole('button', { name: 'Details (1)', exact: true }).click();
@@ -169,13 +169,13 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
 
     // The peer goes away: local Material and links stay, and the state says so in place.
     await anki.close();
-    await page.getByTestId('anki-status').click();
-    await expect(page.getByTestId('anki-status')).toHaveAccessibleName('Not connected');
-    // Why, and what stays usable, is on the button's tooltip rather than narrated below it.
-    await page.mouse.move(0, 0);
-    await page.getByTestId('anki-status').hover();
-    await expect(page.getByTestId('tooltip')).toContainText('Anki isn’t reachable. Open Anki with AnkiConnect, then check again.');
-    await expect(page.getByTestId('tooltip')).toContainText('3 items stay available here while Anki is closed.');
+    await page.getByRole('button', { name: 'Check connection', exact: true }).click();
+    // Why, and what stays usable, is visible without hover (touch has none), with the recovery beside it.
+    const status = page.getByTestId('anki-status');
+    await expect(status).toContainText('Anki isn’t reachable. Open Anki with AnkiConnect, then check again.');
+    await expect(status).toContainText('3 items stay available here while Anki is closed.');
+    await expect(status.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check connection', exact: true })).toHaveCount(0);
     expect((await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true })).items).toHaveLength(3);
     await page.screenshot({ path: info.outputPath('m16-peer-missing.png') });
 

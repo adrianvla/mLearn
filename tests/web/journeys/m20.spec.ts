@@ -95,6 +95,11 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
 
     // Disconnect removes the overlay only; personal content is untouched.
     await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    // One click only asks; the account stays until the learner confirms.
+    const confirm = page.getByRole('dialog', { name: 'Disconnect North College?' });
+    await expect(confirm).toBeVisible();
+    expect(await client.managed()).toHaveLength(1);
+    await confirm.getByRole('button', { name: 'Disconnect', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'North College' })).toHaveCount(0);
     const materials = await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true });
     expect(materials.items.some(item => item.id === personal.material.id && item.content.phrase === 'my private note')).toBe(true);

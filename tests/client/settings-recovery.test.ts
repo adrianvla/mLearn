@@ -1,0 +1,185 @@
+/// <reference types="node" />
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { build } from 'esbuild';
+import { chromium, expect, type Page } from '@playwright/test';
+import { RuntimeError } from '../../packages/runtime-client/src/errors';
+import { exchangeFailure } from '../../apps/client/src/features/exchange/copy';
+import { failureNoticeStub } from './failure-notice-stub';
+
+test('a refused profile folder is named as a folder, with the runtime reason only under Details', () => {
+  const cause = new RuntimeError('exchange_rejected', 'The file can\'t be opened');
+  const folder = exchangeFailure(cause, 'This folder couldn’t be checked.', 'folder');
+  assert.match(folder.message, /^This folder can’t be imported\./);
+  assert.doesNotMatch(folder.message, /\bfile\b/);
+  assert.match(folder.detail ?? '', /The file can't be opened/);
+  assert.match(exchangeFailure(cause, 'This file couldn’t be checked.').message, /^This file can’t be imported\./);
+});
+
+/** Real Settings feature components over a fake runtime client, with presentation-only stand-ins for @mlearn/ui. */
+async function mount(contents: string) {
+  const bundle = await build({
+    stdin: { loader: 'tsx', resolveDir: resolve('.'), contents: `
+      import React from 'react';
+      import { createRoot } from 'react-dom/client';
+      ${contents}
+    ` },
+    bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
+    define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_PUBLIC_MLEARN_METRICS': '"0"' },
+    plugins: [{
+      name: 'presentation-stand-ins',
+      setup(builder) {
+        builder.onResolve({ filter: /^\.\.\/linguistic$/ }, () => ({ path: 'linguistic', namespace: 'linguistic' }));
+        builder.onLoad({ filter: /.*/, namespace: 'linguistic' }, () => ({ contents: 'export const forgetTextColoring = () => {};' }));
+        builder.onResolve({ filter: /^(react-native(-unistyles)?|@mlearn\/ui\/.*)$/ }, args => ({ path: args.path, namespace: 'presentation' }));
+        builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
+          loader: 'tsx', resolveDir: resolve('.'), contents: `
+            import React from 'react';
+            export const View = ({ children }) => <div>{children}</div>;
+            export const StyleSheet = { create: () => ({}) };
+            ${failureNoticeStub}
+            export const Text = ({ children, accessibilityRole, testID }) => <span role={accessibilityRole} data-testid={testID}>{children}</span>;
+            export const Button = ({ label, accessibilityLabel, accessibilityHint, disabled, onPress }) =>
+              <button aria-label={accessibilityLabel ?? label} title={accessibilityHint} disabled={disabled} onClick={onPress}>{label}</button>;
+            export const TextField = ({ label, value, onChangeText, editable }) =>
+              <input aria-label={label} value={value} disabled={editable === false} onChange={event => onChangeText(event.target.value)} />;
+            export const Select = ({ label, value, options, disabled, onValueChange }) => <select aria-label={label}
+              value={value} disabled={disabled} onChange={event => onValueChange(event.target.value)}>
+              <option value="" />{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>;
+            export const Dialog = ({ open, onOpenChange, title, trigger, children }) => <>
+              {React.cloneElement(trigger, { onPress: () => onOpenChange(true) })}
+              {open ? <div role="dialog" aria-label={title}>{children}</div> : null}
+            </>;
+            export const Progress = () => null;
+            export const Section = ({ title, children }) => <section aria-label={title}><h2>{title}</h2>{children}</section>;
+            export const SettingRow = ({ label, description, children }) => <div data-row={label}><span>{label}</span>{description}{children}</div>;
+            export const Row = ({ children }) => <div>{children}</div>;
+            export const Stack = ({ children }) => <div>{children}</div>;
+            export const Facts = ({ facts }) => <dl>{facts.map(fact => <dd key={fact.label}>{fact.value}</dd>)}</dl>;
+          `,
+        }));
+      },
+    }],
+  });
+  const script = bundle.outputFiles[0];
+  assert.ok(script);
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setContent('<div id="root"></div>');
+  await page.addScriptTag({ content: script.text });
+  return { page, errors, close: () => browser.close() };
+}
+
+const calls = (page: Page): Promise<unknown[]> => page.evaluate(() => Reflect.get(window, 'calls'));
+
+test('managed accounts: a malformed address is answered beside Connect and Disconnect needs confirmation', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { ManagedAccounts } from './apps/client/src/features/settings/ManagedAccounts';
+    const calls = []; window.calls = calls;
+    let accounts = [{ id: 'north', institution: 'North College', issuer: 'https://north.example/', assignments: [],
+      completion: true, performance: false, detail: false, required: [], pending: 0 }];
+    const client = { managed: async action => {
+      if (action) calls.push(action.kind);
+      if (action?.kind === 'disconnect') accounts = [];
+      return accounts;
+    } };
+    createRoot(document.getElementById('root')).render(<ManagedAccounts client={client} />);
+  `);
+  try {
+    const connect = page.getByRole('region', { name: 'Connect an institution' });
+    await connect.getByLabel('Institution address').fill('not an address');
+    await connect.getByLabel('Access token').fill('token');
+    await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(connect.getByRole('alert')).toHaveText('Enter the institution’s address, like https://school.example.');
+    assert.deepEqual(await calls(page), []);
+
+    const account = page.getByRole('region', { name: 'North College' });
+    await account.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    const confirm = page.getByRole('dialog', { name: 'Disconnect North College?' });
+    await expect(confirm).toBeVisible();
+    assert.deepEqual(await calls(page), []);
+    await confirm.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await expect(account).toHaveCount(0);
+    assert.deepEqual(await calls(page), ['disconnect']);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('devices: an invitation the other device closed without pairing tells the host why', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { Devices } from './apps/client/src/features/settings/Devices';
+    const base = { port: null, address: null, pin: null, failed: false, nearby: [], peers: [], relay: null, conflicts: [], warnLimit: false };
+    let state = base;
+    window.closeInvitation = () => { state = { ...base, failed: true }; };
+    const client = { devices: async command => {
+      if (command.kind === 'receive') state = { ...base, port: 4100, address: '192.168.1.2:4100', pin: '12345678' };
+      return state;
+    } };
+    createRoot(document.getElementById('root')).render(<Devices client={client} />);
+  `);
+  try {
+    await page.getByRole('button', { name: 'Show pairing PIN', exact: true }).click();
+    await expect(page.getByTestId('device-pin')).toHaveText('12345678');
+    // The phone used the PIN wrongly: the runtime closes the one-use invitation.
+    await page.evaluate(() => Reflect.get(window, 'closeInvitation')());
+    await expect(page.getByRole('alert')).toHaveText('That PIN was used or has expired. Show a new PIN to try again.');
+    await expect(page.getByRole('button', { name: 'Show pairing PIN', exact: true })).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('anki: why the connection failed and what stays usable is visible without hover, with one recovery', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { AnkiConnection } from './apps/client/src/features/exchange/AnkiConnection';
+    const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', readingField: '', meaningField: 'Back' };
+    const client = {
+      ankiSettings: async () => settings,
+      checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),
+    };
+    createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);
+  `);
+  try {
+    await expect(page.getByRole('alert')).toHaveText('Anki isn’t reachable. Open Anki with AnkiConnect, then check again. 3 items stay available here while Anki is closed.');
+    await expect(page.getByRole('button', { name: 'Check again', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Check connection', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Not connected' })).toHaveCount(0);
+    await expect(page.locator('[data-row="Get notes from Anki"]')).toContainText('Connect to Anki first.');
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('a failed package install is reported once, in its package row, with one Retry and no second Install', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { LanguagePackageInstall } from './apps/client/src/features/settings/LanguagePackageInstall';
+    const english = { id: 'english', version: '0.1.13', displayName: 'English', capabilities: ['text.analyze.v1'] };
+    const command = { commandId: 'c1', pluginId: 'english' };
+    const failure = { message: 'This language package wasn’t installed.', detail: 'signature mismatch' };
+    const install = {
+      command, status: { command, phase: 'failed', message: 'signature mismatch', downloadedBytes: 0, totalBytes: null },
+      submitting: false, cancelRequested: null, installError: failure, readError: null, cancelError: null, refreshError: null,
+      canStart: true, canReplay: false, start: () => {}, replay: () => {}, cancel: async () => {}, retryRead: () => {}, retryRefresh: () => {},
+    };
+    const snapshot = { protocolVersion: 1, revision: 1, theme: {}, codePolicy: 'desktop-downloaded', catalogConfigured: true,
+      availablePlugins: [], installedPlugins: [] };
+    const client = { availablePackages: async () => [english] };
+    createRoot(document.getElementById('root')).render(
+      <LanguagePackageInstall client={client} snapshot={snapshot} install={install} onRemoved={async () => {}} />);
+  `);
+  try {
+    await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveCount(1);
+    await expect(page.getByRole('alert')).toHaveText('This language package wasn’t installed.');
+    await expect(page.getByRole('button', { name: /^Retry/ })).toHaveCount(1);
+    const row = page.locator('[data-row="English"]');
+    await expect(row).toHaveCount(1);
+    await expect(row.getByRole('alert')).toHaveText('This language package wasn’t installed.');
+    await expect(row.getByRole('button', { name: 'Retry installation', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Install English', exact: true })).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});

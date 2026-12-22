@@ -93,16 +93,16 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   const connected = peer?.state === 'connected';
   const ready = connected && !changed && !!settings?.deck && busy === null;
   const notice = (target: Busy) => error?.target === target ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null;
-  // The check button carries the connection state; why, and what stays usable, is in its tooltip.
+  // Why Anki is unreachable, and what stays usable, is said in place with the check beside it.
   const reason = peer?.state === 'unavailable' ? peer.reason : null;
   const unreachable = reason !== null && reason !== 'not_configured';
-  const connection: { label: string; tone: 'positive' | 'negative' | 'neutral'; icon?: 'check' } = connected
-    ? { label: 'Connected', tone: 'positive', icon: 'check' }
-    : unreachable ? { label: 'Not connected', tone: 'negative' } : { label: 'Check connection', tone: 'neutral' };
   const linked = status?.linked ? `${items(status.linked)} stay available here while Anki is closed.` : '';
-  const connectionDetail = [unreachable && reason ? peerMessage[reason] ?? peerMessage.not_running : '', linked]
-    .filter(Boolean).join(' ') || undefined;
+  const unreachableText = unreachable ? [peerMessage[reason] ?? peerMessage.not_running, linked].filter(Boolean).join(' ') : '';
+  const checkHint = changed ? 'Save the settings first.' : undefined;
   const unready = changed ? 'Save the settings first.' : !connected ? 'Connect to Anki first.' : !settings?.deck ? 'Choose a deck first.' : undefined;
+  // A disabled action says why beside it; a running action is its own reason.
+  const pullReason = busy !== null ? null : unready ?? (packageId ? null : 'Choose a language first.');
+  const sendReason = busy !== null ? null : unready ?? (settings?.noteType ? null : 'Enter a note type first.');
 
   return <View style={styles.root}>
     {notice('load')}
@@ -115,14 +115,20 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
           help={key === 'endpoint' ? addressHelp : undefined}
           maxLength={key === 'endpoint' ? 2048 : 128} onChangeText={value => setForm({ ...form, [key]: value })} />)}
       <Row>
-        <Button label="Save Anki settings" busy={busy === 'save'} disabled={!changed || busy !== null} onPress={() => void save()} />
-        <Button testID="anki-status" label={connection.label} tone={connection.tone} icon={connection.icon} variant="secondary"
-          busy={busy === 'check'} disabled={busy !== null || changed} onPress={() => void check()}
-          tooltip={changed ? undefined : connectionDetail} accessibilityHint={changed ? 'Save the settings first.' : connectionDetail} />
+        <Button label="Save Anki settings" variant="secondary" busy={busy === 'save'} disabled={!changed || busy !== null}
+          accessibilityHint={changed ? undefined : 'Nothing to save.'} onPress={() => void save()} />
+        {unreachable ? null : <Button label="Check connection" variant="secondary" busy={busy === 'check'}
+          disabled={busy !== null || changed} tooltip={checkHint} accessibilityHint={checkHint} onPress={() => void check()} />}
+        {connected ? <Text testID="anki-status" variant="detail" tone="success">Connected</Text> : null}
       </Row>
+      {unreachable ? <FailureNotice testID="anki-status" message={unreachableText}>
+        <Button label="Check again" variant="secondary" busy={busy === 'check'} disabled={busy !== null || changed}
+          tooltip={checkHint} accessibilityHint={checkHint} onPress={() => void check()} />
+      </FailureNotice> : null}
       {notice('save')}{notice('check')}
     </View> : null}
-    <SettingRow label="Get notes from Anki" description={pulled || error?.target === 'pull' ? <>
+    <SettingRow label="Get notes from Anki" description={pulled || error?.target === 'pull' || pullReason ? <>
+      {pullReason ? <Text variant="detail" muted>{pullReason}</Text> : null}
       {pulled ? <Text variant="detail" accessibilityLiveRegion="polite">{`${pulled.processed} of ${pulled.total} notes · ${tallyText(pulled.tally)}`}</Text> : null}
       {pulled ? <IssueList issues={pulled.tally.issues} /> : null}
       {notice('pull')}
@@ -133,7 +139,8 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
         tooltip={ready && packageId ? 'Adds the deck’s notes as Material with their review history. Notes you edited here stay as they are.' : undefined}
         accessibilityHint={!ready ? unready : !packageId ? 'Choose a language first.' : undefined} />
     </SettingRow>
-    <SettingRow label="Send Material to Anki" description={sent || error?.target === 'send' ? <>
+    <SettingRow label="Send Material to Anki" description={sent || error?.target === 'send' || sendReason ? <>
+      {sendReason ? <Text variant="detail" muted>{sendReason}</Text> : null}
       {sent ? <Text variant="detail" accessibilityLiveRegion="polite">{`${sent.sent} sent`}</Text> : null}
       {sent ? <IssueList issues={sent.issues} /> : null}
       {notice('send')}
