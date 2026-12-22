@@ -10,9 +10,11 @@ import { surface } from './primitives/Surface';
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
 export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
     const { theme } = useUnistyles();
-    const neutral = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text;
+    const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
+    const neutral = content ? theme.colors.text : theme.media.text;
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
-    const computed = coloring ? wordColor(coloring, presentation, status, neutral) ?? neutral : undefined;
+    const computed = coloring ? wordColor(coloring, presentation, status,
+        { text: neutral, background: content ? theme.colors.surface : theme.media.panel }) ?? neutral : undefined;
     const tint = computed ? { color: computed } : null;
     return <View style={contentStyles.flow}>
         {segments.map((segment, index) => segment.reading ?

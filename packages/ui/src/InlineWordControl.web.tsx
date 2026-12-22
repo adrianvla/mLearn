@@ -17,9 +17,11 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
         variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'
     ];
     // A reading has its word's colour whether or not it carries a pitch contour.
-    const neutral = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text;
+    const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
+    const neutral = content ? theme.colors.text : theme.media.text;
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
-    const color = coloring ? wordColor(coloring, presentation, status, neutral) ?? neutral
+    const color = coloring ? wordColor(coloring, presentation, status,
+        { text: neutral, background: content ? theme.colors.surface : theme.media.panel }) ?? neutral
         : status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : neutral;
     return <span style={{
         display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,

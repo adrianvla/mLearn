@@ -27,7 +27,8 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
 }) {
     const readings = presentation?.readings.map(reading => reading.text).join('; ');
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
-    const tint = !hiddenText && display.coloring ? wordColor(display.coloring, presentation, status, display.color) ?? display.color : undefined;
+    const tint = !hiddenText && display.coloring ? wordColor(display.coloring, presentation, status,
+        { text: display.color, background: display.background }) ?? display.color : undefined;
     const content = <DocumentWordContent segments={readingSegments(text, presentation?.readings ?? [])}
         documentFlow={display} sourceStart={sourceStart} highlighted={highlighted} hiddenText={hiddenText} />;
     return <InlineWordElement text={text} status={status} onActivate={onActivate} documentFlow={display}
@@ -69,7 +70,7 @@ export function DocumentFigure({ uri, alt, error, caption, muted, onLoad, onErro
             }} onError={onError}
             style={{ display: 'block', maxWidth: '100%', maxHeight: '80vh', objectFit: 'contain', margin: '0 auto' }} />
             : <figcaption role={error ? 'alert' : 'status'}>{error || 'Loading image…'}</figcaption>}
-        {alt ? <figcaption>{alt} · Image description, not analyzed text</figcaption> : null}
+        {alt ? <figcaption>{alt}</figcaption> : null}
     </figure>;
 }
 
