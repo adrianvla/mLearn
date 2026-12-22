@@ -67,12 +67,16 @@ function missingSurfaces(root) {
 // missing child or an empty list draws nothing and is reported. A fixture that renders nothing
 // on web by design declares it (`empty` in its fixture), which marks the stage `gallery-stage-empty`.
 function emptyStages(root) {
-  const transparent = color => color === 'none' || color === 'transparent' || /,\s*0\)$/.test(color);
+  const transparent = color => color === 'none' || color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
   const shows = element => {
     const box = element.getBoundingClientRect();
     const style = getComputedStyle(element);
     if (box.width < 1 || box.height < 1 || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
-    if (element instanceof SVGElement) return element.tagName !== 'svg' && (!transparent(style.stroke) || !transparent(style.fill));
+    // An icon counts by its drawing as a whole: a flat line has no height of its own.
+    if (element instanceof SVGElement) return element.tagName === 'svg' && [...element.querySelectorAll('*')]
+      .some(part => !transparent(getComputedStyle(part).stroke) || !transparent(getComputedStyle(part).fill));
+    if (['Top', 'Right', 'Bottom', 'Left'].some(side => Number.parseFloat(style[`border${side}Width`]) >= 1
+      && !transparent(style[`border${side}Color`]))) return true;
     if (element.tagName === 'IMG' || element.tagName === 'CANVAS') return true;
     if ([...element.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()) && !transparent(style.color)) return true;
     return element.childElementCount === 0 && !transparent(style.backgroundColor);
@@ -87,8 +91,8 @@ function emptyStages(root) {
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const empty = `<div data-testid="gallery-ok:Example"><span>label</span><div data-testid="gallery-stage">
-    <svg width="20" height="20"><path d="M0 0L20 20" stroke="Color"/></svg><span style="color:transparent">hidden</span><div></div></div></div>
-    <div data-testid="gallery-ok:Drawn"><span>label</span><div data-testid="gallery-stage"><svg width="20" height="20"><path d="M0 0L20 20" stroke="#888"/></svg></div></div>
+    <svg width="20" height="20" fill="none"><path d="M0 0L20 20" stroke="Color"/></svg><span style="color:transparent">hidden</span><div></div></div></div>
+    <div data-testid="gallery-ok:Drawn"><span>label</span><div data-testid="gallery-stage"><svg width="20" height="20" fill="none"><path d="M0 10L20 10" stroke="#888"/></svg></div></div>
     <div data-testid="gallery-ok:Bar"><span>label</span><div data-testid="gallery-stage"><div style="width:40px;height:4px;background:#888"></div></div></div>
     <div data-testid="gallery-ok:Native"><span>label</span><div data-testid="gallery-stage-empty"></div></div>`;
   await page.setContent(empty);
