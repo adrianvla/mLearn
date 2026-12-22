@@ -87,7 +87,7 @@ export const Menu = forwardRef<View, {
                 }}>
                 <Button testID={`menu-action-${action.id}`} label={action.label} accessibilityLabel={action.current ? `${action.label}, current` : action.label}
                   accessibilityRole="menuitem" icon={action.current ? 'check' : undefined}
-                  variant="quiet" size="compact" disabled={action.disabled} />
+                  variant="option" size="compact" disabled={action.disabled} />
               </Primitive.Item>)}
             </ScrollView>
           </View>
