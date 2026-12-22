@@ -34,6 +34,8 @@ import { conversationPreviewText } from './conversationPreview';
 import { divider, surface } from '@mlearn/ui/surface';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
+// The docked chat list's width in a wide window.
+const railWidth = 300;
 export function MessengerScreen() {
   const host = useRuntime();
   const router = useRouter();
@@ -374,8 +376,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onInspect={(token, anchor) => {
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
-                    setInspection({ sourceForm: token.displayText ?? token.text, targets: token.targets, anchor, sourceAnchor,
-                      context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision, showContext: true });
+                    // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
+                    setInspection({ sourceForm: token.displayText ?? token.text, targets: token.targets, sourceAnchor,
+                      anchor: wide ? { ...anchor, region: { x: railWidth, width: width - railWidth } } : anchor,
+                      // The message stays in view above the Inspector, so its sentence is not repeated there.
+                      context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision });
                   }} />}
               </View>
               {message.delivery ? <Text muted variant="detail" selectable>{message.delivery.interrupted
@@ -394,7 +399,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                     if (next.has(message.id)) next.delete(message.id); else next.add(message.id);
                     return next;
                   })} /> : null}
-                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client}
+                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} tone="content"
                   speech={runtime.available ? runtime.speech : undefined} text={message.text}
                   labels={{ play: 'Replay message', stop: 'Stop replay', preparing: 'Preparing replay…' }}
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
@@ -448,7 +453,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
 const styles = StyleSheet.create(theme => ({
   screen: (top: number, bottom: number) => ({ flex: 1, minHeight: 0, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'page') }),
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
-  rail: (wide: boolean, controls: number) => ({ width: wide ? 300 : '100%', minWidth: 0,
+  rail: (wide: boolean, controls: number) => ({ width: wide ? railWidth : '100%', minWidth: 0,
     ...surface(theme, 'pane', { edges: wide ? ['right'] : [] }), paddingTop: Math.max(theme.spacing.small, controls ? 28 : 0), gap: theme.spacing.compact }),
   railHeader: { paddingHorizontal: theme.spacing.compact },
   railControls: { gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact },

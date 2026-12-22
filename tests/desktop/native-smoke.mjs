@@ -421,8 +421,9 @@ try {
   await rpc('POST', `/session/${session}/actions`, { actions: [
     { type: 'key', id: 'dismiss-watch-menu', actions: [{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }] },
   ] });
-  await click('Children: untracked');await text('child');await click('Inspect');await click('Knowledge');await click('Meaning');
-  await click('Claim Meaning known');await text('claimed known');await closeInspector();
+  await click('Children: untracked');await text('child');await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
+  await click('Claim Meaning known');
+  await until(()=>script('return document.querySelector(\'[aria-label="Claim Meaning known"]\')?.getAttribute("aria-pressed")==="true"'),'Meaning claimed known');await closeInspector();
   await click('Children: mixed');await closeInspector();
   await script('document.querySelector("video").currentTime=20');
   await until(()=>script('return Math.abs(document.querySelector("video").currentTime-20)<0.5'),'Seek to second occurrence');
@@ -584,18 +585,17 @@ try {
   await observedSourceView('Transcript must reuse real native token analysis');
   await click('came: untracked');
   await text('come');
-  await click('Inspect');await click('Knowledge');await click('Meaning');
-  await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · claimed known")');
+  await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
+  await observeSourceView('document.querySelector(\'[aria-label="Claim Meaning known"]\')?.getAttribute("aria-pressed")==="true"');
   await click('Claim Meaning known');
   await observedSourceView('Transcript claim must update authoritative Knowledge');
   await closeInspector();
   assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
   await click('came: mixed');
   await text('come');
-  // The peek shows no Knowledge; Inspect expands to the full state, where an asserted
-  // claim states its Knowledge plainly and that control opens the claims.
-  await click('Inspect');await click('Knowledge: Known');await click('Meaning');
-  await observeSourceView('document.querySelector(\'[data-testid="inspector-panel"]\')?.textContent.includes("Meaning · untracked")');
+  // An asserted claim's adjustments open from the Inspector's More menu.
+  await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
+  await observeSourceView('["known","unknown"].every(claim=>document.querySelector(`[aria-label="Claim Meaning ${claim}"]`)?.getAttribute("aria-pressed")==="false")');
   await click('Withdraw Meaning claim');
   await observedSourceView('Transcript withdrawal must refresh the same Knowledge projection');
   await closeInspector();
@@ -782,7 +782,7 @@ try {
   }
   // Keep the accepted maximum text scale through the minimum native viewport.
   // A fixed expanded footer previously left no complete dictionary line visible.
-  await click('Inspect');await click('Knowledge');await click('Meaning');
+  await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
   await script(`window.__m01CompactCheck=new Promise(resolve=>{
    const panel=document.querySelector('[data-testid="inspector-panel"]');
    const body=panel.querySelector('[data-testid="inspector-body"]');

@@ -9,6 +9,7 @@ import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
+import { knowledgeState } from './knowledgeState';
 
 type Props = {
     readonly client: RuntimeClient;
@@ -134,11 +135,11 @@ function EntityDetails({ entity, page, showSources }: {
         </Text> : null}
         <Properties properties={entity.properties} showSources={showSources} />
         {entity.targetId !== null ? entity.capabilities.map(capability => {
-            const projection = page.knowledge.find(item => item.key.targetId === entity.targetId
-                && item.key.packageId === page.packageId && item.key.capability === capability.id);
-            return <Text key={capability.id} tone="media" variant="caption" selectable>
-                {capability.label}: {projection?.status.replaceAll('_', ' ') ?? 'unavailable'}
-            </Text>;
+            const state = knowledgeState(page.knowledge.find(item => item.key.targetId === entity.targetId
+                && item.key.packageId === page.packageId && item.key.capability === capability.id));
+            return state ? <Text key={capability.id} tone="media" variant="caption" selectable>
+                {capability.label}: {state.label}
+            </Text> : null;
         }) : null}
     </View>;
 }

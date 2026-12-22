@@ -54,7 +54,9 @@ function missingSurfaces(root) {
     const name = element.getAttribute('aria-label') || element.textContent.trim().slice(0, 60) || element.tagName;
     const owner = card ? `${card.dataset.testid} ${card.firstElementChild.textContent}` : 'gallery';
     if (!role) problems.push(`${owner}: ${name} missing surface`);
-    else if (icon && (role !== 'control' || style.backgroundColor === 'rgba(0, 0, 0, 0)'))
+    // An icon control is filled, unless its surface declares the approved quiet rest (fill only on hover and press).
+    else if (icon && (role !== 'control' || style.backgroundColor === 'rgba(0, 0, 0, 0)'
+        && style.getPropertyValue('--mlearn-rest').trim() !== 'quiet'))
       problems.push(`${owner}: ${name} needs visible control (got ${role})`);
   }
   return problems;
@@ -64,13 +66,17 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   // Exercise the same browser check on allowed and forbidden examples. A
   // parent surface must not cover up a missing one on a nested target.
-  const reset = ':where(*) { --mlearn-surface: initial }';
+  const reset = ':where(*) { --mlearn-surface: initial; --mlearn-rest: initial }';
+  const svg = '<svg width="8" height="8"></svg>';
   await page.setContent(`<style>${reset}</style><div style="--mlearn-surface:card">
     <button style="--mlearn-surface:control">Allowed</button>
     <button>Button</button><span role="link">Link</span><div onclick="void 0">Press</div>
+    <button aria-label="Quiet icon" style="--mlearn-surface:control;--mlearn-rest:quiet;background:transparent">${svg}</button>
+    <button aria-label="Bare icon" style="--mlearn-surface:control;background:transparent">${svg}</button>
   </div>`);
   const examples = await page.locator('body').evaluate(missingSurfaces);
-  const expectedExamples = ['Button', 'Link', 'Press'].map(name => `gallery: ${name} missing surface`);
+  const expectedExamples = [...['Button', 'Link', 'Press'].map(name => `gallery: ${name} missing surface`),
+    'gallery: Bare icon needs visible control (got control)'];
   if (JSON.stringify(examples) !== JSON.stringify(expectedExamples))
     throw new Error(`Surface check examples: ${JSON.stringify(examples)}`);
   const pageErrors = [];

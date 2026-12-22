@@ -1,4 +1,4 @@
-import { StyleSheet, useUnistyles } from 'react-native-unistyles';
+import { StyleSheet } from 'react-native-unistyles';
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -45,9 +45,6 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
 }) {
   const host = useRuntime();
   const narrow = useWindowDimensions().width < 720;
-  // Enlarged text widens the labelled actions as much as a narrow window squeezes them.
-  const { theme } = useUnistyles();
-  const condensed = narrow || theme.textScale > 1;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [proposalsOpen, setProposalsOpen] = useState(false);
@@ -62,6 +59,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const [feedback, setFeedback] = useState('');
+  // The text that failed to copy, offered again beside the failure.
+  const [copyRetry, setCopyRetry] = useState<string | null>(null);
+  // Explain needs a text provider; without one it says so beside the action instead of opening a doomed dialog.
+  const [providerMissing, setProviderMissing] = useState(false);
   const mounted = useRef(true);
   const active = useRef<Flight | null>(null);
   const displayed = useRef<Flight | null>(null);
@@ -110,7 +111,11 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       }
       flight.generation = admitted;
       if (uncertain.current === flight) uncertain.current = null;
-      if (mounted.current && displayed.current === flight) setGeneration(admitted);
+      if (mounted.current && displayed.current === flight) {
+        setGeneration(admitted);
+        // A stop that lands on a cancelled generation supersedes an earlier lost-receipt failure.
+        if (admitted.status === 'cancelled') setError(null);
+      }
     };
     flight.cancellation = stop().catch(cause => {
       flight.cancellation = null;
@@ -139,6 +144,8 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     setAnswer('');
     setError(null);
     setFeedback('');
+    setCopyRetry(null);
+    setProviderMissing(false);
   }, [sourceIdentity]);
 
   async function observe(flight: Flight, admitted: ConversationGeneration) {
@@ -159,8 +166,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       setGeneration(current);
       setAnswer(message.text);
       if (!running(current)) {
+        // Partial text is mentioned only when there is some to keep.
+        const kept = message.text.trim() ? ' Its partial text is kept.' : '';
         if (current.status !== 'complete')
-          setError({ message: current.status === 'cancelled' ? 'This explanation was stopped. Its partial text is kept.' : 'This explanation didn’t finish. Its partial text is kept.', detail: current.error ?? null });
+          setError({ message: current.status === 'cancelled' ? `This explanation was stopped.${kept}` : `This explanation didn’t finish.${kept}`, detail: current.error ?? null });
         return;
       }
       // This is bounded progress sampling across the common native command
@@ -179,6 +188,7 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     displayed.current = flight;
     setPending(true);
     setError(null);
+    setCopyRetry(null);
     uncertain.current = flight;
     try {
       const admitted = await resolveAdmission(flight);
@@ -241,6 +251,17 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       void requestExplanation();
     }
   }
+  async function openExplanation() {
+    // The runtime refuses a provider without an endpoint and model, so that case never opens the dialog.
+    let missing = false;
+    try {
+      const provider = await client.conversationProvider();
+      missing = !provider.endpoint.trim() || !provider.model.trim();
+    } catch { /* Unreadable settings: the dialog reports the real failure. */ }
+    if (!mounted.current || currentSource.current !== sourceIdentity) return;
+    setProviderMissing(missing);
+    if (!missing) changeOpen(true);
+  }
   function changeOpen(value: boolean) {
     setOpen(value);
     if (value) {
@@ -268,12 +289,15 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
     try {
       if (!host.available) throw new Error(host.reason);
       await host.copyText(text);
-      if (mounted.current) { setFeedback('Copied.'); setError(null); }
-    } catch (cause) { report(cause, 'The text wasn’t copied.'); }
+      if (mounted.current) { setFeedback('Copied.'); setError(null); setCopyRetry(null); }
+    } catch (cause) {
+      if (mounted.current) { setFeedback(''); setCopyRetry(text); }
+      report(cause, 'The text wasn’t copied.');
+    }
   }
   const actions = <>
     <Row tight={compact}>
-      <Dialog open={open} onOpenChange={changeOpen} title="Explain selected text"
+      <Dialog open={open} onOpenChange={value => value ? void openExplanation() : changeOpen(false)} title="Explain selected text"
         trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' ? 'lightbulb' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
@@ -287,9 +311,8 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
           generation ? 'Receiving explanation…' : 'Opening explanation…'
         }</Text> : null}
         {answer ? <Text selectable>{answer}</Text> : null}
-        {generation ? <Text muted variant="caption" accessibilityLiveRegion="polite">
-          {generation.status.replaceAll('_', ' ')}
-        </Text> : null}
+        {generation?.status === 'cancelled' && !error ? <Text muted variant="caption" accessibilityLiveRegion="polite">
+          {`This explanation was stopped.${answer.trim() ? ' Its partial text is kept.' : ''}`}</Text> : null}
         {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
         <Row>
           {running(generation) || pending || uncertain.current ? <Button label="Stop explanation" variant="secondary"
@@ -310,11 +333,9 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
         </Row>
       </Dialog>
       {compact ? <>
-      {condensed ? null : <Button label="Copy selected text" variant="media" size="compact" icon="copy" iconOnly disabled={disabled || !selected}
-        onPress={() => void copy(selected)} />}
-      <Menu ref={proposalTrigger} label="More actions" icon="more" recessive={false} disabled={disabled} actions={[...menuActions,
-        // A condensed footer keeps its width for the labelled actions, so Copy joins the rarer ones.
-        ...(condensed ? [{ id: 'copy-selected', label: 'Copy selected text', disabled: !selected, onPress: () => void copy(selected) }] : []),
+      {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
+      <Menu ref={proposalTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
+        { id: 'copy-selected', label: 'Copy selected text', disabled: !selected, onPress: () => void copy(selected) },
         { id: 'copy-context', label: 'Copy context', disabled: !source.text, onPress: () => void copy(source.text) },
         { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} />
       </> : <>
@@ -330,10 +351,18 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
       focusTarget={() => proposalTrigger.current} seed={null} source={source}
       onOpenMaterial={onOpenMaterial ?? (id => router.navigate({ pathname: '/materials', params: { id } }))}
       onReturnToSource={onReturnToSource} />
-    {feedback || explanationDisabledReason || !open && error ? <View style={compact ? styles.notices : undefined}>
+    {feedback || explanationDisabledReason || providerMissing || !open && error ? <View style={compact ? styles.notices : undefined}>
       {feedback ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{feedback}</Text> : null}
       {explanationDisabledReason ? <Text tone={tone} variant="caption" muted>{explanationDisabledReason}</Text> : null}
-      {!open && error ? <FailureNotice tone={tone} message={error.message} detail={error.detail} /> : null}
+      {providerMissing ? <Row>
+        <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">Explanations need a text provider, and none is set up.</Text>
+        <Button label="Set up provider" variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
+          onPress={() => { setProviderMissing(false); router.push('../messenger'); }} />
+      </Row> : null}
+      {!open && error ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
+        {copyRetry !== null ? <Button label="Copy again" variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
+          disabled={disabled} onPress={() => void copy(copyRetry)} /> : null}
+      </FailureNotice> : null}
     </View> : null}
   </>;
   // In a wrapping action row the result takes its own line below the actions, so they never move.

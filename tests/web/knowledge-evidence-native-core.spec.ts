@@ -178,7 +178,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} unknown`, exact: true }).click();
-    await expect(inspector.getByText(`${capability.label} · claimed unknown`, { exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: `Claim ${capability.label} unknown`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
     await expect(evidence.getByText('Explicit claim: unknown', { exact: false })).toBeVisible();

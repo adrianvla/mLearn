@@ -122,7 +122,7 @@ test('M16 legacy and Anki exchange keeps identity, provenance and the source @se
     const document = page.getByTestId('reader-document-ready');
     await document.getByRole('button', { name: /^river: /i }).click();
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Knowledge: Known', exact: true })).toBeVisible();
+    await expect(inspector.getByTestId('knowledge-state')).toHaveText('Known');
     await openKnowledge(inspector);
     await expect(inspector.getByText(/^mLearn 2 profile: marked known/)).toBeVisible();
     await page.screenshot({ path: info.outputPath('m16-knowledge.png') });

@@ -111,6 +111,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   function available(candidate: CaptureCandidate) {
     return eligibility(candidate)?.availability;
   }
+  const unsaved = candidates.length === 1 ? 'This word wasn’t saved.' : 'These words weren’t saved.';
   async function capture(selected: Entry[]) {
     if (lock.current || !selected.length) return;
     lock.current = true; setPending(true); setError(null);
@@ -128,7 +129,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         setReload(value => value + 1);
       }
     } catch (cause) {
-      if (scope && owner.current === scope && current.current === identity) setError(failure(cause, 'These words weren’t saved.'));
+      if (scope && owner.current === scope && current.current === identity) setError(failure(cause, unsaved));
     } finally { if (owner.current === scope) { lock.current = false; setPending(false); } }
   }
   async function begin(selected: readonly CaptureCandidate[], distinct = false) {
@@ -156,7 +157,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       lock.current = false;
       if (scope && owner.current === scope && current.current === identity) await capture(next);
     } catch (cause) {
-      if (scope && owner.current === scope && current.current === identity) setError(failure(cause, 'These words weren’t saved.'));
+      if (scope && owner.current === scope && current.current === identity) setError(failure(cause, unsaved));
     } finally { if (owner.current === scope) { lock.current = false; setPending(false); } }
   }
   async function reuse(candidate: CaptureCandidate, id: string) {
@@ -173,7 +174,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         onOpenMaterial?.(material.id);
       }
     } catch (cause) {
-      if (scope && owner.current === scope && current.current === identity) setError(failure(cause, 'These words weren’t saved.'));
+      if (scope && owner.current === scope && current.current === identity) setError(failure(cause, unsaved));
     } finally { if (owner.current === scope) { lock.current = false; setPending(false); } }
   }
   async function exclude(command: CaptureExclusion) {
@@ -259,10 +260,11 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           {onLocate && !cards ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" variant={quiet} size="compact"
             onPress={() => onLocate(candidate)} /> : null}
           {cards ? exclusion : null}
-          {!item && status?.state === 'eligible' ? <Button label={compact ? 'Flashcard' : `Capture ${candidate.content.phrase}`}
+          {/* In the footer an unsaved capture keeps its Flashcard action in place; pressing it retries the same command. */}
+          {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label={compact ? 'Flashcard' : `Capture ${candidate.content.phrase}`}
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : primary}
             tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact ? 'plusCircle' : undefined}
-            size={actionSize} disabled={disabled || pending} onPress={() => begin([candidate])} /> : null}
+            size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
           {/* A saved card keeps the Flashcard name; its checked style says it exists. */}
           {status?.state === 'existing' && result?.state !== 'saved' && (compact || !actions) ? <Button label={compact ? 'Flashcard' : `Open saved ${candidate.content.phrase}`}
             accessibilityLabel={`Open saved ${candidate.content.phrase}`} variant={compact ? 'pill' : secondary} surface={tone} size={actionSize}
@@ -284,7 +286,11 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         </Row>
         {!actions && result?.state === 'saved' ? <Text tone={tone} accessibilityLiveRegion="polite" testID="capture-receipt">
           {result.reused ? 'Saved earlier' : 'Saved for review'}</Text> : null}
-        {item && (!result || result.state === 'failed') ? <>{result?.state === 'failed' ? <FailureNotice tone={tone} message="This word wasn’t saved." detail={result.message} /> : null}
+        {item && (!result || result.state === 'failed') ? actions ? result?.state === 'failed' || error
+          ? <FailureNotice tone={tone} message="This word wasn’t saved." detail={result?.state === 'failed' ? result.message : error?.detail ?? null}>
+            <Button label="Retry" accessibilityLabel={`Retry capture ${candidate.content.phrase}`} variant={primary} size="compact"
+              disabled={disabled || pending} onPress={() => void capture([item])} /></FailureNotice> : null
+          : <>{result?.state === 'failed' ? <FailureNotice tone={tone} message="This word wasn’t saved." detail={result.message} /> : null}
           <Button label={`Retry capture ${candidate.content.phrase}`} variant={primary} disabled={disabled || pending} onPress={() => void capture([item])} /></> : null}
         {result?.state === 'duplicate' ? <View style={styles.choice}>
           <Text tone={tone}>Choose existing Material or keep this context distinct.</Text>
@@ -301,7 +307,8 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={`Locate ${candidate.content.phrase}`}>{content}</Panel>
         : <View key={candidate.key}>{content}</View>;
     })}
-    {error ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
+    {/* A footer capture reports its failure beside the word's action above. */}
+    {error && !(actions && failed.length) ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
       {exclusionRetry ? <Button label="Retry capture exclusion" variant={primary} disabled={disabled || pending} onPress={() => void exclude(exclusionRetry)} /> : null}</FailureNotice> : null}
     {availabilityError ? <FailureNotice tone={tone} message={availabilityError.message} detail={availabilityError.detail}>
       <Button label="Retry availability" variant={primary} disabled={disabled || pending} onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}

@@ -47,7 +47,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   const selected = state.selected === true;
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
-  const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : variant === 'select' || variant === 'mediaSelect' || variant === 'status' ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
+  const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
   const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered;
   const foreground = muted ? variant === 'status' ? theme.colors.muted : theme.media.muted
     : buttonForeground(theme, variant, tone, selected, surface);

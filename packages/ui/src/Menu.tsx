@@ -22,7 +22,8 @@ export const Menu = forwardRef<View, {
   readonly icon: IconName;
   readonly actions: readonly Action[];
   readonly disabled?: boolean;
-  readonly variant?: 'media' | 'quiet' | 'capsule';
+  /** `mediaSelect`: a quiet trigger on a media panel, with no fill until hovered or pressed. */
+  readonly variant?: 'media' | 'mediaSelect' | 'quiet' | 'capsule';
   /** Muted until hovered; a menu that holds the only route to common actions turns this off. */
   readonly recessive?: boolean;
 }>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media' }, ref) {

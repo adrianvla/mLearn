@@ -561,7 +561,7 @@ function ReviewWorkspace({ client, media, speech }: {
                 disabled={blocked} onDelivery={delivery} /> : null}
               {encounter.conditions.revealed && encounter.answer !== null ?
                 <Text testID="review-answer" selectable align="center" variant={tablet ? 'reviewExampleTablet' : 'reviewExample'}>{encounter.answer}</Text> : null}
-              {spoken?.id === revealedId && spoken.text !== null ? <PronunciationPlayback key={spoken.id} client={client} speech={speech} text={spoken.text}
+              {spoken?.id === revealedId && spoken.text !== null ? <PronunciationPlayback key={spoken.id} client={client} speech={speech} text={spoken.text} tone="content"
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
                 : spoken?.id === revealedId ? <FailureNotice message="The pronunciation couldn’t be prepared.">
                   <Button label="Retry pronunciation" variant="secondary" onPress={() => { setSpoken(null); setSpokenAttempt(value => value + 1); }} />

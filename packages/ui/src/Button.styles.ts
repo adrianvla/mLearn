@@ -57,8 +57,10 @@ export default StyleSheet.create(theme => ({
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : variant === 'disclosure' ? 0 : iconOnly ? theme.spacing.small
         : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
+    // A quiet media icon (the Inspector's More menu) has no fill at rest; the control role's hover and press still apply.
     const material = iconOnly ? roleSurface(theme, 'control', { flat: true, media: mediaControl(variant, surface),
-      state: selected ? 'selected' : undefined, ...(borderless ? { outline: false } : {}) })
+      state: selected ? 'selected' : undefined, ...(borderless ? { outline: false } : {}),
+      ...(variant === 'mediaSelect' ? { rest: 'quiet' } : {}) })
       : tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
       : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
       : selectedSurface || selected && variant === 'navigation' && size === 'row'
