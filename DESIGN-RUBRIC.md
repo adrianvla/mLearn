@@ -72,6 +72,7 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 - B: the focus ring shows for keyboard focus only (focus-visible), never stuck
   after a mouse click or tap.
 - M: touch targets are at least 44px on narrow layouts.
+- M: a disabled control says why, in place (tooltip or a short note beside it).
 
 ### Hierarchy
 - B: one primary action group per surface; everything else is visibly quieter.
