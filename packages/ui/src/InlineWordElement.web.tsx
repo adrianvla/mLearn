@@ -1,14 +1,13 @@
 // An inline HTML button is the web text-rendering boundary: it preserves
 // phrasing layout while providing browser keyboard activation and real focus.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
 import { LevelStars } from './LevelStars.web';
 import { documentSurface } from './primitives/DocumentSurface';
 import { useInteractionState } from './primitives/InteractionState';
-import type { wordSurface } from './primitives/Surface';
 
-/** The word's material for its state; a document renderer without a theme registry draws no hover or mark. */
-type WordSurface = (state: Parameters<typeof wordSurface>[1]) => ReturnType<typeof wordSurface>;
+/** The word's material for its state (`wordSurface`); a document renderer without a theme registry draws no hover or mark. */
+type WordSurface = (state: { readonly hovered: boolean; readonly pressed: boolean; readonly focused: boolean; readonly inspected: boolean }) => CSSProperties;
 
 /** Static ruby is the same inline source boundary without button semantics. */
 export function DocumentWordContent(props: InlineWordContentProps) {
@@ -115,6 +114,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
             }
         }}
       onPointerLeave={event => {
+            interaction.handlers.onPressOut();
             if (event.pointerType !== 'mouse')
                 return;
             cancelHoverTimer();
@@ -122,7 +122,12 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
             activatedOnHover.current = false;
             interaction.handlers.onHoverOut();
         }}
+      onFocus={event => interaction.handlers.onFocus(event)}
+      onBlur={interaction.handlers.onBlur}
+      onPointerUp={interaction.handlers.onPressOut}
+      onPointerCancel={interaction.handlers.onPressOut}
       onPointerDown={event => {
+            interaction.handlers.onPressIn();
             if (event.pointerType !== 'mouse') {
                 cancelHoverTimer();
                 activatedOnHover.current = false;
@@ -139,7 +144,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        ...(surface ? surface({ hovered: interaction.state.hovered, inspected: inspections > 0 }) : documentSurface('bare')), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        ...(surface ? surface({ ...interaction.state, inspected: inspections > 0 }) : documentSurface('bare')), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</>}</button>;

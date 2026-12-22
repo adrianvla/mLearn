@@ -91,7 +91,7 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
       accessibilityLabel={accessibilityLabel ?? `${text}: ${status.replaceAll('_', ' ')}`}
       onPress={activate}
       style={[styles.target, layout === 'tile' ? styles.tile : undefined,
-        inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered ? styles.mark('hover', media) : undefined]}>
+        inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered || interaction.state.pressed ? styles.mark('hover', media) : undefined]}>
     {layout === 'tile' ? <View style={styles.tileWord}>
       {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
       {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}

@@ -92,6 +92,26 @@ test('an analyzed word shows a hover surface and stays marked while its Inspecto
       await close.click();
       await expect(close).toBeHidden();
       await expect(word, `${document.id}: mark released`).toHaveCSS('background-color', bare);
+      // When the keyboard reaches the word, then it draws the app's focus ring, never the browser outline.
+      await word.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(word).toBeFocused();
+      await expect(word, `${document.id}: keyboard ring`).toHaveCSS('outline-style', 'solid');
+      await expect(word).toHaveCSS('outline-color', `rgb(${channels(theme.colors.accent).slice(0, 3).join(', ')})`);
+      // When the pointer presses the word, then it shows a pressed surface, and pointer focus draws no ring.
+      await word.blur();
+      const box = await word.boundingBox();
+      assert.ok(box);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await expect(word, `${document.id}: pressed surface`).not.toHaveCSS('box-shadow', 'none');
+      await expect(word).not.toHaveCSS('background-color', bare);
+      await page.mouse.up();
+      await expect(close).toBeVisible();
+      await expect(word, `${document.id}: no ring after a pointer press`).toHaveCSS('outline-style', 'none');
+      await close.click();
+      await expect(close).toBeHidden();
     }
     assert.deepEqual(errors, []);
   } finally {

@@ -120,11 +120,12 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
 }
 
 /** The `word` role on a raw DOM word: the selection tint while its Inspector is open, otherwise the hover wash
- * under the pointer, otherwise no fill. */
-export function wordSurface(theme: ResolvedTheme, state: { readonly hovered: boolean; readonly inspected: boolean }, media: boolean) {
+ * under the pointer or a press, otherwise no fill; a press also sets the word in, as every pressed control is. */
+export function wordSurface(theme: ResolvedTheme, state: { readonly hovered: boolean; readonly pressed: boolean; readonly inspected: boolean }, media: boolean) {
   const material = materialFor(theme, 'word', media);
-  const fill = state.inspected ? material.selected?.background : state.hovered ? material.hover?.background : undefined;
-  return { ...webRole('word'), background: fill ?? material.background, borderRadius: material.radius, border: 0 };
+  const fill = state.inspected ? material.selected?.background : state.hovered || state.pressed ? material.hover?.background : undefined;
+  return { ...webRole('word'), background: fill ?? material.background, borderRadius: material.radius, border: 0,
+    boxShadow: state.pressed ? theme.pressed.shadow : undefined };
 }
 
 /** For inline styles outside `StyleSheet.create`, which ignore `_web`: fill, outline and shape only.
