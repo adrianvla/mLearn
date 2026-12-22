@@ -445,6 +445,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
                   onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></Row></View>
+              {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}
+              <ActionFeedback actions={actions} origin={`message:${message.id}`} />
               {retryable(message) ? <ReplyRecovery actions={actions} message={message} conversation={chat}
                 detail={messenger.generation?.assistantMessageId === message.id ? messenger.generation.error : null} /> : null}
             </View>;

@@ -73,6 +73,32 @@ test('reopening a long conversation lands on the latest reply and keeps a new se
   await expect(page.getByText(failedReply, { exact: true })).toBeInViewport();
 });
 
+test('a failed copy says so inside the message dialog, offers no futile retry and leaves the history untouched @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Copy me, please.');
+  await composer.press('Enter');
+  const history = page.getByTestId('conversation-history');
+  await expect(history.getByText('Children walked home.', { exact: true })).toBeVisible();
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    if (route.request().postDataJSON()?.command === 'copy_text') await route.abort('failed');
+    else await route.continue();
+  });
+  const meta = history.getByRole('button', { name: 'Show analysis', exact: true }).first();
+  const before = await meta.boundingBox();
+  await history.getByRole('button', { name: 'Message actions', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Your message', exact: true });
+  await dialog.getByRole('button', { name: 'Copy message', exact: true }).click();
+  await expect(dialog.getByText('This message couldn’t be copied. Select its text above to copy it.', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Retry action', exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('This action didn’t finish.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('This message couldn’t be copied. Select its text above to copy it.', { exact: true })).toHaveCount(0);
+  expect(await meta.boundingBox()).toEqual(before);
+});
+
 test('an empty chat list offers Start a conversation beside its message at every width @messenger', async ({ page }) => {
   const backend = await startRuntimeBrowserQa({ profile: `.mlearn/m03-m07/m07-messenger/empty-${randomUUID()}` });
   try {
