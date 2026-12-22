@@ -1,22 +1,14 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFile, copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { startWatchRelay } from '../../../tools/watch-relay.mjs';
-import { test, expect, installPackage, execute, attachNativeCore } from './fixture';
+import { test, expect, installPackage, execute, attachNativeCore, createVideo } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
 
-// A generated one-minute VP8/Opus clip: playable in Playwright's Chromium, no private media.
-async function createVideo(file: string) {
-  await promisify(execFile)('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
-    '-f', 'lavfi', '-i', 'color=c=navy:s=320x180:r=15:d=60', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=60',
-    '-c:v', 'libvpx', '-deadline', 'realtime', '-b:v', '150k', '-c:a', 'libopus', '-shortest', file], { timeout: 90_000 });
-}
 let relay: Awaited<ReturnType<typeof startWatchRelay>>;
 
 // Both runtimes of the journey inherit the development relay's address.

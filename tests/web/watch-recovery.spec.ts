@@ -1,0 +1,107 @@
+/// <reference types="node" />
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { test, expect, installPackage, execute, createVideo, type NativeCore } from './journeys/fixture';
+import { closeInspector } from './inspector-knowledge';
+
+const packageId = 'org.mlearn.english';
+const playback = (page: Page) => page.getByLabel('Local video player', { exact: true })
+  .evaluate((video: HTMLVideoElement) => ({ paused: video.paused, seconds: video.currentTime }));
+
+async function watched(page: Page, nativeCore: NativeCore, directory: string) {
+  await installPackage(page);
+  const video = path.join(directory, 'Harbour.webm');
+  const subtitles = path.join(directory, 'Harbour.srt');
+  await createVideo(video);
+  await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog book house\n');
+  const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId });
+  await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
+  return { sourceId: opened.window.source.id as string, video };
+}
+
+test.describe('Watch recovery and real-time inspection', () => {
+  let directory = '';
+  test.beforeEach(async () => { directory = await mkdtemp(path.join(tmpdir(), 'mlearn-watch-recovery-')); });
+  test.afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
+
+  // Learner QA M18: inspecting or capturing paused the player (and a watch-together guest drifted from the room).
+  test('inspecting, capturing and playback options never pause playback @watch @inspector @material', async ({ page, nativeCore }) => {
+    test.setTimeout(180_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId } = await watched(page, nativeCore, directory);
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    const word = page.getByTestId('subtitle-window').getByText('cat', { exact: true });
+    await expect(word).toBeVisible();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect.poll(async () => (await playback(page)).paused, { timeout: 15_000 }).toBe(false);
+    const advancing = async (from: number) => {
+      const state = await playback(page);
+      return !state.paused && state.seconds > from + 1;
+    };
+
+    await word.click();
+    const inspector = page.getByTestId('inspector-panel');
+    await expect(inspector).toBeVisible();
+    let from = (await playback(page)).seconds;
+    await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
+    await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'Open saved cat: revision 1', exact: true })).toBeVisible();
+    from = (await playback(page)).seconds;
+    await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
+    await closeInspector(page);
+
+    // Playback options sit beside the video they configure, and opening them keeps it playing.
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Playback options', exact: true }).click();
+    const options = page.getByRole('dialog', { name: 'Playback and subtitles', exact: true });
+    await expect(options).toBeVisible();
+    from = (await playback(page)).seconds;
+    await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
+    const [panel, video] = await Promise.all([options.boundingBox(),
+      page.getByLabel('Local video player', { exact: true }).boundingBox()]);
+    if (!panel || !video) throw new Error('Playback options or the player is not laid out');
+    expect(video.x + video.width).toBeLessThanOrEqual(panel.x + 1);
+
+    // An offset beyond the runtime's limit names the limit and keeps the saved value.
+    const offset = options.getByRole('textbox', { name: 'Subtitle offset in milliseconds', exact: true });
+    await offset.fill('99999999');
+    await options.getByRole('button', { name: 'Apply subtitle offset', exact: true }).click();
+    await expect(options.getByText('Use an offset within 24 hours.', { exact: true })).toBeVisible();
+    await expect(offset).toHaveValue('0');
+  });
+
+  // Learner QA f1 BUG A: a removed package left only a Retry that could never succeed.
+  test('a video whose language package was removed leads to installing it @watch @settings', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId } = await watched(page, nativeCore, directory);
+    expect(await execute(nativeCore, { type: 'remove_package', pluginId: packageId })).toMatchObject({ type: 'package_removed' });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    const notice = page.getByTestId('watch-package-missing');
+    await expect(notice.getByText('This video’s language package isn’t installed.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry analysis', exact: true })).toHaveCount(0);
+    // The notice sits above the picture, not over it.
+    const [box, video] = await Promise.all([notice.boundingBox(),
+      page.getByLabel('Local video player', { exact: true }).boundingBox()]);
+    if (!box || !video) throw new Error('The notice or the player is not laid out');
+    expect(box.y + box.height).toBeLessThanOrEqual(video.y + 1);
+    await notice.getByRole('button', { name: 'Get language packages', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\?section=languages$/);
+  });
+
+  // Critic r1 / learner QA f1: a missing video offered "Reselect subtitles" and lost its title.
+  test('a missing video keeps its title and offers to reselect the video @watch @home', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId, video } = await watched(page, nativeCore, directory);
+    await rename(video, `${video}.moved`);
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    await expect(page.getByRole('alert').first()).toBeVisible();
+    await expect(page.getByTestId('watch-source-title')).toHaveText('Harbour');
+    await expect(page.getByRole('button', { name: 'Reselect subtitles', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reselect video', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/watch\\?packageId=${packageId.replaceAll('.', '\\.')}$`));
+  });
+});

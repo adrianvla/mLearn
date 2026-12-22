@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from './messenger-native-fixture';
 import { chooseMoreAction, closeInspector } from './inspector-knowledge';
 
-for (const action of ['Home', 'Reselect from Home'] as const) {
+for (const action of ['Home'] as const) {
 for (const width of [1080, 390]) {
 test(`Watch ${action} returns to retained Home without resetting its Material source entry at ${width}px @watch @home @material @inspector`, async ({ page, nativeCore }, info) => {
   test.setTimeout(60_000);

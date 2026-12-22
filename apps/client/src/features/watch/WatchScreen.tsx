@@ -35,6 +35,12 @@ type VideoSelection = SourceAnchor & {
     readonly locator: Extract<SourceAnchor['locator'], { kind: 'video' }>;
 };
 const limitationNames: Record<SubtitleLimitation, string> = { styling: 'styling', positioning: 'positioning', effects: 'effects' };
+// The runtime rejects larger offsets (crates/runtime/src/watch.rs); the field names that limit before sending.
+const offsetLimitMs = 24 * 60 * 60 * 1000;
+const inspectionTriggers = [
+    { value: 'click', label: 'Click' }, { value: 'immediate', label: 'Hover' },
+    { value: 'delayed', label: 'Delayed hover' }, { value: 'modifier', label: 'Shift + Hover' },
+] as const;
 /** The top bar names the source, never its file: a title that is only the file name loses its extension. */
 function displayTitle(source: SourceWindow['source']) {
     const file = source.mediaPath.split(/[\\/]/).pop() ?? '';
@@ -122,9 +128,10 @@ function WatchWorkspace() {
     const [updating, setUpdating] = useState(false);
     const [transcriptOpen, setTranscriptOpen] = useState(false);
     const [vocabulary, setVocabulary] = useState(false);
-    const sidebarInset = transcriptOpen && web && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
-    const sourceCovered = transcriptOpen && (!vocabulary || sidebarInset === 0);
     const [playbackOpen, setPlaybackOpen] = useState(false);
+    // Transcript, Vocabulary and Playback options dock beside the video they act on.
+    const sidebarInset = (transcriptOpen || playbackOpen) && web && viewport.width >= dialogSidebarBreakpoint ? dialogSidebarWidth : 0;
+    const sourceCovered = transcriptOpen && (!vocabulary || sidebarInset === 0);
     const [synchronizationOpen, setSynchronizationOpen] = useState(false);
     const [liveWordsOpen, setLiveWordsOpen] = useState(false);
     const [captureOpen, setCaptureOpen] = useState(false);
@@ -136,9 +143,15 @@ function WatchWorkspace() {
     const offsetTrigger = useRef<View>(null);
     const playbackOpener = useRef<'toolbar' | 'offset'>('toolbar');
     const [offsetDraft, setOffsetDraft] = useState('0');
+    const [offsetError, setOffsetError] = useState<string | null>(null);
     const [playbackError, setPlaybackError] = useState<Failure | null>(null);
-    const [languages, setLanguages] = useState<PluginSummary[]>([]);
-    const languageUpdated = !!window && languages.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion);
+    const [subtitleError, setSubtitleError] = useState<Failure | null>(null);
+    // Null until read: an unread list must not be mistaken for a missing package.
+    const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
+    const languageUpdated = !!window && !!languages?.some(plugin => plugin.id === window.source.packageId && plugin.version !== window.source.packageVersion);
+    const packageMissing = !!window && !!languages && !languages.some(plugin => plugin.id === window.source.packageId);
+    // A video that could not be opened keeps its name and language from the library.
+    const [recorded, setRecorded] = useState<{ readonly title: string; readonly packageId: string } | null>(null);
     const [sourceReload, setSourceReload] = useState(0);
     const [analysisReload, setAnalysisReload] = useState(0);
     const latest = useRef({
@@ -188,6 +201,18 @@ function WatchWorkspace() {
         follow: state => controller.current?.follow(state) ?? Promise.resolve(true),
     } : null);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+    const unopened = !!error && !window;
+    useEffect(() => {
+        if (!host.available || !unopened) return;
+        let active = true;
+        void host.client.recentSources().then(sources => {
+            const source = sources.find(item => item.id === id);
+            if (active && source) setRecorded({ title: displayTitle(source), packageId: source.packageId });
+        }).catch(() => {
+            // The failure notice already names the problem; the title falls back to "Watch".
+        });
+        return () => { active = false; };
+    }, [host, id, unopened]);
     useEffect(() => {
         // A failed analysis may only mean an updated package is installed; that recovery needs the list.
         if (!host.available || !playbackOpen && !analysisError) return;
@@ -370,6 +395,10 @@ function WatchWorkspace() {
             void persist(positionMs, durationMs).catch(() => { });
         }
     }
+    // Inspection, capture and options save the place without pausing: playback (and a shared room) carries on.
+    function checkpoint() {
+        void persist().catch(() => {});
+    }
     async function pauseAndSave() {
         const point = controller.current?.pauseAndRead();
         if (point) {
@@ -436,9 +465,15 @@ function WatchWorkspace() {
     }
     function applyOffset(value: number) {
         if (!Number.isInteger(value)) {
-            setPlaybackError({ message: 'Enter a whole number of milliseconds.', detail: null });
+            setOffsetError('Enter a whole number of milliseconds.');
             return;
         }
+        if (Math.abs(value) > offsetLimitMs) {
+            setOffsetError('Use an offset within 24 hours.');
+            setOffsetDraft(String(window?.source.subtitleOffsetMs ?? 0));
+            return;
+        }
+        setOffsetError(null);
         void changeSource(client => client.setSubtitleOffset(id, value), true);
     }
     function alignSubtitle(direction: SubtitleDirection) {
@@ -503,7 +538,7 @@ function WatchWorkspace() {
         if (!host.available)
             return;
         setBusy(true);
-        setError(null);
+        setSubtitleError(null);
         let replacing = false;
         try {
             await pauseAndSave();
@@ -524,7 +559,7 @@ function WatchWorkspace() {
             }
         }
         catch (e) {
-            setError(failure(e, 'These subtitles couldn’t be used.'));
+            setSubtitleError(failure(e, 'These subtitles couldn’t be used.'));
         }
         finally {
             if (replacing)
@@ -648,7 +683,7 @@ function WatchWorkspace() {
         const cue = cues[0];
         const analysis = cue && batch?.cues.find(item => item.cue.index === cue.index && item.cue.text === cue.text);
         if (cue && !analysis) return;
-        void pauseAndSave().catch(() => {});
+        checkpoint();
         const point = latest.current.position;
         // Snapshot once per opening: the anchor keeps the exact source bytes, the draft the cue as read.
         setCaptureText(cue && analysis ? displayedText(cue.text, analysis.tokens) : '');
@@ -706,8 +741,9 @@ function WatchWorkspace() {
                         { id: 'playback', label: 'Playback options', onPress: () => {
                           playbackOpener.current = 'toolbar';
                           setOffsetDraft(String(window.source.subtitleOffsetMs));
+                          setOffsetError(null);
                           setPlaybackError(null);
-                          void pauseAndSave().catch(() => {});
+                          checkpoint();
                           setPlaybackOpen(true);
                         } },
                       ]} key={`${id}:${window.source.subtitleRevision}`} client={host.client}
@@ -717,11 +753,13 @@ function WatchWorkspace() {
                         analysis={transcriptBatch} onAnalysis={setTranscriptBatch} onInspect={inspect} hovered={hovered}
                         onOpenChange={value => {
                           setInspection(null); setTranscriptOpen(value);
+                          if (value) setPlaybackOpen(false);
                           if (value) void pauseAndSave().catch(() => {});
                           else setTranscriptBatch(null);
                         }}
                         onSeek={seekTranscript}>{transcriptOpen ? inspector : null}</Transcript>
                       <Dialog open={playbackOpen} onOpenChange={setPlaybackOpen} title="Playback and subtitles"
+                         presentation="sidebar" modal={false}
                          focusTarget={() => playbackOpener.current === 'offset' ? offsetTrigger.current : moreTrigger.current}>
                         {!web ? <><Text>Playback rate · {window.source.playbackRate}×</Text>
                         <Row>{[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate =>
@@ -731,9 +769,9 @@ function WatchWorkspace() {
                             onPress={() => void changeSource(client => client.setPlaybackRate(id, rate))} />)}</Row></> : null}
                         <Text>Source language</Text>
                         <Select label="Source language" value={window.source.packageId} disabled={busy}
-                          options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: plugin.id }))}
+                          options={(languages ?? []).map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: plugin.id }))}
                           onValueChange={id => {
-                            const plugin = languages.find(value => value.id === id);
+                            const plugin = languages?.find(value => value.id === id);
                             if (plugin && (window.source.packageId !== plugin.id || window.source.packageVersion !== plugin.version)) {
                               if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
                                 console.info(`annotation-ui phase=source_language_action timestamp_ms=${Date.now()}`);
@@ -748,36 +786,32 @@ function WatchWorkspace() {
                         <MediaTracks client={host.client} source={window.source} busy={busy}
                           playerAudioTracks={playerAudioTracks} onChange={changeSource} />
                         {web ? <>
-                          <Text>Desktop inspection</Text>
-                          <Row>{([
-                            ['click', 'Click'], ['immediate', 'Immediate hover'],
-                            ['delayed', 'Delayed hover (300 ms)'], ['modifier', 'Shift + hover'],
-                          ] as const).map(([trigger, label]) => <Button key={trigger}
-                            label={label}
-                            accessibilityLabel={label}
-                            variant="secondary" disabled={busy}
-                            accessibilityState={{ selected: window.source.inspectionTrigger === trigger }}
-                            onPress={() => void changeSource(client => client.setInspectionTrigger(id, trigger))} />)}</Row>
-                           <Text variant="caption" muted>Hold Shift when entering a word.</Text>
+                          <Text>Look up words on</Text>
+                          <Select label="Look up words on" value={window.source.inspectionTrigger} disabled={busy}
+                            options={inspectionTriggers}
+                            onValueChange={value => {
+                              const trigger = inspectionTriggers.find(option => option.value === value);
+                              if (trigger) void changeSource(client => client.setInspectionTrigger(id, trigger.value));
+                            }} />
                         </> : null}
                         {window.source.subtitleRevision ? <>
                           <Text>Subtitle synchronization</Text>
                           <Row>
-                            <Button label="Align previous subtitle" icon="previousCue" disabled={busy}
+                            <Button label="Align previous subtitle" icon="previousCue" variant="secondary" disabled={busy}
                               onPress={() => alignSubtitle('previous')} />
-                            <Button label="Align next subtitle" icon="nextCue" disabled={busy}
+                            <Button label="Align next subtitle" icon="nextCue" variant="secondary" disabled={busy}
                               onPress={() => alignSubtitle('next')} />
                           </Row>
-                           <Text variant="caption" muted>Positive values show cues earlier.</Text>
                           <TextField testID="subtitle-offset-input" label="Subtitle offset in milliseconds" value={offsetDraft}
-                            onChangeText={setOffsetDraft} maxLength={12} autoCorrect={false} />
+                            help="Positive values show subtitles earlier."
+                            onChangeText={value => { setOffsetDraft(value); setOffsetError(null); }} maxLength={12} autoCorrect={false} />
                           <Row>
                             <Button label="Apply subtitle offset" disabled={busy}
                               onPress={() => applyOffset(offsetDraft.trim() ? Number(offsetDraft) : NaN)} />
                             <Button label="Reset synchronization" variant="secondary" disabled={busy}
                               onPress={() => { setOffsetDraft('0'); applyOffset(0); }} />
                           </Row>
-                          <Text>Current offset: {window.source.subtitleOffsetMs} ms</Text>
+                          {offsetError ? <Text variant="caption" accessibilityRole="alert">{offsetError}</Text> : null}
                           {window.source.subtitleLimitations.length ? <Text variant="caption" muted testID="subtitle-limitations">
                             {`Only the text and timing of these subtitles are shown; their ${listLimitations(window.source.subtitleLimitations)} aren’t.`}</Text> : null}
                         </> : null}
@@ -793,6 +827,30 @@ function WatchWorkspace() {
         onHide={() => setTogetherShown(false)} onOpenCopy={() => router.push({ pathname: '/watch' })}
         onGoTo={sourceId => router.replace({ pathname: '/watch', params: { id: sourceId } })} /> : null;
     const overlayInset = showLiveWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
+    // Each failure offers what can fix it, and sits in the top bar above the picture, never over it.
+    const reselectVideo = () => {
+        const packageId = window?.source.packageId ?? recorded?.packageId;
+        router.replace({ pathname: '/watch', params: packageId ? { packageId } : {} });
+    };
+    const videoNotice = error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
+        <Button label="Retry" accessibilityLabel="Retry source" variant="secondary" onPress={() => { setError(null); setSourceReload(v => v + 1); }} />
+        <Button label="Reselect video" variant="secondary" disabled={busy} onPress={reselectVideo} />
+    </FailureNotice> : null;
+    const analysisNotice = !window || !analysisError ? null : packageMissing
+        ? <FailureNotice testID="watch-package-missing" tone="media" message="This video’s language package isn’t installed." detail={analysisError.detail}>
+            <Button label="Get language packages" variant="secondary" onPress={() => {
+                void pauseAndSave().catch(() => {}).then(() => router.push({ pathname: '/settings', params: { section: 'languages' } }));
+            }} />
+        </FailureNotice>
+        : languageUpdated ? <FailureNotice tone="media" message="Another version of this language package is installed." detail={analysisError.detail}>
+            <Button label="Use installed language version" variant="secondary" disabled={busy}
+                onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
+            <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
+        </FailureNotice>
+        : <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
+            <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
+        </FailureNotice>;
+    const toolbarNotices = !!window && !!error || !!subtitleError || !!analysisNotice || !!saveError;
     return (
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
@@ -803,7 +861,7 @@ function WatchWorkspace() {
                     {capsule && window && host.available ? null : <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
                         disabled={busy} onPress={() => router.dismissTo('/')} />}
                     <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
-                        {window ? displayTitle(window.source) : 'Watch'}
+                        {window ? displayTitle(window.source) : recorded?.title ?? 'Watch'}
                     </Text></View>
                     {(opening || updating) && host.available ? (
                         <Button label={opening ? 'Cancel opening' : 'Cancel source update'} variant="secondary"
@@ -822,11 +880,11 @@ function WatchWorkspace() {
                         onPress={() => { setReturnedSelection(null); setInspection(null); }} /> : null}
                     {!web ? sourceActions : null}
                 </Row>
-                {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-                    <Button label="Retry" accessibilityLabel="Retry source" variant="secondary" onPress={() => { setError(null); setSourceReload(v => v + 1); }} />
+                {window ? videoNotice : null}
+                {subtitleError ? <FailureNotice tone="media" message={subtitleError.message} detail={subtitleError.detail}>
                     <Button label="Reselect subtitles" variant="secondary" disabled={busy} onPress={() => void attach()} />
-                    <Button label="Reselect from Home" variant="secondary" disabled={busy} onPress={() => router.dismissTo('/')} />
                 </FailureNotice> : null}
+                {analysisNotice}
                 {saveError ? <FailureNotice tone="media" message={saveError.message} detail={saveError.detail}>
                     <Button label="Retry" accessibilityLabel="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
                 </FailureNotice> : null}
@@ -839,7 +897,7 @@ function WatchWorkspace() {
                 <LiveWordCards key={JSON.stringify([id, batch.subtitleRevision, batch.packageId, batch.packageVersion, batch.packageRevision])}
                      client={host.client} batch={batch} source={window.source} cueKey={cueKey} focusFallback={moreTrigger}
                      onClose={() => setLiveWordsOpen(false)} onInspect={value => {
-                        void pauseAndSave().catch(() => {});
+                        checkpoint();
                         setInspection(withRegion(value));
                      }} />
             </View> : null}
@@ -851,7 +909,7 @@ function WatchWorkspace() {
             </View> : null}
             </View> : null}
             {window && host.available ? <>
-                <View style={styles.stage(web ? 0 : toolbarHeight)}>
+                <View style={styles.stage(web && !toolbarNotices ? 0 : toolbarHeight)}>
                     <MediaSurface key={window.source.id} uri={host.media.uri(window.source)}
                         controls={web ? sourceActions : undefined}
                         leading={capsule ? <Button label="Home" icon="home" iconOnly variant="capsule" size="compact"
@@ -883,7 +941,7 @@ function WatchWorkspace() {
                                     annotations={batch?.annotations ?? []}
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
-                                        void pauseAndSave().catch(() => {});
+                                        checkpoint();
                                         inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), targets: token.targets, anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, latest.current.position),
                                             packageRevision: batch?.packageRevision });
@@ -895,21 +953,16 @@ function WatchWorkspace() {
                     </View> : null}
                 </View>
                 <View pointerEvents="box-none"
-                    style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, (!window.source.subtitlePath || analysisError || (analysisPending && !batch)) ? styles.feedback : null]}>
+                    style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, (!window.source.subtitlePath || (analysisPending && !batch && !sourceCovered)) ? styles.feedback : null]}>
                     {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
-                    {analysisError && languageUpdated ? <FailureNotice tone="media" message="Another version of this language package is installed." detail={analysisError.detail}>
-                        <Button label="Use installed language version" variant="secondary" disabled={busy}
-                            onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
-                        <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
-                    </FailureNotice> : analysisError ? <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
-                        <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
-                    </FailureNotice> : null}
                 </View>
                 {!transcriptOpen ? inspector : null}
-            </> : !error ? <View style={[styles.status, styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
+            </> : error ? <View style={styles.unopened(insets.top + toolbarHeight)}>
+                <View style={[styles.feedback, styles.unopenedNotice]}>{videoNotice}</View>
+            </View> : <View style={[styles.status, styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
                 <Text tone="media" accessibilityLiveRegion="polite">Opening source…</Text>
-            </View> : null}
+            </View>}
         </View></TextColoringScope>
     );
 }
@@ -939,7 +992,11 @@ const styles = StyleSheet.create(theme => ({
         flex: 1, flexBasis: 120, minWidth: 0
     }, stage: (toolbarHeight: number) => ({
         flex: 1, minHeight: 240, paddingTop: toolbarHeight, ...surface(theme, 'stage')
-    }), subtitle: (toolbarHeight: number, controlsHeight: number) => ({
+    }), unopened: (top: number) => ({
+        flex: 1, padding: theme.spacing.medium, paddingTop: top, alignItems: 'center', justifyContent: 'center', ...surface(theme, 'stage')
+    }), unopenedNotice: {
+        width: '100%', maxWidth: 480
+    }, subtitle: (toolbarHeight: number, controlsHeight: number) => ({
         position: 'absolute', left: theme.spacing.comfortable, right: theme.spacing.comfortable,
         top: toolbarHeight + theme.spacing.small, bottom: controlsHeight + theme.spacing.large,
         alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden'
