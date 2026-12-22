@@ -61,6 +61,8 @@ const sourceKindLabel = {
 
 /** Characters past which an answer, such as a dictionary definition, reads at the focused size rather than the example size. */
 const longAnswer = 48;
+/** Below this window width the session controls drop Undo's key cap so they stay one row. */
+const keyCapWidth = 500;
 
 /** Why an answer counts as assisted, in the learner's words. */
 const assistanceLabel: Record<ReviewAssistance, string> = {
@@ -506,7 +508,7 @@ function ReviewWorkspace({ client, media, speech }: {
   // Session controls open the session, above the card, so an open Adjust or a long answer never pushes them away.
   const sessionControls = session && !touch ? <View style={styles.sessionControls}>
     {session.state === 'active' ? <Button label="Pause" variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'pause' })} /> : null}
-    {assessment ? null : <Button label="Undo" shortcut="Z" variant="quiet" size="compact" disabled={undoBlocked}
+    {assessment || !unfinished && !session.canUndo ? null : <Button label="Undo" shortcut={viewport.width < keyCapWidth ? undefined : 'Z'} variant="quiet" size="compact" disabled={undoBlocked}
       {...(undoReason ? { accessibilityHint: undoReason } : {})} onPress={() => void mutate({ kind: 'undo' })} />}
     {sessionActions.map(action => <Button key={action.id} label={action.label} variant="quiet" size="compact"
       disabled={action.disabled} onPress={action.onPress} />)}
@@ -600,7 +602,7 @@ function ReviewWorkspace({ client, media, speech }: {
                 disabled={blocked} onDelivery={delivery} /> : null}
               {encounter.conditions.revealed && encounter.answer !== null ?
                 <Text testID="review-answer" selectable align="center" variant={encounter.answer.length > longAnswer
-                  ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'}>{encounter.answer}</Text> : null}
+                  ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'}>{encounter.answer}</Text> : null}
               {!speech ? null : spoken?.id === revealedId && spoken.text !== null ? <PronunciationPlayback key={spoken.id} client={client} speech={speech} text={spoken.text} tone="content"
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
                 : spoken?.id === revealedId ? <FailureNotice message="The pronunciation couldn’t be prepared.">
