@@ -78,8 +78,8 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect(page.getByTestId('review-answer')).toBeVisible();
   const validated = await client.reviewSession(typed.id);
   expect(validated.encounter?.capture?.feedback?.outcomes.length).toBeGreaterThan(0);
-  await expect(page.getByText('Formative, not graded', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'All Fluent', exact: true }).click();
+  await expect(page.getByText('Feedback', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
   await expect.poll(async () => (await client.reviewSession(typed.id)).completed).toBe(1);
   await expect(client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{

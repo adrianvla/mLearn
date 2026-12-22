@@ -296,20 +296,21 @@ pub(crate) fn next(
                     ReviewSessionState::Unavailable
                 }
             }
-            ReviewMode::Finite { .. }
+            // Nothing due ends a continuous Review; a later Start Review admits newly due work.
+            ReviewMode::Continuous
+            | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::Calibration { .. }
             | ReviewMode::Assessment { .. }
             | ReviewMode::AuthoredPractice { .. } => ReviewSessionState::Complete,
-            ReviewMode::Continuous => ReviewSessionState::Unavailable,
         };
         session.message = match &session.mode {
             ReviewMode::CollectionPractice { .. } => (session.state
                 != ReviewSessionState::Complete)
                 .then(|| "Selected Practice work requires preparation".into()),
-            ReviewMode::Continuous => Some("No due Review work is available".into()),
-            ReviewMode::Finite { .. }
+            ReviewMode::Continuous
+            | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::Calibration { .. }
