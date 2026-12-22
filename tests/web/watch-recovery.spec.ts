@@ -10,12 +10,12 @@ const packageId = 'org.mlearn.english';
 const playback = (page: Page) => page.getByLabel('Local video player', { exact: true })
   .evaluate((video: HTMLVideoElement) => ({ paused: video.paused, seconds: video.currentTime }));
 
-async function watched(page: Page, nativeCore: NativeCore, directory: string) {
+async function watched(page: Page, nativeCore: NativeCore, directory: string, cue = 'cat dog book house') {
   await installPackage(page);
   const video = path.join(directory, 'Harbour.webm');
   const subtitles = path.join(directory, 'Harbour.srt');
   await createVideo(video);
-  await writeFile(subtitles, '1\n00:00:00,000 --> 00:10:00,000\ncat dog book house\n');
+  await writeFile(subtitles, `1\n00:00:00,000 --> 00:10:00,000\n${cue}\n`);
   const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId });
   await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
   return { sourceId: opened.window.source.id as string, video };
@@ -121,5 +121,18 @@ test.describe('Watch recovery and real-time inspection', () => {
     await expect(page.getByRole('button', { name: 'Reselect subtitles', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Reselect video', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/watch\\?packageId=${packageId.replaceAll('.', '\\.')}$`));
+  });
+
+  // Critic r2 Watch: over a cue with no dictionary words the translator showed nothing at all.
+  test('the live word translator says when a line has no words to look up @watch', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId } = await watched(page, nativeCore, directory, 'zzkq vrrp');
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    await expect(page.getByTestId('subtitle-window').getByTestId('annotated-text')).toBeVisible();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Live word translator', exact: true }).click();
+    const overlay = page.getByTestId('live-word-cards');
+    await expect(overlay.getByText('No words to look up in this line.', { exact: true })).toBeVisible();
   });
 });

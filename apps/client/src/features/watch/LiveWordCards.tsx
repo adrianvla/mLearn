@@ -51,7 +51,7 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
     const [reload, setReload] = useState(0);
     const consumedReload = useRef(0);
     const candidates = new Map<string, Pick<Card, 'sourceForm' | 'context' | 'alternatives' | 'sourceAnchor'>>();
-    const visible = new Set(cueKey.split(',').map(Number));
+    const visible = new Set(cueKey ? cueKey.split(',').map(Number) : []);
     for (const cue of batch.cues) {
         if (!visible.has(cue.cue.index)) continue;
         for (const token of cue.tokens) {
@@ -126,12 +126,15 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }
     }
-    if (!cards.length && !pending && !error) return null;
+    // An open translator always says what it is doing, so an empty line never looks like a broken one.
+    const empty = !cards.length && !pending && !error;
     const rows = viewport.width < 720 && viewport.height < 650 ? 1 : 2;
     return <MediaOverlay testID="live-word-cards" variant="cards"
         closeLabel="Hide live word translator" onClose={onClose}>
-        <View style={[styles.content, pending || error ? styles.feedback : null]}>
-            <ScrollView ref={scroll} horizontal style={styles.scroll} contentContainerStyle={styles.cards}
+        <View style={[styles.content, pending || error || empty ? styles.feedback : null]}>
+            {empty ? <Text variant="caption" tone="media" accessibilityLiveRegion="polite">
+                {visible.size ? 'No words to look up in this line.' : 'No subtitle line on screen.'}</Text> : null}
+            {empty ? null : <ScrollView ref={scroll} horizontal style={styles.scroll} contentContainerStyle={styles.cards}
                 onLayout={event => setScrollWidth(event.nativeEvent.layout.width)}
                 keyboardShouldPersistTaps="handled">
                 {Array.from({ length: Math.ceil(cards.length / rows) }, (_, column) =>
@@ -152,7 +155,7 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
                         </FailureNotice>
                     </View>)}
                     </View>)}
-            </ScrollView>
+            </ScrollView>}
             {pending ? <Text variant="caption" tone="media" accessibilityLiveRegion="polite">Looking up dictionary meanings…</Text> : null}
             {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
                 <Button label="Retry" accessibilityLabel="Retry live word lookup" size="compact" variant="media" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
