@@ -3,7 +3,10 @@ use crate::{
     Runtime,
 };
 use mlearn_core::*;
-use std::{collections::BTreeSet, time::Instant};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
 
 pub(super) enum AnalysisSource {
     Conversation {
@@ -37,6 +40,39 @@ pub(super) struct AnalysisInput {
     pub cache_key: String,
     pub cached: Option<Vec<Vec<AnalyzedToken>>>,
 }
+/// Source bytes in one analysed document passage. A passage of ordinary prose stays
+/// within one Knowledge batch even for analyzers that offer several alternatives per
+/// word (about 0.5 distinct targets per source byte measured on English prose).
+const PASSAGE_BYTES: usize = 256;
+/// Source bytes in one guest call. Every call has its own fuel allowance; the costliest
+/// bundled analyzer measured up to about 0.35M fuel per source byte against 64M.
+const SPAN_BYTES: usize = 96;
+/// Knowledge targets in one store read (the store's own bound).
+const KNOWLEDGE_BATCH: usize = 256;
+
+/// Guest spans of one passage. A span ends after a space or punctuation where the text
+/// offers one, so splitting rarely cuts a word the analyzer would read whole.
+fn spans(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut from = start;
+    while end - from > SPAN_BYTES {
+        let mut limit = from + SPAN_BYTES;
+        while !text.is_char_boundary(limit) {
+            limit -= 1;
+        }
+        let cut = text[from..limit]
+            .char_indices()
+            .filter(|(_, c)| c.is_whitespace() || !(c.is_alphanumeric() || c.is_control()))
+            .map(|(index, c)| from + index + c.len_utf8())
+            .last()
+            .unwrap_or(limit);
+        spans.push((from, cut));
+        from = cut;
+    }
+    spans.push((from, end));
+    spans
+}
+
 impl AnalysisInput {
     pub fn package_id(&self) -> &str {
         match &self.source {
@@ -212,15 +248,21 @@ impl Runtime {
                 }
                 byte
             };
-            let nominal = offset / 1024 * 1024;
+            let nominal = offset / PASSAGE_BYTES * PASSAGE_BYTES;
             let mut start = boundary(nominal);
-            let mut end = boundary(nominal + 1024);
+            let mut end = boundary(nominal + PASSAGE_BYTES);
             // A scalar crossing the nominal boundary belongs wholly to the next chunk.
             if offset >= end {
                 start = end;
-                end = boundary(nominal + 2048);
+                end = boundary(nominal + 2 * PASSAGE_BYTES);
             }
-            slices.push(DocumentSlice { block, start, end });
+            for (start, end) in spans(&block.text, start, end) {
+                slices.push(DocumentSlice {
+                    block: block.clone(),
+                    start,
+                    end,
+                });
+            }
         }
         let source = window.source;
         let key = format!(
@@ -392,9 +434,6 @@ impl Runtime {
             .flatten()
             .flat_map(|token| &token.targets)
             .collect::<BTreeSet<_>>();
-        if targets.len() > 256 {
-            return Err(Failure::Operation("This source window has too many alternatives for one Knowledge batch; raw source text remains available".into()));
-        }
         let keys = targets
             .into_iter()
             .map(|target| KnowledgeKey {
@@ -406,7 +445,13 @@ impl Runtime {
         let started = std::env::var_os("MLEARN_PLUGIN_METRICS")
             .is_some()
             .then(Instant::now);
-        let knowledge = self.store.knowledge(&keys);
+        // A window may offer more alternatives than one store read admits: read them in
+        // bounded batches rather than failing the whole window.
+        let knowledge = keys
+            .chunks(KNOWLEDGE_BATCH)
+            .map(|batch| self.store.knowledge(batch))
+            .collect::<Result<Vec<_>, _>>()
+            .map(|batches| batches.into_iter().flatten().collect::<Vec<_>>());
         if let Some(started) = started {
             eprintln!(
                 "runtime-analysis owner=analysis phase=knowledge elapsed_us={} key_count={} cache_hit={} cue_count={} success={}",
@@ -418,6 +463,16 @@ impl Runtime {
             );
         }
         let knowledge = knowledge.map_err(|error| Failure::Operation(error.to_string()))?;
+        let status_of = knowledge
+            .iter()
+            .filter(|projection| projection.key.capability == description.annotation_capability)
+            .map(|projection| {
+                (
+                    projection.key.target_id.as_str(),
+                    projection.status.as_str(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
         let statuses = analyses
             .iter()
             .map(|tokens| {
@@ -427,16 +482,7 @@ impl Runtime {
                         let states = token
                             .targets
                             .iter()
-                            .map(|id| {
-                                knowledge
-                                    .iter()
-                                    .find(|projection| {
-                                        projection.key.target_id == *id
-                                            && projection.key.capability
-                                                == description.annotation_capability
-                                    })
-                                    .map_or("untracked", |projection| projection.status.as_str())
-                            })
+                            .map(|id| status_of.get(id.as_str()).copied().unwrap_or("untracked"))
                             .collect::<BTreeSet<_>>();
                         match states.len() {
                             0 => "unresolved".to_owned(),

@@ -57,8 +57,8 @@ declare global {
   }
 }
 
-async function start(page: Page, reviewReturn = false) {
-  await page.addInitScript(({ source, batch, material, anchor, theme, reviewReturn }) => {
+async function start(page: Page, reviewReturn = false, analysisFails = false) {
+  await page.addInitScript(({ source, batch, material, anchor, theme, reviewReturn, analysisFails }) => {
     const state = structuredClone(source);
     const all = structuredClone(source.blocks);
     const review: ReviewSession = {
@@ -123,7 +123,9 @@ async function start(page: Page, reviewReturn = false) {
                 label: block.text, position: { parserRevision: 'parser-1', resource: block.resource, blockId: block.id, offset: 0 },
               })), nextOffset: null,
             } });
-            case 'analyze_document': return JSON.stringify({ type: 'document_analysis', batch });
+            case 'analyze_document': return analysisFails
+              ? JSON.stringify({ type: 'error', code: 'operation', message: 'Fixture analyzer failed' })
+              : JSON.stringify({ type: 'document_analysis', batch });
             case 'document_resource': return JSON.stringify({ type: 'document_resource', location: {
               sourceId: state.source.id, resourceId: 'bridge-image', path: '/profile/document-assets/bridge.svg',
               mimeType: 'image/svg+xml', byteLength: 145,
@@ -179,7 +181,7 @@ async function start(page: Page, reviewReturn = false) {
         },
       },
     });
-  }, { source, batch, material, anchor, theme: initialTheme, reviewReturn });
+  }, { source, batch, material, anchor, theme: initialTheme, reviewReturn, analysisFails });
   if (reviewReturn) {
     await page.goto('/review?sessionId=book-review');
     await expect(page.getByTestId('review-cue')).toContainText('東京');
@@ -187,9 +189,48 @@ async function start(page: Page, reviewReturn = false) {
   }
   await page.goto('/reader?id=reader-source');
   await expect(page.getByTestId('reader-title')).toHaveText(source.source.title);
+  if (analysisFails) return;
   const token = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
   await expect(token).toBeVisible();
 }
+
+for (const width of [1280, 390]) {
+test(`a failed lookup stays one line of the status strip and the Vocabulary panel names it at ${width}px @reader`, async ({ page }, testInfo) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  await start(page, false, true);
+  const notice = page.getByTestId('reader-status-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Words on this page couldn’t be looked up.');
+  const strip = (await page.getByTestId('reader-status').boundingBox())!;
+  const box = (await notice.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(strip.y - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(strip.y + strip.height + 1);
+  expect(box.x + box.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  // The strip does not grow over the page: the canvas ends where the strip begins.
+  const area = (await page.getByTestId('reader-canvas').boundingBox())!;
+  expect(area.y + area.height).toBeLessThanOrEqual(strip.y + 1);
+  if (width === 390) await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  await expect(page.getByTestId('reader-side-panel').getByText('Words on this page couldn’t be looked up.', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('reader-side-panel').getByText('No words here yet.', { exact: true })).toHaveCount(0);
+  await expect(notice.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath(`reader-lookup-failed-${width}.png`) });
+});
+}
+
+test('the narrow Reader toolbar is one row with the full title and every control reachable @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page);
+  const toolbar = (await page.getByTestId('reader-toolbar').boundingBox())!;
+  for (const name of ['Home', 'Previous passage', 'Next passage', 'Show vocabulary', 'More reader controls']) {
+    const control = (await page.getByTestId('reader-toolbar').getByRole('button', { name, exact: true }).boundingBox())!;
+    expect(control.x + control.width, name).toBeLessThanOrEqual(toolbar.x + toolbar.width + 1);
+    // One row: no control sits below another.
+    expect(control.height, name).toBeGreaterThan(toolbar.height / 2);
+  }
+  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'More reader controls', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Page rail' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+  await expect(page.getByTestId('reader-options-panel')).toBeVisible();
+});
 
 test('mixed writing modes do not overlap and next navigates within the loaded source window @reader', async ({ page }) => {
   await start(page);
@@ -296,9 +337,12 @@ test('narrow Reader reflows without losing the original source location or hidin
   await start(page);
   await page.getByRole('button', { name: 'Next passage', exact: true }).click();
   await expect(page.getByTestId('reader-position')).toHaveText('2/4');
-  await page.getByRole('combobox', { name: /^Writing direction:/ }).click();
-  await page.getByRole('option', { name: 'Horizontal', exact: true }).click();
-  await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const more = page.getByRole('button', { name: 'More reader controls', exact: true });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Horizontal text' }).click();
+  await expect(page.getByRole('document', { name: 'Document text' }).locator('section').first()).toHaveCSS('writing-mode', 'horizontal-tb');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('reader-appearance-narrow.png') });
   await page.getByRole('button', { name: 'Larger text', exact: true }).click();
@@ -310,9 +354,7 @@ test('narrow Reader reflows without losing the original source location or hidin
   await expect(document.locator('section').first()).toHaveCSS('writing-mode', 'horizontal-tb');
   await expect(document.locator('section').first()).toHaveCSS('font-size', '26px');
   const controls = [page.getByRole('button', { name: 'Home', exact: true }),
-    page.getByRole('button', { name: 'Next passage', exact: true }),
-    page.getByRole('button', { name: 'Appearance', exact: true }),
-    page.getByRole('button', { name: 'Reader settings', exact: true }), document];
+    page.getByRole('button', { name: 'Next passage', exact: true }), more, document];
   for (const control of controls) {
     const box = await control.boundingBox();
     expect(box).not.toBeNull();

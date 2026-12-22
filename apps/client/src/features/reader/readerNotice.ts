@@ -3,8 +3,17 @@
  */
 export type ReaderNotice = {
     readonly message: string;
-    readonly action: 'retry' | 'install' | 'update' | null;
+    readonly action: 'retry' | 'install' | 'update' | 'settings' | null;
 };
+
+export function noticeActionLabel(action: NonNullable<ReaderNotice['action']>) {
+    switch (action) {
+        case 'retry': return 'Retry';
+        case 'install': return 'Install';
+        case 'update': return 'Use installed version';
+        case 'settings': return 'Settings';
+    }
+}
 
 export const notices = {
     openFailed: { message: 'This source couldn’t be opened.', action: 'retry' },
@@ -14,7 +23,7 @@ export const notices = {
     recognitionFailed: { message: 'Text recognition didn’t finish.', action: 'retry' },
     recognitionStopped: { message: 'Text recognition stopped.', action: 'retry' },
     recognitionNotInstalled: { message: 'Text recognition isn’t installed for this language.', action: 'install' },
-    recognitionUnavailable: { message: 'Text recognition isn’t available on this device.', action: null },
+    recognitionUnavailable: { message: 'Text recognition isn’t available on this device.', action: 'settings' },
     lookupFailed: { message: 'Words on this page couldn’t be looked up.', action: 'retry' },
     languageUpdated: { message: 'Another version of this language package is installed.', action: 'update' },
     saveFailed: { message: 'Your reading position wasn’t saved.', action: 'retry' },

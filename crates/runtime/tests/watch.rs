@@ -734,3 +734,99 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
     assert_eq!(retained["projections"][0]["claim"], true);
     assert_eq!(retained["projections"][0]["revision"], 1);
 }
+
+#[test]
+fn a_transcript_window_with_more_alternatives_than_one_knowledge_read_is_analysed_whole() {
+    // Given: sixteen subtitle lines of ordinary English prose, one transcript page. Their
+    // words carry far more alternatives than one Knowledge read admits.
+    let lines = [
+        "Well, Prince, so Genoa and Lucca are now just family estates of the Buonapartes.",
+        "But I warn you, if you don't tell me that this means war, I will have nothing more to do with you.",
+        "It was in July, and the speaker was the well-known Anna Pavlovna, a maid of honour.",
+        "All her invitations without exception were written in French and delivered by a footman.",
+        "If you have nothing better to do, Count, and if the prospect of spending an evening is not too terrible,",
+        "I shall be very charmed to see you tonight between seven and ten, she wrote that morning.",
+        "Heavens! what a virulent attack! replied the prince, not in the least disconcerted.",
+        "He had just entered, wearing an embroidered court uniform, knee breeches, and shoes.",
+        "He spoke in that refined French in which our grandfathers not only spoke but thought.",
+        "First of all, dear friend, tell me how you are. Set your friend's mind at rest, said he.",
+        "How can one be well while suffering morally? Can one be calm in times like these?",
+        "You are staying the whole evening, I hope? And the fete at the English ambassador's?",
+        "Today is Wednesday. I must put in an appearance there, said the prince with a smile.",
+        "My daughter is coming for me to take me there, he added, turning back towards her.",
+        "I thought today's fete had been cancelled. I confess all these festivities have grown tiresome.",
+        "If they had known that you wished it, the entertainment would have been put off, said the prince.",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let video = dir.path().join("evening.mp4");
+    std::fs::write(&video, b"evening source").unwrap();
+    let subs = dir.path().join("evening.srt");
+    let authored = lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| {
+            format!(
+                "{}\n00:00:{:02},000 --> 00:00:{:02},500\n{line}\n",
+                i + 1,
+                i * 2,
+                i * 2
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&subs, authored).unwrap();
+    let mut runtime = Runtime::open(
+        &dir.path().join("profile"),
+        CodePolicy::MobileBundled,
+        None,
+        bundles(),
+    )
+    .unwrap();
+    let opened = call(
+        &mut runtime,
+        json!({"type":"open_source","path":video,"packageId":"org.mlearn.english"}),
+    );
+    let id = opened["window"]["source"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    call(
+        &mut runtime,
+        json!({"type":"attach_subtitles","sourceId":id,"path":subs}),
+    );
+
+    // When: the whole page is analysed as one window.
+    let analysed = call(
+        &mut runtime,
+        json!({"type":"analyze_transcript","sourceId":id,"afterIndex":null,"query":""}),
+    );
+
+    // Then: every line is analysed and the window's Knowledge spans several bounded reads.
+    let cues = analysed["batch"]["cues"].as_array().unwrap();
+    assert_eq!(cues.len(), 16);
+    assert!(analysed["batch"]["knowledge"].as_array().unwrap().len() > 256);
+    // And: a claim on a word of the last line shows in the refreshed window.
+    let token = cues[15]["tokens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|token| !token["targets"].as_array().unwrap().is_empty())
+        .unwrap();
+    let key = json!({"packageId":"org.mlearn.english","targetId":token["targets"][0],"capability":"org.mlearn.english:meaning"});
+    call(
+        &mut runtime,
+        json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"last-line-claim"}}),
+    );
+    let refreshed = call(
+        &mut runtime,
+        json!({"type":"analyze_transcript","sourceId":id,"afterIndex":null,"query":""}),
+    );
+    let projection = refreshed["batch"]["knowledge"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|projection| projection["key"] == key)
+        .unwrap();
+    assert_eq!(projection["claim"], true);
+}

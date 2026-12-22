@@ -13,7 +13,9 @@ export type ImageCanvasPage = { readonly resourceId: string; readonly index: num
 export type ImageSelection = { readonly resourceId: string; readonly ocrRevision: number; readonly regionId: string;
     readonly start: number; readonly end: number };
 type Display = InlineDocumentFlow & { readonly background: string; readonly fontFamily: string; readonly pageRadius: number;
-    readonly lens: Parameters<typeof DocumentImageLens>[0]['display'] };
+    readonly lens: Parameters<typeof DocumentImageLens>[0]['display'];
+    /** Developer mode: recognized regions are outlined and numbered on the page. */
+    readonly debug: { readonly outline: string; readonly label: string } | null };
 type Natural = { readonly width: number; readonly height: number };
 /** The spread on screen: it stays until every page of its successor is decoded. */
 type Shown = { readonly key: string; readonly pages: readonly ImageCanvasPage[];
@@ -159,10 +161,17 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
     const ordered = settings.direction === 'rtl' ? [...visiblePages].reverse() : visiblePages;
     const gap = settings.collate ? 0 : 8;
     const availableWidth = Math.max(1, (size.width - gap * Math.max(0, visiblePages.length - 1)) / Math.max(1, visiblePages.length));
+    const natural = (page: ImageCanvasPage) => shown.natural[page.resourceId] ?? { width: 1, height: 1 };
+    // A spread is read as one picture: unless the learner fits to width, both pages share one
+    // height that keeps the whole spread inside the canvas, joined at the gutter.
+    const spreadAspect = ordered.reduce((total, page) => total + natural(page).width / natural(page).height, 0);
+    const spreadHeight = ordered.length > 1 && settings.fit !== 'width'
+        ? Math.max(1, Math.min(size.height, (size.width - gap * (ordered.length - 1)) / spreadAspect)) : null;
     const frames = ordered.map(page => {
-        const dimensions = shown.natural[page.resourceId] ?? { width: 1, height: 1 };
-        const frame = imageFrame(dimensions.width, dimensions.height,
-            { x: 0, y: 0, width: availableWidth, height: Math.max(1, size.height) }, settings.fit);
+        const dimensions = natural(page);
+        const frame = spreadHeight === null ? imageFrame(dimensions.width, dimensions.height,
+            { x: 0, y: 0, width: availableWidth, height: Math.max(1, size.height) }, settings.fit)
+            : { x: 0, y: (size.height - spreadHeight) / 2, width: spreadHeight * dimensions.width / dimensions.height, height: spreadHeight };
         return { page, frame };
     });
     return <div ref={root} role="document" aria-label="Image pages" tabIndex={0}
@@ -175,9 +184,9 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
         style={{ position: 'absolute', inset: 0, overflow: 'auto', background: display.background,
             color: display.color, fontFamily: display.fontFamily, overscrollBehavior: 'contain' }}>
         <div style={{ display: 'flex', minWidth: '100%', minHeight: '100%', width: 'max-content', alignItems: 'flex-start',
-            gap }}>
+            justifyContent: 'center', gap }}>
             {frames.map(({ page, frame }) => <div key={page.resourceId}
-                style={{ position: 'relative', flex: 'none', width: Math.max(availableWidth, frame.width),
+                style={{ position: 'relative', flex: 'none', width: spreadHeight === null ? Math.max(availableWidth, frame.width) : frame.width,
                     height: Math.max(size.height, frame.height) }}>
                 <div data-source-image={page.resourceId}
                     style={{ position: 'absolute', left: frame.x, top: frame.y, width: frame.width, height: frame.height,
@@ -257,6 +266,8 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                                 {!settings.showAnnotations ? <DocumentReadingCover text={region.text} /> : null}
                             </div> : null;
                         }) : null}
+                    {display.debug && shown.natural[page.resourceId] && !cropMode && page.page ? <RegionOutlines regions={page.page.regions}
+                        width={frame.width} height={frame.height} colors={display.debug} fontFamily={display.fontFamily} /> : null}
                     {crop?.resourceId === page.resourceId ? <div aria-hidden="true" style={{
                         position: 'absolute', pointerEvents: 'none', left: `${crop.rect.x * 100}%`, top: `${crop.rect.y * 100}%`,
                         width: `${crop.rect.width * 100}%`, height: `${crop.rect.height * 100}%`,
@@ -269,4 +280,41 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
             display={display.lens}
             onActiveChange={active => { setLensActive(active); void onMagnifierActive(identity, active); }} />
     </div>;
+}
+
+/** Developer mode: each recognized region's quad, numbered in recognition order. */
+function RegionOutlines({ regions, width, height, colors, fontFamily }: {
+    readonly regions: readonly OcrRegion[];
+    readonly width: number;
+    readonly height: number;
+    readonly colors: NonNullable<Display['debug']>;
+    readonly fontFamily: string;
+}) {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    useEffect(() => {
+        const node = canvas.current;
+        const context = node?.getContext('2d');
+        if (!node || !context) return;
+        const scale = window.devicePixelRatio || 1;
+        node.width = Math.round(width * scale); node.height = Math.round(height * scale);
+        context.setTransform(scale, 0, 0, scale, 0, 0);
+        context.font = `600 11px ${fontFamily}`;
+        regions.forEach((region, index) => {
+            const { topLeft, topRight, bottomRight, bottomLeft } = region.quad;
+            const corners = [topLeft, topRight, bottomRight, bottomLeft].map(point => ({ x: point.x * width, y: point.y * height }));
+            context.setLineDash(region.readingOf ? [2, 2] : [5, 3]);
+            context.lineWidth = 1.5; context.strokeStyle = colors.outline;
+            context.beginPath();
+            corners.forEach((point, corner) => corner ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y));
+            context.closePath(); context.stroke();
+            if (region.readingOf) return;
+            const label = `Z${index}`;
+            const y = Math.max(12, corners[0].y - 4);
+            context.setLineDash([]); context.lineWidth = 3; context.strokeStyle = colors.label;
+            context.strokeText(label, corners[0].x, y);
+            context.fillStyle = colors.outline; context.fillText(label, corners[0].x, y);
+        });
+    }, [regions, width, height, colors.outline, colors.label, fontFamily]);
+    return <canvas ref={canvas} aria-hidden="true" data-ocr-debug={regions.length}
+        style={{ position: 'absolute', left: 0, top: 0, width, height, pointerEvents: 'none' }} />;
 }

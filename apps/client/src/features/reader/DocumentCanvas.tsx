@@ -261,7 +261,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
                             sourceStart={phrase.start} />;
                     }),
                 }))} />
-                {!block.text ? <span role="status" style={{ color: display.muted }}>Text unavailable for this source block.</span> : null}
+                {!block.text ? <span role="status" style={{ color: display.muted }}>{block.page === null ? 'No text here.' : 'No text on this page.'}</span> : null}
             </InlineDocumentBlock>}
         </div>)}
     </div>;
