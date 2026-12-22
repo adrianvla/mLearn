@@ -231,8 +231,8 @@ test('normal Messenger UI consumes actual native content and prepared language o
     const panel = await inspector.boundingBox();
     if (viewport && viewport.width >= 760) expect(panel?.x ?? 0).toBeGreaterThanOrEqual(300);
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    const alternatives = inspector.getByRole('button', { name: /^Dictionary alternatives \(/ });
-    const alternativeLabel = await alternatives.getByText(/^Dictionary alternatives \(/).boundingBox();
+    const alternatives = inspector.getByRole('button', { name: /^Dictionary entries \(/ });
+    const alternativeLabel = await alternatives.getByText(/^Dictionary entries \(/).boundingBox();
     const alternativeIcon = await alternatives.locator('svg').boundingBox();
     if (!alternativeLabel || !alternativeIcon) throw new Error('Dictionary alternative disclosure is not visible');
     expect(alternativeIcon.x + alternativeIcon.width).toBeLessThanOrEqual(alternativeLabel.x);

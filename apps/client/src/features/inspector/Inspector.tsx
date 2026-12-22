@@ -419,7 +419,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     text={entry.reading ?? entry.headword} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
                 </Row>
                 {showDetails && !history.length && inspection.targets.length > 1 ? <>
-                <Button size="compact" label={`Dictionary alternatives (${inspection.targets.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"
+                <Button size="compact" label={`Dictionary entries (${inspection.targets.length})`} variant="disclosure" surface="media" iconPosition="leading"
                     icon={showAlternatives ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: showAlternatives }} onPress={() => setShowAlternatives(v => !v)} />
                 {showAlternatives ? <View style={styles.alternatives}>
@@ -429,7 +429,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Button size="compact" label="›" accessibilityLabel="Next sense" variant="media"
                         disabled={index + 1 >= inspection.targets.length || busy} onPress={() => setIndex(i => i + 1)} />
                 </View> : null}
-                {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary alternatives · not context-ranked</Text> : null}
+                {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary order · not context-ranked</Text> : null}
                 </> : null}
                 {showDetails ? entry.senses ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {

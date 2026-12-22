@@ -276,7 +276,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             const root = JSON.parse(await page.getByTestId('capture-content').innerText());
             assert.equal(root.targetId, 'alternative');
             assert.equal(root.phrase, 'original phrase');
-            await page.getByRole('button', { name: 'Dictionary alternatives (1)', exact: true }).click();
+            // The disclosure and its stepper count the same entries (QA f1: "alternatives (16)" beside "Entry 1 of 17").
+            await page.getByRole('button', { name: 'Dictionary entries (2)', exact: true }).click();
+            await expect(page.getByText('Entry 2 of 2', { exact: true })).toBeVisible();
             await expect(page.getByRole('button', { name: 'Next sense', exact: true })).toBeDisabled();
           } else if (scenario === 'stale') {
             // When: Return abandons a pending lookup, then that lookup completes.
