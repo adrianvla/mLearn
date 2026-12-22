@@ -28,14 +28,19 @@ function NeedsFixture({ entry, variant, message }: { readonly entry: CatalogEntr
   </View>;
 }
 
+/** A media-tone variant is drawn over video or the media panel in the product, so it is staged there too. */
+const mediaValue = (value: unknown) => typeof value === 'string' && (value === 'media' || value.startsWith('media') || value === 'capsule' || value === 'subtitle');
+
 function VariantCard({ entry, variant, fixture }: { readonly entry: CatalogEntry; readonly variant: Variant; readonly fixture?: GalleryFixture }) {
   const { settings } = useGallerySettings();
   const Rendered = entry.component!;
+  const media = fixture?.stage === 'media' || Object.values(variant.props).some(mediaValue);
   return <RenderBoundary key={`${variant.key}:${settings.scheme}:${settings.state}:${settings.textScale}`}
     fallback={error => <NeedsFixture entry={entry} variant={variant.label} message={error.message} />}>
     <View style={styles.card} testID={`gallery-ok:${entry.id}`}>
       <Text variant="detail" muted numberOfLines={2}>{variant.label}</Text>
-      <View style={[styles.stage(settings.surface), fixture?.height ? { height: fixture.height } : null]}>
+      <View testID={fixture?.empty ? 'gallery-stage-empty' : 'gallery-stage'}
+        style={[media ? styles.mediaStage : styles.stage(settings.surface), fixture?.height ? { height: fixture.height } : null]}>
         <InteractionStateOverride state={forcedInteraction(settings.state)}>
           {fixture?.render ? fixture.render(Rendered, variant.props) : <Rendered {...variant.props} />}
         </InteractionStateOverride>
@@ -78,6 +83,8 @@ const styles = StyleSheet.create(theme => ({
     // Each stage is outlined like an inset and filled with the material a component may sit on.
     ...surface(theme, 'inset'), ...surface(theme, stageRoles[stage], { outline: false }),
   }),
+  mediaStage: { minHeight: 64, padding: theme.spacing.compact, overflow: 'hidden', justifyContent: 'center',
+    ...surface(theme, 'inset'), ...surface(theme, 'stage', { outline: false }) },
   failure: { width: 280, maxWidth: '100%', gap: theme.spacing.tiny, padding: theme.spacing.compact,
     ...pill(theme, { tone: 'negative' }) },
 }));

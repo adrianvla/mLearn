@@ -143,7 +143,7 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
   } else if (action === 'source replacement') {
     // Use real SPA navigation. A hard page.goto destroys JavaScript without
     // running React cleanup and is not a source transition in the native app.
-    await explanation.getByRole('button', { name: 'Provider settings in Chats', exact: true }).click();
+    await explanation.getByRole('button', { name: 'Provider settings', exact: true }).click();
   } else {
     await explanation.getByRole('button', { name: 'Close', exact: true }).click();
     if (action === 'reopen')
@@ -413,7 +413,7 @@ test('Inspector explanation admits the actual selected message and source contex
   const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
   await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
   await expect(explanation.getByText('Children walked home.', { exact: true })).toBeVisible();
-  await explanation.getByRole('button', { name: 'Show original context', exact: true }).click();
+  await explanation.getByRole('button', { name: 'Original context', exact: true }).click();
   await expect(explanation.getByText('Children walked home.', { exact: true })).toHaveCount(2);
   expect(nativeCore.metadata().providerRequests).toBe(2);
   await info.attach('actual-explanation-source.json', {

@@ -1,14 +1,34 @@
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import * as Primitive from '@rn-primitives/select';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from './Icon';
 import { Button } from './Button';
 import { Text } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
-import { inlineSurface, shape, surface } from './primitives/Surface';
+import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
+import { useInteractionState } from './primitives/InteractionState';
 
 type Option = { readonly value: string; readonly label: string; readonly testID?: string };
+
+/** One option: the list moves focus to the option under the pointer or the arrow keys, and that option
+ * shows the control role's hover surface in place of the browser's own outline. */
+function SelectItem({ option, chosen }: { readonly option: Option; readonly chosen: boolean }) {
+  const { theme } = useUnistyles();
+  const interaction = useInteractionState();
+  // Radix moves focus to the option under the pointer or the arrow keys, so focus marks the highlighted option.
+  // The option element is Radix's own DOM node: only DOM events and a plain inline style reach it. A zero-width
+  // solid outline replaces the browser's `auto` ring, which ignores its width.
+  return <Primitive.Item value={option.value} label={option.label} aria-label={option.label}
+    onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
+    <View testID={option.testID} style={[styles.item, chosen && styles.selected, interaction.state.hovered && !chosen && styles.highlighted]}>
+      <Text variant="caption">{option.label}</Text>
+      <Primitive.ItemIndicator><View style={styles.indicator}>
+        <Icon name="check" size={16} color={theme.colors.text} />
+      </View></Primitive.ItemIndicator>
+    </View>
+  </Primitive.Item>;
+}
 
 /** A labelled, keyboard/touch accessible selection with one portable owner. */
 export function Select({ label, value, options, onValueChange, disabled = false, placeholder = 'Select', variant = 'default',
@@ -26,23 +46,16 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   const { theme } = useUnistyles();
   const portal = useContext(DialogPortalContext);
   const { height, width } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
-  const items = options.map(option => <Primitive.Item key={option.value} value={option.value}
-    label={option.label} aria-label={option.label}>
-    <View testID={option.testID} style={[styles.item, option.value === value && styles.selected]}>
-      <Text variant="caption">{option.label}</Text>
-      <Primitive.ItemIndicator><View style={styles.indicator}>
-        <Icon name="check" size={16} color={theme.colors.text} />
-      </View></Primitive.ItemIndicator>
-    </View>
-  </Primitive.Item>);
-  return <Primitive.Root value={selected} onValueChange={option => {
+  const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} />);
+  return <Primitive.Root value={selected} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
   }}>
     <Primitive.Trigger asChild disabled={disabled || !options.length}>
       <Button testID={testID} label={selected?.label ?? placeholder} accessibilityLabel={label}
         role="combobox" accessibilityRole="combobox"
-        accessibilityValue={{ text: selected?.label ?? placeholder }}
+        accessibilityValue={{ text: selected?.label ?? placeholder }} accessibilityState={{ expanded: open }}
         variant={variant === 'media' ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={variant === 'media' ? 'compact' : size}
         icon="chevronDown" iconPosition="trailing"
         disabled={disabled || !options.length} />
@@ -74,5 +87,6 @@ const styles = StyleSheet.create(theme => ({
     paddingVertical: theme.spacing.small, ...shape(theme, 'popover'),
     _web: { minHeight: 32, paddingVertical: theme.spacing.tiny, cursor: 'pointer' } },
   selected: { ...surface(theme, 'control', { state: 'selected', outline: false }), ...shape(theme, 'popover') },
+  highlighted: { ...surfaceState(theme, 'control', 'hover'), ...shape(theme, 'popover') },
   indicator: { width: 16, height: 16 },
 }));

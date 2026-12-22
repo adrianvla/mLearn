@@ -52,7 +52,8 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
   const translucent = !quiet && (webBackground !== undefined || material.backdrop !== undefined);
   if (options.layer === 'backdrop') {
     return { ...(radius === undefined ? {} : { borderRadius: radius }),
-      _web: { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop, ...options.web } };
+      _web: { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop,
+        ...(material.falloff ? { backgroundImage: material.falloff } : {}), ...options.web } };
   }
   const edges = options.edges ?? [];
   const selectedWidth = options.state === 'selected' ? material.selected?.borderWidth : undefined;
@@ -75,6 +76,7 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
       ...(quiet ? { '--mlearn-rest': 'quiet' } : {}),
       ...(split ? { backgroundColor: 'transparent' } : translucent
         ? { backgroundColor: webBackground ?? background, backdropFilter: material.backdrop } : {}),
+      ...(!split && !quiet && material.falloff ? { backgroundImage: material.falloff } : {}),
       ...(shadow ? { boxShadow: shadow } : {}),
       ...options.web,
     },
@@ -94,17 +96,21 @@ export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly bo
 type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
- * while pressed, the theme's pressed-in look over whatever hover left. The control's base material stays
- * with `surface`/`pill`; this layers only what the state changes. */
+ * while pressed, the same surface (a touch press has no hover) set in by the theme's pressed look; while
+ * disabled, an accent control takes the neutral control material so it no longer reads as the emphasised action.
+ * The control's base material stays with `surface`/`pill`; this layers only what the state changes. */
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle> {
+  const hovered = 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true });
   return { style: byFlag<SurfaceStateStyle>(state, {
-    hovered: 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true }),
-    pressed: { _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
+    hovered,
+    pressed: { ...hovered, _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
-    disabled: null,
+    // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
+    disabled: 'role' in material && material.role === 'accent' ? { backgroundColor: theme.surfaceRoles.control.background,
+      borderColor: theme.surfaceRoles.control.border, _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
   }) };
 }
 

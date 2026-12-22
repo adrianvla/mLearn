@@ -1,4 +1,6 @@
 import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useState, type PropsWithChildren } from 'react';
+import { Appearance } from 'react-native';
+import { systemTheme } from '@mlearn/theme';
 import { createHost } from '../host/createHost';
 import {applyTheme} from '@mlearn/theme/runtime';
 import type { Host } from '../host/types';
@@ -27,8 +29,10 @@ export function RuntimeProvider({ children }: PropsWithChildren) {
   }, []);
   const [viewPreferences, setViewPreferences] = useState<ViewPreferences | null>(null);
   const [connected, setConnected] = useState(false);
+  // The desktop window arrives with the saved theme; a later runtime failure never replaces it. Without one
+  // (no runtime, or its startup read failed) the system appearance stands in until the runtime answers.
   useLayoutEffect(() => {
-    if (host.available && host.initialTheme) applyTheme(host.initialTheme);
+    applyTheme((host.available ? host.initialTheme : undefined) ?? systemTheme(Appearance.getColorScheme()));
   }, [host]);
   useEffect(() => {
     if (!host.available || !host.subscribeWindowMaterial) return;

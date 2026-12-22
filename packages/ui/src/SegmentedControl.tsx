@@ -18,5 +18,6 @@ export function SegmentedControl({ value, options, onValueChange }: {
 const styles = StyleSheet.create(theme => ({
   group: { flexDirection: 'row', padding: theme.spacing.tiny, gap: theme.spacing.tiny,
     ...surface(theme, 'control', { outline: false }) },
-  segment: { flex: 1, minWidth: 0 },
+  // Segments share the track but size to their labels, so a long label never wraps onto a second line.
+  segment: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
 }));

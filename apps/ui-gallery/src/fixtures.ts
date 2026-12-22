@@ -14,6 +14,10 @@ export type GalleryFixture = {
   readonly cap?: number;
   /** Fixed preview height for overlays and panels that fill their container. */
   readonly height?: number;
+  /** `media`: the component is only drawn over video or the media panel, so every variant is staged there. */
+  readonly stage?: 'media';
+  /** Why the component draws nothing on web (a native-only accessory); the gallery check then accepts an empty card. */
+  readonly empty?: string;
   /** Renders each variant through a harness, e.g. to hold the open state of an overlay. */
   readonly render?: (Component: ComponentType<Record<string, unknown>>, props: Record<string, unknown>) => ReactNode;
 };

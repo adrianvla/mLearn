@@ -15,6 +15,8 @@ export type InspectionMode = 'click' | 'immediate' | 'delayed' | 'modifier';
 export type InlineDocumentFlow = {
     readonly color: string;
     readonly knownColor: string;
+    /** The page behind the words: coloured words keep their contrast against it. */
+    readonly background: string;
     readonly selectionColor?: string;
     readonly inlineLevelScale?: LevelScaleChoice;
     readonly starCollapse?: StarCollapse;

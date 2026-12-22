@@ -38,10 +38,11 @@ function observeResize(element: Element, callback: () => void): () => void {
   };
 }
 
-function rectangle(element: Element | null): LevelStarsRect | null {
+/** A rectangle in the line's own axes: in vertical flow the inline axis runs down the page. */
+function rectangle(element: Element | null, vertical: boolean): LevelStarsRect | null {
   if (!element) return null;
   const { left, top, width, height } = element.getBoundingClientRect();
-  return { x: left, y: top, width, height };
+  return vertical ? { x: top, y: left, width: height, height: width } : { x: left, y: top, width, height };
 }
 
 /**
@@ -52,6 +53,8 @@ function rectangle(element: Element | null): LevelStarsRect | null {
 export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', margin = LEVEL_STARS.margin }: LevelStarsProps) {
   const root = useRef<HTMLSpanElement>(null);
   const [availableWidth, setAvailableWidth] = useState(Infinity);
+  // Vertical text puts the stars beside the word's column, not under it where the next glyph sits.
+  const [vertical, setVertical] = useState(false);
   const visualRank = levelStarsRank(rank);
   const metrics = LEVEL_STARS.sizes[size];
   const collapsed = levelStarsCollapsed(collapse, visualRank * metrics.star, availableWidth);
@@ -59,15 +62,18 @@ export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', ma
 
   useLayoutEffect(() => {
     const word = root.current?.parentElement;
-    if (!word || collapse !== 'auto') return;
+    if (!word) return;
+    const flowsVertically = getComputedStyle(word).writingMode.startsWith('vertical');
+    setVertical(flowsVertically);
+    if (collapse !== 'auto') return;
     const row = word.parentElement;
     const measure = () => {
-      const bounds = rectangle(word);
+      const bounds = rectangle(word, flowsVertically);
       if (!bounds) return;
       let available = levelStarsAvailableWidth({
         word: bounds,
-        previous: rectangle(word.previousElementSibling),
-        next: rectangle(word.nextElementSibling),
+        previous: rectangle(word.previousElementSibling, flowsVertically),
+        next: rectangle(word.nextElementSibling, flowsVertically),
       }, margin);
       if (row) {
         const style = getComputedStyle(row);
@@ -75,7 +81,7 @@ export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', ma
         // row. Inline prose keeps the reference's unbounded edge behavior.
         if ((style.display === 'flex' || style.display === 'inline-flex')
           && (style.flexDirection === 'row' || style.flexDirection === 'row-reverse')) {
-          const boundary = rectangle(row);
+          const boundary = rectangle(row, flowsVertically);
           if (boundary) {
             const center = bounds.x + bounds.width / 2;
             const inside = Math.max(0, 2 * Math.min(center - boundary.x, boundary.x + boundary.width - center));
@@ -95,7 +101,9 @@ export function LevelStars({ rank, label, size = 'medium', collapse = 'auto', ma
   if (visualRank === 0) return null;
   return <span ref={root} role="img" aria-label={label} data-level-stars="" data-rank={visualRank}
     data-collapsed={collapsed} style={{
-      position: 'absolute', bottom: LEVEL_STARS.bottom, left: '50%', transform: 'translateX(-50%)',
+      // Logical insets follow the writing mode: under the word in horizontal text, beside its column in vertical text.
+      position: 'absolute', insetBlockEnd: LEVEL_STARS.bottom, insetInlineStart: '50%',
+      transform: vertical ? 'translateY(-50%)' : 'translateX(-50%)',
       display: 'flex', width: 'max-content', justifyContent: 'center', alignItems: 'center',
       padding: LEVEL_STARS.padding, gap: 0, pointerEvents: 'none', userSelect: 'none',
       fontSize: '0.8em', textAlign: 'center',

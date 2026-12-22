@@ -43,11 +43,12 @@ test('press motion follows the pressed flag in every state, a forced disabled pr
     { transform: [{ scale: 0.99 }] });
 });
 
-test('the surface capability layers the role or pill hover only while an enabled control is hovered', () => {
+test('the surface capability shows the role or pill hover while hovered or pressed, a press with no hover included', () => {
   const pressed = { _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } };
   const expected = (state: InteractionState, hover: StyleFragment): StyleFragment => {
-    const shown = state.hovered && !state.disabled ? hover : {};
-    return state.pressed ? { ...shown, _web: { ...shown._web, ...pressed._web } } : shown;
+    // A touch press, or a forced Pressed in the gallery, has no hover: it still needs a surface.
+    if (state.pressed) return { ...hover, _web: { ...hover._web, ...pressed._web } };
+    return state.hovered && !state.disabled ? hover : {};
   };
   for (const state of everyState) {
     assert.deepEqual(surfaceInteraction(theme, state, { role: 'control' }).style,
@@ -55,6 +56,14 @@ test('the surface capability layers the role or pill hover only while an enabled
     assert.deepEqual(surfaceInteraction(theme, state, { pill: { tone: 'positive', palette: 'media' } }).style,
       expected(state, pill(theme, { tone: 'positive', palette: 'media', hovered: true })), `pill ${label(state)}`);
   }
+});
+
+test('a disabled accent control takes the neutral control material; other roles keep theirs', () => {
+  const disabled: InteractionState = { hovered: false, pressed: false, focused: false, disabled: true };
+  const control = theme.surfaceRoles.control;
+  assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'accent' }).style, { backgroundColor: control.background,
+    borderColor: control.border, _web: { boxShadow: `inset 0 0 0 1px ${control.border}` } });
+  assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'control' }).style, {});
 });
 
 test('a pressed control looks different from a hovered one on every control material', () => {
