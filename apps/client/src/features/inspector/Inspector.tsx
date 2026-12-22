@@ -19,7 +19,7 @@ import { SourceActions } from '../explanation';
 import { importedBasis } from './importedBasis';
 import { knowledgeState, type KnowledgeState } from './knowledgeState';
 import { shortPartOfSpeech } from './partOfSpeech';
-import { firstSense } from './gloss';
+import { firstSense, glossParts } from './gloss';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { GraphDetails } from './GraphDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -267,6 +267,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         meaning: capturedSense?.definitions.join('; ') ?? entry.summary ?? entry.definition,
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
+    const fullGloss = entry ? glossParts(entry.summary ?? entry.definition) : null;
     const activeProjection = knowledge.find(projection =>
         projection.key.packageId === packageId && projection.key.targetId === entry?.targetId
         && projection.key.capability === expandedCapability);
@@ -403,9 +404,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
                 {/* The gloss sits directly under the headword; the senses state the meaning in full, so it shows only while they are not. */}
-                {!showDetails || !entry.senses ? <Text selectable variant="inspectionBody" tone="media"
-                    numberOfLines={showDetails ? undefined : 1}>{showDetails ? entry.summary ?? entry.definition
-                        : firstSense(entry.summary ?? entry.definition)}</Text> : null}
+                {!showDetails ? <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
+                    {firstSense(entry.summary ?? entry.definition)}</Text> : !entry.senses ? <>
+                    {/* Inline usage examples read as examples under the meaning, not as part of it. */}
+                    <Text selectable variant="inspectionBody" tone="media">{fullGloss?.meaning}</Text>
+                    {fullGloss?.examples.map(example =>
+                        <Text key={example} tone="media" muted variant="caption" selectable>{example}</Text>)}
+                </> : null}
                 {history.length || inspection.sourceForm !== entry.headword ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}

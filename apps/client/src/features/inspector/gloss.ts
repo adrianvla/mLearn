@@ -2,6 +2,17 @@
  * dictionaries inline between senses ('a young person of either sex; "she writes books for children"').
  * The full senses stay in the Inspector's details. */
 export function firstSense(summary: string): string {
-    const quoted = /^["“].*["”]$/;
-    return summary.split(';').map(part => part.trim()).find(part => part && !quoted.test(part)) ?? summary.trim();
+    return meanings(summary)[0] ?? summary.trim();
 }
+
+/** The full gloss: its meaning, and apart from it the quoted usage examples inlined between senses. A summary that is
+ * only examples keeps them as its meaning, so the entry never reads empty. */
+export function glossParts(summary: string): { readonly meaning: string; readonly examples: readonly string[] } {
+    const found = meanings(summary);
+    if (!found.length) return { meaning: summary.trim(), examples: [] };
+    return { meaning: found.join('; '), examples: parts(summary).filter(part => quoted.test(part)) };
+}
+
+const quoted = /^["“].*["”]$/;
+const parts = (summary: string) => summary.split(';').map(part => part.trim()).filter(Boolean);
+const meanings = (summary: string) => parts(summary).filter(part => !quoted.test(part));
