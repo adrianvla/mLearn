@@ -82,7 +82,8 @@ Severity: **B** = blocking, **M** = must fix soon, **N** = nit.
 - B: one primary action group per surface; everything else is visibly quieter.
 - B: no two adjacent controls with different styles unless they differ in role.
 - B: the quiet role has no fill at rest in either theme; it shows its surface
-  only on hover and press. (DEFAULT — review)
+  only on hover and press. Header icon actions (call, ⋯) use the quiet role,
+  as the bare glyphs in `messenger-home.png` show. (DEFAULT — review)
 - B: nothing covers the content the user is acting on (the inspected word, the
   line being read, the subtitle being looked up). The Watch sync capsule may
   overlap sidebar chrome, as approved in `watch-sidebar-subtitle-sync.png`, but
