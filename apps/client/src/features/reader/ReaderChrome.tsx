@@ -13,7 +13,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { ImageLayoutControls, imageLayoutActions } from './ImageReaderControls';
 import { ReaderSearch } from './ReaderSearch';
-import { notices, type ReaderNotice } from './readerNotice';
+import { noticeActionLabel, notices, type ReaderNotice } from './readerNotice';
 import type { useImageReader } from './useImageReader';
 import type { useReader } from './useReader';
 import { divider } from '@mlearn/ui/surface';
@@ -132,10 +132,12 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
     readonly controlsDisabled: boolean;
     readonly notice: Strip | null;
 }) {
+    const where = position ? <View style={styles.position}><Text variant="detail" muted numberOfLines={1} testID="reader-position">{position}</Text></View> : null;
+    // A narrow strip gives a failure the line beside the position until it is resolved.
     return <View testID="reader-status" style={styles.status}>
-        <ScrollView horizontal style={styles.statusViewport} contentContainerStyle={styles.statusItems}
+        {compact && notice ? where : <ScrollView horizontal style={styles.statusViewport} contentContainerStyle={styles.statusItems}
             keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
-            {position ? <View style={styles.position}><Text variant="detail" muted numberOfLines={1} testID="reader-position">{position}</Text></View> : null}
+            {where}
             <View style={styles.trigger}>
                 {compact ? null : <Text variant="detail" muted>Show Tooltip On:</Text>}
                 <Select label="Show tooltip on" variant="status" value={inspectionMode} options={triggers}
@@ -150,16 +152,15 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
             <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />
             {crop && !compact ? <Text variant="detail" muted>Press Z to open magnifier</Text> : null}
-        </ScrollView>
+        </ScrollView>}
         {/* A failure is one line of the strip: it never grows the strip over the page. Its full
             explanation (and any raw detail) is beside its consequence, in the Vocabulary panel. */}
         {notice ? <View style={styles.notice} testID="reader-status-notice">
             <View style={styles.noticeText}><Text variant="detail" numberOfLines={1} accessibilityRole="alert">{notice.message}</Text></View>
-            {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed version' : 'Retry'}
-                variant="status" onPress={notice.onAction} /> : null}
+            {notice.action ? <Button label={noticeActionLabel(notice.action)} variant="status" onPress={notice.onAction} /> : null}
             {notice.onRetry ? <Button label="Retry" variant="status" onPress={notice.onRetry} /> : null}
-        </View> : <View style={styles.state}><Text variant="detail" muted numberOfLines={1} accessibilityLiveRegion="polite"
-            testID="reader-status-text">{status}</Text></View>}
+        </View> : compact && status === 'Ready' ? null : <View style={styles.state}><Text variant="detail" muted numberOfLines={1}
+            accessibilityLiveRegion="polite" testID="reader-status-text">{status}</Text></View>}
     </View>;
 }
 
@@ -175,7 +176,7 @@ export function ReaderCapsule({ toolbar, strip }: {
     const { notice, crop } = strip;
     return <ControlCapsule label="Reader controls" testID="reader-toolbar" notice={notice
         ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
-            {notice.action ? <Button label={notice.action === 'install' ? 'Install' : notice.action === 'update' ? 'Use installed language version' : 'Retry'}
+            {notice.action ? <Button label={noticeActionLabel(notice.action)}
                 variant="media" size="compact" onPress={notice.onAction} /> : null}
             {notice.onRetry ? <Button label="Retry" variant="media" size="compact" onPress={notice.onRetry} /> : null}
         </FailureNotice>
@@ -382,7 +383,8 @@ const styles = StyleSheet.create(theme => ({
     trigger: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny / 2 },
     state: { flexShrink: 0 },
     position: { maxWidth: 320 },
-    notice: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, minWidth: 0, maxWidth: '70%' },
+    notice: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: theme.spacing.small,
+        flexGrow: 1, flexShrink: 1, minWidth: 0 },
     noticeText: { flexShrink: 1, minWidth: 0 },
     panel: { gap: theme.spacing.compact },
     heading: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.small },

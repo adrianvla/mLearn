@@ -201,10 +201,10 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         : reader.pending || imageReader.pending ? 'Opening…' : analyzing ? 'Looking up words…' : 'Ready';
     // Recognition is set up in Settings › Components, where its models are installed.
     const recognitionSettings = () => void depart(() => router.push({ pathname: '/settings', params: { section: 'components' } }));
-    const recognitionNotice: PageNotice | null = imageReader.recognition === 'not_installed'
-        ? { message: notices.recognitionNotInstalled.message, action: 'Install', onAction: recognitionSettings }
-        : imageReader.recognition === 'unavailable' ? { message: notices.recognitionUnavailable.message, action: 'Settings', onAction: recognitionSettings }
-        : imageReader.recognition === 'failed' ? { message: notices.recognitionFailed.message, action: 'Retry', onAction: imageReader.retry }
+    // Recognition that isn't set up is a state of the reader, reported in the strip; it never covers the page.
+    const recognitionSetup = imageMode && imageReader.recognition === 'not_installed' ? notices.recognitionNotInstalled
+        : imageMode && imageReader.recognition === 'unavailable' ? notices.recognitionUnavailable : null;
+    const recognitionNotice: PageNotice | null = imageReader.recognition === 'failed' ? { message: notices.recognitionFailed.message, action: 'Retry', onAction: imageReader.retry }
         : imageReader.recognition === 'stopped' ? { message: notices.recognitionStopped.message, action: 'Retry', onAction: imageReader.retry }
         : null;
     // While the shown spread is being recognized the strip reports only that
@@ -213,6 +213,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
+        : recognitionSetup ? { ...recognitionSetup, onAction: recognitionSettings }
         : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId), onRetry: reader.retryAnalysis }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
         : null;
@@ -228,6 +229,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
             ready={!analyzing && !reader.pending && !imageReader.pending}
             status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
+                : recognitionSetup && !words.length ? recognitionSetup.message
                 : analyzing && !words.length ? 'Looking up words…'
                 // A failed lookup is never an empty page: the panel names it, the strip offers Retry.
                 : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : notices.lookupFailed.message

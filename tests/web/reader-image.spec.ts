@@ -15,6 +15,7 @@ declare global { interface Window {
   __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageUriControl: { available: boolean };
   __imageUnsaved?: string[];
+  __imageProviders?: OcrProvider[];
   __imageOcrInitial?: { hold?: boolean; fail?: 'cancelled' | 'committed' };
   __documentAnalysisControl: { first: Promise<void>; second: Promise<void> };
 } }
@@ -180,7 +181,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return value;
             } finally { boundedReads.delete(id); }
           }
-          if (command === 'ocr_providers') return JSON.stringify([provider]);
+          if (command === 'ocr_providers') return JSON.stringify(window.__imageProviders ?? [provider]);
           if (command === 'pick_images') {
             requests.push({ type: command, folder: args.folder }); markPicker();
             if (importControl.hold) await new Promise<void>(resolve => { importControl.release = resolve; });
@@ -908,6 +909,22 @@ test('a Double Page spread at Fit Height fits beside the Vocabulary panel with i
   expect(Math.abs(left!.x + left!.width - right!.x)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath('reader-double-page-dark-1280.png') });
 });
+
+for (const width of [1280, 390]) {
+test(`recognition that isn't available here is reported in the status strip with its setup route at ${width}px @reader @ocr`, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageProviders = []; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  const notice = page.getByTestId('reader-status-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Text recognition isn’t available on this device.');
+  await expect(page.getByTestId('reader-recognition-notice')).toHaveCount(0);
+  if (width === 390) await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  await expect(page.getByTestId('reader-side-panel').getByText('Text recognition isn’t available on this device.', { exact: true })).toBeVisible();
+  if (width === 390) await page.getByRole('button', { name: 'Close vocabulary', exact: true }).click();
+  await notice.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\?section=components/);
+});
+}
 
 for (const developer of [true, false]) {
 test(`recognized regions are outlined on the page only in developer mode (${developer ? 'on' : 'off'}) @reader @ocr`, async ({ page }, testInfo) => {
