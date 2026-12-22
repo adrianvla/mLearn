@@ -297,9 +297,10 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   }
   const actions = <>
     <Row tight={compact}>
-      {/* The answer sits in a panel beside the source, not a modal over it (golden reader-ocr-ai-explanation-and-magnifier). */}
+      {/* The answer sits in a panel beside the source with no scrim over it (golden reader-ocr-ai-explanation-and-magnifier).
+          It stays modal: it opens from the modal Inspector, which blocks pointer input outside its own layers. */}
       <Dialog open={open} onOpenChange={value => value ? void openExplanation() : changeOpen(false)} title="Explain selected text"
-        presentation="sidebar" modal={false}
+        presentation="sidebar"
         trigger={<Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
           tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' ? 'lightbulb' : undefined}
           disabled={disabled || !selected || !!explanationDisabledReason} />}>
