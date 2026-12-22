@@ -167,7 +167,7 @@ for (const recovery of ['stop', 'restart', 'provider failure'] as const) {
         await page.getByRole('button', { name: 'Coach', exact: true }).click();
       }
     }
-    const status = recovery === 'stop' ? 'cancelled' : recovery === 'restart' ? 'interrupted' : 'failed';
+    const status = recovery === 'stop' ? 'Reply stopped' : recovery === 'restart' ? 'Reply interrupted' : 'Reply didn’t finish';
     await expect(page.getByText(new RegExp(`· ${status}$`))).toBeVisible();
     nativeCore.providerMode('complete');
     await page.getByRole('button', { name: 'Message actions', exact: true }).last().click();

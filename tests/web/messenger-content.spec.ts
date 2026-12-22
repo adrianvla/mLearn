@@ -18,14 +18,14 @@ test('People edits archive restoration and direct reuse preserve the existing hi
   const history = page.getByTestId('conversation-history');
   await expect(history.getByText('Tutor', { exact: true })).toBeVisible();
   await expect(history.getByText('Coach', { exact: true })).toHaveCount(0);
-  await expect(history.getByText(/· invalidated$/)).toBeVisible();
+  await expect(history.getByText(/· Reply out of date$/)).toBeVisible();
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
   await composer.fill('Another turn before archive');
   await composer.press('Enter');
   await expect(history.getByText('Children walked home.', { exact: true })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Show analysis', exact: true }).last()).toBeEnabled();
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
-  await expect(history.getByText(/· invalidated$/)).toHaveCount(2);
+  await expect(history.getByText(/· Reply out of date$/)).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Tutor', exact: true })).toHaveCount(0);
   await page.getByRole('combobox', { name: /^People filter/ }).click();
   await page.getByRole('option', { name: 'Archived People', exact: true }).click();

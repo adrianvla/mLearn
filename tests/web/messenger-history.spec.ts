@@ -30,7 +30,7 @@ test('reply edit delete and literal history search use the original authored mes
   await authored.getByRole('button', { name: 'Save message', exact: true }).click();
   await expect(authored).toBeHidden();
   await expect(page.getByText('Revised first question', { exact: true })).toBeVisible();
-  await expect(page.getByText(/· invalidated$/)).toHaveCount(2);
+  await expect(page.getByText(/· Reply out of date$/)).toHaveCount(2);
   await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   await page.getByRole('textbox', { name: 'Search this history', exact: true }).fill('Following question');
   await expect(page.getByText('Following question', { exact: true })).toBeVisible();

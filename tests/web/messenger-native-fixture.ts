@@ -23,7 +23,7 @@ export const test = base.extend<{ nativeCore: NativeCore }>({
 });
 
 /** Normal user actions; no native content/SQLite state is mocked or injected. */
-export async function openNativeConversation(page: Page, native: NativeCore, name = 'Coach') {
+export async function openNativeConversation(page: Page, native: NativeCore, name = 'Coach', { withProvider = true } = {}) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Get language packages', exact: true }).click();
   await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
@@ -41,6 +41,7 @@ export async function openNativeConversation(page: Page, native: NativeCore, nam
   await page.getByRole('button', { name: 'Message', exact: true }).click();
   await page.getByRole('button', { name: 'Open conversation', exact: true }).click();
   await page.getByRole('button', { name: 'Chats', exact: true }).click();
+  if (!withProvider) return;
   await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   await page.getByRole('button', { name: 'Provider', exact: true }).click();
   const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });

@@ -44,6 +44,18 @@ export function mergeMessagePage(current: readonly ConversationMessage[], incomi
   return older ? sorted.slice(0, 120) : sorted.slice(-120);
 }
 
+/** Unfinished replies that a later reply to the same message has replaced (a retry). */
+export function supersededReplies(messages: readonly ConversationMessage[]): ReadonlySet<string> {
+  const answered = new Set<string>();
+  const replaced = new Set<string>();
+  for (const message of [...messages].reverse()) {
+    if (message.role !== 'assistant' || !message.replyTo) continue;
+    if (answered.has(message.replyTo.id) && ['failed', 'cancelled', 'interrupted'].includes(message.status)) replaced.add(message.id);
+    answered.add(message.replyTo.id);
+  }
+  return replaced;
+}
+
 export function shouldSendComposer(key: string, shift: boolean, composing: boolean, keyCode?: number) {
   return key === 'Enter' && !shift && !composing && keyCode !== 229;
 }

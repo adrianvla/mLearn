@@ -23,14 +23,14 @@ import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Inspector, type Inspection } from '../inspector';
 import { ActionFeedback, ContactEditor, ConversationEditor, ProviderDialog, RuntimeTrace } from './MessengerDialogs';
-import { MessageActions } from './MessageActions';
-import { messageAnchor, shouldSendComposer } from './messageFlow';
+import { MessageActions, ReplyRecovery } from './MessageActions';
+import { messageAnchor, shouldSendComposer, supersededReplies } from './messageFlow';
 import { useMessenger } from './useMessenger';
 import { ConversationSource } from './ConversationSource';
 import { CallPanel } from './CallPanel';
 import { IntegrateDialog, MemoryDialog, SceneDialog } from './RoomDialogs';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
-import { conversationPreviewText } from './conversationPreview';
+import { conversationPreviewText, messageStatusLabel } from './conversationPreview';
 import { divider, surface } from '@mlearn/ui/surface';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
@@ -70,7 +70,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const [calling, setCalling] = useState(false);
   const [developerMode] = useDeveloperMode();
   const messenger = useMessenger(client, initialId, focusSequence);
-  const actions = { ...messenger, client };
+  const [providerOpen, setProviderOpen] = useState(false);
+  const actions = { ...messenger, client, setUpProvider: () => setProviderOpen(true) };
   const runtime = useRuntime();
   const router = useRouter();
   const navigation = useNavigation();
@@ -97,10 +98,22 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const [loadingOlder, setLoadingOlder] = useState(false);
   const list = useRef<FlatList<ConversationMessage>>(null);
   const position = useRef({ y: 0, height: 0, viewport: 0 });
+  // The offset this screen last scrolled to itself; its scroll event is not the learner leaving the tail.
+  const requested = useRef<number | null>(null);
+  function toTail() {
+    const offset = Math.max(0, position.current.height - position.current.viewport);
+    requested.current = offset;
+    list.current?.scrollToOffset({ offset, animated: false });
+  }
   const prepend = useRef<{ id: string; y: number } | null>(null);
   const rows = useRef(new Map<string, View>());
   const visibleIds = useRef<string[]>([]);
   const chat = messenger.conversation;
+  const replaced = supersededReplies(messenger.messages);
+  // A replaced attempt that produced no text has nothing to read; its retry is the reply shown.
+  const shown = messenger.messages.filter(message => !replaced.has(message.id) || message.text);
+  const retryable = (message: ConversationMessage) => Boolean(message.generationId)
+    && ['failed', 'cancelled', 'interrupted'].includes(message.status) && !replaced.has(message.id);
   useEffect(() => { setShownAnalysis(new Set()); }, [chat?.id]);
   const selected = useRef(messenger.id); selected.current = messenger.id;
   usePreventRemove(focused, ({ data }) => {
@@ -142,7 +155,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   }, [messenger.id, messenger.messages, inspection]);
   useEffect(() => {
     if (!focusMessageId) return;
-    const index = messenger.messages.findIndex(message => message.id === focusMessageId);
+    const index = shown.findIndex(message => message.id === focusMessageId);
     if (index >= 0) { setRail(false); setFollowing(false); list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.4 }); }
   }, [focusMessageId, messenger.messages.some(message => message.id === focusMessageId)]);
   function select(id: string) { void messenger.select(id); setRail(false); setFollowing(true); setInspection(null); }
@@ -203,12 +216,23 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const filtered = filter !== 'all' || !!messenger.listQuery.trim();
   const noConversations = messenger.listsReady && !filtered && chats.length === 0;
   const selectedTrace = traceId ?? [...messenger.messages].reverse().find(message => message.generationId)?.generationId ?? null;
+  const replyingTo = messenger.draft?.replyTo ? messenger.messages.find(message => message.id === messenger.draft?.replyTo?.id) : undefined;
+  const sendBlocked = messenger.busy ? 'Sending…' : messenger.retry?.origin === 'composer' ? 'Retry the last action first'
+    : !participantId ? 'Choose who answers' : !messenger.draft?.text.trim() ? 'Type a message to send' : null;
+  function submit() {
+    if (!chat || active || messenger.busy) return;
+    setFollowing(true);
+    messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId);
+  }
+  const details = chat ? <ConversationEditor key={`details:${chat.id}`} actions={actions} conversation={chat}
+    people={[...messenger.participants, ...messenger.contacts.filter(contact => !messenger.participants.some(person => person.id === contact.id))]}
+    languages={messenger.languages} onSaved={openCreated}
+    trigger={<Button label="Conversation details" icon="settings" iconOnly={wide} variant="quiet" size="compact" disabled={messenger.busy} />} /> : null;
   const composerField = chat ? <TextField testID="conversation-composer" label="Message" placeholder="Message…" variant="composer" multiline value={messenger.draft?.text ?? ''}
             trailing={active ? <Button label="Stop" icon="stop" iconOnly variant="quiet" size="compact"
               disabled={messenger.busy} onPress={stop} />
-              : <Button label="Send" icon="send" iconOnly variant="quiet" size="compact"
-                disabled={messenger.busy || messenger.retry?.origin === 'composer' || !messenger.draft?.text.trim() || !participantId}
-                onPress={() => messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId)} />}
+              : <Button label="Send" icon="send" iconOnly variant="quiet" size="compact" tooltip={sendBlocked ?? 'Send'}
+                disabled={Boolean(sendBlocked)} onPress={submit} />}
             onChangeText={messenger.changeDraft} editable={Boolean(messenger.draft) && !messenger.busy} maxLength={8192} onBlur={messenger.saveDraftOnBlur}
             onKeyPress={event => {
               const native = event.nativeEvent;
@@ -216,7 +240,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               const composing = 'isComposing' in native && native.isComposing === true;
               const code = 'keyCode' in native && typeof native.keyCode === 'number' ? native.keyCode : undefined;
               if (Platform.OS === 'web' && shouldSendComposer(native.key, shift, composing, code)) {
-                event.preventDefault(); if (!active && !messenger.busy) messenger.send(chat.kind === 'room' && participantId === 'scene' ? respondent : participantId);
+                event.preventDefault(); submit();
               }
             }} /> : null;
   return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={styles.workspace}
@@ -259,11 +283,14 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               onPress={() => select(value.id)} />;
           })}
           {messenger.listsReady && !chats.length
-            ? <Text muted variant="caption">{filtered ? 'No matching conversations.' : 'No conversations.'}</Text> : null}
+            ? <View style={styles.listEmpty}><Text muted variant="caption">{filtered ? 'No matching conversations.' : 'No conversations.'}</Text>
+              {noConversations ? <ConversationEditor actions={actions} conversation={null}
+                people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
+                trigger={<Button label="Start a conversation" variant="secondary" size="compact" disabled={messenger.busy} />} /> : null}</View> : null}
         </> : <>
           {messenger.contacts.map(contact => <View key={contact.id} style={styles.person}>
-            <ContactEditor key={`${contact.id}:${contact.revision}`} actions={actions} contact={contact} onSaved={messenger.contactChanged}
-              trigger={<Button label={contact.name} icon="person" detail={contact.description} variant="navigation" size="row" disabled={messenger.busy} />} />
+            <View style={styles.grow}><ContactEditor key={`${contact.id}:${contact.revision}`} actions={actions} contact={contact} onSaved={messenger.contactChanged}
+              trigger={<Button label={contact.name} icon="person" detail={contact.description} variant="navigation" size="row" disabled={messenger.busy} />} /></View>
             <Row>
               {!contact.archived ? <Dialog open={directPerson?.id === contact.id}
                 onOpenChange={value => { if (!messenger.busy) { setDirectPerson(value ? contact : null); if (value) setDirectLanguage(messenger.languages[0]?.id ?? ''); } }}
@@ -278,7 +305,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 disabled={messenger.busy} onPress={() => archive(contact)} />
             </Row>
           </View>)}
-          {!messenger.contacts.length ? <Text muted variant="caption">No matching People.</Text> : null}
+          {messenger.listsReady && !messenger.contacts.length ? <Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
+            : messenger.archived ? 'No archived People.' : 'No People yet. Add one with +.'}</Text> : null}
           <ActionFeedback actions={actions} origin="people" />
         </>}
         {(tab === 'people' ? messenger.contactNext : messenger.chatNext) ? <Button label={tab === 'people' ? 'More People' : 'More conversations'}
@@ -301,17 +329,16 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           {chat ? <Text muted variant="caption" numberOfLines={1}>{conversationSubtitle(chat)}</Text> : null}</View>
         {chat ? <Button label={calling ? 'End call' : 'Call'} icon="phone" iconOnly variant="quiet" size="compact"
           accessibilityState={{ selected: calling }} disabled={messenger.busy && !calling} onPress={() => setCalling(value => !value)} /> : null}
-        {chat ? <ConversationEditor key={`details:${chat.id}`} actions={actions} conversation={chat}
-          people={[...messenger.participants, ...messenger.contacts.filter(contact => !messenger.participants.some(person => person.id === contact.id))]}
-          languages={messenger.languages} onSaved={openCreated}
-          trigger={<Button label="Conversation details" icon="settings" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />} /> : null}
+        {chat && wide ? details : null}
         <Button label="Conversation actions" icon="more" iconOnly variant="quiet" size="compact"
           accessibilityState={{ expanded: toolsOpen }} onPress={() => setToolsOpen(value => !value)} />
       </View>
       <View style={[styles.tools, !toolsOpen && styles.closedTools]}>
         <Row>
-        <ProviderDialog client={client} />
-        {developerMode ? <RuntimeTrace key={messenger.id} client={client} generationId={selectedTrace} openRevision={traceOpenRevision} /> : null}
+        {chat && !wide ? details : null}
+        <ProviderDialog client={client} open={providerOpen}
+          onOpenChange={value => { setProviderOpen(value); if (!value) messenger.providerChanged(); }} />
+        {developerMode ? <RuntimeTrace key={`trace:${messenger.id}`} client={client} generationId={selectedTrace} openRevision={traceOpenRevision} /> : null}
         {chat?.kind === 'thread' ? <Button label="Discard Thread" variant="quiet" tone="negative" size="compact"
           disabled={messenger.busy || active} onPress={discard} /> : null}
         {chat?.kind === 'thread' ? <IntegrateDialog client={client} thread={chat} messages={messenger.messages}
@@ -319,7 +346,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {chat?.kind === 'room' ? <SceneDialog key={chat.id} client={client} conversation={chat} /> : null}
         {chat?.kind === 'room' ? <MemoryDialog key={`${chat.id}:${chat.revision}`} client={client} conversation={chat} people={messenger.participants} /> : null}
         </Row>
-        {chat ? <TextField label="Search this history" variant="search" value={messenger.historyQuery}
+        {chat ? <TextField label="Search this history" placeholder="Search this conversation" variant="search" value={messenger.historyQuery}
           onChangeText={value => { setFollowing(false); messenger.setHistoryQuery(value); }} maxLength={256} /> : null}
       </View>
       <ActionFeedback actions={actions} origin="header" />
@@ -329,17 +356,24 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             the empty boundary until its list initializes newly arrived rows eagerly. */}
         <FlatList key={Platform.OS === 'web' && messenger.messages.length === 0 ? 'empty' : 'history'}
           ref={list} testID="conversation-history" style={styles.scroll} contentContainerStyle={styles.history}
-          data={messenger.messages} keyExtractor={message => message.id}
+          data={shown} keyExtractor={message => message.id}
           keyboardShouldPersistTaps="handled" onViewableItemsChanged={visibleChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 1 }}
           maintainVisibleContentPosition={Platform.OS === 'web' ? undefined : { minIndexForVisible: 0 }}
           onLayout={event => { position.current.viewport = event.nativeEvent.layout.height; }}
           onScroll={event => {
             const y = event.nativeEvent.contentOffset.y;
+            const tail = event.nativeEvent.contentSize.height - event.nativeEvent.layoutMeasurement.height;
+            if (requested.current !== null) {
+              // Our tail scroll may have been issued before the list measured itself and
+              // landed short; finish it with the measured extent instead of unfollowing.
+              requested.current = null;
+              if (following && y < tail - 1) { requested.current = tail; list.current?.scrollToOffset({ offset: tail, animated: false }); }
+            }
             // Content growth can emit a scroll event without moving the view.
             // That is not the learner leaving the live tail.
-            if (y !== position.current.y)
-              setFollowing(!messenger.historyQuery && event.nativeEvent.contentSize.height - y - event.nativeEvent.layoutMeasurement.height < 64);
+            else if (y !== position.current.y)
+              setFollowing(!messenger.historyQuery && tail - y < 64);
             position.current.y = y;
           }}
           scrollEventThrottle={64}
@@ -353,7 +387,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             } else if (following && !messenger.historyQuery && !focusMessageId) {
               // FlatList.scrollToEnd estimates unmeasured variable-height rows;
               // content-size callbacks already supply the real layout extent.
-              list.current?.scrollToOffset({ offset: Math.max(0, height - position.current.viewport), animated: false });
+              toTail();
             }
           }}
           ListHeaderComponent={<View style={styles.historyTools}>
@@ -368,8 +402,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               style={[styles.messageRow, message.role === 'user' && styles.authoredRow]}>
               {message.role === 'assistant' ? <Text muted variant="caption">{messenger.participants.find(contact => contact.id === message.participantId)?.name
                 ?? (message.participantId ? message.participantId : 'Assistant')}</Text> : null}
-              <View style={[styles.bubble, message.role === 'user' && styles.authoredBubble]}>
-                {message.status === 'deleted' ? <Text muted>Message deleted</Text> : <AnnotatedText variant="body" rawText={message.text}
+              {message.text || message.status === 'deleted' || message.status === 'pending' ? <View style={[styles.bubble, message.role === 'user' && styles.authoredBubble]}>
+                {message.status === 'deleted' ? <Text muted>Message deleted</Text>
+                  : !message.text ? <Text muted accessibilityLiveRegion="polite">Replying…</Text> : <AnnotatedText variant="body" rawText={message.text}
                   packageId={messenger.analysis?.packageId}
                   analysis={message.status === 'complete' && shownAnalysis.has(message.id) ? analyzed ?? null : null}
                   annotations={messenger.analysis?.annotations.filter(annotation => annotation.messageId === message.id) ?? []}
@@ -382,14 +417,14 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                       // The message stays in view above the Inspector, so its sentence is not repeated there.
                       context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision });
                   }} />}
-              </View>
+              </View> : null}
               {message.delivery ? <Text muted variant="detail" selectable>{message.delivery.interrupted
                 // Playback time is known, not which words were heard, so the share is approximate.
                 ? `Interrupted after about ${Math.round(100 * message.delivery.deliveredChars / Math.max(1, [...message.text].length))}% of the reply`
                 : 'Spoken in full'}</Text> : null}
               {message.integratedFrom ? <Text muted variant="detail">Added from practice</Text> : null}
-              <Row><Text muted variant="detail">{new Date(message.createdAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                {message.status !== 'complete' ? ` · ${message.status}` : ''}</Text>
+              <View style={styles.meta}><Row><Text muted variant="detail">{new Date(message.createdAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {message.status !== 'complete' && (message.text || message.status !== 'pending') ? ` · ${messageStatusLabel(message.status)}` : ''}</Text>
                 {message.status === 'complete' ? <Button
                   label={shownAnalysis.has(message.id) ? 'Hide analysis' : 'Show analysis'} variant="quiet" size="compact"
                   disabled={!analyzed} accessibilityState={{ expanded: shownAnalysis.has(message.id) }}
@@ -404,11 +439,11 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   labels={{ play: 'Replay message', stop: 'Stop replay', preparing: 'Preparing replay…' }}
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
                 <MessageActions key={`${message.id}:${message.revision}`} actions={actions} message={message} conversation={chat}
-                  packageVersion={messenger.analysis?.packageVersion ?? null}
+                  packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
-                  onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></Row>
-              {messenger.generation?.assistantMessageId === message.id && messenger.generation.error
-                ? <FailureNotice message="This reply couldn’t be generated." detail={messenger.generation.error} /> : null}
+                  onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></Row></View>
+              {retryable(message) ? <ReplyRecovery actions={actions} message={message} conversation={chat}
+                detail={messenger.generation?.assistantMessageId === message.id ? messenger.generation.error : null} /> : null}
             </View>;
           }} />
         {messenger.analysisError ? <FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>
@@ -416,10 +451,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {calling ? <CallPanel client={client} speech={speech} conversation={chat} participants={messenger.participants}
           speaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View style={styles.composer}>
           {!following || messenger.historyQuery ? <Button label="Latest" variant="secondary" size="compact"
-            onPress={() => { setFollowing(true); messenger.latest(); list.current?.scrollToOffset({
-              offset: Math.max(0, position.current.height - position.current.viewport), animated: false,
-            }); }} /> : null}
-          {messenger.draft?.replyTo ? <Row><Text variant="caption">Replying to message {messenger.draft.replyTo.id}</Text>
+            onPress={() => { setFollowing(true); messenger.latest(); toTail(); }} /> : null}
+          {messenger.draft?.replyTo ? <Row><View style={styles.grow}><Text variant="caption" numberOfLines={1}>
+            {replyingTo?.text ? `Replying to “${replyingTo.text}”` : 'Replying to an earlier message'}</Text></View>
             <Button label="Cancel reply" variant="quiet" size="compact" onPress={() => messenger.changeDraft(messenger.draft?.text ?? '', null)} /></Row> : null}
           {chat.participants.length > 1 ? <Select label="Responding participant" value={participantId} onValueChange={setParticipantId}
             options={[...(chat.kind === 'room' ? [{ value: 'scene', label: 'Whoever the scene calls for' }] : []),
@@ -435,10 +469,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         </View>}
       </> : !messenger.pending ? <View style={styles.empty}>
         <ActionFeedback actions={actions} origin="history" />
-        {messenger.error && messenger.origin === 'history' ? <Button label="Reload conversation" variant="secondary" onPress={messenger.reload} />
-          : noConversations && !messenger.id ? <ConversationEditor actions={actions} conversation={null}
-            people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
-            trigger={<Button label="Start a conversation" disabled={messenger.busy} />} /> : null}
+        {messenger.error && messenger.origin === 'history' ? <Button label="Reload conversation" variant="secondary" onPress={messenger.reload} /> : null}
       </View> : null}
     </View> : null}
     {inspection && chat ? <Inspector inspection={inspection} packageId={chat.packageId} client={client}
@@ -458,7 +489,10 @@ const styles = StyleSheet.create(theme => ({
   railHeader: { paddingHorizontal: theme.spacing.compact },
   railControls: { gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
   railList: { gap: theme.spacing.tiny, paddingHorizontal: theme.spacing.small, paddingBottom: theme.spacing.medium },
-  person: { gap: theme.spacing.tiny },
+  person: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
+  listEmpty: { gap: theme.spacing.small, alignItems: 'flex-start', paddingHorizontal: theme.spacing.small },
+  // Compact controls extend their hit area past their box; this keeps it off the bubble above.
+  meta: { paddingTop: theme.spacing.small },
   main: { flex: 1, minWidth: 0, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
   header: (controls: number) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.comfortable,

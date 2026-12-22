@@ -29,6 +29,8 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [error, setError] = useState<Failure | null>(null);
   const [origin, setOrigin] = useState('rail');
   const [retry, setRetry] = useState<Action | null>(null);
+  // Retrying cannot succeed until a provider exists, so this failure offers setup instead of Retry.
+  const [needsProvider, setNeedsProvider] = useState(false);
   const [listQuery, setListQuery] = useState('');
   const [listsReady, setListsReady] = useState(false);
   const [archived, setArchived] = useState(false);
@@ -77,7 +79,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     setPending(Boolean(id)); setConversation(null); setMessages([]); setOlder(null);
     setDraftState(null); workingDraft.current = null; savedDraft.current = null; draftCommand.current = null;
     rejectedDraft.current = false;
-    setGeneration(null); setAnalysis(null); setVisible([]); setError(null); setRetry(null);
+    setGeneration(null); setAnalysis(null); setVisible([]); setError(null); setRetry(null); setNeedsProvider(false);
     if (!id) { setBusy(false); return; }
     setBusy(false);
     searched.current = { id, query: '', attempt: historyAttempt };
@@ -216,10 +218,13 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   async function act(action: Action) {
     const owned = scope.current;
     if (runningAction.current === owned) return;
-    runningAction.current = owned; setBusy(true); setError(null); setOrigin(action.origin); setRetry(null);
+    runningAction.current = owned; setBusy(true); setError(null); setOrigin(action.origin); setRetry(null); setNeedsProvider(false);
     try { await action.run(); }
     catch (cause) {
-      if (scope.current === owned) { setError(failure(cause, 'This action didn’t finish.')); setRetry(action); }
+      if (scope.current !== owned) return;
+      if (cause instanceof RuntimeError && cause.code === 'provider_unavailable') {
+        setError(failure(cause, 'No AI provider is set up.')); setNeedsProvider(true);
+      } else { setError(failure(cause, 'This action didn’t finish.')); setRetry(action); }
     } finally {
       if (runningAction.current === owned) runningAction.current = null;
       if (scope.current === owned) setBusy(false);
@@ -310,9 +315,10 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   }, []);
   return {
     contacts, participants, chats, previews, contactNext, chatNext, languages, conversation, messages, older, draft, generation,
-    analysis, analysisError, pending, busy, error, origin, retry, id, listQuery, setListQuery, listsReady, archived, setArchived,
+    analysis, analysisError, pending, busy, error, origin, retry, needsProvider, id, listQuery, setListQuery, listsReady, archived, setArchived,
     historyQuery, setHistoryQuery, select, send, say, changeDraft, persistDraft, act, refreshCurrent, setVisibleMessages,
     retryAnalysis: () => setAnalysisAttempt(value => value + 1),
+    providerChanged: () => { if (needsProvider) { setNeedsProvider(false); setError(null); } },
     refreshLists: () => setListAttempt(value => value + 1),
     async contactChanged(contact: Contact) {
       if (!conversation?.participants.includes(contact.id)) {
