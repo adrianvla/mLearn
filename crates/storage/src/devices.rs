@@ -393,7 +393,21 @@ impl ProfileStore {
         };
         match entry.kind {
             EntryKind::MaterialRemove => match current {
-                Some(revision) => crate::material_removal::tombstone(&tx, &id.0, next(revision)?)?,
+                Some(revision) => {
+                    // Edits made here that the remover had not seen yet (clock not before its own) are lost to the
+                    // tombstone; list each so the learner learns their change is gone.
+                    let mut lost = tx.prepare(
+                        "SELECT command_id FROM device_journal
+                         WHERE target=?1 AND kind=?2 AND origin IS NOT ?3 AND clock>=?4",
+                    )?;
+                    let lost: Vec<String> = lost
+                        .query_map(params![target, EntryKind::MaterialPut.name()?, peer, entry.clock], |r| r.get(0))?
+                        .collect::<Result<_, _>>()?;
+                    for command_id in &lost {
+                        record_conflict(&tx, EntryKind::MaterialPut, command_id, DeviceConflictReason::Superseded)?;
+                    }
+                    crate::material_removal::tombstone(&tx, &id.0, next(revision)?)?
+                }
                 None if !removed => {
                     tx.execute("INSERT INTO material_removals(id,revision) VALUES(?1,1)", [&id.0])?;
                 }
@@ -405,7 +419,8 @@ impl ProfileStore {
                     return Err(StorageError::Invalid("Material entry does not match its item".into()));
                 }
                 if removed {
-                    // The tombstone already won; the edit is kept only as journal history.
+                    // The tombstone already won; the edit is kept as journal history and listed as lost.
+                    record_conflict(&tx, entry.kind, &entry.command_id, DeviceConflictReason::Superseded)?;
                 } else if !newest(&tx, &target, origin, &entry.command_id)? {
                     record_conflict(&tx, entry.kind, &entry.command_id, DeviceConflictReason::Superseded)?;
                 } else if let Some(revision) = current {

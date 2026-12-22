@@ -116,9 +116,12 @@ fn offline_removal_beats_concurrent_edit_and_never_resurrects() {
         assert!(store.material(&removed).is_err(), "removal resurrected");
     }
     assert_eq!(a.material(&shared).unwrap().content.notes, b.material(&shared).unwrap().content.notes);
+    // The superseded shared edit, plus the removed item's lost edit listed on both devices.
     let conflicts = [a.device_conflicts().unwrap(), b.device_conflicts().unwrap()].concat();
-    assert_eq!(conflicts.len(), 1, "{conflicts:?}");
-    assert_eq!((conflicts[0].kind, conflicts[0].reason), (DeviceConflictKind::Material, DeviceConflictReason::Superseded));
+    assert_eq!(conflicts.len(), 3, "{conflicts:?}");
+    assert!(conflicts
+        .iter()
+        .all(|c| (c.kind, c.reason) == (DeviceConflictKind::Material, DeviceConflictReason::Superseded)));
 
     // Only an explicit re-create brings the phrase back, as a new item on both devices.
     let recreated = material_id(&admission(&mut b, "removed again"));
@@ -126,6 +129,40 @@ fn offline_removal_beats_concurrent_edit_and_never_resurrects() {
     assert_ne!(recreated, removed);
     assert!(a.material(&recreated).is_ok());
     assert!(a.material(&removed).is_err());
+}
+
+#[test]
+fn edit_lost_to_offline_removal_is_listed_on_both_devices() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut a, peer) = paired(&dir, "a");
+    let (mut b, _) = paired(&dir, "b");
+    let id = material_id(&admission(&mut a, "river"));
+    sync(&mut a, &mut b, &peer);
+
+    edit(&mut a, &id, "a-edit", "offline notes");
+    let revision = b.material(&id).unwrap().revision;
+    b.remove_material(&MaterialRemove { command_id: "b-remove".into(), id: id.clone(), expected_revision: revision })
+        .unwrap();
+    sync(&mut b, &mut a, &peer);
+    sync(&mut a, &mut b, &peer);
+
+    for store in [&a, &b] {
+        assert!(store.material(&id).is_err(), "removal resurrected");
+        let conflicts = store.device_conflicts().unwrap();
+        assert_eq!(conflicts.len(), 1, "{conflicts:?}");
+        assert_eq!((conflicts[0].kind, conflicts[0].reason), (DeviceConflictKind::Material, DeviceConflictReason::Superseded));
+    }
+
+    // An edit the remover had already seen is not a conflict.
+    let seen = material_id(&admission(&mut a, "harbour"));
+    edit(&mut a, &seen, "a-edit-seen", "seen");
+    sync(&mut a, &mut b, &peer);
+    let revision = b.material(&seen).unwrap().revision;
+    b.remove_material(&MaterialRemove { command_id: "b-remove-seen".into(), id: seen, expected_revision: revision })
+        .unwrap();
+    sync(&mut b, &mut a, &peer);
+    assert_eq!(a.device_conflicts().unwrap().len(), 1);
+    assert_eq!(b.device_conflicts().unwrap().len(), 1);
 }
 
 #[test]
