@@ -226,6 +226,10 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await expect(inspector.getByText('child', { exact: true }).first()).toBeVisible();
     await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
     await expect(inspector.getByText('In text: Children', { exact: true })).toBeVisible();
+    // A wide window keeps the Inspector in the conversation pane, clear of the 300 px chat list.
+    const viewport = page.viewportSize();
+    const panel = await inspector.boundingBox();
+    if (viewport && viewport.width >= 760) expect(panel?.x ?? 0).toBeGreaterThanOrEqual(300);
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     const alternatives = inspector.getByRole('button', { name: /^Dictionary alternatives \(/ });
     const alternativeLabel = await alternatives.getByText(/^Dictionary alternatives \(/).boundingBox();
@@ -234,8 +238,10 @@ test('normal Messenger UI consumes actual native content and prepared language o
     expect(alternativeIcon.x + alternativeIcon.width).toBeLessThanOrEqual(alternativeLabel.x);
     expect(alternativeLabel.x - alternativeIcon.x - alternativeIcon.width).toBeLessThan(alternativeLabel.width / 4);
     await page.screenshot({ path: info.outputPath('messenger-desktop-inspector.png') });
-    // Message inspection must retain readable lexical copy over bright content.
-    const captionContrast = await inspector.getByText('Children walked home.', { exact: true }).evaluate(caption => {
+    // Message inspection must retain readable lexical copy over bright content. The message itself stays
+    // in view above the Inspector, so the caption measured is the source form.
+    await expect(inspector.getByText('Children walked home.', { exact: true })).toHaveCount(0);
+    const captionContrast = await inspector.getByText('In text: Children', { exact: true }).evaluate(caption => {
       const panel = caption.closest('[data-testid="inspector-panel"]');
       if (!panel) throw new Error('Inspector caption has no rendered panel');
       const bounds = panel.getBoundingClientRect();
