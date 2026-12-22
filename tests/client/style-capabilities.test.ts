@@ -58,9 +58,11 @@ test('the surface capability shows the role or pill hover while hovered or press
   }
 });
 
-test('a disabled accent control drops its accent outline; other roles keep theirs', () => {
+test('a disabled accent control takes the neutral control material; other roles keep theirs', () => {
   const disabled: InteractionState = { hovered: false, pressed: false, focused: false, disabled: true };
-  assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'accent' }).style, { borderColor: theme.surfaceRoles.control.border });
+  const control = theme.surfaceRoles.control;
+  assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'accent' }).style, { backgroundColor: control.background,
+    borderColor: control.border, _web: { boxShadow: `inset 0 0 0 1px ${control.border}` } });
   assert.deepEqual(surfaceInteraction(theme, disabled, { role: 'control' }).style, {});
 });
 

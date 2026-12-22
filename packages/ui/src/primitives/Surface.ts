@@ -97,7 +97,7 @@ type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolea
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
  * while pressed, the same surface (a touch press has no hover) set in by the theme's pressed look; while
- * disabled, an accent control's outline goes neutral so it no longer reads as the emphasised action.
+ * disabled, an accent control takes the neutral control material so it no longer reads as the emphasised action.
  * The control's base material stays with `surface`/`pill`; this layers only what the state changes. */
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
@@ -108,7 +108,9 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
     hovered,
     pressed: { ...hovered, _web: { filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
-    disabled: 'role' in material && material.role === 'accent' ? { borderColor: theme.surfaceRoles.control.border } : null,
+    // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
+    disabled: 'role' in material && material.role === 'accent' ? { backgroundColor: theme.surfaceRoles.control.background,
+      borderColor: theme.surfaceRoles.control.border, _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
   }) };
 }
 
