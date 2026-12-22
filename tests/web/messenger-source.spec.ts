@@ -157,7 +157,7 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
   if (action === 'Stop' || action === 'reopen')
-    await expect(explanation.getByText('cancelled', { exact: true })).toBeVisible();
+    await expect(explanation.getByText(/^This explanation was stopped\./)).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(2);
 });
 }
@@ -212,12 +212,13 @@ test(`${action} cancels an edited question waiting for uncertain-original recove
   } finally { recoveryEvents.emit('released'); }
   await closed;
   if (action === 'Close') await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
-  await expect(explanation.getByText('cancelled', { exact: true })).toBeVisible();
+  await expect(explanation.getByText(/^This explanation was stopped\./)).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(2);
   // Only this subsequent explicit action may admit the edited question.
   await explanation.getByRole('button', { name: 'Ask another question', exact: true }).click();
-  await expect(explanation.getByText('complete', { exact: true })).toBeVisible();
-  expect(nativeCore.metadata().providerRequests).toBe(3);
+  await expect.poll(() => nativeCore.metadata().providerRequests).toBe(3);
+  // A finished explanation offers the next question again.
+  await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
 });
 }
 
@@ -242,7 +243,7 @@ test(`an edited question after ${terminal} is admitted with the new instruction 
     await explanation.getByRole('button', { name: 'Stop explanation', exact: true }).click();
     await closed;
   }
-  await expect(explanation.getByText(terminal, { exact: true })).toBeVisible();
+  await expect(explanation.getByText(terminal === 'cancelled' ? /^This explanation was stopped\./ : /^This explanation didn’t finish\./)).toBeVisible();
   nativeCore.providerMode('complete');
   const question = 'Explain why this form is plural.';
   await explanation.getByRole('textbox', { name: 'Question or correction request', exact: true }).fill(question);
@@ -255,7 +256,7 @@ test(`an edited question after ${terminal} is admitted with the new instruction 
   await explanation.getByRole('button', { name: 'Ask another question', exact: true }).click();
   const value = JSON.parse((await (await admitted).json()).value);
   expect(value).toMatchObject({ type: 'conversation', result: { kind: 'generation' } });
-  await expect(explanation.getByText('complete', { exact: true })).toBeVisible();
+  await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
   const history = JSON.parse(await nativeCore.invoke('runtime_execute', {
     request: JSON.stringify({ type: 'conversation', command: { action: 'read_messages',
       conversationId: value.result.generation.conversationId, before: null, query: '' } }),
@@ -410,7 +411,7 @@ test('Inspector explanation admits the actual selected message and source contex
     type: 'conversation', result: { kind: 'generation', generation: { status: 'pending' } },
   });
   const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
-  await expect(explanation.getByText('complete', { exact: true })).toBeVisible();
+  await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
   await expect(explanation.getByText('Children walked home.', { exact: true })).toBeVisible();
   await explanation.getByRole('button', { name: 'Show original context', exact: true }).click();
   await expect(explanation.getByText('Children walked home.', { exact: true })).toHaveCount(2);

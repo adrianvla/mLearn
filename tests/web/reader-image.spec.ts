@@ -171,6 +171,11 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return value;
             } finally { boundedReads.delete(id); }
           }
+          if (command === 'copy_text') {
+            if (Reflect.get(window, '__copyFails')) throw new Error('Fixture clipboard refused');
+            requests.push({ type: command, text: args.text });
+            return;
+          }
           if (command === 'ocr_providers') return JSON.stringify([provider]);
           if (command === 'pick_images') {
             requests.push({ type: command, folder: args.folder }); markPicker();
@@ -245,6 +250,11 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           if (!object(request) || typeof request.type !== 'string') throw new Error('Invalid fixture action');
           requests.push(request);
           switch (request.type) {
+            case 'conversation':
+              // No text provider is set up in this fixture.
+              if (!object(request.command) || request.command.action !== 'read_provider_settings') throw new Error('Unexpected conversation fixture command');
+              return JSON.stringify({ type: 'conversation', result: { kind: 'provider_settings',
+                settings: { revision: 0, endpoint: '', model: '', sessionCredentialReady: false } } });
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
               installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['text.analyze.v1'] }],
               availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true } });
@@ -379,6 +389,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 summary: { targetId, headword: '東京', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
+              if (Reflect.get(window, '__captureFails')) throw new Error('Fixture capture destination unavailable');
               return JSON.stringify({ type: 'material_captured', results: request.batch.commands.map(command => {
                 if (!object(command) || typeof command.commandId !== 'string') throw new Error('Missing capture command identity');
                 return { state: 'saved', commandId: command.commandId, materialId: `material-${'c'.repeat(64)}`, committedRevision: 1, reused: false };
@@ -390,7 +401,8 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 await new Promise<void>(resolve => { eligibilityControl.release = resolve; });
               }
               return JSON.stringify({ type: 'material_eligibility', items: [{
-                target: { packageId: 'package', targetId: 'line-0' }, availability: { state: 'existing', materialId: 'saved-tokyo', excluded: false }, externalStorage: [] }] });
+                target: { packageId: 'package', targetId: 'line-0' }, availability: Reflect.get(window, '__captureEligible') ? { state: 'eligible' }
+                  : { state: 'existing', materialId: 'saved-tokyo', excluded: false }, externalStorage: [] }] });
             }
             case 'prepare_source_practice': {
               if (!Array.isArray(request.targets)) throw new Error('Missing source Practice targets');
@@ -939,7 +951,7 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const details = inspector.getByRole('button', { name: 'Inspect', exact: true });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
   await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
-  await expect(inspector.getByRole('button', { name: 'Knowledge', exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Known', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`inspector-default-${width}.png`) });
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'true');
@@ -953,16 +965,16 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await details.click();
   const footer = page.getByTestId('inspector-footer');
   // The golden footer: a word with no claim, Review evidence or inference shows no knowledge state,
-  // only the neutral Known action beside the saved card and Explain.
-  const knowledge = footer.getByRole('button', { name: 'Knowledge', exact: true });
-  await expect(knowledge).toHaveText('Known');
+  // only the green Known action beside the saved card and Explain.
+  await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
+  await expect(footer.getByRole('button', { name: 'Known', exact: true })).toHaveText('Known');
   const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
   await expect(card).toHaveText('Flashcard');
   await expect(card).toBeInViewport();
-  // Known, Flashcard and Explain are labelled actions in one row with the More menu; a desktop window also has Copy.
+  // Known, Flashcard and Explain are labelled actions in one row with the More menu, at every width.
   const more = footer.getByRole('button', { name: 'More actions', exact: true });
   const actions = footer.getByRole('button');
-  await expect(actions).toHaveCount(width < 720 ? 4 : 5);
+  await expect(actions).toHaveCount(4);
   const geometry = await actions.evaluateAll(nodes => nodes.map(node => ({
     top: node.getBoundingClientRect().top, material: getComputedStyle(node).backgroundImage, text: node.textContent, icon: node.querySelector('svg') !== null && !!node.textContent })));
   // Every action shares one row, on a phone too.
@@ -976,18 +988,14 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   expect(overflow).toBe(false);
   const explain = footer.getByRole('button', { name: 'Explain', exact: true });
   await expect(explain).toBeInViewport({ ratio: 1 });
-  if (width >= 720) {
-    await footer.getByRole('button', { name: 'Copy selected text', exact: true }).hover();
-    await expect(page.getByTestId('tooltip')).toHaveText(/Copy selected text/);
-  }
   await details.click();
-  const secondary = ['Recapture', 'Exclude capture 東京', 'Edit before capture', 'Copy context', 'Propose Material', 'Dictionary source',
-    ...(width < 720 ? ['Copy selected text'] : [])];
+  const secondary = ['Adjust knowledge', 'Recapture', 'Exclude capture 東京', 'Edit before capture', 'Copy selected text', 'Copy context',
+    'Propose Material', 'Dictionary source'];
   await more.click();
   for (const name of secondary) await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
-  for (const action of [card, explain, ...(width >= 720 ? [footer.getByRole('button', { name: 'Copy selected text', exact: true })] : []), more]) {
+  for (const action of [card, explain, more]) {
     await expect(action).toBeVisible();
     await action.focus();
     const trailing = await action.boundingBox();
@@ -1024,6 +1032,46 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   await page.screenshot({ path: testInfo.outputPath(`inspector-footer-${width}.png`) });
 });
 
+test(`the Inspector's Known action reads as an action and Copy lives in a quiet More menu at ${width}px @reader @inspector`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  const footer = page.getByTestId('inspector-footer');
+  const known = footer.getByRole('button', { name: 'Known', exact: true });
+  const more = footer.getByRole('button', { name: 'More actions', exact: true });
+  await expect(more).toBeVisible();
+  // An untracked word shows no state, so the green Known can only be the action.
+  await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
+  const look = (control: Locator) => control.evaluate(node => {
+    const style = getComputedStyle(node);
+    return JSON.stringify([style.backgroundColor, style.backgroundImage, style.filter, style.boxShadow]);
+  });
+  const fill = (control: Locator) => control.evaluate(node =>
+    [getComputedStyle(node).backgroundColor, getComputedStyle(node).backgroundImage]);
+  await page.mouse.move(0, 0);
+  const rest = await look(known);
+  // Known has a live hover surface, and pressing it looks different again.
+  await known.hover();
+  await expect.poll(() => look(known)).not.toBe(rest);
+  const hovered = await look(known);
+  await page.mouse.down();
+  await expect.poll(() => look(known)).not.toBe(hovered);
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  // More is quiet: no fill at rest, the control surface only under the pointer.
+  await expect.poll(() => fill(more)).toEqual(['rgba(0, 0, 0, 0)', 'none']);
+  await more.hover();
+  await expect.poll(() => fill(more)).not.toEqual(['rgba(0, 0, 0, 0)', 'none']);
+  // Copy is not a footer button at any width: it is in More, and it copies the selection.
+  await expect(footer.getByRole('button', { name: 'Copy selected text', exact: true })).toHaveCount(0);
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Copy selected text', exact: true }).click();
+  await expect(footer.getByText('Copied.', { exact: true })).toBeVisible();
+  const copies = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'copy_text'));
+  expect(copies).toEqual([{ type: 'copy_text', text: '東京' }]);
+});
+
 test(`a pressed Inspector control looks different from a hovered one at ${width}px @reader @inspector`, async ({ page }) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
@@ -1057,15 +1105,13 @@ test(`a failed Copy reports below the Inspector footer actions without moving th
   // Positions inside the footer: the panel itself may grow from its anchored edge.
   const layout = () => footer.evaluate(node => {
     const origin = node.getBoundingClientRect();
-    return [...node.querySelectorAll('[role="button"]')].filter(button => button.getAttribute('aria-label') !== 'Details')
+    return [...node.querySelectorAll('[role="button"]')].filter(button => !['Details', 'Copy again'].includes(button.getAttribute('aria-label') ?? ''))
       .map(button => { const box = button.getBoundingClientRect(); return [box.x - origin.x, box.y - origin.y, box.width, box.height]; });
   });
   const before = await layout();
-  if (width >= 720) await footer.getByRole('button', { name: 'Copy selected text', exact: true }).click();
-  else {
-    await footer.getByRole('button', { name: 'More actions', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Copy selected text', exact: true }).click();
-  }
+  await page.evaluate(() => Reflect.set(window, '__copyFails', true));
+  await footer.getByRole('button', { name: 'More actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Copy selected text', exact: true }).click();
   const message = footer.getByText('The text wasn’t copied.', { exact: true });
   await expect(message).toBeVisible();
   await expect(message).toBeInViewport({ ratio: 1 });
@@ -1076,6 +1122,54 @@ test(`a failed Copy reports below the Inspector footer actions without moving th
   await expect(details).toHaveAttribute('aria-expanded', 'false');
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'true');
+  // The failure offers its one recovery beside it.
+  await page.evaluate(() => Reflect.set(window, '__copyFails', false));
+  await footer.getByRole('button', { name: 'Copy again', exact: true }).click();
+  await expect(footer.getByText('Copied.', { exact: true })).toBeVisible();
+  await expect(message).toHaveCount(0);
+});
+
+test(`Explain without a text provider says so beside the action instead of opening a dialog at ${width}px @reader @inspector`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const footer = page.getByTestId('inspector-footer');
+  await footer.getByRole('button', { name: 'Explain', exact: true }).click();
+  await expect(footer.getByText('Explanations need a text provider, and none is set up.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Explain selected text', exact: true })).toHaveCount(0);
+  await expect(footer.getByRole('button', { name: /Retry/ })).toHaveCount(0);
+  await footer.getByRole('button', { name: 'Set up provider', exact: true }).click();
+  await expect(page).toHaveURL(/\/messenger/);
+});
+
+test(`a failed capture keeps the Inspector footer in place and retries beside it at ${width}px @reader @inspector @material`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.addInitScript(() => { Reflect.set(window, '__captureEligible', true); Reflect.set(window, '__captureFails', true); });
+  await start(page);
+  await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
+  const footer = page.getByTestId('inspector-footer');
+  const flashcard = footer.getByRole('button', { name: 'Capture 東京', exact: true });
+  const named = ['Known', 'Capture 東京', 'Explain', 'More actions'];
+  // Positions inside the footer: a phone drawer grows from its bottom edge when the notice appears.
+  const layout = async () => {
+    const origin = await footer.boundingBox();
+    if (!origin) throw new Error('Inspector footer is not laid out');
+    return Promise.all(named.map(async name => {
+      const box = await footer.getByRole('button', { name, exact: true }).boundingBox();
+      return box && [box.x - origin.x, box.y - origin.y, box.width, box.height];
+    }));
+  };
+  await expect(flashcard).toHaveText('Flashcard');
+  const before = await layout();
+  await flashcard.click();
+  const notice = footer.getByRole('alert');
+  await expect(notice).toHaveText('This word wasn’t saved.');
+  // Flashcard stays where it was; the Retry sits with the failure, not in place of the action.
+  expect(await layout()).toEqual(before);
+  await page.evaluate(() => Reflect.set(window, '__captureFails', false));
+  await footer.getByRole('button', { name: 'Retry capture 東京', exact: true }).click();
+  await expect(footer.getByRole('button', { name: /^Open saved 東京/ })).toHaveText('Flashcard');
+  await expect(notice).toHaveCount(0);
 });
 
 test(`Escape dismisses Knowledge before its Inspector at ${width}px @reader @inspector @knowledge`, async ({ page }) => {
@@ -1084,16 +1178,17 @@ test(`Escape dismisses Knowledge before its Inspector at ${width}px @reader @ins
   const word = canvas(page).getByRole('button', { name: '東京: untracked', exact: true });
   await word.click();
   const inspector = page.getByTestId('inspector-panel');
-  // An unassessed word has no knowledge state; its claims open from the neutral Known action.
+  // An unassessed word has no knowledge state; its claims open from the More menu, where focus returns.
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  const knowledge = inspector.getByRole('button', { name: 'Knowledge', exact: true });
-  await knowledge.click();
+  const more = inspector.getByRole('button', { name: 'More actions', exact: true });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Adjust knowledge', exact: true }).click();
   const claim = inspector.getByRole('button', { name: 'Claim Reading known', exact: true });
   await claim.focus();
   await page.keyboard.press('Escape');
   await expect(claim).toHaveCount(0);
   await expect(inspector).toBeVisible();
-  await expect(knowledge).toBeFocused();
+  await expect(more).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(inspector).toHaveCount(0);
   await expect(word).toBeFocused();
