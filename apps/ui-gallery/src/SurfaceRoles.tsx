@@ -22,7 +22,8 @@ export function SurfaceRoles() {
   });
   const row = (media: boolean) => tiles.filter(tile => mediaRoles.has(tile.role) === media).map(tile =>
     <View key={tile.label} style={styles.tile(tile.role, tile.options)} testID={`surface-role:${tile.label}`}>
-      <Text variant="detail" tone={media ? 'media' : undefined}>{tile.label}</Text>
+      {/* The label sits on its own chip: a role such as readingCover is paper of any colour. */}
+      <View style={styles.label}><Text variant="detail" tone="media">{tile.label}</Text></View>
     </View>);
   return <View style={styles.section} testID="gallery-surface-roles">
     <Text variant="groupTitle" accessibilityRole="header">Surface roles</Text>
@@ -42,6 +43,7 @@ const styles = StyleSheet.create(theme => ({
     padding: theme.spacing.compact, ...surface(theme, role) }),
   tile: (role: SurfaceRole, options: SurfaceOptions) => ({ width: 150, height: 88, padding: theme.spacing.small,
     justifyContent: 'flex-end', ...surface(theme, role, { edges: allEdges, ...options }) }),
+  label: { alignSelf: 'flex-start', paddingHorizontal: theme.spacing.tiny, ...pill(theme, { quiet: 'metadata' }) },
   pill: (tone: PillTone) => ({ paddingHorizontal: theme.spacing.compact, paddingVertical: theme.spacing.tiny,
     ...pill(theme, { tone }) }),
 }));
