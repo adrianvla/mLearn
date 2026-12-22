@@ -37,6 +37,37 @@ pub(super) struct AnalysisInput {
     pub cache_key: String,
     pub cached: Option<Vec<Vec<AnalyzedToken>>>,
 }
+/// Source bytes in one analysed document passage. Its Knowledge batch stays within the
+/// store's 256 targets for analyzers that offer several alternatives per word (about 0.5
+/// distinct targets per source byte measured on ordinary English prose).
+const PASSAGE_BYTES: usize = 256;
+/// Source bytes in one guest call. Every call has its own fuel allowance; the costliest
+/// bundled analyzer measured up to about 0.35M fuel per source byte against 64M.
+const SPAN_BYTES: usize = 96;
+
+/// Guest spans of one passage. A span ends after a space or punctuation where the text
+/// offers one, so splitting rarely cuts a word the analyzer would read whole.
+fn spans(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut from = start;
+    while end - from > SPAN_BYTES {
+        let mut limit = from + SPAN_BYTES;
+        while !text.is_char_boundary(limit) {
+            limit -= 1;
+        }
+        let cut = text[from..limit]
+            .char_indices()
+            .filter(|(_, c)| c.is_whitespace() || !(c.is_alphanumeric() || c.is_control()))
+            .map(|(index, c)| from + index + c.len_utf8())
+            .last()
+            .unwrap_or(limit);
+        spans.push((from, cut));
+        from = cut;
+    }
+    spans.push((from, end));
+    spans
+}
+
 impl AnalysisInput {
     pub fn package_id(&self) -> &str {
         match &self.source {
@@ -212,15 +243,21 @@ impl Runtime {
                 }
                 byte
             };
-            let nominal = offset / 1024 * 1024;
+            let nominal = offset / PASSAGE_BYTES * PASSAGE_BYTES;
             let mut start = boundary(nominal);
-            let mut end = boundary(nominal + 1024);
+            let mut end = boundary(nominal + PASSAGE_BYTES);
             // A scalar crossing the nominal boundary belongs wholly to the next chunk.
             if offset >= end {
                 start = end;
-                end = boundary(nominal + 2048);
+                end = boundary(nominal + 2 * PASSAGE_BYTES);
             }
-            slices.push(DocumentSlice { block, start, end });
+            for (start, end) in spans(&block.text, start, end) {
+                slices.push(DocumentSlice {
+                    block: block.clone(),
+                    start,
+                    end,
+                });
+            }
         }
         let source = window.source;
         let key = format!(

@@ -183,7 +183,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             if (running || !valid()) return;
             running = true;
             try {
-                // The native request intentionally admits only one 1 KiB passage.
+                // The native request admits one bounded passage, analysed as one or more spans.
                 // Keep one request in flight, taking the latest viewport after each reply.
                 for (let point = nextPassage(); point && valid(); point = nextPassage()) {
                     const { resource, blockId } = point;
@@ -194,10 +194,10 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
                         if (!valid()) return;
                         if (generation !== knowledgeGeneration.current) continue;
                         const { source } = loaded;
-                        const slice = result.blocks.find(block => block.resource === resource && block.blockId === blockId);
+                        const slice = result.blocks.find(block => block.resource === resource && block.blockId === blockId
+                            && block.start <= point.offset && block.start + byteLength(block.text) > point.offset);
                         if (!slice || result.contentRevision !== source.contentRevision || result.parserRevision !== source.parserRevision
-                            || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion
-                            || slice.start > point.offset || slice.start + byteLength(slice.text) <= point.offset) {
+                            || result.packageId !== source.packageId || result.packageVersion !== source.packageVersion) {
                             failed.set(blockKey(point.resource, point.blockId), 'No analysis for this passage.');
                             continue;
                         }

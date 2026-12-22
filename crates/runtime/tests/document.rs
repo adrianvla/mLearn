@@ -7,12 +7,15 @@ use std::{
 };
 
 fn open(root: &Path) -> Runtime {
+    open_packages(root, &["org.mlearn.english"])
+}
+fn open_packages(root: &Path, packages: &[&str]) -> Runtime {
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> =
         serde_json::from_slice(&std::fs::read(artifacts.join("bundle.json")).unwrap()).unwrap();
     let bundled = manifests
         .into_iter()
-        .filter(|manifest| manifest.id == "org.mlearn.english")
+        .filter(|manifest| packages.contains(&manifest.id.as_str()))
         .map(|manifest| BundledPlugin {
             code: std::fs::read(artifacts.join(&manifest.code.path)).unwrap(),
             assets: manifest
@@ -917,4 +920,62 @@ fn a_long_plain_text_book_opens_with_generated_contents_within_storage_bounds() 
         json!({ "type": "document_contents", "sourceId": id, "after": null }),
     );
     assert!(!contents["page"]["items"].as_array().unwrap().is_empty());
+}
+
+
+#[test]
+fn every_passage_of_ordinary_prose_is_analysed_within_the_package_and_knowledge_bounds() {
+    // Given: ordinary book paragraphs. An English paragraph carries many sense alternatives per
+    // word and a Japanese one costs the analyzer real fuel per character.
+    let directory = tempfile::tempdir().unwrap();
+    let mut runtime = open_packages(
+        &directory.path().join("profile"),
+        &["org.mlearn.english", "org.mlearn.japanese"],
+    );
+    let book = |name: &str| {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../tests/fixtures/reader/{name}"))
+    };
+    for (path, package) in [
+        (book("war-and-peace-pg2600.epub"), "org.mlearn.english"),
+        (book("aozora-missing-resources.epub"), "org.mlearn.japanese"),
+    ] {
+        let document = call(
+            &mut runtime,
+            json!({ "type": "open_document", "path": path, "packageId": package }),
+        );
+        let source = &document["window"]["source"];
+        let mut analysed = 0;
+        for block in document["window"]["blocks"].as_array().unwrap() {
+            let length = block["text"].as_str().unwrap().len();
+            if length == 0 || !block["image"].is_null() {
+                continue;
+            }
+            // When: the Reader walks the block passage by passage, as it does on screen.
+            let mut offset = 0;
+            while offset < length {
+                let analysis = call(
+                    &mut runtime,
+                    json!({ "type": "analyze_document", "sourceId": source["id"], "position": {
+                        "parserRevision": source["parserRevision"], "resource": block["resource"],
+                        "blockId": block["id"], "offset": offset,
+                    } }),
+                );
+                // Then: the passage holding the offset is analysed as contiguous spans of the
+                // block, and the next passage starts where it ended.
+                let mut end = None;
+                for slice in analysis["batch"]["blocks"].as_array().unwrap() {
+                    assert_eq!(slice["blockId"], block["id"]);
+                    let start = slice["start"].as_u64().unwrap() as usize;
+                    assert!(end.is_none_or(|end| end == start), "{path:?}: spans are contiguous");
+                    end = Some(start + slice["text"].as_str().unwrap().len());
+                }
+                let first = analysis["batch"]["blocks"][0]["start"].as_u64().unwrap() as usize;
+                let end = end.unwrap();
+                assert!(first <= offset && end > offset, "{path:?} {offset}: {first}..{end}");
+                offset = end;
+                analysed += 1;
+            }
+        }
+        assert!(analysed > 3, "{path:?} has ordinary paragraphs");
+    }
 }
