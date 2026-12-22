@@ -290,7 +290,7 @@ export function MaterialScreen() {
   }
   const listStatus = pending || error || result?.state === 'preparing' || result?.state === 'unavailable' ? <View style={styles.notice}>
     {pending ? <Text accessibilityLiveRegion="polite">Loading Material…</Text> : null}
-    {error ? <FailureNotice message={error.message} detail={error.detail}><Button label="Retry" accessibilityLabel="Retry Material list"
+    {error ? <FailureNotice message={error.message} detail={error.detail}><Button label="Retry" accessibilityLabel="Retry Material list" variant="secondary"
       onPress={() => {
         if (refreshQuery.current !== queryKey) setAfter(null);
         setReload(value => value + 1);
@@ -370,13 +370,13 @@ export function MaterialScreen() {
       {compact ? addMaterial : collectionLanguage}
     </Row> : null}
     {host.available && selection.enabled ? <CollectionSelectionBar state={selection} bulk={bulk} count={page?.count ?? 0}
-      ready={!!page && !pending} surface="material" packages={packages} /> : null}
+      ready={!!page && !pending} surface="material" scope={collectionPackageId} packages={packages} /> : null}
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View> : <>
       <View style={styles.collectionTools}>
       {compact ? <>
         <Row>{collectionLanguage}
-          <Button label="View" accessibilityLabel="View options" variant="quiet" size="compact"
+          <Button label="View" accessibilityLabel="View options" variant="secondary" size="compact"
             icon={viewOptions ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: viewOptions }}
             onPress={() => setViewOptions(value => !value)} />
           {filters}</Row>
