@@ -850,7 +850,8 @@ function WatchWorkspace() {
         : <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
             <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
         </FailureNotice>;
-    const toolbarNotices = !!window && !!error || !!subtitleError || !!analysisNotice || !!saveError;
+    const toolbarNotices = !!window && !!error || !!subtitleError || !!analysisNotice;
+    const statusShown = !window?.source.subtitlePath || (analysisPending && !batch && !sourceCovered) || !!saveError;
     return (
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
@@ -885,9 +886,6 @@ function WatchWorkspace() {
                     <Button label="Reselect subtitles" variant="secondary" disabled={busy} onPress={() => void attach()} />
                 </FailureNotice> : null}
                 {analysisNotice}
-                {saveError ? <FailureNotice tone="media" message={saveError.message} detail={saveError.detail}>
-                    <Button label="Retry" accessibilityLabel="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
-                </FailureNotice> : null}
             </View>
             {showLiveWords || sourceSynchronization || togetherPanel ? <View testID="watch-source-overlays"
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
@@ -953,9 +951,13 @@ function WatchWorkspace() {
                     </View> : null}
                 </View>
                 <View pointerEvents="box-none"
-                    style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, (!window.source.subtitlePath || (analysisPending && !batch && !sourceCovered)) ? styles.feedback : null]}>
+                    style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, statusShown ? styles.feedback : null]}>
                     {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
+                    {/* Saving fails mid-session: the notice floats with the other playback status so the picture and subtitle never move. */}
+                    {saveError ? <FailureNotice tone="media" message={saveError.message} detail={saveError.detail}>
+                        <Button label="Retry" accessibilityLabel="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
+                    </FailureNotice> : null}
                 </View>
                 {!transcriptOpen ? inspector : null}
             </> : error ? <View style={styles.unopened(insets.top + toolbarHeight)}>
