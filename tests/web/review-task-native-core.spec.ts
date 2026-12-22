@@ -47,9 +47,10 @@ test('typed Practice preserves the actual package-validated response through res
     await page.goto(`/review?sessionId=${started.id}`);
     await expect(page.getByTestId('review-cue')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
-    await expect(page.getByText('1 selected target', { exact: true })).toBeVisible();
+    await expect(page.getByText('Selected words', { exact: true })).toBeVisible();
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
+      await page.setViewportSize({ width: 1080, height: 900 });
       await page.reload();
       await expect(page.getByTestId('review-cue')).toBeVisible();
       await page.getByRole('button', { name: 'Sessions', exact: true }).click();

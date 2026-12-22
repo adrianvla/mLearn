@@ -25,6 +25,8 @@ declare global {
       session: ReviewSession | null;
       fail: boolean;
       hold: boolean;
+      due: boolean;
+      answer: string;
       release?: () => void;
     };
   }
@@ -63,7 +65,7 @@ test.afterAll(async () => {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 });
 
-async function start(page: Page, dark: boolean, finite = false, audio = false, practice = false, fromHome = false) {
+async function start(page: Page, dark: boolean, finite = false, audio = false, practice = false, fromHome = false, due = true) {
   page.on('pageerror', error => console.error('Review browser error:', error.message));
   page.on('console', message => { if (message.type() === 'error') console.error('Review browser console:', message.text()); });
   // Only the native IPC boundary is mocked. Session persistence, receipts and
@@ -75,7 +77,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
         id: 'selected-practice', revision: 1,
         mode: { kind: 'practice', items: [{ materialId: encounter.materialId, source: null }] },
         state: 'active', completed: 0, total: 1, encounter, canUndo: false, message: null,
-      } : null, commands: [], fail: false, hold: false,
+      } : null, commands: [], fail: false, hold: false, due: true, answer: 'Courage',
     };
     const receipts = new Map<string, { revision: number }>();
     let previous: ReviewEncounter | null = null;
@@ -112,9 +114,10 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           const identity = command.kind === 'start' ? command.start : command.mutation;
           const receipt = receipts.get(identity.commandId);
           if (!receipt) {
+            // As in storage, a Review with nothing due finishes at once instead of waiting as unavailable.
             if (command.kind === 'start') state.session = {
-              id: command.start.sessionId, revision: 1, mode: command.start.mode, state: 'active',
-              completed: 0, total: command.start.mode.kind === 'finite' ? 3 : null, encounter: structuredClone(encounter),
+              id: command.start.sessionId, revision: 1, mode: command.start.mode, state: state.due ? 'active' : 'complete',
+              completed: 0, total: command.start.mode.kind === 'finite' ? 3 : null, encounter: state.due ? structuredClone(encounter) : null,
               canUndo: false, message: null,
             };
             else {
@@ -124,7 +127,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
                 return failure('Resume Review before changing it');
               value.revision++;
               if (command.kind === 'reveal' && value.encounter) {
-                value.encounter.answer = 'Courage'; value.encounter.conditions.revealed = true;
+                value.encounter.answer = state.answer; value.encounter.conditions.revealed = true;
               }
               if (command.kind === 'pause') {
                 value.state = 'paused';
@@ -163,6 +166,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
   }, { encounter: audio ? { ...encounter, direction: 'audio', requiredMedia: 'authored-audio',
     conditions: { ...encounter.conditions, delivery: 'pending' } } satisfies ReviewEncounter : encounter,
     theme: dark ? builtInThemes[1] : initialTheme, practice });
+  if (!due) await page.addInitScript(() => { window.__reviewTest.due = false; });
   if (fromHome) {
     await page.goto(`${origin}/`);
     await page.getByTestId('home-open-review').click();
@@ -179,7 +183,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
     await field.fill('129'); await expect(button).toBeDisabled();
     await field.fill('3'); await button.click();
   } else await page.getByRole('button', { name: 'Start Review', exact: true }).click();
-  await expect(page.getByTestId('review-cue')).toBeVisible();
+  if (due) await expect(page.getByTestId('review-cue')).toBeVisible();
 }
 const submitCount = (page: Page) => page.evaluate(() => window.__reviewTest.commands.filter(command => command.kind === 'submit').length);
 async function playAudio(page: Page) {
@@ -374,6 +378,53 @@ test('Close Adjust retains explicit Missed and Untested when rating from the col
   ]);
 });
 
+test('nothing due finishes without a failure and leaves Start Review as the way in @review', async ({ page }, info) => {
+  await start(page, info.project.name.endsWith('dark'), false, false, false, false, false);
+  await expect(page.getByText('Nothing is due now.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Retry/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Word Practice', exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('nothing-due.png') });
+  await page.getByRole('button', { name: 'Sessions', exact: true }).click();
+  // The finished empty session is not offered to continue, so Start Review stays the primary way in.
+  await expect(page.getByRole('button', { name: /^Continue / })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Start Review', exact: true })).toBeEnabled();
+});
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`a failed rating save shows its reason and Retry in view at ${viewport.width}x${viewport.height} @review`, async ({ page }, info) => {
+    await page.setViewportSize(viewport);
+    await start(page, info.project.name.endsWith('dark'));
+    // A dictionary definition, as English Review answers are, rather than a one-word gloss.
+    await page.evaluate(() => { window.__reviewTest.answer = 'a quality of spirit that enables you to face danger or pain without showing fear; "he showed great courage in the face of the storm"'; });
+    await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+    await page.evaluate(() => { window.__reviewTest.fail = true; });
+    await page.getByRole('button', { name: 'Fluent', exact: true }).click();
+    const failure = page.getByRole('alert').filter({ hasText: 'Review progress' });
+    await expect(failure).toHaveText('Your Review progress wasn’t saved.');
+    await expect(failure).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Retry Review save', exact: true })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath(`failed-save-${viewport.width}.png`) });
+  });
+}
+
+test('Practice chosen from Knowledge says why it is assisted without claiming a source was opened @practice @review', async ({ page }, info) => {
+  // Knowledge Practice draws target-based items, which the runtime admits as chosen with their answer in view.
+  // JSON drops the undefined Material identity, leaving a target subject.
+  const item = { ...encounter, materialId: undefined, materialRevision: undefined };
+  const key = (capability: string) => ({ packageId: 'package', targetId: 'courage', capability });
+  await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
+    id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', capabilities: ['package:meaning'] },
+    state: 'active', completed: 0, total: null, canUndo: false, message: null,
+    encounter: { ...item, targetId: 'courage', targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', key: key('package:meaning') }],
+      task: { revision: 1, responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
+      conditions: { ...item.conditions, assistance: ['source'] } },
+  });
+  await start(page, info.project.name.endsWith('dark'), false, false, true);
+  await expect(page.getByTestId('review-assistance')).toHaveText('Assisted · chosen by you');
+  await expect(page.getByText(/source/)).toHaveCount(0);
+});
+
 test('unavailable native host keeps Home recovery reachable from the direct Review route @review @home', async ({ page }) => {
   await page.goto(`${origin}/review`);
   await expect(page.getByRole('alert')).toBeVisible();
@@ -402,10 +453,10 @@ test('Reveal is durable, and text, IME, selection, modal and held keys retain in
   expect(await submitCount(page)).toBe(0);
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');
-  // Content badges must follow the accepted theme just like other content.
+  // The rating's capability line must follow the accepted theme just like other muted content.
   // This protects the asynchronous light-to-dark startup subscription boundary.
-  const foreground = await page.getByTestId('review-answer').evaluate(node => getComputedStyle(node).color);
-  await expect(page.getByText('Reading', { exact: true })).toHaveCSS('color', foreground);
+  const muted = await page.getByText('0 reviewed', { exact: true }).evaluate(node => getComputedStyle(node).color);
+  await expect(page.getByText('Reading · Meaning · Pitch', { exact: true })).toHaveCSS('color', muted);
   await page.screenshot({ path: info.outputPath('revealed.png'), fullPage: true });
   await page.evaluate(() => {
     document.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));

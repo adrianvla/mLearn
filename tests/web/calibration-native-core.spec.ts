@@ -44,6 +44,8 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
         await page.screenshot({ path: info.outputPath(`calibration-question-${theme.id}-${width}.png`) });
       }
       await expect(page.getByRole('heading', { name: 'Word Sync', exact: true })).toBeVisible();
+      // At 390 the session's less frequent controls sit in its menu.
+      await page.getByRole('button', { name: 'Session', exact: true }).click();
       await page.getByRole('button', { name: 'Sessions', exact: true }).click();
       // The only session is the continuation row, named by its purpose rather than an identifier.
       const reopen = page.getByRole('button', { name: /^Continue Word Sync: / });

@@ -2,7 +2,6 @@ import { useRef, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { ReviewGrade, ReviewTarget } from '@mlearn/contracts';
-import { Badge } from '@mlearn/ui/badge';
 import { Key } from '@mlearn/ui/key';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
@@ -19,7 +18,9 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
   readonly onSubmit: (grades: ReviewGrade[]) => void;
 }) {
   const gradeSize = useWindowDimensions().width >= tabletWidth ? 'large' : 'default';
-  const [state, setState] = useState(() => initialRating(focused));
+  // One target has nothing to adjust: its grade is the whole answer.
+  const adjustable = targets.length > 1;
+  const [state, setState] = useState(() => initialRating(focused && adjustable));
   const [workedOut, setWorkedOut] = useState(false);
   const current = useRef(state);
   const submitted = useRef(false);
@@ -38,8 +39,7 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
   const method = workedOut ? 'worked_out' : 'remembered';
   return <View style={styles.matrix} testID="review-rating">
     <Text variant="groupTitle">How did you recall it?</Text>
-    <Row>{targets.map(target =>
-      <Badge key={target.id} label={target.label} variant="label" />)}</Row>
+    <Text variant="caption" muted>{targets.map(target => target.label).join(' · ')}</Text>
     <View style={styles.actions}>
       {ratingActions.map(action => <View key={action.key} style={styles.bulk}>
         <Button label={state.expanded ? `All ${action.label}` : action.label} tone={action.tone} variant="pill" size={gradeSize} disabled={disabled}
@@ -48,33 +48,29 @@ export function RatingMatrix({ targets, disabled, focused = false, onSubmit }: {
     </View>
     {state.expanded ? <>
       {state.pending ? <Text variant="caption" accessibilityLiveRegion="polite">{`Rating ${state.pending.key}: choose a row or repeat for All`}</Text> : null}
-      <View style={styles.matrixRow}>
-        <View style={styles.rowLabel} />
-        {ratingActions.map(action => <View key={action.key} style={styles.cell}>
-          <Text variant="detail" align="center">{action.label}</Text>
-        </View>)}
-      </View>
       {targets.map(target => <View key={target.id} style={styles.target}>
-        <View style={styles.matrixRow}>
-          <View style={styles.rowLabel}><Text variant="caption">{target.label}</Text>
+        <View style={styles.targetHeader}>
+          <View style={styles.targetLabel}><Text variant="caption">{target.label}</Text>
             {target.mnemonic ? <Key label={target.mnemonic.toUpperCase()} /> : null}</View>
+          <Button label="Untested" variant="quiet" size="compact" disabled={disabled}
+            accessibilityLabel={`${target.label}: Untested`} accessibilityState={{ selected: state.drafts[target.id]?.quality === null }}
+            onPress={() => apply(rateTarget(targets, current.current, { targetId: target.id, quality: null, method, easy: false }))} />
+        </View>
+        <View style={styles.matrixRow}>
           {ratingActions.map(action => {
             const grade = state.drafts[target.id];
             const selected = grade?.quality === action.quality && grade.easy === action.easy;
-            return <View key={action.key} style={styles.cell}><Button label={selected ? '' : action.key} tone={action.tone} variant="pill"
+            return <View key={action.key} style={styles.cell}><Button label={action.label} tone={action.tone} variant="pill" size="compact"
               accessibilityLabel={`${target.label}: ${action.label}`} disabled={disabled}
               accessibilityState={{ selected }}
               onPress={() => apply(rateTarget(targets, current.current, ratingGrade(target.id, action, method)))} /></View>;
           })}
         </View>
-        <Row><Button label="Untested" variant="quiet" disabled={disabled}
-            accessibilityLabel={`${target.label}: Untested`} accessibilityState={{ selected: state.drafts[target.id]?.quality === null }}
-            onPress={() => apply(rateTarget(targets, current.current, { targetId: target.id, quality: null, method, easy: false }))} /></Row>
       </View>)}
     </> : null}
-    <Row><Button label={state.expanded ? 'Close Adjust' : 'Adjust'} variant="quiet"
+    <Row>{adjustable ? <Button label={state.expanded ? 'Close Adjust' : 'Adjust'} variant="quiet"
       accessibilityState={{ expanded: state.expanded }} disabled={disabled}
-      onPress={() => update({ ...current.current, expanded: !current.current.expanded, pending: null })} />
+      onPress={() => update({ ...current.current, expanded: !current.current.expanded, pending: null })} /> : null}
       <Button label="Worked out" variant="quiet" disabled={disabled}
         accessibilityState={{ selected: workedOut }} onPress={() => setWorkedOut(value => !value)} />
     </Row>
@@ -85,7 +81,8 @@ const styles = StyleSheet.create(theme => ({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small, alignItems: 'stretch' },
   bulk: { flexGrow: 1, flexBasis: '45%', minWidth: 120 },
   matrixRow: { flexDirection: 'row', gap: theme.spacing.small, alignItems: 'center' },
-  rowLabel: { flex: 1.5, minWidth: 0 },
+  targetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.small },
+  targetLabel: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny, flexShrink: 1, minWidth: 0 },
   cell: { flex: 1, minWidth: 0 },
   target: { gap: theme.spacing.small, paddingTop: theme.spacing.small, ...divider(theme, 'top') },
 }));
