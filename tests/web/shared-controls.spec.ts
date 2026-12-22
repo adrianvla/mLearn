@@ -63,7 +63,8 @@ test('quiet buttons have no fill at rest and show a hover and press surface in b
 
 test('a select is pressed in while its list is open and keeps no ring after a mouse choice, only after Tab @settings', async ({ page }) => {
   await page.goto('/settings');
-  const select = page.getByRole('combobox', { name: /^Select theme:/ });
+  // An open list hides the rest of the page from the accessibility tree, the trigger included.
+  const select = page.locator('[role="combobox"][aria-label^="Select theme"]');
   await expect(select).toBeEnabled();
   await page.mouse.move(0, 0);
   await settle(page);
@@ -159,8 +160,13 @@ test('an Inspector with more below its visible edge says so until the learner re
     await expect.poll(() => body.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(8);
     const more = page.getByTestId('inspector-more-below');
     await expect(more).toBeVisible();
-    await body.evaluate(node => node.scrollTo(0, node.scrollHeight));
-    await expect(more).toHaveCount(0);
+    // The learner scrolls with the wheel until the end stops moving; senses may arrive meanwhile.
+    await body.hover();
+    await expect.poll(async () => {
+      await page.mouse.wheel(0, 400);
+      return more.count();
+    }).toBe(0);
+    expect(await body.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
