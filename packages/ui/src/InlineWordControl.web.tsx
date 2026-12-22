@@ -22,7 +22,7 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
     const color = coloring ? wordColor(coloring, presentation, status,
         { text: neutral, page: content ? theme.colors.surface : theme.media.panel }) ?? neutral
-        : status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : neutral;
+        : status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success : neutral;
     return <span style={{
         display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
@@ -53,5 +53,5 @@ export function InlineWordControl(props: InlineWordProps) {
 function ThemedWordControl(props: InlineWordProps) {
     const { theme } = useUnistyles();
     return <InlineWordElement {...props} color={props.variant === 'body' ? theme.colors.text : theme.media.text}
-        knownColor={theme.feedback.success} />;
+        knownColor={props.variant === 'body' ? theme.feedback.success : theme.media.success} />;
 }

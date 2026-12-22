@@ -6,6 +6,7 @@ import { PronunciationReading } from './PronunciationReading';
 import { wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
 import { surface } from './primitives/Surface';
+import type { ResolvedTheme } from '@mlearn/theme';
 
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
 export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
@@ -20,14 +21,14 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
         {segments.map((segment, index) => segment.reading ?
             <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
-                    color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success
-                        : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text)}
+                    color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success
+                        : neutral)}
                     variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> :
                     <NativeText style={[contentStyles.reading(variant, status), tint]}>{segment.reading.text}</NativeText>}
                 <NativeText style={[contentStyles.source(variant, status), tint]}>{segment.reading.base ?? segment.text}</NativeText>
             </View> :
             segment.contour ? <PronunciationReading key={index} contour={segment.contour}
-                color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : undefined)}
+                color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success : undefined)}
                 variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> :
                 <NativeText key={index} style={[contentStyles.source(variant, status), tint]}>{segment.text}</NativeText>
         )}
@@ -41,16 +42,24 @@ const contentStyles = StyleSheet.create(theme => ({
     source: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
         ...theme.typography[variant],
         flexShrink: 1,
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text,
+        color: wordInk(theme, variant, status),
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
         textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none',
         textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid',
     }),
     reading: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
         ...theme.typography[variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'],
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : theme.media.text,
+        color: wordInk(theme, variant, status),
     }),
 }));
+
+/** A word's uncolored ink: content or media text, and the success ink of its surface once it is known. */
+function wordInk(theme: ResolvedTheme,
+    variant: NonNullable<InlineWordContentProps['variant']>, status?: string) {
+    const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
+    return status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success
+        : content ? theme.colors.text : theme.media.text;
+}
 
 /** A real inline view keeps each word independently reachable by TalkBack/VoiceOver.
  * Nested NativeText onPress works by touch but collapses into its parent's AX node.
@@ -91,6 +100,6 @@ const styles = StyleSheet.create(theme => ({
         ...theme.typography[variant],
         flexShrink: 1,
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
-        color: status === 'claimed_known' || status === 'assessed_known' ? theme.feedback.success : variant === 'body' ? theme.colors.text : theme.media.text, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        color: wordInk(theme, variant, status), textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     })
 }));
