@@ -55,7 +55,8 @@ export default StyleSheet.create(theme => ({
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
     const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
     const radius = variant === 'preview' ? height / 2 : theme.radius;
-    const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : iconOnly ? theme.spacing.small
+    // Segments share one track, so their labels keep only a small inset to fit side by side.
+    const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : iconOnly || variant === 'segment' ? theme.spacing.small
         : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
     // Quiet icons (the Inspector's More menu, header actions, a dialog's close) have no fill at rest;
