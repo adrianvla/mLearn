@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
-import { chromium } from '@playwright/test';
+import { chromium, type Page } from '@playwright/test';
 import { contrast, legibleContrast, mix, type Rgb } from '../../packages/ui/src/primitives/Contrast';
 
 type Probe = { readonly theme: string; readonly name: string; readonly state: string; readonly fill: string; readonly ink: string };
@@ -15,9 +15,8 @@ const over = (color: string, base: Rgb): Rgb => {
 };
 const opaque = (color: string): Rgb => over(color, [0, 0, 0]);
 
-test('hovered list rows and segments stay below the selection and keep their secondary ink legible in both themes', { timeout: 60_000 }, async () => {
-  // Given the real Button and its theme roles, on each built-in theme's pane, with hover forced the way the gallery forces it.
-  const bundle = await build({
+/** The real Button and SegmentedControl on react-native-web; the stylesheet applies `_web` as Unistyles does on the web. */
+const bundleButtons = () => build({
     stdin: { loader: 'tsx', resolveDir: resolve('.'), contents: `
       import React from 'react';
       import { createRoot } from 'react-dom/client';
@@ -27,6 +26,14 @@ test('hovered list rows and segments stay below the selection and keep their sec
       import { InteractionStateOverride } from './packages/ui/src/primitives/InteractionState';
       import { builtInThemes, resolveTheme } from './packages/theme/src/theme';
       const root = createRoot(document.getElementById('root'));
+      window.renderDisabled = id => {
+        window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
+        flushSync(() => root.render(<div id="pane" style={{ background: window.__theme.colors.background, width: 760, padding: 16, display: 'flex', gap: 12 }}>
+          <Button label="Practise selected" variant="primary" disabled onPress={() => {}} />
+          <Button label="Add to Material" variant="secondary" disabled onPress={() => {}} />
+          <InteractionStateOverride state={{ pressed: true }}><Button label="Pressed" variant="primary" onPress={() => {}} /></InteractionStateOverride>
+        </div>));
+      };
       window.renderChoices = (id, hovered) => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
         flushSync(() => root.render(<div id="pane" style={{ background: window.__theme.colors.background, width: 360, padding: 8 }}>
@@ -52,7 +59,11 @@ test('hovered list rows and segments stay below the selection and keep their sec
         builder.onLoad({ filter: /.*/, namespace: 'choice-host' }, args => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: args.path === 'react-native-unistyles' ? `
             // Each style lookup reads the theme of the current render, as Unistyles' runtime does.
-            export const StyleSheet = { create: factory => new Proxy({}, { get: (_, key) => factory(window.__theme)[key] }) };
+            const web = style => style && typeof style === 'object' && style._web ? (({ _web, ...rest }) => ({ ...rest, ..._web }))(style) : style;
+            export const StyleSheet = { create: factory => new Proxy({}, { get: (_, key) => {
+              const entry = factory(window.__theme)[key];
+              return typeof entry === 'function' ? (...args) => web(entry(...args)) : web(entry);
+            } }) };
             export const useUnistyles = () => ({ theme: window.__theme });
           ` : args.path === '@rn-primitives/portal' ? `
             export const Portal = () => null;
@@ -64,14 +75,26 @@ test('hovered list rows and segments stay below the selection and keep their sec
       },
     }],
   });
+
+async function withButtons(width: number, run: (page: Page) => Promise<void>) {
+  const bundle = await bundleButtons();
   assert.ok(bundle.outputFiles[0]);
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const page = await browser.newPage({ viewport: { width, height: 400 } });
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await run(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
+
+test('hovered list rows and segments stay below the selection and keep their secondary ink legible in both themes', { timeout: 60_000 }, () =>
+  withButtons(400, async page => {
     const probes: Probe[] = [];
     for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) {
       for (const hovered of [false, true]) {
@@ -90,7 +113,6 @@ test('hovered list rows and segments stay below the selection and keep their sec
         }, { theme: id, state: hovered ? 'hover' : 'rest' }));
       }
     }
-    assert.deepEqual(errors, []);
     const fill = (probe: Probe) => {
       const [pane, track, own] = JSON.parse(probe.fill) as [string, string, string];
       return over(own, over(track, opaque(pane)));
@@ -117,7 +139,21 @@ test('hovered list rows and segments stay below the selection and keep their sec
         assert.notDeepEqual(fill(find(theme, 'hover', selected)), fill(find(theme, 'rest', selected)), `${theme} ${selected}: hover shows on the selection`);
       }
     }
-  } finally {
-    await browser.close();
-  }
-});
+  }));
+
+test('a disabled primary action paints the same plate as any disabled control, not the pressed or recessed one', { timeout: 60_000 }, () =>
+  withButtons(760, async page => {
+    for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) {
+      await page.evaluate(`renderDisabled(${JSON.stringify(id)})`);
+      const plate = (name: string) => page.getByRole('button', { name, exact: true }).evaluate(element => {
+        const style = getComputedStyle(element);
+        return { top: style.borderTopColor, bottom: style.borderBottomColor, padding: style.borderTopWidth, shadow: style.boxShadow };
+      });
+      const [primary, secondary, pressed] = [await plate('Practise selected'), await plate('Add to Material'), await plate('Pressed')];
+      // Given pointer controls whose hit box extends past the painted surface.
+      assert.ok(Number.parseFloat(secondary.padding) > 1, `${id}: pointer hit padding ${secondary.padding}`);
+      // Then the disabled primary leaves that padding unpainted, like the disabled secondary, and has no pressed inset.
+      assert.deepEqual([primary.top, primary.bottom], [secondary.top, secondary.bottom], `${id}: disabled primary pad ${primary.top}`);
+      assert.notEqual(primary.shadow, pressed.shadow, `${id}: disabled is not pressed`);
+    }
+  }));
