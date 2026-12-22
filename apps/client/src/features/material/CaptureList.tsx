@@ -202,7 +202,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   const actions = presentation === 'actions';
   const compact = cards || actions;
   const batchActions = <Row><Button label={cards ? captureAllLabel : 'Capture all eligible in this view'} accessibilityLabel="Capture all eligible in this view"
-      variant={cards ? 'pill' : primary} tone={cards ? 'info' : undefined} icon={cards ? 'plusCircle' : undefined}
+      variant={cards ? 'pill' : secondary} tone={cards ? 'info' : undefined} icon={cards ? 'plusCircle' : undefined}
       size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} />
       {failed.length ? <Button label={`Retry failed captures (${failed.length})`} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>
@@ -262,7 +262,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           {cards ? exclusion : null}
           {/* In the footer an unsaved capture keeps its Flashcard action in place; pressing it retries the same command. */}
           {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label={compact ? 'Flashcard' : `Capture ${candidate.content.phrase}`}
-            accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : primary}
+            accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : secondary}
             tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact ? 'plusCircle' : undefined}
             size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
           {/* A saved card keeps the Flashcard name; its checked style says it exists. */}
