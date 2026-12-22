@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { KnowledgeEvidenceCursor, KnowledgeEvidencePage, KnowledgeKey } from '@mlearn/contracts';
+import type { KnowledgeEvidenceCursor, KnowledgeEvidencePage, KnowledgeKey, ReviewCapture, ValidationResult } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { Badge, type BadgeState } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -69,13 +70,21 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
             </Text>
             <Text tone="media" variant="inspectionBody" accessibilityRole="header">Review observations</Text>
             {!page.observations.length ? <Text tone="media">No recorded Review observations for this capability.</Text> : null}
-            {page.observations.map(item => <View key={item.attemptId} style={styles.observation}>
+            {page.observations.map(item => <View key={item.attemptId} style={styles.observation}
+                testID={`knowledge-observation-${item.attemptId}`}>
                 <Button label={`${new Date(item.createdAt * 1000).toLocaleString()} · ${item.grade.method === 'remembered' ? 'Remembered' : 'Worked out'} · ${item.grade.quality}`}
                     accessibilityLabel={`Attempt ${item.sequence} details`} variant="media" size="compact"
                     icon={expanded === item.attemptId ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: expanded === item.attemptId }}
                     onPress={() => setExpanded(value => value === item.attemptId ? null : item.attemptId)} />
-                <Text tone="media" muted variant="caption">{!item.active ? 'Undone · excluded from assessment'
+                {item.capture ? <Row>
+                    <Text tone="media" selectable>{item.capture.response.kind === 'typed_text'
+                        ? `“${item.capture.response.text}”` : 'Picked an option'}</Text>
+                    {item.capture.feedback ? item.capture.feedback.outcomes.map(outcome => <Badge key={outcome.targetId}
+                        variant="label" tone="media" size="compact" {...verdict[outcome.result]} />)
+                        : <Badge variant="label" tone="media" size="compact" {...verdict.unassessed} />}
+                </Row> : null}
+                <Text tone="media" muted variant="caption">{item.capture ? '' : 'Self-rated · '}{!item.active ? 'Undone · excluded from assessment'
                     : page.assessedAttempt === item.attemptId ? 'Current assessment basis' : 'Recorded observation'}
                     {item.purpose === 'calibration' ? ' · Word Sync' : item.purpose === 'assessment' ? ' · Assessment'
                       : item.practice ? ' · Practice' : ' · Review'}</Text>
@@ -87,6 +96,7 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
                             ? item.conditions.assistance.map(value => value.replaceAll('_', ' ')).join(', ') : 'none'}</Text>
                     <Text tone="media" selectable>Assessment contribution: {item.assessed === null ? 'none'
                         : item.assessed ? 'remembered' : 'missed'}{item.grade.easy ? ' · marked easy' : ''}</Text>
+                    {item.capture ? <Text tone="media" selectable variant="caption">{captureDetail(item.capture)}</Text> : null}
                     <Text tone="media" muted variant="caption">Corrections replace this physical attempt's response,
                         retaining its original time and conditions; they are not additional retrievals.</Text>
                     <Text tone="media" selectable variant="caption">{'targetId' in item
@@ -121,6 +131,20 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
                 onPress={() => void load(page.next)} /> : null}
         </Row>
     </View>;
+}
+
+// The package validator's verdict, worded as Review words it when the response is checked.
+const verdict: Record<ValidationResult, { readonly label: string; readonly state: BadgeState }> = {
+    accepted: { label: 'Correct', state: 'positive' },
+    rejected: { label: 'Incorrect', state: 'negative' },
+    unassessed: { label: 'Not checked', state: 'neutral' },
+};
+
+function captureDetail({ response, feedback }: ReviewCapture): string {
+    const answer = response.kind === 'typed_text' ? `Response: ${response.text}` : `Response: option ${response.id}`;
+    return feedback === null ? `${answer}\nValidator: not run`
+        : `${answer}\nValidator: ${feedback.validatorId} · task ${feedback.taskId} · revision ${feedback.taskRevision}`
+            + `\nOutcome: ${feedback.outcomes.map(outcome => `${outcome.result} (${outcome.reason})`).join(', ')}`;
 }
 
 const styles = StyleSheet.create(theme => ({

@@ -62,7 +62,7 @@ test('evidence and source search cancel their read on Stop and dismissal', { tim
         plugins: [{
             name: 'native-presentation',
             setup(builder) {
-                builder.onResolve({ filter: /^(react-native|react-native-unistyles|@mlearn\/ui\/(button|dialog|layout|failure-notice|text|text-field))$/ },
+                builder.onResolve({ filter: /^(react-native|react-native-unistyles|@mlearn\/ui\/(badge|button|dialog|layout|failure-notice|text|text-field))$/ },
                     args => ({ path: args.path, namespace: 'presentation' }));
                 builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
                     loader: 'tsx', resolveDir: resolve('.'), contents: `
@@ -72,6 +72,7 @@ test('evidence and source search cancel their read on Stop and dismissal', { tim
                         export const Row = View;
                         ${failureNoticeStub}
                         export const Text = ({ children, accessibilityRole }) => <span role={accessibilityRole}>{children}</span>;
+                        export const Badge = ({ label }) => <span>{label}</span>;
                         export const Button = React.forwardRef(({ label, disabled, onPress }, ref) =>
                             <button ref={ref} disabled={disabled} onClick={onPress}>{label}</button>);
                         export const TextField = ({ label, value, editable, onChangeText }) =>
