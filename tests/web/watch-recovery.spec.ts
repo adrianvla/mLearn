@@ -135,4 +135,26 @@ test.describe('Watch recovery and real-time inspection', () => {
     const overlay = page.getByTestId('live-word-cards');
     await expect(overlay.getByText('No words to look up in this line.', { exact: true })).toBeVisible();
   });
+
+  // Critic r2 Watch: a failed position save pushed the picture and subtitle down mid-inspection.
+  test('a failed position save leaves the picture and subtitle in place @watch @inspector', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId } = await watched(page, nativeCore, directory);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    const word = page.getByTestId('subtitle-window').getByText('cat', { exact: true });
+    await expect(word).toBeVisible();
+    const player = page.getByLabel('Local video player', { exact: true });
+    await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.duration > 0)).toBe(true);
+    const subtitle = page.getByTestId('subtitle-window');
+    const [videoBefore, subtitleBefore] = await Promise.all([player.boundingBox(), subtitle.boundingBox()]);
+    await page.route('**/invoke', route => route.request().postData()?.includes('save_position')
+      ? route.abort('internetdisconnected') : route.continue());
+    await word.click();
+    await expect(page.getByText('Your place in this video wasn’t saved.', { exact: true })).toBeVisible();
+    const [videoAfter, subtitleAfter] = await Promise.all([player.boundingBox(), subtitle.boundingBox()]);
+    expect(videoAfter).toEqual(videoBefore);
+    expect(subtitleAfter).toEqual(subtitleBefore);
+  });
 });
