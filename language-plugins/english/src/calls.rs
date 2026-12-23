@@ -3,7 +3,7 @@ use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates};
 use mlearn_core::{
     history::Dot,
     package::{
-        AskPage, AskRequest, Bridge, Description, Found, FoundItem, LinksPage, LinksRequest,
+        AskPage, AskRequest, Bridge, Description, Found, FoundItem, Item, LinksPage, LinksRequest,
         ReadPage, ReadRequest,
     },
 };
@@ -17,8 +17,12 @@ use std::{cell::RefCell, collections::BTreeMap};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"];
-/// One call stays inside the host's budget with this many words.
+/// One call names this many words, or fewer once they carry this many links together. That
+/// keeps it inside the host's budget.
 const PAGE: usize = 8;
+const PAGE_LINKS: usize = 32;
+/// Fewer beside the work of finding the neighbours.
+const NEAR_LINKS: usize = 12;
 const WORDS: &str = "lemma/";
 const MAX_PIECES: usize = 16;
 const MAX_PIECE_BYTES: usize = 2048;
@@ -70,6 +74,25 @@ pub(super) fn handle(
     }
 }
 
+/// As many of the words as fit in one call, in order.
+fn inspect_some(
+    words: &[Dot],
+    seen: &[Dot],
+    enough: usize,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<Vec<Item>, String> {
+    let (mut items, mut links) = (Vec::new(), 0);
+    for word in words.iter().take(PAGE) {
+        if links >= enough {
+            break;
+        }
+        let item = links::inspect(word, seen, lookup)?;
+        links += item.links.len();
+        items.push(item);
+    }
+    Ok(items)
+}
+
 fn find(
     request: LinksRequest,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
@@ -83,10 +106,9 @@ fn find(
     };
     match request {
         LinksRequest::Items { items, seen } => {
-            let next = items.get(PAGE).map(ToString::to_string);
-            let items = items.iter().take(PAGE);
-            let items = items.map(|item| links::inspect(item, &seen, lookup));
-            Ok(page(items.collect::<Result<_, _>>()?, next, None))
+            let found = inspect_some(&items, &seen, PAGE_LINKS, lookup)?;
+            let next = items.get(found.len()).map(ToString::to_string);
+            Ok(page(found, next, None))
         }
         LinksRequest::Page { after, limit } => {
             let words = lookup("metadata")?.and_then(|metadata| metadata["lemmas"].as_u64());
@@ -100,16 +122,24 @@ fn find(
             }
             let limit = usize::try_from(limit).map_err(|error| error.to_string())?;
             let window = keys(WORDS, after.as_deref(), limit.clamp(1, PAGE))?;
-            let mut items = Vec::with_capacity(window.keys.len() + 1);
-            if after.is_none() {
-                items.push(grammar::item()?);
-            }
-            for key in &window.keys {
+            let words = window.keys.iter().map(|key| {
                 let word = key.replacen(WORDS, "wordnet:", 1);
-                let word = Dot::parse(&word).map_err(|error| error.to_string())?;
-                items.push(links::inspect(&word, &[], lookup)?);
+                Dot::parse(&word).map_err(|error| error.to_string())
+            });
+            let words = words.collect::<Result<Vec<_>, _>>()?;
+            let mut items = inspect_some(&words, &[], PAGE_LINKS, lookup)?;
+            let next = if items.len() < window.keys.len() {
+                items
+                    .len()
+                    .checked_sub(1)
+                    .map(|last| window.keys[last].clone())
+            } else {
+                window.next
+            };
+            if after.is_none() {
+                items.insert(0, grammar::item()?);
             }
-            Ok(page(items, window.next, Some(total)))
+            Ok(page(items, next, Some(total)))
         }
         LinksRequest::Around { item, after } => around(&item, after.as_deref(), lookup),
     }
@@ -131,16 +161,13 @@ fn around(
             confuses: None,
         });
     }
-    let mut rest = near
-        .into_iter()
-        .filter(|(other, _)| after.is_none_or(|after| other.as_str() > after));
-    let (mut items, mut bridges) = (Vec::new(), Vec::new());
-    for (other, shared) in rest.by_ref().take(PAGE) {
-        items.push(links::inspect(&other, &[], lookup)?);
-        bridges.extend(shared);
-    }
+    near.retain(|other, _| after.is_none_or(|after| other.as_str() > after));
+    let words: Vec<_> = near.keys().take(PAGE).cloned().collect();
+    let items = inspect_some(&words, &[], NEAR_LINKS, lookup)?;
     let last = items.last().map(|item| item.item.to_string());
-    let next = rest.next().and(last);
+    let next = last.filter(|_| items.len() < near.len());
+    let shown = near.into_values().take(items.len());
+    let bridges = shown.flatten().collect();
     Ok(LinksPage {
         items,
         bridges,

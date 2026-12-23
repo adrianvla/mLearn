@@ -16,8 +16,10 @@ use mlearn_language_sdk::{
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{collections::BTreeSet, rc::Rc};
 
-/// One call stays inside the host's budget with this many entries.
+/// One call names this many entries, or fewer once they carry this many links together. That
+/// keeps it inside the host's budget.
 const PAGE: usize = 8;
+const PAGE_LINKS: usize = 32;
 const WORDS: &str = "entry/";
 const CHARACTERS: &str = "character/";
 
@@ -75,6 +77,24 @@ pub(super) fn handle(
     }
 }
 
+/// As many of the entries as fit in one call, in order, and at least one.
+fn inspect_some(
+    entries: &[Dot],
+    seen: &[Dot],
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Vec<Item>, String> {
+    let (mut items, mut links) = (Vec::new(), 0);
+    for entry in entries.iter().take(PAGE) {
+        if links >= PAGE_LINKS {
+            break;
+        }
+        let item = links::inspect(entry, seen, lookup)?;
+        links += item.links.len();
+        items.push(item);
+    }
+    Ok(items)
+}
+
 fn find(
     request: LinksRequest,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
@@ -82,14 +102,11 @@ fn find(
 ) -> Result<LinksPage, String> {
     match request {
         LinksRequest::Items { items, seen } => {
-            let next = items.get(PAGE).map(ToString::to_string);
-            let items = items.iter().take(PAGE);
+            let found = inspect_some(&items, &seen, lookup)?;
             Ok(LinksPage {
-                items: items
-                    .map(|item| links::inspect(item, &seen, lookup))
-                    .collect::<Result<_, _>>()?,
+                next: items.get(found.len()).map(ToString::to_string),
+                items: found,
                 bridges: Vec::new(),
-                next,
                 total: None,
             })
         }
@@ -121,20 +138,28 @@ fn page(
     }
     let limit = usize::try_from(limit).map_err(|error| error.to_string())?;
     let window = keys(prefix, after, limit.clamp(1, PAGE))?;
-    let items = window.keys.iter().map(|key| {
+    let entries = window.keys.iter().map(|key| {
         let id = match key.strip_prefix(WORDS) {
             Some(sequence) => format!("jmdict:{sequence}"),
             None => key.replacen(CHARACTERS, "kanjidic:", 1),
         };
-        let item = Dot::parse(&id).map_err(|error| error.to_string())?;
-        links::inspect(&item, &[], lookup)
+        Dot::parse(&id).map_err(|error| error.to_string())
     });
-    Ok(LinksPage {
-        items: items.collect::<Result<_, _>>()?,
-        bridges: Vec::new(),
-        next: window
+    let items = inspect_some(&entries.collect::<Result<Vec<_>, _>>()?, &[], lookup)?;
+    let next = if items.len() < window.keys.len() {
+        items
+            .len()
+            .checked_sub(1)
+            .map(|last| window.keys[last].clone())
+    } else {
+        window
             .next
-            .or((!in_characters && characters > 0).then(|| CHARACTERS.to_owned())),
+            .or((!in_characters && characters > 0).then(|| CHARACTERS.to_owned()))
+    };
+    Ok(LinksPage {
+        items,
+        bridges: Vec::new(),
+        next,
         total: Some(words + characters),
     })
 }
@@ -192,9 +217,14 @@ fn around(
     let name = |(id, kind, ..): &Near| format!("{id} {kind}");
     let mut rest = near
         .iter()
-        .filter(|near| after.is_none_or(|after| name(near).as_str() > after));
+        .filter(|near| after.is_none_or(|after| name(near).as_str() > after))
+        .peekable();
+    let mut links = 0;
     let (mut items, mut bridges, mut last) = (Vec::<Item>::new(), Vec::new(), None);
-    for near in rest.by_ref().take(PAGE) {
+    while links < PAGE_LINKS && items.len() < PAGE {
+        let Some(near) = rest.next() else {
+            break;
+        };
         let (id, kind, ability, shared) = near;
         let id = Dot::parse(id).map_err(|error| error.to_string())?;
         // Looked at through what they share, not through its most usual sound.
@@ -212,12 +242,13 @@ fn around(
                 confuses: None,
             });
         }
+        links += other.links.len();
         if !items.iter().any(|item| item.item == id) {
             items.push(other);
         }
         last = Some(name(near));
     }
-    let next = rest.next().and(last);
+    let next = rest.peek().and(last);
     Ok(LinksPage {
         items,
         bridges,

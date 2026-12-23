@@ -1,5 +1,5 @@
 //! Sends calls to a built package through the real host and prints each answer with its time.
-//! Usage: calls MODULE [NAME=bytes:PATH | NAME=table:PATH]... < calls.jsonl
+//! Usage: calls MODULE fresh|persistent [NAME=bytes:PATH | NAME=table:PATH]... < calls.jsonl
 //! Every input line is `{"call": "links", "input": {...}}`.
 use mlearn_language_host::{
     AssetMap, CompiledPlugin, ExecutionPolicy, Resource, ResourceKind, Resources,
@@ -33,10 +33,14 @@ fn resource(text: &str) -> Result<(String, Resource), String> {
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let code = std::fs::read(args.next().ok_or("Which module?")?).map_err(|e| e.to_string())?;
+    let policy = match args.next().as_deref() {
+        Some("fresh") => ExecutionPolicy::Fresh,
+        Some("persistent") => ExecutionPolicy::PersistentV1,
+        _ => return Err("fresh or persistent?".into()),
+    };
     let resources = args
         .map(|text| resource(&text))
         .collect::<Result<Resources, _>>()?;
-    let policy = ExecutionPolicy::PersistentV1;
     let plugin =
         CompiledPlugin::with_verified_resources(&code, AssetMap::new(), resources, policy)?;
     for line in std::io::stdin().lock().lines() {

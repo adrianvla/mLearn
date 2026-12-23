@@ -250,11 +250,11 @@ fn question(
     let mut asked = Vec::with_capacity(parts.len());
     for part in parts {
         for shown in &part.answer.shown {
-            // The answer to a sound is written; the recording belongs to the card.
-            let shown = Shown {
-                ch: TEXT.into(),
-                ..shown.clone()
-            };
+            // A sound is answered in writing; the recording belongs to the card.
+            let mut shown = shown.clone();
+            if shown.ch == SOUND {
+                shown.ch = TEXT.into();
+            }
             if !answer.contains(&shown) {
                 answer.push(shown);
             }

@@ -17,7 +17,7 @@ const dataPrep=spawnSync('python3',['tools/prepare-wordnet.py','--offline'],{cwd
 if(dataPrep.status!==0) throw new Error('WordNet resource preparation failed');
 const japanesePrep=spawnSync('python3',['tools/prepare-japanese.py','--offline'],{cwd:root,stdio:'inherit'});
 if(japanesePrep.status!==0) throw new Error('Japanese pinned resource preparation failed');
-const result = spawnSync('cargo', ['build', '-p', 'mlearn-example-hello', '-p','mlearn-language-english', '--target', 'wasm32-unknown-unknown', '--release'], { cwd: root, stdio: 'inherit' });
+const result = spawnSync('cargo', ['build', '-p', 'mlearn-example-hello', '-p', 'mlearn-example-tide', '-p','mlearn-language-english', '--target', 'wasm32-unknown-unknown', '--release'], { cwd: root, stdio: 'inherit' });
 if (result.error || result.status !== 0) throw result.error ?? new Error('Plugin build failed');
 const japaneseBuild = spawnSync('cargo', ['build', '--manifest-path','language-plugins/japanese/Cargo.toml','--locked','--target','wasm32-unknown-unknown','--release','--lib'], {cwd:root,stdio:'inherit'});
 if (japaneseBuild.error || japaneseBuild.status !== 0) throw japaneseBuild.error ?? new Error('Japanese plugin build failed');

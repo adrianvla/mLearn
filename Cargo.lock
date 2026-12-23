@@ -3436,6 +3436,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlearn-example-tide"
+version = "0.1.0"
+dependencies = [
+ "mlearn-core",
+ "mlearn-language-sdk",
+ "serde",
+]
+
+[[package]]
 name = "mlearn-ffi"
 version = "3.0.0-dev.0"
 dependencies = [
@@ -3460,6 +3469,7 @@ dependencies = [
 name = "mlearn-language-host"
 version = "3.0.0-dev.0"
 dependencies = [
+ "mlearn-core",
  "mlearn-language-sdk",
  "rusqlite",
  "serde",

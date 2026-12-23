@@ -1,0 +1,220 @@
+//! Tide, an invented signed language without writing. It proves that the app needs no script, no
+//! sound and no "word": one sign is made in two halves around another, and standing still is a
+//! sign of its own that takes no time.
+use mlearn_core::{
+    history::{Dot, Shown},
+    package::{
+        Ability, AskRequest, Channel, Description, EndKind, Found, FoundItem, Item, ItemLink,
+        LinkKind, LinksPage, LinksRequest, ReadPage, ReadRequest, Situation, Unit,
+    },
+};
+use mlearn_language_sdk::{
+    links::{self, Subject},
+    serde_json::{self, Value},
+    Call,
+};
+
+const HANDS: &str = "hands";
+const PICTURE: &str = "picture";
+/// Each sign with the picture of what it means.
+const SIGNS: [(&str, &str); 3] = [
+    ("boat", "a-boat"),
+    ("still", "calm-water"),
+    ("wave", "the-sea"),
+];
+
+fn abilities() -> Result<Vec<Ability>, String> {
+    [
+        ("understand", "Understand", "idea"),
+        ("sign", "Sign", "sign"),
+    ]
+    .into_iter()
+    .map(|(id, label, end)| {
+        Ok(Ability {
+            id: format!("tide:{id}"),
+            label: label.into(),
+            kind: "means".into(),
+            end: links::end(end)?,
+        })
+    })
+    .collect()
+}
+
+fn describe() -> Result<Description, String> {
+    let channel = |id: &str, label: &str| Channel {
+        id: id.into(),
+        label: label.into(),
+        unit: Unit::Time,
+    };
+    let end = |id: &str, label: &str| {
+        links::end(id).map(|end| EndKind {
+            end,
+            label: label.into(),
+        })
+    };
+    Ok(Description {
+        language: "x-tide".into(),
+        label: "Tide".into(),
+        attribution: "Invented for tests".into(),
+        channels: vec![channel(HANDS, "Hands"), channel(PICTURE, "Picture")],
+        kinds: vec![LinkKind {
+            id: "means".into(),
+            label: "Sign and meaning".into(),
+            ends: vec![end("sign", "Sign")?, end("idea", "Meaning")?],
+        }],
+        abilities: abilities()?,
+        situations: vec![Situation {
+            id: "tide:talk".into(),
+            label: "Talk".into(),
+            ways: vec![vec!["tide:understand".into(), "tide:sign".into()]],
+        }],
+        level_scales: None,
+        text_coloring: None,
+        catalog: None,
+    })
+}
+
+fn sign_dot(sign: &str) -> Result<Dot, String> {
+    links::dot("tide", &["sign", sign])
+}
+
+fn link(sign: &str, idea: &str) -> Result<ItemLink, String> {
+    let sign_end = ("sign", sign_dot(sign)?, links::shown(HANDS, sign));
+    let idea_dot = links::dot("tide", &["idea", idea])?;
+    let idea_end = ("idea", idea_dot, links::shown(PICTURE, idea));
+    links::link(
+        "tide",
+        &["means", sign],
+        "means",
+        [sign_end, idea_end],
+        None,
+    )
+}
+
+fn item(dot: &Dot) -> Result<Item, String> {
+    for (sign, idea) in SIGNS {
+        if sign_dot(sign)? == *dot {
+            let links = vec![link(sign, idea)?];
+            return Ok(Item {
+                item: dot.clone(),
+                label: "Sign".into(),
+                shown: links::shown(HANDS, sign),
+                main: links::main_links(&links, &abilities()?)
+                    .into_iter()
+                    .collect(),
+                links,
+                more: false,
+                listed: None,
+                senses: Vec::new(),
+                presentation: None,
+                attribution: "Invented for tests".into(),
+            });
+        }
+    }
+    Err("No such sign".into())
+}
+
+fn find(request: LinksRequest) -> Result<LinksPage, String> {
+    let (items, total) = match request {
+        LinksRequest::Items { items, .. } => (items, None),
+        LinksRequest::Page { .. } => {
+            let all = SIGNS.map(|(sign, _)| sign_dot(sign));
+            (all.into_iter().collect::<Result<_, _>>()?, Some(3))
+        }
+        LinksRequest::Around { .. } => (Vec::new(), None),
+    };
+    Ok(LinksPage {
+        items: items.iter().map(item).collect::<Result<_, _>>()?,
+        bridges: Vec::new(),
+        next: None,
+        total,
+    })
+}
+
+/// A recording is written as its movements, such as `boat- 0 300, wave 300 500, -boat 500 800`.
+fn movements(recording: &Shown) -> Result<Vec<(&str, u32, u32)>, String> {
+    if recording.ch != HANDS {
+        return Err("Tide is read from the hands".into());
+    }
+    let parts = recording.v.split(", ").map(|part| {
+        let mut fields = part.split(' ');
+        let mut next = || fields.next().ok_or("A movement has a name and two times");
+        let (name, from, to) = (next()?, next()?, next()?);
+        let time = |text: &str| text.parse::<u32>().map_err(|error| error.to_string());
+        Ok((name, time(from)?, time(to)?))
+    });
+    parts.collect()
+}
+
+fn read(request: &ReadRequest) -> Result<ReadPage, String> {
+    let mut found = Vec::with_capacity(request.content.len());
+    for recording in &request.content {
+        let mut signs: Vec<(&str, Vec<(u32, u32)>)> = Vec::new();
+        let mut end = None;
+        for (name, from, to) in movements(recording)? {
+            if end.is_some_and(|end| end < from) {
+                // The hands stopped. That is a sign at one moment, with no length.
+                signs.push(("still", vec![(from, from)]));
+            }
+            end = Some(to);
+            match name.strip_prefix('-') {
+                Some(second) => {
+                    let first = signs.iter_mut().rev().find(|(sign, _)| *sign == second);
+                    let (_, places) = first.ok_or("The second half has no first half")?;
+                    places.push((from, to));
+                }
+                None => signs.push((name.trim_end_matches('-'), vec![(from, to)])),
+            }
+        }
+        let signs = signs.into_iter().map(|(sign, places)| {
+            let dot = sign_dot(sign)?;
+            Ok(Found {
+                items: vec![FoundItem {
+                    item: dot.clone(),
+                    dots: vec![dot],
+                }],
+                places,
+                of: Vec::new(),
+                clean: None,
+                content: true,
+                presentation: None,
+            })
+        });
+        found.push(signs.collect::<Result<_, String>>()?);
+    }
+    Ok(ReadPage { found })
+}
+
+fn ask(request: &AskRequest) -> Result<mlearn_core::package::AskPage, String> {
+    let dot = request.item.as_ref().ok_or("Which sign?")?;
+    let abilities = abilities()?;
+    let links = item(dot)?.links;
+    let main = links::main_links(&links, &abilities);
+    let main: Vec<_> = main.into_iter().map(|(_, link)| link).collect();
+    let subject = Subject {
+        links: &links,
+        main: &main,
+        abilities: &abilities,
+        attribution: "Invented for tests",
+        unasked: &[],
+        visible: &|answer, cue| answer == cue,
+    };
+    links::ask(request, &subject, &|other| Ok(item(other)?.links))
+}
+
+fn handle(call: Call) -> Result<Value, String> {
+    fn input<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
+        serde_json::from_value(value).map_err(|error| error.to_string())
+    }
+    let answer = match call.capability.as_str() {
+        "describe" => serde_json::to_value(describe()?),
+        "links" => serde_json::to_value(find(input(call.input)?)?),
+        "read" => serde_json::to_value(read(&input(call.input)?)?),
+        "ask" => serde_json::to_value(ask(&input(call.input)?)?),
+        "check" => serde_json::to_value(links::check(&input(call.input)?)?),
+        _ => return Err("Not a call of a language package".into()),
+    };
+    answer.map_err(|error| error.to_string())
+}
+
+mlearn_language_sdk::export_plugin!(handle);

@@ -16,5 +16,6 @@ tempfile = "3"
 # recursive handler calls when optimizing with development safety checks.
 wasmi = { version = "2", default-features = false, features = ["std", "validate", "stable", "portable-dispatch"] }
 [dev-dependencies]
+mlearn-core = { path = "../core" }
 wat = "1"
 tempfile="3"

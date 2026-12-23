@@ -121,6 +121,9 @@ fn plain(definition: &str) -> &str {
     definition[..end].trim()
 }
 
+/// Some words have more than seventy meanings. One answer names this many.
+const MEANINGS: usize = 24;
+
 struct Meaning {
     /// Part of speech and number in WordNet 3.0, which never changes.
     id: String,
@@ -130,25 +133,38 @@ struct Meaning {
     words: Vec<String>,
 }
 
+/// The most frequent meanings, after the ones that were just met, and whether there are more.
 fn meanings(
     word: &str,
+    seen: &[Dot],
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Vec<Meaning>, String> {
+) -> Result<(Vec<Meaning>, bool), String> {
     let senses = lookup(&format!("lemma/{word}"))?.ok_or("This dictionary has no such word")?;
     let senses = senses.as_array().ok_or("Not a list of senses")?;
-    let mut out = Vec::with_capacity(senses.len());
+    let mut found = Vec::with_capacity(senses.len());
     for sense in senses {
-        let id = sense.as_str().ok_or("Not a sense")?;
-        let parts: Vec<_> = id.splitn(4, ':').collect();
-        let [_, tag, number, _] = parts.as_slice() else {
+        let sense = sense.as_str().ok_or("Not a sense")?;
+        let parts: Vec<_> = sense.splitn(4, ':').collect();
+        let [_, tag, number, form] = parts[..] else {
             return Err("Not a sense".into());
         };
+        let form = form.replace('_', " ");
+        let met = !seen.is_empty()
+            && (seen.contains(&shared::dot(NAME, &["sense", &format!("{tag}{number}")])?)
+                || seen.contains(&form_dot(&form)?)
+                || seen.contains(&sound_dot(&form)?));
+        found.push((!met, tag, number, form));
+    }
+    found.sort_by_key(|(other, ..)| *other);
+    let more = found.len() > MEANINGS;
+    let mut out = Vec::with_capacity(found.len().min(MEANINGS));
+    for (_, tag, number, form) in found.into_iter().take(MEANINGS) {
         let record = lookup(&format!("sense/{tag}:{number}"))?.ok_or("A sense is missing")?;
         let text = |key: &str| record[key].as_str().map(str::to_owned);
         let words = record["words"].as_array().into_iter().flatten();
         out.push(Meaning {
             id: format!("{tag}{number}"),
-            form: word_of(id)?.1,
+            form,
             group: text("pos").ok_or("A sense has no part of speech")?,
             definition: text("definition").ok_or("A sense has no definition")?,
             words: words
@@ -156,7 +172,7 @@ fn meanings(
                 .collect(),
         });
     }
-    Ok(out)
+    Ok((out, more))
 }
 
 fn word_links(meanings: &[Meaning], seen: &[Dot]) -> Result<Vec<ItemLink>, String> {
@@ -196,7 +212,7 @@ pub(super) fn inspect(
         .as_str()
         .strip_prefix(WORD)
         .ok_or("Unknown English item")?;
-    let meanings = meanings(word, lookup)?;
+    let (meanings, more) = meanings(word, seen, lookup)?;
     let first = meanings.first().ok_or("A word has no sense")?;
     let links = word_links(&meanings, seen)?;
     let groups: BTreeSet<_> = meanings
@@ -210,7 +226,7 @@ pub(super) fn inspect(
         shown: shown(TEXT, &first.form),
         main: main.into_iter().collect(),
         links,
-        more: false,
+        more,
         listed: Some(Listed {
             kind: format!("{PACKAGE}:word"),
             scopes: groups
@@ -242,7 +258,7 @@ pub(super) fn same_meaning(
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
-    for meaning in meanings(word, lookup)? {
+    for meaning in meanings(word, &[], lookup)?.0 {
         let end = |form: &str| {
             let link = shared::name(NAME, &["written", form, &meaning.id]);
             LinkEnd::parse(&format!("{link}>sense")).map_err(|error| error.to_string())

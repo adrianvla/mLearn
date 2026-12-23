@@ -1,0 +1,13 @@
+[package]
+name = "mlearn-example-tide"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mlearn-core = { path = "../../crates/core" }
+mlearn-language-sdk = { path = "../../crates/language-sdk" }
+serde.workspace = true

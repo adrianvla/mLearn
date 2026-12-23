@@ -132,3 +132,25 @@ fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
     let recall = json!({"task": recall.task, "response": made("did not + verb")});
     assert!(handle("check", recall, &lookup, &keys).is_err());
 }
+
+#[test]
+fn a_word_with_many_meanings_shows_the_frequent_ones_and_any_that_was_just_met() {
+    let many = |key: &str| {
+        Ok(match key.split_once('/') {
+            Some(("lemma", _)) => {
+                let senses = (0..30).map(|n| format!("wn30:v:{n:04}:break"));
+                Some(json!(senses.collect::<Vec<_>>()))
+            }
+            _ => Some(json!({"pos": "verb", "definition": key, "words": ["break"]})),
+        })
+    };
+    let item = mlearn_core::history::Dot::parse("wordnet:break").unwrap();
+    let first = |seen: &[mlearn_core::history::Dot]| {
+        let item = links::inspect(&item, seen, &many).unwrap();
+        assert!(item.more && item.senses.len() == 24);
+        item.senses[0].definitions[0].clone()
+    };
+    assert_eq!(first(&[]), "sense/v:0000");
+    let met = mlearn_core::history::Dot::parse("en:sense/v0029").unwrap();
+    assert_eq!(first(&[met]), "sense/v:0029");
+}

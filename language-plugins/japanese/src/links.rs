@@ -24,6 +24,8 @@ use std::{
 
 /// The start of every name this package gives.
 const NAME: &str = "ja";
+/// An entry with this many links names no further meanings, unless `seen` does.
+const ENOUGH_LINKS: usize = 96;
 /// The display groups an entry may have before the rest share one.
 const OWN_GROUPS: usize = 4;
 
@@ -295,7 +297,17 @@ fn word_links(
         }
     }
     let mut groups: Vec<String> = Vec::new();
+    let mut senses = Vec::with_capacity(entry.senses.len());
     for sense in &entry.senses {
+        let id = meaning_id(&sense.pos, &sense.glosses);
+        senses.push((!seen.contains(&dot(&["sense", owner, &id])?), id, sense));
+    }
+    senses.sort_by_key(|(other, ..)| *other);
+    for (_, id, sense) in senses {
+        if all.len() >= ENOUGH_LINKS {
+            more = true;
+            break;
+        }
         let heading = sense
             .pos
             .first()
@@ -312,7 +324,6 @@ fn word_links(
         } else {
             "Other".to_owned()
         });
-        let id = meaning_id(&sense.pos, &sense.glosses);
         let meaning = (id.as_str(), sense.glosses.as_slice());
         // Where kana is usual, it leads, unless another spelling was just seen.
         let mut order: Vec<_> = forms.iter().collect();
