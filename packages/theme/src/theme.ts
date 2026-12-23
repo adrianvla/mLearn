@@ -73,6 +73,10 @@ export function resolveTheme(saved: ThemeDocument) {
       field: lightSurface ? '#FFFFFF80' : `${document.colors.text.slice(0, 7)}14`,
       // Dark hover lifts the 8% field to 20%, so a toolbar select visibly answers the pointer.
       hover: lightSurface ? '#FFFFFFE6' : `${document.colors.text.slice(0, 7)}33`,
+      // A choice (list row, segment, option) answers the pointer one step below its selected fill, so hover never reads
+      // as the selection; a hovered selected choice lifts a little further. Dark values keep muted ink at 4.5:1 on a pane.
+      choiceHover: lightSurface ? '#FFFFFF66' : `${document.colors.text.slice(0, 7)}0D`,
+      selectedHover: lightSurface ? '#FFFFFFD9' : `${document.colors.text.slice(0, 7)}1C`,
       outline: lightSurface ? '#00000040' : '#FFFFFF40',
       backdrop: 'blur(8px)',
       // The quiet role's hover wash: the text ink at low alpha, so it shows on light and dark pages alike.
@@ -219,13 +223,16 @@ export interface SurfaceMaterial {
   readonly falloff?: string;
   readonly hover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
   readonly selected?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>> & { readonly borderWidth?: number };
+  /** A selected surface under the pointer, where the plain hover would fall below the selection. */
+  readonly selectedHover?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>>;
 }
 export type SurfaceRole = keyof ReturnType<typeof surfaceRoles>;
 
 interface BaseTheme {
   readonly colors: ThemeDocument['colors'];
   readonly controls: { readonly field: string; readonly hover: string; readonly selected: string; readonly outline: string;
-    readonly quiet: string; readonly backdrop: string };
+    readonly quiet: string; readonly backdrop: string; readonly choiceHover: string; readonly selectedHover: string };
+  readonly source: { readonly selection: string };
   readonly shell: { readonly canvas: string; readonly windowTint?: string; readonly windowFilter?: string };
   readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
@@ -269,6 +276,17 @@ function surfaceRoles(theme: BaseTheme) {
       media: { background: theme.media.badge, border: theme.media.border, radius: theme.radius,
         hover: { background: theme.media.actionHover }, selected: { background: theme.media.metadata } },
       hover: { background: theme.controls.hover }, selected: { background: theme.controls.selected } },
+    /** One of several alternatives: list rows, segments, options. No fill at rest; hover stays below the selection. */
+    choice: { background: 'transparent', radius: theme.radius,
+      media: { background: 'transparent', radius: theme.radius,
+        hover: { background: theme.media.actionHover }, selected: { background: theme.media.metadata } },
+      hover: { background: theme.controls.choiceHover }, selected: { background: theme.controls.selected },
+      selectedHover: { background: theme.controls.selectedHover } },
+    /** An actionable word in running text: a quiet wash under the pointer, the selection tint while it is inspected. */
+    word: { background: 'transparent', radius: theme.radius / 2,
+      media: { background: 'transparent', radius: theme.radius / 2,
+        hover: { background: theme.media.actionHover }, selected: { background: theme.source.selection } },
+      hover: { background: theme.controls.quiet }, selected: { background: theme.source.selection } },
     /** The accent-tinted action: primary buttons and a selected secondary toggle. */
     accent: { background: `${theme.colors.accent.slice(0, 7)}1F`, border: theme.colors.accent,
       hover: { background: `${theme.colors.accent.slice(0, 7)}33` }, selected: { background: `${theme.colors.accent.slice(0, 7)}2E` },

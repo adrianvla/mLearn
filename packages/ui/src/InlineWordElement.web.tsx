@@ -1,9 +1,13 @@
 // An inline HTML button is the web text-rendering boundary: it preserves
 // phrasing layout while providing browser keyboard activation and real focus.
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
 import { LevelStars } from './LevelStars.web';
 import { documentSurface } from './primitives/DocumentSurface';
+import { useInteractionState } from './primitives/InteractionState';
+
+/** The word's material for its state (`wordSurface`); a document renderer without a theme registry draws no hover or mark. */
+type WordSurface = (state: { readonly hovered: boolean; readonly pressed: boolean; readonly focused: boolean; readonly inspected: boolean }) => CSSProperties;
 
 /** Static ruby is the same inline source boundary without button semantics. */
 export function DocumentWordContent(props: InlineWordContentProps) {
@@ -28,8 +32,11 @@ export function DocumentWordContent(props: InlineWordContentProps) {
 }
 
 export function InlineWordElement({ text, children, accessibilityLabel, status, onActivate, inspectionMode = 'click',
-    documentFlow, color, knownColor, level, starCollapse, layout = 'inline' }: InlineWordProps & { readonly color: string; readonly knownColor: string }) {
+    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', surface }: InlineWordProps & { readonly color: string; readonly knownColor: string; readonly surface?: WordSurface }) {
     const ref = useRef<HTMLButtonElement>(null);
+    const interaction = useInteractionState();
+    // An open Inspector holds the word's layout subscription for as long as it shows this word.
+    const [inspections, setInspections] = useState(0);
     const entered = useRef(false);
     const activatedOnHover = useRef(false);
     const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,9 +76,11 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
                         if (event.target instanceof Node && event.target.contains(node)) onLayout();
                     };
                     node.ownerDocument.addEventListener('scroll', onScroll, true);
+                    setInspections(count => count + 1);
                     return () => {
                         observer.disconnect();
                         node.ownerDocument.removeEventListener('scroll', onScroll, true);
+                        setInspections(count => count - 1);
                     };
                 },
                 restoreFocus: () => ref.current?.focus()
@@ -90,6 +99,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
             if (event.pointerType !== 'mouse' || entered.current)
                 return;
             entered.current = true;
+            interaction.handlers.onHoverIn();
             switch (inspectionMode) {
                 case 'click': break;
                 case 'immediate': activateHover(); break;
@@ -104,13 +114,20 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
             }
         }}
       onPointerLeave={event => {
+            interaction.handlers.onPressOut();
             if (event.pointerType !== 'mouse')
                 return;
             cancelHoverTimer();
             entered.current = false;
             activatedOnHover.current = false;
+            interaction.handlers.onHoverOut();
         }}
+      onFocus={event => interaction.handlers.onFocus(event)}
+      onBlur={interaction.handlers.onBlur}
+      onPointerUp={interaction.handlers.onPressOut}
+      onPointerCancel={interaction.handlers.onPressOut}
       onPointerDown={event => {
+            interaction.handlers.onPressIn();
             if (event.pointerType !== 'mouse') {
                 cancelHoverTimer();
                 activatedOnHover.current = false;
@@ -127,7 +144,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        ...documentSurface('bare'), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        ...(surface ? surface({ ...interaction.state, inspected: inspections > 0 }) : documentSurface('bare')), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</>}</button>;

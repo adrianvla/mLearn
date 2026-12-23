@@ -85,7 +85,7 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
 }
 
 /** Only what a role's hover or selection changes, layered over the surface's own style. */
-export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected', media = false) {
+export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected' | 'selectedHover', media = false) {
   const material = materialFor(theme, role, media);
   const change = material[state] ?? {};
   return { ...(change.background === undefined ? {} : { backgroundColor: change.background }),
@@ -94,7 +94,10 @@ export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'ho
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string;
   readonly _web?: { readonly filter?: string; readonly boxShadow?: string; readonly backgroundImage?: string } };
-type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean } | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
+/** `selected` takes the role's selected hover where it defines one, so hover on the selection never falls below it.
+ * `padded`: the control's border is transparent hit padding (`extendedHit`), so a state edge is drawn only inset. */
+type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean; readonly padded?: boolean }
+  | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
  * while pressed, the same surface (a touch press has no hover) set in by the theme's pressed look; while
@@ -104,15 +107,28 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle> {
-  const hovered: SurfaceStateStyle = 'role' in material ? surfaceState(theme, material.role, 'hover', material.media) : pill(theme, { ...material.pill, hovered: true });
+  const hovered: SurfaceStateStyle = 'role' in material ? surfaceState(theme, material.role,
+      material.selected && materialFor(theme, material.role, material.media).selectedHover ? 'selectedHover' : 'hover', material.media)
+    : pill(theme, { ...material.pill, hovered: true });
   return { style: byFlag<SurfaceStateStyle>(state, {
     hovered,
     pressed: { ...hovered, _web: { ...hovered._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
     // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
+    // Painting a padded control's border would grow its surface to the whole hit target, a recessed plate.
     disabled: 'role' in material && material.role === 'accent' ? { backgroundColor: theme.surfaceRoles.control.background,
-      borderColor: theme.surfaceRoles.control.border, _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
+      ...(material.padded ? {} : { borderColor: theme.surfaceRoles.control.border }),
+      _web: { boxShadow: `inset 0 0 0 1px ${theme.surfaceRoles.control.border}` } } : null,
   }) };
+}
+
+/** The `word` role on a raw DOM word: the selection tint while its Inspector is open, otherwise the hover wash
+ * under the pointer or a press, otherwise no fill; a press also sets the word in, as every pressed control is. */
+export function wordSurface(theme: ResolvedTheme, state: { readonly hovered: boolean; readonly pressed: boolean; readonly inspected: boolean }, media: boolean) {
+  const material = materialFor(theme, 'word', media);
+  const fill = state.inspected ? material.selected?.background : state.hovered || state.pressed ? material.hover?.background : undefined;
+  return { ...webRole('word'), background: fill ?? material.background, borderRadius: material.radius, border: 0,
+    boxShadow: state.pressed ? theme.pressed.shadow : undefined };
 }
 
 /** For inline styles outside `StyleSheet.create`, which ignore `_web`: fill, outline and shape only.

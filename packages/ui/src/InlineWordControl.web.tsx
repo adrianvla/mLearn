@@ -4,6 +4,8 @@ import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web'
 import { PronunciationReading } from './PronunciationReading';
 import { wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
+import { wordSurface } from './primitives/Surface';
+import { interactionFeedback } from './primitives/Capability';
 
 export function InlineWordContent(props: InlineWordContentProps) {
     if (props.documentFlow) return <DocumentWordContent {...props} />;
@@ -53,5 +55,8 @@ export function InlineWordControl(props: InlineWordProps) {
 function ThemedWordControl(props: InlineWordProps) {
     const { theme } = useUnistyles();
     return <InlineWordElement {...props} color={props.variant === 'body' ? theme.colors.text : theme.media.text}
-        knownColor={props.variant === 'body' ? theme.feedback.success : theme.media.success} />;
+        knownColor={props.variant === 'body' ? theme.feedback.success : theme.media.success}
+        // The themed ring replaces the browser outline, and shows for keyboard focus only.
+        surface={state => ({ ...wordSurface(theme, state, props.variant !== 'body'), outlineStyle: 'none',
+            ...interactionFeedback(theme, { ...state, disabled: false }).style._web })} />;
 }

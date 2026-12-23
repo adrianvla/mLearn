@@ -43,7 +43,7 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
 const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant === 'pill' || variant === 'dictionary' || variant === 'mediaSync' || variant === 'mediaClose';
 
 /** Pointer buttons at the shared control height are shorter than a hit target, so the element itself grows past its surface. */
-const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
+export const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
   pointerLayout(touchLayout) && size !== 'row' && !ownsHeight(variant);
 
 export default StyleSheet.create(theme => ({
@@ -140,7 +140,7 @@ export default StyleSheet.create(theme => ({
     ...(position !== 'end' ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}),
   }),
   // The surface role's hover, press motion, focus ring and disabled fade, layered in that order.
-  interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, iconOnly: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
+  interaction: (variant: ButtonVariant, tone: ButtonTone, surface: ButtonSurface, iconOnly: boolean, selected: boolean, hitPad: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
     const state = { hovered, pressed, focused, disabled };
     const media = mediaControl(variant, surface);
     // A dictionary card is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
@@ -150,9 +150,11 @@ export default StyleSheet.create(theme => ({
         : iconOnly ? { role: 'control', media }
         : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
         : variant === 'dictionary' ? { role: 'overlay', media }
+        // Rows, segments and options are alternatives: hover stays below the selection and keeps muted ink legible.
+        : variant === 'navigation' || variant === 'segment' || variant === 'option' ? { role: 'choice', media, selected }
         : { role: variant === 'primary' ? 'accent'
           : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose' || variant === 'capsule'
-            ? 'popover' : 'control', media }).style,
+            ? 'popover' : 'control', media, padded: hitPad }).style,
       pressMotion(state).style,
       interactionFeedback(theme, state).style);
   },
