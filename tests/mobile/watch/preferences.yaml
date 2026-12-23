@@ -161,8 +161,8 @@ appId: net.kikan.mlearn.v3dev
       selected: true
     timeout: 15000
 - tapOn: Close Inspector
-- assertVisible: 'came: mixed'
-- tapOn: 'came: mixed'
+- assertVisible: 'came: known'
+- tapOn: 'came: known'
 - extendedWaitUntil:
     visible: come
     timeout: 60000
@@ -207,7 +207,7 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: 'came: untracked'
     timeout: 15000
-- assertVisible: 'Children: mixed'
+- assertVisible: 'Children: known'
 - tapOn: Home
 - stopApp
 - launchApp:

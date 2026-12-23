@@ -106,8 +106,10 @@ name: Finite Review commits undoes and resumes the original attempt
     timeout: 60000
 - tapOn: Undo
 - extendedWaitUntil:
-    visible: '0 / 1'
+    visible: Correcting an earlier answer
     timeout: 60000
+# Going back shows the answer again and takes nothing away.
+- assertVisible: '1 / 1'
 - assertNotVisible: Reveal
 - tapOn: Pause
 - extendedWaitUntil:
@@ -123,18 +125,14 @@ name: Finite Review commits undoes and resumes the original attempt
     timeout: 60000
 - tapOn: Review
 - extendedWaitUntil:
-    visible: 'Open Review .*'
+    visible: 'Continue Review: .*'
     timeout: 60000
-- tapOn:
-    text: 'Open Review .*'
-    index: 0
+# Continuing a paused session resumes it.
+- tapOn: 'Continue Review: .*'
 - extendedWaitUntil:
-    visible: Resume
+    visible: Correcting an earlier answer
     timeout: 60000
-- tapOn: Resume
-- extendedWaitUntil:
-    visible: '0 / 1'
-    timeout: 60000
+- assertVisible: '1 / 1'
 - assertNotVisible: Reveal
 - scrollUntilVisible:
     element: Struggled
@@ -142,7 +140,7 @@ name: Finite Review commits undoes and resumes the original attempt
     timeout: 60000
 - tapOn: Struggled
 - extendedWaitUntil:
-    visible: '1 / 1'
+    visible: Review complete
     timeout: 60000
-- assertVisible: Review complete
+- assertVisible: '1 / 1'
 - takeScreenshot: review-corrected-complete

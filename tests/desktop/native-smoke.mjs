@@ -426,11 +426,11 @@ try {
   await click('Children: untracked');await text('child');await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
   await click('Claim Meaning known');
   await until(()=>script('return document.querySelector(\'[aria-label="Claim Meaning known"]\')?.getAttribute("aria-pressed")==="true"'),'Meaning claimed known');await closeInspector();
-  await click('Children: mixed');await closeInspector();
+  await click('Children: known');await closeInspector();
   await script('document.querySelector("video").currentTime=20');
   await until(()=>script('return Math.abs(document.querySelector("video").currentTime-20)<0.5'),'Seek to second occurrence');
   await click('came: untracked');await text('come');await closeInspector();
-  await click('Children: mixed');await closeInspector();
+  await click('Children: known');await closeInspector();
   // Hold only delivery of a real native preference response. Cancellation and
   // route blur must recover without an obsolete completion replacing that owner.
   for (const leave of ['cancel', 'blur']) {
@@ -520,7 +520,7 @@ try {
       });
       assert.ok(resumed,'The resumed source must remain persisted');
       assert.equal(resumed.subtitleOffsetMs,offset);
-      await observeSourceView(`!!document.querySelector('[aria-label="Children: mixed"]')&&!document.querySelector('[aria-label="Cancel opening"]')&&!document.querySelector('[aria-label="Cancel source update"]')&&document.querySelector("video")?.readyState>=2&&!document.querySelector("video").seeking`);
+      await observeSourceView(`!!document.querySelector('[aria-label="Children: known"]')&&!document.querySelector('[aria-label="Cancel opening"]')&&!document.querySelector('[aria-label="Cancel source update"]')&&document.querySelector("video")?.readyState>=2&&!document.querySelector("video").seeking`);
       await observedSourceView('Cancelled or blurred preference work must leave a usable Watch');
       if (leave === 'blur') {
         await rpc('POST',`/session/${session}/back`,{});
@@ -529,7 +529,7 @@ try {
       // This probe sets HTMLVideoElement.currentTime directly, unlike the product
       // controller which queues seeks until metadata. First observe real resume
       // initialization so it cannot overwrite the test's subsequent raw seek.
-      await observeSourceView(`!!document.querySelector('[aria-label="Children: mixed"]')&&!document.querySelector('[aria-label="Cancel opening"]')&&document.querySelector("video")?.readyState>=2&&!document.querySelector("video").seeking&&Math.abs(document.querySelector("video").currentTime-${resumed.positionMs}/1000)<0.01`);
+      await observeSourceView(`!!document.querySelector('[aria-label="Children: known"]')&&!document.querySelector('[aria-label="Cancel opening"]')&&document.querySelector("video")?.readyState>=2&&!document.querySelector("video").seeking&&Math.abs(document.querySelector("video").currentTime-${resumed.positionMs}/1000)<0.01`);
       await observedSourceView('Resume must settle at its persisted position before the raw seek');
       await script('window.__m02Preference.checkpointArmed=true;document.querySelector("video").currentTime=arguments[0]/1000;return true;',[checkpoint]);
       const saved=await rpc('POST',`/session/${session}/execute/async`,{
@@ -592,8 +592,8 @@ try {
   await click('Claim Meaning known');
   await observedSourceView('Transcript claim must update authoritative Knowledge');
   await closeInspector();
-  assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: mixed');
-  await click('came: mixed');
+  assert.equal(await script('return document.activeElement?.getAttribute("aria-label")'),'came: known');
+  await click('came: known');
   await text('come');
   // An asserted claim's adjustments open from the Inspector's More menu.
   await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
@@ -622,7 +622,7 @@ try {
     await observeSourceView('Math.abs(document.querySelector("video").currentTime-14.5)<0.01&&!document.querySelector(\'[data-testid="dialog-surface"]\')');
     await click('Go to cue 2 at 0:14');
     await observedSourceView('Transcript selection must seek the real player using the saved offset');
-    await observeSourceView('!!document.querySelector(\'[aria-label="Children: mixed"]\')');
+    await observeSourceView('!!document.querySelector(\'[aria-label="Children: known"]\')');
     await observedSourceView('Shifted cue retains the same authoritative Knowledge');
     beforeHover=await rpc('POST',`/session/${session}/execute/async`,{
       script:'const done=arguments[0];const timer=setTimeout(()=>done({type:"error",message:"No UI analysis completed"}),10000);window.__m02AnalysisObservation.promise.then(value=>{clearTimeout(timer);done(value);});',args:[],
@@ -631,12 +631,25 @@ try {
     await script('window.__TAURI_INTERNALS__.callbacks.set=window.__m02AnalysisObservation.originalSet;delete window.__m02AnalysisObservation;return true;');
   }
   assert.equal(beforeHover.type,'analysis',JSON.stringify(beforeHover));
-  assert.ok(beforeHover.batch.knowledge.some(projection=>projection.claim===true));
+  assert.ok(beforeHover.batch.annotations.some(annotation=>annotation.status==='known'));
+  const hoverLinks=[...new Set(beforeHover.batch.cues.flatMap(cue=>cue.tokens).flatMap(token=>token.candidates)
+    .map(candidate=>candidate.link).filter(Boolean))];
+  const evidenceOf=async()=>{
+    const pages=[];
+    for(const link of hoverLinks){
+      const reply=await native({type:'evidence',query:{link,after:null}});
+      assert.equal(reply.type,'evidence',JSON.stringify(reply));
+      pages.push(reply.page);
+    }
+    return pages;
+  };
+  const evidenceBeforeHover=await evidenceOf();
+  assert.ok(evidenceBeforeHover.some(page=>page.state==='known'&&page.items.length>0));
   await observeSourceView('!!document.querySelector(\'[data-testid="inspector-panel"] [aria-label="Inspect"]:not([aria-disabled="true"]):not(:disabled)\')');
   // Modifier/Knowledge rendering can replace the token node between input
   // ticks. A real pointer targets viewport geometry, not a retained DOM handle.
   const child=await script(`
-    const control=document.querySelector('[aria-label="Children: mixed"]');
+    const control=document.querySelector('[aria-label="Children: known"]');
     if(!control)return null;
     const rect=control.getBoundingClientRect();
     const x=Math.round(rect.x+rect.width/2),y=Math.round(rect.y+rect.height/2);
@@ -672,7 +685,7 @@ try {
     document.addEventListener('keyup',record,true);
     document.addEventListener('pointerout',record,true);
     document.addEventListener('pointerover',entry,true);
-    window.__m02Modifier=probe;return true;`,['Children: mixed']);
+    window.__m02Modifier=probe;return true;`,['Children: known']);
   try {
     // Observe actual delivery instead of assuming zero-duration WebDriver ticks
     // preserve a modifier across the native key/pointer dispatch boundary.
@@ -707,9 +720,7 @@ try {
   await observedSourceView('Shift-assisted real pointer entry must open the shared Inspector without a click');
   await screenshot('native-modifier-inspection');
   await closeInspector();
-  const retainedClaim=await native({type:'knowledge',keys:beforeHover.batch.knowledge.map(projection=>projection.key)});
-  assert.equal(retainedClaim.type,'knowledge');
-  assert.deepEqual(retainedClaim.projections,beforeHover.batch.knowledge,'Hover must not create learner evidence or change claims');
+  assert.deepEqual(await evidenceOf(),evidenceBeforeHover,'Hover must not create learner evidence or change a state');
   assert.equal((await native({type:'set_subtitle_offset',sourceId:id,offsetMs:0})).type,'source');
   assert.equal((await native({type:'set_playback_rate',sourceId:id,rate:1})).type,'source');
   assert.equal((await native({type:'set_inspection_trigger',sourceId:id,trigger:'click'})).type,'source');
@@ -907,7 +918,7 @@ try {
   await rpc('DELETE', `/session/${session}`);session=undefined;
   await launch();await click('Home');await resumeWatch();
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Exact source position after native restart');
-  await click('Children: mixed');await closeInspector();await click('Home');
+  await click('Children: known');await closeInspector();await click('Home');
   await rename(fixture,fixture+'.missing');
   // The notice is a plain sentence; the native cause stays behind Details.
   // Reselect video leads to the video entry, whose Home returns to the recent source.
@@ -978,7 +989,7 @@ try {
     observer.observe(document.body,{subtree:true,childList:true,attributes:true});
     check();`, args:[]});
   assert.ok(subsecondVideo?.['element-6066-11e4-a52e-4f735466cecf'],JSON.stringify(subsecondVideo));
-  await script('arguments[0].currentTime=0.1',[subsecondVideo]);await click('Children: mixed');await closeInspector();
+  await script('arguments[0].currentTime=0.1',[subsecondVideo]);await click('Children: known');await closeInspector();
   await script('arguments[0].currentTime=0.8',[subsecondVideo]);await click('home: untracked');await text('home');await closeInspector();
   await click('Home');await click('Settings');
   // restoreTheme above saved the actual Dark Quartz base. Wait for that native

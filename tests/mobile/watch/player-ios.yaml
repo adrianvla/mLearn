@@ -37,7 +37,7 @@ appId: net.kikan.mlearn.v3dev
 - tapOn:
     id: Close Button
 - assertVisible: Home
-- assertVisible: 'Children: mixed'
+- assertVisible: 'Children: known'
 - runFlow:
     when:
       notVisible:
@@ -58,7 +58,7 @@ appId: net.kikan.mlearn.v3dev
     timeout: 15000
 - tapOn:
     id: Play/Pause
-- tapOn: 'Children: mixed'
+- tapOn: 'Children: known'
 - extendedWaitUntil:
     visible: child
     timeout: 15000
@@ -107,7 +107,7 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: 'came: untracked'
     timeout: 15000
-- assertVisible: 'Children: mixed'
+- assertVisible: 'Children: known'
 - assertVisible: Play
 - takeScreenshot: native-paused-seek
 - tapOn: Home
@@ -131,7 +131,7 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: 'came: untracked'
     timeout: 15000
-- assertVisible: 'Children: mixed'
+- assertVisible: 'Children: known'
 - runFlow:
     when:
       notVisible:

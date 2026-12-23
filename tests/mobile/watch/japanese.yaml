@@ -169,7 +169,7 @@ appId: net.kikan.mlearn.v3dev
     centerElement: true
 - tapOn: Continue m01-watch
 - extendedWaitUntil:
-    visible: 'Children: mixed'
+    visible: 'Children: known'
     timeout: 60000
 - assertVisible: 'came: untracked'
 - takeScreenshot: native-english-continuity-after-japanese

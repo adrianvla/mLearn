@@ -47,10 +47,10 @@ name: Watch Inspector Knowledge and native source resume
       platform: iOS
     file: watch/open-ios.yaml
 - extendedWaitUntil:
-    visible: 'Children: (untracked|mixed)'
+    visible: 'Children: (untracked|known)'
     timeout: 60000
 - takeScreenshot: annotated-subtitles
-- tapOn: 'Children: (untracked|mixed)'
+- tapOn: 'Children: (untracked|known)'
 - extendedWaitUntil:
     visible: child
     timeout: 60000
@@ -103,7 +103,7 @@ name: Watch Inspector Knowledge and native source resume
     timeout: 15000
 - takeScreenshot: claimed-meaning
 - tapOn: Close Inspector
-- assertVisible: 'Children: mixed'
+- assertVisible: 'Children: known'
 - runFlow:
     file: watch/preferences.yaml
 - tapOn: Home
@@ -114,7 +114,7 @@ name: Watch Inspector Knowledge and native source resume
     centerElement: false
 - tapOn: Continue m01-watch
 - extendedWaitUntil:
-    visible: 'Children: mixed'
+    visible: 'Children: known'
     timeout: 15000
 - runFlow:
     when:
