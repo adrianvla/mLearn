@@ -107,13 +107,11 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         .unwrap();
         let package = runtime.installed.get(package_id).unwrap();
         let revision = package.revision().unwrap();
-        assert!(
-            package
-                .manifest
-                .capabilities
-                .iter()
-                .any(|capability| capability == "ask")
-        );
+        assert!(package
+            .manifest
+            .capabilities
+            .iter()
+            .any(|capability| capability == "ask"));
         let work = LanguageWork {
             package: package.clone(),
             cancellation: Cancellation::durable(),
@@ -200,6 +198,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         );
         let current = shown.encounter.as_ref().unwrap();
         let response = ReviewResponse {
+            ms: None,
             encounter_id: current.id.clone(),
             grades: vec![ReviewGrade {
                 target_id: current.targets[0].id.clone(),
@@ -243,26 +242,22 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         assert_eq!(corrected.state, history::KnowledgeState::Unknown);
         assert_eq!(corrected.items.len(), 1);
         assert_eq!(corrected.items[0].id, evidence.items[0].id);
-        assert!(
-            runtime
-                .store
-                .materials(&MaterialQuery {
-                    query: String::new(),
-                    source_id: None,
-                    after: None,
-                    include_excluded: true,
-                })
-                .unwrap()
-                .items
-                .is_empty()
-        );
-        assert!(
-            runtime
-                .store
-                .review_due_materials(None, 0, 1)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(runtime
+            .store
+            .materials(&MaterialQuery {
+                query: String::new(),
+                source_id: None,
+                after: None,
+                include_excluded: true,
+            })
+            .unwrap()
+            .items
+            .is_empty());
+        assert!(runtime
+            .store
+            .review_due_materials(None, 0, 1)
+            .unwrap()
+            .is_empty());
     }
 }
 
@@ -337,18 +332,16 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
     let Response::Review { commit } = result else {
         panic!("Expected captured validation, received {result:?}")
     };
-    assert!(
-        commit
-            .session
-            .encounter
-            .as_ref()
-            .unwrap()
-            .capture
-            .as_ref()
-            .unwrap()
-            .feedback
-            .is_none()
-    );
+    assert!(commit
+        .session
+        .encounter
+        .as_ref()
+        .unwrap()
+        .capture
+        .as_ref()
+        .unwrap()
+        .feedback
+        .is_none());
     let result: Response = serde_json::from_str(
         &executor.execute(
             &json!({
@@ -388,6 +381,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                 "type":"review","command":ReviewCommand::Submit {
                     mutation: mutation(&commit.session, "canonical-submit"),
                     response: ReviewResponse {
+                        ms: None,
                         encounter_id: current.id.clone(), capture_id: Some(saved.id.clone()),
                         grades: vec![ReviewGrade {
                             target_id: current.targets[0].id.clone(), quality: None,
@@ -580,8 +574,8 @@ fn validation_cancel_wakes_queued_work_without_unlocking_unrelated_guest() {
 
 #[test]
 fn validation_cancel_drains_actual_guest_result_before_capacity_and_retry() {
-    use crate::execution::bounded_read_tests::HeldOperation;
     use crate::execution::bounded_read_tests::observe_cancel_join;
+    use crate::execution::bounded_read_tests::HeldOperation;
     use std::sync::Arc;
     use std::{sync::mpsc, thread, time::Duration};
     // Given actual package output held before publication, with both slots charged.
@@ -713,6 +707,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
     let submit = ReviewCommand::Submit {
         mutation: mutation(&revealed, "submit"),
         response: ReviewResponse {
+            ms: None,
             encounter_id: encounter.id.clone(),
             capture_id: Some(saved.id.clone()),
             grades: vec![ReviewGrade {
@@ -840,6 +835,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             expected
         );
         let response = ReviewResponse {
+            ms: None,
             encounter_id,
             capture_id: saved.map(|capture| capture.id.clone()),
             grades: vec![ReviewGrade {

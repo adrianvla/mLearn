@@ -224,3 +224,38 @@ fn receipts_replay_original_revision_with_current_projection_and_atomic_recovery
             .is_err()
     );
 }
+
+#[test]
+fn an_answer_keeps_how_long_it_took_and_begins_when_its_question_appeared() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let item = admission(&mut store, "timed");
+    let mode = ReviewMode::Finite { limit: 1 };
+    let session = start(&mut store, "timed", std::slice::from_ref(&item), mode);
+    let shown = reveal(&mut store, &session, "timed-reveal");
+    let timed = |answered| ReviewCommand::Submit {
+        mutation: mutation(&shown, "timed-submit"),
+        response: ReviewResponse {
+            ms: Some(history::Timing {
+                answered,
+                submitted: Some(4_000),
+            }),
+            ..response(&shown, Some(AttemptQuality::Fluent))
+        },
+    };
+    // Nobody can submit an answer before giving it.
+    assert!(store.review_apply(&timed(4_001), 102).is_err());
+    store.review_apply(&timed(2_500), 102).unwrap();
+    drop(store);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let kept: (u32, u32, i64) = db
+        .query_row(
+            "SELECT body->>'$.ms.answered',body->>'$.ms.submitted',body->>'$.origin.t'
+             FROM event WHERE body->>'$.k'='answer/1'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(kept, (2_500, 4_000, 98_000));
+}

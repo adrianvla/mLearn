@@ -431,7 +431,11 @@ export type ReviewMutation = { commandId: string, sessionId: ReviewSessionId, ex
 
 export type ReviewGrade = { targetId: string, quality: AttemptQuality | null, method: ResponseMethod, easy: boolean, };
 
-export type ReviewResponse = { encounterId: ReviewEncounterId, grades: Array<ReviewGrade>, captureId?: ReviewCaptureId, };
+export type ReviewResponse = { encounterId: ReviewEncounterId, grades: Array<ReviewGrade>, captureId?: ReviewCaptureId,
+/**
+ * Missing if nobody saw how long it took.
+ */
+ms?: Timing, };
 
 export type ReviewCommand = { "kind": "start", start: ReviewStart, } | { "kind": "next", mutation: ReviewMutation, } | { "kind": "stop", mutation: ReviewMutation, } | { "kind": "reveal", mutation: ReviewMutation, encounterId: ReviewEncounterId, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "assistance", mutation: ReviewMutation, encounterId: ReviewEncounterId, assistance: ReviewAssistance, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
 
@@ -880,6 +884,8 @@ export type Aid = { what: string,
  * After the start of the event; negative for what came before.
  */
 ms: number, gives: { [key in LinkEnd]?: Share }, };
+
+export type Timing = { answered: number, submitted?: number, };
 
 export type EndMeaning = { dot: Dot, shown: Array<Shown>, };
 

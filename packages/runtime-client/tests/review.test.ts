@@ -765,3 +765,13 @@ test('Review fences whole stale lists without poisoning unrelated session revisi
   // Then the rejected list has not partially advanced another session's fence.
   assert.equal((await client.reviewSession('other')).revision, 1);
 });
+
+test('an answer may say how long it took, but not that it was submitted before it was given', () => {
+  const submit = (extra: object) => ({ kind: 'submit', mutation: { commandId: 'c', sessionId: 's', expectedRevision: 1 },
+    response: { encounterId: 'e', grades: [{ targetId: 't', quality: 'fluent', method: 'remembered', easy: false }], ...extra } });
+  for (const [extra, valid] of [
+    [{}, true], [{ ms: { answered: 900, submitted: 1500 } }, true], [{ ms: { answered: 0, submitted: 0 } }, true],
+    [{ ms: { answered: 1501, submitted: 1500 } }, false], [{ ms: { answered: -1, submitted: 1500 } }, false],
+    [{ ms: { answered: 0.5, submitted: 1500 } }, false], [{ ms: { answered: 900 } }, false],
+  ] as const) assert.equal(isReviewCommand(submit(extra)), valid, JSON.stringify(extra));
+});

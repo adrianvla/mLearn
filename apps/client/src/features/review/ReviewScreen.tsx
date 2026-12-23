@@ -25,6 +25,7 @@ import { CalibrationSetup } from './CalibrationSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
 import { AssessmentStatus } from './AssessmentStatus';
 import { SessionEnd, nothingDue } from './SessionEnd';
+import { useAnswerTime } from './useAnswerTime';
 
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -403,6 +404,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const blocked = pending || failed !== null || loading || returning;
   const actionable = focused && session?.state === 'active' && !!encounter && !blocked;
   const answered = encounter?.conditions.revealed === true && encounter.answer !== null;
+  const answerTime = useAnswerTime(encounter ?? null, session?.state === 'active');
   const canRate = actionable && answered && cardSettled && !audioPlaying;
   const responseSpec = encounter?.task?.responseSpec;
   const requiresCapture = responseSpec !== undefined && responseSpec.kind !== 'self_report';
@@ -441,8 +443,10 @@ function ReviewWorkspace({ client, media, speech }: {
   }
   async function submit(grades: ReviewGrade[]) {
     if (!canRate || !encounter) return;
+    const ms = answerTime(encounter.id);
     await advance(await mutate({ kind: encounter.correction ? 'correct' : 'submit', response: {
       encounterId: encounter.id, grades, ...(encounter.capture ? { captureId: encounter.capture.id } : {}),
+      ...(ms ? { ms } : {}),
     } }));
   }
   const finiteValid = /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= 128;

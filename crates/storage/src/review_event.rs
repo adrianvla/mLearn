@@ -234,7 +234,7 @@ impl Writing<'_> {
                 cue: vec![cue],
                 aid: Some(aid(encounter)),
                 resp: given(encounter),
-                ms: None,
+                ms: response.ms.clone(),
                 away: None,
                 parts,
                 item,
@@ -242,7 +242,11 @@ impl Writing<'_> {
             })
         };
         let id = answer_id(&session.id, &encounter.id);
-        record(self.db, self.names, &id, self.clock()?, make)?;
+        // An answer begins when its question appeared.
+        let since = response.ms.as_ref().and_then(|ms| ms.submitted);
+        let mut clock = self.clock()?;
+        clock.t -= i64::from(since.unwrap_or(0));
+        record(self.db, self.names, &id, clock, make)?;
         Ok(id)
     }
 

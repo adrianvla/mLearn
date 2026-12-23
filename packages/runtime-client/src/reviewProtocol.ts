@@ -318,10 +318,17 @@ function mutation(value: unknown) {
   return record(value, ['commandId', 'sessionId', 'expectedRevision'])
     && text(value.commandId, 128) && text(value.sessionId) && positive(value.expectedRevision);
 }
+/** Milliseconds after the question appeared. */
+function timing(value: unknown) {
+  return record(value, ['answered', 'submitted']) && millis(value.answered) && millis(value.submitted)
+    && value.answered <= value.submitted;
+}
+const millis = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) < 2 ** 32;
 function response(value: unknown) {
   const fields = ['encounterId', 'grades'];
-  if (object(value) && Object.hasOwn(value, 'captureId')) fields.push('captureId');
+  if (object(value)) fields.push(...['captureId', 'ms'].filter(name => Object.hasOwn(value, name)));
   return record(value, fields) && text(value.encounterId)
+    && (value.ms === undefined || timing(value.ms))
     && (value.captureId === undefined || text(value.captureId))
     && list(value.grades, 32, isReviewGrade)
     && value.grades.length > 0 && new Set(value.grades.map(row => row.targetId)).size === value.grades.length;

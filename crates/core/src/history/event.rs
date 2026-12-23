@@ -137,9 +137,11 @@ pub enum Response {
 
 record!(
     /// Milliseconds after the question appeared.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Timing {
         answered: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
         submitted: Option<u32>,
     }
 );

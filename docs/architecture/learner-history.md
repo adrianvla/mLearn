@@ -33,6 +33,10 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 | `sync/1` | Two devices spoke, and how far their clocks were apart |
 | `def/1` | What a link meant in the release that was used |
 
+**Not everything is written yet.** These are defined, checked and passed on, but nothing in the
+app records them: `pick/1` and `sync/1`; a hook, a mix-up or a bad question in `say/1`; choosing
+or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
+
 - **A missing field was not recorded. An empty list means there was none.** `null` is refused.
 - **An answer names its links, what was shown, what help was there, what the learner
   really answered, how long it took and who judged it.** A judged part needs one link,

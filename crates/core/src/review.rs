@@ -1,7 +1,7 @@
 //! Native-owned Review admission, exposure and retrospective self-report.
 use crate::{
-    AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor,
-    history::LinkEnd,
+    history::LinkEnd, AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId,
+    SourceAnchor,
 };
 use serde::{Deserialize, Serialize};
 
@@ -364,7 +364,11 @@ record!(ReviewResponse {
     grades: Vec<ReviewGrade>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    capture_id: Option<ReviewCaptureId>
+    capture_id: Option<ReviewCaptureId>,
+    /// Missing if nobody saw how long it took.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    ms: Option<crate::history::Timing>,
 });
 
 /// Command identity covers the complete operation and payload, not just its ID.

@@ -172,6 +172,7 @@ pub fn reveal(store: &mut ProfileStore, session: &ReviewSession, id: &str) -> Re
 
 pub fn response(session: &ReviewSession, quality: Option<AttemptQuality>) -> ReviewResponse {
     ReviewResponse {
+        ms: None,
         capture_id: None,
         encounter_id: session.encounter.as_ref().unwrap().id.clone(),
         grades: session
