@@ -25,6 +25,7 @@ macro_rules! choice {
 /// The packages a record uses, each with its release.
 pub type Releases = BTreeMap<String, String>;
 /// From the start up to, but not including, the end. Equal ends are a place with no length.
+/// Places in text count UTF-8 bytes, places in time milliseconds.
 pub type Span = (i64, i64);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

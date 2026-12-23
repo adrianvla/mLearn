@@ -15,6 +15,7 @@ mod material_proposal;
 mod ocr;
 mod outcome;
 mod managed;
+pub mod package;
 mod plan;
 mod prediction;
 mod progress;
