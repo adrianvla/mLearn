@@ -1,12 +1,12 @@
 //! The links of an English word: from its written form and from its sound to each meaning.
 //! WordNet gives no pronunciation, so nothing links a form to its sound.
-use super::{PACKAGE, catalog, grammar};
+use super::{catalog, grammar, PACKAGE};
 use mlearn_core::{
     history::{Dot, LinkEnd},
     package::{Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, Situation, Unit},
 };
 use mlearn_language_sdk::{
-    links::{self as shared, SOUND, TEXT, end, shown},
+    links::{self as shared, end, shown, SOUND, TEXT},
     serde_json::Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -240,6 +240,24 @@ pub(super) fn inspect(
     limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Item, String> {
+    build(item, seen, limit, false, lookup)
+}
+
+/// What a list shows of a word: its title, its first meaning and its main links.
+pub(super) fn brief(
+    item: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<Item, String> {
+    build(item, &[], MEANINGS, true, lookup)
+}
+
+fn build(
+    item: &Dot,
+    seen: &[Dot],
+    limit: usize,
+    brief: bool,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<Item, String> {
     if item.as_str() == grammar::TARGET {
         return grammar::item();
     }
@@ -249,7 +267,9 @@ pub(super) fn inspect(
         .ok_or("Unknown English item")?;
     let (meanings, more) = meanings(word, seen, limit, lookup)?;
     let first = meanings.first().ok_or("A word has no sense")?;
-    let links = word_links(&meanings, seen)?;
+    // The groups of a list come from every meaning, its links from the first one.
+    let told = if brief { &meanings[..1] } else { &meanings[..] };
+    let links = word_links(told, seen)?;
     let groups: BTreeSet<_> = meanings
         .iter()
         .map(|meaning| meaning.group.as_str())
@@ -261,7 +281,7 @@ pub(super) fn inspect(
         shown: shown(TEXT, &first.form),
         main: main.into_iter().collect(),
         links,
-        more,
+        more: more || told.len() < meanings.len(),
         listed: Some(Listed {
             kind: format!("{PACKAGE}:word"),
             scopes: groups
@@ -270,7 +290,7 @@ pub(super) fn inspect(
                 .collect(),
             levels: Vec::new(),
         }),
-        senses: meanings
+        senses: told
             .iter()
             .map(|meaning| mlearn_core::Meaning {
                 heading: meaning.group.clone(),

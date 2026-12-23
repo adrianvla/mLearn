@@ -21,6 +21,10 @@ use std::{collections::BTreeSet, rc::Rc};
 /// keeps it inside the host's budget.
 const PAGE: usize = 8;
 const PAGE_LINKS: usize = 32;
+/// A page of the whole list holds more, because it shows little of each item. Twice as many
+/// ordinary words would use up what the host allows for one call.
+const LIST: usize = 16;
+const LIST_LINKS: usize = 96;
 const WORDS: &str = "entry/";
 const CHARACTERS: &str = "character/";
 
@@ -158,15 +162,22 @@ fn page(
         return Err("Not a place in this list".into());
     }
     let limit = usize::try_from(limit).map_err(|error| error.to_string())?;
-    let window = keys(prefix, after, limit.clamp(1, PAGE))?;
-    let entries = window.keys.iter().map(|key| {
+    // A character has far more to read than a word.
+    let most = if in_characters { PAGE } else { LIST };
+    let window = keys(prefix, after, limit.clamp(1, most))?;
+    let (mut items, mut links) = (Vec::with_capacity(window.keys.len()), 0);
+    for key in &window.keys {
         let id = match key.strip_prefix(WORDS) {
             Some(sequence) => format!("jmdict:{sequence}"),
             None => key.replacen(CHARACTERS, "kanjidic:", 1),
         };
-        Dot::parse(&id).map_err(|error| error.to_string())
-    });
-    let items = inspect_some(&entries.collect::<Result<Vec<_>, _>>()?, &[], lookup)?;
+        let id = Dot::parse(&id).map_err(|error| error.to_string())?;
+        links += links::count(&id, lookup)?;
+        if !items.is_empty() && links > LIST_LINKS {
+            break;
+        }
+        items.push(links::brief(&id, lookup)?);
+    }
     let next = if items.len() < window.keys.len() {
         items
             .len()

@@ -231,6 +231,7 @@ struct Links {
 fn word_links(
     entry: &DictionaryEntry,
     seen: &[Dot],
+    brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Links, String> {
     let owner = entry.target_id.trim_start_matches("jmdict:");
@@ -319,7 +320,8 @@ fn word_links(
     }
     senses.sort_by_key(|(other, ..)| *other);
     for (_, id, sense) in senses {
-        if all.len() >= ENOUGH_LINKS {
+        let has = |kind: &str| all.iter().any(|link: &ItemLink| link.kind == kind);
+        if all.len() >= ENOUGH_LINKS || brief && has("written") && has("heard") {
             more = true;
             break;
         }
@@ -424,6 +426,20 @@ fn item(
     })
 }
 
+/// What a list shows of an item: its title, its first meaning and its main links.
+pub(super) fn brief(
+    target: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Item, String> {
+    let mut item = build(target, &[], true, lookup)?;
+    let main: BTreeSet<_> = item.main.values().map(|main| &main.link).collect();
+    let all = item.links.len();
+    item.links.retain(|link| main.contains(&link.link));
+    item.more |= item.links.len() < all;
+    item.senses.truncate(1);
+    Ok(item)
+}
+
 /// About how many links an item has, at most. A few words have by far the most.
 pub(super) fn count(
     target: &Dot,
@@ -454,6 +470,15 @@ pub(super) fn count(
 pub(super) fn inspect(
     target: &Dot,
     seen: &[Dot],
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Item, String> {
+    build(target, seen, false, lookup)
+}
+
+fn build(
+    target: &Dot,
+    seen: &[Dot],
+    brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Item, String> {
     let plain = |key: &str| lookup(key).map(|value| value.map(|value| value.as_ref().clone()));
@@ -493,7 +518,7 @@ pub(super) fn inspect(
             more: false,
         }
     } else {
-        word_links(&entry, seen, lookup)?
+        word_links(&entry, seen, brief, lookup)?
     };
     // A rare spelling is not what a word is called. Its reading and level are those of the
     // spelling that is shown.

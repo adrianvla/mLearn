@@ -25,6 +25,10 @@ pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"
 /// keeps it inside the host's budget.
 const PAGE: usize = 8;
 const PAGE_LINKS: usize = 32;
+/// A page of the whole list holds more, because it shows little of each word. Twice as many
+/// ordinary words would use up what the host allows for one call.
+const LIST: usize = 16;
+const LIST_LINKS: usize = 96;
 /// This many words near another one fit in one call, each with a few of its meanings, the shared
 /// ones first.
 const NEAR: usize = 4;
@@ -148,13 +152,20 @@ fn find(
             };
             let after = Some(after.as_str()).filter(|after| *after != WORDS);
             let limit = usize::try_from(limit).map_err(|error| error.to_string())?;
-            let window = keys(WORDS, after, limit.clamp(1, PAGE))?;
+            let window = keys(WORDS, after, limit.clamp(1, LIST))?;
             let words = window.keys.iter().map(|key| {
                 let word = key.replacen(WORDS, "wordnet:", 1);
                 Dot::parse(&word).map_err(|error| error.to_string())
             });
             let words = words.collect::<Result<Vec<_>, _>>()?;
-            let items = inspect_some(&words, &[], lookup)?;
+            let (mut items, mut links) = (Vec::with_capacity(words.len()), 0);
+            for word in &words {
+                links += links::count(word, lookup)?;
+                if !items.is_empty() && links > LIST_LINKS {
+                    break;
+                }
+                items.push(links::brief(word, lookup)?);
+            }
             let next = if items.len() < window.keys.len() {
                 items
                     .len()

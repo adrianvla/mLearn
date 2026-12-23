@@ -127,15 +127,13 @@ fn the_whole_list_and_the_neighbours_are_reached() {
         [catalog::scope_id("noun"), catalog::scope_id("verb")]
     );
     assert_eq!(walk.senses[0].definitions, ["the act of going on foot"]);
-    assert!(
-        handle(
-            "links",
-            json!({"of":"page","after":"other/1","limit":2}),
-            &lookup,
-            &keys
-        )
-        .is_err()
-    );
+    assert!(handle(
+        "links",
+        json!({"of":"page","after":"other/1","limit":2}),
+        &lookup,
+        &keys
+    )
+    .is_err());
     let near = found(json!({"of": "around", "item": "wordnet:walk", "after": null}));
     assert_eq!(near.items[0].item.as_str(), "wordnet:stroll");
     assert_eq!(
@@ -189,11 +187,9 @@ fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
     assert_eq!(page.left_out, [LinkEnd::parse(spelling).unwrap()]);
     let own = json!({"id":"m1","form":"cat","sound":"","meaning":"a cat is a feline"});
     let local = asked(json!({"own":own,"links":[]}));
-    assert!(
-        local
-            .left_out
-            .contains(&LinkEnd::parse("en:own/m1/written>form").unwrap())
-    );
+    assert!(local
+        .left_out
+        .contains(&LinkEnd::parse("en:own/m1/written>form").unwrap()));
 }
 
 #[test]
@@ -224,8 +220,7 @@ fn local_cards_use_only_their_own_links_and_explicit_recording() {
 #[test]
 fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
     let card = |phrase: &str| {
-        let own =
-            json!({"id":"m1","form":phrase,"sound":"","meaning":"went on foot","audio":null});
+        let own = json!({"id":"m1","form":phrase,"sound":"","meaning":"went on foot","audio":null});
         let page = asked(json!({"item":"wordnet:walk","own":own,"links":[]}));
         let first = &page.questions[0];
         (first.cue[0].v.clone(), first.parts[0].id.clone())
@@ -268,4 +263,17 @@ fn the_app_accepts_the_whole_description() {
         .unwrap()
         .validate("org.mlearn.english")
         .unwrap();
+}
+
+#[test]
+fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
+    let kept = |item: &mlearn_core::package::Item| {
+        let summary = mlearn_core::ItemSummary::from(item);
+        (summary, item.main.clone(), item.listed.clone())
+    };
+    let list = found(json!({"of": "page", "after": "lemma/stroll", "limit": 32}));
+    let full = found(json!({"of": "items", "items": ["wordnet:walk"], "seen": []}));
+    let (brief, full) = (&list.items[0], &full.items[0]);
+    assert_eq!(kept(brief), kept(full));
+    assert!(brief.links.len() < full.links.len() && brief.more);
 }

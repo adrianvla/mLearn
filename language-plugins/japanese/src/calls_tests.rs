@@ -138,7 +138,7 @@ fn a_large_window_resumes_after_the_last_word_that_fit() {
     let records = |key: &str| {
         if key == "metadata" {
             let mut data = lookup(key)?.unwrap().as_ref().clone();
-            data["entries"] = json!(9);
+            data["entries"] = json!(LIST + 1);
             data["characterSchema"]["characters"] = json!(0);
             return Ok(Some(Rc::new(data)));
         }
@@ -147,17 +147,17 @@ fn a_large_window_resumes_after_the_last_word_that_fit() {
             .map(|id| Rc::new(word(id.parse().unwrap(), "語"))))
     };
     let window = |_: &str, after: Option<&str>, limit: usize| {
-        let mut available = (1..=9)
-            .map(|n| format!("entry/{n}"))
+        let mut available = (0..=LIST)
+            .map(|n| format!("entry/{}", 100 + n))
             .filter(|key| after.is_none_or(|after| key.as_str() > after));
         let keys: Vec<_> = available.by_ref().take(limit).collect();
         let next = available.next().and_then(|_| keys.last().cloned());
         Ok(ResourceKeyPage { keys, next })
     };
     let first = page(None, 64, &records, &window).unwrap();
-    assert_eq!(first.items.len(), 8);
+    assert_eq!(first.items.len(), LIST);
     let last = page(first.next.as_deref(), 64, &records, &window).unwrap();
-    assert_eq!(names(&last), ["jmdict:9"]);
+    assert_eq!(names(&last), [format!("jmdict:{}", 100 + LIST)]);
     assert_eq!(last.next, None);
 }
 
@@ -234,4 +234,26 @@ fn the_app_accepts_the_whole_description() {
         .unwrap()
         .validate("org.mlearn.japanese")
         .unwrap();
+}
+
+#[test]
+fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
+    let kept = |item: &mlearn_core::package::Item| {
+        let summary = mlearn_core::ItemSummary::from(item);
+        (summary, item.main.clone(), item.listed.clone())
+    };
+    let (mut after, mut seen) = (None, 0);
+    loop {
+        let page = links(json!({"of": "page", "after": after, "limit": 32}));
+        for brief in &page.items {
+            let full = links(json!({"of": "items", "items": [brief.item], "seen": []}));
+            assert_eq!(kept(brief), kept(&full.items[0]));
+            seen += 1;
+        }
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(seen, 5);
 }
