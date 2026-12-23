@@ -5,6 +5,7 @@ mod anki_connect_tests;
 mod backup;
 #[cfg(test)]
 mod backup_tests;
+mod calls;
 mod capture;
 pub mod catalog;
 mod collection;
@@ -61,9 +62,10 @@ mod speech;
 mod watch;
 mod watch_together;
 mod watch_together_transport;
+mod words;
+pub use backup::ProfileProblem;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
-pub use backup::ProfileProblem;
 pub use execution::RuntimeExecutor;
 use mlearn_core::PROTOCOL_VERSION;
 use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot};
@@ -85,6 +87,7 @@ pub struct BundledPlugin {
 struct Installed {
     manifest: Manifest,
     compiled: Arc<CompiledPlugin>,
+    words: Arc<words::Words>,
 }
 impl Installed {
     fn revision(&self) -> Result<String, execution::Failure> {
@@ -167,7 +170,11 @@ impl Runtime {
                     }
                     let code = packages::read_blob(root, &manifest.code)?;
                     let compiled = Arc::new(packages::compile(root, &manifest, &code)?);
-                    Ok(Installed { manifest, compiled })
+                    Ok(Installed {
+                        manifest,
+                        compiled,
+                        words: Arc::default(),
+                    })
                 })();
                 match restored {
                     Ok(installed) => {
@@ -196,6 +203,7 @@ impl Runtime {
                 Ok(Installed {
                     manifest: plugin.manifest,
                     compiled,
+                    words: Arc::default(),
                 })
             })();
             match restored {

@@ -225,7 +225,7 @@ pub(super) fn install(root: &Path, catalog: &CatalogClient, id: &str, transfer: 
     transfer.check()?;
     compiled.validate()?;
     transfer.check()?;
-    let installed = Installed { manifest, compiled };
+    let installed = Installed { manifest, compiled, words: std::sync::Arc::default() };
     if installed
         .manifest
         .capabilities
