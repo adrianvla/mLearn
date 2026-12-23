@@ -207,7 +207,12 @@ fn collect(runtime: &Profile, relay: &mut Relay, peer: &str, inbox: &Mailbox) ->
             return Err(invalid());
         }
         for item in &items {
-            let (batch, current) = inbox.open(&item.blob)?;
+            // One that cannot be read now never can be. The direct route has its own position and
+            // brings what was in it.
+            let Ok((batch, current)) = inbox.open(&item.blob) else {
+                eprintln!("An unreadable relay message was skipped");
+                continue;
+            };
             for value in &batch {
                 receive(runtime, peer, value)?;
             }

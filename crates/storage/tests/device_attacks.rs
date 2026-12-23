@@ -1,5 +1,11 @@
 //! Attacks on sync by reviewers who wrote none of it. Each test states what must hold.
 #![allow(dead_code)]
+#[path = "support/assessment.rs"]
+mod asm;
+#[path = "support/conversation.rs"]
+mod chat;
+#[path = "support/collection.rs"]
+mod col;
 #[path = "support/review.rs"]
 mod support;
 use mlearn_core::*;
@@ -1083,4 +1089,1017 @@ fn s25_many_waiting_items_do_not_make_the_profile_slow_to_open() {
     drop(open(&dir, "b"));
     println!("opening with 5000 waiting items took {:?}", begin.elapsed());
     assert!(begin.elapsed().as_secs() < 5);
+}
+
+const NOW: i64 = 1_735_689_600;
+fn begin(
+    store: &mut ProfileStore,
+    id: &str,
+    items: &[ReviewAdmission],
+    mode: ReviewMode,
+    now: i64,
+) -> ReviewSession {
+    store
+        .review_start(
+            &ReviewStart {
+                command_id: format!("start-{id}"),
+                session_id: ReviewSessionId(id.into()),
+                mode,
+            },
+            items,
+            now,
+        )
+        .unwrap()
+        .session
+}
+fn undo(store: &mut ProfileStore, s: &ReviewSession, id: &str) -> ReviewSession {
+    store
+        .review_apply(
+            &ReviewCommand::Undo {
+                mutation: mutation(s, id),
+            },
+            5000,
+        )
+        .unwrap()
+        .session
+}
+fn correct(
+    store: &mut ProfileStore,
+    s: &ReviewSession,
+    id: &str,
+    q: AttemptQuality,
+) -> ReviewSession {
+    store
+        .review_apply(
+            &ReviewCommand::Correct {
+                mutation: mutation(s, id),
+                response: response(s, Some(q)),
+            },
+            5001,
+        )
+        .unwrap()
+        .session
+}
+fn compact(store: &mut ProfileStore) {
+    for _ in 0..50 {
+        if store
+            .compact_history("compact", true, NOW)
+            .unwrap()
+            .finished
+        {
+            return;
+        }
+    }
+    panic!("never finished");
+}
+fn meaning(store: &ProfileStore, id: &MaterialId) -> Option<String> {
+    store.material(id).ok().map(|m| m.content.meaning)
+}
+fn exclude(store: &mut ProfileStore, id: &MaterialId, command: &str) {
+    let m = store.material(id).unwrap();
+    store
+        .update_material(&MaterialEdit {
+            command_id: command.into(),
+            id: id.clone(),
+            expected_revision: m.revision,
+            content: m.content,
+            excluded: true,
+            media_imports: vec![],
+        })
+        .unwrap();
+}
+fn sql(dir: &TempDir, name: &str, text: &str) {
+    Connection::open(dir.path().join(name))
+        .unwrap()
+        .execute_batch(text)
+        .unwrap();
+}
+
+// ------------------------------------------------------------ imports on both devices
+#[test]
+fn t01_one_deck_imported_on_both_devices_with_an_edit_in_between_ends_the_same() {
+    let (_d, mut a, mut b, peer) = two();
+    let (_, id) = import(&mut a, "anki:note:1", "river", "from Anki", 100).unwrap();
+    edit(&mut a, &id, "a-edit", |v| v.meaning = "mine".into());
+    import(&mut b, "anki:note:1", "river", "from Anki", 100).unwrap();
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (meaning(&a, &id), meaning(&b, &id)),
+        (Some("mine".into()), Some("mine".into())),
+        "(A, B)"
+    );
+}
+#[test]
+fn t01b_the_same_with_a_newer_deck() {
+    let (_d, mut a, mut b, peer) = two();
+    let (_, id) = import(&mut a, "anki:note:1", "river", "old", 100).unwrap();
+    both(&mut a, &mut b, &peer);
+    import(&mut a, "anki:note:1", "river", "new", 200).unwrap();
+    edit(&mut a, &id, "a-edit", |v| v.meaning = "mine".into());
+    import(&mut b, "anki:note:1", "river", "new", 200).unwrap();
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (meaning(&a, &id), meaning(&b, &id)),
+        (Some("mine".into()), Some("mine".into())),
+        "(A, B)"
+    );
+}
+#[test]
+fn t01c_the_same_with_an_item_the_learner_excluded() {
+    let (_d, mut a, mut b, peer) = two();
+    let (_, id) = import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
+    exclude(&mut a, &id, "a-exclude");
+    import(&mut b, "anki:note:1", "river", "x", 100).unwrap();
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (
+            a.material(&id).unwrap().excluded,
+            b.material(&id).unwrap().excluded
+        ),
+        (true, true),
+        "(A, B)"
+    );
+}
+#[test]
+fn t02_a_learner_edit_that_won_is_not_overwritten_by_the_next_deck() {
+    let (_d, mut a, mut b, peer) = two();
+    let (_, id) = import(&mut a, "anki:note:1", "river", "one", 100).unwrap();
+    both(&mut a, &mut b, &peer);
+    import(&mut a, "anki:note:1", "river", "two", 200).unwrap();
+    edit(&mut b, &id, "b-edit", |v| v.meaning = "mine".into());
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (meaning(&a, &id), meaning(&b, &id)),
+        (Some("mine".into()), Some("mine".into())),
+        "before the next deck"
+    );
+    let outcome = import(&mut b, "anki:note:1", "river", "three", 300)
+        .unwrap()
+        .0;
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (meaning(&a, &id), meaning(&b, &id)),
+        (Some("mine".into()), Some("mine".into())),
+        "{outcome:?}"
+    );
+}
+#[test]
+fn t03_a_removed_item_with_two_notes_stays_removed_when_the_deck_is_imported_on_the_other_device() {
+    let (dir, mut a, mut b, peer) = two();
+    let (_, id) = import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
+    assert_eq!(
+        import(&mut a, "anki:note:2", "river", "x", 100).unwrap().1,
+        id
+    );
+    both(&mut a, &mut b, &peer);
+    remove(&mut a, &id, "gone");
+    both(&mut a, &mut b, &peer);
+    for note in ["anki:note:1", "anki:note:2"] {
+        import(&mut a, note, "river", "x", 100).unwrap();
+    }
+    assert_eq!(
+        count(&dir, "a", "SELECT count(*) FROM materials"),
+        0,
+        "on the first device"
+    );
+    for note in ["anki:note:1", "anki:note:2"] {
+        import(&mut b, note, "river", "x", 100).unwrap();
+    }
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (
+            count(&dir, "a", "SELECT count(*) FROM materials"),
+            count(&dir, "b", "SELECT count(*) FROM materials")
+        ),
+        (0, 0),
+        "(A, B)"
+    );
+}
+#[test]
+fn t03b_the_second_note_of_one_item_updates_it_on_the_other_device_too() {
+    let (dir, mut a, mut b, peer) = two();
+    import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
+    import(&mut a, "anki:note:2", "river", "x", 100).unwrap();
+    both(&mut a, &mut b, &peer);
+    import(&mut b, "anki:note:2", "river", "corrected", 200).unwrap();
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (
+            count(&dir, "a", "SELECT count(*) FROM materials"),
+            count(&dir, "b", "SELECT count(*) FROM materials")
+        ),
+        (1, 1),
+        "(A, B)"
+    );
+}
+#[test]
+fn t03c_an_item_removed_on_both_devices_and_imported_on_a_third_stays_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut a, mut b, mut c) = (open(&dir, "a"), open(&dir, "b"), open(&dir, "c"));
+    let (ab, bc) = (pair(&a, &b, 1), pair(&b, &c, 2));
+    let (_, id) = import(&mut a, "anki:note:1", "river", "x", 100).unwrap();
+    both(&mut a, &mut b, &ab);
+    remove(&mut b, &id, "gone");
+    both(&mut b, &mut c, &bc);
+    import(&mut c, "anki:note:1", "river", "x", 100).unwrap();
+    both(&mut b, &mut c, &bc);
+    both(&mut a, &mut b, &ab);
+    for one in ["a", "b", "c"] {
+        assert_eq!(
+            count(&dir, one, "SELECT count(*) FROM materials"),
+            0,
+            "{one}"
+        );
+    }
+}
+
+// ------------------------------------------------------------ compacted history
+#[test]
+fn t04_tidying_old_history_keeps_the_later_answer() {
+    let (_d, mut a, _b, _p) = two();
+    let (first, _) = studied(&mut a, "left open", 2);
+    answer(&mut a, &first, "missed", 102, AttemptQuality::Missed);
+    let (second, _) = studied(&mut a, "finished", 1);
+    answer(&mut a, &second, "fluent", 500, AttemptQuality::Fluent);
+    assert_eq!(assessed(&a, "meaning"), Some(true));
+    compact(&mut a);
+    assert_eq!(
+        assessed(&a, "meaning"),
+        Some(true),
+        "the older answer counts again"
+    );
+}
+#[test]
+fn t04b_two_devices_agree_after_each_tidied_its_history() {
+    let (_d, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let (sa, sb) = (
+        start(&mut a, "a", one, practice(one)),
+        start(&mut b, "b", one, practice(one)),
+    );
+    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
+    answer(&mut b, &sb, "b", 2000, AttemptQuality::Missed);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (assessed(&a, "meaning"), assessed(&b, "meaning")),
+        (Some(false), Some(false)),
+        "before"
+    );
+    compact(&mut a);
+    compact(&mut b);
+    assert_eq!(
+        (assessed(&a, "meaning"), assessed(&b, "meaning")),
+        (Some(false), Some(false)),
+        "after"
+    );
+}
+#[test]
+fn t04c_an_older_answer_that_arrives_after_tidying_does_not_win() {
+    let (_d, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let sb = start(&mut b, "b", one, practice(one));
+    answer(&mut b, &sb, "b", 1000, AttemptQuality::Missed);
+    let sa = start(&mut a, "a", one, practice(one));
+    answer(&mut a, &sa, "a", 2000, AttemptQuality::Fluent);
+    compact(&mut a);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (assessed(&a, "meaning"), assessed(&b, "meaning")),
+        (Some(true), Some(true)),
+        "(A, B)"
+    );
+}
+#[test]
+fn t04d_a_device_paired_after_tidying_gets_every_answer() {
+    let (dir, mut a, mut b, peer) = two();
+    let (s, _) = studied(&mut a, "s", 3);
+    let s = answer(&mut a, &s, "1", 102, AttemptQuality::Fluent);
+    let s = next(&mut a, &s, "n1");
+    let s = answer(&mut a, &s, "2", 202, AttemptQuality::Fluent);
+    let s = next(&mut a, &s, "n2");
+    answer(&mut a, &s, "3", 202, AttemptQuality::Missed);
+    compact(&mut a);
+    assert_eq!(count(&dir, "a", "SELECT count(*) FROM review_attempts"), 0);
+    both(&mut a, &mut b, &peer);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(count(&dir, "b", "SELECT count(*) FROM review_attempts"), 3);
+    assert_eq!(
+        count(&dir, "a", "SELECT count(*) FROM review_attempts"),
+        0,
+        "answers doubled on A"
+    );
+    assert_eq!(assessed(&a, "meaning"), assessed(&b, "meaning"));
+}
+
+// ------------------------------------------------------------ clocks
+#[test]
+fn t05_changes_still_leave_after_a_peer_used_the_last_accepted_clock() {
+    let (_d, mut a, mut b, peer) = two();
+    let last = JournalEntry {
+        kind: EntryKind::Claim,
+        command_id: "far".into(),
+        clock: 8_000_000_000_000_000,
+        payload: serde_json::to_value(ClaimChange {
+            key: key("far"),
+            command_id: "far".into(),
+            claim: Some(true),
+        })
+        .unwrap(),
+    };
+    admit(&mut a, &peer, &last).unwrap();
+    let id = material_id(&admission(&mut a, "made afterwards"));
+    both(&mut a, &mut b, &peer);
+    assert!(
+        b.material(&id).is_ok(),
+        "nothing made on A can reach B any more"
+    );
+}
+/// A's clock ran four years ahead for one tap; both devices then synced and the clock was corrected.
+#[test]
+fn t06_after_one_tap_with_a_wrong_clock_the_later_tap_still_wins() {
+    let (dir, mut a, mut b, peer) = two();
+    claim(&mut a, "first", "ahead", Some(true));
+    sql(
+        &dir,
+        "a",
+        "UPDATE device_journal SET clock=clock+126144000000000",
+    );
+    both(&mut a, &mut b, &peer);
+    for i in 0..10 {
+        claim(&mut a, &format!("other {i}"), &format!("a-{i}"), Some(true));
+    }
+    claim(&mut a, "word", "a-known", Some(true));
+    claim(&mut b, "word", "b-unknown", Some(false));
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (known(&a, "word"), known(&b, "word")),
+        (Some(false), Some(false)),
+        "(A, B): the earlier tap won"
+    );
+}
+#[test]
+fn t07_a_clock_set_back_reorders_nothing_already_known() {
+    let (dir, mut a, mut b, peer) = two();
+    claim(&mut a, "word", "one", Some(true));
+    sql(
+        &dir,
+        "a",
+        "UPDATE device_journal SET clock=clock+31536000000000",
+    );
+    both(&mut a, &mut b, &peer);
+    claim(&mut a, "word", "two", Some(false));
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (known(&a, "word"), known(&b, "word")),
+        (Some(false), Some(false))
+    );
+    claim(&mut b, "word", "three", Some(true));
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (known(&a, "word"), known(&b, "word")),
+        (Some(true), Some(true))
+    );
+}
+
+// ------------------------------------------------------------ Review
+/// B turned a card over and was put away. A answers the same card in its own session.
+#[test]
+fn t08_an_answer_counts_the_same_on_a_device_where_the_card_was_left_turned_over() {
+    let (_d, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let sb = start(&mut b, "b", one, practice(one));
+    reveal(&mut b, &sb, "b-reveal");
+    let sa = start(&mut a, "a", one, practice(one));
+    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
+    both(&mut a, &mut b, &peer);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (assessed(&a, "meaning"), assessed(&b, "meaning")),
+        (Some(true), Some(true)),
+        "(A, B)"
+    );
+}
+fn crossed() -> (
+    TempDir,
+    ProfileStore,
+    ProfileStore,
+    String,
+    ReviewAdmission,
+    ReviewSession,
+) {
+    let (d, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let sa = begin(&mut a, "a", one, ReviewMode::Finite { limit: 1 }, 100);
+    let sb = begin(&mut b, "b", one, ReviewMode::Finite { limit: 1 }, 100);
+    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
+    let sb = answer(&mut b, &sb, "b", 5000, AttemptQuality::Missed);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(schedule(&a, &item), schedule(&b, &item));
+    (d, a, b, peer, item, sb)
+}
+#[test]
+fn t09_after_undoing_the_later_answer_both_devices_agree_on_the_date() {
+    let (_d, mut a, mut b, peer, item, sb) = crossed();
+    undo(&mut b, &sb, "undo");
+    both(&mut a, &mut b, &peer);
+    assert_eq!(schedule(&a, &item), schedule(&b, &item), "(A, B)");
+}
+#[test]
+fn t09b_after_correcting_the_later_answer_both_devices_agree_on_the_date() {
+    let (_d, mut a, mut b, peer, item, sb) = crossed();
+    let s = undo(&mut b, &sb, "undo");
+    correct(&mut b, &s, "fix", AttemptQuality::Fluent);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(schedule(&a, &item), schedule(&b, &item), "(A, B)");
+}
+#[test]
+fn t10_one_card_of_a_shared_session_answered_on_both_ends_with_the_later_answer_on_both() {
+    let (_d, mut a, mut b, peer) = two();
+    let (s, _) = studied(&mut a, "shared", 3);
+    both(&mut a, &mut b, &peer);
+    answer(&mut a, &s, "a", 1000, AttemptQuality::Fluent);
+    answer(&mut b, &s, "b", 2000, AttemptQuality::Missed);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (assessed(&a, "meaning"), assessed(&b, "meaning")),
+        (Some(false), Some(false)),
+        "(A, B)"
+    );
+}
+#[test]
+fn t11_four_devices_each_keep_the_branch_they_follow() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s: Vec<_> = ["a", "b", "c", "d"].iter().map(|n| open(&dir, n)).collect();
+    let (ab, bd, ac, cd) = (
+        pair(&s[0], &s[1], 1),
+        pair(&s[1], &s[3], 2),
+        pair(&s[0], &s[2], 3),
+        pair(&s[2], &s[3], 4),
+    );
+    let [a, b, c, d] = &mut s[..] else {
+        unreachable!()
+    };
+    let (root, _) = studied(a, "s", 3);
+    both(a, b, &ab);
+    both(a, c, &ac);
+    both(b, d, &bd);
+    let sa = answer(a, &root, "a1", 1000, AttemptQuality::Fluent);
+    let sb = answer(b, &root, "b1", 1001, AttemptQuality::Missed);
+    both(a, c, &ac);
+    both(b, d, &bd);
+    both(c, d, &cd);
+    both(a, b, &ab);
+    let sa = undo(a, &sa, "a-undo");
+    let sa = correct(a, &sa, "a-fix", AttemptQuality::Struggled);
+    let sb = next(b, &sb, "b-next");
+    let sb = b
+        .review_apply(
+            &ReviewCommand::Pause {
+                mutation: mutation(&sb, "b-pause"),
+            },
+            1,
+        )
+        .unwrap()
+        .session;
+    let sb = b
+        .review_apply(
+            &ReviewCommand::Resume {
+                mutation: mutation(&sb, "b-resume"),
+            },
+            1,
+        )
+        .unwrap()
+        .session;
+    let sb = answer(b, &sb, "b2", 1100, AttemptQuality::Fluent);
+    for _ in 0..3 {
+        both(c, d, &cd);
+        both(a, c, &ac);
+        both(b, d, &bd);
+        both(a, b, &ab);
+    }
+    assert_eq!(
+        (session(a, &root.id), session(c, &root.id)),
+        (Some(sa.clone()), Some(sa))
+    );
+    assert_eq!(
+        (session(b, &root.id), session(d, &root.id)),
+        (Some(sb.clone()), Some(sb))
+    );
+}
+
+// ------------------------------------------------------------ the other modes, on both devices
+fn target_mode() -> (ReviewMode, Vec<ReviewAdmission>) {
+    let item = |i: u32| TargetPracticeItem {
+        package_id: col::PACKAGE.into(),
+        package_revision: col::REVISION.into(),
+        target_id: format!("entry-{i:03}"),
+        capabilities: vec![col::capability("meaning")],
+        source: None,
+    };
+    let items = vec![item(0), item(1)];
+    let admissions = items.iter().flat_map(col::admissions).collect();
+    (
+        ReviewMode::TargetPractice {
+            items,
+            assistance: None,
+        },
+        admissions,
+    )
+}
+/// Splits a session of any mode between two devices, goes on and undoes on both, and syncs.
+fn split(a: &mut ProfileStore, b: &mut ProfileStore, peer: &str, s: &ReviewSession, undoing: bool) {
+    let sa = answer(a, s, "a1", 1000, AttemptQuality::Fluent);
+    let sb = answer(b, s, "b1", 1001, AttemptQuality::Missed);
+    both(a, b, peer);
+    assert_eq!(
+        (session(a, &s.id), session(b, &s.id)),
+        (Some(sa.clone()), Some(sb.clone()))
+    );
+    let (sa, sb) = if undoing {
+        let sa = undo(a, &sa, "a-undo");
+        let sa = correct(a, &sa, "a-fix", AttemptQuality::Missed);
+        let sb = undo(b, &sb, "b-undo");
+        (sa, correct(b, &sb, "b-fix", AttemptQuality::Fluent))
+    } else {
+        (sa, sb)
+    };
+    both(a, b, peer);
+    assert_eq!((session(a, &s.id), session(b, &s.id)), (Some(sa), Some(sb)));
+}
+#[test]
+fn t12_target_practice_answered_on_both_devices() {
+    let (dir, mut a, mut b, peer) = two();
+    let (mode, work) = target_mode();
+    let s = begin(&mut a, "shared", &work, mode.clone(), 100);
+    both(&mut a, &mut b, &peer);
+    split(&mut a, &mut b, &peer, &s, true);
+    let own = begin(&mut b, "own", &work, mode, 100);
+    let done = answer(&mut b, &own, "own", 3000, AttemptQuality::Fluent);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(session(&a, &own.id), Some(done));
+    assert_eq!(
+        count(
+            &dir,
+            "a",
+            "SELECT count(*) FROM review_attempts WHERE session_id='own'"
+        ),
+        1
+    );
+}
+#[test]
+fn t12b_authored_practice_answered_on_both_devices() {
+    let (_d, mut a, mut b, peer) = two();
+    let mut item = admission(&mut a, "authored");
+    item.source = None;
+    both(&mut a, &mut b, &peer);
+    let mode = ReviewMode::AuthoredPractice {
+        material_id: material_id(&item),
+        material_revision: 1,
+        package_revision: item.package_revision.clone(),
+        fingerprint: authored_probe_fingerprint(&[item.probe.clone()]).unwrap(),
+    };
+    let s = begin(&mut a, "authored", std::slice::from_ref(&item), mode, 100);
+    both(&mut a, &mut b, &peer);
+    split(&mut a, &mut b, &peer, &s, true);
+}
+#[test]
+fn t12c_calibration_answered_on_both_devices() {
+    let (_d, mut a, mut b, peer) = two();
+    col::catalog(&mut a, 6);
+    col::catalog(&mut b, 6);
+    let query = CalibrationQuery {
+        package_id: col::PACKAGE.into(),
+        capability: col::capability("meaning"),
+        filter: CollectionFilter::All { filters: vec![] },
+        limit: 4,
+    };
+    let items = a.calibration_candidates(&query).unwrap();
+    let work: Vec<_> = items.iter().flat_map(col::admissions).collect();
+    let mode = ReviewMode::Calibration { query, items };
+    let own = begin(&mut b, "own", &work, mode.clone(), 100);
+    let own = answer(&mut b, &own, "own", 900, AttemptQuality::Fluent);
+    let s = begin(&mut a, "cal", &work, mode, 100);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(session(&a, &own.id), Some(own));
+    split(&mut a, &mut b, &peer, &s, true);
+}
+#[test]
+fn t12d_collection_practice_ends_on_both_devices() {
+    let (_d, mut a, mut b, peer) = two();
+    col::catalog(&mut a, 2);
+    col::catalog(&mut b, 2);
+    let chosen = col::all(&mut a, "chosen");
+    let caps = vec![col::capability("meaning")];
+    let first = a.review_collection_first(&chosen.id, &caps).unwrap();
+    let s = a
+        .review_start(
+            &col::start_command(&chosen, &caps),
+            &col::admissions(&first),
+            100,
+        )
+        .unwrap()
+        .session;
+    let s = answer(&mut a, &s, "1", 1000, AttemptQuality::Fluent);
+    let more = a.review_collection_candidate(&s.id).unwrap().unwrap();
+    let s = a
+        .review_collection_next(&mutation(&s, "n1"), &col::admissions(&more), 1001)
+        .unwrap()
+        .session;
+    let s = answer(&mut a, &s, "2", 1002, AttemptQuality::Fluent);
+    let s = a
+        .review_collection_next(&mutation(&s, "n2"), &[], 1003)
+        .unwrap()
+        .session;
+    assert_eq!(s.state, ReviewSessionState::Complete);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(session(&b, &s.id), Some(s), "B");
+}
+#[test]
+fn t12e_collection_practice_split_and_stopped() {
+    let (_d, mut a, mut b, peer) = two();
+    col::catalog(&mut a, 3);
+    col::catalog(&mut b, 3);
+    let chosen = col::all(&mut a, "chosen");
+    let caps = vec![col::capability("meaning")];
+    let first = a.review_collection_first(&chosen.id, &caps).unwrap();
+    let s = a
+        .review_start(
+            &col::start_command(&chosen, &caps),
+            &col::admissions(&first),
+            100,
+        )
+        .unwrap()
+        .session;
+    both(&mut a, &mut b, &peer);
+    split(&mut a, &mut b, &peer, &s, true);
+    let sb = session(&b, &s.id).unwrap();
+    let sb = b
+        .review_apply(
+            &ReviewCommand::Stop {
+                mutation: mutation(&sb, "stop"),
+            },
+            2000,
+        )
+        .unwrap()
+        .session;
+    let sa = session(&a, &s.id);
+    both(&mut a, &mut b, &peer);
+    assert_eq!((session(&a, &s.id), session(&b, &s.id)), (sa, Some(sb)));
+}
+fn assessment(store: &mut ProfileStore, id: &str, now: i64) -> ReviewSession {
+    let query = asm::query("fixed", false);
+    let sections = store.prepare_assessment(&query).unwrap();
+    begin(
+        store,
+        id,
+        &asm::admissions(&sections),
+        ReviewMode::Assessment {
+            query,
+            sections: sections.clone(),
+        },
+        now,
+    )
+}
+#[test]
+fn t13_the_same_assessment_taken_on_both_devices_keeps_both_results() {
+    let (_d, mut a, mut b, peer) = two();
+    asm::catalog(&mut a);
+    asm::catalog(&mut b);
+    let mut ends = Vec::new();
+    for (store, id, q) in [
+        (&mut a, "run-a", AttemptQuality::Fluent),
+        (&mut b, "run-b", AttemptQuality::Missed),
+    ] {
+        let mut s = assessment(store, id, 100);
+        for i in 0..3 {
+            s = answer(store, &s, &format!("{id}-{i}"), 110 + i, q);
+            if i < 2 {
+                s = next(store, &s, &format!("{id}-n{i}"));
+            }
+        }
+        ends.push(s.id);
+    }
+    both(&mut a, &mut b, &peer);
+    for id in &ends {
+        assert_eq!(
+            a.assessment_result(id, 900).unwrap(),
+            b.assessment_result(id, 900).unwrap(),
+            "{id:?}"
+        );
+    }
+}
+#[test]
+fn t13b_an_assessment_waits_for_the_language_and_then_keeps_its_result() {
+    let (_d, mut a, mut b, peer) = two();
+    asm::catalog(&mut a);
+    let s = assessment(&mut a, "run", 100);
+    let s = answer(&mut a, &s, "1", 110, AttemptQuality::Fluent);
+    let s = next(&mut a, &s, "n1");
+    let s = a
+        .review_apply(
+            &ReviewCommand::Pause {
+                mutation: mutation(&s, "pause"),
+            },
+            120,
+        )
+        .unwrap()
+        .session;
+    claim(&mut a, "after", "after", Some(true));
+    both(&mut a, &mut b, &peer);
+    assert_eq!(known(&b, "after"), Some(true));
+    asm::catalog(&mut b);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(session(&b, &s.id), Some(s.clone()), "never applied");
+    let s = b
+        .review_apply(
+            &ReviewCommand::Resume {
+                mutation: mutation(&s, "resume"),
+            },
+            200,
+        )
+        .unwrap()
+        .session;
+    answer(&mut b, &s, "2", 210, AttemptQuality::Missed);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        a.assessment_result(&s.id, 900).unwrap(),
+        b.assessment_result(&s.id, 900).unwrap()
+    );
+}
+#[test]
+fn t13c_an_assessment_answered_on_both_devices() {
+    let (_d, mut a, mut b, peer) = two();
+    asm::catalog(&mut a);
+    asm::catalog(&mut b);
+    let s = assessment(&mut a, "run", 100);
+    both(&mut a, &mut b, &peer);
+    split(&mut a, &mut b, &peer, &s, false);
+}
+
+// ------------------------------------------------------------ random use of three devices
+struct Random(u64);
+impl Random {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+#[test]
+fn t14_random_use_of_three_devices_ends_the_same_everywhere() {
+    let mut wrong = Vec::new();
+    for seed in 1..=60_u64 {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = [open(&dir, "a"), open(&dir, "b"), open(&dir, "c")];
+        let items: Vec<_> = (0..4)
+            .map(|i| admission_for(&mut s[0], &format!("card {i}"), &format!("target {i}")))
+            .collect();
+        let pairs = [
+            (0, 1, pair(&s[0], &s[1], 1)),
+            (1, 2, pair(&s[1], &s[2], 2)),
+            (0, 2, pair(&s[0], &s[2], 3)),
+        ];
+        let sync = |s: &mut [ProfileStore; 3], p: &(usize, usize, String)| {
+            let (l, h) = s.split_at_mut(p.1);
+            both(&mut l[p.0], &mut h[0], &p.2);
+        };
+        for _ in 0..2 {
+            for p in &pairs {
+                sync(&mut s, p);
+            }
+        }
+        let mut log = Vec::new();
+        for step in 0..40 {
+            let (d, i, op) = (r.below(3) as usize, r.below(4) as usize, r.below(8));
+            let (id, tag) = (material_id(&items[i]), format!("{seed}-{step}"));
+            log.push((d, i, op));
+            match op {
+                0 => claim(
+                    &mut s[d],
+                    &format!("w{i}"),
+                    &tag,
+                    [None, Some(true), Some(false)][r.below(3) as usize],
+                ),
+                1 if s[d].material(&id).is_ok() => {
+                    edit(&mut s[d], &id, &tag, |v| v.notes = tag.clone())
+                }
+                2 if r.below(6) == 0 && s[d].material(&id).is_ok() => remove(&mut s[d], &id, &tag),
+                3 => {
+                    let file = r.below(5);
+                    s[d].import_knowledge(
+                        &word(
+                            &format!("t{i}"),
+                            &format!("file{file}:{i}"),
+                            file % 2 == 0,
+                            [7, 7, 9, 3, 5][file as usize],
+                        ),
+                        10,
+                    )
+                    .ok();
+                }
+                4 | 5 if s[d].material(&id).is_ok() => {
+                    let mut one = items[i].clone();
+                    if let ReviewSubject::Material {
+                        material_revision, ..
+                    } = &mut one.subject
+                    {
+                        *material_revision = s[d].material(&id).unwrap().revision;
+                    }
+                    one.source = None;
+                    let mode = ReviewMode::Practice {
+                        items: vec![PracticeItem {
+                            material_id: id.clone(),
+                            source: None,
+                        }],
+                    };
+                    let start = ReviewStart {
+                        command_id: format!("s{tag}"),
+                        session_id: ReviewSessionId(tag.clone()),
+                        mode,
+                    };
+                    if let Ok(done) = s[d].review_start(&start, &[one], 100 + step) {
+                        let q =
+                            [AttemptQuality::Fluent, AttemptQuality::Missed][r.below(2) as usize];
+                        let done = answer(&mut s[d], &done.session, &tag, 1000 + step, q);
+                        if r.below(3) == 0 {
+                            let u = undo(&mut s[d], &done, &format!("u{tag}"));
+                            correct(&mut s[d], &u, &format!("c{tag}"), AttemptQuality::Missed);
+                        }
+                    }
+                }
+                _ => sync(&mut s, &pairs[r.below(3) as usize]),
+            }
+        }
+        for _ in 0..4 {
+            for p in &pairs {
+                sync(&mut s, p);
+            }
+        }
+        let state = |s: &ProfileStore| {
+            (0..4)
+                .map(|i| {
+                    let target = |c: &str| KnowledgeKey {
+                        target_id: format!("target {i}"),
+                        ..key(c)
+                    };
+                    (
+                        s.material(&material_id(&items[i]))
+                            .ok()
+                            .map(|m| m.content.notes),
+                        known(s, &format!("w{i}")),
+                        word_claim(s, &format!("t{i}")),
+                        s.knowledge(&[target("meaning")]).unwrap()[0].assessed,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let all = [state(&s[0]), state(&s[1]), state(&s[2])];
+        if all[0] != all[1] || all[1] != all[2] {
+            wrong.push((seed, all));
+        }
+        let attempts = |n: &str| count(&dir, n, "SELECT count(*) FROM review_attempts");
+        if attempts("a") != attempts("b") || attempts("b") != attempts("c") {
+            wrong.push((seed + 1000, Default::default()));
+        }
+    }
+    for w in wrong.iter().take(4) {
+        println!("{w:#?}");
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of 60 runs disagree: {:?}",
+        wrong.len(),
+        wrong.iter().map(|w| w.0).collect::<Vec<_>>()
+    );
+}
+
+// ------------------------------------------------------------ profiles written by the real b2e39c50
+// p1: this version, p2: b2e39c50, p3: this version again. All share the folder in R2.
+/// A reply is being written while the learner restores a backup from before that conversation turn.
+#[test]
+fn t15_a_reply_that_ends_after_a_restore_changes_nothing() {
+    let (dir, mut store, thread) = chat::fixture();
+    let copy = dir.path().join("copy");
+    store.copy_to(&copy).unwrap();
+    let turn = chat::send(&mut store, &thread, "turn");
+    store.replace_from(&copy, "1").unwrap();
+    let late = catch_unwind(AssertUnwindSafe(|| chat::finish(&mut store, &turn)));
+    println!(
+        "the late reply: {}",
+        if late.is_ok() { "accepted" } else { "refused" }
+    );
+    let again = chat::send(&mut store, &thread, "again");
+    chat::finish(&mut store, &again);
+    let sound: String = Connection::open(dir.path().join("profile.sqlite"))
+        .unwrap()
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(sound, "ok");
+    assert!(
+        late.is_err(),
+        "a reply of the replaced profile entered the restored one"
+    );
+}
+
+/// Both devices hold both answers; they arrived in a different order.
+#[test]
+fn t04e_history_can_still_be_tidied_after_an_older_answer_arrived_late() {
+    let (_d, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let (sa, sb) = (
+        start(&mut a, "a", one, practice(one)),
+        start(&mut b, "b", one, practice(one)),
+    );
+    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
+    answer(&mut b, &sb, "b", 2000, AttemptQuality::Missed);
+    both(&mut a, &mut b, &peer);
+    let tidy = |s: &mut ProfileStore| {
+        s.compact_history("tidy", true, NOW)
+            .map(|m| m.intervals)
+            .map_err(|e| e.to_string())
+    };
+    let (ra, rb) = (tidy(&mut a), tidy(&mut b));
+    let again = b
+        .compact_history("another day", true, NOW + 86400)
+        .map(|m| m.intervals)
+        .map_err(|e| e.to_string());
+    assert!(
+        ra.is_ok() && rb.is_ok(),
+        "A {ra:?}, B {rb:?}, B another day {again:?}"
+    );
+}
+/// Two exports of one old profile, months apart, each imported on one device. A word keeps its origin.
+#[test]
+fn t16_one_word_from_two_exports_ends_the_same_on_both_devices() {
+    let (_d, mut a, mut b, peer) = two();
+    a.import_knowledge(&word("river", "mlearn-v2:word:en:river", false, 100), 10)
+        .unwrap();
+    b.import_knowledge(&word("river", "mlearn-v2:word:en:river", true, 200), 20)
+        .unwrap();
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (word_claim(&a, "river"), word_claim(&b, "river")),
+        (Some(true), Some(true)),
+        "(A, B)"
+    );
+}
+#[test]
+fn t17_a_lost_message_in_the_middle_of_a_session_is_filled_by_the_direct_sync() {
+    let (_d, mut a, mut b, peer) = two();
+    let (s, _) = studied(&mut a, "session", 3);
+    let s = answer(&mut a, &s, "one", 102, AttemptQuality::Fluent);
+    let s = next(&mut a, &s, "next-1");
+    let s = answer(&mut a, &s, "two", 202, AttemptQuality::Fluent);
+    let values: Vec<Value> = take(&a, &peer, true, true)
+        .iter()
+        .flat_map(|m| serde_json::from_slice::<Vec<Value>>(m).unwrap())
+        .collect();
+    for v in values
+        .into_iter()
+        .filter(|v| !v["commandId"].as_str().unwrap().starts_with("one-"))
+    {
+        receive(&mut b, &peer, &serde_json::to_vec(&[v]).unwrap()).ok();
+    }
+    both(&mut a, &mut b, &peer);
+    assert_eq!(session(&b, &s.id), Some(s));
+}
+
+/// Answers the previous version recorded name neither their time nor what they followed.
+#[test]
+fn answers_and_a_session_from_the_previous_version_agree_after_the_first_sync() {
+    let (dir, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let (sa, sb) = (
+        start(&mut a, "a", one, practice(one)),
+        start(&mut b, "b", one, practice(one)),
+    );
+    answer(&mut b, &sb, "b", 2000, AttemptQuality::Missed);
+    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
+    drop((a, b));
+    for name in ["a", "b"] {
+        sql(&dir, name, "UPDATE device_journal SET clock=sequence,
+                payload=json_remove(payload,'$.after','$.answer','$.conditions','$.schedule') WHERE kind='review';
+            DELETE FROM review_answers; DELETE FROM review_answers_seen;");
+    }
+    let (mut a, mut b) = (open(&dir, "a"), open(&dir, "b"));
+    both(&mut a, &mut b, &peer);
+    assert_eq!(
+        (assessed(&a, "meaning"), assessed(&b, "meaning")),
+        (Some(false), Some(false)),
+        "(A, B)"
+    );
 }

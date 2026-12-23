@@ -139,7 +139,7 @@ impl ProfileStore {
         command: &ReviewCommand,
         output: &ValidationOutput,
     ) -> Result<ReviewCommit, StorageError> {
-        self.review_capture_from(command, output, None)
+        self.review_capture_from(command, output, None, None)
     }
 
     /// A received capture keeps the result its own device checked.
@@ -148,6 +148,7 @@ impl ProfileStore {
         command: &ReviewCommand,
         output: &ValidationOutput,
         origin: Origin<'_>,
+        received: Option<&review::Received>,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
@@ -156,6 +157,13 @@ impl ProfileStore {
             return Ok(receipt);
         }
         let (mut session, admission) = snapshot(&tx, command)?;
+        if let Some(received) = received {
+            received.condition(&mut session)?;
+        }
+        let conditions = session
+            .encounter
+            .as_ref()
+            .map(|value| value.conditions.clone());
         let ReviewCommand::CaptureResponse {
             mutation,
             encounter_id,
@@ -224,7 +232,7 @@ impl ProfileStore {
             &tx,
             EntryKind::Review,
             &mutation.command_id,
-            &json!({"command": command, "admissions": [], "now": now, "output": output, "after": after}),
+            &json!({"command": command, "admissions": [], "now": now, "output": output, "after": after, "conditions": conditions}),
             None,
             origin,
         )?;

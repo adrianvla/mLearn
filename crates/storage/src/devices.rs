@@ -1,7 +1,13 @@
 //! Paired devices and the device journal: every admitted learner command, in admission
 //! order, with a Lamport device clock. Sync replays these commands on the peer; it never
 //! copies projections.
-use crate::{KnowledgeImport, ProfileStore, StorageError, material_validation::bounded};
+use crate::{
+    KnowledgeImport, ProfileStore, StorageError,
+    exchange::{ReceivedOrigin, SentOrigin},
+    material_validation::bounded,
+    review::Received,
+    review_answers,
+};
 use mlearn_core::{
     ClaimChange, DeviceConflict, DeviceConflictKind, DeviceConflictReason, DevicePeer,
     MaterialContent, MaterialId, ReviewAdmission, ReviewCommand, ReviewSchedule, ReviewStart,
@@ -9,12 +15,13 @@ use mlearn_core::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 /// The latest accepted clock, in microseconds (the year 2223). It leaves room below the largest
 /// integer both ends represent exactly, so a wrong clock elsewhere never uses up this device's.
 const LAST_CLOCK: i64 = 8_000_000_000_000_000;
+const DAY: i64 = 86_400_000_000;
 const BATCH_ENTRIES: usize = 16;
 const BATCH_BYTES: usize = 160 * 1024;
 /// Below the 256 KiB transport message, with room for the envelope and the seal.
@@ -64,8 +71,7 @@ pub(crate) fn migrate(tx: &Connection) -> Result<(), StorageError> {
 /// which that application could not send.
 pub(crate) fn prepare(tx: &Connection) -> Result<(), StorageError> {
     tx.execute_batch(
-        "CREATE TABLE IF NOT EXISTS review_order(attempt_id TEXT PRIMARY KEY, clock INTEGER NOT NULL);
-         CREATE INDEX IF NOT EXISTS review_receipts_session ON review_receipts(session_id, revision);",
+        "CREATE INDEX IF NOT EXISTS review_receipts_session ON review_receipts(session_id, revision);",
     )?;
     let known: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='device_held')",
@@ -92,7 +98,8 @@ pub(crate) fn prepare(tx: &Connection) -> Result<(), StorageError> {
             peer TEXT NOT NULL, relay INTEGER NOT NULL, sequence INTEGER NOT NULL, subject TEXT,
             PRIMARY KEY(peer, relay, sequence));
         CREATE TABLE device_imports(
-            peer TEXT NOT NULL, relay INTEGER NOT NULL, sequence INTEGER NOT NULL, PRIMARY KEY(peer, relay));
+            peer TEXT NOT NULL, relay INTEGER NOT NULL, source TEXT NOT NULL, sequence INTEGER NOT NULL,
+            PRIMARY KEY(peer, relay, source));
         INSERT INTO device_parted SELECT id FROM review_sessions
             WHERE EXISTS(SELECT 1 FROM device_peers)
               AND (json_extract(projection,'$.state') NOT IN ('complete','stopped')
@@ -104,17 +111,29 @@ pub(crate) fn prepare(tx: &Connection) -> Result<(), StorageError> {
 /// The previous version imports items without telling the journal. Runs at every start, because
 /// the learner may have gone back to that version in between.
 fn journal_imports(tx: &Connection) -> Result<(), StorageError> {
-    tx.execute(
-        "INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
-            SELECT 'material_put','snapshot:'||id,
-                json_object('id',id,'content',json(content),'excluded',json(CASE excluded WHEN 0 THEN 'false' ELSE 'true' END),
-                    'exchange',(SELECT json_object('origin',o.origin,'format',o.format,'peerModified',o.peer_modified,
-                        'payload',json(o.payload),'importedAt',o.imported_at) FROM exchange_origins o
-                        WHERE o.material_id=materials.id AND o.imported_revision=materials.revision LIMIT 1)),
-                1,'material:'||id FROM materials
-            WHERE NOT EXISTS(SELECT 1 FROM device_journal WHERE target='material:'||materials.id) ORDER BY id",
-        [],
-    )?;
+    let missing = tx
+        .prepare(
+            "SELECT id,content,excluded,(SELECT o.origin FROM exchange_origins o
+                WHERE o.material_id=materials.id AND o.imported_revision=materials.revision ORDER BY o.origin LIMIT 1)
+             FROM materials
+             WHERE NOT EXISTS(SELECT 1 FROM device_journal WHERE target='material:'||materials.id) ORDER BY id",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<Result<Vec<(String, String, bool, Option<String>)>, _>>()?;
+    for (id, content, excluded, origin) in missing {
+        let content: MaterialContent = serde_json::from_str(&content)?;
+        match origin {
+            Some(origin) => {
+                ReceivedOrigin::read(tx, &origin)?.journal(tx, &id, &content, excluded)?;
+            }
+            None => append_import(
+                tx,
+                &format!("snapshot:{id}"),
+                &json!({"id": id, "content": content, "excluded": excluded}),
+                &format!("material:{id}"),
+            )?,
+        }
+    }
     Ok(())
 }
 
@@ -129,13 +148,16 @@ pub enum EntryKind {
     /// Sent from the imports themselves; never in the journal, which the previous application
     /// could then not send.
     KnowledgeImport,
+    /// Where an imported item came from, sent the same way.
+    ExchangeOrigin,
 }
 
 /// How far a peer has received this device's changes.
 #[derive(Clone, Copy, Debug)]
 pub enum DeviceCursor {
     Journal(i64),
-    Imports(i64),
+    Words(i64),
+    Origins(i64),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -156,7 +178,9 @@ impl EntryKind {
     fn conflict(self) -> DeviceConflictKind {
         match self {
             Self::Claim | Self::KnowledgeImport => DeviceConflictKind::Knowledge,
-            Self::MaterialPut | Self::MaterialRemove => DeviceConflictKind::Material,
+            Self::MaterialPut | Self::MaterialRemove | Self::ExchangeOrigin => {
+                DeviceConflictKind::Material
+            }
             Self::ReviewStart | Self::Review => DeviceConflictKind::Review,
         }
     }
@@ -199,7 +223,8 @@ impl JournalEntry {
             EntryKind::Claim
             | EntryKind::MaterialPut
             | EntryKind::MaterialRemove
-            | EntryKind::KnowledgeImport => None,
+            | EntryKind::KnowledgeImport
+            | EntryKind::ExchangeOrigin => None,
         }
     }
 
@@ -301,13 +326,14 @@ struct MaterialPut {
     content: MaterialContent,
     excluded: bool,
     /// Where an imported item came from, so that importing it here too finds it.
-    exchange: Option<crate::exchange::ReceivedOrigin>,
+    exchange: Option<ReceivedOrigin>,
 }
 #[derive(Deserialize)]
 struct ReviewStarted {
     start: ReviewStart,
     admissions: Vec<ReviewAdmission>,
     now: i64,
+    exhausted: Option<bool>,
 }
 #[derive(Deserialize)]
 struct ReviewApplied {
@@ -316,10 +342,9 @@ struct ReviewApplied {
     now: i64,
     /// The package result of a checked answer; the receiving device never checks it again.
     output: Option<ValidationOutput>,
-    /// The command this one followed on its own device. It applies here only after the same one.
-    after: Option<String>,
-    /// When the card is due next, as the answering device decided.
     schedule: Option<ReviewSchedule>,
+    conditions: Option<Value>,
+    exhausted: Option<bool>,
 }
 
 /// The latest command of a session on this device.
@@ -346,25 +371,71 @@ pub(crate) fn append(
 ) -> Result<(), StorageError> {
     let clock = match origin {
         Some((clock, _)) => clock,
-        // The time, so that the later of two changes wins; but always later than everything seen
-        // here, including changes that still wait, so that a clock set back changes no order.
-        None => {
-            let seen: i64 = tx.query_row(
-                "SELECT max(coalesce((SELECT max(clock) FROM device_journal WHERE clock<=?1),0),
-                    coalesce((SELECT max(json_extract(entry,'$.clock')) FROM device_held
-                        WHERE json_extract(entry,'$.clock') BETWEEN 1 AND ?1),0))",
-                [LAST_CLOCK],
-                |r| r.get(0),
-            )?;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |time| i64::try_from(time.as_micros()).unwrap_or(0));
-            now.min(LAST_CLOCK).max(seen + 1)
-        }
+        None => local_clock(tx, kind, target)?,
     };
     tx.execute(
         "INSERT INTO device_journal(kind,command_id,payload,clock,target,origin) VALUES(?1,?2,?3,?4,?5,?6)",
         params![kind.name()?, command_id, payload.to_string(), clock, target, origin.map(|(_, peer)| peer)],
+    )?;
+    Ok(())
+}
+
+/// The time, so that the later of two changes wins. It is always later than what was seen here,
+/// including changes that still wait, so that a clock set back changes no order. A clock far ahead
+/// is a wrong one: only a change to the same thing, or an answer after such an answer, follows it.
+fn local_clock(
+    tx: &Connection,
+    kind: EntryKind,
+    target: Option<&str>,
+) -> Result<i64, StorageError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| i64::try_from(time.as_micros()).unwrap_or(0))
+        .min(LAST_CLOCK);
+    let plausible = now.saturating_add(DAY).min(LAST_CLOCK);
+    let seen: i64 = tx.query_row(
+        "SELECT max(coalesce((SELECT max(clock) FROM device_journal WHERE clock<=?1),0),
+            coalesce((SELECT max(json_extract(entry,'$.clock')) FROM device_held
+                WHERE json_extract(entry,'$.clock') BETWEEN 1 AND ?1),0))",
+        [plausible],
+        |r| r.get(0),
+    )?;
+    let same: i64 = match (target, kind) {
+        (Some(target), _) => last_clock(tx, target)?,
+        (None, EntryKind::Review) => tx.query_row(
+            "SELECT coalesce(max(clock),0) FROM device_journal WHERE clock>?1 AND kind='review'",
+            [plausible],
+            |r| r.get(0),
+        )?,
+        _ => 0,
+    };
+    Ok(now.max(seen + 1).max(same + 1).min(LAST_CLOCK))
+}
+
+fn last_clock(tx: &Connection, target: &str) -> Result<i64, StorageError> {
+    Ok(tx.query_row(
+        "SELECT coalesce(max(clock),0) FROM device_journal WHERE target=?1",
+        [target],
+        |r| r.get(0),
+    )?)
+}
+
+/// Journals a content that was imported. It counts directly after what the item was before, so
+/// what the learner changed meanwhile on any device is later and stays.
+pub(crate) fn append_import(
+    tx: &Connection,
+    command_id: &str,
+    payload: &Value,
+    target: &str,
+) -> Result<(), StorageError> {
+    tx.execute(
+        "INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target) VALUES('material_put',?1,?2,?3,?4)",
+        params![
+            command_id,
+            payload.to_string(),
+            (last_clock(tx, target)? + 1).min(LAST_CLOCK),
+            target
+        ],
     )?;
     Ok(())
 }
@@ -414,13 +485,57 @@ fn hold(
     entry: &str,
     session: Option<&str>,
     reason: DeviceConflictReason,
-) -> Result<(), StorageError> {
-    db.execute(
+) -> Result<bool, StorageError> {
+    let held = db.execute(
         "INSERT OR IGNORE INTO device_held(peer,kind,command_id,entry,session_id,reason,at)
          VALUES(?1,?2,?3,?4,?5,?6,unixepoch())",
         params![peer, kind, command_id, entry, session, label(reason)?],
     )?;
-    Ok(())
+    Ok(held == 1)
+}
+
+fn held(
+    db: &Connection,
+    filter: &str,
+    value: &str,
+) -> Result<Vec<(i64, String, JournalEntry)>, StorageError> {
+    let mut statement = db.prepare(&format!(
+        "SELECT sequence,peer,entry FROM device_held WHERE {filter} ORDER BY sequence"
+    ))?;
+    let rows = statement
+        .query_map([value], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
+        })?
+        .collect::<Result<Vec<(i64, String, String)>, _>>()?;
+    // An entry this version still cannot read stays where it is.
+    Ok(rows
+        .into_iter()
+        .filter_map(|(sequence, peer, entry)| {
+            Some((sequence, peer, serde_json::from_str(&entry).ok()?))
+        })
+        .collect())
+}
+
+const HELD_FOLLOWERS: &str = "kind='review' AND json_extract(entry,'$.payload.after')=?1";
+
+/// The first kept command of the branch this one belongs to.
+fn branch(db: &Connection, command_id: &str) -> Result<String, StorageError> {
+    let mut first = command_id.to_owned();
+    loop {
+        let before: Option<String> = db
+            .query_row(
+                "SELECT json_extract(h.entry,'$.payload.after') FROM device_held h
+                 WHERE h.kind='review' AND h.command_id=?1 AND EXISTS(SELECT 1 FROM device_held b
+                    WHERE b.kind='review' AND b.command_id=json_extract(h.entry,'$.payload.after'))",
+                [&first],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match before {
+            Some(before) => first = before,
+            None => return Ok(first),
+        }
+    }
 }
 
 fn label(value: impl Serialize) -> Result<String, StorageError> {
@@ -470,7 +585,7 @@ impl ProfileStore {
                 SELECT CASE WHEN kind='claim' THEN 'knowledge' WHEN kind IN ('material_put','material_remove') THEN 'material'
                     WHEN kind IN ('review_start','review') THEN 'review' ELSE 'other' END,
                     CASE WHEN sum(reason='diverged')>0 THEN 'diverged' ELSE max(reason) END,
-                    max(at),max(sequence) FROM device_held GROUP BY coalesce(session_id,sequence))
+                    max(at),max(sequence) FROM device_held WHERE kind<>'exchange_origin' GROUP BY coalesce(session_id,sequence))
              ORDER BY at DESC,position DESC LIMIT 20",
         )?;
         let rows = stmt
@@ -590,12 +705,15 @@ impl ProfileStore {
         {
             let payload: String = row.get(3)?;
             let sequence: i64 = row.get(0)?;
-            let entry = JournalEntry {
+            let mut entry = JournalEntry {
                 kind: serde_json::from_value(Value::String(row.get(1)?))?,
                 command_id: row.get(2)?,
                 payload: serde_json::from_str(&payload)?,
                 clock: row.get(4)?,
             };
+            if entry.kind == EntryKind::Review && entry.after().is_none() {
+                entry.payload["after"] = json!(self.preceding(&entry.command_id)?);
+            }
             if !current && self.withhold(peer, relay, sequence, &entry)? {
                 continue;
             }
@@ -612,41 +730,85 @@ impl ProfileStore {
         Ok((DeviceCursor::Journal(end), batch))
     }
 
+    /// The command before this one in its session, for one the previous version journaled.
+    fn preceding(&self, command_id: &str) -> Result<Option<String>, StorageError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT b.command_id FROM review_receipts r JOIN review_receipts b
+                    ON b.session_id=r.session_id AND b.revision<r.revision
+                 WHERE r.command_id=?1 ORDER BY b.revision DESC LIMIT 1",
+                [command_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     fn import_batch(
         &self,
         peer: &str,
         relay: bool,
     ) -> Result<(DeviceCursor, Vec<JournalEntry>), StorageError> {
-        let mut statement = self.connection.prepare(
-            "SELECT rowid,origin,imported_at FROM knowledge_imports
-             WHERE rowid>coalesce((SELECT sequence FROM device_imports WHERE peer=?1 AND relay=?2),0)
-             ORDER BY rowid LIMIT ?3",
-        )?;
-        let rows = statement
-            .query_map(params![peer, relay, BATCH_ENTRIES as i64], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        let (end, batch) = self.imports(peer, relay, "words", "knowledge_imports", |origin| {
+            Ok(JournalEntry {
+                kind: EntryKind::KnowledgeImport,
+                command_id: import_command(origin),
+                payload: serde_json::to_value(ImportedWord {
+                    record: self.knowledge_import(origin)?,
+                    imported_at: self.connection.query_row(
+                        "SELECT imported_at FROM knowledge_imports WHERE origin=?1",
+                        [origin],
+                        |r| r.get(0),
+                    )?,
+                })?,
+                clock: 1,
+            })
+        })?;
+        if !batch.is_empty() {
+            return Ok((DeviceCursor::Words(end), batch));
+        }
+        let (end, batch) = self.imports(peer, relay, "origins", "exchange_origins", |origin| {
+            Ok(JournalEntry {
+                kind: EntryKind::ExchangeOrigin,
+                command_id: import_command(&format!("origin:{origin}")),
+                payload: serde_json::to_value(SentOrigin::read(&self.connection, origin)?)?,
+                clock: 1,
+            })
+        })?;
+        Ok((DeviceCursor::Origins(end), batch))
+    }
+
+    fn imports(
+        &self,
+        peer: &str,
+        relay: bool,
+        source: &str,
+        table: &str,
+        entry: impl Fn(&str) -> Result<JournalEntry, StorageError>,
+    ) -> Result<(i64, Vec<JournalEntry>), StorageError> {
+        let rows = self
+            .connection
+            .prepare(&format!(
+                "SELECT rowid,origin FROM {table}
+                 WHERE rowid>coalesce((SELECT sequence FROM device_imports WHERE peer=?1 AND relay=?2 AND source=?3),0)
+                 ORDER BY rowid LIMIT ?4"
+            ))?
+            .query_map(params![peer, relay, source, BATCH_ENTRIES as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?))
             })?
-            .collect::<Result<Vec<(i64, String, i64)>, _>>()?;
+            .collect::<Result<Vec<(i64, String)>, _>>()?;
         let (mut end, mut bytes, mut batch) = (0, 0, Vec::new());
-        for (sequence, origin, imported_at) in rows {
-            let payload = serde_json::to_value(ImportedWord {
-                record: self.knowledge_import(&origin)?,
-                imported_at,
-            })?;
-            let size = payload.to_string().len();
+        for (sequence, origin) in rows {
+            let entry = entry(&origin)?;
+            let size = entry.payload.to_string().len();
             if !batch.is_empty() && bytes + size > BATCH_BYTES {
                 break;
             }
             bytes += size;
             end = sequence;
-            batch.push(JournalEntry {
-                kind: EntryKind::KnowledgeImport,
-                command_id: import_command(&origin),
-                payload,
-                clock: 1,
-            });
+            batch.push(entry);
         }
-        Ok((DeviceCursor::Imports(end), batch))
+        Ok((end, batch))
     }
 
     fn withhold(
@@ -782,6 +944,13 @@ impl ProfileStore {
         end: DeviceCursor,
         relay: bool,
     ) -> Result<(), StorageError> {
+        let imports = |source: &str, end: i64| {
+            self.connection.execute(
+                "INSERT INTO device_imports(peer,relay,source,sequence) VALUES(?1,?2,?3,?4)
+                 ON CONFLICT(peer,relay,source) DO UPDATE SET sequence=max(sequence,excluded.sequence)",
+                params![peer, relay, source, end],
+            )
+        };
         match end {
             DeviceCursor::Journal(end) => self.connection.execute(
                 if relay {
@@ -791,11 +960,8 @@ impl ProfileStore {
                 },
                 params![peer, end],
             )?,
-            DeviceCursor::Imports(end) => self.connection.execute(
-                "INSERT INTO device_imports(peer,relay,sequence) VALUES(?1,?2,?3)
-                 ON CONFLICT(peer,relay) DO UPDATE SET sequence=max(sequence,excluded.sequence)",
-                params![peer, relay, end],
-            )?,
+            DeviceCursor::Words(end) => imports("words", end)?,
+            DeviceCursor::Origins(end) => imports("origins", end)?,
         };
         Ok(())
     }
@@ -830,7 +996,7 @@ impl ProfileStore {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        hold(
+        let new = hold(
             &tx,
             peer,
             &entry.kind.name()?,
@@ -839,6 +1005,25 @@ impl ProfileStore {
             session.as_deref(),
             reason,
         )?;
+        // The answers of another branch count, though its commands never act on this one.
+        let mut apart = Vec::new();
+        if new && entry.kind == EntryKind::Review && reason == DeviceConflictReason::Diverged {
+            apart.push(entry.clone());
+        }
+        while let Some(entry) = apart.pop() {
+            review_answers::elsewhere(&tx, &entry, &branch(&tx, &entry.command_id)?)?;
+            for (sequence, _, follower) in held(
+                &tx,
+                &format!("{HELD_FOLLOWERS} AND reason='unavailable'"),
+                &entry.command_id,
+            )? {
+                tx.execute(
+                    "UPDATE device_held SET reason='diverged' WHERE sequence=?1",
+                    [sequence],
+                )?;
+                apart.push(follower);
+            }
+        }
         if let Some(session) = session
             && entry.after().is_none()
         {
@@ -869,6 +1054,7 @@ impl ProfileStore {
             None,
             DeviceConflictReason::Newer,
         )
+        .map(drop)
     }
 
     /// Applies kept entries whose missing item, picture, language or application version has arrived.
@@ -972,21 +1158,7 @@ impl ProfileStore {
         filter: &str,
         value: &str,
     ) -> Result<Vec<(i64, String, JournalEntry)>, StorageError> {
-        let mut statement = self.connection.prepare(&format!(
-            "SELECT sequence,peer,entry FROM device_held WHERE {filter} ORDER BY sequence"
-        ))?;
-        let rows = statement
-            .query_map([value], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
-            })?
-            .collect::<Result<Vec<(i64, String, String)>, _>>()?;
-        // An entry this version still cannot read stays where it is.
-        Ok(rows
-            .into_iter()
-            .filter_map(|(sequence, peer, entry)| {
-                Some((sequence, peer, serde_json::from_str(&entry).ok()?))
-            })
-            .collect())
+        held(&self.connection, filter, value)
     }
 
     /// Admits one received entry, or keeps it whole and lists it. Only a failure of this device's
@@ -1062,6 +1234,10 @@ impl ProfileStore {
                 self.import_knowledge(&word.record, word.imported_at)
                     .map(drop)
             }
+            EntryKind::ExchangeOrigin => {
+                serde_json::from_value::<SentOrigin>(entry.payload.clone())?
+                    .receive(&self.connection)
+            }
             EntryKind::ReviewStart => {
                 serde_json::from_value::<ReviewStarted>(entry.payload.clone())
                     .map_err(StorageError::from)
@@ -1078,6 +1254,7 @@ impl ProfileStore {
                             &started.admissions,
                             started.now,
                             origin,
+                            started.exhausted.unwrap_or(false),
                         )
                         .map(drop)
                     })
@@ -1092,14 +1269,24 @@ impl ProfileStore {
                             "Review entry does not match its command".into(),
                         ));
                     }
+                    let received = Received {
+                        schedule: applied.schedule,
+                        conditions: applied.conditions,
+                        exhausted: applied.exhausted,
+                    };
                     match &applied.output {
-                        Some(output) => self.review_capture_from(&applied.command, output, origin),
+                        Some(output) => self.review_capture_from(
+                            &applied.command,
+                            output,
+                            origin,
+                            Some(&received),
+                        ),
                         None => self.review_mutate(
                             &applied.command,
                             &applied.admissions,
                             applied.now,
                             origin,
-                            applied.schedule.as_ref(),
+                            Some(&received),
                         ),
                     }
                     .map(drop)
@@ -1201,28 +1388,31 @@ impl ProfileStore {
                         &entry.command_id,
                         DeviceConflictReason::Superseded,
                     )?;
-                } else if let Some(revision) = current {
-                    crate::material::write_revision(
-                        &tx,
-                        &id.0,
-                        next(revision)?,
-                        put.excluded,
-                        &put.content,
-                    )?;
                 } else {
-                    crate::material::insert_material(&tx, &id.0, &put.content, &[])?;
-                    if put.excluded {
-                        tx.execute("UPDATE materials SET excluded=1 WHERE id=?1", [&id.0])?;
+                    if let Some(revision) = current {
+                        crate::material::write_revision(
+                            &tx,
+                            &id.0,
+                            next(revision)?,
+                            put.excluded,
+                            &put.content,
+                        )?;
+                    } else {
+                        crate::material::insert_material(&tx, &id.0, &put.content, &[])?;
+                        if put.excluded {
+                            tx.execute("UPDATE materials SET excluded=1 WHERE id=?1", [&id.0])?;
+                        }
                     }
-                }
-                if let Some(origin) = &put.exchange {
-                    crate::exchange::receive_origin(&tx, origin, &id.0)?;
+                    if let Some(origin) = &put.exchange {
+                        origin.applied(&tx, &id.0)?;
+                    }
                 }
             }
             EntryKind::Claim
             | EntryKind::ReviewStart
             | EntryKind::Review
-            | EntryKind::KnowledgeImport => {
+            | EntryKind::KnowledgeImport
+            | EntryKind::ExchangeOrigin => {
                 return Err(StorageError::Invalid("Not a Material entry".into()));
             }
         }

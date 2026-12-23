@@ -218,11 +218,11 @@ fn last_target(admissions: &[ReviewAdmission]) -> Result<String, StorageError> {
 pub(crate) fn start(
     db: &Connection,
     session: &ReviewSession,
-    received: Option<&[ReviewAdmission]>,
+    received: Option<(&[ReviewAdmission], bool)>,
 ) -> Result<(), StorageError> {
     let (selection_id, capabilities) = mode(&session.mode)?;
     let (after, exhausted) = match received {
-        Some(admissions) => (last_target(admissions)?, false),
+        Some((admissions, exhausted)) => (last_target(admissions)?, exhausted),
         None => {
             let item = first(db, selection_id, capabilities)?;
             let exhausted = !has_later(db, selection_id, &item.target_id)?;
@@ -249,7 +249,7 @@ pub(crate) fn append(
     db: &Connection,
     session: &ReviewSession,
     admissions: &[ReviewAdmission],
-    received: bool,
+    received: Option<bool>,
 ) -> Result<(), StorageError> {
     let (selection_id, _) = mode(&session.mode)?;
     let (_, exhausted) = scope(db, session)?;
@@ -261,10 +261,14 @@ pub(crate) fn append(
         }
         return Ok(());
     }
-    if received && admissions.is_empty() {
+    if received.is_some() && admissions.is_empty() {
+        db.execute(
+            "UPDATE review_collection_scopes SET exhausted=?2 WHERE session_id=?1",
+            params![session.id.0, received],
+        )?;
         return Ok(());
     }
-    let after = if received {
+    let after = if received.is_some() {
         last_target(admissions)?
     } else {
         let item = candidate(db, session)?
@@ -310,7 +314,11 @@ pub(crate) fn append(
             ],
         )?;
     }
-    let exhausted = !received && !has_later(db, selection_id, &after)?;
+    // Whether more follows is what the device that made the selection says.
+    let exhausted = match received {
+        Some(exhausted) => exhausted,
+        None => !has_later(db, selection_id, &after)?,
+    };
     db.execute(
         "UPDATE review_collection_scopes SET after_id=?2,exhausted=?3 WHERE session_id=?1",
         params![session.id.0, after, exhausted],

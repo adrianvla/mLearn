@@ -176,6 +176,16 @@ pub(crate) fn update_in_transaction(
     command: &MaterialEdit,
     media: &[PreparedAuthoredMedia],
 ) -> Result<MaterialWriteResult, StorageError> {
+    update(tx, command, media, None)
+}
+
+/// `imported` is the origin of a change that a file or another application made, not the learner.
+pub(crate) fn update(
+    tx: &Connection,
+    command: &MaterialEdit,
+    media: &[PreparedAuthoredMedia],
+    imported: Option<&crate::exchange::ReceivedOrigin>,
+) -> Result<MaterialWriteResult, StorageError> {
         bounded(&command.command_id, 128)?;
         bounded(&command.id.0, 512)?;
         let digest = digest("update", &serde_json::to_vec(command)?);
@@ -195,9 +205,12 @@ pub(crate) fn update_in_transaction(
             register_media(tx, &asset.media)?;
         }
         write_revision(tx, &command.id.0, revision, command.excluded, &value)?;
-        append(tx, EntryKind::MaterialPut, &command.command_id,
-            &json!({"id": command.id, "content": &*value, "excluded": command.excluded}),
-            Some(format!("material:{}", command.id.0).as_str()), None)?;
+        match imported {
+            Some(origin) => origin.journal(tx, &command.id.0, &value, command.excluded)?,
+            None => append(tx, EntryKind::MaterialPut, &command.command_id,
+                &json!({"id": command.id, "content": &*value, "excluded": command.excluded}),
+                Some(format!("material:{}", command.id.0).as_str()), None)?,
+        }
         let previous = Receipt {
             digest,
             item_id: Some(command.id.0.clone()),

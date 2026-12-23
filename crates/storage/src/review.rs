@@ -1,7 +1,7 @@
 use crate::{
     ProfileStore, StorageError,
     devices::{EntryKind, Origin, append, latest},
-    review_admission, review_read,
+    review_admission, review_answers, review_read,
     review_receipts::{commit, identity, receipt},
     review_state,
 };
@@ -55,25 +55,29 @@ pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), Storag
     Ok(())
 }
 
-/// The next date of an answered card. A received answer keeps the date its own device chose, unless
-/// a later answer already decided here; so the later answer decides on every device.
-fn answered(
-    db: &Connection,
-    session: &ReviewSession,
-    command: &ReviewCommand,
-    received: Option<&ReviewSchedule>,
-) -> Result<Option<ReviewSchedule>, StorageError> {
-    let ReviewCommand::Submit { response, .. } = command else { return Ok(None) };
-    if !session.mode.is_scheduled() {
-        return Ok(None);
+/// What the answering device decided, for a command received from it.
+#[derive(Default)]
+pub(crate) struct Received {
+    pub schedule: Option<ReviewSchedule>,
+    /// The conditions the learner answered under there, not what was seen here since.
+    pub conditions: Option<serde_json::Value>,
+    pub exhausted: Option<bool>,
+}
+
+impl Received {
+    pub(crate) fn condition(&self, session: &mut ReviewSession) -> Result<(), StorageError> {
+        if let (Some(conditions), Some(encounter)) = (&self.conditions, session.encounter.as_mut()) {
+            encounter.conditions = serde_json::from_value(conditions.clone())?;
+        }
+        Ok(())
     }
-    let admission = review_read::admission(db, &response.encounter_id)?;
-    let current = review_read::schedule(db, &admission)?;
-    let Some(received) = received else { return Ok(current) };
-    if current.is_some_and(|schedule| schedule.owner_attempt == received.owner_attempt) {
-        crate::review_evidence::write_schedule(db, &admission, Some(received))?;
-    }
-    Ok(Some(received.clone()))
+}
+
+/// Whether a collection Practice has admitted its last item; other sessions do not say.
+fn exhausted(db: &Connection, session: &ReviewSession) -> Result<Option<bool>, StorageError> {
+    matches!(session.mode, ReviewMode::CollectionPractice { .. })
+        .then(|| crate::review_collection_practice::exhausted(db, &session.id))
+        .transpose()
 }
 
 impl ProfileStore {
@@ -90,7 +94,7 @@ impl ProfileStore {
         admissions: &[ReviewAdmission],
         now: i64,
     ) -> Result<ReviewCommit, StorageError> {
-        self.review_start_from(start, admissions, now, None)
+        self.review_start_from(start, admissions, now, None, false)
     }
 
     pub(crate) fn review_start_from(
@@ -99,6 +103,7 @@ impl ProfileStore {
         admissions: &[ReviewAdmission],
         now: i64,
         origin: Origin<'_>,
+        last: bool,
     ) -> Result<ReviewCommit, StorageError> {
         let command = ReviewCommand::Start {
             start: start.clone(),
@@ -243,7 +248,7 @@ impl ProfileStore {
         )?;
         match &session.mode {
             ReviewMode::CollectionPractice { .. } => {
-                crate::review_collection_practice::start(&tx, &session, origin.map(|_| admissions))?;
+                crate::review_collection_practice::start(&tx, &session, origin.map(|_| (admissions, last)))?;
             }
             ReviewMode::Assessment { query, sections } => {
                 crate::assessment::start(&tx, &session.id, query, sections, now, origin.is_some())?;
@@ -286,7 +291,7 @@ impl ProfileStore {
         crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, &command, &session)?;
         append(&tx, EntryKind::ReviewStart, &start.command_id,
-            &json!({"start": start, "admissions": admissions, "now": now}), None, origin)?;
+            &json!({"start": start, "admissions": admissions, "now": now, "exhausted": exhausted(&tx, &session)?}), None, origin)?;
         tx.commit()?;
         Ok(result)
     }
@@ -354,7 +359,7 @@ impl ProfileStore {
         admissions: &[ReviewAdmission],
         now: i64,
         origin: Origin<'_>,
-        received: Option<&ReviewSchedule>,
+        received: Option<&Received>,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
@@ -386,7 +391,8 @@ impl ProfileStore {
         if matches!(session.mode, ReviewMode::CollectionPractice { .. })
             && matches!(command, ReviewCommand::Next { .. })
         {
-            crate::review_collection_practice::append(&tx, &session, admissions, origin.is_some())?;
+            let received = origin.map(|_| received.and_then(|value| value.exhausted).unwrap_or(false));
+            crate::review_collection_practice::append(&tx, &session, admissions, received)?;
         } else if admissions.len() > 1 {
             return Err(StorageError::Invalid(
                 "Unexpected Review admission batch".into(),
@@ -404,25 +410,26 @@ impl ProfileStore {
                 ));
             }
         }
+        if let Some(received) = received {
+            received.condition(&mut session)?;
+        }
+        let conditions = session.encounter.as_ref().map(|value| value.conditions.clone());
         advance_revision(&mut session)?;
         review_state::apply(&tx, &mut session, command, admission, now)?;
         crate::history::track(&tx, &session, now)?;
         if matches!(command, ReviewCommand::Submit { .. } | ReviewCommand::Undo { .. } | ReviewCommand::Correct { .. }) {
             crate::managed::record(&tx, &session, identity(command).0)?;
         }
-        let schedule = answered(&tx, &session, command, received)?;
+        let decided = review_answers::decide(&tx, &session, command, received.and_then(|value| value.schedule.as_ref()))?;
         let after = latest(&tx, &session.id.0)?;
         let result = commit(&tx, command, &session)?;
         append(&tx, EntryKind::Review, identity(command).0,
-            &json!({"command": command, "admissions": admissions, "now": now, "after": after, "schedule": schedule}), None, origin)?;
-        if matches!(command, ReviewCommand::Submit { .. } | ReviewCommand::Correct { .. }) {
-            // The order all devices agree on: the latest answer counts, not the last to arrive.
-            tx.execute(
-                "INSERT OR REPLACE INTO review_order(attempt_id,clock)
-                 SELECT s.last_attempt,j.clock FROM review_sessions s,device_journal j
-                 WHERE s.id=?1 AND s.last_attempt IS NOT NULL AND j.kind='review' AND j.command_id=?2",
-                params![session.id.0, identity(command).0],
-            )?;
+            &json!({"command": command, "admissions": admissions, "now": now, "after": after, "conditions": conditions,
+                "schedule": decided.as_ref().and_then(|value| value.schedule.as_ref()),
+                "answer": decided.as_ref().map(|value| &value.answer),
+                "exhausted": exhausted(&tx, &session)?}), None, origin)?;
+        if let Some(decided) = &decided {
+            review_answers::record(&tx, command, identity(command).0, now, decided)?;
         }
         tx.commit()?;
         Ok(result)

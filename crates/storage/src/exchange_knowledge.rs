@@ -149,20 +149,54 @@ pub(crate) fn imported(db: &Connection, key: &KnowledgeKey) -> Result<Option<Imp
     }))
 }
 
-/// Whether the current claim comes from an import that was stated before this one.
-fn states_later(db: &Connection, record: &KnowledgeImport, target: &str) -> Result<bool, StorageError> {
+/// The claim on one target follows the latest statement of all imports about it. What the learner
+/// said or withdrew in this application stands above them.
+fn settle_claim(db: &Connection, record: &KnowledgeImport, target: &str, imported: bool, revision: u32) -> Result<(), StorageError> {
+    let current: Option<(Option<bool>, u32)> = read_claim(db, record, target)?;
+    if current.is_some() && !imported {
+        return Ok(());
+    }
+    let key = params![record.package_id, target, record.capability];
+    let latest: Option<(String, bool)> = db
+        .query_row(
+            "SELECT k.origin,k.status='known' FROM knowledge_import_targets t JOIN knowledge_imports k ON k.origin=t.origin
+             WHERE t.package_id=?1 AND t.target_id=?2 AND t.capability=?3 AND t.exact=1
+               AND k.kind='assertion' AND k.status IN('known','unknown')
+             ORDER BY coalesce(k.at_ms,0) DESC,k.origin DESC LIMIT 1",
+            key,
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((origin, claim)) = latest else {
+        db.execute("DELETE FROM claims WHERE package_id=?1 AND target_id=?2 AND capability=?3", key)?;
+        return Ok(());
+    };
+    let revision = match current {
+        Some((Some(held), held_at)) if held == claim => {
+            db.execute("UPDATE knowledge_imports SET claim_revision=NULL WHERE claim_revision=?1", [held_at])?;
+            held_at
+        }
+        _ => {
+            db.execute(
+                "INSERT INTO claims(package_id,target_id,capability,claim,revision) VALUES(?1,?2,?3,?4,?5)
+                 ON CONFLICT(package_id,target_id,capability) DO UPDATE SET claim=excluded.claim,revision=excluded.revision",
+                params![record.package_id, target, record.capability, claim, revision],
+            )?;
+            revision
+        }
+    };
+    db.execute("UPDATE knowledge_imports SET claim_revision=?2 WHERE origin=?1", params![origin, revision])?;
+    Ok(())
+}
+
+fn read_claim(db: &Connection, record: &KnowledgeImport, target: &str) -> Result<Option<(Option<bool>, u32)>, StorageError> {
     Ok(db
         .query_row(
-            "SELECT (coalesce(?4,0),?5)>(coalesce(k.at_ms,0),k.origin) FROM claims c
-             JOIN knowledge_imports k ON k.claim_revision=c.revision
-             JOIN knowledge_import_targets t ON t.origin=k.origin AND t.package_id=c.package_id
-                AND t.target_id=c.target_id AND t.capability=c.capability
-             WHERE c.package_id=?1 AND c.target_id=?2 AND c.capability=?3",
-            params![record.package_id, target, record.capability, record.at_ms, record.origin],
-            |r| r.get(0),
+            "SELECT claim,revision FROM claims WHERE package_id=?1 AND target_id=?2 AND capability=?3",
+            params![record.package_id, target, record.capability],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .optional()?
-        .unwrap_or(false))
+        .optional()?)
 }
 
 impl ProfileStore {
@@ -173,17 +207,19 @@ impl ProfileStore {
     }
 
     /// Records one word's imported knowledge in one transaction. Rerunning the same origin
-    /// changes nothing. Where two imports disagree, the one stated later counts, here and on the
+    /// changes nothing; a later statement of it replaces the earlier one. Where two imports disagree, the one stated later counts, here and on the
     /// other device; what the learner said in this application stands above either.
     pub fn import_knowledge(&mut self, record: &KnowledgeImport, now_ms: i64) -> Result<KnowledgeImportOutcome, StorageError> {
         let payload = validate(record)?;
         let tx = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let known: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM knowledge_imports WHERE origin=?1)",
-            [&record.origin],
-            |r| r.get(0),
-        )?;
-        if known {
+        let earlier: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT coalesce(at_ms,0),payload FROM knowledge_imports WHERE origin=?1",
+                [&record.origin],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if earlier.is_some_and(|earlier| (record.at_ms.unwrap_or(0), payload.clone()) <= earlier) {
             return Ok(KnowledgeImportOutcome::Present);
         }
         tx.execute("UPDATE knowledge_revision SET revision=revision+1 WHERE id=1", [])?;
@@ -193,39 +229,25 @@ impl ProfileStore {
             (KnowledgeImportKind::Assertion, Some(ImportedKnowledgeStatus::Unknown)) => Some(false),
             _ => None,
         };
-        let mut outcome = KnowledgeImportOutcome::Created;
-        let mut claim_revision = None;
-        if let (Some(claim), [target]) = (stated, record.targets.as_slice()) {
-            // A withdrawn assertion is still an explicit local decision.
-            let current: Option<Option<bool>> = tx
-                .query_row(
-                    "SELECT claim FROM claims WHERE package_id=?1 AND target_id=?2 AND capability=?3",
-                    params![record.package_id, target, record.capability],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            match current {
-                None => {
-                    tx.execute(
-                        "INSERT INTO claims(package_id,target_id,capability,claim,revision) VALUES(?1,?2,?3,?4,?5)",
-                        params![record.package_id, target, record.capability, claim, revision],
-                    )?;
-                    claim_revision = Some(revision);
-                }
-                Some(_) if states_later(&tx, record, target)? => {
-                    tx.execute(
-                        "UPDATE claims SET claim=?4,revision=?5 WHERE package_id=?1 AND target_id=?2 AND capability=?3",
-                        params![record.package_id, target, record.capability, claim, revision],
-                    )?;
-                    claim_revision = Some(revision);
-                }
-                Some(Some(current)) if current == claim => {}
-                Some(_) => outcome = KnowledgeImportOutcome::Conflict,
-            }
-        }
+        let one = match record.targets.as_slice() {
+            [target] => Some(target),
+            _ => None,
+        };
+        let imported: bool = match one.map(|target| read_claim(&tx, record, target)).transpose()?.flatten() {
+            Some((_, held_at)) => tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM knowledge_imports WHERE claim_revision=?1)",
+                [held_at],
+                |r| r.get(0),
+            )?,
+            None => false,
+        };
+        // A new place at the end, so that a replaced statement is sent to every device again.
+        let place: i64 = tx.query_row("SELECT coalesce(max(rowid),0)+1 FROM knowledge_imports", [], |r| r.get(0))?;
+        tx.execute("DELETE FROM knowledge_import_targets WHERE origin=?1", [&record.origin])?;
+        tx.execute("DELETE FROM knowledge_imports WHERE origin=?1", [&record.origin])?;
         tx.execute(
-            "INSERT INTO knowledge_imports(origin,format,language,package_id,word,kind,status,at_ms,seen,capability,
-                claim_revision,outcome,payload,imported_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+            "INSERT INTO knowledge_imports(rowid,origin,format,language,package_id,word,kind,status,at_ms,seen,capability,
+                outcome,payload,imported_at) VALUES(?13,?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'created',?11,?12)",
             params![
                 record.origin,
                 format_name(record.format),
@@ -237,14 +259,9 @@ impl ProfileStore {
                 record.at_ms,
                 record.seen,
                 record.capability,
-                claim_revision,
-                match outcome {
-                    KnowledgeImportOutcome::Created => "created",
-                    KnowledgeImportOutcome::Present => "present",
-                    KnowledgeImportOutcome::Conflict => "conflict",
-                },
                 payload,
                 now_ms,
+                place,
             ],
         )?;
         let exact = record.targets.len() == 1;
@@ -253,6 +270,15 @@ impl ProfileStore {
                 "INSERT OR IGNORE INTO knowledge_import_targets(origin,package_id,target_id,capability,exact) VALUES(?1,?2,?3,?4,?5)",
                 params![record.origin, record.package_id, target, record.capability, exact],
             )?;
+        }
+        let mut outcome = KnowledgeImportOutcome::Created;
+        if let Some(target) = one {
+            settle_claim(&tx, record, target, imported, revision)?;
+            let claim = read_claim(&tx, record, target)?.and_then(|(claim, _)| claim);
+            if stated.is_some() && claim != stated {
+                outcome = KnowledgeImportOutcome::Conflict;
+                tx.execute("UPDATE knowledge_imports SET outcome='conflict' WHERE origin=?1", [&record.origin])?;
+            }
         }
         tx.commit()?;
         Ok(outcome)

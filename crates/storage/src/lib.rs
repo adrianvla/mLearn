@@ -43,6 +43,7 @@ mod prediction;
 mod progress;
 mod review;
 mod review_admission;
+mod review_answers;
 mod review_attempt;
 mod review_calibration;
 mod review_capture;
@@ -209,6 +210,7 @@ impl ProfileStore {
             managed::migrate(&transaction)?;
             transaction.pragma_update(None, "user_version", MANAGED_SCHEMA)?;
         }
+        review_answers::prepare(&transaction)?;
         devices::prepare(&transaction)?;
         backup::prepare(&transaction)?;
         // Schema version and initial row become durable together, including first startup.

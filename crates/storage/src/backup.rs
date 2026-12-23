@@ -26,6 +26,13 @@ fn columns(db: &Connection) -> Result<BTreeSet<(String, String)>, StorageError> 
         .collect::<Result<_, _>>()?)
 }
 
+fn programs(db: &Connection) -> Result<BTreeSet<(String, String)>, StorageError> {
+    Ok(db
+        .prepare("SELECT name,sql FROM sqlite_schema WHERE type IN ('trigger','view')")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?)
+}
+
 /// Brings an unpacked copy up to date and checks that it is a whole profile. Only for a copy in a
 /// staging folder: it changes the file.
 pub fn complete_copy(path: &Path) -> Result<(), StorageError> {
@@ -134,6 +141,10 @@ pub fn check_copy(path: &Path) -> Result<BackupCounts, StorageError> {
     let version: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if version > MANAGED_SCHEMA {
         return Err(StorageError::Newer);
+    }
+    // A trigger or view that mLearn does not make could change what is read or written later.
+    if !programs(&db)?.is_subset(&programs(&ProfileStore::open(Path::new(":memory:"))?.connection)?) {
+        return Err(StorageError::Invalid("The profile copy is damaged".into()));
     }
     let sound: String = db.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
     let dangling: i64 = db.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {

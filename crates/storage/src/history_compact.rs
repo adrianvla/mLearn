@@ -93,10 +93,9 @@ fn transfer(db: &Connection, cutoff: i64) -> Result<(), StorageError> {
          FROM review_attempts a JOIN review_observations o ON o.attempt_id=a.id
          WHERE a.session_id IN history_batch AND a.active=1 AND o.assessed IS NOT NULL
          ON CONFLICT DO UPDATE SET sequence=excluded.sequence,attempt=excluded.attempt,assessed=excluded.assessed
-            WHERE excluded.sequence>history_latest.sequence;
+            WHERE (coalesce((SELECT clock FROM review_answers WHERE answer=excluded.attempt),0),excluded.sequence)
+                >(coalesce((SELECT clock FROM review_answers WHERE answer=history_latest.attempt),0),history_latest.sequence);
          DELETE FROM review_observations WHERE attempt_id IN
-            (SELECT id FROM review_attempts WHERE session_id IN history_batch);
-         DELETE FROM review_order WHERE attempt_id IN
             (SELECT id FROM review_attempts WHERE session_id IN history_batch);
          DELETE FROM review_attempts WHERE session_id IN history_batch;
          DELETE FROM review_disclosures WHERE encounter_id IN

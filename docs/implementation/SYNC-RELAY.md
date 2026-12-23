@@ -4,7 +4,8 @@ mLearn devices sync learner commands, not screens. Each profile keeps a device j
 (`crates/storage/src/devices.rs`): every admitted claim, Material write or removal, and
 Review command, in admission order, with a device clock: the time in microseconds, but always
 later than every change this device has seen. The later tap therefore wins, and a clock set back
-never reorders what a device already knows. The previous application counted instead of using
+never reorders what a device already knows. A time more than a day ahead is a wrong clock: only a
+later change to the same thing follows it, not everything else. The previous application counted instead of using
 the time, so its changes sort before those of a current one until it has synced once. A sync
 replays the other device's journal entries through the same storage owners that admitted them
 locally.
@@ -12,9 +13,9 @@ locally.
 | Data | Rule |
 | --- | --- |
 | Knowledge claims | Newest per (package, target, capability) by device clock, ties by command identity. A received claim is validated by its language package before admission. Review evidence is never overridden by a claim and never overrides one. |
-| Material | Newest write per item wins. Removal is a tombstone: it beats any concurrent edit, and nothing resurrects it. Re-creating a removed item makes a new item. |
-| Review | Commands replay with their recorded admissions and time, producing the same encounters and attempts. A session continued on both devices while apart keeps each device's progress and is listed under Sync conflicts. For one item answered on both devices, the later answer decides its state and its next date. |
-| Imports | An imported item travels with its origin, so importing the same file on the other device finds it. Imported words are sent from `knowledge_imports`, never through the journal; where two imports disagree, the one stated later counts, below anything the learner said here. |
+| Material | Newest write per item wins. Removal is a tombstone: it beats any concurrent edit, and nothing resurrects it, including an import of the file it came from. Making the item again by hand, or restoring it from an mLearn archive, makes a new item. |
+| Review | Commands replay with their recorded admissions and time, producing the same encounters and attempts. A session continued on both devices while apart keeps each device's progress and is listed under Sync conflicts. The answers of both branches count: `review_answers` holds what each answer decided, and the latest one gives the item its state and its next date, whatever order they arrived in. An answer travels with the conditions it was given under. |
+| Imports | An imported content counts directly after what the item was before, so an edit by the learner on any device stays; of two files, the newer one counts. Every origin of an item travels, also of a removed one, so importing the same file on the other device finds it. Origins and imported words are sent from their own tables, never through the journal; where two imports disagree about a word, the one stated later counts, below anything the learner said here. |
 | Sources | Anchors travel; files do not. A source missing on this device shows "not found on this device" with Locate and Skip. |
 | Not synced yet | Authored media files, conversations, collections, view preferences, package installs, Review history recorded before the device journal existed. |
 
@@ -24,8 +25,9 @@ file, a language package, or a newer application. It never enters `device_journa
 previous application could not send. A Review command names the command it followed (`after`)
 and applies only directly after that one: a command that arrives before its predecessor waits
 for it, and one that belongs to another device's branch never acts on this device's answers.
-The previous application names none, so after one refused command of a session its later ones
-are kept as well.
+The previous application names none. This version adds the predecessor when it sends such a
+command; from a device still on the previous one, the later commands of a session are kept as
+well after one was refused.
 
 Messages from a version that reads checked answers and pieces end with a space, which older
 versions ignore. An entry above the message limit travels as numbered pieces named by the
@@ -79,7 +81,8 @@ Limits: 512 KiB per line, 256 blobs per mailbox, 10,000 mailboxes, 14-day blob l
 restarts (one JSON file per mailbox); without it they live in memory.
 
 The relay route keeps its own send cursor. A blob that expires before the partner collects
-it is sent again by the next direct sync, and admission ignores what already arrived.
+it is sent again by the next direct sync, and admission ignores what already arrived. The same
+holds for a blob that cannot be opened: it is skipped, so it never blocks the mailbox.
 
 A device reads its mailbox before it posts, so two full mailboxes empty each other. A full
 mailbox pauses posting to that device only. An entry in more than 200 messages skips the relay

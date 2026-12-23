@@ -76,7 +76,7 @@ impl<'a> Series<'a> {
                AND json_extract(w.admission,'$.packageRevision')=?4
                AND json_extract(w.admission,'$.probe.direction')=?5
                AND json_extract(w.admission,'$.probe.contractVersion')=?6
-             ORDER BY a.sequence DESC LIMIT ?7",
+             ORDER BY a.created_at DESC,a.sequence DESC LIMIT ?7",
         )?;
         let mut rows = statement.query_map(
             params![self.key.package_id,self.key.target_id,self.key.capability,self.revision,self.direction,self.contract,HISTORY_LIMIT + 1],
@@ -115,8 +115,11 @@ pub(crate) fn advance(
             .filter(|(_, history)| *history == PredictionHistory::CompatibleCheckpoint)
             .map(|(checkpoint, _)| (checkpoint, basis))
     });
+    // An older answer that arrives late takes its own place in the series.
+    let late = previous.is_some_and(|(state, _)| state.is_past(row.at));
     let state = match next {
         Some(state) => Some(state),
+        None if late => series.exact(db)?,
         None => series.replay(db, previous.is_some())?,
     };
     if let Some(state) = state {

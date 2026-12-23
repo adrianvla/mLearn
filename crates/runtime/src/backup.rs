@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     fs,
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     path::{Component, Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, TryLockError},
 };
@@ -208,6 +208,17 @@ fn create(runtime: &Arc<Mutex<Runtime>>, root: &Path, path: &str) -> Result<Back
                 "Choose a folder to save the backup in".into(),
             )
         })?;
+    // Inside the profile a backup could take the place of the profile itself.
+    if parent
+        .canonicalize()
+        .map_err(disk)?
+        .starts_with(root.canonicalize().map_err(disk)?)
+    {
+        return Err(Failure::Protocol(
+            "backup_failed",
+            "Choose a folder outside the profile".into(),
+        ));
+    }
     let staging = staging(root)?;
     let database = staging.path().join(DATABASE);
     let mut paths = Vec::new();
@@ -289,7 +300,16 @@ fn allowed(path: &str) -> bool {
 
 /// Unpacks a backup and checks every byte of it. Nothing outside the staging folder is touched.
 fn unpack(path: &Path, staging: &Path) -> Result<Manifest, Failure> {
-    let file = fs::File::open(path).map_err(disk)?;
+    let mut file = fs::File::open(path).map_err(disk)?;
+    let mut start = Vec::new();
+    Read::by_ref(&mut file)
+        .take(4)
+        .read_to_end(&mut start)
+        .map_err(disk)?;
+    if !b"PK\x03\x04".starts_with(&start) {
+        return Err(foreign());
+    }
+    file.rewind().map_err(disk)?;
     // A backup that was cut short has no directory at its end.
     let mut archive = ZipArchive::new(file).map_err(|_| damaged())?;
     let mut text = Vec::new();
