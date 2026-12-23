@@ -168,6 +168,7 @@ impl Transfer {
                 "Language package changed during collection preparation".into(),
             ));
         }
+        runtime.learn_names()?;
         commit(&mut runtime, &mut status)
     }
 

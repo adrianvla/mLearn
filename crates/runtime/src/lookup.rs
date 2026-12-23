@@ -262,6 +262,37 @@ mod tests {
     }
 
     #[test]
+    fn a_link_with_a_new_name_keeps_the_history_of_its_old_one() {
+        use mlearn_core::history::{Event, EventId, LinkEnd, Said, Say};
+        let folder = tempfile::tempdir().expect("a folder");
+        drop(open(folder.path()));
+        let path = folder.path().join("profile.sqlite3");
+        let mut store = mlearn_storage::ProfileStore::open(&path).expect("the profile");
+        let before = LinkEnd::parse("tide:means/calm>idea").expect("a link");
+        let said = |stamp| {
+            Event::Say(Say {
+                stamp,
+                at: "inspector".into(),
+                rel: [("example.tide".into(), "0".into())].into(),
+                cue: Vec::new(),
+                aid: Vec::new(),
+                said: Said::Known(before.clone()),
+            })
+        };
+        let at = mlearn_storage::Clock {
+            t: 1_700_000_000_000,
+            z: 0,
+        };
+        let id = EventId::of("test", &["before"]);
+        store.record_event(&id, at, &[], said).expect("saved");
+        drop(store);
+        let app = open(folder.path());
+        let look = json!({"type": "look_up", "word": query("still")});
+        let known = json!([{"link": "tide:means/still>idea", "state": "known"}]);
+        assert_eq!(send(&app, &look)["word"]["states"], known);
+    }
+
+    #[test]
     fn nothing_is_saved_about_a_link_the_word_does_not_have() {
         let folder = tempfile::tempdir().expect("a folder");
         let app = open(folder.path());

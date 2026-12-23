@@ -12,6 +12,7 @@ impl Runtime {
         work: &GuestWork,
         output: &mut GuestOutput,
     ) -> Result<(Response, Option<Installed>), Failure> {
+        self.learn_names()?;
         match work {
             GuestWork::Review(work) => {
                 let GuestOutput::Review(admissions) = output else {

@@ -21,7 +21,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
     let mut values = Vec::new();
     let mut revision = None;
     let mut parts = Vec::new();
-    let mut ability = String::from("cap.link=res.link");
+    let mut ability = events::names_sql("cap.link", "res.link");
     if let Some(scope) = &query.scope {
         let (compiled, rev) = compile_selection(db, scope, None)?;
         let (membership, id) = (compiled.membership, compiled.id);
@@ -122,9 +122,10 @@ fn items(
     entries.truncate(PAGE);
     let mut results = db.prepare(&format!(
         "SELECT res.got,(SELECT json_array(cap.package_id,cap.capability)
-            FROM collection_capabilities cap WHERE cap.link=res.link LIMIT 1)
+            FROM collection_capabilities cap WHERE {} LIMIT 1)
          FROM answered ans JOIN result res ON res.id=ans.id
          WHERE ans.id=?{} AND {} ORDER BY res.link LIMIT 32",
+        events::names_sql("cap.link", "res.link"),
         at + 1,
         filter.unwrap_or("1"),
     ))?;

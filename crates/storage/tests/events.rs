@@ -250,3 +250,30 @@ fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
     assert!(all.windows(2).all(|two| two[0].t >= two[1].t));
     assert!(store.evidence(&query(Some("0".repeat(32)))).is_err());
 }
+
+#[test]
+fn what_happened_under_an_older_name_of_a_link_counts_under_both() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("profile.sqlite");
+    let (old, new) = ("x:b>e", LINK);
+    let link = |name: &str| LinkEnd::parse(name).expect("a link");
+    let both = [link(old), link(new)];
+    let mut store = ProfileStore::open(&path).expect("a new profile");
+    store
+        .record_event(&id("known"), NOON, &[], known)
+        .expect("saved");
+    let states = |store: &ProfileStore| store.link_states(&both).expect("states");
+    assert_eq!(
+        states(&store),
+        [KnowledgeState::Untracked, KnowledgeState::Known]
+    );
+    for _ in 0..2 {
+        store
+            .same_links(&[(link(old), link(new))])
+            .expect("learned");
+        assert_eq!(states(&store), [KnowledgeState::Known; 2]);
+    }
+    drop(store);
+    let store = ProfileStore::open(&path).expect("the profile");
+    assert_eq!(states(&store), [KnowledgeState::Known; 2]);
+}

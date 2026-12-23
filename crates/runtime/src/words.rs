@@ -1,8 +1,8 @@
 //! Items of a language package that were just looked up. A page asks for the same words again and
 //! again, for its colours, its cards and the Inspector. The store goes with its package.
-use crate::{execution::Failure, guest::LanguageWork};
+use crate::{Runtime, execution::Failure, guest::LanguageWork};
 use mlearn_core::{
-    history::Dot,
+    history::{Dot, Link, LinkEnd},
     package::{Description, Item, LinksRequest},
 };
 use std::{
@@ -31,6 +31,8 @@ struct Kept {
 pub(super) struct Words {
     language: OnceLock<Arc<Description>>,
     kept: Mutex<Kept>,
+    /// Older names of links that the store has not heard of yet.
+    older: Mutex<BTreeSet<(LinkEnd, LinkEnd)>>,
 }
 
 impl Words {
@@ -38,6 +40,32 @@ impl Words {
         self.kept
             .lock()
             .map_err(|_| Failure::Operation("Looked-up words lock poisoned".into()))
+    }
+
+    fn older(&self) -> Result<MutexGuard<'_, BTreeSet<(LinkEnd, LinkEnd)>>, Failure> {
+        self.older
+            .lock()
+            .map_err(|_| Failure::Operation("Older names lock poisoned".into()))
+    }
+
+    /// Notes under which older names the history of these items may be.
+    pub(super) fn renamed(&self, items: &[Item]) -> Result<(), Failure> {
+        let links = items.iter().flat_map(|item| &item.links);
+        for link in links.filter(|link| !link.same_as.is_empty()) {
+            let mut older = self.older()?;
+            for (old, end) in link
+                .same_as
+                .iter()
+                .flat_map(|old| link.ends.keys().map(move |end| (old, end)))
+            {
+                let named = |link: &Link| LinkEnd {
+                    link: link.clone(),
+                    end: end.clone(),
+                };
+                older.insert((named(old), named(&link.link)));
+            }
+        }
+        Ok(())
     }
 
     /// An item that was looked up a moment ago, without asking the package again.
@@ -54,6 +82,20 @@ impl Words {
             && let Some(oldest) = kept.order.pop_front()
         {
             kept.items.remove(&oldest);
+        }
+        Ok(())
+    }
+}
+
+impl Runtime {
+    /// Before a state is read: the packages may have told older names of the links it is about.
+    pub(super) fn learn_names(&mut self) -> Result<(), Failure> {
+        for package in self.installed.values() {
+            let older = std::mem::take(&mut *package.words.older()?);
+            let pairs: Vec<_> = older.into_iter().collect();
+            self.store
+                .same_links(&pairs)
+                .map_err(|error| Failure::Operation(error.to_string()))?;
         }
         Ok(())
     }

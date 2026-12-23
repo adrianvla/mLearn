@@ -330,6 +330,26 @@ fn work_out(db: &Connection, names: &Names, link: &LinkEnd) -> Result<(), Storag
     }
 }
 
+/// Puts what is known under several names of a link together under the first one.
+pub(super) fn join(db: &Connection, names: &Names, link: &LinkEnd) -> Result<(), StorageError> {
+    for name in names.links.names(link) {
+        db.execute("DELETE FROM state WHERE link=?1", [name.to_string()])?;
+    }
+    for record in about_link(db, names, link)? {
+        if matches!(record.event, Event::Answer(_)) {
+            super::answers::refresh(db, names, &record.id)?;
+        }
+    }
+    work_out(db, names, link)
+}
+
+/// Whether `name` is one of the names of a link that a view holds. Both are SQL expressions.
+pub(crate) fn names_sql(name: &str, link: &str) -> String {
+    format!(
+        "{name} IN (SELECT {link} UNION ALL SELECT one FROM alias WHERE kind='link' AND other={link})"
+    )
+}
+
 /// The state of a link from its events alone. `None`: nothing was ever recorded about it.
 fn compute(db: &Connection, names: &Names, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
     let records = about_link(db, names, link)?;
@@ -413,7 +433,8 @@ pub(super) fn standing(
 /// expression over it. The arguments are SQL identifiers or placeholders, never text of a request.
 fn listed(field: &str, package: &str, target: &str, ability: &str) -> String {
     format!(
-        "(SELECT {field} FROM collection_capabilities main JOIN state s ON s.link=main.link
+        "(SELECT {field} FROM collection_capabilities main JOIN state s ON s.link=
+            coalesce((SELECT other FROM alias WHERE kind='link' AND one=main.link),main.link)
           WHERE main.package_id={package} AND main.target_id={target} AND main.capability={ability})"
     )
 }

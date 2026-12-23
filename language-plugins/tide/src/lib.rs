@@ -2,7 +2,7 @@
 //! sound and no "word": one sign is made in two halves around another, and standing still is a
 //! sign of its own that takes no time.
 use mlearn_core::{
-    history::{Dot, Shown},
+    history::{Dot, Link, Shown},
     package::{
         Ability, AskRequest, Bridge, BridgeKind, Channel, Description, EndKind, Found, FoundItem,
         Item, ItemLink, LinkKind, LinksPage, LinksRequest, ReadPage, ReadRequest, Situation, Unit,
@@ -22,6 +22,9 @@ const SIGNS: [(&str, &str); 3] = [
     ("still", "calm-water"),
     ("wave", "the-sea"),
 ];
+
+/// Signs whose link had another name in the first release.
+const OLDER: [(&str, &str); 1] = [("still", "tide:means/calm")];
 
 fn abilities() -> Result<Vec<Ability>, String> {
     [
@@ -93,6 +96,14 @@ fn link(sign: &str, idea: &str) -> Result<ItemLink, String> {
         [sign_end, idea_end],
         None,
     )
+    .map(|link| ItemLink {
+        same_as: OLDER
+            .iter()
+            .filter(|(now, _)| *now == sign)
+            .filter_map(|(_, before)| Link::parse(before).ok())
+            .collect(),
+        ..link
+    })
 }
 
 fn item(dot: &Dot) -> Result<Item, String> {

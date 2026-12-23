@@ -3,7 +3,7 @@
 mod answers;
 mod evidence;
 mod views;
-pub(crate) use views::{listed_state_sql, listed_tested_sql};
+pub(crate) use views::{listed_state_sql, listed_tested_sql, names_sql};
 
 #[cfg(test)]
 mod tests;
@@ -34,6 +34,7 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
          CREATE INDEX IF NOT EXISTS state_stale ON state(link) WHERE stale=1;
          CREATE TABLE IF NOT EXISTS last(
             place TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+         -- `other` is the name the views use for `one`.
          CREATE TABLE IF NOT EXISTS alias(
             kind TEXT NOT NULL, one TEXT NOT NULL, other TEXT NOT NULL,
             PRIMARY KEY(kind,one,other)) WITHOUT ROWID;
@@ -301,6 +302,48 @@ impl ProfileStore {
         }
         tx.commit()?;
         Ok(saved)
+    }
+
+    /// Learns that two names stand for the same link, as a package says after renaming it. What
+    /// happened under either name counts for both from then on.
+    pub fn same_links(&mut self, pairs: &[(LinkEnd, LinkEnd)]) -> Result<(), StorageError> {
+        let known = &self.names.links;
+        let new: Vec<_> = pairs
+            .iter()
+            .filter(|(one, other)| !known.is_same(one, other))
+            .cloned()
+            .collect();
+        if new.is_empty() {
+            return Ok(());
+        }
+        let old = known
+            .listed()
+            .map(|name| (name.clone(), known.same(name).clone()));
+        let names = Names {
+            links: Lineage::new(old.chain(new.iter().cloned())),
+            dots: self.names.dots.clone(),
+        };
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute("DELETE FROM alias WHERE kind='link'", [])?;
+        for name in names.links.listed() {
+            let first = names.links.same(name);
+            if first != name {
+                tx.execute(
+                    "INSERT INTO alias VALUES('link',?1,?2)",
+                    [name.to_string(), first.to_string()],
+                )?;
+            }
+        }
+        let joined: BTreeSet<_> = new.iter().map(|(one, _)| names.links.same(one)).collect();
+        for link in joined {
+            views::join(&tx, &names, link)?;
+        }
+        tx.execute("UPDATE here SET changed=changed+1", [])?;
+        tx.commit()?;
+        self.names = names;
+        Ok(())
     }
 
     /// The state of each link, in the same order.
