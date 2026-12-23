@@ -10,7 +10,7 @@ use mlearn_language_sdk::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-fn scope_id(pos: &str) -> String {
+pub(super) fn scope_id(pos: &str) -> String {
     format!("{PACKAGE}:part-of-speech:{pos}")
 }
 
@@ -30,6 +30,12 @@ pub(super) fn description() -> CollectionDescription {
             .chain(grammar::capabilities())
             .collect(),
         kinds: vec![
+            LinguisticLabel {
+                id: format!("{PACKAGE}:word"),
+                label: "Word".into(),
+                color: None,
+                attribution: "Princeton WordNet 3.0".into(),
+            },
             LinguisticLabel {
                 id: format!("{PACKAGE}:lexical-sense"),
                 label: "Lexical sense".into(),

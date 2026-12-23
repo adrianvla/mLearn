@@ -7,15 +7,19 @@ use mlearn_language_sdk::{
 };
 use std::collections::BTreeMap;
 use unicode_segmentation::UnicodeSegmentation;
+mod calls;
 mod catalog;
 mod grammar;
 mod grammar_tasks;
 mod graph;
+mod links;
 mod morphology;
 mod ocr;
 mod review;
 use morphology::candidates;
 const PACKAGE: &str = "org.mlearn.english";
+const ATTRIBUTION: &str =
+    "Princeton WordNet 3.0. The meanings of a word are listed, not told apart in a sentence.";
 fn capabilities() -> Vec<Capability> {
     vec![
         Capability {
@@ -38,6 +42,12 @@ fn read(key: &str) -> Result<Option<Value>, String> {
         .transpose()
 }
 fn handle(call: Call) -> Result<Value, String> {
+    if calls::NAMES.contains(&call.capability.as_str()) {
+        let keys = |prefix: &str, after: Option<&str>, limit: usize| {
+            mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
+        };
+        return calls::handle(&call.capability, call.input, &read, &keys);
+    }
     match call.capability.as_str() {
         "image.ocr.profile.v1" => Ok(ocr::profile()),
         "image.ocr.geometry.v1" => ocr::geometry(call.input),

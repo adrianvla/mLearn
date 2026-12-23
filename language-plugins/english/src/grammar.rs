@@ -1,11 +1,20 @@
 //! Original mLearn instructional content, distributed under the repository LICENSE.
 //! Reference facts are attributed separately; no curriculum or level is asserted.
 use super::PACKAGE;
+use super::links;
 use mlearn_core::{
-    Capability, CollectionTarget, GraphNeighborhood, GraphProperty, LexicalEntry, LinguisticEntity,
-    LinguisticLabel,
+    Capability, ChoiceOption, CollectionTarget, GraphNeighborhood, GraphProperty, LexicalEntry,
+    LexicalSense, LinguisticEntity, LinguisticLabel, ResponseSpec,
+    history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
+    package::{
+        AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Item, ItemLink,
+        Listed, Question,
+    },
 };
-use mlearn_language_sdk::serde_json::json;
+use mlearn_language_sdk::{
+    links::{self as shared, TEXT, end, shown},
+    serde_json::json,
+};
 use std::collections::BTreeMap;
 
 pub(super) const TARGET: &str = "org.mlearn.english:grammar/past-simple-negative";
@@ -118,4 +127,173 @@ pub(super) fn neighborhood(after: Option<&str>) -> Result<GraphNeighborhood, Str
         connections: vec![],
         next: None,
     })
+}
+
+/// The construction as one link: from its form to what it says.
+fn unit() -> Result<ItemLink, String> {
+    let parts = ["grammar", "past-simple-negative"];
+    let dot = |end: &str| shared::dot(links::NAME, &[parts[0], parts[1], end]);
+    let ends = [
+        ("form", dot("form")?, shown(TEXT, FORMATION)),
+        (
+            "sense",
+            dot("sense")?,
+            shown(TEXT, "An ordinary past event did not happen"),
+        ),
+    ];
+    shared::link(links::NAME, &parts, "grammar", ends, None)
+}
+
+pub(super) fn item() -> Result<Item, String> {
+    let links = vec![unit()?];
+    let main = shared::main_links(&links, &links::abilities()?);
+    Ok(Item {
+        item: Dot::parse(TARGET).map_err(|error| error.to_string())?,
+        label: "grammar construction".into(),
+        shown: shown(TEXT, "Past simple negative"),
+        main: main.into_iter().collect(),
+        links,
+        more: false,
+        listed: Some(Listed {
+            kind: kind().id,
+            scopes: Vec::new(),
+            levels: Vec::new(),
+        }),
+        senses: vec![LexicalSense {
+            heading: "Grammar".into(),
+            labels: Vec::new(),
+            definitions: vec![DETAIL.into()],
+            notes: vec![
+                format!("Formation: {FORMATION}"),
+                "Mira did not fold the map yesterday.".into(),
+                "We didn't move the desk on Monday.".into(),
+                LIMITATIONS.into(),
+            ],
+        }],
+        presentation: None,
+        attribution: ATTRIBUTION.into(),
+    })
+}
+
+fn task(name: &str) -> String {
+    format!("{TARGET}/{name}")
+}
+
+/// Three questions about one link. Each cue gives the other end away.
+pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
+    if request.options.is_some() {
+        return Err("The grammar unit has its own options".into());
+    }
+    let link = unit()?.link;
+    let at = |name: &str| -> Result<LinkEnd, String> {
+        Ok(LinkEnd {
+            link: link.clone(),
+            end: end(name)?,
+        })
+    };
+    let (form, sense) = (at("form")?, at("sense")?);
+    let both = || BTreeMap::from([(form.clone(), Share::All), (sense.clone(), Share::All)]);
+    let option = |id: &str, label: &str| ChoiceOption {
+        id: id.into(),
+        label: label.into(),
+    };
+    let questions = [
+        (
+            "typed",
+            &form,
+            "Negative past formation",
+            "Complete the negative past sentence with the missing words only: Mira ___ the map yesterday. (not / fold)",
+            "did not fold / didn't fold",
+            ResponseSpec::TypedText { max_bytes: 2048 },
+        ),
+        (
+            "contrast",
+            &sense,
+            "Negative past contrast",
+            "Choose the sentence saying the map-folding did not happen yesterday.",
+            "Mira did not fold the map yesterday.",
+            ResponseSpec::ChoiceId {
+                options: vec![
+                    option("1", "Mira did not fold the map yesterday."),
+                    option("2", "Mira folded the map yesterday."),
+                ],
+            },
+        ),
+        (
+            "recall",
+            &form,
+            "Construction recall",
+            "Recall the construction for negating an ordinary past event, excluding be and modals.",
+            "Use did not or didn't followed by the base verb.",
+            ResponseSpec::SelfReport,
+        ),
+    ];
+    let wanted = |link: &LinkEnd| request.links.is_empty() || request.links.contains(link);
+    let asked = questions.into_iter().filter(|question| wanted(question.1));
+    Ok(AskPage {
+        questions: asked
+            .map(|(name, link, label, cue, answer, response)| Question {
+                task: task(name),
+                cue: shown(TEXT, cue),
+                answer: shown(TEXT, answer),
+                parts: vec![AskedPart {
+                    id: link.to_string(),
+                    label: label.into(),
+                    need: Need::Link(LinkUse {
+                        of: link.clone(),
+                        number: None,
+                    }),
+                }],
+                gives: both()
+                    .into_iter()
+                    .filter(|(given, _)| given != link)
+                    .collect(),
+                reveals: both(),
+                help: Vec::new(),
+                response,
+                attribution: ATTRIBUTION.into(),
+                limitations: LIMITATIONS.into(),
+            })
+            .collect(),
+        left_out: request
+            .links
+            .iter()
+            .filter(|link| **link != form && **link != sense)
+            .cloned()
+            .collect(),
+    })
+}
+
+/// `None`: not a question of this unit.
+pub(super) fn check(request: &CheckRequest) -> Option<Result<CheckResult, String>> {
+    let name = request.task.strip_prefix(TARGET)?.strip_prefix('/')?;
+    let (asked, got, reason) = match (name, &request.response) {
+        ("typed", Response::Made(made)) => {
+            let text = made.iter().map(|part| part.v.as_str()).collect::<String>();
+            let text = text.trim().to_ascii_lowercase();
+            let (got, reason) = match text.as_str() {
+                "did not fold" | "didn't fold" => (Got::Right, "right form"),
+                "" => (Got::Wrong, "blank"),
+                "did not folded" | "does not fold" => (Got::Wrong, "another form"),
+                // Many other sentences are fine English. This unit cannot tell.
+                _ => (Got::Unjudged, "not one of the known forms"),
+            };
+            ("form", got, reason)
+        }
+        ("contrast", Response::Chose { chosen, .. }) => match chosen.map(std::num::NonZeroU32::get)
+        {
+            Some(1) => ("sense", Got::Right, "right option"),
+            Some(_) => ("sense", Got::Wrong, "another option"),
+            None => ("sense", Got::Wrong, "no option"),
+        },
+        ("recall", _) => return Some(Err("The learner judges this question".into())),
+        _ => return Some(Err("Not an answer to this question".into())),
+    };
+    Some(unit().map(|unit| CheckResult {
+        parts: vec![CheckedPart {
+            id: format!("{}>{asked}", unit.link),
+            got,
+            reason: reason.into(),
+        }],
+    }))
 }

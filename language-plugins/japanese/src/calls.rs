@@ -9,6 +9,7 @@ use mlearn_core::{
     package::{Bridge, Description, Item, LinksPage, LinksRequest},
 };
 use mlearn_language_sdk::{
+    links as shared,
     serde_json::{self, Value},
     ResourceKeyPage,
 };
@@ -68,7 +69,7 @@ pub(super) fn handle(
             .and_then(|request| ask::ask(&request, lookup))
             .and_then(output),
         "check" => input(value)
-            .and_then(|request| ask::check(&request))
+            .and_then(|request| shared::check(&request))
             .and_then(output),
         _ => Err("Not a call of this package".into()),
     }
@@ -150,6 +151,10 @@ fn shown<'a>(item: &'a Item, ability: &str, end: &str) -> Option<&'a str> {
     Some(&end.shown.first()?.v)
 }
 
+/// An item near another one: how they are near, the ability it touches, and the sound or form
+/// they share.
+type Near = (String, &'static str, &'static str, Option<String>);
+
 /// Words that sound or look the same, and the characters a word is written with. They can help
 /// or confuse; how much was never measured, so nothing is claimed.
 fn around(
@@ -158,7 +163,7 @@ fn around(
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<LinksPage, String> {
     let center = links::inspect(item, &[], lookup)?;
-    let mut near = BTreeSet::new();
+    let mut near = BTreeSet::<Near>::new();
     if item.as_str().starts_with("jmdict:") {
         for (kind, ability, end) in [
             ("same-sound", "listening", "sound"),
@@ -171,7 +176,7 @@ fn around(
                 let found = Vec::<Candidate>::deserialize(found.as_ref())
                     .map_err(|error| error.to_string())?;
                 let others = found.into_iter().filter(|other| other.id != item.as_str());
-                near.extend(others.map(|other| (other.id, kind, ability)));
+                near.extend(others.map(|other| (other.id, kind, ability, Some(text.to_owned()))));
             }
         }
         for character in shown(&center, "meaning", "form")
@@ -180,27 +185,25 @@ fn around(
         {
             let point = format!("{:x}", u32::from(character));
             if lookup(&format!("{CHARACTERS}{point}"))?.is_some() {
-                near.insert((format!("kanjidic:{point}"), "written-with", "meaning"));
+                near.insert((format!("kanjidic:{point}"), "written-with", "meaning", None));
             }
         }
     }
-    let name = |(id, kind, _): &(String, &str, &str)| format!("{id} {kind}");
+    let name = |(id, kind, ..): &Near| format!("{id} {kind}");
     let mut rest = near
         .iter()
         .filter(|near| after.is_none_or(|after| name(near).as_str() > after));
     let (mut items, mut bridges, mut last) = (Vec::<Item>::new(), Vec::new(), None);
     for near in rest.by_ref().take(PAGE) {
-        let (id, kind, ability) = near;
+        let (id, kind, ability, shared) = near;
         let id = Dot::parse(id).map_err(|error| error.to_string())?;
-        if !items.iter().any(|item| item.item == id) {
-            items.push(links::inspect(&id, &[], lookup)?);
-        }
-        let other = items.iter().find(|item| item.item == id);
-        let ends = (
-            main(&center, ability),
-            other.and_then(|item| main(item, ability)),
-        );
-        if let (Some(from), Some(to)) = ends {
+        // Looked at through what they share, not through its most usual sound.
+        let seen = match shared {
+            Some(text) => vec![links::form_dot(text)?, links::sound_dot(text)?],
+            None => Vec::new(),
+        };
+        let other = links::inspect(&id, &seen, lookup)?;
+        if let (Some(from), Some(to)) = (main(&center, ability), main(&other, ability)) {
             bridges.push(Bridge {
                 kind: (*kind).into(),
                 from: from.clone(),
@@ -208,6 +211,9 @@ fn around(
                 helps: None,
                 confuses: None,
             });
+        }
+        if !items.iter().any(|item| item.item == id) {
+            items.push(other);
         }
         last = Some(name(near));
     }

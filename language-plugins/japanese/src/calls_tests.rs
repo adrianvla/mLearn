@@ -20,7 +20,11 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             "characterSchema": {"id": "org.mlearn.japanese.characters", "version": 1, "characters": 1}})),
         "entry/1" => Some(word(1, "橋")),
         "entry/2" => Some(word(2, "箸")),
-        "form/はし" => Some(same(&[1, 2])),
+        "entry/3" => Some(json!({"targetId": "jmdict:3", "headword": "嘴",
+            "variants": [{"written": "くちばし", "reading": "くちばし"}, {"written": "はし", "reading": "はし"},
+                {"written": "嘴", "reading": "くちばし"}, {"written": "嘴", "reading": "はし"}],
+            "senses": [{"pos": ["noun"], "glosses": ["beak"]}]})),
+        "form/はし" => Some(same(&[1, 2, 3])),
         "form/橋" => Some(same(&[1])),
         "character/6a4b" => Some(json!({"literal": "橋", "codepoint": "6a4b", "nameReadings": [],
             "groups": [{"readings": [], "meanings": [{"text": "bridge", "attributes": {}}]}]})),
@@ -77,13 +81,18 @@ fn the_whole_list_is_reached_page_by_page() {
 #[test]
 fn a_word_has_neighbours_that_are_never_knowledge() {
     let page = links(json!({"of": "around", "item": "jmdict:1", "after": null}));
-    assert_eq!(names(&page), ["jmdict:2", "kanjidic:6a4b"]);
+    assert_eq!(names(&page), ["jmdict:2", "jmdict:3", "kanjidic:6a4b"]);
+    // 嘴 is usually くちばし. Here it is near because it can also be はし.
+    assert!(page.bridges[1]
+        .to
+        .to_string()
+        .starts_with("ja:heard/3/はし/"));
     let kinds: Vec<_> = page
         .bridges
         .iter()
         .map(|bridge| bridge.kind.as_str())
         .collect();
-    assert_eq!(kinds, ["same-sound", "written-with"]);
+    assert_eq!(kinds, ["same-sound", "same-sound", "written-with"]);
     assert!(page
         .bridges
         .iter()

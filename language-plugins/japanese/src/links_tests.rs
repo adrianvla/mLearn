@@ -29,6 +29,11 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
                 {"pos": ["Godan verb with 'u' ending"], "forms": [], "readings": [], "glosses": ["to have an accident"],
                  "kana": true, "notes": ["esp. 遭う when in kanji"]}]
         })),
+        "entry/1012980" => Some(json!({
+            "targetId": "jmdict:1012980", "headword": "遣る", "rare": ["遣る"],
+            "variants": [variant("やる", "やる"), variant("遣る", "やる")],
+            "senses": [{"pos": ["Godan verb"], "glosses": ["to do"], "kana": true}]
+        })),
         "linguistic/6:会うあう" => Some(json!({"accent": [{"drop": 1, "pos": []}], "jlpt": [5]})),
         "character/6a4b" => Some(json!({"literal": "橋", "codepoint": "6a4b", "nameReadings": [],
             "groups": [{"readings": [{"text": "はし", "attributes": {"r_type": "ja_kun"}}],
@@ -141,6 +146,12 @@ fn a_meaning_keeps_its_name_when_another_one_is_added_before_it() {
 fn a_character_is_not_the_word_written_with_it() {
     let item = inspect(&Dot::parse("kanjidic:6a4b").unwrap(), &[], &lookup).unwrap();
     assert_eq!(said(&item), ["reading 橋 = はし", "written 橋 = bridge"]);
-    let word = name(&["reading", "橋", "はし"]);
+    let word = mlearn_language_sdk::links::name("ja", &["reading", "橋", "はし"]);
     assert!(item.links.iter().all(|link| link.link.as_str() != word));
+}
+
+#[test]
+fn a_word_is_not_called_by_its_rare_spelling() {
+    let item = inspect(&Dot::parse("jmdict:1012980").unwrap(), &[], &lookup).unwrap();
+    assert_eq!(item.shown[0].v, "やる");
 }

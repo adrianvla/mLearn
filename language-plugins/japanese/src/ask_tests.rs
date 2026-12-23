@@ -1,5 +1,18 @@
 use super::*;
-use mlearn_language_sdk::serde_json::json;
+use mlearn_core::{
+    history::{Got, Share, Shown},
+    package::{CheckRequest, Question},
+    ResponseSpec,
+};
+use mlearn_language_sdk::{
+    links::check,
+    serde_json::{self, json},
+};
+
+fn text(shown: &[Shown]) -> String {
+    let values: Vec<_> = shown.iter().map(|shown| shown.v.as_str()).collect();
+    values.join("\n")
+}
 
 fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
     let word = |id: &str, form: &str, sound: &str, gloss: &str| {
