@@ -1,6 +1,6 @@
 use super::*;
 use crate::native_test_profile::NativeTestProfile;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -26,7 +26,7 @@ fn backup(app: &RuntimeExecutor, kind: &str, path: Option<&Path>) -> Value {
 
 fn save(app: &RuntimeExecutor, phrase: &str) {
     let content = json!({"packageId": "package", "targetId": null, "packageRevision": null, "sense": null,
-        "phrase": phrase, "reading": "", "meaning": "meaning", "context": "", "notes": "", "examples": [],
+        "phrase": phrase, "sound": "", "meaning": "meaning", "context": "", "notes": "", "examples": [],
         "source": null, "attachments": []});
     let saved = send(
         app,
@@ -180,7 +180,7 @@ fn a_profile_of_a_newer_version_is_refused_and_left_exactly_as_it_was() {
     let database = root.join("profile.sqlite3");
     let db = rusqlite::Connection::open(&database).unwrap();
     db.pragma_update(None, "journal_mode", "DELETE").unwrap();
-    db.pragma_update(None, "user_version", 45).unwrap();
+    db.pragma_update(None, "user_version", 46).unwrap();
     drop(db);
     let before = fs::read(&database).unwrap();
     assert!(Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]).is_err());

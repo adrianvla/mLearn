@@ -11,8 +11,8 @@
 //!
 //! Every output has a `check` that the host runs before anything else sees it.
 use crate::{
-    CollectionDescription, CollectionLevelMembership, LevelScale, LexicalSense,
-    LinguisticPresentation, ResponseSpec, TextColoring,
+    CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
+    ResponseSpec, TextColoring,
     history::{
         Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
     },
@@ -247,7 +247,7 @@ record!(
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         more: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        senses: Vec<LexicalSense>,
+        senses: Vec<Meaning>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         presentation: Option<LinguisticPresentation>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -444,8 +444,8 @@ record!(
     OwnContent {
         /// The card. Its links are named by it, so that an edit keeps the history.
         id: String,
-        phrase: String,
-        reading: String,
+        form: String,
+        sound: String,
         meaning: String,
         audio: Option<String>,
     }

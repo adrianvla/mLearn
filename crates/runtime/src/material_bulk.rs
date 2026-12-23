@@ -276,7 +276,7 @@ impl Transfer<'_> {
             Self::current_package(&runtime, selected)?;
             runtime.language_work(
                 &selected.package_id,
-                LanguageAction::LookUp(crate::words::Met { item, seen: vec![] }),
+                LanguageAction::LookUp(crate::items::Met { item, seen: vec![] }),
                 self.cancellation(),
             )?
         };
@@ -291,7 +291,7 @@ impl Transfer<'_> {
             work.run()?
         };
         self.cancellation().check()?;
-        let GuestOutput::Word(item) = output else {
+        let GuestOutput::Item(item) = output else {
             return Err(Failure::Operation(
                 "Expected a package-produced dictionary entry".into(),
             ));
@@ -310,7 +310,7 @@ impl Transfer<'_> {
             package_revision: selected.package_revision.clone(),
             sense,
             phrase,
-            reading: shown.next().unwrap_or_default(),
+            sound: shown.next().unwrap_or_default(),
             meaning,
             context: String::new(),
             notes: String::new(),
@@ -450,7 +450,7 @@ mod tests {
                             package_revision: None,
                             sense: None,
                             phrase: format!("word {index}"),
-                            reading: String::new(),
+                            sound: String::new(),
                             meaning: "meaning".into(),
                             context: String::new(),
                             notes: String::new(),

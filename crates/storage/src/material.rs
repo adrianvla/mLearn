@@ -241,7 +241,7 @@ fn search_text(content: &mlearn_core::MaterialContent) -> String {
     format!(
         "{}\n{}\n{}\n{}\n{}\n{}",
         content.phrase,
-        content.reading,
+        content.sound,
         content.meaning,
         content.context,
         content.notes,

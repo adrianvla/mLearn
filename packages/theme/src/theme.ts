@@ -107,7 +107,7 @@ export function resolveTheme(saved: ThemeDocument) {
       // Hover on media controls must read against their 0.125 rest fill. The light theme's overlay sits over a bright
       // page, so its wash stays weaker to keep the media ink at 4.5:1 under the overlay's top falloff.
       actionHover: lightSurface ? '#FFFFFF26' : '#FFFFFF42',
-      // Known words drawn on media (subtitles, the Inspector headword): 4.5:1 from black video to the light overlay.
+      // Known words drawn on media (subtitles, the Inspector title): 4.5:1 from black video to the light overlay.
       success: '#72D64F',
       chrome: '#1C1C1CE6',
       // Hovered chrome: lighter than its rest, still dense enough to keep labels at 4.5:1 over video.

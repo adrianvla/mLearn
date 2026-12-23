@@ -185,14 +185,14 @@ function WatchWorkspace() {
             || batch.packageId !== returnedSelection.packageId || batch.packageVersion !== returnedSelection.packageVersion) return;
         const cue = batch.cues.find(item => item.cue.index === returnedSelection.locator.cueIndex && item.cue.text === returnedSelection.text);
         const token = cue?.tokens.find(item => item.start === returnedSelection.locator.selectionStart && item.end === returnedSelection.locator.selectionEnd);
-        if (!token?.words.length) return;
+        if (!token?.candidates.length) return;
         const current = session.current;
         const measure = (publish: (bounds: TextBounds) => void) => node.measureInWindow((x, y, width, height) => {
             if (selectedSource.current === returnedSelection && current?.isCurrent() && returnedCue.current === node) publish({ x, y, width, height });
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), words: token.words,
+            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), words: token.candidates,
                 packageRevision: batch.packageRevision, sourceAnchor: returnedSelection,
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
@@ -970,7 +970,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         checkpoint();
-                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.words, anchor,
+                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.candidates, anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, latest.current.position),
                                             packageRevision: batch?.packageRevision });
                                     }} />

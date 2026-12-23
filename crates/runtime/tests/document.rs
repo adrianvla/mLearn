@@ -127,7 +127,7 @@ fn document_analysis_isolates_the_visible_passage_from_unsupported_neighboring_t
             .as_array()
             .unwrap()
             .iter()
-            .any(|token| !token["words"].as_array().unwrap().is_empty())
+            .any(|token| !token["candidates"].as_array().unwrap().is_empty())
     );
     let unsupported: Value = serde_json::from_str(&runtime.execute(&json!({
         "type":"analyze_document","sourceId":source["id"],"position":{
@@ -471,7 +471,7 @@ fn document_capture_returns_the_original_duplicate_passage_and_rejects_changed_o
         json!({
             "type":"create_material","command":{"commandId":"capture-bridge","distinct":false,
                 "content":{"packageId":"org.mlearn.english","targetId":null,"packageRevision":null,
-                    "sense":null,"phrase":"small bridge","reading":"","meaning":"a short bridge","context":"",
+                    "sense":null,"phrase":"small bridge","sound":"","meaning":"a short bridge","context":"",
                     "notes":"","examples":[],"attachments":[],"source":anchor}},
         }),
     );
@@ -641,7 +641,7 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
         let rejected:Value = serde_json::from_str(&runtime.execute(&json!({
             "type":"create_material","command":{"commandId":format!("invalid-image-selection-{index}"),"distinct":false,
                 "content":{"packageId":"org.mlearn.english","targetId":null,"packageRevision":null,"sense":null,
-                    "phrase":"bridge","reading":"","meaning":"a crossing","context":"","notes":"","examples":[],"attachments":[],"source":invalid}},
+                    "phrase":"bridge","sound":"","meaning":"a crossing","context":"","notes":"","examples":[],"attachments":[],"source":invalid}},
         }).to_string())).unwrap();
         assert_eq!(rejected["type"], "error");
     }
@@ -650,7 +650,7 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
         json!({
             "type":"create_material","command":{"commandId":"capture-image","distinct":false,"content":{
                 "packageId":"org.mlearn.english","targetId":null,"packageRevision":null,"sense":null,
-                "phrase":"bridge","reading":"","meaning":"a crossing","context":"","notes":"","examples":[],"attachments":[],"source":anchor}},
+                "phrase":"bridge","sound":"","meaning":"a crossing","context":"","notes":"","examples":[],"attachments":[],"source":anchor}},
         }),
     );
     let id = written["outcome"]["material"]["id"].clone();
@@ -1275,10 +1275,10 @@ fn text_without_a_usable_edge_is_read_whole_and_never_repeated() {
         if text.ends_with("walked home") {
             let first = &passages[0][0]["tokens"][0];
             assert_eq!(first["text"], text.strip_suffix("home").unwrap());
-            assert_eq!(first["words"], json!([]), "no lookup for a suffix");
+            assert_eq!(first["candidates"], json!([]), "no lookup for a suffix");
             assert!(passages.iter().flatten().any(|slice| {
                 slice["tokens"].as_array().unwrap().iter().any(|token| {
-                    token["text"] == "home" && !token["words"].as_array().unwrap().is_empty()
+                    token["text"] == "home" && !token["candidates"].as_array().unwrap().is_empty()
                 })
             }));
         }

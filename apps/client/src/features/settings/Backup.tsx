@@ -16,9 +16,9 @@ const refused: Record<string, string> = {
   backup_unsupported: 'This file isn’t an mLearn backup. Your profile wasn’t changed.',
 };
 
-function summary({ items, answers, words, documents, media }: BackupCounts) {
+function summary({ items, answers, links, documents, media }: BackupCounts) {
   const parts: [number, string, string][] = [[items, 'item', 'items'], [answers, 'answer', 'answers'],
-    [words, 'marked word', 'marked words'], [documents, 'document', 'documents'], [media, 'media file', 'media files']];
+    [links, 'marked word', 'marked words'], [documents, 'document', 'documents'], [media, 'media file', 'media files']];
   return parts.filter(([count]) => count > 0)
     .map(([count, one, many]) => `${count.toLocaleString()} ${count === 1 ? one : many}`).join(', ') || 'Nothing saved yet';
 }

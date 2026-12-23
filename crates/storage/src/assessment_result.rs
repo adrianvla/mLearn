@@ -122,7 +122,7 @@ fn result(
             unanswered += u32::from(outcome == AssessmentItemOutcome::Unanswered);
             let label = db
                 .query_row(
-                    "SELECT json_extract(document,'$.summary.headword') FROM collection_targets
+                    "SELECT json_extract(document,'$.summary.title') FROM collection_targets
                     WHERE package_id=?1 AND target_id=?2",
                     params![item.package_id, item.target_id],
                     |row| row.get::<_, Option<String>>(0),

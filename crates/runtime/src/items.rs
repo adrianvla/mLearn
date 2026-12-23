@@ -1,4 +1,4 @@
-//! Items of a language package that were just looked up. A page asks for the same words again and
+//! Items of a language package that were just looked up. A page asks for the same items again and
 //! again, for its colours, its cards and the Inspector. The store goes with its package.
 use crate::{Runtime, execution::Failure, guest::LanguageWork};
 use mlearn_core::{
@@ -28,14 +28,14 @@ struct Kept {
 }
 
 #[derive(Default)]
-pub(super) struct Words {
+pub(super) struct Items {
     language: OnceLock<Arc<Description>>,
     kept: Mutex<Kept>,
     /// Older names of links that the store has not heard of yet.
     older: Mutex<BTreeSet<(LinkEnd, LinkEnd)>>,
 }
 
-impl Words {
+impl Items {
     fn kept(&self) -> Result<MutexGuard<'_, Kept>, Failure> {
         self.kept
             .lock()
@@ -91,7 +91,7 @@ impl Runtime {
     /// Before a state is read: the packages may have told older names of the links it is about.
     pub(super) fn learn_names(&mut self) -> Result<(), Failure> {
         for package in self.installed.values() {
-            let older = std::mem::take(&mut *package.words.older()?);
+            let older = std::mem::take(&mut *package.items.older()?);
             let pairs: Vec<_> = older.into_iter().collect();
             self.store
                 .same_links(&pairs)
@@ -103,12 +103,12 @@ impl Runtime {
 
 impl LanguageWork {
     pub(super) fn language(&self) -> Result<Arc<Description>, Failure> {
-        let words = &self.package.words;
-        if let Some(language) = words.language.get() {
+        let items = &self.package.items;
+        if let Some(language) = items.language.get() {
             return Ok(language.clone());
         }
         let language = Arc::new(self.describe()?);
-        Ok(words.language.get_or_init(|| language).clone())
+        Ok(items.language.get_or_init(|| language).clone())
     }
 
     /// One item by the name a material or a list has for it.
@@ -118,12 +118,12 @@ impl LanguageWork {
             item,
             seen: Vec::new(),
         };
-        Ok(self.words(&[met])?.remove(0))
+        Ok(self.items(&[met])?.remove(0))
     }
 
     /// Each item with its links, in the same order. An item the package does not have is an error.
-    pub(super) fn words(&self, met: &[Met]) -> Result<Vec<Arc<Item>>, Failure> {
-        let store = &self.package.words;
+    pub(super) fn items(&self, met: &[Met]) -> Result<Vec<Arc<Item>>, Failure> {
+        let store = &self.package.items;
         let mut found = HashMap::with_capacity(met.len());
         let mut missing = Vec::new();
         {
@@ -225,28 +225,28 @@ pub(crate) mod tests {
     fn a_word_is_looked_up_once_and_comes_back_in_the_order_asked() {
         let (_folder, work) = tide();
         let asked = [met("wave"), met("boat"), met("wave")];
-        let first = work.words(&asked).expect("signs");
+        let first = work.items(&asked).expect("signs");
         let names: Vec<_> = first.iter().map(|item| item.item.as_str()).collect();
         assert_eq!(
             names,
             ["tide:sign/wave", "tide:sign/boat", "tide:sign/wave"]
         );
-        let again = work.words(&asked[..1]).expect("the same sign");
+        let again = work.items(&asked[..1]).expect("the same sign");
         assert!(Arc::ptr_eq(&first[0], &again[0]));
-        assert!(work.words(&[met("mountain")]).is_err());
+        assert!(work.items(&[met("mountain")]).is_err());
     }
 
     #[test]
     fn the_store_never_grows_past_its_limit() {
         let (_folder, work) = tide();
-        let item = work.words(&[met("wave")]).expect("a sign").remove(0);
-        let words = &work.package.words;
+        let item = work.items(&[met("wave")]).expect("a sign").remove(0);
+        let items = &work.package.items;
         for number in 0..KEPT + 10 {
-            words
+            items
                 .keep(met(&number.to_string()), item.clone())
                 .expect("kept");
         }
-        let kept = words.kept().expect("the store");
+        let kept = items.kept().expect("the store");
         assert_eq!((kept.items.len(), kept.order.len()), (KEPT, KEPT));
         assert!(
             !kept.items.contains_key(&met("wave")),

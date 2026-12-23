@@ -110,8 +110,8 @@ impl LanguageWork {
             item,
             own: Some(OwnContent {
                 id: material.id.0.clone(),
-                phrase: content.phrase.clone(),
-                reading: content.reading.clone(),
+                form: content.phrase.clone(),
+                sound: content.sound.clone(),
                 meaning: content.meaning.clone(),
                 audio: recording.map(str::to_owned),
             }),

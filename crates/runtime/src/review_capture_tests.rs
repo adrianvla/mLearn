@@ -123,7 +123,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         let tokens = work.analyze_span(text).unwrap();
         let target = tokens
             .iter()
-            .flat_map(|token| &token.words)
+            .flat_map(|token| &token.candidates)
             .map(|word| word.item.to_string())
             .next()
             .expect("The real package must resolve its canonical sample");

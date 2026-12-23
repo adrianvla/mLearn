@@ -37,11 +37,11 @@ pub struct Mark {
     pub at: i64,
 }
 
-/// The newest word of the learner and the newest clear answer about one link.
+/// What the learner said last and the newest clear answer about one link.
 /// It records what happened last; how much has faded since is never part of it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Standing {
-    pub word: Option<Mark>,
+    pub said: Option<Mark>,
     pub answer: Option<Mark>,
     /// Answered at least once without help, also where that set no state.
     pub tested: bool,
@@ -62,18 +62,18 @@ impl Standing {
         let at = statement.at;
         match &statement.told {
             Told::Said(Said::Known(_)) => {
-                self.word = Some(Mark {
+                self.said = Some(Mark {
                     state: KnowledgeState::Known,
                     at,
                 });
             }
             Told::Said(Said::Unknown(_)) => {
-                self.word = Some(Mark {
+                self.said = Some(Mark {
                     state: KnowledgeState::Unknown,
                     at,
                 });
             }
-            Told::Said(Said::Withdraw(_)) => self.word = None,
+            Told::Said(Said::Withdraw(_)) => self.said = None,
             Told::Said(Said::Wrong(_)) => *self = Self::default(),
             Told::Said(Said::Hook { .. } | Said::Mixed { .. } | Said::Bad { .. }) => {}
             Told::Result { outcomes, clear } => {
@@ -91,9 +91,9 @@ impl Standing {
     /// The evidence the state rests on.
     #[must_use]
     pub fn mark(&self) -> Option<Mark> {
-        match (self.word, self.answer) {
-            (Some(word), Some(answer)) if answer.at > word.at => Some(answer),
-            (word, answer) => word.or(answer),
+        match (self.said, self.answer) {
+            (Some(said), Some(answer)) if answer.at > said.at => Some(answer),
+            (said, answer) => said.or(answer),
         }
     }
 

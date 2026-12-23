@@ -8,7 +8,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 
-export type MaterialTextField = 'phrase' | 'reading' | 'meaning' | 'context' | 'notes' | 'examples';
+export type MaterialTextField = 'phrase' | 'sound' | 'meaning' | 'context' | 'notes' | 'examples';
 
 /** Controlled authored text and read-only provenance, shared by saved and proposed Material. */
 export function MaterialFields({ value, disabled, onChange }: {
@@ -29,7 +29,7 @@ export function MaterialFields({ value, disabled, onChange }: {
       <View style={styles.field}>{field('phrase', 'Phrase', 2048)}</View>
       <View style={styles.field}>{field('meaning', 'Meaning', 32768, true)}</View>
     </View>
-    {field('reading', 'Reading', 2048)}
+    {field('sound', 'Reading', 2048)}
     <View style={styles.related}>
       <View style={styles.field}>{field('context', 'Context', 32768, true)}</View>
       <View style={styles.field}>{field('notes', 'Notes', 32768, true)}</View>

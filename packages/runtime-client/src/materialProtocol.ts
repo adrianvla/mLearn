@@ -40,7 +40,7 @@ function attachment(value: unknown) {
 export function isMaterialContent(value: unknown): value is MaterialContent {
   return object(value) && text(value.packageId) && nullable(value.targetId, text) && nullable(value.packageRevision, text)
     && nullable(value.sense, sense)
-    && text(value.phrase, 2048, false) && text(value.reading, 2048, false)
+    && text(value.phrase, 2048, false) && text(value.sound, 2048, false)
     && text(value.meaning, 32768, false) && text(value.context, 32768, false) && text(value.notes, 32768, false)
     && strings(value.examples, 16, 4096) && nullable(value.source, isSourceAnchor)
     && list(value.attachments, 8, attachment)

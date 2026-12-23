@@ -5,7 +5,7 @@ import { createRuntimeClient } from '../src/client.ts';
 
 const content: MaterialContent = {
   packageId: 'example.language', targetId: null, packageRevision: null, sense: null,
-  phrase: 'authored phrase', reading: '', meaning: 'meaning', context: '', notes: '',
+  phrase: 'authored phrase', sound: '', meaning: 'meaning', context: '', notes: '',
   examples: [], source: null, attachments: [],
 };
 const proposal: MaterialProposal = {

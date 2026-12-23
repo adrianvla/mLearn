@@ -2,7 +2,6 @@
 //! WordNet gives no pronunciation, so nothing links a form to its sound.
 use super::{PACKAGE, catalog, grammar};
 use mlearn_core::{
-    LexicalSense,
     history::{Dot, LinkEnd},
     package::{Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, Situation, Unit},
 };
@@ -273,7 +272,7 @@ pub(super) fn inspect(
         }),
         senses: meanings
             .iter()
-            .map(|meaning| LexicalSense {
+            .map(|meaning| mlearn_core::Meaning {
                 heading: meaning.group.clone(),
                 labels: Vec::new(),
                 definitions: vec![plain(&meaning.definition).to_owned()],

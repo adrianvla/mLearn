@@ -660,10 +660,10 @@ mod tests {
         let page = first_page(&executor, package_id);
         let target = page.items[0].clone();
         let entry = target.summary.clone();
-        let Response::Word { word } = call(
+        let Response::Item { item } = call(
             &executor,
             Request::LookUp {
-                word: WordQuery {
+                met: MetItem {
                     package_id: package_id.into(),
                     expected_revision: None,
                     item: history::Dot::parse(&entry.target_id).unwrap(),
@@ -673,7 +673,7 @@ mod tests {
         ) else {
             panic!("Expected actual target");
         };
-        let package_revision = word.package_revision.clone();
+        let package_revision = item.package_revision.clone();
         {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
@@ -704,10 +704,10 @@ mod tests {
         let tap = serde_json::json!({"type": "tap", "tap": {
             "commandId": "known-before", "link": link, "said": "known", "at": "inspector",
             "cue": [], "aid": [], "minutesEast": 0,
-            "word": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
+            "met": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
         }});
         let tapped = call(&executor, serde_json::from_value(tap).unwrap());
-        assert!(matches!(tapped, Response::Word { .. }));
+        assert!(matches!(tapped, Response::Item { .. }));
         let Response::MaterialWritten {
             outcome: MaterialWriteResult::Saved { material, .. },
         } = call(
@@ -722,8 +722,8 @@ mod tests {
                         target_id: Some(entry.target_id),
                         package_revision: Some(package_revision),
                         sense: None,
-                        phrase: entry.headword,
-                        reading: entry.reading.unwrap_or_default(),
+                        phrase: entry.title,
+                        sound: entry.sound.unwrap_or_default(),
                         meaning: entry.summary,
                         context: String::new(),
                         notes: "Authored content survives metadata eviction".into(),
@@ -799,10 +799,10 @@ mod tests {
         let page = first_page(&executor, package_id);
         let target = page.items[0].clone();
         let entry = target.summary.clone();
-        let Response::Word { word } = call(
+        let Response::Item { item: known } = call(
             &executor,
             Request::LookUp {
-                word: WordQuery {
+                met: MetItem {
                     package_id: package_id.into(),
                     expected_revision: None,
                     item: history::Dot::parse(&entry.target_id).unwrap(),
@@ -812,7 +812,7 @@ mod tests {
         ) else {
             panic!("Expected actual dictionary content");
         };
-        let package_revision = word.package_revision.clone();
+        let package_revision = known.package_revision.clone();
         {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
@@ -992,8 +992,8 @@ mod tests {
             material.content.target_id.as_deref(),
             Some(entry.target_id.as_str())
         );
-        assert_eq!(material.content.phrase, entry.headword);
-        assert_eq!(material.content.sense, word.item.senses.first().cloned());
+        assert_eq!(material.content.phrase, entry.title);
+        assert_eq!(material.content.sense, known.item.senses.first().cloned());
         assert!(material.content.source.is_none());
         assert!(material.content.attachments.is_empty());
     }

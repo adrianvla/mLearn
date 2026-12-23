@@ -20,7 +20,7 @@ fn target(
     description: &CollectionDescription,
 ) -> Result<String, StorageError> {
     bounded(&entry.summary.target_id, 512)?;
-    bounded(&entry.summary.headword, 2048)?;
+    bounded(&entry.summary.title, 2048)?;
     // Metadata-only targets remain browsable without creating learner keys.
     // Capability membership, not catalog membership, controls their projections.
     if entry.summary.summary.len() > 4096
@@ -32,8 +32,8 @@ fn target(
             "Catalog target exceeds bounds".into(),
         ));
     }
-    if let Some(reading) = &entry.summary.reading {
-        bounded(reading, 2048)?;
+    if let Some(sound) = &entry.summary.sound {
+        bounded(sound, 2048)?;
     }
     if !description.kinds.iter().any(|kind| kind.id == entry.kind) {
         return Err(StorageError::Invalid(
@@ -192,8 +192,8 @@ impl ProfileStore {
             let json = target(package_id, entry, &metadata)?;
             let search = format!(
                 "{}\n{}\n{}",
-                entry.summary.headword,
-                entry.summary.reading.as_deref().unwrap_or(""),
+                entry.summary.title,
+                entry.summary.sound.as_deref().unwrap_or(""),
                 entry.summary.summary
             )
             .to_lowercase();
@@ -208,7 +208,7 @@ impl ProfileStore {
                     ordinal,
                     json,
                     search,
-                    entry.summary.headword.to_lowercase(),
+                    entry.summary.title.to_lowercase(),
                     entry.kind
                 ],
             )?;

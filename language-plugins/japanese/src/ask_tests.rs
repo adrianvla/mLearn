@@ -119,7 +119,7 @@ fn what_gives_another_part_away_is_another_question() {
 fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
     let card = |phrase: &str| {
         let own =
-            json!({"id": "m1", "phrase": phrase, "reading": "", "meaning": "ate", "audio": null});
+            json!({"id": "m1", "form": phrase, "sound": "", "meaning": "ate", "audio": null});
         asked(json!({"item": "jmdict:8", "own": own, "links": []}))
     };
     let page = card("食べた");
@@ -141,7 +141,7 @@ fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
 #[test]
 fn a_reading_that_stands_in_the_word_is_not_asked() {
     for phrase in ["ハシ", "橋（はし）"] {
-        let own = json!({"id": "m1", "phrase": phrase, "reading": "はし", "meaning": "bridge", "audio": null});
+        let own = json!({"id": "m1", "form": phrase, "sound": "はし", "meaning": "bridge", "audio": null});
         let page = asked(json!({"item": null, "own": own, "links": [], "options": null}));
         assert_eq!(parts(&page.questions[0]), ["ja:own/m1/written>sense"]);
         assert!(page
@@ -187,7 +187,7 @@ fn only_requested_links_are_tested_and_revealed() {
 
 #[test]
 fn character_questions_use_published_facts_even_with_authored_audio() {
-    let own = json!({"id":"m","phrase":"字","reading":"じ","meaning":"letter","audio":"clip"});
+    let own = json!({"id":"m","form":"字","sound":"じ","meaning":"letter","audio":"clip"});
     let page = asked(json!({"item":"kanjidic:5b57","own":own,"links":[]}));
     let [q] = page.questions.as_slice() else {
         panic!("only reading")
@@ -196,7 +196,7 @@ fn character_questions_use_published_facts_even_with_authored_audio() {
     assert_eq!(text(&q.cue), "字");
     assert_eq!(text(&q.answer), "ジ");
     assert_eq!(q.attribution, super::super::characters::ATTRIBUTION);
-    let own = json!({"id":"m","phrase":"𠀀","reading":"じ","meaning":"letter","audio":"clip"});
+    let own = json!({"id":"m","form":"𠀀","sound":"じ","meaning":"letter","audio":"clip"});
     assert!(asked(json!({"item":"kanjidic:20000","own":own,"links":[]}))
         .questions
         .is_empty());
@@ -220,7 +220,7 @@ fn metadata_and_unrelated_entries_cannot_supply_dictionary_questions() {
 #[test]
 fn an_edited_card_keeps_its_links_and_a_recording_can_be_asked() {
     let card = |meaning: &str| {
-        let own = json!({"id": "m1", "phrase": "橋", "reading": "はし", "meaning": meaning, "audio": "clip-1"});
+        let own = json!({"id": "m1", "form": "橋", "sound": "はし", "meaning": meaning, "audio": "clip-1"});
         asked(json!({"item": null, "own": own, "links": [], "options": null}))
     };
     let (before, after) = (card("bridge"), card("a bridge"));
@@ -240,7 +240,7 @@ fn an_edited_card_keeps_its_links_and_a_recording_can_be_asked() {
 #[test]
 fn the_learners_words_replace_the_dictionary_and_the_link_stays_the_same() {
     let own =
-        json!({"id": "m1", "phrase": "橋", "reading": "", "meaning": "Bruecke", "audio": null});
+        json!({"id": "m1", "form": "橋", "sound": "", "meaning": "Bruecke", "audio": null});
     let mine = asked(json!({"item": "jmdict:1", "own": own, "links": [], "options": null}));
     let plain = asked(json!({"item": "jmdict:1", "own": null, "links": [], "options": null}));
     assert_eq!(parts(&mine.questions[0]), parts(&plain.questions[0]));

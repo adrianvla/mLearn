@@ -52,7 +52,7 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
     resolve(candidate: CaptureCandidate): CaptureCandidate | null {
       const entry = items.find(item => item.state === 'available' && item.summary.targetId === candidate.key);
       return entry?.state === 'available' ? { ...candidate, content: { ...candidate.content,
-        reading: entry.summary.reading ?? '', meaning: entry.summary.summary } } : null;
+        sound: entry.summary.sound ?? '', meaning: entry.summary.summary } } : null;
     },
   };
 }

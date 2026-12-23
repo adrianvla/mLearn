@@ -118,7 +118,7 @@ fn main() {
     let app = open();
     for n in 0..CARDS {
         let content = json!({"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
-            "phrase": format!("card {n}"), "reading": "", "meaning": format!("meaning {n}"), "context": "",
+            "phrase": format!("card {n}"), "sound": "", "meaning": format!("meaning {n}"), "context": "",
             "notes": "", "examples": [], "source": null, "attachments": []});
         send(
             &app,
@@ -254,8 +254,8 @@ fn main() {
     let (mut taps, mut meetings) = (Vec::new(), Vec::new());
     for n in 0..400 {
         let word = words[n % words.len()];
-        let looked = send(&app, &json!({"type": "look_up", "word": item(word)}));
-        let link = looked["word"]["item"]["links"][0].clone();
+        let looked = send(&app, &json!({"type": "look_up", "met": item(word)}));
+        let link = looked["item"]["item"]["links"][0].clone();
         let end = link["ends"]
             .as_object()
             .unwrap()
@@ -265,16 +265,16 @@ fn main() {
             .clone();
         let on = format!("{}>{end}", link["link"].as_str().unwrap());
         let said = ["known", "unknown"][n / 8 % 2];
-        let tap = json!({"type": "tap", "tap": {"commandId": format!("tap-{n}"), "word": item(word), "link": on,
+        let tap = json!({"type": "tap", "tap": {"commandId": format!("tap-{n}"), "met": item(word), "link": on,
             "said": said, "at": "reader", "cue": [], "aid": [], "minutesEast": 60}});
         let since = Instant::now();
         send(&app, &tap);
         taps.push(since.elapsed().as_secs_f64() * 1e3);
         let things: Vec<_> = (0..60).map(|at| json!({"place": [at * 5, at * 5 + 4], "soundShown": false, "meaningShown": false,
-            "words": [{"item": format!("wordnet:{}", words[at % words.len()]), "seen": [], "link": null}]})).collect();
+            "candidates": [{"item": format!("wordnet:{}", words[at % words.len()]), "seen": [], "link": null}]})).collect();
         let meet = json!({"type": "meet", "meeting": {"commandId": format!("meet-{n}"), "packageId": ENGLISH, "at": "reader",
             "source": {"id": format!("book/{n}"), "revision": "1"}, "began": 1_800_000_000_000_i64 + n as i64, "minutesEast": 60,
-            "shownMs": 9_000, "played": null, "words": things, "acts": []}});
+            "shownMs": 9_000, "played": null, "things": things, "acts": []}});
         let since = Instant::now();
         send(&app, &meet);
         meetings.push(since.elapsed().as_secs_f64() * 1e3);

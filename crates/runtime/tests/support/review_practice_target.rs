@@ -28,10 +28,10 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     );
     let token = &analysis["batch"]["cues"][0]["tokens"][0];
     assert_eq!(token["text"], "Children");
-    assert!(token["words"][0]["item"].is_string());
+    assert!(token["candidates"][0]["item"].is_string());
     let material = create(&mut runtime, "saved", "Children", "young people");
     let mut content = material["content"].clone();
-    content["targetId"] = token["words"][0]["item"].clone();
+    content["targetId"] = token["candidates"][0]["item"].clone();
     content["packageRevision"] = analysis["batch"]["packageRevision"].clone();
     call(
         &mut runtime,

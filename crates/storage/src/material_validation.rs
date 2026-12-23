@@ -25,7 +25,7 @@ pub(crate) fn content(value: &MaterialContent) -> Result<String, StorageError> {
         bounded(revision, 512)?;
     }
     if value.phrase.len() > 2048
-        || value.reading.len() > 2048
+        || value.sound.len() > 2048
         || [&value.meaning, &value.context, &value.notes]
             .iter()
             .any(|v| v.len() > 32768)

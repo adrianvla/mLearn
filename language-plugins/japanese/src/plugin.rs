@@ -1,5 +1,5 @@
 use crate::{JapaneseEngine, Token, DICTIONARY_BYTES};
-use mlearn_core::{Capability, LexicalSense, LinguisticPresentation};
+use mlearn_core::{Capability, Meaning, LinguisticPresentation};
 use mlearn_language_sdk::{
     serde_json::{self, json, Value},
     Call,
@@ -225,7 +225,7 @@ struct DictionarySense {
 struct Page {
     headword: String,
     label: String,
-    senses: Vec<LexicalSense>,
+    senses: Vec<Meaning>,
     presentation: Option<LinguisticPresentation>,
 }
 
@@ -274,7 +274,7 @@ fn page(
             notes.extend(sense.notes);
             let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
             notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
-            LexicalSense {
+            Meaning {
                 heading,
                 labels: sense.pos,
                 definitions: sense.glosses,

@@ -35,7 +35,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
         const calls = [], claims = [];
         let releaseSlow, pendingSlow, failure = true, command = 0;
         const stateOf = targetId => {
-          const said = claims.filter(tap => tap.word.item === targetId).at(-1)?.said;
+          const said = claims.filter(tap => tap.met.item === targetId).at(-1)?.said;
           return said ? (said === 'withdraw' ? 'untracked' : said) : targetId === 'alternative' ? initial : 'untracked';
         };
         const lookup = item => ({
@@ -52,9 +52,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
           states: stateOf(item) === 'untracked' ? [] : [{ link: item + '-meaning>meaning', state: stateOf(item) }]
         });
         const client = {
-          lookUp: word => {
-            calls.push(word);
-            const targetId = word.item;
+          lookUp: met => {
+            calls.push(met);
+            const targetId = met.item;
             if (targetId === 'slow') {
               pendingSlow = new Promise(resolve => { releaseSlow = resolve; });
               return pendingSlow;
@@ -69,17 +69,17 @@ test('Inspector graph navigation keeps source identity separate from active targ
             channels: [], kinds: [], situations: [],
             abilities: [{ id: 'meaning', label: 'Meaning', kind: 'meaning', end: 'meaning' },
               { id: 'written', label: 'Written recognition', kind: 'written', end: 'text' }] }),
-          prepareTap: (word, link, said, cue) => ({ commandId: 'claim-' + command++, word, link, said, cue }),
+          prepareTap: (met, link, said, cue) => ({ commandId: 'claim-' + command++, met, link, said, cue }),
           // A held claim stays in flight until the test releases it, as a slow native write would.
           tap: change => window.failClaim
             ? (window.failClaim = false, Promise.reject(new Error('claim refused')))
             : window.holdClaim
-            ? new Promise(resolve => { window.releaseClaim = () => { claims.push(change); resolve(lookup(change.word.item)); }; })
-            : (claims.push(change), Promise.resolve(lookup(change.word.item))),
+            ? new Promise(resolve => { window.releaseClaim = () => { claims.push(change); resolve(lookup(change.met.item)); }; })
+            : (claims.push(change), Promise.resolve(lookup(change.met.item))),
           // The state of the related word is the newest one when the page is read.
-          related: async ({ word }) => ({ word: lookup(word.item), next: null,
-            related: [{ ...lookup('near'), states: [{ link: 'near-meaning>meaning', state: stateOf(word.item) }] }],
-            bridges: [{ label: 'Shares a meaning', from: word.item + '-meaning>meaning', to: 'near-meaning>meaning' }] })
+          related: async ({ met }) => ({ center: lookup(met.item), next: null,
+            related: [{ ...lookup('near'), states: [{ link: 'near-meaning>meaning', state: stateOf(met.item) }] }],
+            bridges: [{ label: 'Shares a meaning', from: met.item + '-meaning>meaning', to: 'near-meaning>meaning' }] })
         };
         window.navigationState = () => ({ calls, claims });
         window.releaseSlow = async () => {
@@ -239,7 +239,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(state).toHaveText('Known');
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims, [{ commandId: 'claim-0', said: 'known', link: 'alternative-meaning>meaning',
-              word: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'] },
+              met: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'] },
               cue: [{ ch: 'text', v: 'original phrase' }] }]);
           } else if (scenario === 'closedDuringClaim') {
             // When the learner presses Known and closes the Inspector before the claim is saved (M05-7),
@@ -282,7 +282,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // Then: claim/evidence/capture use that identity, never root Knowledge
             // or the original inflected phrase, while source provenance is intact.
             const state = await page.evaluate(() => Reflect.get(window, 'navigationState')());
-            assert.equal(state.claims[0].word.item, 'deep');
+            assert.equal(state.claims[0].met.item, 'deep');
             assert.equal(state.claims[0].link, 'deep-meaning>meaning');
             assert.ok(state.calls.every((call: { packageId: string; expectedRevision: string }) =>
               call.packageId === 'package' && call.expectedRevision === 'a'.repeat(64)));

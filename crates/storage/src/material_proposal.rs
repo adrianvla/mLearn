@@ -134,7 +134,7 @@ pub(super) fn suggest(
         let mut identity = original.content;
         identity.attachments.clear();
         identity.phrase.clone_from(&command.content.phrase);
-        identity.reading.clone_from(&command.content.reading);
+        identity.sound.clone_from(&command.content.sound);
         identity.meaning.clone_from(&command.content.meaning);
         identity.context.clone_from(&command.content.context);
         identity.notes.clone_from(&command.content.notes);

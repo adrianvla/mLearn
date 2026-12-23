@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DocumentSearchQuery, EvidenceQuery, RelatedQuery } from '@mlearn/contracts';
 import { createRuntimeClient, RuntimeError, type BoundedReadTransport } from '../src/client.ts';
-import { createBoundedReadTestClient, word, wordQuery } from './boundedReadFixture.ts';
+import { createBoundedReadTestClient, knownItem, metItem } from './boundedReadFixture.ts';
 
 function deferred<T>() {
   let resolve: (value: T) => void = () => {};
@@ -17,7 +17,7 @@ const evidence = JSON.stringify({
 function clientFor(boundedReads: BoundedReadTransport) {
   return createRuntimeClient({
     commandId: () => 'unused', boundedReads,
-    execute: async () => JSON.stringify({ type: 'word', word }),
+    execute: async () => JSON.stringify({ type: 'item', item: knownItem }),
     cancelSourceOpen: async () => { assert.fail('Individual cancellation must not cancel a source.'); },
   });
 }
@@ -86,7 +86,7 @@ for (const first of ['ack', 'execute'] as const) {
     // Drain the signalled gate's continuation, not a timer or a poll.
     await Promise.all(first === 'ack' ? acks.map(gate => gate.promise) : executions.map(gate => gate.promise));
     // Then: no late value publishes and no replacement steals either still-owned slot.
-    assert.deepEqual(await client.lookUp(wordQuery), word);
+    assert.deepEqual(await client.lookUp(metItem), knownItem);
     await assert.rejects(client.evidence(query), { code: 'busy' });
     assert.equal(cancellations, 2);
     acks.forEach(gate => gate.resolve());
@@ -107,7 +107,7 @@ test('bounded lanes progress while ordinary execute is held and ordinary reads p
     commandId: () => 'unused',
     execute: async () => {
       if (++reads === 1) { ordinaryEntered.resolve(); return ordinary.promise; }
-      return JSON.stringify({ type: 'word', word });
+      return JSON.stringify({ type: 'item', item: knownItem });
     },
     boundedReads: {
       begin: async () => 'independent',
@@ -115,15 +115,15 @@ test('bounded lanes progress while ordinary execute is held and ordinary reads p
       cancel: async () => {},
     },
   });
-  const held = client.lookUp(wordQuery);
+  const held = client.lookUp(metItem);
   await ordinaryEntered.promise;
   // When: a dedicated bounded execution begins behind that ordinary request.
   const reading = client.evidence(query);
   await boundedEntered.promise;
-  ordinary.resolve(JSON.stringify({ type: 'word', word }));
+  ordinary.resolve(JSON.stringify({ type: 'item', item: knownItem }));
   await held;
   // Then: both lanes stay independent in both directions.
-  assert.deepEqual(await client.lookUp(wordQuery), word);
+  assert.deepEqual(await client.lookUp(metItem), knownItem);
   bounded.resolve(evidence);
   assert.equal((await reading).state, 'untracked');
 });
@@ -132,7 +132,7 @@ test('all bounded methods require host support even without a signal', async () 
   // Given: an older host with only ordinary execute.
   let calls = 0;
   const client = createRuntimeClient({ commandId: () => 'unused', execute: async () => { calls++; return evidence; } });
-  const near: RelatedQuery = { word: wordQuery, after: null };
+  const near: RelatedQuery = { met: metItem, after: null };
   const document: DocumentSearchQuery = {
     sourceId: 'source', contentRevision: 'content', parserRevision: 'parser', scope: 'text', text: 'word', after: null,
   };
@@ -154,7 +154,7 @@ test('related and document signals reach bounded admission before registration',
   });
   controller.abort();
   // When: either typed facade receives an already-aborted signal.
-  const near: RelatedQuery = { word: wordQuery, after: null };
+  const near: RelatedQuery = { met: metItem, after: null };
   const document: DocumentSearchQuery = {
     sourceId: 'source', contentRevision: 'content', parserRevision: 'parser', scope: 'text', text: 'word', after: null,
   };

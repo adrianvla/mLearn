@@ -8,7 +8,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
 
 export const bulkFields = [
-  { value: 'phrase', label: 'Phrase' }, { value: 'reading', label: 'Reading' },
+  { value: 'phrase', label: 'Phrase' }, { value: 'sound', label: 'Reading' },
   { value: 'meaning', label: 'Meaning' }, { value: 'context', label: 'Context' },
   { value: 'notes', label: 'Notes' }, { value: 'examples', label: 'Examples' },
 ] as const;
@@ -150,9 +150,9 @@ export function useCollectionBulkActions({ client, selection, blocked, onChanged
     }
   }
   function editPatch(): MaterialBulkPatch {
-    const patch: MaterialBulkPatch = { phrase: null, reading: null, meaning: null, context: null, notes: null, examples: null };
+    const patch: MaterialBulkPatch = { phrase: null, sound: null, meaning: null, context: null, notes: null, examples: null };
     switch (field) {
-      case 'phrase': case 'reading': case 'meaning': case 'context': case 'notes':
+      case 'phrase': case 'sound': case 'meaning': case 'context': case 'notes':
         patch[field] = replacement; break;
       case 'examples': patch.examples = replacement === '' ? [] : replacement.split('\n'); break;
     }

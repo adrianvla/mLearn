@@ -1,12 +1,12 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {isWatchResponse} from '../src/watchProtocol';
 import {createRuntimeClient} from '../src/client';
-import {word,wordQuery} from './boundedReadFixture';
+import {knownItem,metItem} from './boundedReadFixture';
 test('bounded JSON is validated instead of trusting a response discriminator',()=>{
  assert.equal(isWatchResponse({type:'source',window:{source:{id:'fake'},cues:[],totalCues:0}}),false);
- assert.equal(isWatchResponse({type:'word',word}),true);
- assert.equal(isWatchResponse({type:'word',word:{...word,states:[{link:'target>meaning',state:'claimed_known'}]}}),false);
- assert.equal(isWatchResponse({type:'word',word:{...word,states:new Array(1025).fill(word.states[0])}}),false);
+ assert.equal(isWatchResponse({type:'item',item:knownItem}),true);
+ assert.equal(isWatchResponse({type:'item',item:{...knownItem,states:[{link:'target>meaning',state:'claimed_known'}]}}),false);
+ assert.equal(isWatchResponse({type:'item',item:{...knownItem,states:new Array(1025).fill(knownItem.states[0])}}),false);
 });
 test('transcript admission stays bounded and retains untouched source coordinates',()=>{
  const cue={index:7,startMs:1000,endMs:2000,text:' e\u0301 日本語\n%_'};
@@ -17,7 +17,7 @@ test('transcript admission stays bounded and retains untouched source coordinate
 });
 test('meanings of a word remain bounded typed values at transport admission',()=>{
  const sense={heading:'noun',labels:['source taxonomy'],definitions:['one; intact gloss','second gloss'],notes:[]};
- const reply=(senses:unknown)=>isWatchResponse({type:'word',word:{...word,item:{...word.item,senses}}});
+ const reply=(senses:unknown)=>isWatchResponse({type:'item',item:{...knownItem,item:{...knownItem.item,senses}}});
  assert.equal(reply([sense]),true);
  assert.equal(reply([]),true);
  assert.equal(reply([{...sense,definitions:'flattened'}]),false);
@@ -25,9 +25,9 @@ test('meanings of a word remain bounded typed values at transport admission',()=
 });
 test('retry keeps the admitted tap identity and exact payload',async()=>{
  const requests:string[]=[];let attempt=0;
- const client=createRuntimeClient({commandId:()=> 'same-command',execute:async(raw)=>{requests.push(raw);if(attempt++===0)throw new Error('connection lost after commit');return JSON.stringify({type:'word',word});}});
- const tap=client.prepareTap(wordQuery,'target>meaning','known',[{ch:'text',v:'word'}]);
- await assert.rejects(client.tap(tap));assert.deepEqual(await client.tap(tap),word);assert.equal(requests[0],requests[1]);
+ const client=createRuntimeClient({commandId:()=> 'same-command',execute:async(raw)=>{requests.push(raw);if(attempt++===0)throw new Error('connection lost after commit');return JSON.stringify({type:'item',item:knownItem});}});
+ const tap=client.prepareTap(metItem,'target>meaning','known',[{ch:'text',v:'word'}]);
+ await assert.rejects(client.tap(tap));assert.deepEqual(await client.tap(tap),knownItem);assert.equal(requests[0],requests[1]);
  assert.equal(tap.commandId,'same-command');assert.deepEqual(JSON.parse(requests[0]),{type:'tap',tap});
 });
 test('cancelling a queued source request prevents transport admission and stale publication',async()=>{
@@ -92,7 +92,7 @@ test('old source cleanup cannot cancel its replacement session',async()=>{
 });
 test('source cancellation drops queued Inspector lookups without dropping durable writes',{timeout:5000},async()=>{
  for(const lookup of [
-  (client:ReturnType<typeof createRuntimeClient>)=>client.lookUp(wordQuery),
+  (client:ReturnType<typeof createRuntimeClient>)=>client.lookUp(metItem),
   (client:ReturnType<typeof createRuntimeClient>)=>client.inspectTargets('source','subtitles','a'.repeat(64),['target']),
  ]){
   let release!:()=>void;let entered!:()=>void;
@@ -118,7 +118,7 @@ test('linguistic transport rejects executable colors and excessive nested pronun
  const presentation={readings:[],labels:[{id:'p:level',label:'Level A',color:'#00b84a',attribution:'Vocabulary list'}],
   contours:[{id:'p:pattern-a',reading:'ab',units:[{text:'a',height:0},{text:'b',height:1}],followingHeight:0,label:'Pattern A',color:null,attribution:'Dictionary'}]};
  const response={type:'dictionary',batch:{sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
-  items:[{state:'available',summary:{targetId:'t',headword:'ab',reading:'ab',summary:'meaning',presentation}}]}};
+  items:[{state:'available',summary:{targetId:'t',title:'ab',sound:'ab',summary:'meaning',presentation}}]}};
  assert.equal(isWatchResponse(response),true);
  const unsafe=structuredClone(response);unsafe.batch.items[0].summary.presentation.labels[0].color='url(unsafe)';
  assert.equal(isWatchResponse(unsafe),false);
@@ -134,7 +134,7 @@ test('linguistic transport rejects executable colors and excessive nested pronun
    {scaleId:'p:exam',level:'stage-one',label:'Stage One',rank:4,attribution:'Exam author'},
    {scaleId:'p:course',level:'lesson-3',label:'Lesson 3',rank:2,attribution:'University'},
   ];
-  const token={start:0,end:4,text:'word',words:[{item:'t',seen:[],link:'t>meaning'}],presentation:{readings:[],labels:[],contours:[],levels}};
+  const token={start:0,end:4,text:'word',candidates:[{item:'t',seen:[],link:'t>meaning'}],presentation:{readings:[],labels:[],contours:[],levels}};
   const batch={sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
    cues:[{cue:{index:0,startMs:0,endMs:1000,text:'word'},tokens:[token]}],annotations:[]};
   const response={type:'analysis',batch};
@@ -155,7 +155,7 @@ test('dictionary batches reject mismatched source and target identities',async()
  await assert.rejects(client.inspectTargets('replacement','r',revision,['other']),{code:'protocol'});
 });
 test('optional source bases and nearby meaning eligibility remain typed bounded projections',()=>{
- const token={start:0,end:12,text:'a(reading)',words:[{item:'t',seen:[],link:null}],nearbyMeaning:false,
+ const token={start:0,end:12,text:'a(reading)',candidates:[{item:'t',seen:[],link:null}],nearbyMeaning:false,
   presentation:{readings:[{start:0,end:12,text:'reading',base:'a',attribution:'Package'}],labels:[],contours:[]}};
  const batch={sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
   cues:[{cue:{index:0,startMs:0,endMs:1000,text:token.text},tokens:[token]}],annotations:[]};

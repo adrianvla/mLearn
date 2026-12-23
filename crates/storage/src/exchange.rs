@@ -23,7 +23,7 @@ const PAYLOAD_BYTES: usize = 65_536;
 #[derive(Clone, Default)]
 pub struct ExchangeText {
     pub phrase: String,
-    pub reading: Option<String>,
+    pub sound: Option<String>,
     pub meaning: Option<String>,
     pub context: Option<String>,
     pub notes: Option<String>,
@@ -40,7 +40,7 @@ impl ExchangeText {
             }
         }
         for (field, supplied) in [
-            (&mut content.reading, &self.reading),
+            (&mut content.sound, &self.sound),
             (&mut content.meaning, &self.meaning),
             (&mut content.context, &self.context),
             (&mut content.notes, &self.notes),

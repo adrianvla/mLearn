@@ -47,7 +47,7 @@ impl LanguageWork {
             let package = &self.package.manifest.id;
             crate::linguistic::validate(&item.presentation, title, package)?;
         }
-        self.package.words.renamed(&page.items)?;
+        self.package.items.renamed(&page.items)?;
         Ok(page)
     }
 

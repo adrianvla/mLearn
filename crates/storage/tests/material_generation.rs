@@ -249,7 +249,7 @@ fn changed_material_and_cancelled_work_cannot_publish_proposal_drafts() {
         package_revision: None,
         sense: None,
         phrase: "cat".into(),
-        reading: String::new(),
+        sound: String::new(),
         meaning: "animal".into(),
         context: String::new(),
         notes: String::new(),

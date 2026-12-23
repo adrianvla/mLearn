@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { RelatedBridge, RelatedPage, Word } from '@mlearn/contracts';
+import type { RelatedBridge, RelatedPage, KnownItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
@@ -27,7 +27,7 @@ export function RelatedDetails(props: Props) {
 
 /** The items of a page under the reasons they are there, in the order the package gives them. */
 function reasons(page: RelatedPage) {
-    const groups = new Map<string, { readonly word: Word; readonly bridge: RelatedBridge }[]>();
+    const groups = new Map<string, { readonly word: KnownItem; readonly bridge: RelatedBridge }[]>();
     for (const bridge of page.bridges) {
         const word = page.related.find(({ item }) => item.links.some(({ link }) => bridge.to.startsWith(`${link}>`)));
         if (word) groups.set(bridge.label, [...groups.get(bridge.label) ?? [], { word, bridge }]);
@@ -51,7 +51,7 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
         setPending(true); setError(null); setStopped(false);
         try {
             const value = await client.related({
-                word: { packageId, item: targetId, expectedRevision: packageRevision, seen: [] }, after,
+                met: { packageId, item: targetId, expectedRevision: packageRevision, seen: [] }, after,
             }, owner.signal);
             if (operation.current === owner) setPage(value);
         } catch (cause) {
@@ -75,7 +75,7 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
                 onPress={() => setShowSources(value => !value)} />
         </Row>
         {page ? <>
-            <Facts word={page.word} showSources={showSources} />
+            <Facts word={page.center} showSources={showSources} />
             {!page.related.length ? <Text tone="media">No relations on this page.</Text> : null}
             {reasons(page).map(([label, members]) => <View key={label} style={styles.stack} testID="related-reason">
                 <Text tone="media" variant="inspectionBody" accessibilityRole="header">{label}</Text>
@@ -113,7 +113,7 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
 }
 
 /** What the package tells about an item, in its own words. */
-function Facts({ word, showSources }: { readonly word: Word; readonly showSources: boolean }) {
+function Facts({ word, showSources }: { readonly word: KnownItem; readonly showSources: boolean }) {
     return <>
         {word.item.facts?.map(fact => <View key={fact.label} style={styles.stack}>
             <Text tone="media" selectable>{fact.label}: {fact.values.join(', ')}</Text>

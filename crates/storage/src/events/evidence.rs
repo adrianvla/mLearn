@@ -14,19 +14,19 @@ const PAGE: usize = 16;
 /// The event the state rests on.
 fn basis(told: &[Statement]) -> Option<&EventId> {
     let mut standing = Standing::default();
-    let (mut word, mut answer) = (None, None);
+    let (mut said, mut answer) = (None, None);
     for statement in told {
         let before = standing;
         standing.take(statement);
-        if standing.word != before.word {
-            word = Some(&statement.id);
+        if standing.said != before.said {
+            said = Some(&statement.id);
         }
         if standing.answer != before.answer {
             answer = Some(&statement.id);
         }
     }
     let mark = standing.mark()?;
-    if standing.word == Some(mark) { word } else { answer }
+    if standing.said == Some(mark) { said } else { answer }
 }
 
 /// What the learner typed, or the option they chose.

@@ -1,8 +1,8 @@
-import type { Word, WordQuery } from '@mlearn/contracts';
+import type { KnownItem, MetItem } from '@mlearn/contracts';
 import { createRuntimeClient, RuntimeError, type Transport } from '../src/client.ts';
 
-export const wordQuery: WordQuery = { packageId: 'package', expectedRevision: null, item: 'target', seen: [] };
-export const word: Word = {
+export const metItem: MetItem = { packageId: 'package', expectedRevision: null, item: 'target', seen: [] };
+export const knownItem: KnownItem = {
   packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
   item: { item: 'target', label: 'Word', shown: [{ ch: 'text', v: 'word' }],
     links: [{ link: 'target', kind: 'meaning', ends: { meaning: { dot: 'sense', shown: [{ ch: 'text', v: 'gloss' }] } } }],

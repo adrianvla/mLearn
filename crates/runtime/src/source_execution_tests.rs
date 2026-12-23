@@ -213,12 +213,12 @@ fn source_practice_request(executor: &RuntimeExecutor, source: &SourceRecord) ->
     let token = cue
         .tokens
         .iter()
-        .find(|token| !token.words.is_empty())
+        .find(|token| !token.candidates.is_empty())
         .unwrap();
     serde_json::from_value(json!({
         "type":"prepare_source_practice","packageId":batch.package_id,
         "packageRevision":batch.package_revision,
-        "targets":[{"targetId":token.words[0].item,"source":{
+        "targets":[{"targetId":token.candidates[0].item,"source":{
             "sourceId":source.id,"contentRevision":source.media_revision,
             "packageId":source.package_id,"packageVersion":source.package_version,"text":cue.cue.text,
             "locator":{"kind":"video","subtitleRevision":source.subtitle_revision,"cueIndex":cue.cue.index,

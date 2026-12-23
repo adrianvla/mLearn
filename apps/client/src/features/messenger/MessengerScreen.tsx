@@ -430,9 +430,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
                     meetings.opened(lookUpScene('messenger', messenger.analysis.packageId,
-                      { sourceForm: token.displayText ?? token.text, words: token.words, sourceAnchor }));
+                      { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor }));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
-                    setInspection({ sourceForm: token.displayText ?? token.text, words: token.words, sourceAnchor,
+                    setInspection({ sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
                       anchor: wide ? { ...anchor, region: { x: railWidth, width: width - railWidth } } : anchor,
                       // The message stays in view above the Inspector, so its sentence is not repeated there.
                       context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision });

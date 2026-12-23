@@ -11,7 +11,7 @@ import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
 import { useRouter } from 'expo-router';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import type { Description, FoundWord, LexicalSense, ReviewCommand, SourceAnchor, Tap, TapKind, Word, WordQuery } from '@mlearn/contracts';
+import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Pronunciation } from '../linguistic';
 import { CaptureList, MaterialEditor, emptyMaterial } from '../material';
@@ -30,7 +30,7 @@ export type Inspection = {
     sourceForm: string;
     context: string;
     /** What the word can be, each with the form and sound that were met. */
-    words: readonly FoundWord[];
+    words: readonly Candidate[];
     anchor: TextAnchor;
     sourceAnchor: SourceAnchor | null;
     packageRevision?: string;
@@ -61,7 +61,7 @@ export function Inspector(props: InspectorProps) {
 function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, readOnlySourceReason }: InspectorProps) {
     const router = useRouter();
     const host = useRuntime();
-    const [selectedSense, setSelectedSense] = useState<LexicalSense | null>(null);
+    const [selectedSense, setSelectedSense] = useState<Meaning | null>(null);
     const [captureOpen, setCaptureOpen] = useState(false);
     const [captureRefresh, setCaptureRefresh] = useState(0);
     const [index, setIndex] = useState(() => Math.max(0, inspection.words.findIndex(word => word.item === inspection.initialTargetId)));
@@ -69,13 +69,13 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const linked = history.at(-1);
     const met = linked ? { item: linked, seen: [] } : inspection.words[index];
     const targetId = met.item;
-    const query: WordQuery = { packageId, expectedRevision: inspection.packageRevision ?? null, item: met.item, seen: [...met.seen] };
+    const query: MetItem = { packageId, expectedRevision: inspection.packageRevision ?? null, item: met.item, seen: [...met.seen] };
     const [showRelated, setShowRelated] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
     const relatedTrigger = useRef<View>(null);
     const returnTrigger = useRef<View>(null);
     const navigationFocus = useRef(false);
-    const [result, setResult] = useState<Word | null>(null);
+    const [result, setResult] = useState<KnownItem | null>(null);
     const entry = result?.item ?? null;
     const scope = useRef<object | null>(null);
     const openingMaterial = useRef<object | null>(null);
@@ -271,7 +271,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const capturedSense = selectedSense ?? (entry?.senses?.length === 1 ? entry.senses[0] ?? null : null);
     const materialContent = entry && result ? {
         ...emptyMaterial(packageId), targetId: entry.item, packageRevision: result.packageRevision,
-        sense: capturedSense, phrase: history.length ? title(entry) : inspection.sourceForm, reading: sound(entry) ?? '',
+        sense: capturedSense, phrase: history.length ? title(entry) : inspection.sourceForm, sound: sound(entry) ?? '',
         meaning: capturedSense?.definitions.join('; ') ?? meaning(entry),
         context: inspection.context, source: inspection.sourceAnchor,
     } : null;
@@ -406,14 +406,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
-                {/* The gloss sits directly under the headword as one line. */}
+                {/* The gloss sits directly under the title as one line. */}
                 <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
                     {firstSense(meaning(entry))}</Text>
                 {history.length || inspection.sourceForm !== title(entry) ? (
                     <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
                 ) : null}
                 <Row>
-                <Pronunciation presentation={entry.presentation} reading={sound(entry)} headword={title(entry)} expanded={showPronunciation} />
+                <Pronunciation presentation={entry.presentation} reading={sound(entry)} title={title(entry)} expanded={showPronunciation} />
                 <StateLabel state={wordState} />
                 {showDetails && entry.presentation ? <Button label="Pronunciation details" icon="info" iconOnly size="compact" variant="mediaSelect"
                     accessibilityState={{ expanded: showPronunciation }}

@@ -155,7 +155,7 @@ pub(crate) fn read(
             material_id: Some(item.id),
             text: mlearn_storage::ExchangeText {
                 phrase: full.phrase.clone(),
-                reading: Some(full.reading.clone()),
+                sound: Some(full.sound.clone()),
                 meaning: Some(full.meaning.clone()),
                 context: Some(full.context.clone()),
                 notes: Some(full.notes.clone()),

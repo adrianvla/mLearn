@@ -300,7 +300,7 @@ fn pull(
     };
     let mapping = FieldMapping {
         phrase: vec![settings.phrase_field.clone()],
-        reading: optional(&settings.reading_field),
+        sound: optional(&settings.sound_field),
         meaning: optional(&settings.meaning_field),
         explicit: true,
     };
@@ -366,7 +366,7 @@ fn send(
         let content = &material.content;
         let mut fields = BTreeMap::from([(settings.phrase_field.clone(), content.phrase.clone())]);
         for (field, value) in [
-            (&settings.reading_field, &content.reading),
+            (&settings.sound_field, &content.sound),
             (&settings.meaning_field, &content.meaning),
         ] {
             if !field.is_empty() {

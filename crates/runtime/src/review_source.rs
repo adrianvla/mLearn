@@ -73,7 +73,7 @@ impl LanguageWork {
             token.start == start
                 && token.end == end
                 && token.text == selected
-                && token.words.iter().any(|word| word.item.as_str() == target)
+                && token.candidates.iter().any(|word| word.item.as_str() == target)
         }) {
             return Err(Failure::Protocol(
                 "invalid_review",

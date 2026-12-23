@@ -12,11 +12,11 @@ use std::{collections::BTreeMap, path::Path};
 const COLLECTION_BYTES: u64 = 256 * 1024 * 1024;
 const MEDIA_BYTES: u64 = 128 * 1024 * 1024;
 
-/// Which note fields hold the phrase, reading and meaning. An explicit mapping must match;
+/// Which note fields hold the phrase, sound and meaning. An explicit mapping must match;
 /// otherwise conventional names are tried and the first field is the phrase, as Anki sorts by it.
 pub(crate) struct FieldMapping {
     pub phrase: Vec<String>,
-    pub reading: Vec<String>,
+    pub sound: Vec<String>,
     pub meaning: Vec<String>,
     pub explicit: bool,
 }
@@ -26,7 +26,7 @@ impl FieldMapping {
         let names = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect();
         Self {
             phrase: names(&["Phrase", "Expression", "Front", "Word"]),
-            reading: names(&["Reading", "Pronunciation"]),
+            sound: names(&["Reading", "Pronunciation"]),
             meaning: names(&["Meaning", "Back", "Definition", "Translation"]),
             explicit: false,
         }
@@ -63,7 +63,7 @@ pub(crate) fn map_note(
         issues.add(ExchangeIssueReason::Invalid, "note without a phrase");
         return Ok(None);
     }
-    let reading = take(&mut fields, &mapping.reading).map(|value| anki_text::plain(&value));
+    let sound = take(&mut fields, &mapping.sound).map(|value| anki_text::plain(&value));
     let meaning = take(&mut fields, &mapping.meaning).map(|value| anki_text::plain(&value));
     let context = take(&mut fields, &["Context".into()]).map(|value| anki_text::plain(&value));
     let notes = take(&mut fields, &["Notes".into()]).map(|value| anki_text::plain(&value));
@@ -99,7 +99,7 @@ pub(crate) fn map_note(
         language: None,
         package_id: None,
         material_id: None,
-        text: ExchangeText { phrase, reading, meaning, context, notes, examples },
+        text: ExchangeText { phrase, sound, meaning, context, notes, examples },
         full: None,
         media: staged,
         payload: serde_json::json!({

@@ -12,7 +12,7 @@ fn create(id: &str) -> MaterialCreate {
             package_revision: None,
             sense: None,
             phrase: "word".into(),
-            reading: "".into(),
+            sound: "".into(),
             meaning: "".into(),
             context: "".into(),
             notes: "".into(),

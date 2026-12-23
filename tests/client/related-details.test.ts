@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
-import type { Item, RelatedPage, Word } from '@mlearn/contracts';
+import type { Item, RelatedPage, KnownItem } from '@mlearn/contracts';
 import { expectFailure, failureNoticeStub } from './failure-notice-stub';
 
 const packageId = 'example.language';
 const revision = 'a'.repeat(64);
-const looked = (name: string, extra: Partial<Item> = {}, states: Word['states'] = []): Word => ({
+const looked = (name: string, extra: Partial<Item> = {}, states: KnownItem['states'] = []): KnownItem => ({
     packageId, packageVersion: '1', packageRevision: revision, states,
     item: { item: `item:${name}`, label: 'Package kind', shown: [{ ch: 'text', v: name }], attribution: 'Item source',
         links: ['meaning', 'sound'].map(kind => ({ link: `${name}/${kind}`, kind, ends: {} })), main: {}, ...extra },
@@ -19,7 +19,7 @@ const bound = looked('Bound', { senses: [{ heading: '', labels: [], definitions:
     [{ link: 'Bound/sound>sound', state: 'inferred_known' }]);
 const plain = looked('Plain');
 const first: RelatedPage = {
-    word: root, related: [bound, plain], next: 'item:Plain',
+    center: root, related: [bound, plain], next: 'item:Plain',
     bridges: [
         { label: 'Shares a meaning', from: 'Root/meaning>sense', to: 'Bound/meaning>sense' },
         { label: 'Sounds the same', from: 'Root/sound>sound', to: 'Bound/sound>sound' },
@@ -51,10 +51,10 @@ test('related items show why they are there, their own state, and recover', { ti
                     if ((mode === 'retry' && attempt === 1) || (mode === 'continuation' && attempt === 2))
                         return JSON.stringify({ type: 'error', code: 'operation', message: 'Temporary failure' });
                     const template = query.after || mode === 'stopped' && attempt > 1 ? last : first;
-                    const { packageId, item, expectedRevision } = query.word;
-                    const page = item === 'replacement' || expectedRevision !== first.word.packageRevision
-                        ? { ...last, word: { ...last.word, packageId, packageRevision: expectedRevision,
-                            item: { ...last.word.item, item, facts: [{ label: 'Fact', values: ['Replacement'], attribution: 'x' }] } } }
+                    const { packageId, item, expectedRevision } = query.met;
+                    const page = item === 'replacement' || expectedRevision !== first.center.packageRevision
+                        ? { ...last, center: { ...last.center, packageId, packageRevision: expectedRevision,
+                            item: { ...last.center.item, item, facts: [{ label: 'Fact', values: ['Replacement'], attribution: 'x' }] } } }
                         : template;
                     return JSON.stringify({ type: 'related', page });
                 } });
@@ -67,8 +67,8 @@ test('related items show why they are there, their own state, and recover', { ti
                     return receipt;
                 };
                 const render = props => flushSync(() => root.render(<RelatedDetails client={client}
-                    packageId={first.word.packageId} targetId={first.word.item.item}
-                    packageRevision={first.word.packageRevision} onInspectTarget={id => inspected.push(id)} {...props} />));
+                    packageId={first.center.packageId} targetId={first.center.item.item}
+                    packageRevision={first.center.packageRevision} onInspectTarget={id => inspected.push(id)} {...props} />));
                 window.related = { queries, inspected, cancelled, release: () => { release?.(); return Promise.all(receipts); }, render,
                     unmount: () => flushSync(() => root.render(null)) };
                 render({});
@@ -169,7 +169,7 @@ test('related items show why they are there, their own state, and recover', { ti
                         await expect(page.getByRole('button', { name: 'Next relations', exact: true })).toHaveCount(0);
                         const queries = await page.evaluate(() => Reflect.get(window, 'related').queries);
                         assert.deepEqual(queries.at(-1), {
-                            word: { packageId, item: root.item.item, expectedRevision: revision, seen: [] }, after: first.next,
+                            met: { packageId, item: root.item.item, expectedRevision: revision, seen: [] }, after: first.next,
                         });
                     }
                     assert.deepEqual(errors, []);

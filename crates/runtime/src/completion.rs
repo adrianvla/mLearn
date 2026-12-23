@@ -113,7 +113,7 @@ impl Runtime {
                                 .map_err(|error| Failure::Operation(error.to_string()))?,
                         }
                     }
-                    (LanguageAction::EditMaterial(command), GuestOutput::Word(_)) => {
+                    (LanguageAction::EditMaterial(command), GuestOutput::Item(_)) => {
                         Response::MaterialWritten {
                             outcome: self.write_material_edit(command)?,
                         }
@@ -165,11 +165,11 @@ impl Runtime {
                             description: Box::new(description.as_ref().clone()),
                         }
                     }
-                    (LanguageAction::LookUp(_), GuestOutput::Word(item)) => Response::Word {
-                        word: Box::new(self.word(&work.package, item)?),
+                    (LanguageAction::LookUp(_), GuestOutput::Item(item)) => Response::Item {
+                        item: Box::new(self.known_item(&work.package, item)?),
                     },
-                    (LanguageAction::Tap(tap, _), GuestOutput::Word(item)) => Response::Word {
-                        word: Box::new(self.complete_tap(tap, &work.package, item)?),
+                    (LanguageAction::Tap(tap, _), GuestOutput::Item(item)) => Response::Item {
+                        item: Box::new(self.complete_tap(tap, &work.package, item)?),
                     },
                     (LanguageAction::Related(..), GuestOutput::Related(near)) => {
                         Response::Related {

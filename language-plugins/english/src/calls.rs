@@ -326,7 +326,7 @@ fn ask(
     let dictionary = match &request.item {
         Some(item) if item.as_str() == grammar::TARGET => return grammar::ask(request),
         Some(item) => {
-            let phrase = own.map(|own| own.phrase.trim());
+            let phrase = own.map(|own| own.form.trim());
             let seen = phrase.map(links::form_dot).transpose()?;
             let mut item = links::inspect(item, seen.as_slice(), links::MEANINGS, lookup)?;
             let known = |link: &mlearn_core::package::ItemLink| {

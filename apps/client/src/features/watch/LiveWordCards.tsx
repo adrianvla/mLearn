@@ -2,7 +2,7 @@ import { isKnown } from '@mlearn/ui/word-color';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { FoundWord, AnalysisBatch, DictionaryResult, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import type { Candidate, AnalysisBatch, DictionaryResult, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { DictionaryCard } from '@mlearn/ui/dictionary-card';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
@@ -19,7 +19,7 @@ type Card = {
     readonly result: DictionaryResult;
     readonly sourceForm: string;
     readonly context: string;
-    readonly alternatives: readonly FoundWord[];
+    readonly alternatives: readonly Candidate[];
     readonly sourceAnchor: SourceAnchor;
     readonly expiresAt: number;
 };
@@ -63,9 +63,9 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
                 && (isKnown(annotation.status)))) continue;
             // One card per lexical group, not six homographs crowding out the
             // next word. The initial dictionary alternative is not a sense rank.
-            const target = token.words[0]?.item;
+            const target = token.candidates[0]?.item;
             if (target && candidates.size < 6 && !candidates.has(target))
-                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: token.words,
+                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: token.candidates,
                     sourceAnchor: cueAnchor(source, cue.cue, token, Math.max(0, cue.cue.startMs - source.subtitleOffsetMs)) });
         }
     }
@@ -154,7 +154,7 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
                     {cards.slice(column * rows, (column + 1) * rows).map(card => card.result.state === 'available' ?
                     <DictionaryCard key={card.id} meaning={card.result.summary.summary}
                         focusFallback={focusFallback}
-                        reading={card.result.summary.reading ?? card.result.summary.headword}
+                        reading={card.result.summary.sound ?? card.result.summary.title}
                         onActivate={anchor => void inspect(card, anchor)} /> :
                     <View key={card.id} style={styles.unavailable}>
                         <FailureNotice tone="media" message={`No dictionary entry for ${card.sourceForm} right now.`} detail={card.result.message}>

@@ -193,7 +193,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     contentContainerStyle={[styles.footerContent, styles.footerWrap]} keyboardShouldPersistTaps="handled">
                                     {footer}
                                 </ScrollView> : null}
-                                {/* The popover rises from the footer, so the headword and gloss it qualifies stay in view above it. */}
+                                {/* The popover rises from the footer, so the title and gloss it qualifies stay in view above it. */}
                                 {popover ? <ScrollView onFocus={revealScrollFocus} style={[styles.popover(solid), { bottom: footerHeight,
                                     maxHeight: Math.max(80, maxHeight - headerHeight - footerHeight) }]}
                                     contentContainerStyle={styles.popoverContent} keyboardShouldPersistTaps="handled">

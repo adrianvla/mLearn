@@ -28,7 +28,7 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
          CREATE TABLE IF NOT EXISTS about(
             key TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(key,n)) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS state(
-            link TEXT PRIMARY KEY NOT NULL, word TEXT, word_at INTEGER, answer TEXT, answer_at INTEGER,
+            link TEXT PRIMARY KEY NOT NULL, said TEXT, said_at INTEGER, answer TEXT, answer_at INTEGER,
             last_at INTEGER NOT NULL, stale INTEGER NOT NULL, now TEXT NOT NULL,
             tested INTEGER NOT NULL) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS state_stale ON state(link) WHERE stale=1;

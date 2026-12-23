@@ -132,7 +132,7 @@ test('bulk receipts reject inconsistent progress, foreign identities and unbound
 test('prepared bulk edits freeze input and compare receipt semantics rather than property order', async () => {
   // Given unsubmitted editor input and an independently serialized native receipt.
   const patch: MaterialBulkPatch = {
-    phrase: null, reading: null, meaning: null, context: null, notes: 'original', examples: null,
+    phrase: null, sound: null, meaning: null, context: null, notes: 'original', examples: null,
   };
   let response: unknown;
   const client = createRuntimeClient({
@@ -143,7 +143,7 @@ test('prepared bulk edits freeze input and compare receipt semantics rather than
   const completed = {
     ...progress, phase: 'completed', total: 1,
     command: { ...prepared, action: { kind: 'edit', patch: {
-      examples: null, notes: 'original', context: null, meaning: null, reading: null, phrase: null,
+      examples: null, notes: 'original', context: null, meaning: null, sound: null, phrase: null,
     } } },
   };
   response = { type: 'material_bulk_status', status: completed };
@@ -161,6 +161,6 @@ test('prepared bulk edits freeze input and compare receipt semantics rather than
   response = { type: 'material_bulk_released', commandId: command.commandId };
   await client.releaseMaterialBulk(command.commandId);
   assert.throws(() => client.prepareMaterialBulk(command.selectionId, { kind: 'edit', patch: {
-    phrase: null, reading: null, meaning: null, context: null, notes: null, examples: null,
+    phrase: null, sound: null, meaning: null, context: null, notes: null, examples: null,
   } }), { code: 'invalid_request' });
 });

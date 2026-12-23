@@ -450,7 +450,7 @@ export function MaterialScreen() {
             {assignments.get(item.material.id)?.completed ? <Badge label="Complete" variant="label" state="positive" /> : null}
           </Row> : null}
           <View style={styles.copy}>
-          {item.material.content.reading ? <Text selectable variant="detail" muted>{item.material.content.reading}</Text> : null}
+          {item.material.content.sound ? <Text selectable variant="detail" muted>{item.material.content.sound}</Text> : null}
           <Text selectable variant="entryTitle">{item.material.content.phrase}</Text>
           </View>
           <Text selectable variant="caption" muted>{item.material.content.meaning}</Text>

@@ -13,7 +13,7 @@ fn content() -> MaterialContent {
         package_revision: None,
         sense: None,
         phrase: "authored phrase".into(),
-        reading: String::new(),
+        sound: String::new(),
         meaning: "authored meaning".into(),
         context: String::new(),
         notes: String::new(),

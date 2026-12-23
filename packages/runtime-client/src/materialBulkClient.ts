@@ -12,7 +12,7 @@ function identity(command: MaterialBulkStart): readonly unknown[] {
     case 'remove': return prefix;
     case 'edit': {
       const patch = command.action.patch;
-      return [...prefix, patch.phrase, patch.reading, patch.meaning, patch.context, patch.notes, patch.examples];
+      return [...prefix, patch.phrase, patch.sound, patch.meaning, patch.context, patch.notes, patch.examples];
     }
     default: {
       const unexpected: never = command.action;

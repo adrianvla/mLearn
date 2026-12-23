@@ -1,4 +1,4 @@
-import type { AnalyzedToken, CollectionDescription, LexicalSummary, KnowledgeState, LinkState, Word, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
+import type { AnalyzedToken, CollectionDescription, ItemSummary, KnowledgeState, LinkState, KnownItem, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
 function object(v: unknown): v is RecordValue { return !!v && typeof v === 'object' && !Array.isArray(v); }
 const string = (v: unknown): v is string => typeof v === 'string' && v.length <= 32768;
@@ -56,8 +56,8 @@ export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v 
  default:return false;
  }
 }
-function foundWord(v: unknown): boolean { return object(v) && string(v.item) && list(v.seen,16,string) && optionalString(v.link); }
-function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.words,128,foundWord) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)); }
+function candidate(v: unknown): boolean { return object(v) && string(v.item) && list(v.seen,16,string) && optionalString(v.link); }
+function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.candidates,128,candidate) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)); }
 export function isAnalyzedToken(value: unknown): value is AnalyzedToken {
  return token(value)&&object(value)&&typeof value.text==='string'&&presentation(value.presentation,value.text);
 }
@@ -80,11 +80,11 @@ function presentation(v: unknown, text: string): boolean {
 }
 function dictionaryItem(item: unknown): boolean {
   return object(item) && (item.state === 'unavailable' && string(item.targetId) && string(item.message)
-    || item.state === 'available' && isLexicalSummary(item.summary));
+    || item.state === 'available' && isItemSummary(item.summary));
 }
-export function isLexicalSummary(v: unknown): v is LexicalSummary {
- return object(v)&&string(v.targetId)&&string(v.headword)&&optionalString(v.reading)
-  &&string(v.summary)&&Array.from(v.summary).length<=512&&presentation(v.presentation,v.headword);
+export function isItemSummary(v: unknown): v is ItemSummary {
+ return object(v)&&string(v.targetId)&&string(v.title)&&optionalString(v.sound)
+  &&string(v.summary)&&Array.from(v.summary).length<=512&&presentation(v.presentation,v.title);
 }
 const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
 export const isKnowledgeState=(v:unknown):v is KnowledgeState=>typeof v==='string'&&knowledgeStates.includes(v);
@@ -94,7 +94,7 @@ function sense(v: unknown): boolean {
  return object(v) && string(v.heading) && list(v.labels,32,string) && list(v.notes,32,string)
   && list(v.definitions,128,string) && Array.isArray(v.definitions) && v.definitions.length>0;
 }
-function word(v:unknown):boolean{
+function knownItem(v:unknown):boolean{
  return object(v)&&string(v.packageId)&&string(v.packageVersion)&&revision(v.packageRevision)&&object(v.item)&&string(v.item.item)&&string(v.item.label)
   &&Array.isArray(v.item.shown)&&v.item.shown.length>0&&list(v.item.shown,8,shown)&&list(v.item.links,256,link=>object(link)&&string(link.link)&&string(link.kind)&&object(link.ends))
   &&object(v.item.main)&&Object.values(v.item.main).every(string)&&string(v.item.attribution)
@@ -103,10 +103,10 @@ function word(v:unknown):boolean{
 }
 function fact(v:unknown):boolean{return object(v)&&string(v.label)&&string(v.attribution)&&list(v.values,256,string);}
 export function isRelatedPage(v:unknown):v is RelatedPage{
- if(!object(v)||!word(v.word)||!list(v.related,64,word)||!optionalString(v.next)
+ if(!object(v)||!knownItem(v.center)||!list(v.related,64,knownItem)||!optionalString(v.next)
   ||!list(v.bridges,1024,b=>object(b)&&string(b.label)&&string(b.from)&&string(b.to)))return false;
- const words=[v.word,...v.related as unknown[]] as Word[];
- return words.every(({packageId,packageRevision,item})=>packageId===words[0].packageId&&packageRevision===words[0].packageRevision
+ const items=[v.center,...v.related as unknown[]] as KnownItem[];
+ return items.every(({packageId,packageRevision,item})=>packageId===items[0].packageId&&packageRevision===items[0].packageRevision
   &&(item.facts===undefined||list(item.facts,16,fact)));
 }
 function ability(v:unknown):boolean{return object(v)&&string(v.id)&&string(v.label)&&string(v.kind)&&string(v.end);}
@@ -132,7 +132,7 @@ export function isWatchResponse(v: unknown): v is Response {
  case 'dictionary':return object(v.batch)&&['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k]))
   &&revision(v.batch.packageRevision)&&list(v.batch.items,6,dictionaryItem);
  case 'target_summaries':return string(v.packageId)&&revision(v.packageRevision)&&list(v.items,6,dictionaryItem);
- case 'word':return word(v.word);
+ case 'item':return knownItem(v.item);
  case 'analysis':return object(v.batch) && ['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k])) && revision(v.batch.packageRevision) && list(v.batch.annotations,8192,a=>object(a)&&integer(a.cueIndex)&&integer(a.tokenStart)&&string(a.status)) && list(v.batch.cues,16,a=>object(a)&&cue(a.cue)&&list(a.tokens,512,isAnalyzedToken));
  default:return false;
  }

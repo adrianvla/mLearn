@@ -1,6 +1,6 @@
 import type { CollectionFilter, CollectionPreparationStatus, CollectionSelectionEntry, Response } from '@mlearn/contracts';
 import { encodedBytes, isMaterial } from './materialProtocol';
-import { isLexicalSummary, isLinkState } from './watchProtocol';
+import { isItemSummary, isLinkState } from './watchProtocol';
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -44,7 +44,7 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
 function target(value: unknown): boolean {
   if (!object(value)) return false;
   const main = value.main;
-  return isLexicalSummary(value.summary) && text(value.kind, 512)
+  return isItemSummary(value.summary) && text(value.kind, 512)
     && object(main) && Object.keys(main).length <= 32
     && Object.entries(main).every(([ability, link]) => text(ability, 512) && text(link, 2048))
     && list(value.scopes, 128, item => text(item, 512))

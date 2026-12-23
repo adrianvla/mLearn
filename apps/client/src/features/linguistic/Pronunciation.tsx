@@ -14,17 +14,17 @@ export type PronunciationProps = {
     readonly size?: 'default' | 'compact';
     /** Show only package labels, for places that already draw the reading as ruby. */
     readonly labelsOnly?: boolean;
-    /** The shown headword: a plain reading identical to it adds nothing and is omitted. */
-    readonly headword?: string;
+    /** The shown title: a plain reading identical to it adds nothing and is omitted. */
+    readonly title?: string;
 };
 
 /** Static package metadata; no language categories, lookup, or learner state. */
-export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false, headword }: PronunciationProps) {
+export function Pronunciation({ presentation, reading, expanded = false, size = 'default', labelsOnly = false, title }: PronunciationProps) {
     // Entries can repeat one pattern under several senses; a learner sees each distinct pattern once.
     const contours = presentation?.contours.filter((contour, index, all) => all.findIndex(other =>
         drawnContour(other) === drawnContour(contour)) === index) ?? [];
     const plain = reading || presentation?.readings.map(span => span.text).join('') || '';
-    const readings = !labelsOnly && !contours.length && plain !== '' && plain !== headword;
+    const readings = !labelsOnly && !contours.length && plain !== '' && plain !== title;
     if (!presentation?.labels.length && (labelsOnly || !contours.length && !readings)) return null;
     return <View style={styles.metadata}>
         {labelsOnly ? null : contours.length ? contours.map(contour =>

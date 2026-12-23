@@ -17,9 +17,9 @@ function list(value: unknown, maximum: number, guard: (item: unknown) => boolean
 }
 function patch(value: unknown): boolean {
   if (!object(value)) return false;
-  const fields = [value.phrase, value.reading, value.meaning, value.context, value.notes, value.examples];
+  const fields = [value.phrase, value.sound, value.meaning, value.context, value.notes, value.examples];
   return fields.some(field => field !== null)
-    && [value.phrase, value.reading].every(field => field === null || typeof field === 'string'
+    && [value.phrase, value.sound].every(field => field === null || typeof field === 'string'
       && new TextEncoder().encode(field).length <= 2048)
     && [value.meaning, value.context, value.notes].every(field => field === null || typeof field === 'string'
       && new TextEncoder().encode(field).length <= 32768)

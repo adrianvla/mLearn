@@ -379,7 +379,7 @@ pub enum Request {
         command_id: String,
     },
     LookUp {
-        word: crate::WordQuery,
+        met: crate::MetItem,
     },
     Tap {
         tap: crate::Tap,

@@ -252,7 +252,7 @@ fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
         items.push(json!({
             "id": format!("{name}-{index}"),
             "content": {"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
-                "phrase": format!("{name} phrase {index}"), "reading": "", "meaning": format!("meaning {index}"),
+                "phrase": format!("{name} phrase {index}"), "sound": "", "meaning": format!("meaning {index}"),
                 "context": "A sentence around it.", "notes": "My note", "examples": ["One example"],
                 "source": null, "attachments": []},
             "media": [{"file": format!("{name}-{index}.png"), "kind": "image", "name": format!("{name}-{index}.png")}],
@@ -350,7 +350,7 @@ fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, said: &str, text:
         let tap = json!({
             "commandId": format!("{device}-mark-{count}"), "link": word["link"], "said": said,
             "at": "reader", "cue": [], "aid": [], "minutesEast": 60,
-            "word": {"packageId": ENGLISH, "expectedRevision": null,
+            "met": {"packageId": ENGLISH, "expectedRevision": null,
                 "item": word["item"], "seen": word["seen"]},
         });
         send(app, json!({"type": "tap", "tap": tap}));

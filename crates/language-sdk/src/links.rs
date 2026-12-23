@@ -91,17 +91,17 @@ pub fn own_links(
     kinds: &[(&str, [&str; 2])],
 ) -> Result<Vec<ItemLink>, String> {
     let given = |text: &str| !text.trim().is_empty();
-    let spoken = if given(&own.reading) {
-        &own.reading
+    let spoken = if given(&own.sound) {
+        &own.sound
     } else {
-        &own.phrase
+        &own.form
     };
     let mut links = Vec::new();
     for (kind, ends) in kinds {
         let texts = ends.map(|end| match end {
-            "form" => (TEXT, own.phrase.trim()),
-            // Without a reading, form and sound are the same text and nothing links them.
-            "sound" if ends.contains(&"form") => (SOUND, own.reading.trim()),
+            "form" => (TEXT, own.form.trim()),
+            // Without a sound of its own, form and sound are the same text and nothing links them.
+            "sound" if ends.contains(&"form") => (SOUND, own.sound.trim()),
             "sound" => (SOUND, spoken.trim()),
             _ => (TEXT, own.meaning.trim()),
         });

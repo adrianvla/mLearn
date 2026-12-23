@@ -57,11 +57,11 @@ pub(super) enum LanguageAction {
         source_id: String,
     },
     Describe,
-    LookUp(crate::words::Met),
-    Tap(Box<mlearn_core::Tap>, crate::words::Met),
+    LookUp(crate::items::Met),
+    Tap(Box<mlearn_core::Tap>, crate::items::Met),
     SourcePractice(Vec<mlearn_core::SourcePracticeTarget>),
     AuthoredPreview(Box<mlearn_core::Material>),
-    Related(crate::words::Met, Option<String>),
+    Related(crate::items::Met, Option<String>),
     /// A video source window checks its subtitle/package identity on completion; without one the
     /// package revision alone scopes the result.
     Summaries {
@@ -82,7 +82,7 @@ pub(super) enum GuestOutput {
     Open,
     Document(Box<crate::document_import::PreparedDocument>),
     Description(Arc<mlearn_core::package::Description>),
-    Word(Arc<mlearn_core::package::Item>),
+    Item(Arc<mlearn_core::package::Item>),
     SourcePractice(Vec<mlearn_core::TargetPracticeItem>),
     AuthoredPreview(Box<mlearn_core::AuthoredPracticePreview>),
     Related(Box<crate::lookup::Near>),
@@ -143,7 +143,7 @@ impl GuestWork {
                                 "Selected dictionary sense changed; inspect the item again".into(),
                             ));
                         }
-                        GuestOutput::Word(item)
+                        GuestOutput::Item(item)
                     }
                     LanguageAction::Capture { inputs, .. } => {
                         GuestOutput::Capture(work.check_capture_targets(inputs))
@@ -156,7 +156,7 @@ impl GuestWork {
                     }
                     LanguageAction::Describe => GuestOutput::Description(work.language()?),
                     LanguageAction::LookUp(met) | LanguageAction::Tap(_, met) => {
-                        GuestOutput::Word(work.words(std::slice::from_ref(met))?.remove(0))
+                        GuestOutput::Item(work.items(std::slice::from_ref(met))?.remove(0))
                     }
                     LanguageAction::SourcePractice(targets) => {
                         GuestOutput::SourcePractice(work.source_practice(targets)?)

@@ -150,7 +150,7 @@ impl LanguageWork {
                         start: 0,
                         end: u32::try_from(edge).map_err(|e| Failure::Operation(e.to_string()))?,
                         text: remaining[..edge].into(),
-                        words: Vec::new(),
+                        candidates: Vec::new(),
                         display_text: None,
                         presentation: None,
                         nearby_meaning: None,

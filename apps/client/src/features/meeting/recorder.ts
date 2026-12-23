@@ -112,7 +112,7 @@ export class MeetingRecorder {
     private finish({ scene, began, words, opened, replays }: Open) {
         const shownMs = this.now() - began;
         if (shownMs < GLANCE_MS && !opened.length && !replays.length) return;
-        const met = [...words.values()].filter(({ token }) => token.words.length).sort((a, b) => a.token.start - b.token.start);
+        const met = [...words.values()].filter(({ token }) => token.candidates.length).sort((a, b) => a.token.start - b.token.start);
         for (let from = 0; from < met.length; from += WORDS) {
             const part = met.slice(from, from + WORDS);
             const looked = opened.flatMap(({ ms, start }): Act[] => {
@@ -120,8 +120,8 @@ export class MeetingRecorder {
                 return entry < 0 ? [] : [{ open: { ms, entry } }];
             });
             this.send({ packageId: scene.packageId, at: scene.at, source: scene.source, began, shownMs, played: scene.played,
-                words: part.map(({ token, soundShown, meaningShown }) => ({
-                    place: [token.start, token.end], words: token.words, soundShown, meaningShown,
+                things: part.map(({ token, soundShown, meaningShown }) => ({
+                    place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown,
                 })),
                 acts: [...looked, ...replays].slice(0, WORDS) });
         }

@@ -130,7 +130,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
       if (!proposal) {
         void save(client.prepareMaterialSuggestion(draft, seed ? { id: seed.id, revision: seed.revision } : null));
       } else if (dirty) review({ kind: 'edit', patch: {
-        phrase: draft.phrase, reading: draft.reading, meaning: draft.meaning,
+        phrase: draft.phrase, sound: draft.sound, meaning: draft.meaning,
         context: draft.context, notes: draft.notes, examples: draft.examples,
       } });
       else review({ kind: 'accept', distinct: false });

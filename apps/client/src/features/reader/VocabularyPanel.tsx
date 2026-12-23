@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { useRouter } from 'expo-router';
-import type { FoundWord, DocumentAnalysisBatch, DocumentRecord, OcrPage, SourceAnchor } from '@mlearn/contracts';
+import type { Candidate, DocumentAnalysisBatch, DocumentRecord, OcrPage, SourceAnchor } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
@@ -19,7 +19,7 @@ import type { ImageReaderPage } from './useImageReader';
 
 export type VocabularyWord = {
     readonly candidate: CaptureCandidate;
-    readonly found: readonly FoundWord[];
+    readonly found: readonly Candidate[];
     readonly packageRevision: string;
     readonly lexical: boolean;
 };
@@ -31,12 +31,12 @@ export function documentWords(source: DocumentRecord, batch: DocumentAnalysisBat
     const seen = new Set<string>();
     const words: VocabularyWord[] = [];
     for (const block of batch.blocks) for (const token of block.tokens) {
-        const targetId = token.words[0]?.item;
+        const targetId = token.candidates[0]?.item;
         if (!targetId || seen.has(targetId)) continue;
         seen.add(targetId);
         const status = batch.annotations.find(item => item.resource === block.resource && item.blockId === block.blockId
             && item.tokenStart === token.start)?.status ?? 'untracked';
-        words.push({ found: token.words, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
+        words.push({ found: token.candidates, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
             candidate: { key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
                 content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text, packageRevision: batch.packageRevision,
                     context: block.text, source: documentAnchor(source, block, token) } } });
@@ -54,12 +54,12 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
             const region = item.page.regions.find(value => value.id === analyzed.regionId);
             if (!region || region.readingOf) continue;
             for (const token of analyzed.tokens) {
-                const targetId = token.words[0]?.item;
+                const targetId = token.candidates[0]?.item;
                 if (!targetId || seen.has(targetId)) continue;
                 seen.add(targetId);
                 const status = item.batch.annotations.find(annotation => annotation.regionId === region.id
                     && annotation.tokenStart === token.start)?.status ?? 'pending';
-                words.push({ found: token.words, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
+                words.push({ found: token.candidates, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
                     candidate: { key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
                         content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text,
                             packageRevision: item.batch.packageRevision, context: imageContext(item.page, region),

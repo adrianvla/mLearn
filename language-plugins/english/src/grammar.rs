@@ -3,7 +3,7 @@
 use super::PACKAGE;
 use super::links;
 use mlearn_core::{
-    Capability, ChoiceOption, LexicalSense, LinguisticLabel, ResponseSpec,
+    Capability, ChoiceOption, Meaning, LinguisticLabel, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
@@ -73,7 +73,7 @@ pub(super) fn item() -> Result<Item, String> {
             scopes: Vec::new(),
             levels: Vec::new(),
         }),
-        senses: vec![LexicalSense {
+        senses: vec![Meaning {
             heading: "Grammar".into(),
             labels: Vec::new(),
             definitions: vec![DETAIL.into()],

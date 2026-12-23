@@ -438,7 +438,7 @@ fn frozen_selection_pages_budget_escaped_revision_bytes_without_skipping_entries
                     package_revision: Some(revision.clone()),
                     sense: None,
                     phrase: format!("Independent phrase {index}"),
-                    reading: "".into(),
+                    sound: "".into(),
                     meaning: "".into(),
                     context: "".into(),
                     notes: "".into(),
@@ -727,10 +727,10 @@ fn target(index: u32) -> CollectionTarget {
         scopes.push(format!("{PACKAGE}:third"));
     }
     CollectionTarget {
-        summary: LexicalSummary {
+        summary: ItemSummary {
             target_id: format!("entry-{index:03}"),
-            headword: format!("Élément {:02}", index / 2),
-            reading: None,
+            title: format!("Élément {:02}", index / 2),
+            sound: None,
             summary: "Collection fixture".into(),
             presentation: Some(LinguisticPresentation {
                 readings: vec![],
@@ -811,14 +811,14 @@ fn save(store: &mut ProfileStore, index: u32) {
                 package_id: PACKAGE.into(),
                 target_id: Some(value.summary.target_id),
                 package_revision: Some("revision-one".into()),
-                sense: Some(LexicalSense {
+                sense: Some(Meaning {
                     heading: "Fixture".into(),
                     labels: vec![],
                     definitions: vec!["Collection fixture".into()],
                     notes: vec![],
                 }),
-                phrase: value.summary.headword.to_uppercase(),
-                reading: "".into(),
+                phrase: value.summary.title.to_uppercase(),
+                sound: "".into(),
                 meaning: "Collection fixture".into(),
                 context: "word".into(),
                 notes: "".into(),
@@ -1440,7 +1440,7 @@ fn negated_source_and_kind_filters_include_unlinked_material() {
                 package_revision: None,
                 sense: None,
                 phrase: "Independent phrase".into(),
-                reading: "".into(),
+                sound: "".into(),
                 meaning: "Authored without a catalog target or source".into(),
                 context: "".into(),
                 notes: "".into(),
@@ -1997,7 +1997,7 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
         .map(|index| {
             let mut value = target(index);
             if index == 29 {
-                value.summary.headword = "Élément".into();
+                value.summary.title = "Élément".into();
             }
             value
         })

@@ -1,4 +1,4 @@
-import type { AnalyzedToken, ConversationMessage, Cue, DocumentRecord, FoundWord, Source, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import type { AnalyzedToken, ConversationMessage, Cue, DocumentRecord, Candidate, Source, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import type { Scene, SceneWord } from './recorder';
 
 /** A text has one name, whether it is in view or a word in it is looked up from somewhere else. */
@@ -31,7 +31,7 @@ export function cueScene(source: SourceRecord, packageId: string, cue: Cue, toke
     const film = (ms: number) => Math.max(0, Math.round(ms - source.subtitleOffsetMs));
     return { packageId, at: 'watch', source: text.cue(source.id, source.subtitleRevision, cue.index),
         played: [film(cue.startMs), film(cue.endMs)],
-        words: plain(tokens, true).map(word => ({ ...word, meaningShown: word.token.words.some(found => meanings.has(found.item)) })) };
+        words: plain(tokens, true).map(word => ({ ...word, meaningShown: word.token.candidates.some(found => meanings.has(found.item)) })) };
 }
 
 /** The words of a passage between two places. */
@@ -58,11 +58,11 @@ export function messageScene(message: ConversationMessage, conversationId: strin
 
 /** The text a word was looked up in. A word from a list has none. */
 export function lookUpScene(at: Scene['at'], packageId: string,
-    { sourceForm, words, sourceAnchor }: { readonly sourceForm: string; readonly words: readonly FoundWord[]; readonly sourceAnchor: SourceAnchor | null }): Scene & { readonly start: number } {
+    { sourceForm, words, sourceAnchor }: { readonly sourceForm: string; readonly words: readonly Candidate[]; readonly sourceAnchor: SourceAnchor | null }): Scene & { readonly start: number } {
     const locator = sourceAnchor?.locator;
     const before = locator && locator.kind !== 'video' ? locator.contextStart : 0;
     const start = locator ? before + locator.selectionStart : 0;
-    const token = { start, end: locator ? before + locator.selectionEnd : 0, text: sourceForm, words: [...words] };
+    const token = { start, end: locator ? before + locator.selectionEnd : 0, text: sourceForm, candidates: [...words] };
     return { packageId, at, start, played: null, source: sourceAnchor ? sourceOf(sourceAnchor) : { id: at, revision: '' },
         words: [{ token, soundShown: false, meaningShown: false }] };
 }

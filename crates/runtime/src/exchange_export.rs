@@ -213,7 +213,7 @@ fn anki_note(
         note_type: "mLearn".into(),
         fields: vec![
             ("Phrase".into(), escape(&content.phrase)),
-            ("Reading".into(), escape(&content.reading)),
+            ("Reading".into(), escape(&content.sound)),
             ("Meaning".into(), escape(&content.meaning)),
             ("Context".into(), escape(&content.context)),
             ("Notes".into(), escape(&content.notes)),

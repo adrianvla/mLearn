@@ -256,7 +256,7 @@ fn content(phrase: &str, meaning: &str) -> MaterialContent {
         package_revision: None,
         sense: None,
         phrase: phrase.into(),
-        reading: "".into(),
+        sound: "".into(),
         meaning: meaning.into(),
         context: "".into(),
         notes: "".into(),

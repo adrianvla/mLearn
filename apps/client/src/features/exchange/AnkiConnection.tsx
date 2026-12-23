@@ -18,7 +18,7 @@ const addressHelp = 'The address AnkiConnect listens on, usually http://127.0.0.
 type Busy = 'load' | 'save' | 'check' | 'pull' | 'send' | null;
 const fields: readonly { key: keyof Form; label: string }[] = [
   { key: 'endpoint', label: 'AnkiConnect address' }, { key: 'deck', label: 'Deck' }, { key: 'noteType', label: 'Note type' },
-  { key: 'phraseField', label: 'Phrase field' }, { key: 'readingField', label: 'Reading field' }, { key: 'meaningField', label: 'Meaning field' },
+  { key: 'phraseField', label: 'Phrase field' }, { key: 'soundField', label: 'Reading field' }, { key: 'meaningField', label: 'Meaning field' },
 ];
 
 export function AnkiConnection({ client, packages }: { readonly client: RuntimeClient; readonly packages: readonly PackageOption[] }) {

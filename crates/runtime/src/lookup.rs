@@ -4,10 +4,10 @@ use crate::{
     exchange_write::now_ms,
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork, Prepared},
-    words::Met,
+    items::Met,
 };
 use mlearn_core::{
-    LinkState, RelatedBridge, RelatedPage, RelatedQuery, Tap, TapKind, Word, WordQuery,
+    KnownItem, LinkState, RelatedBridge, RelatedPage, RelatedQuery, Tap, TapKind, MetItem,
     history::{Event, EventId, KnowledgeState, LinkEnd, Said, Say},
     package::{Item, LinksRequest},
 };
@@ -28,7 +28,7 @@ pub(super) struct Near {
 
 impl LanguageWork {
     pub(super) fn near(&self, met: &Met, after: Option<&String>) -> Result<Near, Failure> {
-        let item = self.words(std::slice::from_ref(met))?.remove(0);
+        let item = self.items(std::slice::from_ref(met))?.remove(0);
         let language = self.language()?;
         let request = LinksRequest::Around {
             item: item.item.clone(),
@@ -54,12 +54,12 @@ impl LanguageWork {
 }
 
 impl Runtime {
-    fn met(&self, word: &WordQuery) -> Result<Met, Failure> {
+    fn met(&self, met: &MetItem) -> Result<Met, Failure> {
         let package = self
             .installed
-            .get(&word.package_id)
+            .get(&met.package_id)
             .ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
-        if let Some(expected) = &word.expected_revision
+        if let Some(expected) = &met.expected_revision
             && package.revision()? != *expected
         {
             return Err(Failure::Operation(
@@ -67,18 +67,18 @@ impl Runtime {
             ));
         }
         Ok(Met {
-            item: word.item.clone(),
-            seen: word.seen.clone(),
+            item: met.item.clone(),
+            seen: met.seen.clone(),
         })
     }
 
     pub(super) fn prepare_look_up(
         &self,
-        word: &WordQuery,
+        met: &MetItem,
         cancellation: Cancellation,
     ) -> Result<Prepared, Failure> {
-        let action = LanguageAction::LookUp(self.met(word)?);
-        self.language_work(&word.package_id, action, cancellation)
+        let action = LanguageAction::LookUp(self.met(met)?);
+        self.language_work(&met.package_id, action, cancellation)
     }
 
     /// What a learner says is kept, also if the screen it was said on closes.
@@ -86,8 +86,8 @@ impl Runtime {
         if tap.command_id.is_empty() || tap.command_id.len() > 128 {
             return Err(Failure::Operation("Invalid command identity".into()));
         }
-        let met = self.met(&tap.word)?;
-        let package = tap.word.package_id.clone();
+        let met = self.met(&tap.met)?;
+        let package = tap.met.package_id.clone();
         let action = LanguageAction::Tap(Box::new(tap), met);
         self.language_work(&package, action, Cancellation::durable())
     }
@@ -101,8 +101,8 @@ impl Runtime {
         if !query.after.as_ref().is_none_or(place) {
             return Err(Failure::Operation("Invalid place in a list".into()));
         }
-        let action = LanguageAction::Related(self.met(&query.word)?, query.after);
-        self.language_work(&query.word.package_id, action, cancellation)
+        let action = LanguageAction::Related(self.met(&query.met)?, query.after);
+        self.language_work(&query.met.package_id, action, cancellation)
     }
 
     pub(super) fn complete_related(
@@ -110,16 +110,16 @@ impl Runtime {
         package: &Installed,
         near: &Near,
     ) -> Result<RelatedPage, Failure> {
-        let related = near.others.iter().map(|item| self.word(package, item));
+        let related = near.others.iter().map(|item| self.known_item(package, item));
         Ok(RelatedPage {
-            word: self.word(package, &near.item)?,
+            center: self.known_item(package, &near.item)?,
             related: related.collect::<Result<_, _>>()?,
             bridges: near.bridges.clone(),
             next: near.next.clone(),
         })
     }
 
-    pub(super) fn word(&self, package: &Installed, item: &Item) -> Result<Word, Failure> {
+    pub(super) fn known_item(&self, package: &Installed, item: &Item) -> Result<KnownItem, Failure> {
         let links: Vec<_> = item
             .links
             .iter()
@@ -132,7 +132,7 @@ impl Runtime {
             .collect();
         let states = self.store.link_states(&links).map_err(stored)?;
         let states = links.into_iter().zip(states);
-        Ok(Word {
+        Ok(KnownItem {
             package_id: package.manifest.id.clone(),
             package_version: package.manifest.version.clone(),
             package_revision: package.revision()?,
@@ -149,7 +149,7 @@ impl Runtime {
         tap: &Tap,
         package: &Installed,
         item: &Item,
-    ) -> Result<Word, Failure> {
+    ) -> Result<KnownItem, Failure> {
         let link = item
             .links
             .iter()
@@ -182,13 +182,13 @@ impl Runtime {
         self.store
             .record_event(&id, at, &[meant], make)
             .map_err(stored)?;
-        self.word(package, item)
+        self.known_item(package, item)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{BundledPlugin, Runtime, RuntimeExecutor, words::tests::tide_plugin};
+    use crate::{BundledPlugin, Runtime, RuntimeExecutor, items::tests::tide_plugin};
     use mlearn_language_host::CodePolicy;
     use serde_json::{Value, json};
     use std::path::Path;
@@ -209,7 +209,7 @@ mod tests {
     }
 
     fn tap(command: &str, link: &str, said: &str) -> Value {
-        json!({"type": "tap", "tap": {"commandId": command, "word": query("wave"), "link": link,
+        json!({"type": "tap", "tap": {"commandId": command, "met": query("wave"), "link": link,
             "said": said, "at": "inspector", "cue": [], "aid": [], "minutesEast": 60}})
     }
 
@@ -217,28 +217,28 @@ mod tests {
     fn a_tap_is_about_one_link_survives_a_restart_and_counts_once() {
         let folder = tempfile::tempdir().expect("a folder");
         let app = open(folder.path());
-        let look = json!({"type": "look_up", "word": query("wave")});
-        assert_eq!(send(&app, &look)["word"]["states"], json!([]));
+        let look = json!({"type": "look_up", "met": query("wave")});
+        assert_eq!(send(&app, &look)["item"]["states"], json!([]));
 
         let (idea, sign) = ("tide:means/wave>idea", "tide:means/wave>sign");
         let known = json!([{"link": idea, "state": "known"}]);
         assert_eq!(
-            send(&app, &tap("one", idea, "known"))["word"]["states"],
+            send(&app, &tap("one", idea, "known"))["item"]["states"],
             known
         );
         drop(app);
 
         let app = open(folder.path());
-        assert_eq!(send(&app, &look)["word"]["states"], known);
-        assert_eq!(send(&app, &tap("two", sign, "unknown"))["type"], "word");
+        assert_eq!(send(&app, &look)["item"]["states"], known);
+        assert_eq!(send(&app, &tap("two", sign, "unknown"))["type"], "item");
         // The first command arrives again. It is not said a second time, after "unknown".
         send(&app, &tap("three", idea, "unknown"));
-        let states = send(&app, &tap("one", idea, "known"))["word"]["states"].clone();
+        let states = send(&app, &tap("one", idea, "known"))["item"]["states"].clone();
         assert_eq!(
             states,
             json!([{"link": idea, "state": "unknown"}, {"link": sign, "state": "unknown"}])
         );
-        let states = send(&app, &tap("four", idea, "withdraw"))["word"]["states"].clone();
+        let states = send(&app, &tap("four", idea, "withdraw"))["item"]["states"].clone();
         assert_eq!(states, json!([{"link": sign, "state": "unknown"}]));
     }
 
@@ -248,11 +248,11 @@ mod tests {
         let app = open(folder.path());
         send(&app, &tap("one", "tide:means/wave>sign", "known"));
         let near = |sign: &str| {
-            let query = json!({"word": query(sign), "after": null});
+            let query = json!({"met": query(sign), "after": null});
             send(&app, &json!({"type": "related", "query": query}))["page"].clone()
         };
         let boat = near("boat");
-        assert_eq!(boat["word"]["states"], json!([]));
+        assert_eq!(boat["center"]["states"], json!([]));
         assert_eq!(boat["related"][0]["item"]["item"], "tide:sign/wave");
         assert_eq!(boat["related"][0]["states"][0]["state"], "known");
         let bridge = json!({"label": "One is made around the other",
@@ -287,9 +287,9 @@ mod tests {
         store.record_event(&id, at, &[], said).expect("saved");
         drop(store);
         let app = open(folder.path());
-        let look = json!({"type": "look_up", "word": query("still")});
+        let look = json!({"type": "look_up", "met": query("still")});
         let known = json!([{"link": "tide:means/still>idea", "state": "known"}]);
-        assert_eq!(send(&app, &look)["word"]["states"], known);
+        assert_eq!(send(&app, &look)["item"]["states"], known);
     }
 
     #[test]
@@ -298,7 +298,7 @@ mod tests {
         let app = open(folder.path());
         let refused = send(&app, &tap("one", "tide:means/boat>idea", "known"));
         assert_eq!(refused["type"], "error");
-        let boat = json!({"type": "look_up", "word": query("boat")});
-        assert_eq!(send(&app, &boat)["word"]["states"], json!([]));
+        let boat = json!({"type": "look_up", "met": query("boat")});
+        assert_eq!(send(&app, &boat)["item"]["states"], json!([]));
     }
 }

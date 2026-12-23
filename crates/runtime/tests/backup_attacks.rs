@@ -39,7 +39,7 @@ impl App {
     fn save(&self, phrase: &str) -> Value {
         self.send(json!({"type": "create_material", "command": {"commandId": phrase, "distinct": true, "content": {
             "packageId": "package", "targetId": null, "packageRevision": null, "sense": null, "phrase": phrase,
-            "reading": "", "meaning": "meaning", "context": "", "notes": "", "examples": [], "source": null, "attachments": []}}}))
+            "sound": "", "meaning": "meaning", "context": "", "notes": "", "examples": [], "source": null, "attachments": []}}}))
     }
     fn create(&self, file: &Path) -> Value {
         self.send(json!({"type": "backup", "command": {"kind": "create", "path": file}}))
@@ -426,7 +426,7 @@ fn archive(path: &Path, name: &str, count: usize) {
         .unwrap();
         zip.write_all(&png(i as u32, name)).unwrap();
         items.push(json!({"id": format!("{name}-{i}"), "content": {"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
-            "phrase": format!("{name} {i}"), "reading": "", "meaning": "m", "context": "", "notes": "", "examples": [], "source": null, "attachments": []},
+            "phrase": format!("{name} {i}"), "sound": "", "meaning": "m", "context": "", "notes": "", "examples": [], "source": null, "attachments": []},
             "media": [{"file": format!("{name}-{i}.png"), "kind": "image", "name": format!("{name}-{i}.png")}], "origins": [], "reviews": []}));
     }
     zip.start_file("mlearn-exchange.json", SimpleFileOptions::default())

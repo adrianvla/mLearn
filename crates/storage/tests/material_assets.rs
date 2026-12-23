@@ -22,7 +22,7 @@ fn create(command: &str, media_id: &str) -> MaterialCreate {
             package_revision: None,
             sense: None,
             phrase: command.into(),
-            reading: "".into(),
+            sound: "".into(),
             meaning: "".into(),
             context: "".into(),
             notes: "".into(),

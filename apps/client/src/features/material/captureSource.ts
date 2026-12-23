@@ -32,7 +32,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
   type Line = typeof batch.cues[number];
   const candidates = new Map<string, { cue: Line['cue']; tokens: Line['tokens']; token: Line['tokens'][number] }>();
   for (const { cue, tokens } of batch.cues) for (const token of tokens) {
-    const target = token.words[0]?.item;
+    const target = token.candidates[0]?.item;
     if (target && !candidates.has(target)) candidates.set(target, { cue, tokens, token });
   }
   let saved = 0;
@@ -56,7 +56,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
         throw new RuntimeError('operation', `Dictionary entry unavailable for ${candidate.token.displayText ?? candidate.token.text}; retry capture.`);
       return client.prepareMaterial({
         ...emptyMaterial(source.packageId), targetId: id, packageRevision: batch.packageRevision,
-        phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, reading: entry.summary.reading ?? '',
+        phrase: candidate.token.displayText ?? candidate.token.text, meaning: entry.summary.summary, sound: entry.summary.sound ?? '',
         context: displayedText(candidate.cue.text, candidate.tokens),
         source: cueAnchor(source, candidate.cue, candidate.token, Math.max(0, candidate.cue.startMs - source.subtitleOffsetMs)),
       });

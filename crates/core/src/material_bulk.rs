@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct MaterialBulkPatch {
     pub phrase: Option<String>,
-    pub reading: Option<String>,
+    pub sound: Option<String>,
     pub meaning: Option<String>,
     pub context: Option<String>,
     pub notes: Option<String>,
@@ -19,8 +19,8 @@ impl MaterialBulkPatch {
         if let Some(value) = &self.phrase {
             content.phrase.clone_from(value);
         }
-        if let Some(value) = &self.reading {
-            content.reading.clone_from(value);
+        if let Some(value) = &self.sound {
+            content.sound.clone_from(value);
         }
         if let Some(value) = &self.meaning {
             content.meaning.clone_from(value);

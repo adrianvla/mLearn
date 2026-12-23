@@ -196,14 +196,14 @@ fn capture(command: &str) -> MaterialCreate {
             package_id: "example.language".into(),
             target_id: Some("target-one".into()),
             package_revision: Some("package-v1".into()),
-            sense: Some(LexicalSense {
+            sense: Some(Meaning {
                 heading: "sense".into(),
                 labels: vec![],
                 definitions: vec!["selected definition".into()],
                 notes: vec![],
             }),
             phrase: "語".into(),
-            reading: "".into(),
+            sound: "".into(),
             meaning: "word".into(),
             context: "語".into(),
             notes: "".into(),
@@ -549,10 +549,10 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
             None,
             &CollectionCatalogPage {
                 items: vec![CollectionTarget {
-                    summary: LexicalSummary {
+                    summary: ItemSummary {
                         target_id: "target-one".into(),
-                        headword: "語".into(),
-                        reading: None,
+                        title: "語".into(),
+                        sound: None,
                         summary: "word".into(),
                         presentation: None,
                     },

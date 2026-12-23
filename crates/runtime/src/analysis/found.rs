@@ -1,7 +1,7 @@
-//! Turns what a package found in a text into the words a screen shows.
-use crate::{execution::Failure, guest::LanguageWork, words::Met};
+//! Turns what a package found in a text into the tokens a screen shows.
+use crate::{execution::Failure, guest::LanguageWork, items::Met};
 use mlearn_core::{
-    AnalyzedToken, FoundWord,
+    AnalyzedToken, Candidate,
     history::Shown,
     package::{Found, ReadRequest, Unit},
 };
@@ -26,7 +26,7 @@ fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
             start: from,
             end: to,
             text: part.ok_or_else(|| wrong("A word cuts a character"))?.into(),
-            words: Vec::new(),
+            candidates: Vec::new(),
             display_text: None,
             presentation: None,
             nearby_meaning: None,
@@ -42,13 +42,13 @@ fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
         if from > end {
             out.push(plain(end, from)?);
         }
-        let words = found.items.iter().map(|word| FoundWord {
+        let candidates = found.items.iter().map(|word| Candidate {
             item: word.item.clone(),
             seen: word.dots.clone(),
             link: None,
         });
         out.push(AnalyzedToken {
-            words: words.collect(),
+            candidates: candidates.collect(),
             display_text: found.clean.clone(),
             presentation: found.presentation.clone(),
             nearby_meaning: Some(found.content),
@@ -85,21 +85,24 @@ impl LanguageWork {
     /// Names the link behind the colour of each word: the first ability of the language, for the
     /// form that is there.
     pub(super) fn name_links(&self, analyses: &mut [Vec<AnalyzedToken>]) -> Result<(), Failure> {
-        let met = |word: &FoundWord| Met {
+        let met = |word: &Candidate| Met {
             item: word.item.clone(),
             seen: word.seen.clone(),
         };
-        let words = analyses.iter().flatten().flat_map(|token| &token.words);
+        let words = analyses
+            .iter()
+            .flatten()
+            .flat_map(|token| &token.candidates);
         let asked: Vec<_> = words
             .map(met)
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
-        let items = self.words(&asked)?;
+        let items = self.items(&asked)?;
         let language = self.language()?;
         let first = language.abilities.first().map(|ability| &ability.id);
         for token in analyses.iter_mut().flatten() {
-            for word in &mut token.words {
+            for word in &mut token.candidates {
                 let at = asked
                     .binary_search(&met(word))
                     .map_err(|_| wrong("A word is missing"))?;
@@ -135,7 +138,9 @@ mod tests {
         assert_eq!(joined, text);
         let words: Vec<_> = tokens
             .iter()
-            .filter_map(|token| Some((token.text.as_str(), token.words.first()?.item.as_str())))
+            .filter_map(|token| {
+                Some((token.text.as_str(), token.candidates.first()?.item.as_str()))
+            })
             .collect();
         let expected = [("give", "x:give-up"), ("it", "x:it"), ("up", "x:give-up")];
         assert_eq!(words, expected);

@@ -22,7 +22,7 @@ fn create(id: &str) -> Value {
         "commandId":id, "distinct":false,
         "content":{
             "packageId":"example.language", "targetId":null, "packageRevision":null,
-            "sense":null, "phrase":"authored phrase", "reading":"", "meaning":"meaning",
+            "sense":null, "phrase":"authored phrase", "sound":"", "meaning":"meaning",
             "context":"", "notes":"", "examples":[], "source":null, "attachments":[]
         }
     })

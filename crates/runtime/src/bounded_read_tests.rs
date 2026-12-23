@@ -56,7 +56,7 @@ fn fixture() -> (tempfile::TempDir, Arc<RuntimeExecutor>) {
     (directory, Arc::new(RuntimeExecutor::new(runtime)))
 }
 fn related() -> String {
-    json!({"type":"related","query":{"after":null,"word":{
+    json!({"type":"related","query":{"after":null,"met":{
         "packageId":"org.example","item":"target:root","expectedRevision":null,"seen":[],
     }}})
     .to_string()

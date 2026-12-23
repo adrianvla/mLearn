@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MeetingRecorder, type PreparedMeeting, type Scene } from '../../apps/client/src/features/meeting/recorder';
 
 const word = (start: number, soundShown = false) => ({ soundShown, meaningShown: false, token: {
-    start, end: start + 1, text: 'x', words: [{ item: `item-${start}`, seen: [], link: null }] } });
+    start, end: start + 1, text: 'x', candidates: [{ item: `item-${start}`, seen: [], link: null }] } });
 const scene = (id: string, words = [word(0)]): Scene => ({ packageId: 'package', at: 'watch',
     source: { id, revision: '1' }, played: [1000, 2000], words });
 function recorder() {
@@ -28,7 +28,7 @@ test('a text is one meeting with every word that came into view and what was don
     assert.equal(sent.length, 1);
     const [meeting] = sent;
     assert.deepEqual([meeting.began, meeting.shownMs, meeting.played], [10_000, 1000, [1000, 2000]]);
-    assert.deepEqual(meeting.words.map(met => [met.place[0], met.soundShown]), [[2, false], [4, true], [6, false]]);
+    assert.deepEqual(meeting.things.map(met => [met.place[0], met.soundShown]), [[2, false], [4, true], [6, false]]);
     assert.deepEqual(meeting.acts, [{ open: { ms: 800, entry: 1 } }, { replay: { ms: 800, source: [100, 1800] } }]);
 });
 test('a text that only flew past or has no words is not met', () => {
@@ -43,7 +43,7 @@ test('a text that only flew past or has no words is not met', () => {
 test('a look-up in a text that is not in view is a meeting of its own', () => {
     const { sent, value } = recorder();
     value.opened({ ...scene('old', [word(0), word(3)]), start: 3 });
-    assert.deepEqual(sent.map(meeting => [meeting.source.id, meeting.words.length, meeting.acts]),
+    assert.deepEqual(sent.map(meeting => [meeting.source.id, meeting.things.length, meeting.acts]),
         [['old', 1, [{ open: { ms: 0, entry: 0 } }]]]);
 });
 test('the time in the background does not count, and a replay between two texts belongs to the next one', () => {
@@ -68,5 +68,5 @@ test('a very long text becomes several meetings and keeps each look-up with its 
     value.opened({ ...long, start: 1026 });
     clock.now += 1000;
     value.show([]);
-    assert.deepEqual(sent.map(meeting => [meeting.words.length, meeting.acts]), [[1024, []], [6, [{ open: { ms: 0, entry: 2 } }]]]);
+    assert.deepEqual(sent.map(meeting => [meeting.things.length, meeting.acts]), [[1024, []], [6, [{ open: { ms: 0, entry: 2 } }]]]);
 });

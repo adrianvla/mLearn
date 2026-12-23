@@ -61,7 +61,7 @@ fn create(runtime: &mut Runtime, id: &str, phrase: &str, meaning: &str) -> Value
         json!({"type":"create_material","command":{
             "commandId":id,"distinct":true,"content":{
                 "packageId":"org.mlearn.english","targetId":null,"packageRevision":null,
-                "sense":null,"phrase":phrase,"reading":"","meaning":meaning,"context":"",
+                "sense":null,"phrase":phrase,"sound":"","meaning":meaning,"context":"",
                 "notes":"","examples":[],"source":null,"attachments":[]
             }
         }}),

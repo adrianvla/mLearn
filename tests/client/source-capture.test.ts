@@ -23,7 +23,7 @@ function fixture(count: number) {
   let offset = 0;
   const tokens = words.map(text => {
     const start = offset; offset += text.length + 1;
-    return { start, end: start + text.length, text, words: [{ item: text, seen: [], link: null }] };
+    return { start, end: start + text.length, text, candidates: [{ item: text, seen: [], link: null }] };
   });
   const batch: AnalysisBatch = {
     sourceId: source.id, subtitleRevision: 'subtitles', packageId: source.packageId,
@@ -43,7 +43,7 @@ function fixture(count: number) {
       dictionary.push(targetIds);
       return { sourceId, subtitleRevision, packageRevision, packageId: source.packageId, packageVersion: '1',
         items: targetIds.map(targetId => ({ state: 'available', summary: {
-          targetId, headword: targetId, reading: null, summary: `meaning of ${targetId}`, presentation: null,
+          targetId, title: targetId, sound: null, summary: `meaning of ${targetId}`, presentation: null,
         } })) };
     },
     prepareMaterial(content, distinct = false) {
@@ -85,8 +85,8 @@ test('capture stores display text but anchors the untouched UTF-8 selection', as
   const end = new TextEncoder().encode(raw).length;
   const line = batch.cues[0];
   line.cue.text = raw + '。';
-  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', words: [{ item: 'think', seen: [], link: null }] },
-    { start: end, end: end + 3, text: '。', words: [] }];
+  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', candidates: [{ item: 'think', seen: [], link: null }] },
+    { start: end, end: end + 3, text: '。', candidates: [] }];
   await captureSourcePage(client, source, null, new AbortController().signal);
   const { phrase, context, source: anchor } = captured[0][0].content;
   assert.equal(phrase, '思う');
@@ -382,7 +382,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
               sourceId: source.id, subtitleRevision: source.subtitleRevision, packageId: source.packageId,
               packageVersion: source.packageVersion, packageRevision: analysis.packageRevision,
               items: request.targetIds.map(targetId => ({ state: 'available', summary: {
-                targetId, headword: targetId, reading: 'reading ' + targetId, summary: 'meaning ' + targetId, presentation: null
+                targetId, title: targetId, sound: 'reading ' + targetId, summary: 'meaning ' + targetId, presentation: null
               } }))
               } });
             }
@@ -554,7 +554,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           const state = await page.evaluate(() => Reflect.get(window, 'captureState')());
           const content = state.commands[0][0].content;
           assert.equal(content.meaning, 'meaning word0');
-          assert.equal(content.reading, 'reading word0');
+          assert.equal(content.sound, 'reading word0');
           assert.equal(content.source.locator.positionMs, 1000);
           assert.equal(content.source.locator.selectionStart, 0);
           assert.equal(content.source.locator.selectionEnd, 5);

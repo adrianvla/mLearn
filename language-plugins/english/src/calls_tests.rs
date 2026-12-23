@@ -187,7 +187,7 @@ fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
     let page: AskPage = input(handle("ask", request, &revealing, &keys).unwrap()).unwrap();
     assert!(page.questions.is_empty());
     assert_eq!(page.left_out, [LinkEnd::parse(spelling).unwrap()]);
-    let own = json!({"id":"m1","phrase":"cat","reading":"","meaning":"a cat is a feline"});
+    let own = json!({"id":"m1","form":"cat","sound":"","meaning":"a cat is a feline"});
     let local = asked(json!({"own":own,"links":[]}));
     assert!(
         local
@@ -199,7 +199,7 @@ fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
 #[test]
 fn local_cards_use_only_their_own_links_and_explicit_recording() {
     for audio in [None, Some("clip")] {
-        let own = json!({"id":"m1","phrase":"cat","reading":"","meaning":"a feline","audio":audio});
+        let own = json!({"id":"m1","form":"cat","sound":"","meaning":"a feline","audio":audio});
         let page = asked(json!({"own":own,"links":[]}));
         let parts: Vec<_> = page
             .questions
@@ -225,7 +225,7 @@ fn local_cards_use_only_their_own_links_and_explicit_recording() {
 fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
     let card = |phrase: &str| {
         let own =
-            json!({"id":"m1","phrase":phrase,"reading":"","meaning":"went on foot","audio":null});
+            json!({"id":"m1","form":phrase,"sound":"","meaning":"went on foot","audio":null});
         let page = asked(json!({"item":"wordnet:walk","own":own,"links":[]}));
         let first = &page.questions[0];
         (first.cue[0].v.clone(), first.parts[0].id.clone())

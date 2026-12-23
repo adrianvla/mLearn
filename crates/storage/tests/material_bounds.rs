@@ -13,7 +13,7 @@ fn create(command: &str) -> MaterialCreate {
             package_revision: None,
             sense: None,
             phrase: "phrase".into(),
-            reading: "".into(),
+            sound: "".into(),
             meaning: "".into(),
             context: "".into(),
             notes: "".into(),
@@ -146,7 +146,7 @@ fn malformed_content_is_rejected_at_the_storage_boundary() {
         |c| c.content.package_id = "x".repeat(513),
         |c| c.content.target_id = Some("x".repeat(513)),
         |c| c.content.phrase = "x".repeat(2049),
-        |c| c.content.reading = "x".repeat(2049),
+        |c| c.content.sound = "x".repeat(2049),
         |c| c.content.meaning = "x".repeat(32769),
         |c| c.content.context = "x".repeat(32769),
         |c| c.content.notes = "x".repeat(32769),
@@ -158,7 +158,7 @@ fn malformed_content_is_rejected_at_the_storage_boundary() {
             c.content.notes = "x".repeat(32768);
         },
         |c| {
-            c.content.sense = Some(LexicalSense {
+            c.content.sense = Some(Meaning {
                 heading: "x".repeat(65536),
                 labels: vec![],
                 definitions: vec![],

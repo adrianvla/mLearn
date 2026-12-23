@@ -248,7 +248,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
                             && phrase.start < selection.end && phrase.end > selection.start;
                         const source = <span data-source-start={phrase.start} data-source-end={phrase.end}
                             style={{ background: selected ? display.selection : undefined }}>{phrase.text}</span>;
-                        if (!token?.words.length) return <span key={phrase.start}>{source}</span>;
+                        if (!token?.candidates.length) return <span key={phrase.start}>{source}</span>;
                         const status = batch?.annotations.find(item => item.resource === block.resource && item.blockId === block.id
                             && item.tokenStart === token.start)?.status ?? 'untracked';
                         // Authored readings wrap occurrences; inferred readings are

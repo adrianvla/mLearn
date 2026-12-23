@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { EvidencePage, EvidenceQuery } from '@mlearn/contracts';
-import { createBoundedReadTestClient as createRuntimeClient, word, wordQuery } from './boundedReadFixture.ts';
+import { createBoundedReadTestClient as createRuntimeClient, knownItem, metItem } from './boundedReadFixture.ts';
 
 function fixture(): { query: EvidenceQuery; page: EvidencePage } {
   const event = { at: 'review', imported: false, undone: false, corrected: false, now: false };
@@ -95,7 +95,7 @@ test('held evidence permits one bounded replacement and does not block ordinary 
     commandId: () => 'unused',
     execute: async raw => {
       const request = JSON.parse(raw);
-      if (request.type === 'look_up') return JSON.stringify({ type: 'word', word });
+      if (request.type === 'look_up') return JSON.stringify({ type: 'item', item: knownItem });
       evidenceReads++;
       if (evidenceReads === 2) entered();
       await held;
@@ -107,7 +107,7 @@ test('held evidence permits one bounded replacement and does not block ordinary 
   try {
     await admitted;
     await assert.rejects(client.evidence(query), { code: 'busy' });
-    assert.deepEqual(await client.lookUp(wordQuery), word);
+    assert.deepEqual(await client.lookUp(metItem), knownItem);
   } finally {
     release();
     await Promise.all([first, second]);

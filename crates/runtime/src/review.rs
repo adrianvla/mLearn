@@ -802,7 +802,7 @@ mod tests {
         serde_json::from_value(json!({
             "id":"material","revision":1,"excluded":false,
             "content":{"packageId":"example.language","targetId":null,"packageRevision":null,
-                "sense":null,"phrase":"a phrase","reading":"","meaning":"a meaning",
+                "sense":null,"phrase":"a phrase","sound":"","meaning":"a meaning",
                 "context":"","notes":"","examples":[],"source":null,"attachments":[]},
             "media":[]
         }))

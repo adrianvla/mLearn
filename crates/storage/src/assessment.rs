@@ -88,7 +88,7 @@ pub(crate) fn unavailable(
 // The package chooses which of these neutral summary fields a choice shows, so an
 // alternative must differ from the answer and from the others in both.
 const ANSWER: &str = "json_extract(t.document,'$.summary.summary')";
-const FORM: &str = "json_extract(t.document,'$.summary.headword')";
+const FORM: &str = "json_extract(t.document,'$.summary.title')";
 
 /// Alternatives for each item from its own section list, in seeded order.
 fn choices(

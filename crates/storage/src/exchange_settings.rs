@@ -37,7 +37,7 @@ impl ProfileStore {
             deck,
             note_type,
             phrase_field,
-            reading_field,
+            sound_field,
             meaning_field,
         } = command
         else {
@@ -49,7 +49,7 @@ impl ProfileStore {
         if !base.is_empty() {
             endpoint(base)?;
         }
-        for value in [deck, note_type, phrase_field, reading_field, meaning_field] {
+        for value in [deck, note_type, phrase_field, sound_field, meaning_field] {
             field(value)?;
         }
         if phrase_field.is_empty() {
@@ -81,7 +81,7 @@ impl ProfileStore {
             deck: deck.clone(),
             note_type: note_type.clone(),
             phrase_field: phrase_field.clone(),
-            reading_field: reading_field.clone(),
+            sound_field: sound_field.clone(),
             meaning_field: meaning_field.clone(),
         };
         tx.execute(

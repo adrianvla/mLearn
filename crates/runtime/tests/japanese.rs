@@ -224,7 +224,7 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
                 &json!({"item": target, "seen": [format!("ja:sound/{reading}")]}),
             ),
         );
-        let item = &looked_up["word"]["item"];
+        let item = &looked_up["item"]["item"];
         assert_eq!(item["item"], target);
         assert!(
             item["shown"]
@@ -305,13 +305,13 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         );
     }
     let target = "jmdict:1579260"; // Actual pinned JMdict entry for 昨日, not a gloss hash.
-    let words_of_yesterday = yesterday["words"].as_array().unwrap().iter();
+    let words_of_yesterday = yesterday["candidates"].as_array().unwrap().iter();
     let word = words_of_yesterday
         .clone()
         .find(|word| word["item"] == target)
         .unwrap()
         .clone();
-    let looked_up = call(&mut runtime, words::look_up(package, &word))["word"].clone();
+    let looked_up = call(&mut runtime, words::look_up(package, &word))["item"].clone();
     let item = &looked_up["item"];
     assert_eq!(item["shown"][0]["v"], "昨日");
     assert_eq!(words::state(&looked_up, &word), "untracked");
@@ -352,7 +352,7 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
     );
     // Knowing what the written word means says nothing about its other links.
     let known = json!([{"link": word["link"], "state": "known"}]);
-    assert_eq!(tapped["word"]["states"], known);
+    assert_eq!(tapped["item"]["states"], known);
     let after = call(
         &mut runtime,
         json!({"type":"analyze_source","sourceId":id,"positionMs":12000}),
@@ -371,16 +371,16 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         "org.mlearn.japanese"
     );
     let kept = call(&mut runtime, words::look_up(package, &word));
-    assert_eq!(kept["word"]["states"], known);
+    assert_eq!(kept["item"]["states"], known);
     let withdrawn = call(
         &mut runtime,
         words::tap("japanese-withdraw", package, &word, "withdraw"),
     );
-    assert_eq!(withdrawn["word"]["states"], json!([]));
+    assert_eq!(withdrawn["item"]["states"], json!([]));
     drop(runtime);
     let mut runtime = Runtime::open(&profile, CodePolicy::MobileBundled, None, bundle()).unwrap();
     let restored = call(&mut runtime, words::look_up(package, &word));
-    assert_eq!(restored["word"]["states"], json!([]));
+    assert_eq!(restored["item"]["states"], json!([]));
     println!(
         "JAPANESE_RUNTIME_PROOF source={} target={} restart_claim_withdraw=PASS",
         id, target

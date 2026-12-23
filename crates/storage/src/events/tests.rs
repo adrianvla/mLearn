@@ -258,7 +258,7 @@ fn dump(db: &Connection, sql: &str) -> Vec<String> {
 }
 
 const STATE: &str =
-    "SELECT json_array(link,word,word_at,answer,answer_at,last_at,stale) FROM state ORDER BY link";
+    "SELECT json_array(link,said,said_at,answer,answer_at,last_at,stale) FROM state ORDER BY link";
 const ABOUT: &str =
     "SELECT json_array(key,(SELECT id FROM event e WHERE e.n=a.n)) FROM about a ORDER BY 1";
 
@@ -481,7 +481,7 @@ fn views_made_by_other_rules_are_made_again_when_the_profile_opens() {
     device
         .db
         .execute_batch(
-            "UPDATE here SET rules=0; UPDATE state SET word='unknown'; DELETE FROM about;",
+            "UPDATE here SET rules=0; UPDATE state SET said='unknown'; DELETE FROM about;",
         )
         .expect("damaged");
     open(&device.db).expect("opened");

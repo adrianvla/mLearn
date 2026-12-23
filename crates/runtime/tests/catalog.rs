@@ -326,7 +326,7 @@ mod readiness {
             &mut runtime,
             words::tap("retained", &original.id, &word, "known"),
         );
-        assert_eq!(claim["type"], "word", "{claim}");
+        assert_eq!(claim["type"], "item", "{claim}");
         call(
             &mut runtime,
             json!({"type":"save_position","sourceId":source_id,"positionMs":1234,"durationMs":10000}),
@@ -447,8 +447,8 @@ mod readiness {
             before
         );
         assert_eq!(
-            execute(&executor, words::look_up(&original.id, &word))["word"]["states"],
-            claim["word"]["states"]
+            execute(&executor, words::look_up(&original.id, &word))["item"]["states"],
+            claim["item"]["states"]
         );
         let retained = execute(
             &executor,
@@ -506,8 +506,8 @@ mod readiness {
             candidate.version
         );
         assert_eq!(
-            call(&mut restored, words::look_up(&original.id, &word))["word"]["states"],
-            claim["word"]["states"]
+            call(&mut restored, words::look_up(&original.id, &word))["item"]["states"],
+            claim["item"]["states"]
         );
     }
 
@@ -817,7 +817,7 @@ mod readiness {
         let analyze = json!({"type":"analyze_source","sourceId":source,"positionMs":0});
         let before = call(&mut runtime, analyze.clone());
         assert!(
-            !before["batch"]["cues"][0]["tokens"][0]["words"]
+            !before["batch"]["cues"][0]["tokens"][0]["candidates"]
                 .as_array()
                 .unwrap()
                 .is_empty()
@@ -849,7 +849,7 @@ mod readiness {
         assert_eq!(after["type"], "analysis", "{after}");
         let tokens = after["batch"]["cues"][0]["tokens"].as_array().unwrap();
         assert!(
-            tokens.iter().all(|token| token["words"] == json!([])),
+            tokens.iter().all(|token| token["candidates"] == json!([])),
             "{after}"
         );
         assert_ne!(after["batch"]["cues"], before["batch"]["cues"]);

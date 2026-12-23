@@ -9,7 +9,7 @@ const anchor: SourceAnchor = { sourceId: 'source', contentRevision: 'media-revis
     positionMs: 1000, subtitleOffsetMs: -250, playbackRate: 1.25 } };
 const content: MaterialContent = { packageId: 'package', targetId: 'target', packageRevision: 'a'.repeat(64),
   sense: { heading: 'noun', labels: ['package:category'], definitions: ['a meaning'], notes: [] },
-  phrase: '日本語', reading: 'reading', meaning: 'meaning', context: anchor.text, notes: '', examples: [], source: anchor, attachments: [] };
+  phrase: '日本語', sound: 'reading', meaning: 'meaning', context: anchor.text, notes: '', examples: [], source: anchor, attachments: [] };
 const material: Material = { id: 'material', revision: 3, excluded: false, content, media: [] };
 const saved = { type: 'material_written', outcome: { status: 'saved', material, reused: false, committedRevision: 1 } };
 function gate() {

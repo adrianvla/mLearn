@@ -30,7 +30,7 @@ const isOrigin = (v: unknown): v is MaterialOrigin =>
   && list(v.reviews, 500, isReview) && list(v.unmapped, 32, u => text(u, 512));
 const isSettings = (v: unknown): v is AnkiSettings =>
   object(v) && uint(v.revision) && text(v.endpoint, 2048) && text(v.deck, 512) && text(v.noteType, 512)
-  && text(v.phraseField, 512) && text(v.readingField, 512) && text(v.meaningField, 512);
+  && text(v.phraseField, 512) && text(v.soundField, 512) && text(v.meaningField, 512);
 const isPeer = (v: unknown): v is AnkiPeer => {
   if (!object(v)) return false;
   switch (v.state) {

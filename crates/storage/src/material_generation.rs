@@ -94,7 +94,7 @@ pub(super) fn admit(
                 package_revision: None,
                 sense: None,
                 phrase: selected(source)?.into(),
-                reading: String::new(),
+                sound: String::new(),
                 meaning: String::new(),
                 context: source.text.clone(),
                 notes: String::new(),
@@ -231,7 +231,7 @@ fn candidate(
     candidate: Candidate,
 ) -> Result<MaterialContent, StorageError> {
     let mut content = seed.clone();
-    content.reading = candidate.reading;
+    content.sound = candidate.reading;
     content.meaning = candidate.meaning;
     content.notes = candidate.notes;
     content.examples = candidate.examples;

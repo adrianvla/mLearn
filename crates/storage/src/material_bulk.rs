@@ -130,18 +130,18 @@ fn result_label(
     selection_id: &CollectionSelectionId,
     item_id: &str,
 ) -> Result<String, StorageError> {
-    let (phrase,media,headword): (Option<String>,Option<String>,Option<String>) = db.query_row(
+    let (phrase,media,title): (Option<String>,Option<String>,Option<String>) = db.query_row(
         "SELECT json_extract(m.content,'$.phrase'),
          (SELECT json_extract(a.document,'$.name') FROM material_assets r
           JOIN authored_media a ON a.id=r.media_id WHERE r.material_id=m.id ORDER BY r.media_id LIMIT 1),
-         json_extract(t.document,'$.summary.headword')
+         json_extract(t.document,'$.summary.title')
          FROM collection_selection_entries e
          LEFT JOIN materials m ON e.material_revision IS NOT NULL AND m.id=e.item_id
          LEFT JOIN collection_targets t ON e.material_revision IS NULL AND t.package_id=e.package_id AND t.target_id=e.item_id
          WHERE e.selection_id=?1 AND e.item_id=?2",
         params![selection_id.0,item_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
     )?;
-    Ok([phrase, media, headword]
+    Ok([phrase, media, title]
         .into_iter()
         .flatten()
         .find(|label| !label.trim().is_empty())
@@ -198,12 +198,12 @@ fn commit_result(
 
 fn validate_patch(patch: &MaterialBulkPatch) -> Result<(), StorageError> {
     if patch.phrase.is_none()
-        && patch.reading.is_none()
+        && patch.sound.is_none()
         && patch.meaning.is_none()
         && patch.context.is_none()
         && patch.notes.is_none()
         && patch.examples.is_none()
-        || [&patch.phrase, &patch.reading]
+        || [&patch.phrase, &patch.sound]
             .iter()
             .any(|value| value.as_ref().is_some_and(|s| s.len() > 2048))
         || [&patch.meaning, &patch.context, &patch.notes]

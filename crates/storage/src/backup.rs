@@ -160,7 +160,7 @@ fn counts(db: &Connection) -> Result<BackupCounts, StorageError> {
     Ok(BackupCounts {
         items: count("materials")?,
         answers: count("answered")?,
-        words: count("state WHERE now<>'untracked'")?,
+        links: count("state WHERE now<>'untracked'")?,
         documents: count("documents")?,
         media: count("authored_media")?,
     })

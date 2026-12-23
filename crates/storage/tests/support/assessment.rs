@@ -122,10 +122,10 @@ pub fn catalog(store: &mut ProfileStore) {
         .unwrap();
     let items = (0..20_u32)
         .map(|index| CollectionTarget {
-            summary: LexicalSummary {
+            summary: ItemSummary {
                 target_id: format!("entry-{index:03}"),
-                headword: format!("word {index}"),
-                reading: None,
+                title: format!("word {index}"),
+                sound: None,
                 summary: format!("meaning {index}"),
                 presentation: None,
             },

@@ -1,7 +1,7 @@
 import type { AnalyzedToken, Cue, MaterialContent, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 
 export function emptyMaterial(packageId: string): MaterialContent {
-  return { packageId, targetId: null, packageRevision: null, sense: null, phrase: '', reading: '', meaning: '',
+  return { packageId, targetId: null, packageRevision: null, sense: null, phrase: '', sound: '', meaning: '',
     context: '', notes: '', examples: [], source: null, attachments: [] };
 }
 

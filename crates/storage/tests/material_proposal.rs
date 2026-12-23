@@ -67,7 +67,7 @@ fn suggestion(command: &str) -> MaterialSuggestion {
             package_revision: Some("package-v1".into()),
             sense: None,
             phrase: "cat".into(),
-            reading: String::new(),
+            sound: String::new(),
             meaning: "a small animal".into(),
             context: "A cat sleeps.".into(),
             notes: String::new(),

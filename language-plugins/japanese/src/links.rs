@@ -10,7 +10,7 @@ use mlearn_core::{
         Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, OwnContent, Situation, Unit,
         MAX_LINKS,
     },
-    CollectionLevelMembership, LexicalSense,
+    CollectionLevelMembership, Meaning,
 };
 use mlearn_language_sdk::{
     links::{self as shared, end, shown, SOUND, TEXT},
@@ -459,7 +459,7 @@ pub(super) fn inspect(
     let plain = |key: &str| lookup(key).map(|value| value.map(|value| value.as_ref().clone()));
     if target.as_str().starts_with("kanjidic:") {
         let (character, facts) = characters::links(target.as_str(), &plain)?;
-        let senses = character.meanings.iter().map(|definitions| LexicalSense {
+        let senses = character.meanings.iter().map(|definitions| Meaning {
             heading: String::new(),
             labels: Vec::new(),
             definitions: definitions.clone(),

@@ -148,7 +148,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     try {
       const position = await client.cuePosition(source.id, source.subtitleRevision, cue.index);
       if (current.current !== identity || owner !== generation.current) return;
-      onInspect({ sourceForm: token.displayText ?? token.text, context: cue.text, words: token.words, anchor,
+      onInspect({ sourceForm: token.displayText ?? token.text, context: cue.text, words: token.candidates, anchor,
         sourceAnchor: cueAnchor(source, cue, token, position), packageRevision: prepared?.packageRevision,
         showContext: true, onChanged: refreshAnalysis });
     } catch (cause) {
@@ -159,11 +159,11 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   const captureCandidates: CaptureCandidate[] = [];
   const seen = new Set<string>();
   for (const analyzed of prepared?.cues ?? []) for (const token of analyzed.tokens) {
-    const targetId = token.words[0]?.item;
+    const targetId = token.candidates[0]?.item;
     const status = prepared?.annotations.find(annotation => annotation.cueIndex === analyzed.cue.index
       && annotation.tokenStart === token.start)?.status ?? 'pending';
     if (!targetId || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(targetId) || captureCandidates.length >= 128
-      || vocabulary && filter === 'hovered' && !token.words.some(word => hovered.has(word.item))) continue;
+      || vocabulary && filter === 'hovered' && !token.candidates.some(word => hovered.has(word.item))) continue;
     seen.add(targetId);
     // The bulk action resolves each selected cue's native media time on demand.
     captureCandidates.push({ key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
@@ -267,7 +267,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         const locator = candidate.content.source?.locator;
         if (locator?.kind !== 'video') return;
         const analyzed = prepared?.cues.find(cue => cue.cue.index === locator.cueIndex);
-        const token = analyzed?.tokens.find(token => token.words.some(word => word.item === candidate.key));
+        const token = analyzed?.tokens.find(token => token.candidates.some(word => word.item === candidate.key));
         if (analyzed && token) void inspect(analyzed.cue, token, { ...anchor, restoreFocus: () => {
           if (visibleWords.current.has(candidate.key)) anchor.restoreFocus();
           else trigger.current?.focus();

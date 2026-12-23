@@ -59,7 +59,7 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
                 package_revision: Some("revision".into()),
                 sense: None,
                 phrase: command.into(),
-                reading: "".into(),
+                sound: "".into(),
                 meaning: "answer".into(),
                 context: "".into(),
                 notes: "".into(),

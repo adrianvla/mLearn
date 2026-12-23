@@ -1,8 +1,8 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
+    Candidate,
     history::{Act, Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span},
     package::Item,
-    FoundWord,
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +18,7 @@ macro_rules! record {
 
 record!(
     /// Which item, and the form and sound it was met with.
-    WordQuery {
+    MetItem {
         package_id: String,
         /// Set if the item was found by this revision of the package.
         expected_revision: Option<String>,
@@ -30,7 +30,7 @@ record!(LinkState {
     link: LinkEnd,
     state: KnowledgeState,
 });
-record!(Word {
+record!(KnownItem {
     package_id: String,
     package_version: String,
     package_revision: String,
@@ -56,7 +56,7 @@ record!(
     Tap {
         /// A repeated command is the same tap.
         command_id: String,
-        word: WordQuery,
+        met: MetItem,
         link: LinkEnd,
         said: TapKind,
         /// The environment, such as inspector or watch.
@@ -68,13 +68,13 @@ record!(
 );
 
 record!(
-    /// A word that was there, as it was found.
-    MetWord {
+    /// A thing that was there, as it was found.
+    MetThing {
         /// Its place in the text, in bytes.
         #[cfg_attr(feature = "typescript", ts(type = "[number, number]"))]
         place: Span,
         /// Several if the package was unsure, the likeliest first.
-        words: Vec<FoundWord>,
+        candidates: Vec<Candidate>,
         /// How it sounds was written with it.
         sound_shown: bool,
         /// What it means was written beside it.
@@ -82,7 +82,7 @@ record!(
     }
 );
 record!(
-    /// Words that were in front of the learner for a while.
+    /// Things that were in front of the learner for a while.
     Meeting {
         /// A repeated command is the same meeting.
         command_id: String,
@@ -98,15 +98,15 @@ record!(
         /// The stretch of a film or recording it belongs to, in milliseconds.
         #[cfg_attr(feature = "typescript", ts(type = "[number, number] | null"))]
         played: Option<Span>,
-        words: Vec<MetWord>,
-        /// What the learner did meanwhile. An entry is a place in `words`.
+        things: Vec<MetThing>,
+        /// What the learner did meanwhile. An entry is a place in `things`.
         acts: Vec<Act>,
     }
 );
 
 record!(
     /// The items near this one, a page at a time.
-    RelatedQuery { word: WordQuery, after: Option<String> }
+    RelatedQuery { met: MetItem, after: Option<String> }
 );
 record!(
     /// Why an item is on the page. It says nothing about what the learner knows.
@@ -118,8 +118,8 @@ record!(
     }
 );
 record!(RelatedPage {
-    word: Word,
-    related: Vec<Word>,
+    center: KnownItem,
+    related: Vec<KnownItem>,
     bridges: Vec<RelatedBridge>,
     next: Option<String>,
 });

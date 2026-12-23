@@ -56,13 +56,13 @@ fn material(
         return only_own();
     };
     let seen = own
-        .map(|own| links::form_dot(own.phrase.trim()))
+        .map(|own| links::form_dot(own.form.trim()))
         .transpose()?;
     let mut item = links::inspect(target, seen.as_slice(), lookup)?;
     if let (Some(own), Some(seen)) = (own, &seen) {
         let known = |link: &ItemLink| link.ends.values().any(|end| end.dot == *seen);
         if !item.links.iter().any(known) && !target.as_str().starts_with("kanjidic:") {
-            let phrase = own.phrase.trim();
+            let phrase = own.form.trim();
             // A card about another word than the dictionary's is only the learner's own.
             let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
                 return only_own();

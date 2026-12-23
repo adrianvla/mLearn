@@ -34,7 +34,7 @@ pub(crate) fn record(
             package_revision: None,
             sense: None,
             phrase: item.text.phrase.clone(),
-            reading: item.text.reading.clone().unwrap_or_default(),
+            sound: item.text.sound.clone().unwrap_or_default(),
             meaning: item.text.meaning.clone().unwrap_or_default(),
             context: item.text.context.clone().unwrap_or_default(),
             notes: item.text.notes.clone().unwrap_or_default(),

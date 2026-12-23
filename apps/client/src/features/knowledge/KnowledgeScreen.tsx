@@ -361,14 +361,14 @@ export function KnowledgeScreen() {
             const state = item.knowledge.find(value => value.link === link)?.state;
             return <View key={target.summary.targetId} testID={`knowledge-target-${target.summary.targetId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>
-              <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={target.summary.headword} presentation={target.summary.presentation}
+              <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={target.summary.title} presentation={target.summary.presentation}
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
                 activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
-                  meetings.opened(lookUpScene('knowledge', packageId, { sourceForm: target.summary.headword,
+                  meetings.opened(lookUpScene('knowledge', packageId, { sourceForm: target.summary.title,
                     words: [{ item: target.summary.targetId, seen: [], link: null }], sourceAnchor: null }));
                   setInspection({
-                  sourceForm: target.summary.headword, context: '', words: [{ item: target.summary.targetId, seen: [], link: null }],
+                  sourceForm: target.summary.title, context: '', words: [{ item: target.summary.targetId, seen: [], link: null }],
                   anchor: { ...anchor, restoreFocus: () => {
                     if (!inspectionChanged.current) { anchor.restoreFocus(); return; }
                     if (Platform.OS === 'web') heading.current?.focus();
@@ -378,15 +378,15 @@ export function KnowledgeScreen() {
                     }
                   } }, sourceAnchor: null, packageRevision: page.packageRevision ?? undefined,
                 }); } }} />
-                {layout === 'list' && target.summary.reading && !target.summary.presentation?.readings.length
-                  ? <Text variant="caption" muted>{target.summary.reading}</Text> : null}
+                {layout === 'list' && target.summary.sound && !target.summary.presentation?.readings.length
+                  ? <Text variant="caption" muted>{target.summary.sound}</Text> : null}
               </View>
               {layout === 'list' ? <>
                 <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary === null ? null : firstSense(target.summary.summary)}</Text></View>
                 {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{target.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>
-                {selection.enabled ? <Button label="Select" accessibilityLabel={`Select ${target.summary.headword}`}
+                {selection.enabled ? <Button label="Select" accessibilityLabel={`Select ${target.summary.title}`}
                   variant="secondary" size="compact" disabled={!selection.canToggle}
                   accessibilityState={{ selected: selection.selected({ kind: 'target', targetId: target.summary.targetId }) }}
                   onPress={() => selection.toggle({ kind: 'target', targetId: target.summary.targetId })} /> : null}

@@ -1,5 +1,5 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
-import type { DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, WordQuery } from '@mlearn/contracts';
+import type { DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, MetItem } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -316,7 +316,7 @@ export function createRuntimeClient(transport: Transport) {
     async analyzeSource(sourceId:string,positionMs:number,{waitForGuest=false}:{waitForGuest?:boolean}={}){const r=await watch({type:'analyze_source',sourceId,positionMs},waitForGuest);if(r.type!=='analysis')throw new RuntimeError('protocol','Missing analysis');return r.batch;},
     async analyzeTranscript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'analyze_transcript',sourceId,afterIndex,query});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing transcript analysis');return r.batch;},
     async describeLanguage(packageId:string){const r=await watch({type:'describe_language',packageId});if(r.type!=='language')throw new RuntimeError('protocol','Missing language description');return r.description;},
-    async lookUp(word:WordQuery){const r=await watch({type:'look_up',word});if(r.type!=='word'||r.word.packageId!==word.packageId||word.expectedRevision!==null&&r.word.packageRevision!==word.expectedRevision)throw new RuntimeError('protocol','Mismatched looked-up word');return r.word;},
+    async lookUp(met:MetItem){const r=await watch({type:'look_up',met});if(r.type!=='item'||r.item.packageId!==met.packageId||met.expectedRevision!==null&&r.item.packageRevision!==met.expectedRevision)throw new RuntimeError('protocol','Mismatched looked-up word');return r.item;},
     async inspectTargets(sourceId:string,subtitleRevision:string,packageRevision:string,targetIds:string[]){
       const r=await watch({type:'inspect_targets',sourceId,subtitleRevision,packageRevision,targetIds});
       if(r.type!=='dictionary'||r.batch.sourceId!==sourceId||r.batch.subtitleRevision!==subtitleRevision||r.batch.packageRevision!==packageRevision
@@ -335,8 +335,8 @@ export function createRuntimeClient(transport: Transport) {
       const original=structuredClone(query);
       const response=await request({type:'related',query:original},signal);
       if(signal?.aborted)throw cancelled();
-      if(response.type!=='related'||!isRelatedPage(response.page)||response.page.word.packageId!==original.word.packageId
-        ||original.word.expectedRevision!==null&&response.page.word.packageRevision!==original.word.expectedRevision
+      if(response.type!=='related'||!isRelatedPage(response.page)||response.page.center.packageId!==original.met.packageId
+        ||original.met.expectedRevision!==null&&response.page.center.packageRevision!==original.met.expectedRevision
         ||original.after!==null&&response.page.next===original.after)
         throw new RuntimeError('protocol','Malformed or mismatched related items.');
       return response.page;
@@ -350,10 +350,10 @@ export function createRuntimeClient(transport: Transport) {
         throw new RuntimeError('protocol','Malformed or mismatched evidence.');
       return response.page;
     },
-    prepareTap(word:WordQuery,link:string,said:TapKind,cue:Shown[]):Tap{return {commandId:transport.commandId(),word,link,said,at:'inspector',cue,aid:[],minutesEast:0-new Date().getTimezoneOffset()};},
+    prepareTap(met:MetItem,link:string,said:TapKind,cue:Shown[]):Tap{return {commandId:transport.commandId(),met,link,said,at:'inspector',cue,aid:[],minutesEast:0-new Date().getTimezoneOffset()};},
     prepareMeeting(meeting:Omit<Meeting,'commandId'|'minutesEast'>):Meeting{return {...meeting,commandId:transport.commandId(),minutesEast:0-new Date().getTimezoneOffset()};},
     async meet(meeting:Meeting){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
-    async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='word'||r.word.packageId!==tap.word.packageId)throw new RuntimeError('protocol','Missing saved word');return r.word;},
+    async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='item'||r.item.packageId!==tap.met.packageId)throw new RuntimeError('protocol','Missing saved word');return r.item;},
     async snapshot(): Promise<Snapshot> {
       const response = await request({ type: 'snapshot' });
       if (response.type !== 'snapshot' || response.snapshot.protocolVersion !== 1) throw new RuntimeError('protocol', 'Unsupported native protocol.');

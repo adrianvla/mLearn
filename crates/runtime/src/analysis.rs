@@ -428,7 +428,10 @@ impl Runtime {
                 ));
             }
         };
-        let words = analyses.iter().flatten().flat_map(|token| &token.words);
+        let words = analyses
+            .iter()
+            .flatten()
+            .flat_map(|token| &token.candidates);
         let links: BTreeSet<_> = words.filter_map(|word| word.link.clone()).collect();
         let links: Vec<_> = links.into_iter().collect();
         let started = std::env::var_os("MLEARN_PLUGIN_METRICS")
@@ -449,7 +452,7 @@ impl Runtime {
         }
         let state_of: BTreeMap<_, _> = links.iter().zip(states).collect();
         let status = |token: &AnalyzedToken| {
-            let states = token.words.iter().map(|word| {
+            let states = token.candidates.iter().map(|word| {
                 let state = word.link.as_ref().and_then(|link| state_of.get(link));
                 state.copied().unwrap_or_default().name()
             });
@@ -668,7 +671,7 @@ fn validate(texts: &[&str], batches: &[Vec<AnalyzedToken>], package: &str) -> Re
             if start != cursor
                 || end <= start
                 || text.get(cursor..end) != Some(token.text.as_str())
-                || token.words.len() > 128
+                || token.candidates.len() > 128
             {
                 return Err(Failure::Operation(
                     "Package returned invalid UTF-8 source spans or targets".into(),

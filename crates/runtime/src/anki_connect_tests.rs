@@ -31,7 +31,7 @@ fn settings(endpoint: String) -> AnkiSettings {
         deck: "Vocabulary".into(),
         note_type: "Basic".into(),
         phrase_field: "Front".into(),
-        reading_field: String::new(),
+        sound_field: String::new(),
         meaning_field: "Back".into(),
     }
 }
@@ -265,7 +265,7 @@ fn linked_item(
         "content": {
             "packageId": ENGLISH, "targetId": target, "packageRevision": "package-one",
             "sense": {"heading": "noun", "labels": ["water"], "definitions": ["a large natural stream"], "notes": []},
-            "phrase": "river", "reading": "riv-er", "meaning": "a stream",
+            "phrase": "river", "sound": "riv-er", "meaning": "a stream",
             "context": "They crossed the river.", "notes": "written here", "examples": ["The river froze."],
             "source": {"sourceId": "video", "contentRevision": "one", "packageId": ENGLISH, "packageVersion": "1", "text": "They crossed the river.",
                 "locator": {"kind": "video", "subtitleRevision": "subtitles", "cueIndex": 3, "selectionStart": 17, "selectionEnd": 22,
@@ -300,7 +300,7 @@ fn linked_item(
     execute(
         &runtime,
         json!({"type":"exchange","command":{"action":"save_anki","commandId":"anki","expectedRevision":0,"endpoint":endpoint,
-        "deck":"Vocabulary","noteType":"Basic","phraseField":"Front","readingField":"","meaningField":"Back"}}),
+        "deck":"Vocabulary","noteType":"Basic","phraseField":"Front","soundField":"","meaningField":"Back"}}),
     );
     let sent = execute(
         &runtime,

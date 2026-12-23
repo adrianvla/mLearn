@@ -163,7 +163,7 @@ pub struct AnkiSettings {
     pub deck: String,
     pub note_type: String,
     pub phrase_field: String,
-    pub reading_field: String,
+    pub sound_field: String,
     pub meaning_field: String,
 }
 
@@ -241,7 +241,7 @@ pub enum ExchangeCommand {
         deck: String,
         note_type: String,
         phrase_field: String,
-        reading_field: String,
+        sound_field: String,
         meaning_field: String,
     },
     CheckAnki,

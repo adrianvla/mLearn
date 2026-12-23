@@ -90,7 +90,7 @@ fn capture_return_restores_exact_context_and_rejects_changed_or_missing_source()
     // Authored language is independent of the original source language.
     let command = json!({"commandId":"capture","distinct":false,"content":{
         "packageId":"example.authored","targetId":null,"packageRevision":null,"sense":null,
-        "phrase":"Children","reading":"","meaning":"children","context":"edited context",
+        "phrase":"Children","sound":"","meaning":"children","context":"edited context",
         "notes":"","examples":[],"attachments":[],"source":anchor
     }});
     let captured = call(
@@ -169,11 +169,11 @@ fn target_capture_rejects_fabricated_senses_and_replays_without_its_language_pac
     let mut runtime = open(dir.path());
     let analyzed = call(&mut runtime, words::read("org.mlearn.english", "child"));
     let word = json!({"item": analyzed["output"]["found"][0][0]["items"][0]["item"], "seen": []});
-    let inspected = call(&mut runtime, words::look_up("org.mlearn.english", &word))["word"].clone();
+    let inspected = call(&mut runtime, words::look_up("org.mlearn.english", &word))["item"].clone();
     let command = json!({"commandId":"actual-target","distinct":false,"content":{
         "packageId":"org.mlearn.english","targetId":word["item"],
         "packageRevision":inspected["packageRevision"],"sense":null,
-        "phrase":inspected["item"]["shown"][0]["v"],"reading":"","meaning":inspected["item"]["senses"][0]["definitions"][0],
+        "phrase":inspected["item"]["shown"][0]["v"],"sound":"","meaning":inspected["item"]["senses"][0]["definitions"][0],
         "context":"","notes":"","examples":[],"source":null,"attachments":[]
     }});
     let mut forged = command.clone();
@@ -240,7 +240,7 @@ fn reused_attachment_origins_reject_forgery_without_committing_and_preserve_hist
     );
     let seed = json!({"commandId":"asset","distinct":true,"content":{
         "packageId":"example.manual","targetId":null,"packageRevision":null,"sense":null,
-        "phrase":"frame","reading":"","meaning":"","context":"","notes":"","examples":[],
+        "phrase":"frame","sound":"","meaning":"","context":"","notes":"","examples":[],
         "source":null,"attachments":[]
     },"mediaImports":[{"path":image,"kind":"image","name":"frame.png","segment":null}]});
     let created = call(

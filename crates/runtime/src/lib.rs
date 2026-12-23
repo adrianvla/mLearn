@@ -60,7 +60,7 @@ mod speech;
 mod watch;
 mod watch_together;
 mod watch_together_transport;
-mod words;
+mod items;
 pub use backup::ProfileProblem;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
@@ -85,7 +85,7 @@ pub struct BundledPlugin {
 struct Installed {
     manifest: Manifest,
     compiled: Arc<CompiledPlugin>,
-    words: Arc<words::Words>,
+    items: Arc<items::Items>,
 }
 impl Installed {
     fn revision(&self) -> Result<String, execution::Failure> {
@@ -171,7 +171,7 @@ impl Runtime {
                     Ok(Installed {
                         manifest,
                         compiled,
-                        words: Arc::default(),
+                        items: Arc::default(),
                     })
                 })();
                 match restored {
@@ -201,7 +201,7 @@ impl Runtime {
                 Ok(Installed {
                     manifest: plugin.manifest,
                     compiled,
-                    words: Arc::default(),
+                    items: Arc::default(),
                 })
             })();
             match restored {

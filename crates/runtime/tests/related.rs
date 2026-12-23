@@ -41,7 +41,7 @@ fn read(runtime: &mut Runtime, package: &str, text: &str) -> Value {
 }
 
 fn request(package: &str, word: &Value, after: &Value) -> Value {
-    json!({"type": "related", "query": {"after": after, "word": {"packageId": package,
+    json!({"type": "related", "query": {"after": after, "met": {"packageId": package,
         "expectedRevision": null, "item": word["item"], "seen": word["seen"]}}})
 }
 
@@ -88,22 +88,22 @@ fn knowing_a_word_says_nothing_about_the_words_that_share_its_meaning() {
     let before = all(&mut runtime, package, &run);
     assert!(before.len() > 1);
     assert!(related(&before).all(|word| word["states"] == json!([])));
-    let looked_up = execute(&mut runtime, &words::look_up(package, &run))["word"].clone();
+    let looked_up = execute(&mut runtime, &words::look_up(package, &run))["item"].clone();
     let mut word = run.clone();
     word["link"] = looked_up["item"]["main"]["org.mlearn.english:meaning"].clone();
     let tapped = execute(&mut runtime, &words::tap("run", package, &word, "known"));
-    assert_eq!(words::state(&tapped["word"], &word), "known");
+    assert_eq!(words::state(&tapped["item"], &word), "known");
 
     drop(runtime);
     let mut runtime = open(directory.path(), package);
     let after = all(&mut runtime, package, &run);
-    assert_eq!(words::state(&after[0]["word"], &word), "known");
+    assert_eq!(words::state(&after[0]["center"], &word), "known");
     assert_eq!(
         related(&after).collect::<Vec<_>>(),
         related(&before).collect::<Vec<_>>()
     );
     let mut outdated = request(package, &run, &Value::Null);
-    outdated["query"]["word"]["expectedRevision"] = json!("0".repeat(64));
+    outdated["query"]["met"]["expectedRevision"] = json!("0".repeat(64));
     assert_eq!(execute(&mut runtime, &outdated)["type"], "error");
 }
 

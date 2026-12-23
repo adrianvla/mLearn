@@ -113,21 +113,21 @@ model!(LinguisticPresentation { readings:Vec<ReadingSpan>,labels:Vec<LinguisticL
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] levels:Option<Vec<InlineLevel>>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] properties:Option<Vec<LinguisticLabel>> });
 // `text` stays the exact source slice; `display_text` omits authored reading notation.
-// One item a word can be, the form and sound that are there, and the link its colour stands for.
-model!(FoundWord { item:crate::history::Dot,seen:Vec<crate::history::Dot>,link:Option<crate::history::LinkEnd> });
-model!(AnalyzedToken { start:u32,end:u32,text:String,words:Vec<FoundWord>,
+// One item a token can be, the form and sound that are there, and the link its colour stands for.
+model!(Candidate { item:crate::history::Dot,seen:Vec<crate::history::Dot>,link:Option<crate::history::LinkEnd> });
+model!(AnalyzedToken { start:u32,end:u32,text:String,candidates:Vec<Candidate>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] display_text:Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] nearby_meaning:Option<bool> });
 model!(CueAnalysis { cue:Cue,tokens:Vec<AnalyzedToken> });
 model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,annotations:Vec<OccurrenceKnowledge> });
-model!(LexicalSense { heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
+model!(Meaning { heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
 model!(KnowledgeKey {
     package_id: String,
     target_id: String,
     capability: String
 });
-model!(LexicalSummary { target_id:String,headword:String,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
-impl From<&crate::package::Item> for LexicalSummary {
+model!(ItemSummary { target_id:String,title:String,sound:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
+impl From<&crate::package::Item> for ItemSummary {
     fn from(item: &crate::package::Item) -> Self {
         let shown = |at: usize| item.shown.get(at).map(|shown| shown.v.clone());
         let meaning = item
@@ -136,8 +136,8 @@ impl From<&crate::package::Item> for LexicalSummary {
             .map(|sense| sense.definitions.join("; "));
         Self {
             target_id: item.item.to_string(),
-            headword: shown(0).unwrap_or_default(),
-            reading: shown(1),
+            title: shown(0).unwrap_or_default(),
+            sound: shown(1),
             summary: meaning.unwrap_or_default().chars().take(512).collect(),
             presentation: item.presentation.clone(),
         }
@@ -148,7 +148,7 @@ impl From<&crate::package::Item> for LexicalSummary {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum DictionaryResult {
     Available {
-        summary: LexicalSummary,
+        summary: ItemSummary,
     },
     Unavailable {
         #[serde(rename = "targetId")]

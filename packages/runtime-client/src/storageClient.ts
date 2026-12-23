@@ -39,7 +39,7 @@ function usage(value: unknown): value is StorageUsage {
 }
 
 const backupCounts = (value: unknown): value is BackupCounts => object(value)
-  && [value.items, value.answers, value.words, value.documents, value.media].every(count);
+  && [value.items, value.answers, value.links, value.documents, value.media].every(count);
 function backupResult(value: unknown): value is BackupResult {
   if (!object(value)) return false;
   switch (value.kind) {

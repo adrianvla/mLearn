@@ -58,7 +58,7 @@ export function CollectionBulkBar({ bulk, surface, additionalActions = [], menuR
         }} />
         <TextField label={bulk.field === 'examples' ? 'Replacement examples (one per line)' : 'Replacement text'}
           multiline value={bulk.replacement} onChangeText={bulk.setReplacement}
-          maxLength={bulk.field === 'phrase' || bulk.field === 'reading' ? 2048 : 32768} />
+          maxLength={bulk.field === 'phrase' || bulk.field === 'sound' ? 2048 : 32768} />
         <Text variant="caption">This replaces the chosen field on every selected item. Empty text clears that field.</Text>
       </> : null}
       {proposal?.action.kind === 'exclude' ? <Text>Keeps Knowledge and learner evidence.</Text> : null}

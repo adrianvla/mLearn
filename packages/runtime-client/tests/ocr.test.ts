@@ -73,7 +73,7 @@ test('OCR recovery preserves terminal native state and rejects a receipt for dif
 test('image Capture accepts exact UTF8 source bytes and rejects a split supplementary character', () => {
   // Given an authored capture linked to original OCR bytes after an astral prefix.
   const content: MaterialContent = { packageId: 'package', targetId: 'target', packageRevision: null, sense: null,
-    phrase: '東京', reading: '', meaning: '', context: anchor.text, notes: '', examples: [], source: anchor, attachments: [] };
+    phrase: '東京', sound: '', meaning: '', context: anchor.text, notes: '', examples: [], source: anchor, attachments: [] };
   const client = createRuntimeClient({ commandId: () => 'capture-action', execute: async () => { throw new Error('Not a read'); } });
   // When source-linked capture is prepared, then only UTF8-aligned selection is valid.
   assert.deepEqual(client.prepareMaterial(content).content.source, anchor);

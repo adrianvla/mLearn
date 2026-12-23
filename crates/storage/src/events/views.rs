@@ -212,7 +212,7 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
         Ok(Some(Mark { state, at }))
     };
     db.prepare_cached(
-        "SELECT word,word_at,answer,answer_at,last_at,stale,tested FROM state WHERE link=?1",
+        "SELECT said,said_at,answer,answer_at,last_at,stale,tested FROM state WHERE link=?1",
     )?
     .query_row([link.to_string()], |r| {
         Ok((
@@ -227,10 +227,10 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
     })
     .optional()?
     .map(
-        |(word, word_at, answer, answer_at, last_at, stale, tested)| {
+        |(said, said_at, answer, answer_at, last_at, stale, tested)| {
             Ok(Row {
                 standing: Standing {
-                    word: mark(word, word_at)?,
+                    said: mark(said, said_at)?,
                     answer: mark(answer, answer_at)?,
                     tested,
                 },
@@ -247,8 +247,8 @@ fn write(db: &Connection, link: &LinkEnd, row: &Row) -> Result<(), StorageError>
     db.prepare_cached("INSERT OR REPLACE INTO state VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
         .execute(params![
             link.to_string(),
-            text(row.standing.word),
-            row.standing.word.map(|mark| mark.at),
+            text(row.standing.said),
+            row.standing.said.map(|mark| mark.at),
             text(row.standing.answer),
             row.standing.answer.map(|mark| mark.at),
             row.last_at,

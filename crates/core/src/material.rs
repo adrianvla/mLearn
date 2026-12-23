@@ -1,5 +1,5 @@
 //! Authored content is not learner evidence or a Knowledge claim.
-use crate::{AuthoredMedia, LexicalSense, MaterialAttachment, MaterialMediaImport, SourceAnchor};
+use crate::{AuthoredMedia, MaterialAttachment, MaterialMediaImport, Meaning, SourceAnchor};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -23,9 +23,9 @@ pub struct MaterialContent {
     pub target_id: Option<String>,
     pub package_revision: Option<String>,
     /// The selected package-produced snapshot, not a positional linguistic ID.
-    pub sense: Option<LexicalSense>,
+    pub sense: Option<Meaning>,
     pub phrase: String,
-    pub reading: String,
+    pub sound: String,
     pub meaning: String,
     pub context: String,
     pub notes: String,

@@ -40,7 +40,7 @@ fn a_pin_guards_the_history_and_a_reconnect_sends_only_what_is_new() {
         result
     };
     let mut tap = json!({"type":"tap","tap":tap});
-    assert_eq!(send(&a, tap.clone())["type"], "word");
+    assert_eq!(send(&a, tap.clone())["type"], "item");
     assert_eq!(connect(Value::Null, false)["type"], "error");
     let link = tap["tap"]["link"].clone();
     let read = |e: &RuntimeExecutor| {
@@ -54,7 +54,7 @@ fn a_pin_guards_the_history_and_a_reconnect_sends_only_what_is_new() {
     let peer = first["status"]["peers"][0]["id"].clone();
     tap["tap"]["commandId"] = "second".into();
     tap["tap"]["said"] = "unknown".into();
-    assert_eq!(send(&b, tap)["type"], "word");
+    assert_eq!(send(&b, tap)["type"], "item");
     assert_eq!(connect(peer.clone(), true)["type"], "devices");
     let after = read(&a);
     assert_eq!(after["state"], "unknown");
@@ -92,7 +92,7 @@ fn a_tap_counts_on_a_device_that_does_not_have_the_language_yet() {
         result["status"].clone()
     };
     let link = tap.link.clone();
-    assert_eq!(send(&a, json!({"type":"tap","tap":tap}))["type"], "word");
+    assert_eq!(send(&a, json!({"type":"tap","tap":tap}))["type"], "item");
     let status = connect(&b, Value::Null);
     assert_eq!(status["conflicts"], json!([]));
     let query = json!({"link":link,"after":null});
@@ -118,11 +118,11 @@ fn tap_on_first_word(executor: &RuntimeExecutor, source: &SourceRecord) -> (Valu
     };
     let analysis = send(executor, &request);
     assert_eq!(analysis["type"], "analysis", "{analysis}");
-    let word = &analysis["batch"]["cues"][0]["tokens"][0]["words"][0];
+    let word = &analysis["batch"]["cues"][0]["tokens"][0]["candidates"][0];
     let tap = json!({
         "commandId": "held-tap", "link": word["link"], "said": "known", "at": "watch",
         "cue": [], "aid": [], "minutesEast": 60,
-        "word": {"packageId": source.package_id, "expectedRevision": null,
+        "met": {"packageId": source.package_id, "expectedRevision": null,
             "item": word["item"], "seen": word["seen"]},
     });
     let tap = serde_json::from_value(tap).unwrap();
@@ -141,7 +141,7 @@ fn a_text_shows_a_tap_that_was_saved_while_it_was_analysed() {
     let (tapped, completed) = with_held_guest(&executor, request, || {
         send(&executor, &Request::Tap { tap })
     });
-    assert_eq!(tapped["type"], "word", "{tapped}");
+    assert_eq!(tapped["type"], "item", "{tapped}");
     assert_eq!(completed["batch"]["cues"], before["batch"]["cues"]);
     assert_eq!(completed["batch"]["annotations"][0]["status"], "known");
 }
@@ -151,14 +151,14 @@ fn a_look_up_shows_a_tap_that_was_saved_while_it_ran() {
     let (_directory, executor, source) = fixture();
     let (_, tap) = tap_on_first_word(&executor, &source);
     let request = Request::LookUp {
-        word: tap.word.clone(),
+        met: tap.met.clone(),
     };
     let (tapped, completed) = with_held_guest(&executor, request, || {
         send(&executor, &Request::Tap { tap })
     });
-    assert_eq!(completed["type"], "word", "{completed}");
-    assert_eq!(completed["word"]["states"][0]["state"], "known");
-    assert_eq!(completed["word"]["states"], tapped["word"]["states"]);
+    assert_eq!(completed["type"], "item", "{completed}");
+    assert_eq!(completed["item"]["states"][0]["state"], "known");
+    assert_eq!(completed["item"]["states"], tapped["item"]["states"]);
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn a_tap_is_saved_once_although_its_source_was_closed() {
     let ((), completed) = with_held_guest(&executor, request.clone(), || {
         cancellation.fetch_add(1, Ordering::Relaxed);
     });
-    assert_eq!(completed["type"], "word", "{completed}");
+    assert_eq!(completed["type"], "item", "{completed}");
     assert_eq!(send(&executor, &request), completed);
     let store = ProfileStore::open(&directory.path().join("profile/profile.sqlite3")).unwrap();
     let states = store.link_states(&[tap.link]).unwrap();

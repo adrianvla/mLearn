@@ -2,15 +2,26 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum BackupCommand {
     Status,
-    Create { path: String },
+    Create {
+        path: String,
+    },
     /// Checks every byte of a backup and says what is in it. Changes nothing.
-    Check { path: String },
+    Check {
+        path: String,
+    },
     /// Replaces the profile. Without a path, by the profile as it was before the last restore.
-    Restore { path: Option<String> },
+    Restore {
+        path: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -19,14 +30,19 @@ pub enum BackupCommand {
 pub struct BackupCounts {
     pub items: u32,
     pub answers: u32,
-    /// Words the learner marked Known or Unknown.
-    pub words: u32,
+    /// Links the learner marked Known or Unknown.
+    pub links: u32,
     pub documents: u32,
     pub media: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase", deny_unknown_fields)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum BackupResult {
     Status {
@@ -44,5 +60,7 @@ pub enum BackupResult {
         #[cfg_attr(feature = "typescript", ts(type = "number"))]
         created_at_ms: i64,
     },
-    Restored { counts: BackupCounts },
+    Restored {
+        counts: BackupCounts,
+    },
 }

@@ -249,7 +249,7 @@ fn missing_optional_provider_does_not_admit_generation_or_hide_existing_material
                     package_revision: None,
                     sense: None,
                     phrase: "cat".into(),
-                    reading: String::new(),
+                    sound: String::new(),
                     meaning: "animal".into(),
                     context: String::new(),
                     notes: String::new(),

@@ -163,7 +163,7 @@ impl ProfileStore {
                     phrase: a.phrase.clone(),
                     meaning: a.meaning.clone(),
                     sense: None,
-                    reading: String::new(),
+                    sound: String::new(),
                     context: String::new(),
                     notes: String::new(),
                     examples: vec![],

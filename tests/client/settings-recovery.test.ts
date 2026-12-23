@@ -137,7 +137,7 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
     import { Backup } from './apps/client/src/features/settings/Backup';
     import { RuntimeError } from './packages/runtime-client/src/errors';
     const calls = []; window.calls = calls;
-    const counts = { items: 2, answers: 1, words: 0, documents: 0, media: 3 };
+    const counts = { items: 2, answers: 1, links: 0, documents: 0, media: 3 };
     let refusal = 'backup_damaged';
     window.accept = () => { refusal = null; };
     const client = {
@@ -186,7 +186,7 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
 test('anki: why the connection failed and what stays usable is visible without hover, with one recovery', { timeout: 30000 }, async () => {
   const { page, errors, close } = await mount(`
     import { AnkiConnection } from './apps/client/src/features/exchange/AnkiConnection';
-    const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', readingField: '', meaningField: 'Back' };
+    const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
     const client = {
       ankiSettings: async () => settings,
       checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 3 }),

@@ -269,4 +269,4 @@ INSERT INTO conversation_provider VALUES(1,'{"revision":0,"endpoint":"","model":
 INSERT INTO view_preferences VALUES(1,0,NULL,'auto',0);
 INSERT INTO collection_revision VALUES(1,0);
 INSERT INTO speech_provider VALUES(1,'{"revision":0,"endpoint":"","synthesisModel":"","transcriptionModel":"","voice":"","sessionCredentialReady":false}');
-INSERT INTO anki_settings VALUES(1,'{"revision":0,"endpoint":"","deck":"","noteType":"Basic","phraseField":"Front","readingField":"","meaningField":"Back"}');
+INSERT INTO anki_settings VALUES(1,'{"revision":0,"endpoint":"","deck":"","noteType":"Basic","phraseField":"Front","soundField":"","meaningField":"Back"}');

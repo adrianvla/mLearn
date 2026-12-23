@@ -1,18 +1,18 @@
 //! What was in front of the learner, looked up and replayed. It never says what they know.
-use crate::{Installed, Runtime, execution::Failure, words::Met as Seen};
+use crate::{Installed, Runtime, execution::Failure, items::Met as Seen};
 use mlearn_core::{
-    FoundWord, Meeting,
+    Candidate, Meeting,
     history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Span},
     package::{Item, ItemLink},
 };
 use mlearn_storage::Clock;
 use std::{collections::BTreeMap, sync::Arc};
 
-const WORDS: usize = 1_024;
+const THINGS: usize = 1_024;
 const ACTS: usize = 1_024;
 
 /// The item, and the form and sound that were there.
-fn dots(found: &FoundWord) -> Vec<Dot> {
+fn dots(found: &Candidate) -> Vec<Dot> {
     let mut dots = vec![found.item.clone()];
     for dot in &found.seen {
         if !dots.contains(dot) {
@@ -52,8 +52,8 @@ impl Help<'_> {
     /// The item as it was looked up for this text. Nothing is worked out for a meeting, so an
     /// item that is not at hand any more is left out.
     fn item(&self, entry: usize) -> Option<Arc<Item>> {
-        let found = self.meeting.words.get(entry)?.words.first()?;
-        self.package.words.at_hand(&Seen {
+        let found = self.meeting.things.get(entry)?.candidates.first()?;
+        self.package.items.at_hand(&Seen {
             item: found.item.clone(),
             seen: found.seen.clone(),
         })
@@ -69,15 +69,15 @@ impl Help<'_> {
 
     fn all(&mut self) -> Vec<Aid> {
         let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
-        for (entry, word) in self.meeting.words.iter().enumerate() {
-            if word.sound_shown
+        for (entry, thing) in self.meeting.things.iter().enumerate() {
+            if thing.sound_shown
                 && let Some(item) = self.item(entry)
             {
                 let links = main_links(&item);
                 sounds.extend(links.iter().flat_map(|link| ends(link, |ch| ch == "sound")));
             }
-            let link = word.words.first().and_then(|found| found.link.clone());
-            if word.meaning_shown
+            let link = thing.candidates.first().and_then(|found| found.link.clone());
+            if thing.meaning_shown
                 && let Some(link) = link
             {
                 meanings.insert(link, Share::All);
@@ -117,7 +117,7 @@ impl Runtime {
         if !named(&meeting.source.id, 2_048) || meeting.source.revision.len() > 512 {
             return Err(refused("A meeting names its source"));
         }
-        if meeting.words.is_empty() || meeting.words.len() > WORDS || meeting.acts.len() > ACTS {
+        if meeting.things.is_empty() || meeting.things.len() > THINGS || meeting.acts.len() > ACTS {
             return Err(refused("A meeting is about some words"));
         }
         let package = self.installed.get(&meeting.package_id);
@@ -129,14 +129,14 @@ impl Runtime {
         };
         let aid = help.all();
         let meant = help.meant;
-        let occ = meeting.words.iter().map(|word| {
-            let (dots, cand) = match word.words.as_slice() {
+        let occ = meeting.things.iter().map(|thing| {
+            let (dots, cand) = match thing.candidates.as_slice() {
                 [found] => (dots(found), Vec::new()),
                 several => (Vec::new(), several.iter().map(dots).collect()),
             };
             Occurrence {
                 dots,
-                places: vec![word.place],
+                places: vec![thing.place],
                 ch: None,
                 when: meeting.played,
                 cand,
@@ -144,7 +144,7 @@ impl Runtime {
             }
         });
         let occ: Vec<_> = occ.collect();
-        let places = meeting.words.iter().map(|word| word.place);
+        let places = meeting.things.iter().map(|thing| thing.place);
         let whole = places.reduce(|one: Span, other| (one.0.min(other.0), one.1.max(other.1)));
         let run = meeting.played.or(whole).map(|source| Run {
             source,
@@ -182,7 +182,7 @@ impl Runtime {
 
 #[cfg(test)]
 mod tests {
-    use crate::{BundledPlugin, Runtime, RuntimeExecutor, words::tests::tide_plugin};
+    use crate::{BundledPlugin, Runtime, RuntimeExecutor, items::tests::tide_plugin};
     use mlearn_core::history::Dot;
     use mlearn_language_host::CodePolicy;
     use mlearn_storage::ProfileStore;
@@ -210,9 +210,9 @@ mod tests {
             "commandId": command, "packageId": "example.tide", "at": "watch",
             "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
             "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
-            "words": [
-                {"place": [0, 1], "words": [found("wave")], "soundShown": false, "meaningShown": false},
-                {"place": [2, 3], "words": [found("boat")], "soundShown": false, "meaningShown": true},
+            "things": [
+                {"place": [0, 1], "candidates": [found("wave")], "soundShown": false, "meaningShown": false},
+                {"place": [2, 3], "candidates": [found("boat")], "soundShown": false, "meaningShown": true},
             ],
             "acts": [{"open": {"ms": 900, "entry": 0}}, {"replay": {"ms": 3_000, "source": [61_000, 64_000]}}],
         }})
@@ -224,15 +224,15 @@ mod tests {
         let app = open(folder.path());
         let query = json!({"packageId": "example.tide", "expectedRevision": null,
             "item": "tide:sign/wave", "seen": []});
-        let look = json!({"type": "look_up", "word": query});
-        assert_eq!(send(&app, &look)["type"], "word");
+        let look = json!({"type": "look_up", "met": query});
+        assert_eq!(send(&app, &look)["type"], "item");
         for _ in 0..2 {
             assert_eq!(send(&app, &meeting("one"))["type"], "met");
         }
         drop(app);
 
         let app = open(folder.path());
-        assert_eq!(send(&app, &look)["word"]["states"], json!([]));
+        assert_eq!(send(&app, &look)["item"]["states"], json!([]));
         drop(app);
         let path = folder.path().join("profile.sqlite3");
         let store = ProfileStore::open(&path).expect("the profile");
@@ -269,7 +269,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let app = open(folder.path());
         for (field, value) in [
-            ("words", json!([])),
+            ("things", json!([])),
             ("packageId", json!("not.installed")),
             ("commandId", json!("")),
             ("acts", json!([{"open": {"ms": 1, "entry": 7}}])),

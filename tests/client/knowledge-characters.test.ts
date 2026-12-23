@@ -68,9 +68,9 @@ function bundleKnowledgeScreen() {
                   const description = { language: 'fixture', label: 'Fixture', channels: [], kinds: [], situations: [],
                     abilities: [capability, unsupported].map(value => ({ ...value, kind: value.id, end: 'meaning' })),
                     attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
-                  const row = (id, headword, kind, supported) => ({
+                  const row = (id, title, kind, supported) => ({
                     kind: 'target', target: { kind, summary: {
-                      targetId: id, headword, reading: null, summary: id,
+                      targetId: id, title, sound: null, summary: id,
                       presentation: null,
                     }, main: supported ? { [capability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
                     knowledge: supported ? [{ link: id + '>meaning', state: 'known' }] : [],
@@ -278,7 +278,7 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await expect(inspector).toHaveAttribute('data-revision', 'revision-pinned');
       await expect(inspector).toHaveAttribute('data-source', 'null');
       // Opening it is recorded as one look-up, without a text it was in.
-      assert.deepEqual(await page.evaluate('window.meetings.map(({ at, words, acts }) => [at, words.map(word => word.words[0].item), acts])'),
+      assert.deepEqual(await page.evaluate('window.meetings.map(({ at, things, acts }) => [at, things.map(thing => thing.candidates[0].item), acts])'),
         [['knowledge', ['opaque-b'], [{ open: { ms: 0, entry: 0 } }]]]);
       await page.getByRole('button', { name: 'Close inspection' }).click();
       await expect(metadata).toBeFocused();

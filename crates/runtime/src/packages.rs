@@ -408,7 +408,7 @@ pub(super) fn install(
     let installed = Installed {
         manifest,
         compiled,
-        words: std::sync::Arc::default(),
+        items: std::sync::Arc::default(),
     };
     if installed
         .manifest

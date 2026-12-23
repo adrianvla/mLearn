@@ -186,13 +186,13 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         "Children came\nhome."
     );
     assert_eq!(
-        before["batch"]["cues"][1]["tokens"][0]["words"],
-        token["words"]
+        before["batch"]["cues"][1]["tokens"][0]["candidates"],
+        token["candidates"]
     );
     assert_eq!(words::shown(&before["batch"], &word), "untracked");
     let target = word["item"].as_str().unwrap();
     let found = call(&mut runtime, words::look_up("org.mlearn.english", &word));
-    let found = &found["word"];
+    let found = &found["item"];
     assert_eq!(found["item"]["shown"][0]["v"], "child");
     assert!(found["item"]["links"].as_array().unwrap().len() > 1);
     assert_eq!(found["packageRevision"], before["batch"]["packageRevision"]);
@@ -207,7 +207,7 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         target
     );
     assert_eq!(
-        dictionary["batch"]["items"][0]["summary"]["headword"],
+        dictionary["batch"]["items"][0]["summary"]["title"],
         "child"
     );
     assert!(
@@ -276,7 +276,7 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
             .contains("imports")
     );
     let persisted = call(&mut runtime, words::look_up("org.mlearn.english", &word));
-    assert_eq!(words::state(&persisted["word"], &word), "known");
+    assert_eq!(words::state(&persisted["item"], &word), "known");
     // Unavailable source errors preserve the last saved record and its association.
     let imported = PathBuf::from(restored["window"]["source"]["mediaPath"].as_str().unwrap());
     std::fs::remove_file(imported).unwrap();
@@ -649,7 +649,7 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
             .unwrap()
             .iter()
             .any(|token| token["text"].as_str().unwrap().starts_with("度胸")
-                && !token["words"].as_array().unwrap().is_empty())
+                && !token["candidates"].as_array().unwrap().is_empty())
     );
     call(
         &mut runtime,
@@ -689,7 +689,7 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
     );
     assert_eq!(second["window"]["source"]["inspectionTrigger"], "click");
     let retained = call(&mut runtime, words::look_up("org.mlearn.english", &word));
-    assert_eq!(words::state(&retained["word"], &word), "known");
+    assert_eq!(words::state(&retained["item"], &word), "known");
 }
 
 #[test]
@@ -765,7 +765,7 @@ fn a_transcript_window_with_more_alternatives_than_one_knowledge_read_is_analyse
         .iter()
         .flat_map(|cue| cue["tokens"].as_array().unwrap());
     let found: usize = tokens
-        .map(|token| token["words"].as_array().unwrap().len())
+        .map(|token| token["candidates"].as_array().unwrap().len())
         .sum();
     assert!(found > 100, "{found} words");
     // And: a claim on a word of the last line shows in the refreshed window.
@@ -774,7 +774,7 @@ fn a_transcript_window_with_more_alternatives_than_one_knowledge_read_is_analyse
         .unwrap()
         .iter()
         .rev()
-        .find(|token| !token["words"].as_array().unwrap().is_empty())
+        .find(|token| !token["candidates"].as_array().unwrap().is_empty())
         .unwrap();
     let word = words::first(token);
     call(

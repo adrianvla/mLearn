@@ -217,8 +217,8 @@ pub enum Response {
     Language {
         description: Box<crate::package::Description>,
     },
-    Word {
-        word: Box<crate::Word>,
+    Item {
+        item: Box<crate::KnownItem>,
     },
     Dictionary {
         batch: DictionaryBatch,

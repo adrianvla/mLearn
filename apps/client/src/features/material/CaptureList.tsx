@@ -250,7 +250,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           state={excluded ? 'warning' : status.state === 'existing' ? 'info' : 'neutral'} /> : null}
         {!cards ? checking : null}</View> : null}
         {compact ? checking : null}
-        {cards ? <Pronunciation reading={candidate.content.reading} presentation={candidate.presentation} size="compact" labelsOnly /> : null}
+        {cards ? <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" labelsOnly /> : null}
         <Row tight={actions}>
           {actions ? leading : null}
           {onLocate && !cards ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" variant={quiet} size="compact"

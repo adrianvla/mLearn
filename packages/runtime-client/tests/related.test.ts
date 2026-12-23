@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RelatedPage, RelatedQuery } from '@mlearn/contracts';
-import { createBoundedReadTestClient, word } from './boundedReadFixture.ts';
+import { createBoundedReadTestClient, knownItem } from './boundedReadFixture.ts';
 
 const query: RelatedQuery = {
-  word: { packageId: word.packageId, item: word.item.item, expectedRevision: word.packageRevision, seen: [] }, after: null,
+  met: { packageId: knownItem.packageId, item: knownItem.item.item, expectedRevision: knownItem.packageRevision, seen: [] }, after: null,
 };
-const other = { ...word, states: [], item: { ...word.item, item: 'other',
-  links: [{ ...word.item.links[0], link: 'other' }], main: { 'package:meaning': 'other>meaning' },
+const other = { ...knownItem, states: [], item: { ...knownItem.item, item: 'other',
+  links: [{ ...knownItem.item.links[0], link: 'other' }], main: { 'package:meaning': 'other>meaning' },
   facts: [{ label: 'Strokes', values: ['16'], attribution: 'Fixture' }] } };
 const page: RelatedPage = {
-  word, related: [other], next: 'other', bridges: [{ label: 'Shares a meaning', from: 'target>meaning', to: 'other>meaning' }],
+  center: knownItem, related: [other], next: 'other', bridges: [{ label: 'Shares a meaning', from: 'target>meaning', to: 'other>meaning' }],
 };
 const answering = (reply: () => unknown) => createBoundedReadTestClient({
   commandId: () => 'unused', execute: async () => JSON.stringify({ type: 'related', page: reply() }),
@@ -21,8 +21,8 @@ test('related items keep what the package tells, and a wrong page is refused', a
   const client = answering(() => packet);
   assert.deepEqual(await client.related(query), page);
   for (const invalid of [
-    { ...page, word: { ...word, packageId: 'foreign' } },
-    { ...page, word: { ...word, packageRevision: 'c'.repeat(64) } },
+    { ...page, center: { ...knownItem, packageId: 'foreign' } },
+    { ...page, center: { ...knownItem, packageRevision: 'c'.repeat(64) } },
     { ...page, related: [other, { ...other, packageId: 'foreign' }] },
     { ...page, related: Array.from({ length: 65 }, () => other) },
     { ...page, related: [{ ...other, states: [{ link: 'other>meaning', state: 'inherited' }] }] },
@@ -46,7 +46,7 @@ test('a held read answers the question that was asked, and stopping it gives not
   } });
   const asked = structuredClone(query);
   const pending = client.related(asked);
-  asked.word.packageId = 'changed';
+  asked.met.packageId = 'changed';
   const stop = new AbortController();
   const stopped = assert.rejects(client.related(query, stop.signal), { code: 'cancelled' });
   stop.abort();

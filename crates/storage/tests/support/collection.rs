@@ -51,10 +51,10 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                 &CollectionCatalogPage {
                     items: (offset..end)
                         .map(|index| CollectionTarget {
-                            summary: LexicalSummary {
+                            summary: ItemSummary {
                                 target_id: format!("entry-{index:03}"),
-                                headword: format!("word {index}"),
-                                reading: None,
+                                title: format!("word {index}"),
+                                sound: None,
                                 summary: "Original fixture".into(),
                                 presentation: None,
                             },
