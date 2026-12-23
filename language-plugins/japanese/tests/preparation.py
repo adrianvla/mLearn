@@ -8,10 +8,12 @@ import importlib.util
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools"))
 spec = importlib.util.spec_from_file_location("prepare_japanese", ROOT / "tools/prepare-japanese.py")
 recipe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(recipe)
@@ -28,7 +30,20 @@ XML = """<?xml version="1.0"?>
 <entry><ent_seq>1379440</ent_seq><k_ele><keb>生物</keb></k_ele>
 <r_ele><reb>なまもの</reb></r_ele>
 <sense><pos>noun (common) (futsuumeishi)</pos><gloss>raw food</gloss></sense>
+</entry>
+<entry><ent_seq>1198180</ent_seq><k_ele><keb>会う</keb></k_ele><k_ele><keb>遭う</keb></k_ele>
+<k_ele><keb>遇う</keb><ke_inf>rarely used kanji form</ke_inf></k_ele>
+<r_ele><reb>あう</reb></r_ele>
+<sense><pos>Godan verb with 'u' ending</pos><gloss>to meet</gloss></sense>
+<sense><misc>word usually written using kana alone</misc><misc>colloquial</misc>
+<s_inf>esp. 遭う when in kanji</s_inf><gloss>to have an accident</gloss></sense>
+</entry>
+<entry><ent_seq>1579110</ent_seq><k_ele><keb>今日</keb></k_ele>
+<r_ele><reb>きょう</reb><re_inf>gikun (meaning as reading) or jukujikun (special kanji reading)</re_inf></r_ele>
+<sense><pos>noun (common) (futsuumeishi)</pos><lsource xml:lang="por">hoje</lsource><gloss>today</gloss></sense>
 </entry></JMdict>"""
+ASSETS = ROOT / "language-plugins/japanese/assets"
+CHARACTERS = (ASSETS / recipe.PIN["kanjidic2"]["artifactPath"], ASSETS / recipe.PIN["kradfile"]["artifactPath"])
 
 with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     root = Path(temporary)
@@ -36,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     with gzip.open(source, "wb") as output:
         output.write(XML.encode())
     first = root / "first.sqlite"
-    recipe.prepare_index(source, first)
+    recipe.prepare_index(source, first, character_archives=CHARACTERS)
     with sqlite3.connect(first) as db:
         def value(key):
             data = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()[0]
@@ -52,8 +67,18 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         variants = {(v["written"], v["reading"]) for v in value("entry/1379430")["variants"]}
         assert ("生物", "せいぶつ") in variants and ("生き物", "いきもの") in variants
         assert ("生物", "いきもの") not in variants and ("生き物", "せいぶつ") not in variants
+        # What JMdict says about use reaches the package; what it does not say is left out.
+        meet = value("entry/1198180")
+        assert meet["rare"] == ["遇う"]
+        assert set(meet["senses"][0]) == {"pos", "glosses"}
+        assert value("entry/1379430")["senses"][0]["forms"] == ["生物"]
+        accident = meet["senses"][1]
+        assert (accident["kana"], accident["usage"], accident["notes"]) == (True, ["colloquial"], ["esp. 遭う when in kanji"])
+        today = value("entry/1579110")
+        assert "rare" not in today, "a special reading is not a rare one"
+        assert today["senses"][0]["origin"] == [["por", "hoje"]]
     second = root / "second.sqlite"
-    recipe.prepare_index(source, second)
+    recipe.prepare_index(source, second, character_archives=CHARACTERS)
     assert recipe.digest(first) == recipe.digest(second), "Identical pin/recipe must rebuild byte-identically"
     with sqlite3.connect(root / "linguistic.sqlite") as db:
         db.execute("CREATE TABLE resource_entries(key TEXT PRIMARY KEY,value BLOB NOT NULL) WITHOUT ROWID")
@@ -83,9 +108,9 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     )
     with gzip.open(source, "wb") as output:
         output.write(reordered.encode())
-    recipe.prepare_index(source, second)
+    recipe.prepare_index(source, second, character_archives=CHARACTERS)
     with sqlite3.connect(second) as db:
         entry = json.loads(zlib.decompress(db.execute("SELECT value FROM resource_entries WHERE key='entry/1379430'").fetchone()[0]))
         assert entry["targetId"] == "jmdict:1379430"
-        assert "organism" in entry["definition"]
+        assert entry["senses"][0]["glosses"] == ["organism"]
 print("JAPANESE_PREPARATION_PROOF restrictions/inherited-POS/reproducibility/entry-identity PASS")

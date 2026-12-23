@@ -244,7 +244,7 @@ mod tests {
             (
                 "metadata",
                 json!({
-                    "schema":"org.mlearn.japanese.lexicon","schemaVersion":3,
+                    "schema":"org.mlearn.japanese.lexicon","schemaVersion":4,
                     "valueCodec":"zlib-json-v1",
                     "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
                     "entries":1,
@@ -334,7 +334,7 @@ mod tests {
         let lookup = |key: &str| {
             Ok(match key {
                 "metadata" => Some(json!({
-                    "schema":"org.mlearn.japanese.lexicon","schemaVersion":3,
+                    "schema":"org.mlearn.japanese.lexicon","schemaVersion":4,
                     "valueCodec":"zlib-json-v1",
                     "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
                     "entries":0,
@@ -373,7 +373,7 @@ mod tests {
         let lookup = |key: &str| {
             Ok(match key {
                 "metadata" => Some(json!({
-                    "schema":"org.mlearn.japanese.lexicon","schemaVersion":3,
+                    "schema":"org.mlearn.japanese.lexicon","schemaVersion":4,
                     "valueCodec":"zlib-json-v1",
                     "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
                     "entries":1,
@@ -414,7 +414,7 @@ mod tests {
         let lookup = |key: &str| {
             if key == "metadata" {
                 return Ok(Some(
-                    json!({"schema":"org.mlearn.japanese.lexicon","schemaVersion":3,
+                    json!({"schema":"org.mlearn.japanese.lexicon","schemaVersion":4,
                     "valueCodec":"zlib-json-v1","linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
                     "entries":13,"characterSchema":{"id":"org.mlearn.japanese.characters","version":1,"characters":0}}),
                 ));
@@ -453,7 +453,7 @@ mod tests {
         let values = BTreeMap::from([
             (
                 "metadata",
-                json!({"schema":"org.mlearn.japanese.lexicon","schemaVersion":3,
+                json!({"schema":"org.mlearn.japanese.lexicon","schemaVersion":4,
                 "valueCodec":"zlib-json-v1","linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},"entries":2,
                 "characterSchema":{"id":"org.mlearn.japanese.characters","version":1,"characters":0}}),
             ),

@@ -29,6 +29,9 @@ CACHE = Path(os.environ.get("MLEARN_LANGUAGE_SOURCE_CACHE", ROOT / ".mlearn/pack
 DESTINATION = Path(os.environ.get("MLEARN_JAPANESE_OUTPUT", ROOT / "target/japanese"))
 MAX_VALUE = 65536
 MAX_CANDIDATES = 128
+KANA_ONLY = "word usually written using kana alone"
+# Special and phonetic readings such as 今日 also carry a label, and are common.
+RARE = ("rarely used", "search-only", "out-dated", "irregular")
 
 
 def digest(path: Path) -> str:
@@ -143,6 +146,11 @@ def prepare_index(
                     reading = r.findtext("reb")
                     restricted = [v.text for v in r.findall("re_restr")]
                     readings.append((reading, restricted, r.find("re_nokanji") is not None))
+                # Rare, outdated, irregular and search-only forms are found, but never taught first.
+                rare = [e.findtext(tag) for path, tag, mark in (
+                    ("k_ele", "keb", "ke_inf"), ("r_ele", "reb", "re_inf"))
+                    for e in entry.findall(path)
+                    if any(reason in i.text for i in e.findall(mark) for reason in RARE)]
                 senses = []
                 inherited_pos = []
                 for sense in entry.findall("sense"):
@@ -152,12 +160,21 @@ def prepare_index(
                     glosses = [g.text for g in sense.findall("gloss") if g.get("{http://www.w3.org/XML/1998/namespace}lang", "eng") == "eng"]
                     if not glosses:
                         continue
-                    senses.append({
+                    usage = [m.text for m in sense.findall("misc")]
+                    record = {
                         "pos": inherited_pos,
                         "forms": [v.text for v in sense.findall("stagk")],
                         "readings": [v.text for v in sense.findall("stagr")],
                         "glosses": glosses,
-                    })
+                        "kana": KANA_ONLY in usage,
+                        "usage": [text for text in usage if text != KANA_ONLY],
+                        "notes": [n.text for n in sense.findall("s_inf")],
+                        "origin": [[s.get("{http://www.w3.org/XML/1998/namespace}lang", "eng"), s.text or ""]
+                                   for s in sense.findall("lsource")],
+                    }
+                    # What JMdict does not say is left out, so the resource stays inside its limit.
+                    senses.append({key: value for key, value in record.items()
+                                   if value or key in ("pos", "glosses")})
                 if not senses:
                     entry.clear()
                     root.clear()
@@ -166,13 +183,14 @@ def prepare_index(
                 record = {
                     "targetId": target,
                     "headword": headword,
-                    "reading": " / ".join(r[0] for r in readings),
                     "senses": senses,
                 }
+                if rare:
+                    record["rare"] = rare
+                limits = [sense.get("forms", []) + sense.get("readings", []) for sense in senses]
                 full_definition = "\n".join(
-                    ("[" + ", ".join(s["forms"] + s["readings"]) + "] "
-                     if s["forms"] or s["readings"] else "") + "; ".join(s["glosses"])
-                    for s in senses
+                    ("[" + ", ".join(only) + "] " if only else "") + "; ".join(sense["glosses"])
+                    for sense, only in zip(senses, limits)
                 )
                 if len(full_definition.encode()) > 32768:
                     raise RuntimeError("JMdict definition exceeds Inspector contract")
@@ -184,8 +202,8 @@ def prepare_index(
                     for form in [reading] + written:
                         applicable = [
                             sense for sense in senses
-                            if (not sense["readings"] or reading in sense["readings"])
-                            and (not sense["forms"] or form in sense["forms"])
+                            if ("readings" not in sense or reading in sense["readings"])
+                            and ("forms" not in sense or form in sense["forms"])
                         ]
                         if not applicable:
                             continue
@@ -225,7 +243,7 @@ def prepare_index(
         if enrichment is not None:
             prepare_enrichment(db, enrichment)
         db.execute("INSERT INTO resource_entries VALUES(?,?)", ("metadata", encoded({
-            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 3, "valueCodec": "zlib-json-v1",
+            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 4, "valueCodec": "zlib-json-v1",
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "provenance": {
                 "jmdict": PIN["jmdict"], "importArtifact": ENRICHMENT_PIN["artifact"],

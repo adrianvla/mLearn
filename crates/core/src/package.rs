@@ -11,11 +11,11 @@
 //!
 //! Every output has a `check` that the host runs before anything else sees it.
 use crate::{
+    CollectionDescription, LevelScale, LexicalSense, LinguisticPresentation, ResponseSpec,
+    TextColoring,
     history::{
         Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
     },
-    CollectionDescription, LevelScale, LexicalSense, LinguisticPresentation, ResponseSpec,
-    TextColoring,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -209,6 +209,9 @@ record!(
         links: Vec<ItemLink>,
         /// The link that stands for each ability in lists and colours.
         main: BTreeMap<String, LinkEnd>,
+        /// Some links were left out, such as rare forms. They come when `seen` names them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         senses: Vec<LexicalSense>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -375,6 +378,8 @@ impl ReadPage {
 record!(
     /// The learner's own card. The package adds no meaning to it.
     OwnContent {
+        /// The card. Its links are named by it, so that an edit keeps the history.
+        id: String,
         phrase: String,
         reading: String,
         meaning: String,

@@ -11,7 +11,8 @@ use std::{
 
 const READING_SOURCE: &str = "SudachiDict Small 20260116; Apache-2.0";
 const PITCH_SOURCE: &str = "Uros Ozvatic / Kanjium; CC-BY-SA-4.0";
-pub(super) const LEVEL_SOURCE: &str = "Reference JLPT vocabulary list, 1788f9c7; not an official syllabus";
+pub(super) const LEVEL_SOURCE: &str =
+    "Reference JLPT vocabulary list, 1788f9c7; not an official syllabus";
 
 pub(super) fn vocabulary_level(level: u32) -> InlineLevel {
     InlineLevel {
@@ -65,6 +66,34 @@ fn morae(reading: &str) -> Vec<String> {
         }
     }
     units
+}
+
+/// After which mora the melody falls, for each melody the source gives. 0: it never falls.
+pub(super) fn drops(
+    written: &str,
+    reading: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<BTreeSet<u32>, String> {
+    let Some(value) = lookup(&key(written, reading))? else {
+        return Ok(BTreeSet::new());
+    };
+    let supplemental = Supplemental::deserialize(value.as_ref()).map_err(|e| e.to_string())?;
+    let length = morae(reading).len();
+    let drops = supplemental
+        .pronunciations
+        .iter()
+        .map(|accent| accent.drop_after_mora);
+    Ok(drops.filter(|drop| *drop as usize <= length).collect())
+}
+
+/// The reading with its fall marked, or with a line at the end if it never falls.
+pub(super) fn marked(reading: &str, drop: u32) -> String {
+    let mut units = morae(reading);
+    match drop {
+        0 => units.push("‾".into()),
+        drop => units.insert((drop as usize).min(units.len()), "ꜜ".into()),
+    }
+    units.concat()
 }
 
 fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {

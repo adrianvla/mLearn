@@ -1,4 +1,4 @@
-use super::{capabilities, PACKAGE};
+use super::{capabilities, links::CharacterFacts, PACKAGE};
 use mlearn_language_sdk::serde_json::{self, json, Value};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -68,11 +68,28 @@ fn load(
     Ok(character)
 }
 
-pub(super) fn inspect(
+/// The entry to show, with the facts its links are made from.
+pub(super) fn links(
     target: &str,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Value, String> {
+) -> Result<(Value, CharacterFacts), String> {
     let character = load(target, lookup)?;
+    let facts = CharacterFacts {
+        readings: readings(&character)
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        meanings: meanings(&character)
+            .into_iter()
+            .map(|group| group.into_iter().map(str::to_owned).collect())
+            .collect(),
+        literal: character.literal,
+        codepoint: character.codepoint,
+    };
+    Ok((inspect(target, lookup)?, facts))
+}
+
+fn readings(character: &Character) -> Vec<&str> {
     let mut readings = Vec::new();
     for reading in character.groups.iter().flat_map(|group| &group.readings) {
         if matches!(
@@ -88,7 +105,12 @@ pub(super) fn inspect(
             readings.push(reading.as_str());
         }
     }
-    let meanings = character
+    readings
+}
+
+/// English meanings in the groups of the source.
+fn meanings(character: &Character) -> Vec<Vec<&str>> {
+    character
         .groups
         .iter()
         .map(|group| {
@@ -105,7 +127,16 @@ pub(super) fn inspect(
                 .collect::<Vec<_>>()
         })
         .filter(|group| !group.is_empty())
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+pub(super) fn inspect(
+    target: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<Value, String> {
+    let character = load(target, lookup)?;
+    let readings = readings(&character);
+    let meanings = meanings(&character);
     let has_reading = !readings.is_empty();
     let has_meaning = !meanings.is_empty();
     let supported = capabilities()

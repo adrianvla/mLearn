@@ -10,12 +10,16 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
+#[path = "ask.rs"]
+mod ask;
 #[path = "catalog.rs"]
 mod catalog;
 #[path = "characters.rs"]
 mod characters;
 #[path = "graph.rs"]
 mod graph;
+#[path = "links.rs"]
+mod links;
 #[path = "ocr.rs"]
 mod ocr;
 #[path = "outcome.rs"]
@@ -52,7 +56,7 @@ fn initialize() -> Result<(), String> {
 }
 fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
     if metadata["schema"] != "org.mlearn.japanese.lexicon"
-        || metadata["schemaVersion"] != 3
+        || metadata["schemaVersion"] != 4
         || metadata["valueCodec"] != "zlib-json-v1"
         || metadata["linguisticSchema"]["id"] != "org.mlearn.japanese.linguistic"
         || metadata["linguisticSchema"]["version"] != 1
@@ -240,6 +244,9 @@ struct DictionaryEntry {
     headword: String,
     variants: Vec<DictionaryVariant>,
     senses: Vec<DictionarySense>,
+    /// Rare, outdated, irregular and search-only forms.
+    #[serde(default)]
+    rare: Vec<String>,
 }
 #[derive(Deserialize)]
 struct DictionaryVariant {
@@ -249,9 +256,22 @@ struct DictionaryVariant {
 #[derive(Deserialize)]
 struct DictionarySense {
     pos: Vec<String>,
+    /// Only these written forms have this meaning. Empty: all of them.
+    #[serde(default)]
     forms: Vec<String>,
+    #[serde(default)]
     readings: Vec<String>,
     glosses: Vec<String>,
+    /// This meaning is usually written in kana.
+    #[serde(default)]
+    kana: bool,
+    #[serde(default)]
+    usage: Vec<String>,
+    #[serde(default)]
+    notes: Vec<String>,
+    /// Language and word it was borrowed from. The word may be empty.
+    #[serde(default)]
+    origin: Vec<(String, String)>,
 }
 
 fn inspect_entry(
@@ -329,6 +349,13 @@ fn inspect_entry(
             if !sense.readings.is_empty() {
                 notes.push(format!("Readings: {}", sense.readings.join(", ")));
             }
+            if sense.kana {
+                notes.push("Usually written in kana".to_owned());
+            }
+            notes.extend(sense.usage);
+            notes.extend(sense.notes);
+            let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
+            notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
             json!({"heading":heading,"labels":sense.pos,"definitions":sense.glosses,"notes":notes})
         })
         .collect::<Vec<_>>();
@@ -474,7 +501,7 @@ mod tests {
     #[test]
     fn canonical_package_metadata_does_not_require_legacy_source_structures() {
         let metadata = json!({
-            "schema":"org.mlearn.japanese.lexicon","schemaVersion":3,"valueCodec":"zlib-json-v1",
+            "schema":"org.mlearn.japanese.lexicon","schemaVersion":4,"valueCodec":"zlib-json-v1",
             "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
             "characterSchema":{"id":"org.mlearn.japanese.characters","version":1,"characters":0}
         });
