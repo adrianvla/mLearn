@@ -6,6 +6,7 @@ use mlearn_core::{
     EXCHANGE_RATIO, ExchangeFormat, ExchangeIssue, ExchangeIssueReason, ImportedReview,
     MaterialMediaKind,
 };
+use mlearn_storage::ExchangeText;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -20,22 +21,12 @@ pub(crate) struct StagedMedia {
     pub name: String,
 }
 
-#[derive(Default)]
-pub(crate) struct StagedContent {
-    pub phrase: String,
-    pub reading: String,
-    pub meaning: String,
-    pub context: String,
-    pub notes: String,
-    pub examples: Vec<String>,
-}
-
 pub(crate) struct StagedItem {
     pub origin: String,
     pub language: Option<String>,
     pub package_id: Option<String>,
     pub material_id: Option<String>,
-    pub content: StagedContent,
+    pub text: ExchangeText,
     /// Complete v3 content when the source carried it (an mLearn archive), without attachments.
     pub full: Option<mlearn_core::MaterialContent>,
     pub media: Vec<StagedMedia>,

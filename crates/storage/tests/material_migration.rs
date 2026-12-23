@@ -1,5 +1,5 @@
 use mlearn_core::*;
-use mlearn_storage::{ExchangeRecord, KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome, ProfileStore};
+use mlearn_storage::{ExchangeRecord, ExchangeText, KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome, ProfileStore};
 
 fn create(command: &str) -> MaterialCreate {
     MaterialCreate {
@@ -79,6 +79,7 @@ fn shipped_exchange_profile_keeps_material_history_when_word_knowledge_is_added(
         format: ExchangeFormat::Anki,
         material_id: None,
         content: create("shipped").content,
+        text: ExchangeText::default(),
         media_imports: vec![],
         payload: serde_json::json!({ "unmapped": { "Hint": "kept" } }),
         peer_modified: None,

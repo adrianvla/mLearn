@@ -4,7 +4,7 @@ use crate::{
     ProfileStore, StorageError,
     material::{insert_material, update_in_transaction},
     material_identity::identity,
-    material_media::{PreparedAuthoredMedia, prepared_content},
+    material_media::{ATTACHMENTS, PreparedAuthoredMedia, prepared_content},
     material_read::read_material,
     material_validation::bounded,
 };
@@ -42,13 +42,53 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// The text a source record supplies. A field its mapping does not name is None, and an update
+/// leaves that field as it is here.
+#[derive(Clone, Default)]
+pub struct ExchangeText {
+    pub phrase: String,
+    pub reading: Option<String>,
+    pub meaning: Option<String>,
+    pub context: Option<String>,
+    pub notes: Option<String>,
+    pub examples: Option<Vec<String>>,
+}
+
+impl ExchangeText {
+    fn apply(&self, content: &mut MaterialContent) {
+        if content.phrase != self.phrase {
+            content.phrase.clone_from(&self.phrase);
+            // A recording bound to the old phrase no longer says this one.
+            for attachment in &mut content.attachments {
+                attachment.audio_binding = None;
+            }
+        }
+        for (field, supplied) in [
+            (&mut content.reading, &self.reading),
+            (&mut content.meaning, &self.meaning),
+            (&mut content.context, &self.context),
+            (&mut content.notes, &self.notes),
+        ] {
+            if let Some(supplied) = supplied {
+                field.clone_from(supplied);
+            }
+        }
+        if let Some(examples) = &self.examples {
+            content.examples.clone_from(examples);
+        }
+    }
+}
+
 /// One source record mapped onto Material, with everything that must commit with it.
 pub struct ExchangeRecord {
     pub origin: String,
     pub format: ExchangeFormat,
     /// The identity to keep when the source carried a v3 Material identity.
     pub material_id: Option<MaterialId>,
+    /// The whole item, when the record creates one.
     pub content: MaterialContent,
+    /// What the record changes, when it updates an item that is already here.
+    pub text: ExchangeText,
     pub media_imports: Vec<MaterialMediaImport>,
     /// Source data without a v3 owner, kept for inspection and re-export.
     pub payload: serde_json::Value,
@@ -61,12 +101,13 @@ pub struct ExchangeRecord {
     pub now_ms: i64,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ExchangeOutcome {
     Created,
     /// Already present: linked to the existing Material, nothing rewritten.
     Reused,
-    Updated,
+    /// The supplied fields changed. `left_out` names media the item had no room for.
+    Updated { left_out: Vec<String> },
     /// The peer and this profile both changed it; the local Material is kept.
     Conflict,
 }
@@ -237,19 +278,36 @@ fn import(
             ExchangeOutcome::Reused
         } else if newer && existing.current {
             let current = read_material(tx, &existing.material_id)?;
-            let mut content = record.content.clone();
-            content.attachments = Vec::new();
+            let mut content = current.content;
+            record.text.apply(&mut content);
+            let mut media_imports = Vec::new();
+            let mut added: Vec<PreparedAuthoredMedia> = Vec::new();
+            let mut left_out = Vec::new();
+            for (import, asset) in record.media_imports.iter().zip(media) {
+                let id = &asset.media.id;
+                if content.attachments.iter().any(|held| held.media_id == *id)
+                    || added.iter().any(|new| new.media.id == *id)
+                {
+                    continue;
+                }
+                if content.attachments.len() + added.len() == ATTACHMENTS {
+                    left_out.push(import.name.clone());
+                    continue;
+                }
+                media_imports.push(import.clone());
+                added.push(asset.clone());
+            }
             let edit = MaterialEdit {
                 command_id: format!("exchange-update:{:x}", Sha256::digest(format!("{}:{:?}", record.origin, record.peer_modified))),
                 id: existing.material_id.clone(),
                 expected_revision: current.revision,
                 content,
                 excluded: current.excluded,
-                media_imports: record.media_imports.clone(),
+                media_imports,
             };
-            update_in_transaction(tx, &edit, media)?;
+            update_in_transaction(tx, &edit, &added)?;
             write_origin(tx, record, &id)?;
-            ExchangeOutcome::Updated
+            ExchangeOutcome::Updated { left_out }
         } else if newer {
             ExchangeOutcome::Conflict
         } else {

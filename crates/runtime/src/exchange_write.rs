@@ -25,12 +25,12 @@ pub(crate) fn record(item: &StagedItem, format: ExchangeFormat, package_id: &str
             target_id: None,
             package_revision: None,
             sense: None,
-            phrase: item.content.phrase.clone(),
-            reading: item.content.reading.clone(),
-            meaning: item.content.meaning.clone(),
-            context: item.content.context.clone(),
-            notes: item.content.notes.clone(),
-            examples: item.content.examples.clone(),
+            phrase: item.text.phrase.clone(),
+            reading: item.text.reading.clone().unwrap_or_default(),
+            meaning: item.text.meaning.clone().unwrap_or_default(),
+            context: item.text.context.clone().unwrap_or_default(),
+            notes: item.text.notes.clone().unwrap_or_default(),
+            examples: item.text.examples.clone().unwrap_or_default(),
             source: None,
             attachments: Vec::new(),
         },
@@ -40,6 +40,7 @@ pub(crate) fn record(item: &StagedItem, format: ExchangeFormat, package_id: &str
         format,
         material_id: item.material_id.clone().map(mlearn_core::MaterialId),
         content,
+        text: item.text.clone(),
         media_imports: item
             .media
             .iter()
@@ -117,7 +118,12 @@ pub(crate) fn import_items(
                 match outcome {
                     ExchangeOutcome::Created => tally.created += 1,
                     ExchangeOutcome::Reused => tally.reused += 1,
-                    ExchangeOutcome::Updated => tally.updated += 1,
+                    ExchangeOutcome::Updated { left_out } => {
+                        tally.updated += 1;
+                        for name in left_out {
+                            issues.add(ExchangeIssueReason::MissingMedia, &name);
+                        }
+                    }
                     ExchangeOutcome::Conflict => issues.add(ExchangeIssueReason::Conflict, &subject),
                 }
             }

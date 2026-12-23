@@ -56,7 +56,7 @@ mod speech;
 mod storage_usage;
 mod view_preferences;
 mod watch;
-pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord};
+pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
 pub use devices::{EntryKind, JournalEntry};
 pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;

@@ -2,7 +2,7 @@
 //! It keeps Material identities, full content, origins, imported history and imported word
 //! knowledge for a round trip.
 use crate::{
-    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedKnowledge, StagedMedia, io, rejected},
+    exchange_source::{Issues, Source, StagedItem, StagedKnowledge, StagedMedia, io, rejected},
     execution::Failure,
 };
 use mlearn_core::{
@@ -130,13 +130,13 @@ pub(crate) fn read(
             language: None,
             package_id: Some(full.package_id.clone()),
             material_id: Some(item.id),
-            content: StagedContent {
+            text: mlearn_storage::ExchangeText {
                 phrase: full.phrase.clone(),
-                reading: full.reading.clone(),
-                meaning: full.meaning.clone(),
-                context: full.context.clone(),
-                notes: full.notes.clone(),
-                examples: full.examples.clone(),
+                reading: Some(full.reading.clone()),
+                meaning: Some(full.meaning.clone()),
+                context: Some(full.context.clone()),
+                notes: Some(full.notes.clone()),
+                examples: Some(full.examples.clone()),
             },
             full: Some(full),
             media,
