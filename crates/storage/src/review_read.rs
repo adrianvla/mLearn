@@ -1,6 +1,6 @@
-use crate::{ProfileStore, StorageError, material_read::read_material};
+use crate::{material_read::read_material, ProfileStore, StorageError};
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 
 pub(crate) fn session(
     db: &Connection,
@@ -49,8 +49,9 @@ pub(crate) fn work_untested(
 ) -> Result<bool, StorageError> {
     let untested = db
         .query_row(
-            "SELECT a.quality IS NULL FROM review_encounters e JOIN answered a ON a.id=e.answer
-             WHERE e.session_id=?1 AND e.work_id=?2 ORDER BY a.at DESC LIMIT 1",
+            "SELECT a.quality IS NULL FROM review_encounters e LEFT JOIN answered a ON a.id=e.answer
+             WHERE e.session_id=?1 AND e.work_id=?2 AND e.answer IS NOT NULL
+             ORDER BY e.rowid DESC LIMIT 1",
             params![session.0, work.0],
             |r| r.get(0),
         )

@@ -1,6 +1,6 @@
-use crate::{StorageError, review_event::Writing, review_read};
+use crate::{review_event::Writing, review_read, StorageError};
 use mlearn_core::*;
-use rusqlite::{Connection, params};
+use rusqlite::{params, Connection, OptionalExtension};
 
 fn validate(response: &ReviewResponse, encounter: &ReviewEncounter) -> Result<(), StorageError> {
     let requires_capture = encounter
@@ -39,14 +39,22 @@ fn validate(response: &ReviewResponse, encounter: &ReviewEncounter) -> Result<()
     Ok(())
 }
 
-fn last(db: &Connection, session: &ReviewSession) -> Result<ReviewEncounterId, StorageError> {
-    let id: Option<String> = db.query_row(
-        "SELECT last_encounter FROM review_sessions WHERE id=?1",
-        [&session.id.0],
-        |r| r.get(0),
-    )?;
-    id.map(ReviewEncounterId)
-        .ok_or_else(|| StorageError::Invalid("No recent Review response to correct".into()))
+/// The answered card before `current`, or the last one.
+fn earlier(
+    db: &Connection,
+    session: &ReviewSessionId,
+    current: Option<&ReviewEncounterId>,
+) -> Result<Option<ReviewEncounter>, StorageError> {
+    let json: Option<String> = db
+        .query_row(
+            "SELECT projection FROM review_encounters e WHERE session_id=?1 AND answer IS NOT NULL
+               AND (?2 IS NULL OR rowid<(SELECT rowid FROM review_encounters WHERE id=?2))
+             ORDER BY rowid DESC LIMIT 1",
+            params![session.0, current.map(|id| &id.0)],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(json.map(|json| serde_json::from_str(&json)).transpose()?)
 }
 
 pub(crate) fn submit(
@@ -68,16 +76,8 @@ pub(crate) fn submit(
     let admission = review_read::admission(db, &encounter.id)?;
     let answer = writing.answer(session, encounter, response, &admission)?;
     db.execute(
-        "UPDATE review_encounters SET answer=?2,conditions=?3 WHERE id=?1",
-        params![
-            encounter.id.0,
-            answer.as_str(),
-            serde_json::to_string(&encounter.conditions)?
-        ],
-    )?;
-    db.execute(
-        "UPDATE review_sessions SET last_encounter=?2 WHERE id=?1",
-        params![session.id.0, encounter.id.0],
+        "UPDATE review_encounters SET answer=?2 WHERE id=?1",
+        params![encounter.id.0, answer.as_str()],
     )?;
     session.completed = session
         .completed
@@ -91,49 +91,48 @@ pub(crate) fn submit(
     Ok(())
 }
 
-pub(crate) fn undo(
-    db: &Connection,
-    session: &mut ReviewSession,
-    writing: &Writing<'_>,
-) -> Result<(), StorageError> {
-    if !session.can_undo {
-        return Err(StorageError::Invalid(
-            "No recent Review response to undo".into(),
-        ));
+/// Goes back to the answered card before the one that is shown. Nothing changes yet: only an
+/// answer that is corrected counts differently, and the ones passed on the way stay.
+pub(crate) fn back(db: &Connection, session: &mut ReviewSession) -> Result<(), StorageError> {
+    let shown = session.encounter.as_ref();
+    let correcting = shown.filter(|encounter| encounter.correction);
+    let mut encounter = earlier(db, &session.id, correcting.map(|shown| &shown.id))?
+        .filter(|_| session.can_undo)
+        .ok_or_else(|| StorageError::Invalid("No earlier Review response".into()))?;
+    if correcting.is_none() {
+        let suspended = shown.map(serde_json::to_string).transpose()?;
+        db.execute(
+            "UPDATE review_sessions SET suspended=?2 WHERE id=?1",
+            params![session.id.0, suspended],
+        )?;
     }
-    let id = last(db, session)?;
-    let encounter_json: String = db.query_row(
-        "SELECT projection FROM review_encounters WHERE id=?1",
-        [&id.0],
-        |r| r.get(0),
-    )?;
-    let mut encounter: ReviewEncounter = serde_json::from_str(&encounter_json)?;
-    let admission = review_read::admission(db, &id)?;
-    writing.undo(&session.id, &id)?;
-    db.execute(
-        "UPDATE review_sessions SET suspended=?2 WHERE id=?1",
-        params![
-            session.id.0,
-            session
-                .encounter
-                .as_ref()
-                .map(serde_json::to_string)
-                .transpose()?
-        ],
-    )?;
-    encounter.correction = true;
-    // The answer and original exposure remain visible; Undo never manufactures
+    // The answer and original exposure remain visible; going back never manufactures
     // another cold retrieval attempt.
+    let admission = review_read::admission(db, &encounter.id)?;
+    encounter.correction = true;
     encounter.answer = Some(admission.probe.answer);
     encounter.conditions.revealed = true;
+    session.can_undo = earlier(db, &session.id, Some(&encounter.id))?.is_some();
     session.encounter = Some(encounter);
-    session.can_undo = false;
-    session.completed = session
-        .completed
-        .checked_sub(1)
-        .ok_or_else(|| StorageError::Invalid("Review progress is inconsistent".into()))?;
     session.state = ReviewSessionState::Active;
     session.message = None;
+    Ok(())
+}
+
+/// Straight back to where the learner was before going back.
+pub(crate) fn resume(db: &Connection, session: &mut ReviewSession) -> Result<(), StorageError> {
+    let suspended: Option<String> = db.query_row(
+        "SELECT suspended FROM review_sessions WHERE id=?1",
+        [&session.id.0],
+        |r| r.get(0),
+    )?;
+    session.encounter = suspended.map(|v| serde_json::from_str(&v)).transpose()?;
+    session.can_undo = true;
+    session.state = if session.total == Some(session.completed) && session.encounter.is_none() {
+        ReviewSessionState::Complete
+    } else {
+        ReviewSessionState::Active
+    };
     Ok(())
 }
 
@@ -143,50 +142,16 @@ pub(crate) fn correct(
     response: &ReviewResponse,
     writing: &Writing<'_>,
 ) -> Result<(), StorageError> {
-    let encounter = session
-        .encounter
-        .as_ref()
+    let encounter = session.encounter.as_ref();
+    let encounter = encounter
+        .filter(|encounter| encounter.correction)
         .ok_or_else(|| StorageError::Invalid("No Review response under correction".into()))?;
-    if !encounter.correction || last(db, session)? != encounter.id {
-        return Err(StorageError::Invalid(
-            "Undo a recent response before correcting it".into(),
-        ));
-    }
     validate(response, encounter)?;
-    let conditions: String = db.query_row(
-        "SELECT conditions FROM review_encounters WHERE id=?1",
-        [&encounter.id.0],
-        |r| r.get(0),
-    )?;
-    let admission = review_read::admission(db, &encounter.id)?;
-    let mut original = encounter.clone();
-    original.conditions = serde_json::from_str(&conditions)?;
-    writing.correct(&session.id, &original, response, &admission)?;
-    let suspended: Option<String> = db.query_row(
-        "SELECT suspended FROM review_sessions WHERE id=?1",
-        [&session.id.0],
-        |r| r.get(0),
-    )?;
-    db.execute(
-        "UPDATE review_sessions SET suspended=NULL WHERE id=?1",
-        [&session.id.0],
-    )?;
-    // Keep the corrected encounter's original retrieval conditions in history.
-    original.correction = false;
-    db.execute(
-        "UPDATE review_encounters SET projection=?2 WHERE id=?1",
-        params![original.id.0, serde_json::to_string(&original)?],
-    )?;
-    session.encounter = suspended.map(|v| serde_json::from_str(&v)).transpose()?;
-    session.completed = session
-        .completed
-        .checked_add(1)
-        .ok_or_else(|| StorageError::Invalid("Review progress exhausted".into()))?;
-    session.can_undo = true;
-    session.state = if session.total == Some(session.completed) && session.encounter.is_none() {
-        ReviewSessionState::Complete
+    if response.grades.iter().all(|grade| grade.quality.is_none()) && encounter.capture.is_none() {
+        writing.undo(&session.id, &encounter.id)?;
     } else {
-        ReviewSessionState::Active
-    };
-    Ok(())
+        let admission = review_read::admission(db, &encounter.id)?;
+        writing.correct(&session.id, encounter, response, &admission)?;
+    }
+    resume(db, session)
 }

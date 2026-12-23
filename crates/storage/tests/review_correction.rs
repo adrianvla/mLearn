@@ -62,7 +62,7 @@ fn undo_and_correction_keep_the_next_card_and_work_the_date_out_again() {
         undone.encounter.as_ref().unwrap().answer.as_deref(),
         Some("answer")
     );
-    assert_eq!(undone.completed, 0);
+    assert_eq!(undone.completed, 1);
     let corrected = store
         .review_apply(
             &ReviewCommand::Correct {
@@ -117,11 +117,12 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
         )
         .unwrap()
         .session;
-    assert!(schedule(&store, &item).is_none());
-    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
-    let undone_answer = evidence(&store, "meaning");
-    assert_eq!(undone_answer.len(), 1);
-    assert!(undone_answer[0].undone);
+    // Going back alone changes nothing.
+    assert!(schedule(&store, &item).is_some());
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
+    let first = evidence(&store, "meaning");
+    assert_eq!(first.len(), 1);
+    assert!(!first[0].undone && !first[0].corrected);
     // When correction replaces rather than adds evidence under original conditions.
     store
         .review_apply(
@@ -136,7 +137,7 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
     assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
     let found = evidence(&store, "meaning");
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].id, undone_answer[0].id);
+    assert_eq!(found[0].id, first[0].id);
     assert_eq!(found[0].t, 102_000);
     assert!(found[0].corrected && !found[0].undone && found[0].now);
     assert_eq!(
@@ -155,4 +156,70 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
     assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
     links::say(&mut store, "withdraw", link, None);
     assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
+}
+
+#[test]
+fn a_slip_several_answers_back_is_corrected_and_the_learner_is_back_where_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let names = ["one", "two", "three", "four", "five"];
+    let items = names.map(|name| admission_for(&mut store, name, name));
+    let mut session = start(&mut store, "s", &items, ReviewMode::Finite { limit: 5 });
+    for name in &names[..4] {
+        session = reveal(&mut store, &session, &format!("{name}-reveal"));
+        session = submit(&mut store, &session, &format!("{name}-submit"));
+        let next = mutation(&session, &format!("{name}-next"));
+        session = store.review_next(&next, None, 103).unwrap().session;
+    }
+    let session = reveal(&mut store, &session, "five-reveal");
+    let here = session.encounter.clone();
+    let mut steps = 0;
+    let mut back = |store: &mut ProfileStore, session: &ReviewSession| {
+        steps += 1;
+        let undo = ReviewCommand::Undo {
+            mutation: mutation(session, &format!("back-{steps}")),
+        };
+        store.review_apply(&undo, 200).map(|commit| commit.session)
+    };
+    let cue = |session: &ReviewSession| session.encounter.as_ref().unwrap().cue.clone();
+
+    // All the way back, and straight to where they were without changing anything.
+    let mut far = session.clone();
+    for name in ["four", "three", "two", "one"] {
+        assert!(far.can_undo);
+        far = back(&mut store, &far).unwrap();
+        assert_eq!(cue(&far), name);
+    }
+    assert!(!far.can_undo);
+    assert!(back(&mut store, &far).is_err());
+    let keep = store.review_next(&mutation(&far, "keep"), None, 201).unwrap();
+    assert_eq!(keep.session.encounter, here);
+    assert_eq!(keep.session.completed, 4);
+
+    // The slip was three answers ago. The app closes on the way.
+    let four = back(&mut store, &keep.session).unwrap();
+    let three = back(&mut store, &four).unwrap();
+    drop(store);
+    let mut store = ProfileStore::open(&path).unwrap();
+    let two = back(&mut store, &three).unwrap();
+    assert_eq!(cue(&two), "two");
+    let correct = ReviewCommand::Correct {
+        mutation: mutation(&two, "correct"),
+        response: response(&two, Some(AttemptQuality::Missed)),
+    };
+    let done = store.review_apply(&correct, 300).unwrap().session;
+    assert_eq!(done.encounter, here);
+    assert_eq!((done.completed, done.can_undo), (4, true));
+    let links = names.map(|name| tested(name, "meaning"));
+    let states = store.link_states(&links).unwrap();
+    let known = KnowledgeState::Known;
+    let expected = [known, KnowledgeState::Unknown, known, known];
+    assert_eq!(states[..4], expected);
+    assert_eq!(states[4], KnowledgeState::Untracked);
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let events: i64 = db
+        .query_row("SELECT count(*) FROM event", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(events, 5, "four answers and one correction");
 }

@@ -46,6 +46,7 @@ pub(crate) fn apply(
         ReviewCommand::Start { .. } | ReviewCommand::CaptureResponse { .. } => Err(
             StorageError::Invalid("Use the Review admission/capture entry point".into()),
         ),
+        ReviewCommand::Next { .. } if corrects(session) => review_attempt::resume(db, session),
         ReviewCommand::Next { .. } => next(db, session, candidate),
         ReviewCommand::Stop { .. } => {
             if !assessment && !matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
@@ -101,7 +102,7 @@ pub(crate) fn apply(
         ReviewCommand::Submit { response, .. } => {
             review_attempt::submit(db, session, response, writing)
         }
-        ReviewCommand::Undo { .. } => review_attempt::undo(db, session, writing),
+        ReviewCommand::Undo { .. } => review_attempt::back(db, session),
         ReviewCommand::Correct { response, .. } => {
             review_attempt::correct(db, session, response, writing)
         }
@@ -183,6 +184,12 @@ pub(crate) fn apply(
             Ok(())
         }
     }
+}
+
+/// An earlier answer is shown again.
+pub(crate) fn corrects(session: &ReviewSession) -> bool {
+    let encounter = session.encounter.as_ref();
+    encounter.is_some_and(|encounter| encounter.correction)
 }
 
 pub(crate) fn current<'a>(

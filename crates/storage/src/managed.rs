@@ -1,8 +1,8 @@
 //! A connection owns only its assignment links and outbound projections.
 //! Removing it cannot delete Material, Knowledge, conversations or Review history.
-use crate::{ProfileStore, StorageError, material, material_validation::bounded, review_read};
+use crate::{material, material_validation::bounded, review_read, ProfileStore, StorageError};
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -288,6 +288,7 @@ impl ProfileStore {
 pub(crate) fn record(
     db: &Connection,
     session: &ReviewSession,
+    encounter: &ReviewEncounterId,
     command: &str,
 ) -> Result<(), StorageError> {
     let ReviewMode::Practice { items } = &session.mode else {
@@ -314,13 +315,12 @@ pub(crate) fn record(
     };
     let a: Assignment = serde_json::from_str(&definition)?;
     let p: Policy = serde_json::from_str(&policy)?;
-    let (answer, encounter, conditions): (String, String, String) = db.query_row(
-        "SELECT e.answer,e.id,e.conditions FROM review_sessions s
-         JOIN review_encounters e ON e.id=s.last_encounter WHERE s.id=?",
-        [&session.id.0],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    let (answer, conditions): (String, String) = db.query_row(
+        "SELECT answer,json_extract(projection,'$.conditions') FROM review_encounters WHERE id=?",
+        [&encounter.0],
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    let admission = review_read::admission(db, &ReviewEncounterId(encounter))?;
+    let admission = review_read::admission(db, encounter)?;
     if admission.subject.material() != Some((&item.material_id, 1))
         || admission.package_id != a.key.package_id
         || admission.source.is_some()

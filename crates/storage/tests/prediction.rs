@@ -13,7 +13,7 @@ fn an_estimate_follows_every_answer_undo_and_correction_and_survives_a_restart()
     let link = tested("stable", "meaning");
     let estimate = |store: &ProfileStore| store.prediction(&link, 5_000).unwrap();
     assert_eq!(estimate(&store), None);
-    let mut answer = |store: &mut ProfileStore, id: &str| {
+    let answer = |store: &mut ProfileStore, id: &str| {
         let items = std::slice::from_ref(&item);
         let session = start(store, id, items, practice(items));
         let session = reveal(store, &session, &format!("{id}-reveal"));
@@ -30,7 +30,7 @@ fn an_estimate_follows_every_answer_undo_and_correction_and_survives_a_restart()
         mutation: mutation(&second, "undo"),
     };
     let undone = store.review_apply(&undo, 200).unwrap().session;
-    assert_eq!(estimate(&store), Some(once));
+    assert_eq!(estimate(&store), Some(twice));
     let correct = ReviewCommand::Correct {
         mutation: mutation(&undone, "correct"),
         response: response(&undone, Some(AttemptQuality::Missed)),

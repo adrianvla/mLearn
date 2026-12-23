@@ -24,7 +24,7 @@ fn source() -> SourceRecord {
 fn a_source_opened_twice_is_one_source_and_keeps_its_position() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("profile.sqlite3");
-    let mut store = ProfileStore::open(&db).unwrap();
+    let store = ProfileStore::open(&db).unwrap();
     store.save_source(&source()).unwrap();
     store.save_source(&source()).unwrap();
     assert_eq!(store.recents().unwrap().len(), 1);

@@ -411,7 +411,7 @@ fn relay_and_direct_sync_mixed_out_of_order_and_twice_add_every_event_once() {
     give(&mut b, &peer, &messages);
     give(&mut b, &peer, &messages);
     assert_eq!(history(&dir, "a"), history(&dir, "b"));
-    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 4);
+    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 3);
     assert_eq!(state(&b, "stable"), KnowledgeState::Unknown);
     assert_eq!(schedule(&b, &item), schedule(&a, &item));
 }
@@ -582,7 +582,7 @@ fn both_devices_agree_when_a_card_answered_on_both_is_due() {
         both(&mut a, &mut b, &peer);
         assert!(schedule(&a, &item).is_some());
         assert_eq!(history(&dir, "a"), history(&dir, "b"));
-        undo(&mut b, &done, "undo");
+        take_back(&mut b, &done, "undo");
         both(&mut a, &mut b, &peer);
         assert_eq!(history(&dir, "a"), history(&dir, "b"));
         let day = first + 86_400;
@@ -1319,7 +1319,7 @@ fn no_received_entry_stops_sync_or_closes_the_profile() {
     let (dir, mut a, mut b, peer) = two();
     let (s, _) = studied(&mut a, "session", 3);
     let s = answer(&mut a, &s, "one", 102, AttemptQuality::Fluent);
-    undo(&mut a, &s, "undo");
+    take_back(&mut a, &s, "undo");
     tap(&mut a, "word", "tap", NOW * 1000, Said::Known);
     let entries: Vec<Value> = take(&a, &peer, false)
         .iter()

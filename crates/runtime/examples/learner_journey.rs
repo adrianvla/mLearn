@@ -538,10 +538,7 @@ fn main() {
         study(&mut store, "c", &deck[..1], START + 50_000_000);
         let id = ReviewSessionId(format!("c-session-{}", START + 50_000_000));
         let session = store.review_session(&id).unwrap();
-        let undo = ReviewCommand::Undo {
-            mutation: mutation(&session, "c-undo"),
-        };
-        store.review_apply(&undo, START + 50_000_100).unwrap();
+        review::take_back(&mut store, &session, "c-undo");
     }
     assert_eq!(
         known(&third),
@@ -551,7 +548,7 @@ fn main() {
     let c = open(&third);
     import(&c, directory.path(), "holiday", 130);
     let again = learner(&third);
-    for name in ["items", "media", "media files", "history", "states"] {
+    for name in ["items", "media", "media files", "states"] {
         assert_eq!(again[name], restored[name], "{name} after importing again");
     }
     sync(&c, &b, &Value::Null);

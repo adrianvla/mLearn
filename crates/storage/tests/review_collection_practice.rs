@@ -872,17 +872,8 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
             store.calibration_candidates(&query).unwrap(),
             if assisted { items.clone() } else { vec![] }
         );
-        let undone = store
-            .review_apply(
-                &ReviewCommand::Undo {
-                    mutation: mutation(&done, "undo"),
-                },
-                104,
-            )
-            .unwrap()
-            .session;
+        support::take_back(&mut store, &done, "undo");
         // Then Undo restores eligibility, not an independent second attempt.
-        assert!(undone.encounter.as_ref().unwrap().conditions.revealed);
         assert_eq!(store.calibration_candidates(&query).unwrap(), items);
         // The answer is gone; what the learner said before it stays.
         let said = link("entry-000", "meaning");

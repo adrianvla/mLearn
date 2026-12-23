@@ -1,8 +1,8 @@
 //! Review answers in the learner's history. The first answer stays; taking it back and
 //! correcting it are events of their own.
 use crate::{
+    events::{record, Clock, Names},
     StorageError,
-    events::{Clock, Names, record},
 };
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
@@ -261,15 +261,14 @@ impl Writing<'_> {
         self.change(answer_id(session, encounter), Change::Undo)
     }
 
-    /// `original` holds the help that was there when the answer was given.
     pub fn correct(
         &self,
         session: &ReviewSessionId,
-        original: &ReviewEncounter,
+        encounter: &ReviewEncounter,
         response: &ReviewResponse,
         admission: &ReviewAdmission,
     ) -> Result<(), StorageError> {
-        let parts = judged(original, response)?;
+        let parts = judged(encounter, response)?;
         let parts = parts.into_iter().enumerate().map(|(at, part)| Correction {
             was: at + 1,
             need: part.need,
@@ -283,6 +282,6 @@ impl Writing<'_> {
             rel: releases(admission),
             parts: parts.collect(),
         };
-        self.change(answer_id(session, &original.id), change)
+        self.change(answer_id(session, &encounter.id), change)
     }
 }

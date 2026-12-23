@@ -175,7 +175,7 @@ function ReviewWorkspace({ client, media, speech }: {
     setValidating(controller !== null); setStopping(false);
     setPending(true); setError(null);
     const result = client.review(command, controller?.signal).then(commit => {
-      if (commit.session.mode.kind === 'practice' && ['submit', 'correct', 'undo'].includes(command.kind)) {
+      if (commit.session.mode.kind === 'practice' && ['submit', 'correct'].includes(command.kind)) {
         void client.deliverManaged().catch(() => undefined);
       }
       failedCommand.current = null;
@@ -431,7 +431,7 @@ function ReviewWorkspace({ client, media, speech }: {
     if ((key === ' ' || key === 'Enter') && actionable && canReveal && !encounter?.conditions.revealed && !audioPlaying) {
       reveal(); return true;
     }
-    if ((key.toLowerCase() === 'z' || key === 'Backspace') && session?.canUndo && !encounter?.correction && !audioPlaying) {
+    if ((key.toLowerCase() === 'z' || key === 'Backspace') && session?.canUndo && !audioPlaying) {
       void mutate({ kind: 'undo' }); return true;
     }
     return false;
@@ -496,7 +496,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const leaveSession = () => { current.current = null; setSession(null); router.setParams({ sessionId: '' }); };
   const practice = () => router.push({ pathname: '/knowledge', ...(packageId ? { params: { packageId } } : {}) });
   const undoReason = failed ? 'Retry the save first.' : pending || loading || returning ? 'Wait for Review to save.'
-    : !session?.canUndo ? 'Nothing to undo yet.' : encounter?.correction ? 'Finish this correction first.'
+    : !session?.canUndo ? encounter?.correction ? 'This is the first answer of the session.' : 'Nothing to undo yet.'
     : audioPlaying ? 'Wait for the audio to finish.' : null;
   const undoBlocked = undoReason !== null;
   const unfinished = session && session.state !== 'complete' && session.state !== 'stopped' ? session : null;
@@ -638,7 +638,10 @@ function ReviewWorkspace({ client, media, speech }: {
                 <Badge variant="label" {...checkedBadge[part.got]} />
               </Row>)}
             </Stack> : null}
-            {encounter.correction ? <Text accessibilityLiveRegion="polite">Correcting previous response</Text> : null}
+            {encounter.correction ? <Row>
+              <Text accessibilityLiveRegion="polite">Correcting an earlier answer</Text>
+              <Button label="Keep this answer" variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
+            </Row> : null}
             {encounter.conditions.assistance.length ? <Text testID="review-assistance" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.assistance
               .map(kind => assistanceReason(kind, session.mode)))].join(' · ')}</Text> : null}
             {saving}{saveFailure}

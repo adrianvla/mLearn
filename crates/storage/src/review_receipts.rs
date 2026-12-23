@@ -1,6 +1,6 @@
-use crate::{StorageError, material_validation::bounded, review_read};
+use crate::{material_validation::bounded, review_read, StorageError};
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
 pub(crate) fn identity(command: &ReviewCommand) -> (&str, &ReviewSessionId) {
@@ -59,7 +59,9 @@ pub(crate) fn commit(
         "UPDATE review_sessions SET projection=?2,touched=(SELECT max(touched)+1 FROM review_sessions) WHERE id=?1",
         params![session.id.0, serde_json::to_string(session)?],
     )?;
-    if let Some(encounter) = &session.encounter {
+    // A card keeps its state from the moment it was answered while the answer is corrected.
+    let shown = session.encounter.as_ref();
+    if let Some(encounter) = shown.filter(|encounter| !encounter.correction) {
         db.execute(
             "UPDATE review_encounters SET projection=?2 WHERE id=?1",
             params![encounter.id.0, serde_json::to_string(encounter)?],

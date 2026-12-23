@@ -203,6 +203,19 @@ pub fn submit(store: &mut ProfileStore, session: &ReviewSession, id: &str) -> Re
         .session
 }
 
+/// Goes back to an answer and takes it away without giving another one.
+pub fn take_back(store: &mut ProfileStore, session: &ReviewSession, id: &str) -> ReviewSession {
+    let undo = ReviewCommand::Undo {
+        mutation: mutation(session, &format!("{id}-back")),
+    };
+    let back = store.review_apply(&undo, 5000).unwrap().session;
+    let correct = ReviewCommand::Correct {
+        mutation: mutation(&back, id),
+        response: response(&back, None),
+    };
+    store.review_apply(&correct, 5001).unwrap().session
+}
+
 pub fn schedule(store: &ProfileStore, admission: &ReviewAdmission) -> Option<ReviewSchedule> {
     let id = material_id(admission);
     store

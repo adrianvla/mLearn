@@ -101,7 +101,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
         .unwrap()
         .session;
     assert_eq!(
-        state(&store, "meaning"), KnowledgeState::Untracked
+        state(&store, "meaning"), KnowledgeState::Known
     );
     drop(store);
     let mut store = ProfileStore::open(&path).unwrap();

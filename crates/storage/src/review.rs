@@ -300,6 +300,7 @@ impl ProfileStore {
         }
         if matches!(session.mode, ReviewMode::CollectionPractice { .. })
             && matches!(command, ReviewCommand::Next { .. })
+            && !review_state::corrects(&session)
         {
             crate::review_collection_practice::append(&tx, &session, admissions)?;
         } else if admissions.len() > 1 {
@@ -326,13 +327,11 @@ impl ProfileStore {
             now,
         };
         review_state::apply(&tx, &mut session, command, admission, &writing)?;
-        if matches!(
-            command,
-            ReviewCommand::Submit { .. }
-                | ReviewCommand::Undo { .. }
-                | ReviewCommand::Correct { .. }
-        ) {
-            crate::managed::record(&tx, &session, identity(command).0)?;
+        if let ReviewCommand::Submit { response, .. } | ReviewCommand::Correct { response, .. } =
+            command
+        {
+            let id = identity(command).0;
+            crate::managed::record(&tx, &session, &response.encounter_id, id)?;
         }
         let result = commit(&tx, command, &session)?;
         tx.commit()?;

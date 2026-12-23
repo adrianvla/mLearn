@@ -23,15 +23,14 @@ CREATE TABLE material_receipts(
             revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
 CREATE TABLE review_sessions(
             id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
-            last_encounter TEXT,suspended TEXT);
+            suspended TEXT);
 CREATE TABLE review_work(
             session_id TEXT NOT NULL REFERENCES review_sessions(id),work_id TEXT NOT NULL,
             position INTEGER NOT NULL,admission TEXT NOT NULL,admitted INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(session_id,work_id),UNIQUE(session_id,position));
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
-            work_id TEXT NOT NULL,projection TEXT NOT NULL,
-            answer TEXT,conditions TEXT);
+            work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
             revision INTEGER NOT NULL);

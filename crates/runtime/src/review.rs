@@ -141,6 +141,13 @@ impl Runtime {
                 if session.revision != mutation.expected_revision {
                     return Err(storage_failure(StorageError::Conflict));
                 }
+                if session.encounter.as_ref().is_some_and(|shown| shown.correction) {
+                    let commit = self
+                        .store
+                        .review_next(mutation, None, now)
+                        .map_err(storage_failure)?;
+                    return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
+                }
                 if session.encounter.is_some()
                     || !matches!(
                         session.state,
