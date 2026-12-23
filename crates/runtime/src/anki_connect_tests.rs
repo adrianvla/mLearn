@@ -242,6 +242,19 @@ fn a_mapped_field_emptied_in_anki_is_emptied_here_but_never_the_phrase() {
 }
 
 #[test]
+fn a_linked_note_that_gains_an_unsupported_file_still_updates_and_the_file_is_reported() {
+    let mut later = pulled(200, "mlearn", "river", "a broad stream<img src=\"wave.gif\">").to_vec();
+    later.push(file(b"GIF89a\x01\0\x01\0river"));
+    let (_profile, runtime, _requests) = linked_item(&[(PNG, MaterialMediaKind::Image, "image/png")], later);
+    let mut expected = item(&runtime)["content"].clone();
+
+    let tally = pull(&runtime);
+    assert_eq!((&tally["updated"], &tally["issues"]), (&json!(1), &json!([{"reason": "missing_media", "subject": "wave.gif", "count": 1}])));
+    expected["meaning"] = json!("a broad stream");
+    assert_eq!(item(&runtime)["content"], expected);
+}
+
+#[test]
 fn media_beyond_the_attachment_limit_is_reported_and_the_update_still_arrives() {
     let pictures: Vec<Vec<u8>> = (0..9u8).map(|n| [PNG, &[n]].concat()).collect();
     let mut later = pulled(200, "mlearn", "river", "a broad stream<img src=\"0.png\"><img src=\"7.png\"><img src=\"8.png\">").to_vec();

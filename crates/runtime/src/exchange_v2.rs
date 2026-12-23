@@ -112,12 +112,11 @@ pub(crate) fn read(
                 continue;
             };
             let staged = media_directory.join(format!("{}-{}", items.len(), media.len()));
-            if source.extract(&format!("{directory}/{file}"), &staged, MEDIA_BYTES)?
-                && media_kind(&file).is_some_and(|found| found == kind)
-            {
-                media.push(StagedMedia { path: staged, kind, name: file });
-            } else {
-                issues.add(ExchangeIssueReason::MissingMedia, &file);
+            let present = media_kind(&file) == Some(kind)
+                && source.extract(&format!("{directory}/{file}"), &staged, MEDIA_BYTES)?;
+            match if present { StagedMedia::supported(staged, kind, file.clone())? } else { None } {
+                Some(supported) => media.push(supported),
+                None => issues.add(ExchangeIssueReason::MissingMedia, &file),
             }
         }
         let mut unmapped = Map::new();

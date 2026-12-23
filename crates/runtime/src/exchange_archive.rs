@@ -103,10 +103,11 @@ pub(crate) fn read(
         let mut media = Vec::new();
         for (position, file) in item.media.into_iter().enumerate() {
             let path = directory.join(format!("{index}-{position}"));
-            if safe_file(&file.file) && source.extract(&format!("media/{}", file.file), &path, MEDIA_BYTES)? {
-                media.push(StagedMedia { path, kind: file.kind, name: file.name.chars().take(256).collect() });
-            } else {
-                issues.add(ExchangeIssueReason::MissingMedia, &file.name);
+            let present = safe_file(&file.file) && source.extract(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
+            let name = file.name.chars().take(256).collect();
+            match if present { StagedMedia::supported(path, file.kind, name)? } else { None } {
+                Some(supported) => media.push(supported),
+                None => issues.add(ExchangeIssueReason::MissingMedia, &file.name),
             }
         }
         let origin = format!("mlearn:material:{}", item.id);

@@ -40,7 +40,7 @@ fn take(fields: &mut Vec<(String, String)>, names: &[String]) -> Option<String> 
     Some(fields.remove(index).1)
 }
 
-/// Maps one note. `media` turns a referenced file name into a staged file, or None when absent.
+/// Maps one note. `media` turns a referenced file name into a staged file, or None when absent or unsupported.
 pub(crate) fn map_note(
     note: AnkiNote,
     mapping: &FieldMapping,
@@ -152,9 +152,10 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
             };
             counter += 1;
             let path = directory.join(counter.to_string());
-            Ok(source
-                .extract(entry, &path, MEDIA_BYTES)?
-                .then(|| StagedMedia { path, kind, name: name.to_owned() }))
+            if !source.extract(entry, &path, MEDIA_BYTES)? {
+                return Ok(None);
+            }
+            StagedMedia::supported(path, kind, name.to_owned())
         };
         if let Some(item) = map_note(note, &mapping, issues, &mut resolve)? {
             items.push(item);

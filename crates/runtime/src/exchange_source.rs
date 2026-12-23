@@ -1,6 +1,6 @@
 //! Reads an exchange source (folder or archive) within fixed bounds and stages what an import
 //! needs into a private directory. The source itself is only ever opened for reading.
-use crate::execution::Failure;
+use crate::{execution::Failure, media_format};
 use mlearn_core::{
     EXCHANGE_ARCHIVE_BYTES, EXCHANGE_ENTRIES, EXCHANGE_ENTRY_BYTES, EXCHANGE_EXPANDED_BYTES,
     EXCHANGE_RATIO, ExchangeFormat, ExchangeIssue, ExchangeIssueReason, ImportedReview,
@@ -19,6 +19,20 @@ pub(crate) struct StagedMedia {
     pub path: PathBuf,
     pub kind: MaterialMediaKind,
     pub name: String,
+}
+
+impl StagedMedia {
+    /// The file at `path` when its bytes are media a Material can hold. Anything else counts as
+    /// absent, so the item it belongs to is kept and the file is reported missing.
+    pub fn supported(path: PathBuf, kind: MaterialMediaKind, name: String) -> Result<Option<Self>, Failure> {
+        let mut header = Vec::new();
+        fs::File::open(&path).map_err(io)?.take(16).read_to_end(&mut header).map_err(io)?;
+        if media_format::mime(&header, kind).is_ok() {
+            return Ok(Some(Self { path, kind, name }));
+        }
+        fs::remove_file(&path).map_err(io)?;
+        Ok(None)
+    }
 }
 
 pub(crate) struct StagedItem {

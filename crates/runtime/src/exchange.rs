@@ -261,7 +261,7 @@ fn pull(runtime: &Arc<Mutex<Runtime>>, package_id: &str, offset: u32) -> Result<
             counter += 1;
             let path: PathBuf = directory.path().join(counter.to_string());
             std::fs::write(&path, bytes).map_err(io)?;
-            Ok(Some(StagedMedia { path, kind, name: name.to_owned() }))
+            StagedMedia::supported(path, kind, name.to_owned())
         };
         if let Some(item) = exchange_anki::map_note(note, &mapping, &mut issues, &mut resolve)? {
             items.push(item);
