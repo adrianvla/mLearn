@@ -161,6 +161,7 @@ fn history(dir: &TempDir, name: &str) -> Vec<String> {
         "SELECT id||body FROM event ORDER BY id",
         "SELECT json_array(link,now,tested,last_at) FROM state ORDER BY link",
         "SELECT json_array(id,t,at,item,question,quality) FROM answered ORDER BY id",
+        "SELECT json_array(item,t,id) FROM copied ORDER BY id",
         "SELECT json_array(id,link,got,right) FROM result ORDER BY id,link",
         "SELECT material_id||probe_id||document FROM review_schedules ORDER BY 1",
     ]
@@ -274,29 +275,26 @@ fn import_for(
     meaning: &str,
     modified: i64,
 ) -> Result<(ExchangeOutcome, MaterialId), StorageError> {
-    store
-        .import_exchange_record(
-            &ExchangeRecord {
-                origin: origin.into(),
-                format: ExchangeFormat::Anki,
-                material_id,
-                content: content(phrase, meaning),
-                text: ExchangeText {
-                    phrase: phrase.into(),
-                    meaning: Some(meaning.into()),
-                    ..ExchangeText::default()
-                },
-                media_imports: vec![],
-                payload: json!({}),
-                peer_modified: Some(modified),
-                linked: vec![],
-                reviews: vec![],
-                membership: None,
-                now_ms: 2000,
+    store.import_exchange_record(
+        &ExchangeRecord {
+            origin: origin.into(),
+            format: ExchangeFormat::Anki,
+            material_id,
+            content: content(phrase, meaning),
+            text: ExchangeText {
+                phrase: phrase.into(),
+                meaning: Some(meaning.into()),
+                ..ExchangeText::default()
             },
-            &[],
-        )
-        .map(|(outcome, id, _)| (outcome, id))
+            media_imports: vec![],
+            payload: json!({}),
+            peer_modified: Some(modified),
+            linked: vec![],
+            membership: None,
+            now_ms: 2000,
+        },
+        &[],
+    )
 }
 fn import(
     store: &mut ProfileStore,

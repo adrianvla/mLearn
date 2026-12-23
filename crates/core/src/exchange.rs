@@ -128,6 +128,14 @@ pub struct ImportedReview {
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub interval_days: i64,
     pub duration_ms: u32,
+    /// The card of the note that was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional, type = "number"))]
+    pub card: Option<i64>,
+    /// What its front showed. Missing if nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub front: Option<Vec<crate::history::Shown>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

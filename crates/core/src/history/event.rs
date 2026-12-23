@@ -92,6 +92,7 @@ record!(
         span: Option<Span>,
     }
 );
+impl Eq for Shown {}
 
 choice!(
     /// How much of a link was given away.

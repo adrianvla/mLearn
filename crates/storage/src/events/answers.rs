@@ -2,7 +2,7 @@
 //! how likely it is still known, and Progress. Answers copied from another program are left out.
 use super::{Names, read, views};
 use crate::StorageError;
-use mlearn_core::history::{Event, EventId, Got, Judge, Record, Settled, settled};
+use mlearn_core::history::{Answer, Event, EventId, Got, Judge, Origin, Record, Settled, settled};
 use mlearn_core::{AttemptQuality, ReviewSchedule, review_schedule};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeSet;
@@ -22,6 +22,9 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
             id TEXT NOT NULL, link TEXT NOT NULL, got TEXT NOT NULL, right INTEGER,
             PRIMARY KEY(id,link)) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS result_link ON result(link);
+         CREATE TABLE IF NOT EXISTS copied(
+            item TEXT NOT NULL, t INTEGER NOT NULL, id TEXT NOT NULL UNIQUE,
+            PRIMARY KEY(item,t,id)) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS review_schedules(
             material_id TEXT NOT NULL,probe_id TEXT NOT NULL,document TEXT NOT NULL,
             PRIMARY KEY(material_id,probe_id));",
@@ -46,6 +49,16 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<Option<Card>, S
     let Some(event) = read(db, id)? else {
         return Ok(None);
     };
+    // An answer from another program gives no date and no progress here. Its card lists it.
+    if let Event::Answer(Answer {
+        origin: Origin::Import(import),
+        item: Some(card),
+        ..
+    }) = &event
+    {
+        db.prepare_cached("INSERT INTO copied VALUES(?1,?2,?3)")?
+            .execute(params![card.item, import.t, id.as_str()])?;
+    }
     let Some(t) = event.stamp().map(|stamp| stamp.t) else {
         return Ok(None);
     };
@@ -133,7 +146,7 @@ pub(super) fn refresh(db: &Connection, names: &Names, id: &EventId) -> Result<()
     if let Some((Some(item), Some(question))) = before {
         cards.insert((item, question));
     }
-    for table in ["result", "answered"] {
+    for table in ["result", "answered", "copied"] {
         db.prepare_cached(&format!("DELETE FROM {table} WHERE id=?1"))?
             .execute([id.as_str()])?;
     }
@@ -146,7 +159,7 @@ pub(super) fn rebuild(
     names: &Names,
     answers: &[EventId],
 ) -> Result<(), StorageError> {
-    db.execute_batch("DELETE FROM result; DELETE FROM answered; DELETE FROM review_schedules;")?;
+    db.execute_batch("DELETE FROM result; DELETE FROM answered; DELETE FROM copied; DELETE FROM review_schedules;")?;
     let mut cards = BTreeSet::new();
     for id in answers {
         cards.extend(write(db, names, id)?);

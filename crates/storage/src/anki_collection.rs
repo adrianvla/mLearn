@@ -1,6 +1,6 @@
 //! Anki collection files in the legacy schema 11 layout, the layout every Anki version imports.
 //! Reading opens a staged copy read-only; nothing is written back to a source.
-use crate::StorageError;
+use crate::{StorageError, anki_front};
 use mlearn_core::ImportedReview;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
@@ -33,7 +33,15 @@ fn invalid(message: &str) -> StorageError {
     StorageError::Invalid(message.into())
 }
 
-fn field_names(models: &str) -> Result<BTreeMap<i64, (String, Vec<String>)>, StorageError> {
+#[derive(Clone, Default)]
+struct NoteType {
+    name: String,
+    fields: Vec<String>,
+    /// What each card shows first, by the card's number.
+    fronts: BTreeMap<i64, String>,
+}
+
+fn note_types(models: &str) -> Result<BTreeMap<i64, NoteType>, StorageError> {
     if models.len() > MODELS_BYTES {
         return Err(invalid("Anki note types exceed bounds"));
     }
@@ -55,7 +63,12 @@ fn field_names(models: &str) -> Result<BTreeMap<i64, (String, Vec<String>)>, Sto
             })
             .unwrap_or_default();
         fields.sort();
-        names.insert(id, (name, fields.into_iter().map(|(_, name)| name).collect()));
+        let fields = fields.into_iter().map(|(_, name)| name).collect();
+        let templates = model["tmpls"].as_array().into_iter().flatten().take(256);
+        let fronts = templates
+            .filter_map(|card| Some((card["ord"].as_i64()?, card["qfmt"].as_str()?.to_owned())))
+            .collect();
+        names.insert(id, NoteType { name, fields, fronts });
     }
     Ok(names)
 }
@@ -67,7 +80,8 @@ pub fn read_anki_collection(path: &Path, limit: usize) -> Result<Vec<AnkiNote>, 
     let models: String = db
         .query_row("SELECT models FROM col LIMIT 1", [], |r| r.get(0))
         .map_err(|_| invalid("This file is not an Anki collection"))?;
-    let types = field_names(&models)?;
+    let types = note_types(&models)?;
+    let mut kinds = Vec::new();
     let mut statement = db.prepare("SELECT id,guid,mid,mod,tags,flds FROM notes ORDER BY id LIMIT ?1")?;
     let mut notes = Vec::new();
     let mut rows = statement.query([limit as i64 + 1])?;
@@ -77,7 +91,7 @@ pub fn read_anki_collection(path: &Path, limit: usize) -> Result<Vec<AnkiNote>, 
         }
         let mid: i64 = row.get(2)?;
         let flds: String = row.get(5)?;
-        let (note_type, names) = types.get(&mid).cloned().unwrap_or_default();
+        let kind = types.get(&mid).cloned().unwrap_or_default();
         let fields = flds
             .split('\u{1f}')
             .enumerate()
@@ -85,7 +99,7 @@ pub fn read_anki_collection(path: &Path, limit: usize) -> Result<Vec<AnkiNote>, 
                 if value.len() > FIELD_BYTES {
                     return Err(invalid("An Anki field exceeds 256 KiB"));
                 }
-                let name = names.get(index).cloned().unwrap_or_else(|| format!("Field {}", index + 1));
+                let name = kind.fields.get(index).cloned().unwrap_or_else(|| format!("Field {}", index + 1));
                 Ok((name, value.to_owned()))
             })
             .collect::<Result<_, StorageError>>()?;
@@ -93,19 +107,21 @@ pub fn read_anki_collection(path: &Path, limit: usize) -> Result<Vec<AnkiNote>, 
         notes.push(AnkiNote {
             id: row.get(0)?,
             guid: row.get::<_, String>(1)?.chars().take(64).collect(),
-            note_type,
+            note_type: kind.name.clone(),
             fields,
             tags: tags.split_whitespace().take(64).map(str::to_owned).collect(),
             modified: row.get(3)?,
             reviews: Vec::new(),
         });
+        kinds.push(kind);
     }
     let index: BTreeMap<i64, usize> = notes.iter().enumerate().map(|(i, note)| (note.id, i)).collect();
     let mut statement = db.prepare(
-        "SELECT r.id,c.nid,r.ease,r.ivl,r.time FROM revlog r JOIN cards c ON c.id=r.cid ORDER BY r.id LIMIT ?1",
+        "SELECT r.id,c.nid,r.ease,r.ivl,r.time,c.id,c.ord FROM revlog r JOIN cards c ON c.id=r.cid ORDER BY r.id LIMIT ?1",
     )?;
     let mut rows = statement.query([REVIEWS as i64 + 1])?;
     let mut count = 0;
+    let mut fronts = BTreeMap::new();
     while let Some(row) = rows.next()? {
         count += 1;
         if count > REVIEWS {
@@ -114,12 +130,21 @@ pub fn read_anki_collection(path: &Path, limit: usize) -> Result<Vec<AnkiNote>, 
         let ease: i64 = row.get(2)?;
         if let (Some(&note), 1..=4) = (index.get(&row.get::<_, i64>(1)?), ease) {
             let interval: i64 = row.get(3)?;
+            let card: i64 = row.get(5)?;
+            let ord: i64 = row.get(6)?;
+            let front: &Option<_> = fronts.entry(card).or_insert_with(|| {
+                let template = kinds[note].fronts.get(&ord)?;
+                Some(anki_front::shown(&anki_front::render(template, &notes[note].fields)?))
+            });
+            let front = front.clone();
             notes[note].reviews.push((row.get(0)?, ImportedReview {
                 answered_at_ms: row.get(0)?,
                 rating: ease as u8,
                 // Negative intervals are learning steps in seconds, not days.
                 interval_days: interval.max(0),
                 duration_ms: row.get::<_, i64>(4)?.clamp(0, i64::from(u32::MAX)) as u32,
+                card: Some(card),
+                front,
             }));
         }
     }

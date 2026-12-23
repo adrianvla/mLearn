@@ -1,7 +1,7 @@
 //! A live Anki peer reached through the AnkiConnect add-on's local HTTP API (version 6).
 use base64::Engine;
 use mlearn_core::{AnkiPeer, AnkiSettings, ImportedReview};
-use mlearn_storage::anki_collection::AnkiNote;
+use mlearn_storage::{anki_collection::AnkiNote, anki_front};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Duration};
 
@@ -146,8 +146,17 @@ impl Peer {
             return Ok(notes);
         }
         let reviews = self.call("getReviewsOfCards", json!({ "cards": cards.keys().map(i64::to_string).collect::<Vec<_>>() }))?;
+        // Without this answer nobody knows what the fronts showed.
+        let infos = self.call("cardsInfo", json!({ "cards": cards.keys().collect::<Vec<_>>() })).unwrap_or_default();
+        let fronts: BTreeMap<i64, _> = infos
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|card| Some((card["cardId"].as_i64()?, anki_front::shown(card["question"].as_str()?))))
+            .collect();
         for (card, entries) in reviews.as_object().into_iter().flatten() {
-            let Some(&note) = card.parse().ok().and_then(|card: i64| cards.get(&card)) else { continue };
+            let Ok(card) = card.parse::<i64>() else { continue };
+            let Some(&note) = cards.get(&card) else { continue };
             for entry in entries.as_array().into_iter().flatten().take(100_000) {
                 let (Some(id), Some(ease @ 1..=4)) = (entry["id"].as_i64(), entry["ease"].as_i64()) else { continue };
                 notes[note].reviews.push((id, ImportedReview {
@@ -155,6 +164,8 @@ impl Peer {
                     rating: ease as u8,
                     interval_days: entry["ivl"].as_i64().unwrap_or(0).max(0),
                     duration_ms: entry["time"].as_i64().unwrap_or(0).clamp(0, i64::from(u32::MAX)) as u32,
+                    card: Some(card),
+                    front: fronts.get(&card).cloned(),
                 }));
             }
         }

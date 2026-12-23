@@ -71,8 +71,6 @@ pub struct ExchangeRecord {
     pub peer_modified: Option<i64>,
     /// Earlier origins the source carried for the same item (an archive's Anki origin).
     pub linked: Vec<(String, ExchangeFormat, serde_json::Value)>,
-    /// (origin, review id, review); the origin is `origin` or one of `linked`.
-    pub reviews: Vec<(String, String, ImportedReview)>,
     pub membership: Option<(ExternalStorageRef, String)>,
     pub now_ms: i64,
 }
@@ -340,29 +338,6 @@ impl SentOrigin {
     }
 }
 
-fn write_reviews(
-    db: &Connection,
-    record: &ExchangeRecord,
-    material_id: &str,
-) -> Result<u32, StorageError> {
-    let mut added = 0;
-    for (origin, review_id, review) in &record.reviews {
-        bounded(review_id, 128)?;
-        if *origin != record.origin && !record.linked.iter().any(|(linked, _, _)| linked == origin)
-        {
-            return Err(StorageError::Invalid(
-                "Review belongs to an origin outside this record".into(),
-            ));
-        }
-        added += db.execute(
-            "INSERT OR IGNORE INTO exchange_reviews(origin,review_id,material_id,answered_at,rating,interval_days,duration_ms)
-             VALUES(?1,?2,?3,?4,?5,?6,?7)",
-            params![origin, review_id, material_id, review.answered_at_ms, review.rating, review.interval_days, review.duration_ms],
-        )? as u32;
-    }
-    Ok(added)
-}
-
 fn write_membership(
     db: &Connection,
     record: &ExchangeRecord,
@@ -402,7 +377,7 @@ fn import(
     tx: &Connection,
     record: &ExchangeRecord,
     media: &[PreparedAuthoredMedia],
-) -> Result<(ExchangeOutcome, MaterialId, u32), StorageError> {
+) -> Result<(ExchangeOutcome, MaterialId), StorageError> {
     bounded(&record.origin, 256)?;
     if let Some(existing) = link(tx, &record.origin)? {
         let id = existing.material_id.0.clone();
@@ -451,13 +426,10 @@ fn import(
         } else {
             ExchangeOutcome::Reused
         };
-        let reviews = if material_exists(tx, &id)? {
+        if material_exists(tx, &id)? {
             write_membership(tx, record, &id)?;
-            write_reviews(tx, record, &id)?
-        } else {
-            0
-        };
-        return Ok((outcome, existing.material_id, reviews));
+        }
+        return Ok((outcome, existing.material_id));
     }
     let value = prepared_content(&record.content, &record.media_imports, media)?;
     let exact: Option<String> = tx
@@ -526,8 +498,7 @@ fn import(
     };
     write_origin(tx, record, &id, current)?;
     write_membership(tx, record, &id)?;
-    let reviews = write_reviews(tx, record, &id)?;
-    Ok((outcome, MaterialId(id), reviews))
+    Ok((outcome, MaterialId(id)))
 }
 
 impl ProfileStore {
@@ -552,7 +523,7 @@ impl ProfileStore {
         &mut self,
         record: &ExchangeRecord,
         media: &[PreparedAuthoredMedia],
-    ) -> Result<(ExchangeOutcome, MaterialId, u32), StorageError> {
+    ) -> Result<(ExchangeOutcome, MaterialId), StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;

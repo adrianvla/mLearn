@@ -1,6 +1,6 @@
 use super::*;
 use crate::native_test_profile::NativeTestProfile;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -180,7 +180,7 @@ fn a_profile_of_a_newer_version_is_refused_and_left_exactly_as_it_was() {
     let database = root.join("profile.sqlite3");
     let db = rusqlite::Connection::open(&database).unwrap();
     db.pragma_update(None, "journal_mode", "DELETE").unwrap();
-    db.pragma_update(None, "user_version", 44).unwrap();
+    db.pragma_update(None, "user_version", 45).unwrap();
     drop(db);
     let before = fs::read(&database).unwrap();
     assert!(Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]).is_err());

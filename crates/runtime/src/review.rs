@@ -10,7 +10,7 @@ use mlearn_core::{
 };
 use mlearn_storage::{ProfileStore, StorageError};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -21,6 +21,8 @@ mod capture;
 #[cfg(test)]
 #[path = "review_capture_tests.rs"]
 mod capture_tests;
+#[path = "review_copied.rs"]
+mod copied;
 #[path = "review_practice.rs"]
 mod practice;
 #[path = "review_questions.rs"]
@@ -141,7 +143,11 @@ impl Runtime {
                 if session.revision != mutation.expected_revision {
                     return Err(storage_failure(StorageError::Conflict));
                 }
-                if session.encounter.as_ref().is_some_and(|shown| shown.correction) {
+                if session
+                    .encounter
+                    .as_ref()
+                    .is_some_and(|shown| shown.correction)
+                {
                     let commit = self
                         .store
                         .review_next(mutation, None, now)
@@ -360,7 +366,15 @@ impl ReviewWork {
                     store
                         .validate_calibration(query, items)
                         .map_err(storage_failure)?;
-                    return self.run_target_practice(&store, items, &[], &[]);
+                    let mut questions = self.run_target_practice(&store, items, &[], &[])?;
+                    // It measures what the learner knows, so nothing is asked again after its
+                    // answer was shown.
+                    let mut asked = BTreeSet::new();
+                    questions.retain(|question| {
+                        let links = question.probe.targets.iter().map(|target| &target.link);
+                        links.fold(false, |fresh, link| asked.insert(link.clone()) || fresh)
+                    });
+                    return Ok(questions);
                 }
                 ReviewMode::Assessment { query, sections } => {
                     store

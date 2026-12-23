@@ -90,13 +90,22 @@ fn asked(question: Question, title: &str, recording: Option<&str>) -> Result<Ask
 impl LanguageWork {
     /// Everything that can be asked about a saved card, in the learner's own words.
     pub(super) fn card_questions(&self, material: &Material) -> Result<Vec<Asked>, Failure> {
-        let content = &material.content;
-        let item = content.target_id.as_deref().map(dot).transpose()?;
         let recording = material
             .media
             .iter()
             .find(|media| target_bound_audio(material, &media.id))
             .map(|media| media.id.0.as_str());
+        self.own_questions(material, recording)
+    }
+
+    /// The same with a recording that stands for one which is not here.
+    pub(super) fn own_questions(
+        &self,
+        material: &Material,
+        recording: Option<&str>,
+    ) -> Result<Vec<Asked>, Failure> {
+        let content = &material.content;
+        let item = content.target_id.as_deref().map(dot).transpose()?;
         let request = AskRequest {
             item,
             own: Some(OwnContent {

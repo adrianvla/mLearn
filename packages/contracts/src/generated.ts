@@ -175,7 +175,15 @@ export type ImportedReview = { answeredAtMs: number,
 /**
  * The source scheduler's own button (Anki: 1 again .. 4 easy).
  */
-rating: number, intervalDays: number, durationMs: number, };
+rating: number, intervalDays: number, durationMs: number,
+/**
+ * The card of the note that was asked.
+ */
+card?: number,
+/**
+ * What its front showed. Missing if nobody knows.
+ */
+front?: Array<Shown>, };
 
 export type MaterialOrigin = { format: ExchangeFormat, originId: string, importedAtMs: number, reviews: Array<ImportedReview>,
 /**

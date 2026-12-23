@@ -155,10 +155,6 @@ CREATE TABLE exchange_origins(
             origin TEXT PRIMARY KEY,format TEXT NOT NULL,material_id TEXT NOT NULL,
             imported_revision INTEGER NOT NULL,peer_modified INTEGER,
             payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
-CREATE TABLE exchange_reviews(
-            origin TEXT NOT NULL,review_id TEXT NOT NULL,material_id TEXT NOT NULL,
-            answered_at INTEGER NOT NULL,rating INTEGER NOT NULL,interval_days INTEGER NOT NULL,
-            duration_ms INTEGER NOT NULL,PRIMARY KEY(origin,review_id));
 CREATE TABLE external_memberships(
             material_id TEXT NOT NULL,provider_id TEXT NOT NULL,label TEXT NOT NULL,remote_id TEXT NOT NULL,
             PRIMARY KEY(material_id,provider_id));
@@ -235,7 +231,6 @@ CREATE INDEX review_disclosure_key
 CREATE INDEX review_collection_selection
             ON review_collection_scopes(selection_id);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
-CREATE INDEX exchange_reviews_material ON exchange_reviews(material_id,answered_at);
 CREATE UNIQUE INDEX external_memberships_remote ON external_memberships(provider_id,remote_id);
 CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
             WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');

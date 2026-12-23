@@ -266,8 +266,11 @@ const ANSWERS: &str = "SELECT json_array(a.id,t,at,quality,link,got,right,docume
      FROM answered a LEFT JOIN result r ON r.id=a.id
      LEFT JOIN review_schedules s ON s.material_id=a.item AND s.probe_id=a.question ORDER BY a.id,link";
 
+const COPIED: &str = "SELECT json_array(item,t,id) FROM copied ORDER BY id";
+
 fn check(device: &Device, seed: u64) -> Vec<String> {
     let mut quick = dump(&device.db, STATE);
+    let copied = dump(&device.db, COPIED);
     let answers = dump(&device.db, ANSWERS);
     let index = dump(&device.db, ABOUT);
     let records = all(&device.db);
@@ -296,12 +299,30 @@ fn check(device: &Device, seed: u64) -> Vec<String> {
         dump(&device.db, ABOUT),
         "seed {seed}: a rebuild gives another index"
     );
+    assert_eq!(
+        copied,
+        dump(&device.db, COPIED),
+        "seed {seed}: a rebuild lists other copied answers"
+    );
     quick.extend(answers);
+    quick.extend(copied);
     quick
 }
 
 /// Every history has databases of its own, so they can run side by side.
 const THREADS: u64 = 4;
+
+/// A review of another program. Both devices can import it, and differently.
+fn import(dice: &mut Dice, device: &Device) {
+    let key = dice.pick(&["one", "two", "three"]);
+    let event = json!({"k": "answer/1", "at": "anki", "rel": {"x": "1"}, "task": "card", "cue": [],
+        "origin": {"key": key, "t": START + dice.pick(&[0, DAY, 9 * DAY])},
+        "item": {"item": dice.pick(&["card-a", "card-b"]), "question": "front"},
+        "parts": [{"need": dice.pick(&["x:a>e", "x:b>e"]), "got": dice.pick(&["right", "wrong"]),
+            "judge": "outside"}]});
+    let id = EventId::of("import", &[key]);
+    insert(&device.db, &device.names, &id, &event.to_string(), None).expect("stored");
+}
 
 fn random_history(seed: u64) {
     let mut dice = Dice(seed);
@@ -313,6 +334,8 @@ fn random_history(seed: u64) {
         let one = dice.below(2);
         if dice.below(8) == 0 {
             send(&mut dice, &devices[one], &devices[1 - one]);
+        } else if dice.below(8) == 0 {
+            import(&mut dice, &devices[one]);
         } else {
             let id = EventId::of("random", &[&seed.to_string(), &step.to_string()]);
             act(&mut dice, &devices[one], &id, now);

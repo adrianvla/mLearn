@@ -1,11 +1,13 @@
 use crate::{
-    Runtime,
     exchange_source::{Issues, StagedItem},
-    execution::Failure,
+    execution::{Cancellation, Failure},
+    guest::{LanguageAction, LanguageWork},
     media_import::fitting,
+    Runtime,
 };
 use mlearn_core::{
-    ExchangeFormat, ExchangeIssueReason, ExchangeTally, ExternalStorageRef, MaterialContent, MaterialMediaImport,
+    ExchangeFormat, ExchangeIssueReason, ExchangeTally, ExternalStorageRef, ImportedReview,
+    MaterialContent, MaterialId, MaterialMediaImport,
 };
 use mlearn_storage::{ExchangeOutcome, ExchangeRecord};
 
@@ -18,7 +20,12 @@ pub(crate) fn now_ms() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
-pub(crate) fn record(item: &StagedItem, format: ExchangeFormat, package_id: &str, linked_peer: bool) -> ExchangeRecord {
+pub(crate) fn record(
+    item: &StagedItem,
+    format: ExchangeFormat,
+    package_id: &str,
+    linked_peer: bool,
+) -> ExchangeRecord {
     let content = match &item.full {
         Some(full) => full.clone(),
         None => MaterialContent {
@@ -56,10 +63,19 @@ pub(crate) fn record(item: &StagedItem, format: ExchangeFormat, package_id: &str
         payload: item.payload.clone(),
         peer_modified: item.peer_modified,
         linked: item.linked.clone(),
-        reviews: item.reviews.clone(),
         membership: linked_peer.then(|| {
-            let remote = item.origin.strip_prefix("anki:note:").unwrap_or(&item.origin).to_owned();
-            (ExternalStorageRef { provider_id: ANKI_PROVIDER.into(), label: ANKI_LABEL.into() }, remote)
+            let remote = item
+                .origin
+                .strip_prefix("anki:note:")
+                .unwrap_or(&item.origin)
+                .to_owned();
+            (
+                ExternalStorageRef {
+                    provider_id: ANKI_PROVIDER.into(),
+                    label: ANKI_LABEL.into(),
+                },
+                remote,
+            )
         }),
         now_ms: now_ms(),
     }
@@ -68,7 +84,10 @@ pub(crate) fn record(item: &StagedItem, format: ExchangeFormat, package_id: &str
 impl Runtime {
     /// Commits one record; media is copied only when the record will actually be written. Returns
     /// the names of files too large for the item beside what happened to it.
-    fn import_exchange_item(&mut self, mut record: ExchangeRecord) -> Result<(ExchangeOutcome, u32, Vec<String>), Failure> {
+    fn import_exchange_item(
+        &mut self,
+        mut record: ExchangeRecord,
+    ) -> Result<(ExchangeOutcome, MaterialId, Vec<String>), Failure> {
         let link = self
             .store
             .exchange_link(&record.origin)
@@ -89,7 +108,7 @@ impl Runtime {
         let result = self
             .store
             .import_exchange_record(&record, &prepared.media)
-            .map(|(outcome, _, reviews)| (outcome, reviews, too_large))
+            .map(|(outcome, id)| (outcome, id, too_large))
             .map_err(|e| Failure::Operation(e.to_string()));
         self.finish_media_write(prepared, result)
     }
@@ -98,27 +117,80 @@ impl Runtime {
         if self.installed.contains_key(package_id) {
             Ok(())
         } else {
-            Err(Failure::Protocol("exchange_package", "Install this language before importing".into()))
+            Err(Failure::Protocol(
+                "exchange_package",
+                "Install this language before importing".into(),
+            ))
         }
     }
+}
+
+/// (origin, name of the review, review)
+pub(crate) type Reviews = Vec<(String, String, ImportedReview)>;
+
+/// Puts the past reviews of an item into the history. Says how many were new, and how many could
+/// not be kept because the card leaves nothing to ask. A removed item has none.
+fn copy_reviews(
+    runtime: &std::sync::Mutex<Runtime>,
+    id: &MaterialId,
+    reviews: &Reviews,
+) -> Result<(u32, usize), Failure> {
+    let lock = || {
+        runtime
+            .lock()
+            .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
+    };
+    let stored = |error: mlearn_storage::StorageError| Failure::Operation(error.to_string());
+    if reviews.is_empty() {
+        return Ok((0, 0));
+    }
+    let (material, package) = {
+        let runtime = lock()?;
+        let Ok(material) = runtime.store.material(id) else {
+            return Ok((0, 0));
+        };
+        let package = runtime.installed.get(&material.content.package_id).cloned();
+        (material, package)
+    };
+    let package =
+        package.ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
+    let work = LanguageWork {
+        package,
+        cancellation: Cancellation::durable(),
+        action: LanguageAction::Describe,
+    };
+    let answers = work.copied_answers(&material, reviews)?;
+    let left = reviews.len() - answers.len();
+    Ok((lock()?.store.import_answers(answers).map_err(stored)?, left))
 }
 
 /// Imports `items` one by one; a failed item is reported and does not stop the rest.
 pub(crate) fn import_items(
     runtime: &std::sync::Mutex<Runtime>,
-    items: impl Iterator<Item = ExchangeRecord>,
+    items: impl Iterator<Item = (ExchangeRecord, Reviews)>,
     issues: &mut Issues,
 ) -> Result<ExchangeTally, Failure> {
     let mut tally = ExchangeTally::default();
-    for record in items {
+    for (record, reviews) in items {
         let subject: String = record.content.phrase.chars().take(60).collect();
         let result = runtime
             .lock()
             .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?
             .import_exchange_item(record);
         match result {
-            Ok((outcome, reviews, too_large)) => {
-                tally.reviews += reviews;
+            Ok((outcome, id, too_large)) => {
+                match copy_reviews(runtime, &id, &reviews) {
+                    Ok((added, left)) => {
+                        tally.reviews += added;
+                        for _ in 0..left {
+                            issues.add(
+                                ExchangeIssueReason::Invalid,
+                                "past reviews of a card without two sides",
+                            );
+                        }
+                    }
+                    Err(_) => issues.add(ExchangeIssueReason::Invalid, "past reviews"),
+                }
                 let missing = match outcome {
                     ExchangeOutcome::Created => {
                         tally.created += 1;

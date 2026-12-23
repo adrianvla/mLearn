@@ -1,18 +1,18 @@
 //! The exchange owner: stages a source for preview, imports it in bounded chunks, exports, and
 //! links Material with a live Anki peer. A missing peer never removes local Material or links.
 use crate::{
-    Runtime,
     anki_connect::{Peer, PeerError},
     exchange_anki::{self, FieldMapping},
     exchange_archive,
-    exchange_source::{Issues, Source, Staged, StagedMedia, io, media_kind, rejected, source_id},
-    exchange_write::{ANKI_LABEL, ANKI_PROVIDER, import_items, now_ms, record},
+    exchange_source::{io, media_kind, rejected, source_id, Issues, Source, Staged, StagedMedia},
+    exchange_write::{import_items, now_ms, record, ANKI_LABEL, ANKI_PROVIDER},
     execution::Failure,
+    Runtime,
 };
 use mlearn_core::{
-    AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
+    AnkiPeer, AnkiSent, AnkiStatus, ExchangeCommand, ExchangeFormat, ExchangeGroup,
     ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExternalStorageRef,
-    MaterialId, MaterialOrigin, Response,
+    MaterialId, MaterialOrigin, Response, EXCHANGE_CHUNK,
 };
 use mlearn_language_host::CodePolicy;
 use std::{
@@ -240,7 +240,12 @@ impl ExchangeOwner {
             .iter()
             .skip(offset as usize)
             .take(end.saturating_sub(offset) as usize)
-            .map(|item| record(item, staged.format, package_id, false));
+            .map(|item| {
+                (
+                    record(item, staged.format, package_id, false),
+                    item.reviews.clone(),
+                )
+            });
         let mut tally = import_items(runtime, records, &mut issues)?;
         tally.issues = issues.into_list();
         Ok(ExchangeProgress {
@@ -320,9 +325,12 @@ fn pull(
             items.push(item);
         }
     }
-    let records = items
-        .iter()
-        .map(|item| record(item, ExchangeFormat::Anki, package_id, true));
+    let records = items.iter().map(|item| {
+        (
+            record(item, ExchangeFormat::Anki, package_id, true),
+            item.reviews.clone(),
+        )
+    });
     let mut tally = import_items(runtime, records, &mut issues)?;
     tally.issues = issues.into_list();
     Ok(ExchangeProgress {

@@ -105,6 +105,8 @@ fn anki_package(path: &Path, modified: i64, meaning: &str) {
                 rating,
                 interval_days: 3,
                 duration_ms: 4000,
+                card: None,
+                front: None,
             },
         )
     };
@@ -143,6 +145,11 @@ fn anki_package(path: &Path, modified: i64, meaning: &str) {
 }
 
 fn write_package(path: &Path, notes: Vec<AnkiNote>, media: &[(&str, &[u8])]) {
+    write_cards(path, "{{Front}}", notes, media);
+}
+
+/// `front` is the template of what each card shows first.
+fn write_cards(path: &Path, front: &str, notes: Vec<AnkiNote>, media: &[(&str, &[u8])]) {
     let staging = tempfile::tempdir().unwrap();
     let collection = staging.path().join("collection.anki2");
     write_anki_collection(
@@ -156,6 +163,17 @@ fn write_package(path: &Path, notes: Vec<AnkiNote>, media: &[(&str, &[u8])]) {
         1_733_000_000_000,
     )
     .unwrap();
+    let db = rusqlite::Connection::open(&collection).unwrap();
+    let models: String = db
+        .query_row("SELECT models FROM col", [], |r| r.get(0))
+        .unwrap();
+    let mut models: Value = serde_json::from_str(&models).unwrap();
+    for model in models.as_object_mut().unwrap().values_mut() {
+        model["tmpls"][0]["qfmt"] = json!(front);
+    }
+    db.execute("UPDATE col SET models=?1", [models.to_string()])
+        .unwrap();
+    drop(db);
     let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
     zip.start_file("collection.anki2", SimpleFileOptions::default())
         .unwrap();
@@ -174,6 +192,79 @@ fn write_package(path: &Path, notes: Vec<AnkiNote>, media: &[(&str, &[u8])]) {
         zip.write_all(bytes).unwrap();
     }
     zip.finish().unwrap();
+}
+
+/// Imports one card with one past review, and says what then stands about reading and hearing it.
+fn after_one_review(front: &str, rating: u8) -> [String; 2] {
+    let work = tempfile::tempdir().unwrap();
+    let package = work.path().join("Cards.apkg");
+    let at = 1_700_000_100_000;
+    let review = ImportedReview {
+        answered_at_ms: at,
+        rating,
+        interval_days: 30,
+        duration_ms: 2_100,
+        card: None,
+        front: None,
+    };
+    let note = AnkiNote {
+        id: 1_700_000_000_004,
+        guid: "Gx4".into(),
+        note_type: "Basic".into(),
+        fields: vec![
+            ("Front".into(), "brook".into()),
+            ("Back".into(), "a small stream".into()),
+            ("Hint".into(), "[sound:brook.mp3]".into()),
+        ],
+        tags: vec![],
+        modified: 1_700_000_500,
+        reviews: vec![(at, review)],
+    };
+    write_cards(&package, front, vec![note], &[]);
+    let runtime = open(work.path().join("profile").as_path());
+    let preview = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
+    let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+    assert_eq!(tally["reviews"], 1, "{front}: {tally}");
+    let again = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
+    let again = import_all(&runtime, &again, Value::Null, ENGLISH);
+    assert_eq!(again["reviews"], 0, "{front}: {again}");
+    let card = materials(&runtime, "brook")[0]["id"].clone();
+    let origins = json!({"action": "origins", "materialId": card});
+    let kept = &exchange(&runtime, origins)["origins"][0]["reviews"][0];
+    assert_eq!(kept["rating"], rating);
+    assert_eq!(
+        (&kept["intervalDays"], &kept["durationMs"]),
+        (&json!(30), &json!(2_100))
+    );
+    ["written", "heard"].map(|kind| {
+        let link = format!("en:own/{}/{kind}>sense", card.as_str().unwrap());
+        let request = json!({"type": "evidence", "query": {"link": link, "after": null}});
+        let reply: Value = serde_json::from_str(&runtime.execute(&request.to_string())).unwrap();
+        reply["page"]["state"].as_str().unwrap().to_owned()
+    })
+}
+
+#[test]
+fn a_copied_review_counts_for_what_the_front_of_its_card_really_showed() {
+    let (known, unknown, open) = ("inferred_known", "inferred_unknown", "untracked");
+    for (front, rating, expected) in [
+        ("{{Front}}", 3, [known, open]),
+        ("{{Front}}", 1, [unknown, open]),
+        // "Hard" is a near miss.
+        ("{{Front}}", 2, [open, open]),
+        ("{{Hint}}", 3, [open, known]),
+        // One of the two was enough, and nobody knows which.
+        ("{{Front}} {{Hint}}", 3, [open, open]),
+        // The answer was there.
+        ("{{Front}}<br>{{Back}}", 3, [open, open]),
+        ("{{cloze:Front}}", 3, [open, open]),
+    ] {
+        assert_eq!(
+            after_one_review(front, rating),
+            expected,
+            "{front} rated {rating}"
+        );
+    }
 }
 
 #[test]
