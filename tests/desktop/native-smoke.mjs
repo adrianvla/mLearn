@@ -148,7 +148,7 @@ async function launch() {
 async function openDeveloperSettings() {
   await click('On');
   await click('Developer');
-  await text('Tauri desktop');
+  await text('Reload settings');
 }
 async function screenshot(name) {
   const data = await rpc('GET', `/session/${session}/screenshot`);

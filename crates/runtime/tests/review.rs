@@ -216,8 +216,8 @@ fn continuous_due_selection_crosses_native_pages_without_short_session_cap() {
 }
 
 #[test]
-fn continuous_empty_session_can_retry_when_new_material_arrives() {
-    // Given a continuous session with no current due material.
+fn continuous_empty_session_finishes_and_a_new_start_admits_new_material() {
+    // Given a continuous session started with no due material.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
     let started = call(
@@ -227,13 +227,20 @@ fn continuous_empty_session_can_retry_when_new_material_arrives() {
         }}}),
     );
     let session = &started["commit"]["session"];
-    assert_eq!(session["state"], "unavailable");
+    assert_eq!(session["state"], "complete");
+    assert!(session["message"].is_null());
     let material = create(&mut runtime, "material", "children", "young people");
 
-    // When explicitly retrying due selection.
-    let next = mutate(&mut runtime, session, "retry", "next", json!({}));
+    // When the learner starts Review again.
+    let restarted = call(
+        &mut runtime,
+        json!({"type":"review","command":{"kind":"start","start":{
+            "commandId":"start-again","sessionId":"after","mode":{"kind":"continuous"}
+        }}}),
+    );
 
-    // Then the same session admits the newly available package-generated encounter.
+    // Then the new session admits the newly available package-generated encounter.
+    let next = &restarted["commit"]["session"];
     assert_eq!(next["encounter"]["materialId"], material["id"]);
     assert_eq!(next["state"], "active");
 }

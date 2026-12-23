@@ -5,18 +5,6 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect, type Page } from '@playwright/test';
 
-const luminance = ([r, g, b]: readonly number[]) => {
-  const [red, green, blue] = [r, g, b].map(channel => {
-    const value = channel / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-};
-const contrast = (a: readonly number[], b: readonly number[]) => {
-  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-};
-
 /** Each label's ink against every rendered pixel of its pill's middle band, inks hidden for one screenshot:
  * gradients and the page showing through are measured as drawn. */
 async function lowestContrasts(page: Page) {
@@ -28,22 +16,35 @@ async function lowestContrasts(page: Page) {
       return { label: node.textContent!, ink, box: { x: x + scrollX, y: y + scrollY, width, height } };
     }));
   const png = (await page.screenshot({ fullPage: true })).toString('base64');
-  const bands = await page.evaluate(async ({ source, boxes }) => {
+  const lowest = await page.evaluate(async ({ source, items }) => {
+    const weights = [0.2126, 0.7152, 0.0722];
     const image = new Image();
     image.src = `data:image/png;base64,${source}`;
     await image.decode();
     const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
     const context = canvas.getContext('2d')!;
     context.drawImage(image, 0, 0);
-    return boxes.map(box => {
-      const { data, width } = context.getImageData(Math.round(box.x + box.width / 4), Math.round(box.y + 2),
+    return items.map(({ ink, box }) => {
+      const { data } = context.getImageData(Math.round(box.x + box.width / 4), Math.round(box.y + 2),
         Math.round(box.width / 2), Math.round(box.height - 4));
-      const band: number[][] = [];
-      for (let at = 0; at < data.length; at += 4) band.push([data[at], data[at + 1], data[at + 2]]);
-      return width ? band : [];
+      let inkLuminance = 0;
+      for (let channel = 0; channel < 3; channel += 1) {
+        const value = ink[channel] / 255;
+        inkLuminance += weights[channel] * (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      }
+      let worst = Infinity;
+      for (let at = 0; at < data.length; at += 4) {
+        let pixelLuminance = 0;
+        for (let channel = 0; channel < 3; channel += 1) {
+          const value = data[at + channel] / 255;
+          pixelLuminance += weights[channel] * (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+        }
+        worst = Math.min(worst, (Math.max(inkLuminance, pixelLuminance) + 0.05) / (Math.min(inkLuminance, pixelLuminance) + 0.05));
+      }
+      return worst;
     });
-  }, { source: png, boxes: labels.map(item => item.box) });
-  return labels.map((item, index) => ({ label: item.label, lowest: Math.min(...bands[index].map(pixel => contrast(item.ink, pixel))) }));
+  }, { source: png, items: labels.map(({ ink, box }) => ({ ink, box })) });
+  return labels.map((item, index) => ({ label: item.label, lowest: lowest[index] }));
 }
 
 test('package-colored labels remain readable on content and media surfaces in both themes', { timeout: 60_000 }, async () => {
