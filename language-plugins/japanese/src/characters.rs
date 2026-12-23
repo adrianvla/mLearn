@@ -142,8 +142,7 @@ pub(super) fn inspect(
     let supported = capabilities()
         .into_iter()
         .filter(|capability| {
-            capability.id == format!("{PACKAGE}:written-recognition")
-                && (has_reading || has_meaning)
+            capability.id == format!("{PACKAGE}:spelling") && (has_reading || has_meaning)
                 || capability.id == format!("{PACKAGE}:meaning") && has_meaning
                 || capability.id == format!("{PACKAGE}:reading") && has_reading
         })
@@ -231,7 +230,7 @@ mod tests {
         assert_eq!(
             entry["capabilities"],
             json!([
-                {"id":format!("{PACKAGE}:written-recognition"),"label":"Written recognition"},
+                {"id":format!("{PACKAGE}:spelling"),"label":"Written recognition"},
                 {"id":format!("{PACKAGE}:meaning"),"label":"Meaning"},
                 {"id":format!("{PACKAGE}:reading"),"label":"Reading"}
             ])

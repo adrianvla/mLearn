@@ -87,7 +87,7 @@ pub(super) fn compose(input: Content<'_>) -> Vec<ReviewProbe> {
             cue: input.phrase.into(),
             answer: meaning.into(),
             targets: vec![row("meaning", "Meaning")],
-            supplied: key("written-recognition").into_iter().collect(),
+            supplied: key("spelling").into_iter().collect(),
             required_media: None,
         });
     }
@@ -103,7 +103,7 @@ pub(super) fn compose(input: Content<'_>) -> Vec<ReviewProbe> {
             direction: ReviewDirection::Focused,
             cue: meaning.into(),
             answer: input.phrase.into(),
-            targets: vec![row("written-recognition", "Written form")],
+            targets: vec![row("spelling", "Written form")],
             supplied: key("meaning").into_iter().collect(),
             required_media: None,
         });

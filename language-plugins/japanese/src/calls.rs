@@ -1,0 +1,225 @@
+//! The five calls of the package contract.
+use super::{
+    ask, catalog, characters, level_scales, links, read, text_coloring, validate_lexicon_metadata,
+    Candidate, ATTRIBUTION,
+};
+use crate::Token;
+use mlearn_core::{
+    history::{Dot, End, LinkEnd},
+    package::{Bridge, Description, Item, LinksPage, LinksRequest},
+};
+use mlearn_language_sdk::{
+    serde_json::{self, Value},
+    ResourceKeyPage,
+};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::{collections::BTreeSet, rc::Rc};
+
+/// One call stays inside the host's budget with this many entries.
+const PAGE: usize = 8;
+const WORDS: &str = "entry/";
+const CHARACTERS: &str = "character/";
+
+fn input<T: DeserializeOwned>(value: Value) -> Result<T, String> {
+    serde_json::from_value(value).map_err(|error| error.to_string())
+}
+
+fn output(value: impl Serialize) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+pub(super) fn describe() -> Result<Description, String> {
+    Ok(Description {
+        language: "ja".into(),
+        label: "Japanese".into(),
+        attribution: format!(
+            "{ATTRIBUTION}\n{}\n{}",
+            characters::ATTRIBUTION,
+            characters::COMPONENT_ATTRIBUTION
+        ),
+        channels: links::channels(),
+        kinds: links::kinds()?,
+        abilities: links::abilities()?,
+        situations: links::situations(),
+        level_scales: input(level_scales())?,
+        text_coloring: input(text_coloring())?,
+        catalog: Some(catalog::description()),
+    })
+}
+
+pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"];
+
+pub(super) fn handle(
+    call: &str,
+    value: Value,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
+) -> Result<Value, String> {
+    match call {
+        "describe" => describe().and_then(output),
+        "links" => input(value)
+            .and_then(|request| find(request, lookup, keys))
+            .and_then(output),
+        "read" => input(value)
+            .and_then(|request| read::read(&request, analyze, lookup))
+            .and_then(output),
+        "ask" => input(value)
+            .and_then(|request| ask::ask(&request, lookup))
+            .and_then(output),
+        "check" => input(value)
+            .and_then(|request| ask::check(&request))
+            .and_then(output),
+        _ => Err("Not a call of this package".into()),
+    }
+}
+
+fn find(
+    request: LinksRequest,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
+) -> Result<LinksPage, String> {
+    match request {
+        LinksRequest::Items { items, seen } => {
+            let next = items.get(PAGE).map(ToString::to_string);
+            let items = items.iter().take(PAGE);
+            Ok(LinksPage {
+                items: items
+                    .map(|item| links::inspect(item, &seen, lookup))
+                    .collect::<Result<_, _>>()?,
+                bridges: Vec::new(),
+                next,
+                total: None,
+            })
+        }
+        LinksRequest::Page { after, limit } => page(after.as_deref(), limit, lookup, keys),
+        LinksRequest::Around { item, after } => around(&item, after.as_deref(), lookup),
+    }
+}
+
+/// Words first, then characters. The cursor is the last key, or the bare prefix of the
+/// characters when the words are done.
+fn page(
+    after: Option<&str>,
+    limit: u32,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
+) -> Result<LinksPage, String> {
+    let metadata = lookup("metadata")?.ok_or("The dictionary has no metadata")?;
+    validate_lexicon_metadata(&metadata)?;
+    let words = metadata["entries"]
+        .as_u64()
+        .and_then(|count| u32::try_from(count).ok())
+        .ok_or("The dictionary has no count")?;
+    let characters = characters::count(&metadata)?;
+    let in_characters = after.is_some_and(|after| after.starts_with(CHARACTERS));
+    let prefix = if in_characters { CHARACTERS } else { WORDS };
+    let after = after.filter(|after| *after != prefix);
+    if after.is_some_and(|after| !after.starts_with(prefix)) {
+        return Err("Not a place in this list".into());
+    }
+    let limit = usize::try_from(limit).map_err(|error| error.to_string())?;
+    let window = keys(prefix, after, limit.clamp(1, PAGE))?;
+    let items = window.keys.iter().map(|key| {
+        let id = match key.strip_prefix(WORDS) {
+            Some(sequence) => format!("jmdict:{sequence}"),
+            None => key.replacen(CHARACTERS, "kanjidic:", 1),
+        };
+        let item = Dot::parse(&id).map_err(|error| error.to_string())?;
+        links::inspect(&item, &[], lookup)
+    });
+    Ok(LinksPage {
+        items: items.collect::<Result<_, _>>()?,
+        bridges: Vec::new(),
+        next: window
+            .next
+            .or((!in_characters && characters > 0).then(|| CHARACTERS.to_owned())),
+        total: Some(words + characters),
+    })
+}
+
+fn main<'a>(item: &'a Item, ability: &str) -> Option<&'a LinkEnd> {
+    item.main.get(&format!("{}:{ability}", super::PACKAGE))
+}
+
+/// What is shown at one end of the link that stands for an ability.
+fn shown<'a>(item: &'a Item, ability: &str, end: &str) -> Option<&'a str> {
+    let main = main(item, ability)?;
+    let link = item.links.iter().find(|link| link.link == main.link)?;
+    let end = link.ends.get(&End::parse(end).ok()?)?;
+    Some(&end.shown.first()?.v)
+}
+
+/// Words that sound or look the same, and the characters a word is written with. They can help
+/// or confuse; how much was never measured, so nothing is claimed.
+fn around(
+    item: &Dot,
+    after: Option<&str>,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<LinksPage, String> {
+    let center = links::inspect(item, &[], lookup)?;
+    let mut near = BTreeSet::new();
+    if item.as_str().starts_with("jmdict:") {
+        for (kind, ability, end) in [
+            ("same-sound", "listening", "sound"),
+            ("same-form", "meaning", "form"),
+        ] {
+            let Some(text) = shown(&center, ability, end) else {
+                continue;
+            };
+            if let Some(found) = lookup(&format!("form/{text}"))? {
+                let found = Vec::<Candidate>::deserialize(found.as_ref())
+                    .map_err(|error| error.to_string())?;
+                let others = found.into_iter().filter(|other| other.id != item.as_str());
+                near.extend(others.map(|other| (other.id, kind, ability)));
+            }
+        }
+        for character in shown(&center, "meaning", "form")
+            .unwrap_or_default()
+            .chars()
+        {
+            let point = format!("{:x}", u32::from(character));
+            if lookup(&format!("{CHARACTERS}{point}"))?.is_some() {
+                near.insert((format!("kanjidic:{point}"), "written-with", "meaning"));
+            }
+        }
+    }
+    let name = |(id, kind, _): &(String, &str, &str)| format!("{id} {kind}");
+    let mut rest = near
+        .iter()
+        .filter(|near| after.is_none_or(|after| name(near).as_str() > after));
+    let (mut items, mut bridges, mut last) = (Vec::<Item>::new(), Vec::new(), None);
+    for near in rest.by_ref().take(PAGE) {
+        let (id, kind, ability) = near;
+        let id = Dot::parse(id).map_err(|error| error.to_string())?;
+        if !items.iter().any(|item| item.item == id) {
+            items.push(links::inspect(&id, &[], lookup)?);
+        }
+        let other = items.iter().find(|item| item.item == id);
+        let ends = (
+            main(&center, ability),
+            other.and_then(|item| main(item, ability)),
+        );
+        if let (Some(from), Some(to)) = ends {
+            bridges.push(Bridge {
+                kind: (*kind).into(),
+                from: from.clone(),
+                to: to.clone(),
+                helps: None,
+                confuses: None,
+            });
+        }
+        last = Some(name(near));
+    }
+    let next = rest.next().and(last);
+    Ok(LinksPage {
+        items,
+        bridges,
+        next,
+        total: None,
+    })
+}
+
+#[cfg(test)]
+#[path = "calls_tests.rs"]
+mod tests;

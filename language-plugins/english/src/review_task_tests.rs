@@ -57,7 +57,7 @@ fn canonical_requested_subset_uses_dictionary_and_self_report_contract() {
 #[test]
 fn canonical_all_requested_keys_have_exact_disjoint_coverage() {
     // Given both supported non-audio directions.
-    let value = input(&["meaning", "written-recognition"]);
+    let value = input(&["meaning", "spelling"]);
     let request: TaskInput = serde_json::from_value(value.clone()).unwrap();
     // When generating the canonical tasks.
     let output: TaskOutput = serde_json::from_value(generate(value, &lookup).unwrap()).unwrap();
@@ -99,14 +99,14 @@ fn canonical_all_requested_keys_have_exact_disjoint_coverage() {
 #[test]
 fn canonical_answer_disclosures_follow_each_revealed_direction() {
     // Given both lexical directions.
-    let value = input(&["meaning", "written-recognition"]);
+    let value = input(&["meaning", "spelling"]);
     // When generating full answers independently of the cue disclosures.
     let output: TaskOutput = serde_json::from_value(generate(value, &lookup).unwrap()).unwrap();
     // Then answer reveal names only what that answer actually discloses.
     for task in output.tasks {
         let (cue_capability, answer_capability, answer) = match task.probe.direction {
-            ReviewDirection::Written => ("written-recognition", "meaning", "a feline"),
-            ReviewDirection::Focused => ("meaning", "written-recognition", "cat"),
+            ReviewDirection::Written => ("spelling", "meaning", "a feline"),
+            ReviewDirection::Focused => ("meaning", "spelling", "cat"),
             ReviewDirection::Audio => panic!("no canonical audio binding"),
         };
         assert_eq!(task.probe.answer, answer);
@@ -168,7 +168,7 @@ fn canonical_foreign_unknown_and_mismatched_targets_are_rejected() {
 #[test]
 fn canonical_definition_that_discloses_written_answer_is_rejected() {
     // Given the requested written answer already appears in its dictionary cue.
-    let value = input(&["written-recognition"]);
+    let value = input(&["spelling"]);
     let revealing = |key: &str| {
         if key == "sense/n:0001" {
             Ok(Some(json!({"pos":"noun","definition":"a cat is a feline"})))

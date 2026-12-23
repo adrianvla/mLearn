@@ -17,7 +17,7 @@ use mlearn_language_sdk::{
 use std::rc::Rc;
 
 const CHOICE_VALIDATOR: &str = "written-form-choice";
-const CHOICE_ROW: &str = "written-recognition";
+const CHOICE_ROW: &str = "spelling";
 
 fn lexical(
     target_id: &str,
@@ -44,7 +44,11 @@ fn lexical(
 
 // The task identity carries everything the validator needs to re-derive the answer.
 fn choice_id(target: &str, choice: &ChoiceRequest) -> String {
-    format!("choice/{}/{target}/{}", choice.seed, choice.distractors.join("+"))
+    format!(
+        "choice/{}/{target}/{}",
+        choice.seed,
+        choice.distractors.join("+")
+    )
 }
 
 fn parse_choice_id(id: &str) -> Option<(String, ChoiceRequest)> {
@@ -73,13 +77,19 @@ fn choose(
         .iter()
         .map(|id| lexical(id, lookup).map(|entry| entry.headword))
         .collect::<Result<Vec<_>, _>>()?;
-    labels.insert(choice.answer_position(target), lexical(target, lookup)?.headword);
+    labels.insert(
+        choice.answer_position(target),
+        lexical(target, lookup)?.headword,
+    );
     task.probe.id = choice_id(target, choice);
     task.task.response_spec = ResponseSpec::ChoiceId {
         options: labels
             .into_iter()
             .enumerate()
-            .map(|(index, label)| ChoiceOption { id: (index + 1).to_string(), label })
+            .map(|(index, label)| ChoiceOption {
+                id: (index + 1).to_string(),
+                label,
+            })
             .collect(),
     };
     task.task.validator_id = Some(CHOICE_VALIDATOR.into());
@@ -92,7 +102,8 @@ pub(crate) fn validate(
     value: Value,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Value, String> {
-    let input: ValidationInput = serde_json::from_value(value).map_err(|error| error.to_string())?;
+    let input: ValidationInput =
+        serde_json::from_value(value).map_err(|error| error.to_string())?;
     input.validate(PACKAGE).map_err(|error| error.to_string())?;
     let (target, choice) = parse_choice_id(&input.task_id)
         .filter(|_| input.validator_id == CHOICE_VALIDATOR && input.task_revision == 1)
@@ -118,7 +129,10 @@ pub(crate) fn validate(
     let [task] = generated.tasks.as_slice() else {
         return Err("Unknown Japanese checked task".into());
     };
-    input.response.validate(&task.task.response_spec).map_err(|error| error.to_string())?;
+    input
+        .response
+        .validate(&task.task.response_spec)
+        .map_err(|error| error.to_string())?;
     let TaskResponse::ChoiceId { id } = &input.response else {
         return Err("A checked choice takes one option".into());
     };
@@ -132,9 +146,15 @@ pub(crate) fn validate(
         task_id: input.task_id.clone(),
         task_revision: input.task_revision,
         validator_id: input.validator_id.clone(),
-        outcomes: vec![ValidationOutcome { target_id: CHOICE_ROW.into(), result, reason: reason.into() }],
+        outcomes: vec![ValidationOutcome {
+            target_id: CHOICE_ROW.into(),
+            result,
+            reason: reason.into(),
+        }],
     };
-    output.validate(&input, &[CHOICE_ROW]).map_err(|error| error.to_string())?;
+    output
+        .validate(&input, &[CHOICE_ROW])
+        .map_err(|error| error.to_string())?;
     serde_json::to_value(output).map_err(|error| error.to_string())
 }
 
@@ -169,7 +189,7 @@ pub(crate) fn generate(
         // Record the entire revealed answer before narrowing the tested rows.
         let answer_supplied = [
             (
-                "written-recognition",
+                "spelling",
                 !entry.headword.is_empty() && probe.answer.contains(&entry.headword),
             ),
             (

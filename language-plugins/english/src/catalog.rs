@@ -17,7 +17,7 @@ fn scope_id(pos: &str) -> String {
 pub(super) fn description() -> CollectionDescription {
     CollectionDescription {
         calibration_capabilities: Some(
-            std::iter::once(format!("{PACKAGE}:written-recognition"))
+            std::iter::once(format!("{PACKAGE}:spelling"))
                 .chain(
                     grammar::capabilities()
                         .into_iter()
@@ -116,7 +116,7 @@ pub(super) fn page(
             let entry = inspect(id, lookup)?;
             // A plain headword does not identify one WordNet sense. Only the
             // definition-to-written-form direction is eligible for cold calibration.
-            let written = format!("{PACKAGE}:written-recognition");
+            let written = format!("{PACKAGE}:spelling");
             let calibration_capabilities = Some(
                 entry
                     .canonical_practice_capabilities
@@ -224,7 +224,7 @@ mod tests {
         assert_eq!(first.items[1].summary.target_id, "wn30:n:00000001:alpha");
         assert_eq!(
             first.items[1].calibration_capabilities,
-            Some(vec![format!("{PACKAGE}:written-recognition")])
+            Some(vec![format!("{PACKAGE}:spelling")])
         );
         assert!(
             !description()

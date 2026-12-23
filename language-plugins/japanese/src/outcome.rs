@@ -3,8 +3,9 @@
 //! as unsupplied, and the checks are package-derived practice forms, not test forms.
 use super::{presentation, PACKAGE};
 use mlearn_core::{
-    AssessmentBlueprint, AssessmentChoice, AssessmentFeedback, AssessmentGrading, AssessmentSection,
-    OutcomeDefinition, OutcomeGroup, OutcomeMember, OutcomeProvenance, OutcomeRequirement,
+    AssessmentBlueprint, AssessmentChoice, AssessmentFeedback, AssessmentGrading,
+    AssessmentSection, OutcomeDefinition, OutcomeGroup, OutcomeMember, OutcomeProvenance,
+    OutcomeRequirement,
 };
 
 const CHECK_ITEMS: u32 = 10;
@@ -21,7 +22,10 @@ fn id(name: &str) -> String {
 fn check(level: u32, timed: bool) -> AssessmentBlueprint {
     let label = presentation::vocabulary_level(level).label;
     AssessmentBlueprint {
-        id: id(&format!("{}-n{level}", if timed { "timed" } else { "check" })),
+        id: id(&format!(
+            "{}-n{level}",
+            if timed { "timed" } else { "check" }
+        )),
         label: if timed {
             format!("{label} timed vocabulary check")
         } else {
@@ -31,13 +35,15 @@ fn check(level: u32, timed: bool) -> AssessmentBlueprint {
             id: id(&format!("section-n{level}")),
             label: format!("{label} vocabulary"),
             group: id(&format!("vocabulary-n{level}")),
-            capability: format!("{PACKAGE}:written-recognition"),
+            capability: format!("{PACKAGE}:spelling"),
             items: CHECK_ITEMS,
             minimum_correct: None,
         }],
         time_limit_seconds: timed.then_some(CHECK_SECONDS),
         grading: AssessmentGrading::SelfGraded,
-        choice: Some(AssessmentChoice { options: CHECK_OPTIONS }),
+        choice: Some(AssessmentChoice {
+            options: CHECK_OPTIONS,
+        }),
         feedback: AssessmentFeedback::AnswerAfterEachResponse,
         attribution: CHECK_SOURCE.into(),
     }
@@ -48,7 +54,9 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
     let unsupplied = |name: &str, label: &str, reason: &str| OutcomeGroup {
         id: id(name),
         label: label.into(),
-        member: OutcomeMember::Unsupplied { reason: reason.into() },
+        member: OutcomeMember::Unsupplied {
+            reason: reason.into(),
+        },
     };
     let mut groups: Vec<_> = levels
         .clone()
@@ -57,14 +65,29 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
             OutcomeGroup {
                 id: id(&format!("vocabulary-n{level}")),
                 label: format!("{} vocabulary", value.label),
-                member: OutcomeMember::Level { scale_id: value.scale_id, level: value.level },
+                member: OutcomeMember::Level {
+                    scale_id: value.scale_id,
+                    level: value.level,
+                },
             }
         })
         .collect();
     groups.extend([
-        unsupplied("kanji", "Kanji by level", "This package has no level list for characters"),
-        unsupplied("grammar", "Grammar", "This package supplies no grammar items"),
-        unsupplied("listening", "Listening", "This package has no listening tasks"),
+        unsupplied(
+            "kanji",
+            "Kanji by level",
+            "This package has no level list for characters",
+        ),
+        unsupplied(
+            "grammar",
+            "Grammar",
+            "This package supplies no grammar items",
+        ),
+        unsupplied(
+            "listening",
+            "Listening",
+            "This package has no listening tasks",
+        ),
     ]);
     OutcomeDefinition {
         id: id("vocabulary"),
@@ -75,14 +98,21 @@ pub(super) fn reference_vocabulary() -> OutcomeDefinition {
             .clone()
             .map(|level| OutcomeRequirement {
                 id: id(&format!("recognize-n{level}")),
-                label: format!("Recognize {} vocabulary in writing", presentation::vocabulary_level(level).label),
+                label: format!(
+                    "Recognize {} vocabulary in writing",
+                    presentation::vocabulary_level(level).label
+                ),
                 groups: vec![id(&format!("vocabulary-n{level}"))],
-                capability: format!("{PACKAGE}:written-recognition"),
+                capability: format!("{PACKAGE}:spelling"),
             })
             .collect(),
-        assessments: levels.flat_map(|level| [check(level, false), check(level, true)]).collect(),
+        assessments: levels
+            .flat_map(|level| [check(level, false), check(level, true)])
+            .collect(),
         groups,
-        limitations: "Results are practice evidence; they are not JLPT scores and do not predict a pass.".into(),
+        limitations:
+            "Results are practice evidence; they are not JLPT scores and do not predict a pass."
+                .into(),
     }
 }
 
@@ -101,11 +131,23 @@ mod tests {
             .partition(|group| matches!(group.member, OutcomeMember::Level { .. }));
         assert_eq!((levels.len(), unsupplied.len()), (5, 3));
         for group in levels {
-            let OutcomeMember::Level { scale_id, level } = &group.member else { unreachable!() };
-            assert!(catalog.levels.iter().any(|value| &value.scale_id == scale_id && &value.level == level));
+            let OutcomeMember::Level { scale_id, level } = &group.member else {
+                unreachable!()
+            };
+            assert!(catalog
+                .levels
+                .iter()
+                .any(|value| &value.scale_id == scale_id && &value.level == level));
         }
-        assert!(outcome.assessments.iter().all(|check| check.grading == AssessmentGrading::SelfGraded
-            && check.choice == Some(AssessmentChoice { options: CHECK_OPTIONS })
-            && check.sections.iter().all(|section| section.minimum_correct.is_none())));
+        assert!(outcome.assessments.iter().all(|check| check.grading
+            == AssessmentGrading::SelfGraded
+            && check.choice
+                == Some(AssessmentChoice {
+                    options: CHECK_OPTIONS
+                })
+            && check
+                .sections
+                .iter()
+                .all(|section| section.minimum_correct.is_none())));
     }
 }

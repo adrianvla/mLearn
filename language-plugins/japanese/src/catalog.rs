@@ -24,7 +24,7 @@ pub(super) fn description() -> CollectionDescription {
     CollectionDescription {
         calibration_capabilities: Some(vec![
             format!("{PACKAGE}:reading"),
-            format!("{PACKAGE}:written-recognition"),
+            format!("{PACKAGE}:spelling"),
         ]),
         capabilities: capabilities(),
         kinds: vec![
@@ -67,10 +67,7 @@ pub(super) fn description() -> CollectionDescription {
 }
 
 fn calibration_capabilities(entry: &LexicalEntry) -> Vec<String> {
-    let supported = [
-        format!("{PACKAGE}:reading"),
-        format!("{PACKAGE}:written-recognition"),
-    ];
+    let supported = [format!("{PACKAGE}:reading"), format!("{PACKAGE}:spelling")];
     entry
         .canonical_practice_capabilities
         .as_deref()
@@ -317,8 +314,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .iter()
-            .all(|id| id == &format!("{PACKAGE}:reading")
-                || id == &format!("{PACKAGE}:written-recognition")));
+            .all(|id| id == &format!("{PACKAGE}:reading") || id == &format!("{PACKAGE}:spelling")));
         assert_eq!(last.items[0].kind, format!("{PACKAGE}:character"));
         assert!(!last.items[0].capabilities.is_empty());
         assert!(last.items[0].levels.is_empty());

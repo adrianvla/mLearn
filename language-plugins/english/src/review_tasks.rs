@@ -37,7 +37,7 @@ pub(crate) fn generate(
     }) {
         let answer = probe.answer.to_lowercase();
         let answer_supplied = [
-            ("written-recognition", entry.headword.as_str()),
+            ("spelling", entry.headword.as_str()),
             ("meaning", entry.definition.trim()),
         ]
         .into_iter()

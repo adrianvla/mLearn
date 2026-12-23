@@ -1,0 +1,160 @@
+//! What is in a text: each word with its place, its spelling and its sound.
+use super::{found_entries, links, presentation};
+use crate::Token;
+use mlearn_core::{
+    history::Dot,
+    package::{Found, FoundItem, ReadPage, ReadRequest},
+};
+use mlearn_language_sdk::serde_json::{self, Value};
+use std::rc::Rc;
+
+const MAX_PIECES: usize = 16;
+const MAX_PIECE_BYTES: usize = 2048;
+const MAX_BYTES: usize = 8192;
+const MAX_WORDS: usize = 512;
+
+pub(super) fn read(
+    request: &ReadRequest,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<ReadPage, String> {
+    let bytes: usize = request.content.iter().map(|piece| piece.v.len()).sum();
+    if request.content.len() > MAX_PIECES
+        || bytes > MAX_BYTES
+        || request
+            .content
+            .iter()
+            .any(|piece| piece.v.len() > MAX_PIECE_BYTES)
+    {
+        return Err("Too much text at once".into());
+    }
+    let mut words = 0;
+    let mut found = Vec::with_capacity(request.content.len());
+    for piece in &request.content {
+        if piece.ch != "text" {
+            return Err("Japanese is read from text".into());
+        }
+        let tokens = analyze(&piece.v)?;
+        words += tokens.len();
+        if words > MAX_WORDS {
+            return Err("Too many words at once".into());
+        }
+        found.push(piece_of(&piece.v, &tokens, lookup)?);
+    }
+    Ok(ReadPage { found })
+}
+
+fn piece_of(
+    text: &str,
+    tokens: &[Token],
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Vec<Found>, String> {
+    let mut out = Vec::with_capacity(tokens.len());
+    let mut end = 0;
+    for token in tokens {
+        // One sign can stand for several words. The added ones have no place of their own.
+        if token.start == token.end {
+            continue;
+        }
+        if token.start < end || text.get(token.start..token.end) != Some(&token.surface) {
+            return Err("The analyzer returned a place outside the text".into());
+        }
+        end = token.end;
+        let entries = found_entries(token, lookup)?;
+        let ids: Vec<_> = entries.iter().map(|(id, _)| id.clone()).collect();
+        let presentation = presentation::token(token, &ids, lookup)?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| error.to_string())?;
+        if entries.is_empty() && presentation.is_none() {
+            continue;
+        }
+        let items = entries
+            .into_iter()
+            .map(|(id, sound)| {
+                Ok(FoundItem {
+                    item: Dot::parse(&id).map_err(|error| error.to_string())?,
+                    // The spelling in the text, not the one the analyzer would prefer.
+                    dots: vec![links::form_dot(&token.lemma)?, links::sound_dot(&sound)?],
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let place = |at: usize| u32::try_from(at).map_err(|error| error.to_string());
+        let category = token.pos.first().map_or("", String::as_str);
+        out.push(Found {
+            items,
+            places: vec![(place(token.start)?, place(token.end)?)],
+            of: Vec::new(),
+            clean: token.display_text.clone(),
+            content: !token.oov
+                && matches!(
+                    category,
+                    "名詞" | "動詞" | "形容詞" | "形状詞" | "形容動詞" | "副詞"
+                ),
+            presentation,
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mlearn_language_sdk::serde_json::json;
+
+    fn token(surface: &str, start: usize, lemma: &str, normalized: &str) -> Token {
+        Token {
+            start,
+            end: start + surface.len(),
+            surface: surface.into(),
+            display_text: None,
+            lemma: lemma.into(),
+            normalized: normalized.into(),
+            reading: "アッ".into(),
+            pos: ["動詞", "一般", "*", "*", "五段-ワア行"]
+                .map(String::from)
+                .into(),
+            oov: false,
+        }
+    }
+
+    #[test]
+    fn a_word_is_found_with_the_spelling_that_is_there() {
+        let request: ReadRequest =
+            serde_json::from_value(json!({"content": [{"ch": "text", "v": "と逢っ"}]})).unwrap();
+        let lookup = |key: &str| {
+            Ok(matches!(key, "form/会う" | "form/逢う").then(|| {
+                Rc::new(json!([{"id": "jmdict:1198180", "reading": "あう", "pos": ["Godan verb with 'u' ending"]}]))
+            }))
+        };
+        let mut analyze = |_: &str| Ok(vec![token("逢っ", 3, "逢う", "会う")]);
+        let page = read(&request, &mut analyze, &lookup).unwrap();
+        let [found] = page.found[0].as_slice() else {
+            panic!("one word")
+        };
+        assert_eq!(found.places, [(3, 9)]);
+        assert_eq!(found.items.len(), 1);
+        let dots = [
+            links::form_dot("逢う").unwrap(),
+            links::sound_dot("あう").unwrap(),
+        ];
+        assert_eq!(found.items[0].dots, dots);
+        assert!(found.content);
+    }
+
+    #[test]
+    fn too_much_or_another_channel_is_refused() {
+        let refused = |content: Value| {
+            let request = serde_json::from_value(json!({"content": content})).unwrap();
+            read(&request, &mut |_: &str| Ok(vec![]), &|_: &str| Ok(None)).unwrap_err()
+        };
+        assert_eq!(
+            refused(json!([{"ch": "text", "v": "あ".repeat(700)}])),
+            "Too much text at once"
+        );
+        assert_eq!(
+            refused(json!([{"ch": "sound", "v": "clip"}])),
+            "Japanese is read from text"
+        );
+    }
+}

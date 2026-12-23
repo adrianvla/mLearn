@@ -11,8 +11,8 @@
 //!
 //! Every output has a `check` that the host runs before anything else sees it.
 use crate::{
-    CollectionDescription, LevelScale, LexicalSense, LinguisticPresentation, ResponseSpec,
-    TextColoring,
+    CollectionDescription, CollectionLevelMembership, LevelScale, LexicalSense,
+    LinguisticPresentation, ResponseSpec, TextColoring,
     history::{
         Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
     },
@@ -199,6 +199,11 @@ impl ItemLink {
     }
 }
 
+record!(Listed {
+    kind: String,
+    scopes: Vec<String>,
+    levels: Vec<CollectionLevelMembership>,
+});
 record!(
     /// Something a learner can look up, with everything that can be known about it.
     Item {
@@ -207,6 +212,9 @@ record!(
         label: String,
         shown: Vec<Shown>,
         links: Vec<ItemLink>,
+        /// Where lists put it, in the names of the catalog.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        listed: Option<Listed>,
         /// The link that stands for each ability in lists and colours.
         main: BTreeMap<String, LinkEnd>,
         /// Some links were left out, such as rare forms. They come when `seen` names them.
@@ -238,6 +246,9 @@ record!(LinksPage {
     bridges: Vec<Bridge>,
     /// Set if something was left out.
     next: Option<String>,
+    /// How many items the whole list has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    total: Option<u32>,
 });
 
 impl LinksPage {
@@ -326,6 +337,12 @@ record!(
         /// The other entries of the same piece this one is built from.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         of: Vec<u32>,
+        /// The same content written cleanly, such as without half-width signs.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        clean: Option<String>,
+        /// It carries meaning by itself, so its meaning is worth showing nearby.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        content: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         presentation: Option<LinguisticPresentation>,
     }

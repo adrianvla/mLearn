@@ -19,7 +19,7 @@ const PACKAGE: &str = "org.mlearn.english";
 fn capabilities() -> Vec<Capability> {
     vec![
         Capability {
-            id: "org.mlearn.english:written-recognition".into(),
+            id: "org.mlearn.english:spelling".into(),
             label: "Written recognition".into(),
         },
         Capability {

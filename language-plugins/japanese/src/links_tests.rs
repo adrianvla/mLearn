@@ -45,6 +45,7 @@ fn met(seen: &[&str]) -> Item {
         items: vec![item],
         bridges: vec![],
         next: None,
+        total: None,
     };
     description().check().unwrap();
     page.check(&description()).unwrap();

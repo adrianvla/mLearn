@@ -154,7 +154,7 @@ pub(super) fn compose(input: Content<'_>) -> Vec<ReviewProbe> {
         .collect::<Vec<_>>()
         .join("\n");
     if !input.phrase.trim().is_empty() && !targets.is_empty() {
-        let mut supplied: Vec<_> = key("written-recognition").into_iter().collect();
+        let mut supplied: Vec<_> = key("spelling").into_iter().collect();
         if !hidden_reading && !reading.is_empty() {
             supplied.extend(key("reading"));
         }
@@ -169,13 +169,13 @@ pub(super) fn compose(input: Content<'_>) -> Vec<ReviewProbe> {
             required_media: None,
         });
     }
-    if supported("written-recognition")
+    if supported("spelling")
         && !input.phrase.trim().is_empty()
         && !meaning.is_empty()
         && !meaning.contains(input.phrase)
         && (reading.is_empty() || !supplies_reading(meaning))
     {
-        let mut targets = vec![row("written-recognition", "Written form")];
+        let mut targets = vec![row("spelling", "Written form")];
         if hidden_reading {
             targets.push(row("reading", "Reading"));
         }

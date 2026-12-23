@@ -7,9 +7,10 @@ use super::{
 use mlearn_core::{
     history::{Dot, End, EndMeaning, Link, LinkEnd, Shown},
     package::{
-        Ability, Channel, EndKind, Item, ItemLink, LinkKind, OwnContent, Situation, Unit, MAX_LINKS,
+        Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, OwnContent, Situation, Unit,
+        MAX_LINKS,
     },
-    LexicalEntry,
+    CollectionLevelMembership, LexicalEntry,
 };
 use mlearn_language_sdk::serde_json::{self, Value};
 use sha2::{Digest, Sha256};
@@ -206,26 +207,49 @@ pub(super) fn own(own: &OwnContent) -> Result<(Vec<ItemLink>, Vec<LinkEnd>), Str
         Ok((dot(&["own", &own.id, name])?, shown(channel, text.trim())))
     };
     let given = |text: &str| !text.trim().is_empty();
-    let spoken = if given(&own.reading) { &own.reading } else { &own.phrase };
+    let spoken = if given(&own.reading) {
+        &own.reading
+    } else {
+        &own.phrase
+    };
     let form = end_of("form", TEXT, &own.phrase)?;
     let sound = end_of("sound", SOUND, spoken)?;
     let sense = end_of("sense", TEXT, &own.meaning)?;
     let (written, read) = (given(&own.phrase), given(&own.reading));
     let mut all = Vec::new();
     for (kind, there, first, second) in [
-        ("written", written && given(&own.meaning), ("form", &form), ("sense", &sense)),
-        ("reading", written && read, ("form", &form), ("sound", &sound)),
-        ("heard", given(spoken) && given(&own.meaning), ("sound", &sound), ("sense", &sense)),
+        (
+            "written",
+            written && given(&own.meaning),
+            ("form", &form),
+            ("sense", &sense),
+        ),
+        (
+            "reading",
+            written && read,
+            ("form", &form),
+            ("sound", &sound),
+        ),
+        (
+            "heard",
+            given(spoken) && given(&own.meaning),
+            ("sound", &sound),
+            ("sense", &sense),
+        ),
     ] {
         if there {
-            let ends = [first, second].map(|(name, (dot, shown))| (name, dot.clone(), shown.clone()));
+            let ends =
+                [first, second].map(|(name, (dot, shown))| (name, dot.clone(), shown.clone()));
             all.push(link(&["own", &own.id, kind], kind, ends, None)?);
         }
     }
     let mut main = Vec::new();
     for ability in abilities()? {
         let link = all.iter().find(|link| link.kind == ability.kind);
-        main.extend(link.map(|link| LinkEnd { link: link.link.clone(), end: ability.end }));
+        main.extend(link.map(|link| LinkEnd {
+            link: link.link.clone(),
+            end: ability.end,
+        }));
     }
     Ok((all, main))
 }
@@ -394,7 +418,27 @@ fn word_links(
     Ok(Links { all, more })
 }
 
-fn item(entry: LexicalEntry, links: Links, attribution: &str) -> Result<Item, String> {
+fn listed(kind: &str, scope: &str, levels: BTreeSet<u32>) -> Listed {
+    let levels = levels.into_iter().map(|level| {
+        let level = presentation::vocabulary_level(level);
+        CollectionLevelMembership {
+            scale_id: level.scale_id,
+            level: level.level,
+        }
+    });
+    Listed {
+        kind: format!("{PACKAGE}:{kind}"),
+        scopes: vec![format!("{PACKAGE}:{scope}")],
+        levels: levels.collect(),
+    }
+}
+
+fn item(
+    entry: LexicalEntry,
+    links: Links,
+    listed: Listed,
+    attribution: &str,
+) -> Result<Item, String> {
     let Links { mut all, mut more } = links;
     let mut main = BTreeMap::new();
     for ability in abilities()? {
@@ -419,6 +463,7 @@ fn item(entry: LexicalEntry, links: Links, attribution: &str) -> Result<Item, St
         links: all,
         main,
         more,
+        listed: Some(listed),
         senses: entry.senses.unwrap_or_default(),
         presentation: entry.presentation,
         attribution: attribution.into(),
@@ -440,6 +485,7 @@ pub(super) fn inspect(
         return item(
             parsed(entry)?,
             links_of_character(links)?,
+            listed("character", "kanjidic", BTreeSet::new()),
             characters::ATTRIBUTION,
         );
     }
@@ -458,8 +504,18 @@ pub(super) fn inspect(
     } else {
         word_links(&entry, seen, lookup)?
     };
-    let (shown, _) = inspect_entry(target.as_str(), record, lookup)?;
-    item(parsed(shown)?, links, ATTRIBUTION)
+    let (shown, levels) = inspect_entry(target.as_str(), record, lookup)?;
+    let kind = if target.as_str() == super::SOURCE_METADATA_TARGET {
+        "source-metadata"
+    } else {
+        "dictionary-entry"
+    };
+    item(
+        parsed(shown)?,
+        links,
+        listed(kind, "jmdict", levels),
+        ATTRIBUTION,
+    )
 }
 
 /// What a character is read as and means by itself. It is never the word written with it.

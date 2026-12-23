@@ -285,43 +285,56 @@ fn check(device: &Device, seed: u64) -> Vec<String> {
     quick
 }
 
+/// Every history has databases of its own, so they can run side by side.
+const THREADS: u64 = 4;
+
+fn random_history(seed: u64) {
+    let mut dice = Dice(seed);
+    let offs = [0, 0, 90_000, -90_000, 3 * DAY, -3 * DAY, 400 * DAY];
+    let devices = [device(dice.pick(&offs)), device(dice.pick(&offs))];
+    let mut now = START;
+    for step in 0..6 + dice.below(20) {
+        now += dice.pick(&[0, 1, 5_000, DAY]);
+        let one = dice.below(2);
+        if dice.below(8) == 0 {
+            send(&mut dice, &devices[one], &devices[1 - one]);
+        } else {
+            let id = EventId::of("random", &[&seed.to_string(), &step.to_string()]);
+            act(&mut dice, &devices[one], &id, now);
+        }
+        if dice.below(4) == 0 {
+            check(&devices[one], seed);
+        }
+    }
+    // The second pass brings an erasure back to a device that was asked first.
+    for (from, to) in [(0, 1), (1, 0), (0, 1)] {
+        send(&mut dice, &devices[from], &devices[to]);
+    }
+    assert_eq!(
+        texts(&devices[0].db),
+        texts(&devices[1].db),
+        "seed {seed}: other events"
+    );
+    assert_eq!(
+        check(&devices[0], seed),
+        check(&devices[1], seed),
+        "seed {seed}: other states"
+    );
+}
+
 #[test]
 fn quick_updates_equal_a_full_recalculation_for_random_histories() {
     // A longer run sets HISTORIES; the seed of a failure is in its message.
     let histories = std::env::var("HISTORIES").map_or(2_000, |n| n.parse().expect("a number"));
-    for seed in 0..histories {
-        let mut dice = Dice(seed);
-        let offs = [0, 0, 90_000, -90_000, 3 * DAY, -3 * DAY, 400 * DAY];
-        let devices = [device(dice.pick(&offs)), device(dice.pick(&offs))];
-        let mut now = START;
-        for step in 0..6 + dice.below(20) {
-            now += dice.pick(&[0, 1, 5_000, DAY]);
-            let one = dice.below(2);
-            if dice.below(8) == 0 {
-                send(&mut dice, &devices[one], &devices[1 - one]);
-            } else {
-                let id = EventId::of("random", &[&seed.to_string(), &step.to_string()]);
-                act(&mut dice, &devices[one], &id, now);
-            }
-            if dice.below(4) == 0 {
-                check(&devices[one], seed);
-            }
+    std::thread::scope(|scope| {
+        for first in 0..THREADS {
+            scope.spawn(move || {
+                (first..histories)
+                    .step_by(THREADS as usize)
+                    .for_each(random_history)
+            });
         }
-        // The second pass brings an erasure back to a device that was asked first.
-        for (from, to) in [(0, 1), (1, 0), (0, 1)] {
-            send(&mut dice, &devices[from], &devices[to]);
-        }
-        assert_eq!(
-            texts(&devices[0].db),
-            texts(&devices[1].db),
-            "seed {seed}: other events"
-        );
-        assert_eq!(
-            check(&devices[0], seed),
-            check(&devices[1], seed),
-            "seed {seed}: other states"
-        );
-    }
+    });
 }
 
 fn say_known(device: &Device, id: &str, t: i64) -> EventId {

@@ -12,6 +12,8 @@ use std::{
 };
 #[path = "ask.rs"]
 mod ask;
+#[path = "calls.rs"]
+mod calls;
 #[path = "catalog.rs"]
 mod catalog;
 #[path = "characters.rs"]
@@ -26,6 +28,8 @@ mod ocr;
 mod outcome;
 #[path = "presentation.rs"]
 mod presentation;
+#[path = "read.rs"]
+mod read;
 #[path = "review.rs"]
 mod review;
 
@@ -49,7 +53,7 @@ fn initialize() -> Result<(), String> {
     )?;
     let engine =
         JapaneseEngine::from_verified_dictionary_bytes(bytes).map_err(|e| e.to_string())?;
-    let metadata = read("metadata")?.ok_or("JMdict metadata missing")?;
+    let metadata = read_record("metadata")?.ok_or("JMdict metadata missing")?;
     validate_lexicon_metadata(&metadata)?;
     ENGINE.with(|owner| *owner.borrow_mut() = Some(engine));
     Ok(())
@@ -67,7 +71,7 @@ fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
 }
 fn capabilities() -> Vec<Capability> {
     [
-        ("written-recognition", "Written recognition"),
+        ("spelling", "Written recognition"),
         ("meaning", "Meaning"),
         ("reading", "Reading"),
         ("listening", "Listening recognition"),
@@ -87,7 +91,7 @@ fn dictionary_capabilities(target: &str) -> Vec<Capability> {
     }
 }
 
-fn read(key: &str) -> Result<Option<Value>, String> {
+fn read_record(key: &str) -> Result<Option<Value>, String> {
     mlearn_language_sdk::resource_get("lexicon.sqlite", key)?
         .map(|bytes| {
             if key == "metadata" {
@@ -145,10 +149,21 @@ fn candidates(
     token: &Token,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Vec<String>, String> {
+    Ok(found_entries(token, lookup)?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect())
+}
+
+/// The entries a word can be, each with the reading it was found under.
+fn found_entries(
+    token: &Token,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Vec<(String, String)>, String> {
     if token.oov {
         return Ok(vec![]);
     }
-    let mut targets = Vec::new();
+    let mut targets: Vec<(String, String)> = Vec::new();
     // Prefer the tokenizer's normalized spelling over same-reading homographs
     // from the dictionary form. Keep every alternative as a separate identity.
     for (index, form) in [token.normalized.as_str(), token.lemma.as_str()]
@@ -177,9 +192,9 @@ fn candidates(
                     !uninflected || hiragana(&token.reading) == hiragana(&candidate.reading);
                 if reading_matches
                     && compatible(&token.pos, &candidate.pos)
-                    && !targets.contains(&candidate.id)
+                    && !targets.iter().any(|(id, _)| *id == candidate.id)
                 {
-                    targets.push(candidate.id);
+                    targets.push((candidate.id, candidate.reading));
                 }
             }
         }
@@ -390,28 +405,64 @@ fn validate_entry(target: &str, value: Value) -> Result<DictionaryEntry, String>
     Ok(entry)
 }
 
+fn level_scales() -> Value {
+    json!([{"id":format!("{PACKAGE}:jlpt-vocabulary"),"label":"JLPT vocabulary","attribution":"Reference JLPT vocabulary list, 1788f9c7; not an official syllabus"}])
+}
+
+/// v2's coloured prosody: the melody colour blended with the part-of-speech colour, faded 82%
+/// toward plain text once the learner has shown the word, kept at 40% ink.
+fn text_coloring() -> Value {
+    json!({"layers":[{"property":"contour","weight":1.0},
+        {"property":format!("property:{PACKAGE}:part-of-speech"),"weight":0.5}],"knownFade":0.82,"ink":0.4})
+}
+
+/// Looks every record up once during a call.
+fn remembering() -> impl Fn(&str) -> Result<Option<Rc<Value>>, String> {
+    let cache = RefCell::new(BTreeMap::<String, Option<Rc<Value>>>::new());
+    move |key: &str| {
+        if let Some(value) = cache.borrow().get(key) {
+            return Ok(value.clone());
+        }
+        let value = read_record(key)?.map(Rc::new);
+        if cache.borrow().len() < 128 {
+            cache.borrow_mut().insert(key.into(), value.clone());
+        }
+        Ok(value)
+    }
+}
+
+fn analyze(text: &str) -> Result<Vec<Token>, String> {
+    ENGINE.with(|owner| {
+        let mut owner = owner.borrow_mut();
+        let engine = owner.as_mut().ok_or("Japanese engine not initialized")?;
+        engine.analyze(text).map_err(|error| error.to_string())
+    })
+}
+
 fn handle(call: Call) -> Result<Value, String> {
+    if calls::NAMES.contains(&call.capability.as_str()) {
+        let keys = |prefix: &str, after: Option<&str>, limit: usize| {
+            mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
+        };
+        let (mut analyze, lookup) = (analyze, remembering());
+        return calls::handle(&call.capability, call.input, &mut analyze, &lookup, &keys);
+    }
     match call.capability.as_str() {
         "image.ocr.profile.v1" => Ok(ocr::profile()),
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
-        "learning.probes.v1" => review::generate(call.input, &read),
-        "learning.probes.v2" => review::generate_tasks(call.input, &read),
-        "learning.validate.v1" => review::validate_task(call.input, &read),
+        "learning.probes.v1" => review::generate(call.input, &read_record),
+        "learning.probes.v2" => review::generate_tasks(call.input, &read_record),
+        "learning.validate.v1" => review::validate_task(call.input, &read_record),
         "language.describe.v1" => Ok(
             json!({"language":"ja","label":"Japanese","capabilities":capabilities(),"annotationCapability":format!("{PACKAGE}:meaning"),"attribution":format!("{ATTRIBUTION}\n{}\n{}", characters::ATTRIBUTION, characters::COMPONENT_ATTRIBUTION),
-                "levelScales":[{"id":format!("{PACKAGE}:jlpt-vocabulary"),"label":"JLPT vocabulary","attribution":"Reference JLPT vocabulary list, 1788f9c7; not an official syllabus"}],
-                // v2's coloured prosody: the pitch-accent class colour blended with the
-                // part-of-speech colour, faded 82% toward plain text once the learner has
-                // shown the word, kept at 40% ink.
-                "textColoring":{"layers":[{"property":"contour","weight":1.0},
-                    {"property":format!("property:{PACKAGE}:part-of-speech"),"weight":0.5}],"knownFade":0.82,"ink":0.4},
+                "levelScales":level_scales(),"textColoring":text_coloring(),
                 "catalog":catalog::description()}),
         ),
         "collection.targets.v1" => serde_json::to_value(catalog::page(
             call.input,
-            &read,
+            &read_record,
             &|prefix, after, limit| {
                 mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
             },
@@ -434,7 +485,7 @@ fn handle(call: Call) -> Result<Value, String> {
                 if let Some(value) = cache.borrow().get(key) {
                     return Ok(value.clone());
                 }
-                let value = read(key)?.map(Rc::new);
+                let value = read_record(key)?.map(Rc::new);
                 if cache.borrow().len() < 128 {
                     cache.borrow_mut().insert(key.into(), value.clone());
                 }
@@ -466,20 +517,22 @@ fn handle(call: Call) -> Result<Value, String> {
                 .and_then(Value::as_str)
                 .ok_or("Expected targetId")?;
             if target.starts_with("kanjidic:") {
-                return characters::inspect(target, &read);
+                return characters::inspect(target, &read_record);
             }
             let seq = target
                 .strip_prefix("jmdict:")
                 .filter(|s| !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_digit()))
                 .ok_or("Unknown Japanese target identity")?;
-            let entry = read(&format!("entry/{seq}"))?.ok_or("JMdict entry not found")?;
+            let entry = read_record(&format!("entry/{seq}"))?.ok_or("JMdict entry not found")?;
             inspect_entry(target, entry, &|key| {
-                read(key).map(|value| value.map(Rc::new))
+                read_record(key).map(|value| value.map(Rc::new))
             })
             .map(|(entry, _)| entry)
         }
-        "graph.neighborhood.v1" => serde_json::to_value(graph::neighborhood(call.input, &read)?)
-            .map_err(|error| error.to_string()),
+        "graph.neighborhood.v1" => {
+            serde_json::to_value(graph::neighborhood(call.input, &read_record)?)
+                .map_err(|error| error.to_string())
+        }
         _ => Err("Unsupported Japanese capability".into()),
     }
 }

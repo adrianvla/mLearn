@@ -87,7 +87,7 @@ fn canonical_requested_subset_keeps_untested_answer_disclosures() {
 #[test]
 fn canonical_exact_requested_coverage_is_disjoint_from_cues() {
     // Given every supported non-audio lexical key.
-    let value = input("jmdict:1", &["reading", "meaning", "written-recognition"]);
+    let value = input("jmdict:1", &["reading", "meaning", "spelling"]);
     let request: TaskInput = serde_json::from_value(value.clone()).unwrap();
     // When generating through the package's canonical owner.
     let output: TaskOutput = serde_json::from_value(generate(value, &lookup).unwrap()).unwrap();
@@ -158,7 +158,7 @@ fn canonical_exact_requested_coverage_is_disjoint_from_cues() {
                 assert_eq!(
                     disclosures,
                     BTreeSet::from([
-                        "org.mlearn.japanese:written-recognition",
+                        "org.mlearn.japanese:spelling",
                         "org.mlearn.japanese:reading"
                     ])
                 );
@@ -171,7 +171,7 @@ fn canonical_exact_requested_coverage_is_disjoint_from_cues() {
 #[test]
 fn canonical_kana_cue_discloses_reading_instead_of_testing_it() {
     // Given kana already supplies the reading but meaning remains eligible.
-    let value = input("jmdict:2", &["meaning", "written-recognition"]);
+    let value = input("jmdict:2", &["meaning", "spelling"]);
     // When the canonical generator composes its written task.
     let output: TaskOutput = serde_json::from_value(generate(value, &lookup).unwrap()).unwrap();
     // Then reading is a cue disclosure, not a hidden tested row.
@@ -204,39 +204,69 @@ fn canonical_kana_cue_discloses_reading_instead_of_testing_it() {
 #[test]
 fn checked_choice_offers_written_forms_and_the_package_scores_the_pick() {
     // Given a checked request with alternatives drawn from the same list.
-    let choice = ChoiceRequest { seed: 7, distractors: vec!["jmdict:4".into(), "jmdict:5".into(), "jmdict:2".into()] };
-    let mut value = input("jmdict:1", &["written-recognition"]);
+    let choice = ChoiceRequest {
+        seed: 7,
+        distractors: vec!["jmdict:4".into(), "jmdict:5".into(), "jmdict:2".into()],
+    };
+    let mut value = input("jmdict:1", &["spelling"]);
     value["choice"] = serde_json::to_value(&choice).unwrap();
     // When the package generates the task.
     let output: TaskOutput = serde_json::from_value(generate(value, &lookup).unwrap()).unwrap();
     // Then the meaning is the cue and one option is the answer at the seeded position.
-    let [task] = output.tasks.as_slice() else { panic!("one checked task") };
+    let [task] = output.tasks.as_slice() else {
+        panic!("one checked task")
+    };
     assert!(mlearn_core::review_compatible(&task.probe));
     assert_eq!(task.probe.cue, "cat");
-    let ResponseSpec::ChoiceId { options } = &task.task.response_spec else { panic!("choice task") };
+    let ResponseSpec::ChoiceId { options } = &task.task.response_spec else {
+        panic!("choice task")
+    };
     let labels: Vec<_> = options.iter().map(|option| option.label.as_str()).collect();
     let right = choice.answer_position("jmdict:1");
     assert_eq!(labels[right], "猫");
-    assert_eq!(labels.iter().copied().collect::<BTreeSet<_>>(), BTreeSet::from(["猫", "犬", "鳥", "ネコ"]));
+    assert_eq!(
+        labels.iter().copied().collect::<BTreeSet<_>>(),
+        BTreeSet::from(["猫", "犬", "鳥", "ネコ"])
+    );
     // When the learner's pick is checked by the package validator.
-    let check = |id: &str, validator: &str| validate(json!({
+    let check = |id: &str, validator: &str| {
+        validate(json!({
         "contractVersion":1,"packageId":PACKAGE,"packageRevision":"fixture-r1","taskId":task.probe.id,
         "taskRevision":task.task.revision,"validatorId":validator,"response":{"kind":"choice_id","id":id}}), &lookup)
-        .map(|value| serde_json::from_value::<ValidationOutput>(value).unwrap().outcomes[0].result);
+        .map(|value| serde_json::from_value::<ValidationOutput>(value).unwrap().outcomes[0].result)
+    };
     let validator = task.task.validator_id.as_deref().unwrap();
-    let wrong = options.iter().position(|option| option.label != "猫").unwrap();
+    let wrong = options
+        .iter()
+        .position(|option| option.label != "猫")
+        .unwrap();
     // Then only the answer is accepted, and a forged validator is refused.
-    assert_eq!(check(&options[right].id, validator), Ok(ValidationResult::Accepted));
-    assert_eq!(check(&options[wrong].id, validator), Ok(ValidationResult::Rejected));
+    assert_eq!(
+        check(&options[right].id, validator),
+        Ok(ValidationResult::Accepted)
+    );
+    assert_eq!(
+        check(&options[wrong].id, validator),
+        Ok(ValidationResult::Rejected)
+    );
     assert!(check(&options[right].id, "forged").is_err());
-    assert!(check("9", validator).is_err(), "an option outside the task is not a response");
+    assert!(
+        check("9", validator).is_err(),
+        "an option outside the task is not a response"
+    );
 }
 
 #[test]
 fn checked_choice_positions_vary_so_no_position_is_favoured() {
     // Given many attempts at one item.
     let positions: BTreeSet<_> = (1..=40)
-        .map(|seed| ChoiceRequest { seed, distractors: vec!["a".into(), "b".into(), "c".into()] }.answer_position("jmdict:1"))
+        .map(|seed| {
+            ChoiceRequest {
+                seed,
+                distractors: vec!["a".into(), "b".into(), "c".into()],
+            }
+            .answer_position("jmdict:1")
+        })
         .collect();
     // Then the answer lands in every slot.
     assert_eq!(positions, BTreeSet::from([0, 1, 2, 3]));
