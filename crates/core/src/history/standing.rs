@@ -88,14 +88,18 @@ impl Standing {
         }
     }
 
+    /// The evidence the state rests on.
+    #[must_use]
+    pub fn mark(&self) -> Option<Mark> {
+        match (self.word, self.answer) {
+            (Some(word), Some(answer)) if answer.at > word.at => Some(answer),
+            (word, answer) => word.or(answer),
+        }
+    }
+
     #[must_use]
     pub fn state(&self) -> KnowledgeState {
-        match (self.word, self.answer) {
-            (Some(word), Some(answer)) if answer.at > word.at => answer.state,
-            (Some(word), _) => word.state,
-            (None, Some(answer)) => answer.state,
-            (None, None) => KnowledgeState::Untracked,
-        }
+        self.mark().map(|mark| mark.state).unwrap_or_default()
     }
 }
 

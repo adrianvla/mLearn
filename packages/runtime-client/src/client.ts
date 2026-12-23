@@ -16,12 +16,12 @@ import { createExchangeClient } from './exchangeClient';
 import { createCollectionClient } from './collectionClient';
 import { isMaterialResponse } from './materialProtocol';
 import { isSourceAnchor } from './sourceProtocol';
-import { isKnowledgeEvidencePage } from './knowledgeProtocol';
+import { isEvidencePage } from './knowledgeProtocol';
 import { RuntimeError } from './errors';
 export { RuntimeError } from './errors';
 export { isPackageInstallStatus } from './watchProtocol';
 export { isOcrPage, isOcrProvider, isOcrRect, isOcrResponse } from './ocrProtocol';
-import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, KnowledgeKey, KnowledgeEvidenceQuery, RelatedQuery, ClaimChange, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord } from '@mlearn/contracts';
+import type { Request, Response, Snapshot, SourceAnchor, StarCollapse, ThemeDocument, KnowledgeKey, EvidenceQuery, RelatedQuery, ClaimChange, InspectionTrigger, PackageInstallCommand, SubtitleDirection, SourceRecord } from '@mlearn/contracts';
 
 export interface BoundedReadTransport {
   // A typed busy rejection guarantees that native admission created no lease.
@@ -156,7 +156,7 @@ export function createRuntimeClient(transport: Transport) {
   }
   async function request(command:Request,signal?:AbortSignal):Promise<Response>{
     if(command.type==='progress'||command.type==='storage_usage')return boundedRead(command,signal);
-    if(command.type==='search_document'||command.type==='knowledge_evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_calibration'||command.type==='preview_authored_practice')return boundedRead(command,signal);
+    if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_calibration'||command.type==='preview_authored_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
       const capability=transport.reviewValidation;
       if(!capability)throw new RuntimeError('transport','This host does not support cancellable response validation.');
@@ -167,7 +167,7 @@ export function createRuntimeClient(transport: Transport) {
     if(pending>=8)throw new RuntimeError('busy','Native request queue is full; retry the action.');
     // A queued lookup must not acquire the replacement source's native epoch.
     // Durable claims/checkpoints remain admitted across source cancellation.
-    const epoch=sourceEpoch;const sourceAction=['open_source','resume_source','open_document','resume_document','import_image_collection','image_page','read_ocr','ocr_evidence','postprocess_ocr','set_document_language','attach_embedded_subtitles','document_contents','document_resource','attach_subtitles','set_source_language','look_up','inspect_targets','knowledge_evidence','return_material_source','return_material_proposal_source','return_review_source','return_source_anchor'].includes(command.type);
+    const epoch=sourceEpoch;const sourceAction=['open_source','resume_source','open_document','resume_document','import_image_collection','image_page','read_ocr','ocr_evidence','postprocess_ocr','set_document_language','attach_embedded_subtitles','document_contents','document_resource','attach_subtitles','set_source_language','look_up','inspect_targets','evidence','return_material_source','return_material_proposal_source','return_review_source','return_source_anchor'].includes(command.type);
     const queuedAt=performance.now();
     pending++;const previous=tail;let release=()=>{};tail=new Promise<void>(resolve=>{release=resolve;});
     await previous;
@@ -341,19 +341,13 @@ export function createRuntimeClient(transport: Transport) {
         throw new RuntimeError('protocol','Malformed or mismatched related items.');
       return response.page;
     },
-    async knowledgeEvidence(query:KnowledgeEvidenceQuery,signal?:AbortSignal) {
+    async evidence(query:EvidenceQuery,signal?:AbortSignal) {
       const original=structuredClone(query);
-      const after=original.after;
-      const response=await request({type:'knowledge_evidence',query:original},signal);
+      const response=await request({type:'evidence',query:original},signal);
       if(signal?.aborted)throw cancelled();
-      if(response.type!=='knowledge_evidence'||!isKnowledgeEvidencePage(response.page)
-        ||response.page.projection.key.packageId!==original.key.packageId
-        ||response.page.projection.key.targetId!==original.key.targetId
-        ||response.page.projection.key.capability!==original.key.capability
-        ||after!==null&&(response.page.projection.revision!==after.revision
-          ||response.page.observations.some(item=>item.sequence>=after.before)
-          ||response.page.next!==null&&response.page.next.identity!==after.identity))
-        throw new RuntimeError('protocol','Malformed or mismatched Knowledge evidence.');
+      if(response.type!=='evidence'||!isEvidencePage(response.page)||response.page.link!==original.link
+        ||original.after!==null&&response.page.items.some(item=>item.id===original.after))
+        throw new RuntimeError('protocol','Malformed or mismatched evidence.');
       return response.page;
     },
     prepareTap(word:WordQuery,link:string,said:TapKind,cue:Shown[]):Tap{return {commandId:transport.commandId(),word,link,said,at:'inspector',cue,aid:[],minutesEast:0-new Date().getTimezoneOffset()};},

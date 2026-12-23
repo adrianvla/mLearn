@@ -1,5 +1,6 @@
 //! The learner's history: one permanent table, and views that can always be made again.
 //! Rules: `mlearn_core::history`. Design: `docs/architecture/learner-history.md`.
+mod evidence;
 mod views;
 pub(crate) use views::{listed_state_sql, listed_tested_sql};
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { KnowledgeEvidenceCursor, KnowledgeEvidencePage, KnowledgeKey, ReviewCapture, Got } from '@mlearn/contracts';
+import type { Evidence, EvidencePage, Got, Judge, TapKind } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Badge, type BadgeState } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
@@ -10,109 +10,52 @@ import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
+import { knowledgeState } from './knowledgeState';
 
-export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
+/** What happened with one link, the newest first, and which event its state rests on. */
+export function KnowledgeEvidence({ client, link, label, onBack }: {
     readonly client: RuntimeClient;
-    readonly knowledgeKey: KnowledgeKey;
+    readonly link: string;
     readonly label: string;
     readonly onBack: () => void;
 }) {
-    const [page, setPage] = useState<KnowledgeEvidencePage | null>(null);
+    const [page, setPage] = useState<EvidencePage | null>(null);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<Failure | null>(null);
     const [stopped, setStopped] = useState(false);
-    const [expanded, setExpanded] = useState<string | null>(null);
     const operation = useRef<AbortController | null>(null);
-    const retry = useRef<KnowledgeEvidenceCursor | null>(null);
+    const retry = useRef<string | null>(null);
     const back = useRef<View>(null);
-    async function load(after: KnowledgeEvidenceCursor | null) {
+    async function load(after: string | null) {
         if (operation.current) return;
         const owner = new AbortController();
         operation.current = owner;
         retry.current = after;
         setPending(true); setError(null); setStopped(false);
         try {
-            const value = await client.knowledgeEvidence({ key: knowledgeKey, after }, owner.signal);
-            if (operation.current !== owner) return;
-            setPage(value); setExpanded(null);
+            const value = await client.evidence({ link, after }, owner.signal);
+            if (operation.current === owner) setPage(value);
         } catch (cause) {
             if (operation.current === owner)
                 setError(failure(cause, 'Evidence for this word couldn’t be loaded.'));
         } finally {
-            if (operation.current === owner) {
-                operation.current = null; setPending(false);
-            }
+            if (operation.current === owner) { operation.current = null; setPending(false); }
         }
     }
     useEffect(() => {
         back.current?.focus();
         void load(null);
         return () => { operation.current?.abort(); operation.current = null; };
-    }, [client, knowledgeKey.packageId, knowledgeKey.targetId, knowledgeKey.capability]);
+    }, [client, link]);
     return <View style={styles.stack} testID="knowledge-evidence">
         <Row>
             <Button ref={back} label="Back to entry" icon="arrowLeft" variant="media" size="compact" onPress={onBack} />
             <Text variant="inspectionBody" tone="media" accessibilityRole="header">{label} evidence</Text>
         </Row>
         {page ? <>
-            <Text tone="media" selectable>Displayed status: {page.projection.status.replaceAll('_', ' ')}</Text>
-            <Text tone="media" selectable>Explicit claim: {page.projection.claim === null ? 'none' : page.projection.claim ? 'known' : 'unknown'}
-                {page.claimRevision !== null ? ` · revision ${page.claimRevision}` : ''}</Text>
-            <Text tone="media" selectable>Assessed state: {page.projection.assessed === null ? 'unmeasured'
-                : page.projection.assessed ? 'known' : 'unknown'}</Text>
-            <Text tone="media" selectable>Prediction: {page.projection.prediction === null ? 'unavailable'
-                : String(page.projection.prediction)}</Text>
-            <Text tone="media" muted variant="caption">
-                Explicit claims take precedence without changing observations. Assessment uses the latest active qualifying
-                independent self-report or captured package validation, with its method retained in the observation.
-                Worked-out, assisted and untested responses do not establish that assessment.
-                No predictive model is available. Claim timestamps and a lifetime claim history are not recorded.
-            </Text>
-            <Text tone="media" variant="inspectionBody" accessibilityRole="header">Review observations</Text>
-            {!page.observations.length ? <Text tone="media">No recorded Review observations for this capability.</Text> : null}
-            {page.observations.map(item => <View key={item.attemptId} style={styles.observation}
-                testID={`knowledge-observation-${item.attemptId}`}>
-                <Button label={`${new Date(item.createdAt * 1000).toLocaleString()} · ${item.grade.method === 'remembered' ? 'Remembered' : 'Worked out'} · ${item.grade.quality}`}
-                    accessibilityLabel={`Attempt ${item.sequence} details`} variant="media" size="compact"
-                    icon={expanded === item.attemptId ? 'chevronDown' : 'chevronRight'}
-                    accessibilityState={{ expanded: expanded === item.attemptId }}
-                    onPress={() => setExpanded(value => value === item.attemptId ? null : item.attemptId)} />
-                {item.capture ? <Row>
-                    <Text tone="media" selectable>{item.capture.response.kind === 'typed_text'
-                        ? `“${item.capture.response.text}”` : 'Picked an option'}</Text>
-                    {item.capture.feedback ? item.capture.feedback.parts.map(part => <Badge key={part.id}
-                        variant="label" tone="media" size="compact" {...verdict[part.got]} />)
-                        : <Badge variant="label" tone="media" size="compact" {...verdict.unjudged} />}
-                </Row> : null}
-                <Text tone="media" muted variant="caption">{item.capture ? '' : 'Self-rated · '}{!item.active ? 'Undone · excluded from assessment'
-                    : page.assessedAttempt === item.attemptId ? 'Current assessment basis' : 'Recorded observation'}
-                    {item.purpose === 'calibration' ? ' · Word Sync' : item.purpose === 'assessment' ? ' · Assessment'
-                      : item.practice ? ' · Practice' : ' · Review'}</Text>
-                {expanded === item.attemptId ? <>
-                    <Text tone="media" selectable>Conditions: {item.conditions.exposureCount} exposure(s)
-                        {' · '}{item.conditions.revealed ? 'answer revealed' : 'answer not revealed'}
-                        {' · '}delivery {item.conditions.delivery.replaceAll('_', ' ')}
-                        {' · '}assistance {item.conditions.assistance.length
-                            ? item.conditions.assistance.map(value => value.replaceAll('_', ' ')).join(', ') : 'none'}</Text>
-                    <Text tone="media" selectable>Assessment contribution: {item.assessed === null ? 'none'
-                        : item.assessed ? 'remembered' : 'missed'}{item.grade.easy ? ' · marked easy' : ''}</Text>
-                    {item.capture ? <Text tone="media" selectable variant="caption">{captureDetail(item.capture)}</Text> : null}
-                    <Text tone="media" muted variant="caption">Corrections replace this physical attempt's response,
-                        retaining its original time and conditions; they are not additional retrievals.</Text>
-                    <Text tone="media" selectable variant="caption">{'targetId' in item
-                        ? `Target: ${item.targetId}`
-                        : `Material: ${item.materialId} · revision ${item.materialRevision}`}</Text>
-                    <Text tone="media" selectable variant="caption">Package: {knowledgeKey.packageId} · {item.packageVersion}
-                        {'\n'}Revision: {item.packageRevision}</Text>
-                    <Text tone="media" selectable variant="caption">Probe: {item.probeId} · contract {item.probeContractVersion}
-                        {' · '}{item.direction}</Text>
-                    <Text tone="media" selectable variant="caption">Attempt: {item.attemptId}{'\n'}Session: {item.sessionId}
-                        {'\n'}Encounter: {item.encounterId}</Text>
-                    <Text tone="media" selectable variant="caption">{item.source
-                        ? `Source: ${item.source.locator.kind} · ${item.source.sourceId} · revision ${item.source.contentRevision}\n${item.source.text}`
-                        : 'Source: none recorded'}</Text>
-                </> : null}
-            </View>)}
+            <Text tone="media" selectable>Now: {knowledgeState(page.state)?.label ?? 'Untracked'}</Text>
+            {!page.items.length ? <Text tone="media">Nothing recorded yet.</Text> : null}
+            {page.items.map(item => <Entry key={item.id} item={item} />)}
         </> : null}
         {pending ? <Text tone="media" accessibilityLiveRegion="polite">Loading evidence…</Text> : null}
         {stopped ? <Text tone="media" accessibilityLiveRegion="polite">Evidence loading stopped.</Text> : null}
@@ -127,13 +70,44 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
             }} /> : null}
             <Button label="Refresh evidence" variant="media" size="compact" disabled={pending}
                 onPress={() => void load(null)} />
-            {page?.next ? <Button label="Older observations" variant="media" size="compact" disabled={pending}
+            {page?.next ? <Button label="Older evidence" variant="media" size="compact" disabled={pending}
                 onPress={() => void load(page.next)} /> : null}
         </Row>
     </View>;
 }
 
-// The package validator's verdict, worded as Review words it when the response is checked.
+function Entry({ item: { id, t, at, imported, what, undone, corrected, now } }: { readonly item: Evidence }) {
+    const notes = [
+        what.kind === 'answered' ? judges[what.judge] : null,
+        what.kind === 'answered' && what.worked ? 'Worked out' : null,
+        what.kind === 'answered' && what.helped ? 'With help' : null,
+        corrected ? 'Corrected' : null,
+        undone ? 'Undone, doesn’t count' : now ? 'The state comes from this' : null,
+    ].filter(Boolean);
+    return <View style={styles.entry} testID={`evidence-${id}`}>
+        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString()} · {imported ? 'Imported' : places[at] ?? at}</Text>
+        {what.kind === 'said' ? <Text tone="media">{said[what.said]}</Text> : null}
+        {what.kind === 'given' ? <Text tone="media">The question gave it away</Text> : null}
+        {what.kind === 'answered' ? <Row>
+            {what.response ? <Text tone="media" selectable>“{what.response}”</Text> : null}
+            <Badge variant="label" tone="media" size="compact" {...verdict[what.got]} />
+        </Row> : null}
+        {notes.length ? <Text tone="media" muted variant="caption">{notes.join(' · ')}</Text> : null}
+    </View>;
+}
+
+const said: Record<TapKind, string> = {
+    known: 'You said Known',
+    unknown: 'You said Unknown',
+    withdraw: 'You took your word back',
+    wrong: 'You said the shown state was wrong',
+};
+const judges: Record<Judge, string> = { check: 'Checked', self: 'Rated by you', outside: 'From another app' };
+const places: Record<string, string> = {
+    review: 'Review', practice: 'Practice', assessment: 'Assessment', inspector: 'Inspector',
+    reader: 'Reader', watch: 'Watch', messenger: 'Messenger',
+};
+// Worded as Review words it when an answer is checked.
 const verdict: Record<Got, { readonly label: string; readonly state: BadgeState }> = {
     right: { label: 'Correct', state: 'positive' },
     shaky: { label: 'Almost', state: 'warning' },
@@ -143,14 +117,8 @@ const verdict: Record<Got, { readonly label: string; readonly state: BadgeState 
     unjudged: { label: 'Not checked', state: 'neutral' },
 };
 
-function captureDetail({ response, feedback }: ReviewCapture): string {
-    const answer = response.kind === 'typed_text' ? `Response: ${response.text}` : `Response: option ${response.id}`;
-    return feedback === null ? `${answer}\nNot checked`
-        : `${answer}\nChecked: ${feedback.parts.map(part => `${verdict[part.got].label} (${part.reason})`).join(', ')}`;
-}
-
 const styles = StyleSheet.create(theme => ({
     stack: { gap: theme.spacing.small, minWidth: 0 },
-    observation: { gap: theme.spacing.small, ...divider(theme, 'top', 'media'),
+    entry: { gap: theme.spacing.small, ...divider(theme, 'top', 'media'),
         paddingTop: theme.spacing.small, minWidth: 0 },
 }));

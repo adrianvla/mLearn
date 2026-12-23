@@ -35,7 +35,7 @@ test('evidence and source search cancel their read on Stop and dismissal', { tim
                         return JSON.stringify({ type: 'error', code: 'cancelled', message: 'Fixture read cancelled' });
                     }
                 });
-                for (const name of ['knowledgeEvidence', 'searchDocument']) {
+                for (const name of ['evidence', 'searchDocument']) {
                     const read = client[name];
                     client[name] = (query, signal) => {
                         signal?.addEventListener('abort', () => cancelled.push(query), { once: true });
@@ -49,8 +49,7 @@ test('evidence and source search cancel their read on Stop and dismissal', { tim
                     release: async () => { release(); await Promise.all(receipts); } };
                 flushSync(() => root.render(kind === 'evidence'
                     ? <KnowledgeEvidence client={client}
-                        knowledgeKey={{ packageId: 'package', targetId: 'target', capability: 'meaning' }}
-                        label="Meaning" onBack={unmount} />
+                        link="target>meaning" label="Meaning" onBack={unmount} />
                     : <ReaderSearch client={client}
                         source={{ id: 'source', contentRevision: 'content', parserRevision: 'parser' }}
                         scope="text" position={null} compact={false} disabled={false}

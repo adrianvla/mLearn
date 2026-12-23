@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { DocumentSearchQuery, KnowledgeEvidenceQuery, RelatedQuery } from '@mlearn/contracts';
+import type { DocumentSearchQuery, EvidenceQuery, RelatedQuery } from '@mlearn/contracts';
 import { createRuntimeClient, RuntimeError, type BoundedReadTransport } from '../src/client.ts';
 import { createBoundedReadTestClient, word, wordQuery } from './boundedReadFixture.ts';
 
@@ -10,15 +10,9 @@ function deferred<T>() {
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
-const query: KnowledgeEvidenceQuery = {
-  key: { packageId: 'package', targetId: 'target', capability: 'meaning' }, after: null,
-};
+const query: EvidenceQuery = { link: 'target>meaning', after: null };
 const evidence = JSON.stringify({
-  type: 'knowledge_evidence',
-  page: {
-    projection: { key: query.key, claim: null, assessed: null, prediction: null, status: 'untracked', revision: 0 },
-    claimRevision: null, assessedAttempt: null, observations: [], next: null,
-  },
+  type: 'evidence', page: { link: query.link, state: 'untracked', items: [], next: null },
 });
 function clientFor(boundedReads: BoundedReadTransport) {
   return createRuntimeClient({
@@ -41,7 +35,7 @@ test('abort during queued registration cancels the unclaimed ticket without exec
     execute: async () => { executions++; return evidence; },
     cancel: async id => { cancellations++; cancelled.resolve(id); await ack.promise; },
   });
-  const rejected = assert.rejects(client.knowledgeEvidence(query, controller.signal), { code: 'cancelled' });
+  const rejected = assert.rejects(client.evidence(query, controller.signal), { code: 'cancelled' });
   // When: Stop arrives before registration delivery.
   controller.abort();
   registration.resolve('queued-ticket');
@@ -82,7 +76,7 @@ for (const first of ['ack', 'execute'] as const) {
       },
     });
     const pending = controllers.map(controller =>
-      assert.rejects(client.knowledgeEvidence(query, controller.signal), { code: 'cancelled' }));
+      assert.rejects(client.evidence(query, controller.signal), { code: 'cancelled' }));
     await Promise.all(entered.map(gate => gate.promise));
     // When: both calls abort, but only one side of each native terminal handshake completes.
     controllers.forEach(controller => controller.abort());
@@ -93,12 +87,12 @@ for (const first of ['ack', 'execute'] as const) {
     await Promise.all(first === 'ack' ? acks.map(gate => gate.promise) : executions.map(gate => gate.promise));
     // Then: no late value publishes and no replacement steals either still-owned slot.
     assert.deepEqual(await client.lookUp(wordQuery), word);
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'busy' });
+    await assert.rejects(client.evidence(query), { code: 'busy' });
     assert.equal(cancellations, 2);
     acks.forEach(gate => gate.resolve());
     executions.forEach(gate => gate.resolve(evidence));
     await Promise.all(pending);
-    assert.equal((await client.knowledgeEvidence(query)).projection.revision, 0);
+    assert.equal((await client.evidence(query)).state, 'untracked');
   });
 }
 
@@ -124,14 +118,14 @@ test('bounded lanes progress while ordinary execute is held and ordinary reads p
   const held = client.lookUp(wordQuery);
   await ordinaryEntered.promise;
   // When: a dedicated bounded execution begins behind that ordinary request.
-  const reading = client.knowledgeEvidence(query);
+  const reading = client.evidence(query);
   await boundedEntered.promise;
   ordinary.resolve(JSON.stringify({ type: 'word', word }));
   await held;
   // Then: both lanes stay independent in both directions.
   assert.deepEqual(await client.lookUp(wordQuery), word);
   bounded.resolve(evidence);
-  assert.equal((await reading).projection.revision, 0);
+  assert.equal((await reading).state, 'untracked');
 });
 
 test('all bounded methods require host support even without a signal', async () => {
@@ -144,7 +138,7 @@ test('all bounded methods require host support even without a signal', async () 
   };
   // When: any bounded read is requested.
   await Promise.all([
-    client.knowledgeEvidence(query), client.related(near), client.searchDocument(document),
+    client.evidence(query), client.related(near), client.searchDocument(document),
   ].map(result => assert.rejects(result, { code: 'transport' })));
   // Then: the unavailable host never receives a noncancellable fallback.
   assert.equal(calls, 0);
@@ -178,7 +172,7 @@ test('malformed handles never execute or reflect an unvalidated token', async ()
       cancel: async () => { assert.fail('Malformed handle must not be sent back.'); },
     });
     // Then: validation fails before any untrusted token reaches native control.
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'protocol' });
+    await assert.rejects(client.evidence(query), { code: 'protocol' });
   }
 });
 
@@ -194,15 +188,15 @@ test('wire and uncertain execution failures release slots without weakening type
   // When: execution returns malformed JSON, oversized data, wrong method data or native failure.
   for (const packet of ['{', 'x'.repeat(524289), '{"type":"knowledge","projections":[]}']) {
     raw = packet;
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'protocol' });
+    await assert.rejects(client.evidence(query), { code: 'protocol' });
   }
   raw = JSON.stringify({ type: 'error', code: 'conflict', message: 'Changed revision' });
-  await assert.rejects(client.knowledgeEvidence(query), { code: 'conflict' });
+  await assert.rejects(client.evidence(query), { code: 'conflict' });
   fail = true;
-  await assert.rejects(client.knowledgeEvidence(query), { code: 'transport' });
+  await assert.rejects(client.evidence(query), { code: 'transport' });
   // Then: a subsequent valid read is admitted without automatic retry.
   fail = false; raw = evidence;
-  assert.equal((await client.knowledgeEvidence(query)).projection.revision, 0);
+  assert.equal((await client.evidence(query)).state, 'untracked');
 });
 
 test('preaborted signals do not register and uncertain cancel receipts still await execution', { timeout: 5000 }, async () => {
@@ -218,10 +212,10 @@ test('preaborted signals do not register and uncertain cancel receipts still awa
     cancel: async () => { cancelEntered.resolve(); throw new Error('Lost cancel receipt'); },
   });
   controller.abort();
-  await assert.rejects(client.knowledgeEvidence(query, controller.signal), { code: 'cancelled' });
+  await assert.rejects(client.evidence(query, controller.signal), { code: 'cancelled' });
   assert.equal(registrations, 0);
   const active = new AbortController();
-  const pending = assert.rejects(client.knowledgeEvidence(query, active.signal), { code: 'transport' });
+  const pending = assert.rejects(client.evidence(query, active.signal), { code: 'transport' });
   await entered.promise;
   // When: abort cannot receive a confirmed terminal cancellation receipt.
   active.abort();
@@ -239,7 +233,7 @@ test('wire fixture ticket owner retires an unclaimed cancelled registration', as
     commandId: () => 'unused', execute: async () => { executed = true; return evidence; },
   });
   const controller = new AbortController();
-  const rejected = assert.rejects(client.knowledgeEvidence(query, controller.signal), { code: 'cancelled' });
+  const rejected = assert.rejects(client.evidence(query, controller.signal), { code: 'cancelled' });
   // When: cancellation arrives before begin's fulfilled promise is consumed.
   controller.abort();
   await rejected;
@@ -260,9 +254,9 @@ test('unconfirmed registrations cannot recycle native admission', async () => {
       cancel: async () => { assert.fail('An unknown handle cannot be cancelled.'); },
     });
     for (let count = 0; count < 2; count++) {
-      await assert.rejects(client.knowledgeEvidence(query), { code: malformed ? 'protocol' : 'transport' });
+      await assert.rejects(client.evidence(query), { code: malformed ? 'protocol' : 'transport' });
     }
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'transport' });
+    await assert.rejects(client.evidence(query), { code: 'transport' });
     assert.equal(registrations, 2);
   }
 });
@@ -284,15 +278,15 @@ test('unconfirmed execute and cancel receipts retain both native slots', async (
     cancel: async () => { throw new Error('No terminal cancellation receipt'); },
   });
   for (let count = 0; count < 2; count++) {
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'transport' });
+    await assert.rejects(client.evidence(query), { code: 'transport' });
     if (count === 0) {
       // One unknown lease must not consume the other independent native slot.
       loseReceipt = false;
-      assert.equal((await client.knowledgeEvidence(query)).projection.revision, 0);
+      assert.equal((await client.evidence(query)).state, 'untracked');
       loseReceipt = true;
     }
   }
-  await assert.rejects(client.knowledgeEvidence(query), { code: 'transport' });
+  await assert.rejects(client.evidence(query), { code: 'transport' });
   assert.equal(registrations, 3);
   assert.equal(active.size, 2);
 });
@@ -311,10 +305,10 @@ test('confirmed cancellation retires work after a lost execute receipt', async (
     },
     cancel: async id => { active.delete(id); },
   });
-  await assert.rejects(client.knowledgeEvidence(query), { code: 'transport' });
+  await assert.rejects(client.evidence(query), { code: 'transport' });
   assert.equal(active.size, 0);
   loseReceipt = false;
-  assert.equal((await client.knowledgeEvidence(query)).projection.revision, 0);
+  assert.equal((await client.evidence(query)).state, 'untracked');
   assert.equal(active.size, 0);
 });
 
@@ -329,10 +323,10 @@ test('native admission busy is typed and creates no uncertain lease', async () =
     cancel: async () => { assert.fail('Busy admission created no lease.'); },
   });
   for (let count = 0; count < 3; count++) {
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'busy' });
+    await assert.rejects(client.evidence(query), { code: 'busy' });
   }
   occupied = false;
-  assert.equal((await client.knowledgeEvidence(query)).projection.revision, 0);
+  assert.equal((await client.evidence(query)).state, 'untracked');
 });
 
 test('source transition acknowledgement precedes native read registration', { timeout: 5000 }, async () => {
@@ -352,7 +346,7 @@ test('source transition acknowledgement precedes native read registration', { ti
   });
   const changing = client.cancelSourceOpen();
   await entered.promise;
-  const reading = client.knowledgeEvidence(query);
+  const reading = client.evidence(query);
   try {
     assert.deepEqual(registeredEpochs, []);
   } finally {
@@ -360,7 +354,7 @@ test('source transition acknowledgement precedes native read registration', { ti
     await Promise.allSettled([changing, reading]);
   }
   assert.deepEqual(registeredEpochs, [1]);
-  assert.equal((await reading).projection.revision, 0);
+  assert.equal((await reading).state, 'untracked');
 });
 
 test('abort during source transition never registers a later native lease', { timeout: 5000 }, async () => {
@@ -380,7 +374,7 @@ test('abort during source transition never registers a later native lease', { ti
   const changing = client.cancelSourceOpen();
   await entered.promise;
   const controller = new AbortController();
-  const reading = assert.rejects(client.knowledgeEvidence(query, controller.signal), { code: 'cancelled' });
+  const reading = assert.rejects(client.evidence(query, controller.signal), { code: 'cancelled' });
   controller.abort();
   transition.resolve();
   await Promise.all([changing, reading]);

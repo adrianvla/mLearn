@@ -291,7 +291,7 @@ impl RuntimeExecutor {
                         | Request::PrepareSourcePractice { .. }
                         | Request::PreviewAuthoredPractice { .. }
                         | Request::PrepareCalibration { .. }
-                        | Request::KnowledgeEvidence { .. }
+                        | Request::Evidence { .. }
                         | Request::Progress { .. }
                         | Request::StorageUsage
                         | Request::SearchDocument { .. }
@@ -646,7 +646,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SetAudioTrack { .. }
         | Request::SetInspectionTrigger { .. }
         | Request::Knowledge { .. }
-        | Request::KnowledgeEvidence { .. }
+        | Request::Evidence { .. }
         | Request::SaveTheme { .. }
         | Request::SaveInlineLevelScale { .. }
         | Request::SaveStarCollapse { .. }

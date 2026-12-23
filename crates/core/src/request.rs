@@ -472,8 +472,8 @@ pub enum Request {
     Knowledge {
         keys: Vec<KnowledgeKey>,
     },
-    KnowledgeEvidence {
-        query: crate::KnowledgeEvidenceQuery,
+    Evidence {
+        query: crate::EvidenceQuery,
     },
     ChangeClaim {
         change: ClaimChange,

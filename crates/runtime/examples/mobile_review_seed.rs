@@ -1,8 +1,8 @@
 //! Isolated native-UI fixture using the actual bundled package and public runtime.
 //! This prepares data only; it does not certify Expo or device interaction.
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime};
-use serde_json::{json, Value};
+use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use serde_json::{Value, json};
 use std::{borrow::Cow, error::Error, io, path::PathBuf};
 
 fn execute(runtime: &mut Runtime, request: Value) -> Result<Value, Box<dyn Error>> {
@@ -56,11 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let evidence = execute(
             &mut runtime,
             json!({
-                "type":"knowledge_evidence", "query":{"key":{
-                    "packageId":"org.mlearn.english",
-                    "targetId":"org.mlearn.english:grammar/past-simple-negative",
-                    "capability":"org.mlearn.english:grammar-form"
-                },"after":null}
+                "type":"evidence", "query":{"link":"en:grammar/past-simple-negative>form","after":null}
             }),
         )?;
         println!("{}", json!({"sessions":sessions,"evidence":evidence}));

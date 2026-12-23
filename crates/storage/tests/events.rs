@@ -1,5 +1,8 @@
 //! The learner history through a real profile file.
-use mlearn_core::history::{Change, Dot, Edit, Event, EventId, KnowledgeState, LinkEnd, Stamp};
+use mlearn_core::{
+    EvidencePage, EvidenceQuery, Told,
+    history::{Change, Dot, Edit, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Stamp},
+};
 use mlearn_storage::{Clock, ProfileStore};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -148,4 +151,102 @@ fn a_link_keeps_what_it_meant_and_a_refused_event_leaves_nothing_behind() {
         .collect();
     assert_eq!((saved.len(), meanings.len()), (3, 1));
     assert!(meanings[0].1.contains("bridge"));
+}
+
+fn answer(stamp: Stamp, got: &str, judge: &str, aid: &[&str]) -> Event {
+    let help = aid
+        .iter()
+        .map(|what| json!({"what": what, "ms": 0, "gives": {LINK: "part"}}));
+    let help: Vec<_> = help.collect();
+    let body = json!({"k": "answer/1", "origin": stamp, "at": "review", "rel": {"x": "1"},
+        "task": "t", "cue": [], "aid": help, "resp": {"made": [{"ch": "text", "v": "typed"}]},
+        "parts": [{"need": LINK, "got": got, "judge": judge}]});
+    Event::parse(&body.to_string()).expect("an answer")
+}
+
+#[test]
+fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut store = ProfileStore::open(&folder.path().join("profile.sqlite")).expect("a profile");
+    let link = LinkEnd::parse(LINK).expect("a link");
+    let query = |after: Option<String>| EvidenceQuery {
+        link: link.clone(),
+        after,
+    };
+    let at = |minutes: i64| Clock {
+        t: NOON.t + minutes * 60_000,
+        z: 60,
+    };
+    let mut save = |name: &str, minutes: i64, make: &dyn Fn(Stamp) -> Event| {
+        let saved = store.record_event(&id(name), at(minutes), &[], make);
+        assert!(saved.expect("saved"));
+        store.evidence(&query(None)).expect("a page")
+    };
+    let current = |page: &EvidencePage| {
+        let mut now = page.items.iter().filter(|item| item.now);
+        let first = now.next().map(|item| item.id.clone());
+        assert!(now.next().is_none(), "one event at most carries the state");
+        (page.state, first)
+    };
+    let name = |of: &str| Some(id(of).to_string());
+
+    let page = save("typed", 1, &|stamp| answer(stamp, "right", "check", &[]));
+    assert_eq!(
+        current(&page),
+        (KnowledgeState::InferredKnown, name("typed"))
+    );
+    let page = save("tap", 2, &known);
+    assert_eq!(current(&page), (KnowledgeState::Known, name("tap")));
+    // A helped miss is listed, and the state still rests on the tap.
+    let page = save("helped", 3, &|stamp| {
+        answer(stamp, "wrong", "check", &["source"])
+    });
+    assert_eq!(current(&page), (KnowledgeState::Known, name("tap")));
+    assert!(matches!(
+        page.items[0].what,
+        Told::Answered { helped: true, .. }
+    ));
+    let page = save("slip", 4, &|stamp| answer(stamp, "wrong", "self", &[]));
+    assert_eq!(current(&page), (KnowledgeState::Unknown, name("slip")));
+
+    // An undone slip stays listed as what it was and carries nothing.
+    let undo = |stamp| {
+        Event::Edit(Edit {
+            stamp,
+            of: id("slip"),
+            change: Change::Undo,
+        })
+    };
+    let page = save("undo", 5, &undo);
+    assert_eq!(current(&page), (KnowledgeState::Known, name("tap")));
+    assert_eq!(page.items.len(), 4, "undoing is not a fifth entry");
+    let slip = &page.items[0];
+    assert!(slip.undone);
+    let was = Told::Answered {
+        got: Got::Wrong,
+        judge: Judge::Learner,
+        helped: false,
+        worked: false,
+        response: Some("typed".into()),
+    };
+    assert_eq!(slip.what, was);
+
+    for more in 0..30 {
+        save(&format!("more {more}"), 10 + more, &|stamp| {
+            answer(stamp, "right", "self", &[])
+        });
+    }
+    let (mut all, mut after) = (Vec::new(), None);
+    loop {
+        let page = store.evidence(&query(after)).expect("a page");
+        assert!(page.items.len() <= 16);
+        all.extend(page.items);
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(all.len(), 34);
+    assert!(all.windows(2).all(|two| two[0].t >= two[1].t));
+    assert!(store.evidence(&query(Some("0".repeat(32)))).is_err());
 }

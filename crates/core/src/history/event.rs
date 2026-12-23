@@ -161,6 +161,7 @@ choice!(
 );
 choice!(
     /// Who judged, the most reliable first.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Judge {
         /// The language package.
         Check,

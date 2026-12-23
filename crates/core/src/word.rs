@@ -1,6 +1,6 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
-    history::{Aid, Dot, KnowledgeState, LinkEnd, Shown},
+    history::{Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown},
     package::Item,
 };
 use serde::{Deserialize, Serialize};
@@ -83,5 +83,53 @@ record!(RelatedPage {
     word: Word,
     related: Vec<Word>,
     bridges: Vec<RelatedBridge>,
+    next: Option<String>,
+});
+
+record!(
+    /// What happened with one link, a page at a time.
+    EvidenceQuery { link: LinkEnd, after: Option<String> }
+);
+
+/// What one event tells about the link.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum Told {
+    Said {
+        said: TapKind,
+    },
+    Answered {
+        got: Got,
+        judge: Judge,
+        /// Something gave a part of it away, or nobody knows whether there was help.
+        helped: bool,
+        /// Worked out or lucky, not remembered.
+        worked: bool,
+        /// What the learner typed or chose.
+        response: Option<String>,
+    },
+    /// The question gave it away, so the answer proves nothing about it.
+    Given,
+}
+
+record!(Evidence {
+    id: String,
+    /// When it happened.
+    #[cfg_attr(feature = "typescript", ts(type = "number"))]
+    t: i64,
+    /// The environment, such as review or inspector.
+    at: String,
+    imported: bool,
+    what: Told,
+    undone: bool,
+    corrected: bool,
+    /// The state rests on it.
+    now: bool,
+});
+record!(EvidencePage {
+    link: LinkEnd,
+    state: KnowledgeState,
+    items: Vec<Evidence>,
     next: Option<String>,
 });

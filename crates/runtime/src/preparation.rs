@@ -600,7 +600,7 @@ impl Runtime {
             | Request::SetInspectionTrigger { .. }
             | Request::SavePosition { .. }
             | Request::Knowledge { .. }
-            | Request::KnowledgeEvidence { .. }
+            | Request::Evidence { .. }
             | Request::SaveTheme { .. }
             | Request::SaveInlineLevelScale { .. }
             | Request::SaveStarCollapse { .. }) => {

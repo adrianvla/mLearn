@@ -1,112 +1,52 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { KnowledgeEvidencePage, KnowledgeEvidenceQuery } from '@mlearn/contracts';
+import type { EvidencePage, EvidenceQuery } from '@mlearn/contracts';
 import { createBoundedReadTestClient as createRuntimeClient, word, wordQuery } from './boundedReadFixture.ts';
-import { isKnowledgeEvidencePage } from '../src/knowledgeProtocol';
 
-function fixture(): { query: KnowledgeEvidenceQuery; page: KnowledgeEvidencePage } {
-  const key = { packageId: 'package', targetId: 'target', capability: 'meaning' };
+function fixture(): { query: EvidenceQuery; page: EvidencePage } {
+  const event = { at: 'review', imported: false, undone: false, corrected: false, now: false };
   return {
-    query: { key, after: null },
+    query: { link: 'target>meaning', after: null },
     page: {
-      projection: { key: { ...key }, claim: true, assessed: false, prediction: null, status: 'claimed_known', revision: 9 },
-      claimRevision: 8, assessedAttempt: 'attempt-2', next: null,
-      observations: [{
-        sequence: 2, attemptId: 'attempt-2', sessionId: 'session', encounterId: 'encounter',
-        active: true, createdAt: 100, materialId: 'material', materialRevision: 1,
-        packageVersion: '1', packageRevision: 'revision', probeId: 'written', probeContractVersion: 1,
-        direction: 'written', conditions: { revealed: true, exposureCount: 1, assistance: [], delivery: 'not_required' },
-        grade: { targetId: 'meaning-row', quality: 'missed', method: 'remembered', easy: false },
-        assessed: false, practice: false, source: null,
-      }],
+      link: 'target>meaning', state: 'known', next: null,
+      items: [
+        { ...event, id: 'b'.repeat(32), t: 200, at: 'inspector', now: true, what: { kind: 'said', said: 'known' } },
+        { ...event, id: 'a'.repeat(32), t: 100, undone: true,
+          what: { kind: 'answered', got: 'wrong', judge: 'check', helped: false, worked: false, response: 'typed' } },
+      ],
     },
   };
 }
 
-test('captured validation permits an unrated row without fabricating retrospective self-report', () => {
-  // Given a real-shaped captured result with no retrospective quality rating.
-  const { page } = fixture();
-  const observation = page.observations[0];
-  observation.grade.quality = null;
-  observation.capture = {
-    id: 'capture', response: { kind: 'typed_text', text: ' raw answer ' },
-    conditions: { ...observation.conditions, revealed: false },
-    feedback: { parts: [{ id: observation.grade.targetId, got: 'wrong', reason: 'listed_contrast' }] },
-  };
-  // When that validation is projected beside the exact tested row.
-  const valid = isKnowledgeEvidencePage(page);
-  const foreign = isKnowledgeEvidencePage({ ...page, observations: [{ ...observation,
-    capture: { ...observation.capture, feedback: { parts: [{ id: 'other-row', got: 'wrong', reason: 'listed_contrast' }] } },
-  }] });
-  const privateResult = isKnowledgeEvidencePage({ ...page, observations: [{ ...observation,
-    capture: { ...observation.capture, feedback: null },
-  }] });
-  // Then unrated captured input is inspectable, but foreign or missing results are not.
-  assert.equal(valid, true);
-  assert.equal(foreign, false);
-  assert.equal(privateResult, false);
-});
-
-test('canonical evidence retains target identity and rejects mixed or foreign subjects', async () => {
-  // Given a canonical observation, without an invented Material identity.
-  const { query, page } = fixture();
-  const canonical = Object.fromEntries(Object.entries(page.observations[0])
-    .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
-  canonical.targetId = query.key.targetId;
-  let packet: unknown = { ...page, observations: [canonical] };
-  const client = createRuntimeClient({
-    commandId: () => 'unused',
-    execute: async () => JSON.stringify({ type: 'knowledge_evidence', page: packet }),
-  });
-  // When native evidence crosses the existing bounded read boundary.
-  assert.deepEqual((await client.knowledgeEvidence(query)).observations, [canonical]);
-  // Then foreign targets and simultaneous authored/canonical identities are rejected.
-  for (const invalid of [
-    { ...canonical, targetId: 'other-target' },
-    { ...canonical, targetId: '' },
-    { ...canonical, targetId: '\0' },
-    { ...canonical, materialId: 'invented', materialRevision: 1 },
-  ]) {
-    packet = { ...page, observations: [invalid] };
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'protocol' });
-  }
-});
-
-test('Knowledge evidence rejects foreign scope, fabricated provenance and unbounded or inconsistent pages', async () => {
+test('evidence of another link and malformed, repeated or unbounded events are refused', async () => {
   const { query, page } = fixture();
   let packet: unknown = page;
   const client = createRuntimeClient({
-    commandId: () => 'unused', execute: async () => JSON.stringify({ type: 'knowledge_evidence', page: packet }),
+    commandId: () => 'unused', execute: async () => JSON.stringify({ type: 'evidence', page: packet }),
   });
-  assert.deepEqual(await client.knowledgeEvidence(query), page);
-  const observation = page.observations[0];
+  assert.deepEqual(await client.evidence(query), page);
+  const [tap, answer] = page.items;
   for (const malformed of [
-    { ...page, projection: { ...page.projection, key: { ...query.key, capability: 'reading' } } },
-    { ...page, claimRevision: -1 },
-    { ...page, assessedAttempt: null },
-    { ...page, observations: Array(17).fill(observation) },
-    { ...page, observations: [observation, observation] },
-    { ...page, observations: [{ ...observation, active: false }] },
-    { ...page, observations: [{ ...observation, assessed: true }] },
-    { ...page, observations: [{ ...observation, sequence: 0 }] },
-    { ...page, observations: [{ ...observation, materialId: '\0' }] },
-    { ...page, observations: [{ ...observation, source: { sourceId: 'invented' } }] },
-    { ...page, observations: [{ ...observation, grade: { ...observation.grade, quality: null } }] },
-    { ...page, observations: [{ ...observation, grade: { ...observation.grade, method: 'validated' } }] },
-    { ...page, observations: [{ ...observation, conditions: { ...observation.conditions, assistance: ['invented'] } }] },
-    { ...page, next: { identity: 'a'.repeat(64), before: 1, revision: 9 } },
-    { ...page, next: { identity: 'a'.repeat(64), before: 2, revision: 8 } },
+    { ...page, link: 'other>meaning' },
+    { ...page, state: 'claimed_known' },
+    { ...page, items: [tap, tap] },
+    { ...page, items: Array.from({ length: 17 }, (_, n) => ({ ...answer, id: String(n) })) },
+    { ...page, items: [tap, { ...answer, now: true }] },
+    { ...page, items: [{ ...answer, what: { ...answer.what, got: 'maybe' } }] },
+    { ...page, items: [{ ...answer, what: { ...answer.what, helped: null } }] },
+    { ...page, items: [{ ...tap, what: { kind: 'said', said: 'perhaps' } }] },
+    { ...page, items: [{ ...tap, t: 1.5 }] },
+    { ...page, next: tap.id },
   ]) {
     packet = malformed;
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'protocol' });
+    await assert.rejects(client.evidence(query), { code: 'protocol' }, JSON.stringify(malformed).slice(0, 160));
   }
-  const after = { identity: 'a'.repeat(64), before: 2, revision: 9 };
   packet = page;
-  await assert.rejects(client.knowledgeEvidence({ ...query, after }), { code: 'protocol' });
+  await assert.rejects(client.evidence({ ...query, after: answer.id }), { code: 'protocol' }, 'the next page does not repeat its start');
 });
 
-test('Knowledge evidence admission snapshots its capability before awaiting a held native receipt', { timeout: 5000 }, async () => {
+test('evidence keeps the link it was asked for before awaiting a held native receipt', { timeout: 5000 }, async () => {
   const { query, page } = fixture();
   let entered = () => {};
   let release = () => {};
@@ -115,18 +55,18 @@ test('Knowledge evidence admission snapshots its capability before awaiting a he
   let submitted = '';
   const client = createRuntimeClient({
     commandId: () => 'unused',
-    execute: async raw => { submitted = raw; entered(); await gate; return JSON.stringify({ type: 'knowledge_evidence', page }); },
+    execute: async raw => { submitted = raw; entered(); await gate; return JSON.stringify({ type: 'evidence', page }); },
   });
   const expected = structuredClone(query);
-  const pending = client.knowledgeEvidence(query);
+  const pending = client.evidence(query);
   await admitted;
-  query.key.capability = 'another-capability';
+  query.link = 'another>meaning';
   release();
   assert.deepEqual(await pending, page);
-  assert.deepEqual(JSON.parse(submitted), { type: 'knowledge_evidence', query: expected });
+  assert.deepEqual(JSON.parse(submitted), { type: 'evidence', query: expected });
 });
 
-test('a late Knowledge evidence page cannot publish into a replaced source session', { timeout: 5000 }, async () => {
+test('a late evidence page cannot publish into a replaced source session', { timeout: 5000 }, async () => {
   const { query, page } = fixture();
   let entered = () => {};
   let release = () => {};
@@ -134,9 +74,9 @@ test('a late Knowledge evidence page cannot publish into a replaced source sessi
   const gate = new Promise<void>(resolve => { release = resolve; });
   const client = createRuntimeClient({
     commandId: () => 'unused',
-    execute: async () => { entered(); await gate; return JSON.stringify({ type: 'knowledge_evidence', page }); },
+    execute: async () => { entered(); await gate; return JSON.stringify({ type: 'evidence', page }); },
   });
-  const pending = client.knowledgeEvidence(query);
+  const pending = client.evidence(query);
   const cancelled = assert.rejects(pending, { code: 'cancelled' });
   await admitted;
   await client.cancelSourceOpen();
@@ -159,14 +99,14 @@ test('held evidence permits one bounded replacement and does not block ordinary 
       evidenceReads++;
       if (evidenceReads === 2) entered();
       await held;
-      return JSON.stringify({ type: 'knowledge_evidence', page });
+      return JSON.stringify({ type: 'evidence', page });
     },
   });
-  const first = client.knowledgeEvidence(query);
-  const second = client.knowledgeEvidence(query);
+  const first = client.evidence(query);
+  const second = client.evidence(query);
   try {
     await admitted;
-    await assert.rejects(client.knowledgeEvidence(query), { code: 'busy' });
+    await assert.rejects(client.evidence(query), { code: 'busy' });
     assert.deepEqual(await client.lookUp(wordQuery), word);
   } finally {
     release();

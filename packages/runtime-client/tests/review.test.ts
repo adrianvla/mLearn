@@ -268,8 +268,7 @@ test('registration abort retains its shared operation slot until native acknowle
   const begun = gate<void>(), registration = gate<string>();
   const cancelEntered = gate<string>(), acknowledgement = gate<void>();
   const readEntered = gate<void>(), read = gate<string>();
-  const key = { packageId: 'package', targetId: 'target', capability: 'package:meaning' };
-  let registrations = 0, executions = 0, cancellations = 0;
+    let registrations = 0, executions = 0, cancellations = 0;
   const client = createRuntimeClient({
     commandId: () => 'capture',
     execute: async () => { assert.fail('Scoped work must not use ordinary transport.'); },
@@ -298,7 +297,7 @@ test('registration abort retains its shared operation slot until native acknowle
   registration.release('validation-1');
   assert.equal(await cancelEntered.promise, 'validation-1');
   controller.abort();
-  const reading = client.knowledgeEvidence({ key, after: null });
+  const reading = client.evidence({ link: 'target>meaning', after: null });
   await readEntered.promise;
   await assert.rejects(client.review(command), { code: 'busy' });
   assert.equal(registrations, 1);
@@ -307,9 +306,8 @@ test('registration abort retains its shared operation slot until native acknowle
   // Then acknowledgment releases only this operation; the source completes separately.
   acknowledgement.release();
   await stopped;
-  read.release(JSON.stringify({ type: 'knowledge_evidence', page: {
-    projection: { key, claim: null, assessed: null, prediction: null, status: 'untracked', revision: 0 },
-    claimRevision: null, assessedAttempt: null, observations: [], next: null,
+  read.release(JSON.stringify({ type: 'evidence', page: {
+    link: 'target>meaning', state: 'untracked', items: [], next: null,
   } }));
   await reading;
   assert.equal((await client.review(command)).session.revision, 2);

@@ -427,26 +427,32 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
         &executor.execute_bounded_read(
             &ticket,
             &json!({
-                "type":"knowledge_evidence","query":KnowledgeEvidenceQuery {
-                    key: KnowledgeKey { package_id: PACKAGE.into(), target_id: TARGET.into(),
-                capability: format!("{PACKAGE}:grammar-form") }, after: None,
-                }
+                "type":"evidence","query":EvidenceQuery { link: current.targets[0].link.clone(), after: None }
             })
             .to_string(),
         ),
     )
     .unwrap();
-    // Then the canonical key has one actual assessed validation, not a fake Material.
-    let Response::KnowledgeEvidence { page } = result else {
+    // Then the history has one answer, judged by the package, and the state rests on it.
+    let Response::Evidence { page } = result else {
         panic!("Expected native evidence")
     };
-    assert_eq!(page.projection.assessed, Some(true));
-    assert_eq!(page.observations.len(), 1);
-    assert!(matches!(
-        page.observations[0].subject,
-        ReviewSubject::Target { .. }
-    ));
-    assert!(page.observations[0].grade.quality.is_none());
+    assert_eq!(page.state, history::KnowledgeState::InferredKnown);
+    let [answer] = page.items.as_slice() else {
+        panic!("one answer")
+    };
+    assert!(answer.now);
+    let Told::Answered {
+        got,
+        judge,
+        response,
+        ..
+    } = &answer.what
+    else {
+        panic!("an answer")
+    };
+    assert_eq!((*got, *judge), (history::Got::Right, history::Judge::Check));
+    assert_eq!(response.as_deref().map(str::trim), Some("DID NOT FOLD"));
 }
 
 #[test]

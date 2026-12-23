@@ -278,8 +278,8 @@ pub enum Response {
     Knowledge {
         projections: Vec<KnowledgeProjection>,
     },
-    KnowledgeEvidence {
-        page: crate::KnowledgeEvidencePage,
+    Evidence {
+        page: crate::EvidencePage,
     },
     ClaimChanged {
         projection: KnowledgeProjection,

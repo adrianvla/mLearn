@@ -1,0 +1,154 @@
+//! What happened with one link, for the learner to look at.
+use super::views;
+use crate::{ProfileStore, StorageError};
+use mlearn_core::{
+    Evidence, EvidencePage, EvidenceQuery, TapKind, Told as Shown,
+    history::{
+        Answer, Change, Event, EventId, Import, Lineage, LinkEnd, Origin, Outcome, Place, Record,
+        Response, Said, Standing, Statement, Told, Way, statements,
+    },
+};
+
+const PAGE: usize = 16;
+
+/// The event the state rests on.
+fn basis(told: &[Statement]) -> Option<&EventId> {
+    let mut standing = Standing::default();
+    let (mut word, mut answer) = (None, None);
+    for statement in told {
+        let before = standing;
+        standing.take(statement);
+        if standing.word != before.word {
+            word = Some(&statement.id);
+        }
+        if standing.answer != before.answer {
+            answer = Some(&statement.id);
+        }
+    }
+    let mark = standing.mark()?;
+    if standing.word == Some(mark) { word } else { answer }
+}
+
+/// What the learner typed, or the option they chose.
+fn given(answer: &Answer) -> Option<String> {
+    match answer.resp.as_ref()? {
+        Response::Made(made) => {
+            let made: Vec<_> = made.iter().map(|shown| shown.v.as_str()).collect();
+            Some(made.join(" "))
+        }
+        Response::Chose { options, chosen } => {
+            let at = usize::try_from(chosen.as_ref()?.get()).ok()?.checked_sub(1)?;
+            options.get(at).map(|option| option.shown.v.clone())
+        }
+    }
+}
+
+fn answered(outcome: &Outcome, answer: &Answer) -> Shown {
+    Shown::Answered {
+        got: outcome.got,
+        judge: outcome.judge,
+        helped: outcome.help.is_some(),
+        worked: matches!(outcome.way, Some(Way::Worked | Way::Lucky)),
+        response: given(answer),
+    }
+}
+
+/// Nothing for what never says anything about a state, such as a memory hook.
+fn shown(told: &Told, event: &Event) -> Option<Shown> {
+    let said = |said| Some(Shown::Said { said });
+    match (told, event) {
+        (Told::Said(Said::Known(_)), _) => said(TapKind::Known),
+        (Told::Said(Said::Unknown(_)), _) => said(TapKind::Unknown),
+        (Told::Said(Said::Withdraw(_)), _) => said(TapKind::Withdraw),
+        (Told::Said(Said::Wrong(_)), _) => said(TapKind::Wrong),
+        (Told::Result { outcomes, .. }, Event::Answer(answer)) => {
+            outcomes.first().map(|outcome| answered(outcome, answer))
+        }
+        (Told::Joint(outcome), Event::Answer(answer)) => Some(answered(outcome, answer)),
+        (Told::Given, _) => Some(Shown::Given),
+        _ => None,
+    }
+}
+
+fn place(event: &Event) -> (String, i64) {
+    match event {
+        Event::Answer(Answer {
+            origin: Origin::Import(Import { t, .. }),
+            at,
+            ..
+        }) => (at.clone(), *t),
+        Event::Answer(Answer { at, .. }) => {
+            (at.clone(), event.stamp().map_or(0, |stamp| stamp.t))
+        }
+        Event::Say(say) => (say.at.clone(), say.stamp.t),
+        _ => (String::new(), 0),
+    }
+}
+
+fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Evidence> {
+    let told = statements(link, names, records);
+    let basis = basis(&told);
+    let mut found = Vec::new();
+    for record in records {
+        let undone = !told.iter().any(|statement| statement.id == record.id);
+        // Something undone still shows what it was.
+        let alone = if undone {
+            statements(link, names, std::slice::from_ref(record))
+        } else {
+            Vec::new()
+        };
+        let mut all = told.iter().chain(&alone);
+        let what = all.find(|statement| statement.id == record.id);
+        let Some(what) = what.and_then(|statement| shown(&statement.told, &record.event)) else {
+            continue;
+        };
+        let corrected = records.iter().any(|other| {
+            matches!(&other.event, Event::Edit(edit)
+                if edit.of == record.id && matches!(edit.change, Change::Replace { .. }))
+        });
+        let (at, t) = place(&record.event);
+        let counts = record.event.moment(
+            |place| matches!(place, Place::Link(on) if names.is_same(on, link)),
+        );
+        found.push((
+            counts,
+            Evidence {
+                id: record.id.to_string(),
+                t,
+                at,
+                imported: record.event.stamp().is_none(),
+                what,
+                undone,
+                corrected,
+                now: basis == Some(&record.id),
+            },
+        ));
+    }
+    found.sort_by(|(one, a), (other, b)| (other, &b.id).cmp(&(one, &a.id)));
+    found.into_iter().map(|(_, evidence)| evidence).collect()
+}
+
+impl ProfileStore {
+    /// Everything that happened with a link, the newest first.
+    pub fn evidence(&self, query: &EvidenceQuery) -> Result<EvidencePage, StorageError> {
+        let db = self.connection.unchecked_transaction()?;
+        let records = views::about_link(&db, &self.names, &query.link)?;
+        let all = evidence(&query.link, &self.names.links, &records);
+        let from = match &query.after {
+            None => 0,
+            Some(after) => {
+                let last = all.iter().position(|evidence| evidence.id == *after);
+                last.ok_or(StorageError::Conflict)? + 1
+            }
+        };
+        let state = views::standing(&db, &self.names, &query.link)?.state();
+        let rest = all.len() - from > PAGE;
+        let items: Vec<_> = all.into_iter().skip(from).take(PAGE).collect();
+        Ok(EvidencePage {
+            link: query.link.clone(),
+            state,
+            next: items.last().filter(|_| rest).map(|last| last.id.clone()),
+            items,
+        })
+    }
+}

@@ -69,8 +69,7 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     // Evidence inspection consumes the same actual admitted target and source,
     // and remains readable after the executable package is unavailable.
     let session = &started["commit"]["session"];
-    let key = json!({"packageId":"org.mlearn.english","targetId":content["targetId"],
-        "capability":session["encounter"]["targets"][0]["ability"]});
+    let link = session["encounter"]["targets"][0]["link"].clone();
     let revealed = mutate(
         &mut runtime,
         session,
@@ -85,29 +84,21 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
         "submit",
         json!({"response":response(&revealed)}),
     );
-    let evidence = call(
-        &mut runtime,
-        json!({"type":"knowledge_evidence","query":{
-            "key":key,"after":null
-        }}),
-    );
-    let projection = call(&mut runtime, json!({"type":"knowledge","keys":[key]}));
-    assert_eq!(evidence["type"], "knowledge_evidence");
-    assert_eq!(evidence["page"]["projection"], projection["projections"][0]);
-    assert_eq!(evidence["page"]["projection"]["prediction"], Value::Null);
+    let read = json!({"type":"evidence","query":{"link":link,"after":null}});
+    let evidence = call(&mut runtime, read.clone());
+    assert_eq!(evidence["type"], "evidence");
+    let items = evidence["page"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{evidence}");
+    assert_eq!(items[0]["at"], "practice");
+    // Practice of chosen cards does not count the source sentence as help.
+    assert_eq!(items[0]["what"]["helped"], false);
     assert_eq!(
-        evidence["page"]["observations"].as_array().unwrap().len(),
-        1
+        (&items[0]["what"]["judge"], &items[0]["now"]),
+        (&json!("self"), &json!(true))
     );
-    assert_eq!(evidence["page"]["observations"][0]["source"], anchor);
-    assert_eq!(evidence["page"]["observations"][0]["practice"], true);
+    assert_eq!(evidence["page"]["state"], "known");
     drop(runtime);
     let mut runtime = open(&directory.path().join("profile"), false);
-    let reopened = call(
-        &mut runtime,
-        json!({"type":"knowledge_evidence","query":{
-            "key":key,"after":null
-        }}),
-    );
+    let reopened = call(&mut runtime, read);
     assert_eq!(reopened, evidence);
 }

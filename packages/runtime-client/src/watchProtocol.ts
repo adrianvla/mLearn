@@ -1,4 +1,4 @@
-import type { AnalyzedToken, CollectionDescription, KnowledgeProjection, LexicalSummary, LinkState, Word, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
+import type { AnalyzedToken, CollectionDescription, KnowledgeProjection, LexicalSummary, KnowledgeState, LinkState, Word, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
 function object(v: unknown): v is RecordValue { return !!v && typeof v === 'object' && !Array.isArray(v); }
 const string = (v: unknown): v is string => typeof v === 'string' && v.length <= 32768;
@@ -104,7 +104,8 @@ function targetKnowledge(v:unknown):boolean {
   &&['unavailable','untracked','claimed_known','claimed_unknown','mixed'].includes(v.claim);
 }
 const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
-export function isLinkState(v:unknown):v is LinkState{return object(v)&&string(v.link)&&typeof v.state==='string'&&knowledgeStates.includes(v.state);}
+export const isKnowledgeState=(v:unknown):v is KnowledgeState=>typeof v==='string'&&knowledgeStates.includes(v);
+export function isLinkState(v:unknown):v is LinkState{return object(v)&&string(v.link)&&isKnowledgeState(v.state);}
 function shown(v:unknown):boolean{return object(v)&&string(v.ch)&&string(v.v);}
 function word(v:unknown):boolean{
  return object(v)&&string(v.packageId)&&string(v.packageVersion)&&revision(v.packageRevision)&&object(v.item)&&string(v.item.item)&&string(v.item.label)

@@ -399,9 +399,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {history.length > 1 ? <Button label="Previous graph target" size="compact" variant="media"
                     disabled={busy} onPress={() => navigate(history.slice(0, -1))} /> : null}
             </Row> : null}
-            {entry && evidenceCapability ? <KnowledgeEvidence
-                key={JSON.stringify([packageId, entry.item, evidenceCapability])} client={client}
-                knowledgeKey={{ packageId, targetId: entry.item, capability: evidenceCapability }}
+            {entry && evidenceCapability && entry.main[evidenceCapability] ? <KnowledgeEvidence
+                key={entry.main[evidenceCapability]} client={client} link={entry.main[evidenceCapability]}
                 label={abilities.find(cap => cap.id === evidenceCapability)?.label ?? evidenceCapability}
                 onBack={() => {
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);

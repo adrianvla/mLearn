@@ -6,36 +6,25 @@ import { build } from 'esbuild';
 import { chromium, expect } from '@playwright/test';
 import { failureNoticeStub } from './failure-notice-stub';
 
-test('a checked capture and a self-rating read differently in Knowledge evidence', { timeout: 30000 }, async () => {
-    // Given one validated capture and one self-rated recall for the same capability.
+test('the evidence says what happened, who judged it and what the state rests on', { timeout: 30000 }, async () => {
     const bundle = await build({
         stdin: { contents: `
             import React from 'react';
             import { createRoot } from 'react-dom/client';
             import { KnowledgeEvidence } from './apps/client/src/features/inspector/KnowledgeEvidence';
-            const observation = (sequence, capture) => ({
-                sequence, attemptId: 'attempt-' + sequence, sessionId: 'session', encounterId: 'encounter-' + sequence,
-                active: true, createdAt: 1700000000 + sequence, packageVersion: '1.0.0', packageRevision: 'revision',
-                probeId: 'probe', probeContractVersion: 1, direction: 'focused',
-                conditions: { revealed: true, exposureCount: 1, assistance: [], delivery: 'text' },
-                grade: { targetId: 'answer', quality: 'fluent', method: 'remembered', easy: false },
-                assessed: true, practice: false, purpose: 'calibration', source: null, targetId: 'target',
-                ...(capture ? { capture } : {}),
-            });
-            const page = {
-                projection: { key: { packageId: 'package', targetId: 'target', capability: 'form' },
-                    claim: null, assessed: true, prediction: null, revision: 1, status: 'assessed_known' },
-                claimRevision: null, assessedAttempt: 'attempt-2', next: null,
-                observations: [
-                    observation(2, { id: 'capture', response: { kind: 'typed_text', text: "didn't fold" },
-                        conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'text' },
-                        feedback: { parts: [{ id: 'answer', got: 'right', reason: 'finite_match' }] } }),
-                    observation(1, null),
-                ],
-            };
-            const client = { knowledgeEvidence: async () => page };
+            const event = { at: 'review', imported: false, undone: false, corrected: false, now: false };
+            const answered = { kind: 'answered', got: 'right', judge: 'self', helped: false, worked: false, response: null };
+            const page = { link: 'target>form', state: 'inferred_known', next: null, items: [
+                { ...event, id: 'tap', t: 5, at: 'inspector', undone: true, what: { kind: 'said', said: 'unknown' } },
+                { ...event, id: 'typed', t: 4, now: true, corrected: true,
+                    what: { ...answered, judge: 'check', response: "didn't fold" } },
+                { ...event, id: 'helped', t: 3, what: { ...answered, got: 'wrong', helped: true } },
+                { ...event, id: 'given', t: 2, what: { kind: 'given' } },
+                { ...event, id: 'anki', t: 1, imported: true, what: { ...answered, judge: 'outside', worked: true } },
+            ] };
+            const client = { evidence: async () => page };
             createRoot(document.getElementById('root')).render(<KnowledgeEvidence client={client}
-                knowledgeKey={page.projection.key} label="Formation" onBack={() => {}} />);
+                link={page.link} label="Formation" onBack={() => {}} />);
         `, resolveDir: resolve('.'), loader: 'tsx' },
         bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
         define: { 'process.env.NODE_ENV': '"production"', 'process.env.EXPO_PUBLIC_MLEARN_METRICS': '"0"' },
@@ -73,19 +62,20 @@ test('a checked capture and a self-rating read differently in Knowledge evidence
         page.on('pageerror', error => errors.push(error.message));
         await page.setContent('<div id="root"></div>');
         await page.addScriptTag({ content: script.text });
-        // When the learner reads the evidence list.
-        const checked = page.getByTestId('knowledge-observation-attempt-2');
-        const rated = page.getByTestId('knowledge-observation-attempt-1');
-        // Then the capture shows the learner's response and the validator's verdict, and the self-rating says so.
-        await expect(checked.getByText("“didn't fold”", { exact: true })).toBeVisible();
-        await expect(checked.getByTestId('badge')).toHaveText(['Correct']);
-        await expect(checked.getByText(/Self-rated/)).toHaveCount(0);
-        await expect(rated.getByText(/^Self-rated/)).toBeVisible();
-        await expect(rated.getByTestId('badge')).toHaveCount(0);
-        // And the reason for the verdict sits behind the attempt's details.
-        await expect(checked.getByText(/finite_match/)).toHaveCount(0);
-        await checked.getByRole('button', { name: 'Attempt 2 details', exact: true }).click();
-        await expect(checked.getByText(/Response: didn't fold\s+Checked: Correct \(finite_match\)/)).toBeVisible();
+        const entry = (id: string) => page.getByTestId(`evidence-${id}`);
+        // Every event says what happened, who judged it and whether it counts.
+        await expect(page.getByText('Now: Known?', { exact: true })).toBeVisible();
+        await expect(entry('typed').getByText("“didn't fold”", { exact: true })).toBeVisible();
+        await expect(entry('typed').getByTestId('badge')).toHaveText(['Correct']);
+        await expect(entry('typed')).toContainText('Checked · Corrected · The state comes from this');
+        await expect(entry('tap')).toContainText('You said Unknown');
+        await expect(entry('tap')).toContainText('Undone, doesn’t count');
+        await expect(entry('helped')).toContainText('Rated by you · With help');
+        await expect(entry('helped').getByTestId('badge')).toHaveText(['Incorrect']);
+        await expect(entry('given')).toContainText('The question gave it away');
+        await expect(entry('anki')).toContainText('Imported');
+        await expect(entry('anki')).toContainText('From another app · Worked out');
+        await expect(page.getByText('The state comes from this')).toHaveCount(1);
         assert.deepEqual(errors, []);
     } finally { await browser.close(); }
 });

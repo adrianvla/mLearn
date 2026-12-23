@@ -141,8 +141,8 @@ test('Inspector graph navigation keeps source identity separate from active targ
               <output data-testid="source-actions">{JSON.stringify(source)}</output>
               {menuActions.map(action => <button key={action.id} disabled={action.disabled} onClick={action.onPress}>{action.label}</button>)}
             </>;
-            export const KnowledgeEvidence = ({ knowledgeKey, onBack }) =>
-              <section><output data-testid="evidence-key">{JSON.stringify(knowledgeKey)}</output>
+            export const KnowledgeEvidence = ({ link, onBack }) =>
+              <section><output data-testid="evidence-link">{link}</output>
                 <button onClick={onBack}>Back to entry</button></section>;
           `,
         }));
@@ -286,8 +286,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             assert.equal(state.claims[0].link, 'deep-meaning>meaning');
             assert.ok(state.calls.every((call: { packageId: string; expectedRevision: string }) =>
               call.packageId === 'package' && call.expectedRevision === 'a'.repeat(64)));
-            const evidence = JSON.parse(await page.getByTestId('evidence-key').innerText());
-            assert.equal(evidence.targetId, 'deep');
+            await expect(page.getByTestId('evidence-link')).toHaveText('deep-meaning>meaning');
             const content = JSON.parse(await page.getByTestId('capture-content').innerText());
             assert.equal(content.targetId, 'deep');
             assert.equal(content.phrase, 'headword deep');

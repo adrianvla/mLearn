@@ -1,5 +1,5 @@
 use super::*;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::{cell::RefCell, sync::mpsc, thread, time::Duration};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -62,11 +62,7 @@ fn related() -> String {
     .to_string()
 }
 fn evidence() -> String {
-    json!({"type":"knowledge_evidence","query":{
-        "key":{"packageId":"org.example","targetId":"root","capability":"org.example:meaning"},
-        "after":null,
-    }})
-    .to_string()
+    json!({"type":"evidence","query":{"link":"org.example:root>meaning","after":null}}).to_string()
 }
 fn decoded(raw: &str) -> Value {
     serde_json::from_str(raw).unwrap()
@@ -367,12 +363,10 @@ fn host_teardown_cancels_both_scopes_without_retiring_claimed_work() {
     // When the host signals its lifetime boundary without a drainage claim.
     let cancelled = operations.cancel_all().unwrap();
     // Then all flags are cancelled, but live work still owns its original slot.
-    assert!(
-        cancelled
-            .iter()
-            .flatten()
-            .all(|lease| lease.cancelled.load(Ordering::Acquire))
-    );
+    assert!(cancelled
+        .iter()
+        .flatten()
+        .all(|lease| lease.cancelled.load(Ordering::Acquire)));
     assert!(matches!(
         claimed.lease.cancellation(Arc::clone(&source)).check(),
         Err(Failure::Cancelled)
