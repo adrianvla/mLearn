@@ -63,6 +63,11 @@ appId: net.kikan.mlearn.v3dev
     visible: child
     timeout: 15000
 - tapOn: Close Inspector
+# Inspection keeps the actual native player playing (e4b8106b); pausing stays the learner's own action.
+# AVKit hides its controls a few seconds into playback, sooner than Maestro's settle
+# wait, so a transient "Pause" cannot be asserted. Pause at once instead: the stable
+# "Play" state only follows if the player was still playing; had inspection paused it,
+# this tap would resume playback and the controls would hide again.
 - runFlow:
     when:
       notVisible:
@@ -71,11 +76,13 @@ appId: net.kikan.mlearn.v3dev
       - tapOn:
           text: Local video player
           point: 50%, 38%
-# Inspection keeps the actual native player playing (e4b8106b); pausing stays the learner's own action.
-- assertVisible: Pause
+          waitToSettleTimeoutMs: 0
 - tapOn:
     id: Play/Pause
-- assertVisible: Play
+    waitToSettleTimeoutMs: 0
+- extendedWaitUntil:
+    visible: Play
+    timeout: 15000
 # The player advanced while it played through the inspection.
 - assertNotVisible: '0:00 elapsed'
 - takeScreenshot: native-played-frame

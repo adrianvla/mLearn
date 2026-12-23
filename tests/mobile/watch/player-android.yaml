@@ -21,14 +21,16 @@ appId: net.kikan.mlearn.v3dev
     visible: child
     timeout: 15000
 - tapOn: Close Inspector
+# The controls hide during playback, sooner than Maestro's settle wait, so a transient
+# "Pause" cannot be asserted. Pause at once: the stable "Play" below only follows if
+# the player was still playing; had inspection paused it, this tap would resume it.
 - runFlow:
     when:
       visible: Show player controls
     commands:
-      - tapOn: Show player controls
-- assertVisible:
-    id: net.kikan.mlearn.v3dev:id/exo_play_pause
-    text: Pause
+      - tapOn:
+          text: Show player controls
+          waitToSettleTimeoutMs: 0
 - tapOn:
     id: net.kikan.mlearn.v3dev:id/exo_play_pause
     waitToSettleTimeoutMs: 0

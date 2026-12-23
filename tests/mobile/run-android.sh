@@ -21,26 +21,28 @@ adb -s "$device" push .mlearn/m01-ci-fixtures/watch-japanese.srt /sdcard/Downloa
 # "write failed", host "read failed") 10-17 s into the flow while first-boot work starved the
 # guest: launcher ANR, lowmemorykiller "low watermark" kills, a 7-10 s `input keyevent`.
 # Broadcast idle alone passed in all of them. Each attempt starts once the boot broadcasts
-# have drained and the guest's CPU and memory pressure (PSI some avg10) stayed low for three
-# consecutive samples; each wait is bounded and its samples are kept as evidence.
+# have drained and the guest answers a no-op key event in under a second three times in a
+# row (0.2 s in runs that kept the transport, 7-10 s in those that lost it). /proc/pressure
+# is unreadable to the shell user here (run 51297326227 sampled only empty values). Each
+# wait is bounded and its samples are kept as evidence.
 settle() {
-  local log="test-results/mobile/settle$1.log" calm=0 deadline=$((SECONDS + 180)) sample cpu mem
+  local log="test-results/mobile/settle$1.log" calm=0 deadline=$((SECONDS + 180)) out started ms
   timeout 120 adb -s "$device" wait-for-device
   timeout 300 adb -s "$device" shell am wait-for-broadcast-idle > "test-results/mobile/broadcast-idle$1.log" 2>&1 \
     || echo "broadcast idle wait failed: $?" >> "test-results/mobile/broadcast-idle$1.log"
   : > "$log"
   while (( SECONDS < deadline )); do
-    if sample=$(adb -s "$device" shell 'for f in cpu memory; do echo "$f $(head -1 /proc/pressure/$f)"; done' 2>&1); then
-      cpu=$(awk '$1 == "cpu" { sub("avg10=", "", $3); print $3 }' <<< "$sample")
-      mem=$(awk '$1 == "memory" { sub("avg10=", "", $3); print $3 }' <<< "$sample")
-      echo "$(date +%T) cpu=$cpu memory=$mem" >> "$log"
-      if [[ -n "$cpu" && -n "$mem" ]] && awk -v c="$cpu" -v m="$mem" 'BEGIN { exit !(c < 25 && m < 2) }'; then
+    started=$EPOCHREALTIME
+    if out=$(timeout 20 adb -s "$device" shell input keyevent 0 2>&1); then
+      ms=$(awk -v a="$started" -v b="$EPOCHREALTIME" 'BEGIN { printf "%d", (b - a) * 1000 }')
+      echo "$(date +%T) input=${ms}ms" >> "$log"
+      if (( ms < 1000 )); then
         (( ++calm >= 3 )) && { echo "SETTLED" >> "$log"; return 0; }
       else
         calm=0
       fi
     else
-      echo "$(date +%T) sample failed: $sample" >> "$log"
+      echo "$(date +%T) sample failed: $out" >> "$log"
       calm=0
     fi
     sleep 2
