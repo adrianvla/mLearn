@@ -7,11 +7,9 @@ appId: net.kikan.mlearn.v3dev
     direction: UP
     timeout: 30000
     centerElement: false
+# Home's Open video opens the native picker in one press.
 - tapOn:
     id: home-open-watch
-- tapOn:
-    text: Open local video
-    enabled: true
 - tapOn: Show roots
 - tapOn:
     id: android:id/title
