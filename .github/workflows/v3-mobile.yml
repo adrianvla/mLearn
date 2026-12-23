@@ -209,6 +209,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          # The default 2-core, 2560 MB AVD ran out of memory and CPU during first-boot work
+          # (lowmemorykiller kills, launcher ANR) when runs 51275241029 and 51288174856 lost the
+          # ADB transport. The public ubuntu runner has 4 vCPU and 16 GB; one vCPU stays with
+          # the host's emulator threads, Maestro and adb.
+          cores: 3
+          ram-size: 4096M
           disable-animations: true
           script: |
             ps -C adb -o pid,ppid,lstart,args > test-results/mobile/host-adb-process.log

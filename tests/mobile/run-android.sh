@@ -17,12 +17,38 @@ adb -s "$device" push .mlearn/m01-ci-fixtures/watch-fixture.mp4 /sdcard/Download
 adb -s "$device" push .mlearn/m01-ci-fixtures/watch-fixture.srt /sdcard/Download/m01-watch.srt
 adb -s "$device" push .mlearn/m01-ci-fixtures/watch-japanese.mp4 /sdcard/Download/m01-japanese.mp4
 adb -s "$device" push .mlearn/m01-ci-fixtures/watch-japanese.srt /sdcard/Download/m01-japanese.srt
-# Runs 50629846052 and 50642041841 lost the ADB transport (adbd "connection terminated",
-# host "device offline") seconds after launch while first-boot work (artd, lmkd reinit,
-# launcher ANR) was still running. Start once the boot broadcasts have drained.
-timeout 300 adb -s "$device" shell am wait-for-broadcast-idle \
-  > test-results/mobile/broadcast-idle.log 2>&1 || echo "broadcast idle wait failed: $?" >> test-results/mobile/broadcast-idle.log
+# Runs 50629846052, 50642041841, 51275241029 and 51288174856 lost the ADB transport (adbd
+# "write failed", host "read failed") 10-17 s into the flow while first-boot work starved the
+# guest: launcher ANR, lowmemorykiller "low watermark" kills, a 7-10 s `input keyevent`.
+# Broadcast idle alone passed in all of them. Each attempt starts once the boot broadcasts
+# have drained and the guest's CPU and memory pressure (PSI some avg10) stayed low for three
+# consecutive samples; each wait is bounded and its samples are kept as evidence.
+settle() {
+  local log="test-results/mobile/settle$1.log" calm=0 deadline=$((SECONDS + 180)) sample cpu mem
+  timeout 120 adb -s "$device" wait-for-device
+  timeout 300 adb -s "$device" shell am wait-for-broadcast-idle > "test-results/mobile/broadcast-idle$1.log" 2>&1 \
+    || echo "broadcast idle wait failed: $?" >> "test-results/mobile/broadcast-idle$1.log"
+  : > "$log"
+  while (( SECONDS < deadline )); do
+    if sample=$(adb -s "$device" shell 'for f in cpu memory; do echo "$f $(head -1 /proc/pressure/$f)"; done' 2>&1); then
+      cpu=$(awk '$1 == "cpu" { sub("avg10=", "", $3); print $3 }' <<< "$sample")
+      mem=$(awk '$1 == "memory" { sub("avg10=", "", $3); print $3 }' <<< "$sample")
+      echo "$(date +%T) cpu=$cpu memory=$mem" >> "$log"
+      if [[ -n "$cpu" && -n "$mem" ]] && awk -v c="$cpu" -v m="$mem" 'BEGIN { exit !(c < 25 && m < 2) }'; then
+        (( ++calm >= 3 )) && { echo "SETTLED" >> "$log"; return 0; }
+      else
+        calm=0
+      fi
+    else
+      echo "$(date +%T) sample failed: $sample" >> "$log"
+      calm=0
+    fi
+    sleep 2
+  done
+  echo "NOT SETTLED after 180 s; starting anyway" | tee -a "$log"
+}
 run_flow() {
+  settle "$1"
   set +e
   maestro --device "$device" test --format junit --output "test-results/mobile/junit$1.xml" \
     --test-output-dir "test-results/mobile/attempt$1" --debug-output "test-results/mobile/attempt$1" \
@@ -39,4 +65,6 @@ grep -q 'DeviceServerDiedException' test-results/mobile/junit1.xml || exit 1
   > test-results/mobile/transport-loss.log 2>&1 || true
 echo "RERUN: attempt 1 lost the device transport; see transport-loss.log" | tee -a test-results/mobile/run1.log
 adb -s "$device" shell pm clear net.kikan.mlearn.v3dev
+# Runs 51275241029 and 51288174856 restarted 15 s after the loss into the same starved guest
+# and lost the transport again; run_flow settles the device before attempt 2 as well.
 run_flow 2
