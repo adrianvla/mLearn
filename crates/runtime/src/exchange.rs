@@ -215,7 +215,8 @@ impl ExchangeOwner {
             .take(end.min(items).saturating_sub(offset) as usize)
             .map(|item| record(item, staged.format, package_id, false));
         let mut tally = import_items(runtime, records, &mut issues)?;
-        let words = &knowledge[offset.max(items).min(end) as usize - items as usize..end as usize - items as usize];
+        let until = end.saturating_sub(items) as usize;
+        let words = &knowledge[(offset.saturating_sub(items) as usize).min(until)..until];
         exchange_knowledge::import(runtime, guest, package_id, words, &mut tally, &mut issues)?;
         tally.issues = issues.into_list();
         Ok(ExchangeProgress { processed: end, total, next: (end < total).then_some(end), tally })

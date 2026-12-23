@@ -306,6 +306,37 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
 }
 
 #[test]
+fn groups_larger_than_one_chunk_import_every_item_and_word() {
+    for (items, words) in [(101, 0), (250, 0), (250, 500), (50, 200)] {
+        // Given a profile copy whose items and words end at different chunk boundaries.
+        let source = tempfile::tempdir().unwrap();
+        let cards: BTreeMap<String, Value> = (0..items)
+            .map(|n| (format!("card-{n:04}"), json!({"content":{"front":format!("phrase {n}"),"back":format!("meaning {n}")},"language":"en"})))
+            .collect();
+        let tracked: BTreeMap<String, Value> = (0..words)
+            .map(|n| (format!("en:{n:04}"), json!({"word":format!("xq{n}"),"language":"en","claim":"known","claimAt":1_733_100_000_000_i64})))
+            .collect();
+        fs::write(source.path().join("flashcards.json"), json!({"flashcards":cards,"wordKnowledge":tracked}).to_string()).unwrap();
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = open(profile.path());
+
+        // When its one group is imported chunk by chunk.
+        let preview = exchange(&runtime, json!({"action":"inspect","path":source.path()}))["preview"].clone();
+        let tally = import_all(&runtime, &preview, json!("en"), ENGLISH);
+
+        // Then every item and word is there once, and after a restart a second import finds all of them.
+        assert_eq!((tally["created"].as_u64(), tally["knowledgeAdded"].as_u64()), (Some(items), Some(words)), "{items} items, {words} words");
+        drop(runtime);
+        let runtime = open(profile.path());
+        assert_eq!(materials(&runtime, &format!("phrase {}", items - 1)).len(), 1, "the last of {items} items");
+        let preview = exchange(&runtime, json!({"action":"inspect","path":source.path()}))["preview"].clone();
+        assert_eq!(preview["groups"][0]["imported"], items);
+        let again = import_all(&runtime, &preview, json!("en"), ENGLISH);
+        assert_eq!((again["reused"].as_u64(), again["knowledgePresent"].as_u64()), (Some(items), Some(words)), "{items} items, {words} words");
+    }
+}
+
+#[test]
 fn hostile_or_unsupported_archives_are_rejected_before_any_write() {
     let work = tempfile::tempdir().unwrap();
     let profile = tempfile::tempdir().unwrap();
