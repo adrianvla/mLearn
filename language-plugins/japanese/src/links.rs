@@ -191,6 +191,21 @@ pub(super) fn reword_meaning(link: &mut ItemLink, words: &str) -> Result<(), Str
     Ok(())
 }
 
+/// Shows the form a card was saved in where its meaning is asked. Its sound is that of the
+/// dictionary form, so a question about the sound keeps showing that one.
+pub(super) fn show_form(links: &mut [ItemLink], text: &str) -> Result<(), String> {
+    let (form, sound) = (shared::end("form")?, shared::end("sound")?);
+    for link in links
+        .iter_mut()
+        .filter(|link| !link.ends.contains_key(&sound))
+    {
+        if let Some(end) = link.ends.get_mut(&form) {
+            end.shown = shared::shown(TEXT, text);
+        }
+    }
+    Ok(())
+}
+
 /// "esp. 遭う when in kanji": this meaning is not written with the other spellings.
 fn only_form(sense: &DictionarySense) -> Option<&str> {
     sense
@@ -376,7 +391,6 @@ fn item(
     page: Page,
     links: Links,
     listed: Listed,
-    title: Option<String>,
     attribution: &str,
 ) -> Result<Item, String> {
     let Links { mut all, mut more } = links;
@@ -390,7 +404,7 @@ fn item(
         all.truncate(MAX_LINKS);
         more = true;
     }
-    let mut title = shown(TEXT, title.as_ref().unwrap_or(&page.headword));
+    let mut title = shown(TEXT, &page.headword);
     let heard = all.iter().find_map(|link| link.ends.get(&sound));
     let heard = heard.and_then(|end| end.shown.first()).cloned();
     let heard = heard.filter(|sound| sound.v != title[0].v);
@@ -462,7 +476,6 @@ pub(super) fn inspect(
             page,
             links_of_character(character)?,
             listed("character", "kanjidic", BTreeSet::new()),
-            None,
             characters::ATTRIBUTION,
         )?;
         return Ok(Item { facts, ..character });
@@ -473,7 +486,7 @@ pub(super) fn inspect(
         .filter(|seq| !seq.is_empty() && seq.len() <= 10 && seq.bytes().all(|b| b.is_ascii_digit()))
         .ok_or("Unknown Japanese item")?;
     let record = plain(&format!("entry/{sequence}"))?.ok_or("This dictionary has no such entry")?;
-    let entry = validate_entry(target.as_str(), record)?;
+    let mut entry = validate_entry(target.as_str(), record)?;
     let links = if target.as_str() == super::SOURCE_METADATA_TARGET {
         Links {
             all: Vec::new(),
@@ -482,12 +495,14 @@ pub(super) fn inspect(
     } else {
         word_links(&entry, seen, lookup)?
     };
-    // A rare spelling is not what a word is called.
-    let title = entry.rare.contains(&entry.headword).then(|| {
+    // A rare spelling is not what a word is called. Its reading and level are those of the
+    // spelling that is shown.
+    if entry.rare.contains(&entry.headword) {
         let mut usual = entry.variants.iter().map(|variant| &variant.written);
-        usual.find(|form| !entry.rare.contains(form)).cloned()
-    });
-    let title = title.flatten();
+        if let Some(usual) = usual.find(|form| !entry.rare.contains(form)).cloned() {
+            entry.headword = usual;
+        }
+    }
     let (page, levels) = page(entry, lookup)?;
     let kind = if target.as_str() == super::SOURCE_METADATA_TARGET {
         "source-metadata"
@@ -499,7 +514,6 @@ pub(super) fn inspect(
         page,
         links,
         listed(kind, "jmdict", levels),
-        title,
         ATTRIBUTION,
     )
 }

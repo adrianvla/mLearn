@@ -1,7 +1,8 @@
 //! Questions about Japanese links.
-use super::{hiragana, links};
+use super::{found_entries, hiragana, links};
+use crate::Token;
 use mlearn_core::{
-    history::LinkEnd,
+    history::{Dot, LinkEnd},
     package::{AskPage, AskRequest, Item, ItemLink},
 };
 use mlearn_language_sdk::{
@@ -18,9 +19,32 @@ fn visible(answer: &str, cue: &str) -> bool {
     !answer.trim().is_empty() && hiragana(cue).contains(answer.trim())
 }
 
+/// The spelling of the word in the dictionary, if the text is one form of it and nothing else.
+fn dictionary_form(
+    text: &str,
+    word: &Dot,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Option<Dot>, String> {
+    let tokens = analyze(text)?;
+    let Some((first, rest)) = tokens.split_first() else {
+        return Ok(None);
+    };
+    let ending = |token: &Token| {
+        let of = |at: usize| token.pos.get(at).map(String::as_str);
+        of(0) == Some("助動詞") || (of(0), of(1)) == (Some("助詞"), Some("接続助詞"))
+    };
+    let entries = found_entries(first, lookup)?;
+    let found = entries.iter().any(|entry| entry.id == word.as_str());
+    (found && rest.iter().all(ending))
+        .then(|| links::form_dot(&first.lemma))
+        .transpose()
+}
+
 /// The links to ask about, with the learner's own words where they wrote some.
 fn material(
     request: &AskRequest,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<(Vec<ItemLink>, Vec<LinkEnd>, String), String> {
     let own = request.own.as_ref();
@@ -34,12 +58,17 @@ fn material(
     let seen = own
         .map(|own| links::form_dot(own.phrase.trim()))
         .transpose()?;
-    let item = links::inspect(target, seen.as_slice(), lookup)?;
-    if let Some(seen) = &seen {
-        // A card about another form than the dictionary knows is only the learner's own.
+    let mut item = links::inspect(target, seen.as_slice(), lookup)?;
+    if let (Some(own), Some(seen)) = (own, &seen) {
         let known = |link: &ItemLink| link.ends.values().any(|end| end.dot == *seen);
         if !item.links.iter().any(known) && !target.as_str().starts_with("kanjidic:") {
-            return only_own();
+            let phrase = own.phrase.trim();
+            // A card about another word than the dictionary's is only the learner's own.
+            let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
+                return only_own();
+            };
+            item = links::inspect(target, &[form], lookup)?;
+            links::show_form(&mut item.links, phrase)?;
         }
     }
     let Item {
@@ -63,9 +92,10 @@ fn material(
 
 pub(super) fn ask(
     request: &AskRequest,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<AskPage, String> {
-    let (links, main, attribution) = material(request, lookup)?;
+    let (links, main, attribution) = material(request, analyze, lookup)?;
     let subject = Subject {
         links: &links,
         main: &main,

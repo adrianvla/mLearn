@@ -35,6 +35,11 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             "variants": [variant("やる", "やる"), variant("遣る", "やる")],
             "senses": [{"pos": ["Godan verb"], "glosses": ["to do"], "kana": true}]
         })),
+        "entry/2089370" => Some(json!({
+            "targetId": "jmdict:2089370", "headword": "そっち退け", "rare": ["そっち退け"],
+            "variants": [variant("そっち退け", "そっちのけ"), variant("其方", "そちのけ")],
+            "senses": [{"pos": ["noun"], "glosses": ["laying aside"]}]
+        })),
         "linguistic/6:会うあう" => Some(json!({"accent": [{"drop": 1, "pos": []}], "jlpt": [5]})),
         "character/6a4b" => Some(json!({"literal": "橋", "codepoint": "6a4b", "nameReadings": [],
             "groups": [{"readings": [{"text": "はし", "attributes": {"r_type": "ja_kun"}}],
@@ -168,4 +173,18 @@ fn a_word_is_not_called_by_its_rare_spelling() {
             ("sound".into(), "あう".into())
         ]
     );
+}
+
+#[test]
+fn a_usual_title_has_its_own_reading_and_not_that_of_a_rare_spelling() {
+    let item = Dot::parse("jmdict:2089370").unwrap();
+    let item = inspect(&item, &[], &lookup).unwrap();
+    assert_eq!(item.shown[0].v, "其方");
+    let presentation = item.presentation.unwrap();
+    let readings: Vec<_> = presentation
+        .readings
+        .iter()
+        .map(|reading| (reading.end as usize, reading.text.as_str()))
+        .collect();
+    assert_eq!(readings, [("其方".len(), "そちのけ")]);
 }

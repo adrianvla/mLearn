@@ -28,6 +28,10 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         "entry/5" => Some(json!({"targetId":"jmdict:5","headword":"ネコ",
             "variants":[{"written":"ネコ","reading":"ねこ"},{"written":"ネコ","reading":"ねご"}],
             "senses":[{"pos":["noun"],"glosses":["cat"]}]})),
+        "entry/8" => Some(word("jmdict:8", "食べる", "たべる", "to eat")),
+        "form/食べる" => {
+            Some(json!([{"id": "jmdict:8", "reading": "たべる", "classes": ["動詞"]}]))
+        }
         "entry/6" => Some(word("jmdict:7", "猫", "ねこ", "cat")),
         "entry/9999999" => Some(word(
             "jmdict:9999999",
@@ -47,9 +51,35 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
     .map(Rc::new))
 }
 
+/// The analyzer's answer for 食べた, alone and before another word.
+fn analyze(text: &str) -> Result<Vec<Token>, String> {
+    let token = |surface: &str, lemma: &str, pos: &str| Token {
+        start: 0,
+        end: surface.len(),
+        surface: surface.into(),
+        display_text: None,
+        lemma: lemma.into(),
+        normalized: lemma.into(),
+        reading: "タベ".into(),
+        pos: [pos, "一般", "*", "*", "下一段-バ行"]
+            .map(String::from)
+            .into(),
+        oov: false,
+    };
+    let mut tokens = Vec::new();
+    if text.starts_with("食べた") {
+        tokens.push(token("食べ", "食べる", "動詞"));
+        tokens.push(token("た", "た", "助動詞"));
+    }
+    if text.ends_with('人') {
+        tokens.push(token("人", "人", "名詞"));
+    }
+    Ok(tokens)
+}
+
 fn asked(request: Value) -> AskPage {
     let request: AskRequest = serde_json::from_value(request).unwrap();
-    let page = ask(&request, &lookup).unwrap();
+    let page = ask(&request, &mut analyze, &lookup).unwrap();
     page.check(&request).unwrap();
     page
 }
@@ -83,6 +113,29 @@ fn what_gives_another_part_away_is_another_question() {
         left.iter().any(|link| link.starts_with("ja:heard/"))
             && left.iter().any(|link| link.ends_with(">tune"))
     );
+}
+
+#[test]
+fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
+    let card = |phrase: &str| {
+        let own =
+            json!({"id": "m1", "phrase": phrase, "reading": "", "meaning": "ate", "audio": null});
+        asked(json!({"item": "jmdict:8", "own": own, "links": []}))
+    };
+    let page = card("食べた");
+    let meaning =
+        |question: &&Question| parts(question).iter().any(|link| link.ends_with(">sense"));
+    let question = page.questions.iter().find(meaning).unwrap();
+    assert_eq!(text(&question.cue), "食べた");
+    let own = |link: &String| link.contains("/own/") || link.contains(":own/");
+    assert!(!parts(question).iter().any(own), "{:?}", parts(question));
+    assert!(
+        parts(question).iter().any(|link| link.contains("食べる")),
+        "{:?}",
+        parts(question)
+    );
+    let phrase = card("食べた人");
+    assert_eq!(parts(&phrase.questions[0]), ["ja:own/m1/written>sense"]);
 }
 
 #[test]
@@ -156,7 +209,7 @@ fn metadata_and_unrelated_entries_cannot_supply_dictionary_questions() {
         .is_empty());
     for item in ["jmdict:6", "jmdict:9", "wordnet:cat"] {
         let request = serde_json::from_value(json!({"item":item,"links":[]})).unwrap();
-        assert!(ask(&request, &lookup).is_err());
+        assert!(ask(&request, &mut analyze, &lookup).is_err());
     }
     let other = LinkEnd::parse("ja:reading/箸/はし>sound").unwrap();
     let page = asked(json!({"item":"jmdict:1","links":[other]}));

@@ -222,6 +222,22 @@ fn local_cards_use_only_their_own_links_and_explicit_recording() {
 }
 
 #[test]
+fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
+    let card = |phrase: &str| {
+        let own =
+            json!({"id":"m1","phrase":phrase,"reading":"","meaning":"went on foot","audio":null});
+        let page = asked(json!({"item":"wordnet:walk","own":own,"links":[]}));
+        let first = &page.questions[0];
+        (first.cue[0].v.clone(), first.parts[0].id.clone())
+    };
+    let (cue, tested) = card("walked");
+    assert_eq!(cue, "walked");
+    assert!(tested.starts_with("en:written/walk/"), "{tested}");
+    let (_, tested) = card("stroll");
+    assert_eq!(tested, "en:own/m1/written>sense");
+}
+
+#[test]
 fn a_word_with_many_meanings_shows_the_frequent_ones_and_any_that_was_just_met() {
     let many = |key: &str| {
         Ok(match key.split_once('/') {

@@ -303,6 +303,20 @@ fn visible(answer: &str, cue: &str) -> bool {
     !answer.is_empty() && cue.to_lowercase().contains(&answer)
 }
 
+/// Whether reading this text finds the word.
+fn is_form_of(
+    phrase: &str,
+    word: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<bool, String> {
+    for sense in candidates(phrase, lookup)? {
+        if links::word_of(&sense)?.0 == *word {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn ask(
     request: &AskRequest,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
@@ -314,14 +328,27 @@ fn ask(
         Some(item) => {
             let phrase = own.map(|own| own.phrase.trim());
             let seen = phrase.map(links::form_dot).transpose()?;
-            let item = links::inspect(item, seen.as_slice(), links::MEANINGS, lookup)?;
-            // A card about another form than the dictionary knows is only the learner's own.
+            let mut item = links::inspect(item, seen.as_slice(), links::MEANINGS, lookup)?;
             let known = |link: &mlearn_core::package::ItemLink| {
                 let mut ends = link.ends.values();
                 seen.as_ref()
                     .is_none_or(|seen| ends.any(|end| end.dot == *seen))
             };
-            item.links.iter().any(known).then_some(item)
+            match phrase {
+                _ if item.links.iter().any(known) => Some(item),
+                // The card keeps the form it was saved in, such as the plural of the word.
+                Some(phrase) if is_form_of(phrase, &item.item, lookup)? => {
+                    let form = shared::end("form")?;
+                    for link in &mut item.links {
+                        if let Some(end) = link.ends.get_mut(&form) {
+                            end.shown = shared::shown(TEXT, phrase);
+                        }
+                    }
+                    Some(item)
+                }
+                // A card about another word than the dictionary's is only the learner's own.
+                _ => None,
+            }
         }
         None => None,
     };

@@ -88,7 +88,7 @@ pub(super) fn handle(
             .and_then(|request| read::read(&request, analyze, lookup))
             .and_then(output),
         "ask" => input(value)
-            .and_then(|request| ask::ask(&request, lookup))
+            .and_then(|request| ask::ask(&request, analyze, lookup))
             .and_then(output),
         "check" => input(value)
             .and_then(|request| shared::check(&request))
