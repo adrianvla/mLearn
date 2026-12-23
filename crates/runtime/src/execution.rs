@@ -556,6 +556,8 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::AnalyzeSource { .. }
         | Request::AnalyzeTranscript { .. }
         | Request::DescribeLanguage { .. }
+        | Request::LookUp { .. }
+        | Request::Tap { .. }
         | Request::InspectTarget { .. }
         | Request::PrepareSourcePractice { .. }
         | Request::PreviewAuthoredPractice { .. }

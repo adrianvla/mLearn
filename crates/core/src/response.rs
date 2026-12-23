@@ -216,6 +216,9 @@ pub enum Response {
     Language {
         description: LanguageDescription,
     },
+    Word {
+        word: Box<crate::Word>,
+    },
     Entry {
         entry: LexicalEntry,
         #[serde(rename = "packageVersion")]

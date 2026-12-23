@@ -164,6 +164,12 @@ impl Runtime {
                             description: description.clone(),
                         }
                     }
+                    (LanguageAction::LookUp(_), GuestOutput::Word(item)) => Response::Word {
+                        word: Box::new(self.word(&work.package, item)?),
+                    },
+                    (LanguageAction::Tap(tap, _), GuestOutput::Word(item)) => Response::Word {
+                        word: Box::new(self.complete_tap(tap, &work.package, item)?),
+                    },
                     (LanguageAction::Inspect { .. }, GuestOutput::Entry(entry)) => {
                         Response::Entry {
                             entry: entry.clone(),

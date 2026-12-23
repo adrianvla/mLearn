@@ -164,6 +164,7 @@ pub enum LinksRequest {
 
 record!(
     /// A link of an item, with what its ends mean in this release.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     ItemLink {
         link: Link,
         kind: String,
@@ -199,13 +200,16 @@ impl ItemLink {
     }
 }
 
-record!(Listed {
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Listed {
     kind: String,
     scopes: Vec<String>,
     levels: Vec<CollectionLevelMembership>,
 });
 record!(
     /// Something a learner can look up, with everything that can be known about it.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Item {
         item: Dot,
         /// What sort of thing it is, in the package's own words.

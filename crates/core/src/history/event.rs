@@ -82,25 +82,30 @@ pub enum Origin {
 
 record!(
     /// Something shown, played or given back, on one channel.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Shown {
         ch: String,
         v: String,
         /// A stretch of the source, or the time it was there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional, type = "[number, number]"))]
         span: Option<Span>,
     }
 );
 
 choice!(
     /// How much of a link was given away.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Share { Part, All }
 );
 
 record!(
     /// Help that was there before the answer.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Aid {
         what: String,
         /// After the start of the event; negative for what came before.
+        #[cfg_attr(feature = "typescript", ts(type = "number"))]
         ms: i64,
         gives: BTreeMap<LinkEnd, Share>,
     }
@@ -424,10 +429,13 @@ record!(
     }
 );
 
-record!(EndMeaning {
-    dot: Dot,
-    shown: Vec<Shown>,
-});
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    EndMeaning {
+        dot: Dot,
+        shown: Vec<Shown>,
+    }
+);
 
 record!(
     /// What a link meant in the release that was used. It has no author and no time.

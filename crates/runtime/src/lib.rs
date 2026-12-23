@@ -33,6 +33,7 @@ mod graph;
 mod guest;
 mod guest_gate;
 mod language;
+mod lookup;
 mod learning_decision;
 mod linguistic;
 mod managed;

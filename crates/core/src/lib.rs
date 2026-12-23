@@ -28,6 +28,7 @@ mod speech;
 mod storage_usage;
 mod watch;
 mod watch_together;
+mod word;
 pub use backup::*;
 pub use collection::*;
 pub use conversation::*;
@@ -59,6 +60,7 @@ pub use storage_usage::*;
 use std::collections::BTreeMap;
 pub use watch::*;
 pub use watch_together::*;
+pub use word::*;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 

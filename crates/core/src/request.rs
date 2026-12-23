@@ -382,6 +382,12 @@ pub enum Request {
         #[serde(rename = "commandId")]
         command_id: String,
     },
+    LookUp {
+        word: crate::WordQuery,
+    },
+    Tap {
+        tap: crate::Tap,
+    },
     InspectTarget {
         #[serde(rename = "packageId")]
         package_id: String,

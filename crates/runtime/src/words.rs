@@ -121,13 +121,13 @@ impl LanguageWork {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{BundledPlugin, Runtime, execution::Cancellation, guest::LanguageAction};
     use mlearn_language_host::CodePolicy;
     use sha2::Digest;
 
-    fn tide() -> (tempfile::TempDir, LanguageWork) {
+    pub(crate) fn tide_plugin() -> BundledPlugin {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let path = root.join("target/wasm32-unknown-unknown/release/mlearn_example_tide.wasm");
         let code = std::fs::read(path).expect("Run npm run build:plugin before this test");
@@ -137,11 +137,15 @@ mod tests {
             "code": {"path": "tide.wasm", "byteLength": code.len(),
                 "sha256": format!("{:x}", sha2::Sha256::digest(&code))},
         });
-        let plugin = BundledPlugin {
+        BundledPlugin {
             manifest: serde_json::from_value(manifest).expect("a manifest"),
             code,
             assets: std::collections::BTreeMap::new(),
-        };
+        }
+    }
+
+    fn tide() -> (tempfile::TempDir, LanguageWork) {
+        let plugin = tide_plugin();
         let folder = tempfile::tempdir().expect("a folder");
         let runtime = Runtime::open(folder.path(), CodePolicy::MobileBundled, None, vec![plugin])
             .expect("a profile");

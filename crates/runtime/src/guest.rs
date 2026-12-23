@@ -60,6 +60,8 @@ pub(super) enum LanguageAction {
         source_id: String,
     },
     Describe,
+    LookUp(crate::words::Met),
+    Tap(Box<mlearn_core::Tap>, crate::words::Met),
     Inspect {
         target_id: String,
     },
@@ -87,6 +89,7 @@ pub(super) enum GuestOutput {
     Open,
     Document(Box<crate::document_import::PreparedDocument>),
     Description(LanguageDescription),
+    Word(Arc<mlearn_core::package::Item>),
     Entry(LexicalEntry),
     SourcePractice(Vec<mlearn_core::TargetPracticeItem>),
     AuthoredPreview(Box<mlearn_core::AuthoredPracticePreview>),
@@ -166,6 +169,9 @@ impl GuestWork {
                         GuestOutput::Open
                     }
                     LanguageAction::Describe => GuestOutput::Description(work.description()?),
+                    LanguageAction::LookUp(met) | LanguageAction::Tap(_, met) => {
+                        GuestOutput::Word(work.words(std::slice::from_ref(met))?.remove(0))
+                    }
                     LanguageAction::Inspect { target_id } => {
                         GuestOutput::Entry(work.entry(target_id)?)
                     }
@@ -243,6 +249,7 @@ impl GuestWork {
                 LanguageAction::AuthoredPreview(_) => "learning.probes.v1",
                 LanguageAction::Analyze(_) => "text.analyze.v1",
                 LanguageAction::Graph(_) => "graph.neighborhood.v1",
+                LanguageAction::LookUp(_) | LanguageAction::Tap(..) => "links",
                 LanguageAction::Inspect { .. }
                 | LanguageAction::SourcePractice(_)
                 | LanguageAction::EditMaterial(_)

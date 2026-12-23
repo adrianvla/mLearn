@@ -361,6 +361,8 @@ impl Runtime {
             Request::DescribeLanguage { package_id } => {
                 self.language_work(&package_id, LanguageAction::Describe, cancellation)
             }
+            Request::LookUp { word } => self.prepare_look_up(&word, cancellation),
+            Request::Tap { tap } => self.prepare_tap(tap),
             Request::InspectTarget {
                 package_id,
                 target_id,
