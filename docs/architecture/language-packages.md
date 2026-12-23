@@ -23,21 +23,31 @@ A language package is a WebAssembly module plus declared data that implements ev
 
 Budgets: code ≤ 4 MiB. With `fresh`, each asset ≤ 8 MiB, each SQLite resource ≤ 32 MiB and all assets ≤ 40 MiB. With `persistent-v1`, each resource ≤ 128 MiB and all assets ≤ 256 MiB. Guest execution is fuel- and memory-bounded and cancellable; exceeding a bound fails that call, not the application.
 
-## Capabilities
+## Calls
 
-Capability ids are versioned strings (`name.vN`) that the runtime dispatches without interpreting their language content. The first-party packages declare:
+A package answers five calls. The types are in `crates/core/src/package.rs`, helpers for package authors in `crates/language-sdk/src/links.rs`, and what the app keeps of an answer is in [learner-history.md](learner-history.md). The app checks every reply and refuses one that breaks a rule.
 
-`language.describe.v1` (names, scripts, collection kinds, level scales), `text.analyze.v1` (tokens with stable target ids), `target.inspect.v1` (entries, senses, readings, attribution), `graph.neighborhood.v1`, `collection.targets.v1`, `learning.probes.v1`/`v2` and `learning.validate.v1` (tasks and their validators), and the `image.ocr.*.v1` family (profile, geometry, recognition, post-processing).
+| Call | Question | Answer |
+|---|---|---|
+| `describe` | What is this language made of? | Its channels (text, sound, ...), kinds of link with their ends, abilities, situations, level scales and lists. The first ability colours content |
+| `links` | What can be known about these items, what is near this one, or what is on the next page of the list? | Items with their links. Each end says what it means in this release |
+| `read` | What is in this content? | Each thing found, with its places. Several places are scattered, a place with no length is invisible. If the package is unsure, all candidates, the likeliest first |
+| `ask` | How can these links be tested? | Questions with their cue, answer and kind of response, and what each question and each help gives away. Links it cannot test are listed |
+| `check` | Was this answer right? | A result for each part |
 
-Conformance expectations:
-- Target ids must be stable across rebuilds and independent of array order or display labels. A withdrawn or changed capability must make dependent tasks report incompatibility, never be silently remapped.
-- Names, level scales, readings and grammar labels come from the package (`language.describe.v1`), so core UI uses neutral names (for example "level marks").
-- Unknown namespaced fields in package output are preserved through storage and export but carry no authority.
-- A package that cannot provide something returns an error for that call; it never returns fabricated results.
+`language-plugins/tide` is a small invented language without writing that answers all five. Packages for text recognition also declare the `image.ocr.*.v1` calls (profile, geometry, recognition, post-processing).
+
+What a package has to keep to:
+- **A name never changes its meaning and is never used again.** The learner's history is stored under the names of links. They must not depend on array order, labels or the build. If exactly the same thing gets a new name, the new link lists the old one, and its history counts fully.
+- **One link is one ability.** Reading a word, hearing it, its melody and writing it are separate links, and so is each spelling and each meaning.
+- **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.
+- Names, level scales, readings and labels come from the package, so the app itself uses neutral names, for example "level marks".
+- Unknown namespaced fields are preserved through storage and export but carry no authority.
+- A package that cannot provide something returns an error for that call. It never invents a result.
 
 ## Licensing and attribution
 
-Every dictionary or corpus a package ships must have its licence file beside the package source (`language-plugins/english/WordNet-LICENSE.txt`, `language-plugins/japanese/JMdict-LICENSE.md`), and pinned data sources are recorded (`data-pin.json`, `archive-pin.json`, `enrichment-pin.json`). Entries returned by `target.inspect.v1` must include an `attribution` string, which the Inspector shows. The runtime does not check licence content; the publisher signing the catalog is responsible for it.
+Every dictionary or corpus a package ships must have its licence file beside the package source (`language-plugins/english/WordNet-LICENSE.txt`, `language-plugins/japanese/JMdict-LICENSE.md`), and pinned data sources are recorded (`data-pin.json`, `archive-pin.json`, `enrichment-pin.json`). Every item must include an `attribution` string, which the Inspector shows. The runtime does not check licence content; the publisher signing the catalog is responsible for it.
 
 ## Distribution
 

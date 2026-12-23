@@ -12,7 +12,7 @@ export async function startInstitution() {
     required: ['org.mlearn.english'], completion: true, performance: true,
     assignments: [{
       id: 'animals', title: 'Animal vocabulary', phrase: 'cat', meaning: 'A small domestic cat',
-      key: { packageId: 'org.mlearn.english', targetId: 'wn30:n:02121620:cat', capability: 'org.mlearn.english:meaning' },
+      key: { packageId: 'org.mlearn.english', targetId: 'wordnet:cat', capability: 'org.mlearn.english:meaning' },
     }],
   };
   const server = createServer(async (req, res) => {
