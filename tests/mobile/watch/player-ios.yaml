@@ -46,11 +46,18 @@ appId: net.kikan.mlearn.v3dev
       - tapOn:
           text: Local video player
           point: 50%, 38%
+# Continue resumes at the saved place (past 0:15 here). Rewind first so inspection
+# runs with most of the 30-second fixture still ahead and never meets its end.
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          id: Skip Backward
+- extendedWaitUntil:
+    visible: '0:00 elapsed'
+    timeout: 15000
 - tapOn:
     id: Play/Pause
-- extendedWaitUntil:
-    visible: 'came: untracked'
-    timeout: 25000
 - tapOn: 'Children: mixed'
 - extendedWaitUntil:
     visible: child
@@ -69,6 +76,8 @@ appId: net.kikan.mlearn.v3dev
 - tapOn:
     id: Play/Pause
 - assertVisible: Play
+# The player advanced while it played through the inspection.
+- assertNotVisible: '0:00 elapsed'
 - takeScreenshot: native-played-frame
 # AVKit uses ten-second skips. Reset then seek to an exact paused checkpoint.
 - repeat:
