@@ -6,27 +6,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch("
-        CREATE TABLE IF NOT EXISTS managed_accounts(
-          id TEXT PRIMARY KEY,issuer TEXT NOT NULL,subject TEXT NOT NULL,token TEXT NOT NULL,
-          policy TEXT NOT NULL,detail INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS managed_assignments(
-          account TEXT NOT NULL REFERENCES managed_accounts(id) ON DELETE CASCADE,
-          assignment TEXT NOT NULL,material TEXT UNIQUE NOT NULL,definition TEXT NOT NULL,
-          completed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(account,assignment));
-        CREATE TABLE IF NOT EXISTS managed_attempts(
-          material TEXT NOT NULL REFERENCES managed_assignments(material) ON DELETE CASCADE,
-          attempt TEXT PRIMARY KEY,assessed INTEGER);
-        CREATE INDEX IF NOT EXISTS managed_scope ON managed_attempts(material);
-        CREATE TABLE IF NOT EXISTS managed_outbox(
-          sequence INTEGER PRIMARY KEY AUTOINCREMENT,command TEXT UNIQUE NOT NULL,
-          material TEXT NOT NULL REFERENCES managed_assignments(material) ON DELETE CASCADE,
-          summary TEXT NOT NULL,detail TEXT);
-        CREATE INDEX IF NOT EXISTS managed_queue ON managed_outbox(material);")?;
-    Ok(())
-}
-
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Policy {

@@ -5,21 +5,6 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::V
 
 const HISTORY_LIMIT: usize = 32;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS retrieval_checkpoints(
-            package_id TEXT NOT NULL, target_id TEXT NOT NULL, capability TEXT NOT NULL,
-            revision TEXT NOT NULL, direction TEXT NOT NULL, contract INTEGER NOT NULL,
-            document TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability,revision,direction,contract)
-        );
-        CREATE INDEX IF NOT EXISTS decision_active_attempts ON review_attempts(sequence) WHERE active=1;
-        CREATE INDEX IF NOT EXISTS decision_unfinished_sessions ON review_sessions(touched DESC,id)
-            WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');",
-    )?;
-    Ok(())
-}
-
 pub(crate) fn invalidate(db: &Connection, attempt: &ReviewAttemptId) -> Result<(), StorageError> {
     db.execute(
         "DELETE FROM retrieval_checkpoints WHERE (package_id,target_id,capability) IN (

@@ -8,18 +8,6 @@ use mlearn_core::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS review_collection_scopes(
-            session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),
-            selection_id TEXT NOT NULL,after_id TEXT NOT NULL,exhausted INTEGER NOT NULL);
-        CREATE INDEX IF NOT EXISTS review_collection_selection
-            ON review_collection_scopes(selection_id);
-        PRAGMA user_version=21;",
-    )?;
-    Ok(())
-}
-
 fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), StorageError> {
     match mode {
         ReviewMode::CollectionPractice {

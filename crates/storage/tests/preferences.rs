@@ -179,49 +179,6 @@ fn inline_scale_is_durable_idempotent_and_changes_no_learner_or_theme_tables() {
 }
 
 #[test]
-fn schema_ten_scale_and_retry_receipt_survive_collapse_migration() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("profile.sqlite3");
-    let mut store = ProfileStore::open(&path).unwrap();
-    store
-        .save_inline_level_scale(Some("org.example:course"), 0, "scale-before-collapse")
-        .unwrap();
-    drop(store);
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch(
-        "ALTER TABLE view_preferences DROP COLUMN star_collapse; ALTER TABLE view_preferences DROP COLUMN inline_level_scale_chosen; PRAGMA user_version=10;",
-    )
-    .unwrap();
-    drop(db);
-    let mut store = ProfileStore::open(&path).unwrap();
-    let view = store.view_preferences().unwrap();
-    assert_eq!(
-        view.inline_level_scale.as_deref(),
-        Some("org.example:course")
-    );
-    assert_eq!(view.revision, 1);
-    assert_eq!(view.star_collapse, mlearn_core::StarCollapse::Auto);
-    assert_eq!(
-        store
-            .save_inline_level_scale(Some("org.example:course"), 0, "scale-before-collapse")
-            .unwrap(),
-        1
-    );
-    store
-        .save_star_collapse(mlearn_core::StarCollapse::Always, 1, "compact")
-        .unwrap();
-    drop(store);
-    assert_eq!(
-        ProfileStore::open(&path)
-            .unwrap()
-            .view_preferences()
-            .unwrap()
-            .star_collapse,
-        mlearn_core::StarCollapse::Always
-    );
-}
-
-#[test]
 fn unchosen_level_marks_follow_the_language_and_no_marks_is_an_explicit_choice() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile.sqlite3");
@@ -266,34 +223,7 @@ fn unchosen_level_marks_follow_the_language_and_no_marks_is_an_explicit_choice()
 }
 
 #[test]
-fn schema_twenty_three_scale_stays_chosen_after_the_choice_migration() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("profile.sqlite3");
-    let mut store = ProfileStore::open(&path).unwrap();
-    store
-        .save_inline_level_scale(Some("org.example:course"), 0, "scale-before-choice")
-        .unwrap();
-    drop(store);
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch(
-        "ALTER TABLE view_preferences DROP COLUMN inline_level_scale_chosen; PRAGMA user_version=23;",
-    )
-    .unwrap();
-    drop(db);
-    let view = ProfileStore::open(&path)
-        .unwrap()
-        .view_preferences()
-        .unwrap();
-    assert_eq!(
-        view.inline_level_scale.as_deref(),
-        Some("org.example:course")
-    );
-    assert!(view.inline_level_scale_chosen);
-    assert_eq!(view.revision, 1);
-}
-
-#[test]
-fn version_two_migration_and_install_receipt_commit_preserve_accepted_state() {
+fn install_receipt_commit_preserves_accepted_state() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile.sqlite3");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -306,11 +236,6 @@ fn version_two_migration_and_install_receipt_commit_preserve_accepted_state() {
         .activate_plugin("example.hello", r#"{"id":"example.hello","version":"one"}"#)
         .unwrap();
     drop(store);
-    // The pre-M02 schema has these same tables, without installation receipts.
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch("DROP TABLE install_receipts; DROP TABLE view_preference_receipts; DROP TABLE view_preferences; PRAGMA user_version=2;")
-        .unwrap();
-    drop(db);
     let mut store = ProfileStore::open(&path).unwrap();
     assert_eq!(store.preferences().unwrap(), (1, theme));
     assert_eq!(

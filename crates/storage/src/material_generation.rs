@@ -40,15 +40,6 @@ struct Candidate {
     examples: Vec<String>,
 }
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS material_generations(
-            id TEXT PRIMARY KEY REFERENCES conversation_generations(id),document TEXT NOT NULL);
-         PRAGMA user_version=19;",
-    )?;
-    Ok(())
-}
-
 fn selection(source: &SourceAnchor) -> (u32, u32) {
     match &source.locator {
         SourceLocator::Video {

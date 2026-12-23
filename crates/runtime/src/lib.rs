@@ -63,6 +63,7 @@ mod watch_together;
 mod watch_together_transport;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
+pub use backup::ProfileProblem;
 pub use execution::RuntimeExecutor;
 use mlearn_core::PROTOCOL_VERSION;
 use mlearn_core::{PackageIssue, PluginSummary, Request, Response, Snapshot};

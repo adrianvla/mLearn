@@ -1,96 +1,8 @@
 //! Rebuildable package metadata, never an authority for learner state.
 use crate::{ProfileStore, StorageError, material_validation::bounded};
 use mlearn_core::{CollectionCatalogPage, CollectionDescription, CollectionTarget};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeSet;
-
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "
-        CREATE TABLE IF NOT EXISTS collection_catalogs(
-            package_id TEXT PRIMARY KEY,revision TEXT NOT NULL,description TEXT NOT NULL,
-            total INTEGER NOT NULL,processed INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS collection_targets(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,ordinal INTEGER NOT NULL,
-            document TEXT NOT NULL,search_text TEXT NOT NULL,sort_label TEXT NOT NULL,
-            entity_kind TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id),UNIQUE(package_id,ordinal),
-            FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
-        CREATE INDEX IF NOT EXISTS collection_targets_label ON collection_targets(package_id,sort_label,target_id);
-        CREATE INDEX IF NOT EXISTS collection_targets_kind ON collection_targets(package_id,entity_kind,target_id);
-        CREATE TABLE IF NOT EXISTS collection_capabilities(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability),
-            FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
-        CREATE TABLE IF NOT EXISTS collection_scopes(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,scope_id TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,scope_id),
-            FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
-        CREATE INDEX IF NOT EXISTS collection_scopes_membership ON collection_scopes(package_id,scope_id,target_id);
-        CREATE TABLE IF NOT EXISTS collection_levels(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,scale_id TEXT NOT NULL,level TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,scale_id,level),
-            FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
-        CREATE INDEX IF NOT EXISTS collection_levels_membership ON collection_levels(package_id,scale_id,level,target_id);
-        CREATE TABLE IF NOT EXISTS collection_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
-        INSERT OR IGNORE INTO collection_revision VALUES(1,0);
-        CREATE TRIGGER IF NOT EXISTS collection_material_insert AFTER INSERT ON materials
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_material_update AFTER UPDATE ON materials
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_material_delete AFTER DELETE ON materials
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_exclusion_insert AFTER INSERT ON capture_exclusions
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_exclusion_update AFTER UPDATE ON capture_exclusions
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_exclusion_delete AFTER DELETE ON capture_exclusions
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_schedule_insert AFTER INSERT ON review_schedules
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_schedule_update AFTER UPDATE ON review_schedules
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_schedule_delete AFTER DELETE ON review_schedules
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_catalog_insert AFTER INSERT ON collection_catalogs
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_catalog_update AFTER UPDATE ON collection_catalogs
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        CREATE TRIGGER IF NOT EXISTS collection_catalog_delete AFTER DELETE ON collection_catalogs
-            BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-        PRAGMA user_version=12;
-        ",
-    )?;
-    // This is a rebuildable text index, not authored content. Normalize legacy
-    // rows in bounded windows with Rust's Unicode casing, not SQLite's ASCII
-    // lower(). New writes use the same normalization in Material's owner.
-    let mut after = String::new();
-    loop {
-        let rows = {
-            let mut statement = db
-                .prepare("SELECT id,search_text FROM materials WHERE id>?1 ORDER BY id LIMIT 32")?;
-            statement
-                .query_map([&after], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        if rows.is_empty() {
-            break;
-        }
-        for (id, text) in rows {
-            let normalized = text.to_lowercase();
-            if normalized != text {
-                db.execute(
-                    "UPDATE materials SET search_text=?2 WHERE id=?1",
-                    params![id, normalized],
-                )?;
-            }
-            after = id;
-        }
-    }
-    Ok(())
-}
 
 fn namespaced(package: &str, id: &str) -> Result<(), StorageError> {
     bounded(id, 512)?;
@@ -99,23 +11,6 @@ fn namespaced(package: &str, id: &str) -> Result<(), StorageError> {
             "Catalog metadata must use its package namespace".into(),
         ));
     }
-    Ok(())
-}
-
-pub(crate) fn migrate_cursors(db: &Connection) -> Result<(), StorageError> {
-    // Only the rebuildable metadata cache used the earlier numeric/display-only
-    // contract. Learner state, authored Material and source data are untouched.
-    let has_cursor: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('collection_catalogs') WHERE name='package_cursor')",
-        [], |row| row.get(0),
-    )?;
-    if !has_cursor {
-        db.execute_batch("ALTER TABLE collection_catalogs ADD COLUMN package_cursor TEXT;")?;
-    }
-    db.execute_batch(
-        "DELETE FROM collection_catalogs;
-         PRAGMA user_version=13;",
-    )?;
     Ok(())
 }
 

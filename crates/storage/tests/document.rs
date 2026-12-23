@@ -584,56 +584,6 @@ fn failed_projection_write_rolls_back_document_blocks_and_registered_resources()
 }
 
 #[test]
-fn schema_six_migration_retains_review_material_and_accepted_settings() {
-    // Given persisted Review, Material and settings in the preceding schema.
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("profile");
-    let mut store = ProfileStore::open(&path).unwrap();
-    let item = support::admission(&mut store, "retained-material");
-    let session = support::start(
-        &mut store,
-        "retained-review",
-        &[item],
-        ReviewMode::Continuous,
-    );
-    let session = support::reveal(&mut store, &session, "reveal-retained");
-    let theme = ThemeDocument {
-        name: "retained-settings".into(),
-        ..Default::default()
-    };
-    store.save_theme(&theme, 0, "retained-theme").unwrap();
-    drop(store);
-    let db = rusqlite::Connection::open(&path).unwrap();
-    let material: String = db
-        .query_row("SELECT content FROM materials", [], |row| row.get(0))
-        .unwrap();
-    db.execute_batch("DROP TABLE document_navigation; DROP TABLE document_blocks; DROP TABLE document_resources; DROP TABLE documents; DROP TABLE view_preference_receipts; DROP TABLE view_preferences; PRAGMA user_version=5;").unwrap();
-    drop(db);
-    // When the additive schema6 migration runs.
-    let mut store = ProfileStore::open(&path).unwrap();
-    // Then all prior authority survives and new document tables work.
-    assert_eq!(store.review_session(&session.id).unwrap(), session);
-    assert_eq!(store.preferences().unwrap(), (1, theme));
-    let db = rusqlite::Connection::open(&path).unwrap();
-    assert_eq!(
-        db.query_row("SELECT content FROM materials", [], |row| row
-            .get::<_, String>(0))
-            .unwrap(),
-        material
-    );
-    assert_eq!(
-        db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
-            .unwrap(),
-        31
-    );
-    let (record, blocks, resources) = fixture(1);
-    store
-        .import_document(&record, &blocks, &[], &resources)
-        .unwrap();
-    assert_eq!(store.document(&record.id).unwrap(), Some(record));
-}
-
-#[test]
 fn malformed_or_oversized_admission_never_persists_a_partial_projection() {
     // Given a fresh real database for each malformed projection shape.
     for case in 0..19 {

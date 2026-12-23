@@ -11,20 +11,6 @@ use std::collections::{BTreeMap, BTreeSet};
 const MAX_SELECTIONS: u32 = 8;
 const MAX_ENTRIES: u32 = 1_000_000;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS collection_selections(
-            id TEXT PRIMARY KEY,digest BLOB NOT NULL,document TEXT);
-        CREATE TABLE IF NOT EXISTS collection_selection_entries(
-            selection_id TEXT NOT NULL REFERENCES collection_selections(id),
-            item_id TEXT NOT NULL,package_id TEXT NOT NULL,package_revision TEXT,
-            material_revision INTEGER,
-            PRIMARY KEY(selection_id,item_id));
-        PRAGMA user_version=14;",
-    )?;
-    Ok(())
-}
-
 pub(crate) fn selection(
     db: &Connection,
     id: &CollectionSelectionId,

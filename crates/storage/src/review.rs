@@ -9,44 +9,6 @@ use mlearn_core::*;
 use rusqlite::{Connection, params};
 use serde_json::json;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch("
-        CREATE TABLE IF NOT EXISTS review_sessions(
-            id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
-            last_attempt TEXT,suspended TEXT);
-        CREATE TABLE IF NOT EXISTS review_work(
-            session_id TEXT NOT NULL REFERENCES review_sessions(id),work_id TEXT NOT NULL,
-            position INTEGER NOT NULL,admission TEXT NOT NULL,admitted INTEGER NOT NULL DEFAULT 0,
-            PRIMARY KEY(session_id,work_id),UNIQUE(session_id,position));
-        CREATE TABLE IF NOT EXISTS review_encounters(
-            id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
-            work_id TEXT NOT NULL,projection TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS review_receipts(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
-            revision INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS review_schedules(
-            material_id TEXT NOT NULL,probe_id TEXT NOT NULL,document TEXT NOT NULL,
-            PRIMARY KEY(material_id,probe_id));
-        CREATE TABLE IF NOT EXISTS review_attempts(
-            sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,
-            session_id TEXT NOT NULL,encounter_id TEXT NOT NULL,active INTEGER NOT NULL,
-            response TEXT NOT NULL,conditions TEXT NOT NULL,previous_schedule TEXT,
-            restored INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
-        CREATE UNIQUE INDEX IF NOT EXISTS review_active_encounter ON review_attempts(encounter_id) WHERE active=1;
-        CREATE INDEX IF NOT EXISTS review_attempt_session ON review_attempts(session_id,sequence);
-        CREATE INDEX IF NOT EXISTS review_encounter_work ON review_encounters(session_id,work_id);
-        CREATE INDEX IF NOT EXISTS review_work_material ON review_work(json_extract(admission,'$.materialId'),session_id);
-        CREATE TABLE IF NOT EXISTS review_observations(
-            attempt_id TEXT NOT NULL REFERENCES review_attempts(id),row_id TEXT NOT NULL,
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            grade TEXT NOT NULL,assessed INTEGER,
-            PRIMARY KEY(attempt_id,row_id));
-        CREATE INDEX IF NOT EXISTS review_observation_target ON review_observations(package_id,target_id,capability,attempt_id);
-        PRAGMA user_version=5;
-    ")?;
-    Ok(())
-}
-
 pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), StorageError> {
     session.revision = session
         .revision

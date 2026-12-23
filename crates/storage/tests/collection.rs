@@ -1349,56 +1349,6 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
 }
 
 #[test]
-fn schema_twelve_catalog_rebuild_preserves_material_claims_and_receipts() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("profile.sqlite");
-    let mut store = ProfileStore::open(&path).unwrap();
-    catalog(&mut store, 2);
-    save(&mut store, 0);
-    let claim = ClaimChange {
-        command_id: "retained-catalog-claim".into(),
-        key: KnowledgeKey {
-            package_id: PACKAGE.into(),
-            target_id: "entry-000".into(),
-            capability: format!("{PACKAGE}:meaning"),
-        },
-        claim: Some(true),
-    };
-    let projection = store.change_claim(&claim).unwrap();
-    let material_query = MaterialQuery {
-        after: None,
-        query: String::new(),
-        source_id: None,
-        include_excluded: false,
-    };
-    let materials = store.materials(&material_query).unwrap().items;
-    let preferences = store.preferences().unwrap();
-    drop(store);
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch(
-        "ALTER TABLE collection_catalogs DROP COLUMN package_cursor; PRAGMA user_version=12;",
-    )
-    .unwrap();
-    drop(db);
-    let mut store = ProfileStore::open(&path).unwrap();
-    assert_eq!(store.materials(&material_query).unwrap().items, materials);
-    assert_eq!(store.change_claim(&claim).unwrap(), projection);
-    assert_eq!(store.preferences().unwrap(), preferences);
-    assert_eq!(
-        store
-            .begin_collection_catalog(PACKAGE, "revision-one", &description(), 2)
-            .unwrap(),
-        (0, None)
-    );
-    let db = rusqlite::Connection::open(&path).unwrap();
-    assert_eq!(
-        db.pragma_query_value(None, "user_version", |row| row.get::<_, u32>(0))
-            .unwrap(),
-        31
-    );
-}
-
-#[test]
 fn compound_counts_match_membership_on_both_surfaces() {
     // Given overlapping curriculum groups, independent claims and saved sources.
     let dir = tempfile::tempdir().unwrap();
@@ -1981,40 +1931,6 @@ fn material_browse_can_keep_all_languages_without_broadening_package_filters() {
         }
         other => panic!("{other:?}"),
     }
-}
-
-#[test]
-fn legacy_search_index_is_normalized_without_rewriting_material() {
-    // Given the pre-M10 search representation and unchanged authored content.
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("profile.sqlite");
-    let mut store = ProfileStore::open(&path).unwrap();
-    save(&mut store, 0);
-    let mut search = MaterialQuery {
-        after: None,
-        query: String::new(),
-        source_id: Some("source-one".into()),
-        include_excluded: false,
-    };
-    let original = store.materials(&search).unwrap().items.remove(0);
-    drop(store);
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute(
-        "UPDATE materials SET search_text=?2 WHERE id=?1",
-        rusqlite::params![original.id.0, original.content.phrase],
-    )
-    .unwrap();
-    db.pragma_update(None, "user_version", 11).unwrap();
-    drop(db);
-    // When startup rebuilds the old index and a differently cased query runs.
-    let store = ProfileStore::open(&path).unwrap();
-    search.query = "élément".into();
-    let lower = store.materials(&search).unwrap();
-    search.query = "ÉLÉMENT".into();
-    let upper = store.materials(&search).unwrap();
-    // Then both Unicode casings find the same unchanged authored item.
-    assert_eq!(lower.items, vec![original.clone()]);
-    assert_eq!(upper.items, vec![original]);
 }
 
 #[test]

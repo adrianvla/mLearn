@@ -15,35 +15,6 @@ use rusqlite::{Connection, params};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "
-        CREATE TABLE IF NOT EXISTS materials(
-            id TEXT PRIMARY KEY,revision INTEGER NOT NULL,excluded INTEGER NOT NULL,
-            content TEXT NOT NULL,package_id TEXT NOT NULL,target_id TEXT,source_id TEXT,
-            exact_identity BLOB NOT NULL,capture_identity BLOB NOT NULL,search_text TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS materials_target ON materials(package_id,target_id,id);
-        CREATE INDEX IF NOT EXISTS materials_exact ON materials(exact_identity,id);
-        CREATE INDEX IF NOT EXISTS materials_capture ON materials(capture_identity,id);
-        CREATE INDEX IF NOT EXISTS materials_source ON materials(source_id,id);
-        CREATE TABLE IF NOT EXISTS authored_media(id TEXT PRIMARY KEY,document TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS material_assets(
-            material_id TEXT NOT NULL REFERENCES materials(id),
-            media_id TEXT NOT NULL REFERENCES authored_media(id),
-            PRIMARY KEY(material_id,media_id));
-        CREATE INDEX IF NOT EXISTS material_assets_media ON material_assets(media_id,material_id);
-        CREATE TABLE IF NOT EXISTS capture_exclusions(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,excluded INTEGER NOT NULL,
-            PRIMARY KEY(package_id,target_id));
-        CREATE TABLE IF NOT EXISTS material_receipts(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,item_id TEXT,
-            revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
-        PRAGMA user_version=4;
-    ",
-    )?;
-    Ok(())
-}
-
 impl ProfileStore {
     pub fn create_material(
         &mut self,

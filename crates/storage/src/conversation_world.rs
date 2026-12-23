@@ -6,14 +6,6 @@ use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS conversation_worlds(conversation_id TEXT PRIMARY KEY REFERENCES conversations(id),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=16384));
-         PRAGMA user_version=22;",
-    )?;
-    Ok(())
-}
-
 /// Participants present now: they witness what is written at this moment.
 pub(super) fn present(owner: &Conversation) -> Vec<ContactId> {
     owner

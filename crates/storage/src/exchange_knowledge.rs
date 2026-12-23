@@ -9,25 +9,6 @@ use serde::{Deserialize, Serialize};
 const PAYLOAD_BYTES: usize = 65_536;
 const TARGETS: usize = 64;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS knowledge_imports(
-            origin TEXT PRIMARY KEY,format TEXT NOT NULL,language TEXT NOT NULL,package_id TEXT NOT NULL,
-            word TEXT,kind TEXT NOT NULL CHECK(kind IN('assertion','inference','exclusion')),
-            status TEXT CHECK(status IN('known','learning','unknown')),at_ms INTEGER,seen INTEGER,
-            capability TEXT NOT NULL,claim_revision INTEGER,
-            outcome TEXT NOT NULL CHECK(outcome IN('created','present','conflict')),
-            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS knowledge_import_targets(
-            origin TEXT NOT NULL REFERENCES knowledge_imports(origin),package_id TEXT NOT NULL,
-            target_id TEXT NOT NULL,capability TEXT NOT NULL,exact INTEGER NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability,origin));
-         CREATE INDEX IF NOT EXISTS knowledge_import_targets_origin ON knowledge_import_targets(origin);
-         PRAGMA user_version=26;",
-    )?;
-    Ok(())
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KnowledgeImportKind {

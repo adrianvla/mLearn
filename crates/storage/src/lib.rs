@@ -71,10 +71,8 @@ use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
-const RETRIEVAL_CHECKPOINT_SCHEMA: u32 = 28;
-const HISTORY_SCHEMA: u32 = 29;
-const DEVICE_SCHEMA: u32 = 30;
-const MANAGED_SCHEMA: u32 = 31;
+/// The only schema there is. A profile with another number is not opened and nothing upgrades it.
+const SCHEMA: u32 = 40;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -86,8 +84,21 @@ pub enum StorageError {
     Invalid(String),
     #[error("Settings changed elsewhere; reload before saving")]
     Conflict,
-    #[error("Profile was created by a newer application")]
+    #[error("This profile was made by a newer version of mLearn")]
     Newer,
+    #[error("This profile was made by an earlier version of mLearn. A new profile is needed")]
+    Older,
+}
+
+/// A file without a number is a new profile only if it is empty.
+fn check_version(db: &Connection, version: u32) -> Result<(), StorageError> {
+    let used: bool =
+        db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |row| row.get(0))?;
+    match version.cmp(&SCHEMA) {
+        std::cmp::Ordering::Greater => Err(StorageError::Newer),
+        std::cmp::Ordering::Less if version > 0 || used => Err(StorageError::Older),
+        std::cmp::Ordering::Less | std::cmp::Ordering::Equal => Ok(()),
+    }
 }
 
 /// One native owner. Call on a blocking worker, never on a renderer/UI thread.
@@ -102,9 +113,7 @@ impl ProfileStore {
         connection.busy_timeout(Duration::from_secs(5))?;
         // Before anything is set: a refused profile stays exactly as its own version left it.
         let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > MANAGED_SCHEMA {
-            return Err(StorageError::Newer);
-        }
+        check_version(&connection, version)?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "FULL")?;
         connection.pragma_update(None, "foreign_keys", true)?;
@@ -113,110 +122,14 @@ impl ProfileStore {
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version == 0 {
-            transaction.execute_batch("CREATE TABLE preferences (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, theme TEXT NOT NULL); CREATE TABLE receipts (sequence INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, digest BLOB NOT NULL, revision INTEGER NOT NULL); CREATE TABLE plugins (id TEXT PRIMARY KEY, manifest TEXT NOT NULL); PRAGMA user_version=1;")?;
+            transaction.execute_batch(include_str!("schema.sql"))?;
+            events::create(&transaction)?;
             transaction.execute(
                 "INSERT INTO preferences VALUES (1, 0, ?1)",
                 [serde_json::to_string(&ThemeDocument::default())?],
             )?;
+            transaction.pragma_update(None, "user_version", SCHEMA)?;
         }
-        if version < 2 {
-            transaction.execute_batch("CREATE TABLE cues(source_id TEXT NOT NULL,cue_index INTEGER NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(source_id,cue_index)); CREATE INDEX cues_time ON cues(source_id,start_ms); CREATE TABLE sources(id TEXT PRIMARY KEY,document TEXT NOT NULL,touched REAL NOT NULL); CREATE TABLE knowledge_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL); INSERT INTO knowledge_revision VALUES(1,0); CREATE TABLE claims(package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,claim INTEGER,revision INTEGER NOT NULL,PRIMARY KEY(package_id,target_id,capability)); CREATE TABLE claim_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,projection TEXT NOT NULL); PRAGMA user_version=2;")?;
-        }
-        if version < 3 {
-            transaction.execute_batch("CREATE TABLE install_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT,command_id TEXT NOT NULL UNIQUE,digest BLOB NOT NULL,outcome TEXT NOT NULL); PRAGMA user_version=3;")?;
-        }
-        if version < 4 {
-            material::migrate(&transaction)?;
-        }
-        if version < 5 {
-            review::migrate(&transaction)?;
-        }
-        if version < 6 {
-            document::migrate(&transaction)?;
-        }
-        if version < 7 {
-            ocr::migrate(&transaction)?;
-        }
-        if version < 8 {
-            ocr::migrate_pages(&transaction)?;
-        }
-        if version < 9 {
-            conversation::migrate(&transaction)?;
-        }
-        if version < 10 {
-            view_preferences::migrate(&transaction)?;
-        }
-        if version < 11 {
-            view_preferences::migrate_collapse(&transaction)?;
-        }
-        if version < 12 {
-            collection_catalog::migrate(&transaction)?;
-        }
-        if version < 13 {
-            collection_catalog::migrate_cursors(&transaction)?;
-        }
-        if version < 14 {
-            collection_selection::migrate(&transaction)?;
-        }
-        if version < 15 {
-            material_removal::migrate(&transaction)?;
-        }
-        if version < 16 {
-            material_bulk::migrate(&transaction)?;
-        }
-        if version < 17 {
-            material_bulk::migrate_projection(&transaction)?;
-        }
-        if version < 18 {
-            material_proposal::migrate(&transaction)?;
-        }
-        if version < 19 {
-            material_generation::migrate(&transaction)?;
-        }
-        if version < 20 {
-            review_capture::migrate(&transaction)?;
-        }
-        if version < 21 {
-            review_collection_practice::migrate(&transaction)?;
-        }
-        if version < 22 {
-            conversation_world::migrate(&transaction)?;
-        }
-        if version < 23 {
-            speech::migrate(&transaction)?;
-        }
-        if version < 24 {
-            view_preferences::migrate_choice(&transaction)?;
-        }
-        if version < 25 {
-            exchange::migrate(&transaction)?;
-        }
-        if version < 26 {
-            exchange_knowledge::migrate(&transaction)?;
-        }
-        if version < 27 {
-            plan::migrate(&transaction)?;
-        }
-        if version < RETRIEVAL_CHECKPOINT_SCHEMA {
-            prediction::migrate(&transaction)?;
-            transaction.pragma_update(None, "user_version", RETRIEVAL_CHECKPOINT_SCHEMA)?;
-        }
-        if version < HISTORY_SCHEMA {
-            history::migrate(&transaction)?;
-            transaction.pragma_update(None, "user_version", HISTORY_SCHEMA)?;
-        }
-        if version < DEVICE_SCHEMA {
-            devices::migrate(&transaction)?;
-            transaction.pragma_update(None, "user_version", DEVICE_SCHEMA)?;
-        }
-        if version < MANAGED_SCHEMA {
-            managed::migrate(&transaction)?;
-            transaction.pragma_update(None, "user_version", MANAGED_SCHEMA)?;
-        }
-        review_answers::prepare(&transaction)?;
-        devices::prepare(&transaction)?;
-        backup::prepare(&transaction)?;
-        events::create(&transaction)?;
         let names = events::open(&transaction)?;
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;

@@ -52,63 +52,6 @@ impl ReleasedSummary {
     }
 }
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS material_bulk_jobs(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,
-            selection_id TEXT NOT NULL REFERENCES collection_selections(id),
-            retained INTEGER NOT NULL,document TEXT NOT NULL);
-         CREATE INDEX IF NOT EXISTS material_bulk_selection ON material_bulk_jobs(selection_id,retained);
-         CREATE TABLE IF NOT EXISTS material_bulk_pending(
-            command_id TEXT NOT NULL REFERENCES material_bulk_jobs(command_id),
-            item_id TEXT NOT NULL,PRIMARY KEY(command_id,item_id));
-         CREATE TABLE IF NOT EXISTS material_bulk_results(
-            command_id TEXT NOT NULL REFERENCES material_bulk_jobs(command_id),
-            item_id TEXT NOT NULL,state TEXT NOT NULL,outcome TEXT NOT NULL,
-            PRIMARY KEY(command_id,item_id));
-         PRAGMA user_version=16;",
-    )?;
-    Ok(())
-}
-
-pub(crate) fn migrate_projection(db: &Connection) -> Result<(), StorageError> {
-    let has_label: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('material_bulk_results') WHERE name='label')",
-        [], |row| row.get(0),
-    )?;
-    if !has_label {
-        db.execute_batch("ALTER TABLE material_bulk_results ADD COLUMN label TEXT;")?;
-    }
-    // Released receipts retain replay identity/progress, not discarded edit text.
-    // Decode in bounded windows; older full documents are a compatible superset.
-    let mut after = String::new();
-    loop {
-        let rows = {
-            let mut statement = db.prepare(
-                "SELECT command_id,document FROM material_bulk_jobs WHERE retained=0 AND command_id>?1 ORDER BY command_id LIMIT 32",
-            )?;
-            statement
-                .query_map([&after], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-                })?
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        if rows.is_empty() {
-            break;
-        }
-        for (id, document) in rows {
-            let summary: ReleasedSummary = serde_json::from_str(&document)?;
-            db.execute(
-                "UPDATE material_bulk_jobs SET document=?2 WHERE command_id=?1",
-                params![id, serde_json::to_string(&summary)?],
-            )?;
-            after = id;
-        }
-    }
-    db.pragma_update(None, "user_version", 17)?;
-    Ok(())
-}
-
 fn status(db: &Connection, command_id: &str) -> Result<MaterialBulkStatus, StorageError> {
     bounded(command_id, 128)?;
     let (retained, document): (bool, String) = db.query_row(

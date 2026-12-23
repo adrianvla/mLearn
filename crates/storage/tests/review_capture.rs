@@ -96,12 +96,9 @@ fn capture_resumes_private_raw_input_and_retry_without_creating_an_attempt() {
     let mut store = ProfileStore::open(&path).unwrap();
     let (item, session) = typed(&mut store);
     let command = capture(&session);
-    // When capture commits and a historical migration replay precedes restart/retry.
+    // When capture commits and the profile is reopened before the retry.
     let commit = store.review_capture(&command, &output(&item)).unwrap();
     drop(store);
-    let existing = rusqlite::Connection::open(&path).unwrap();
-    existing.pragma_update(None, "user_version", 19).unwrap();
-    drop(existing);
     let mut store = ProfileStore::open(&path).unwrap();
     let retry = store.review_capture(&command, &output(&item)).unwrap();
     // Then raw input/identity survive, feedback and learner success remain private.
@@ -278,74 +275,6 @@ fn revealing_before_capture_keeps_accepted_answers_unassessed() {
     assert_eq!(
         capture.feedback.as_ref().unwrap().outcomes[0].result,
         ValidationResult::Accepted
-    );
-}
-
-#[test]
-fn legacy_exposures_migrate_once_without_changing_receipts_or_material_identity() {
-    // Given a v19-shaped profile with an unanswered revealed canonical target.
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("profile");
-    let mut store = ProfileStore::open(&path).unwrap();
-    let first = admission(&mut store, "first");
-    let original_id = material_id(&first);
-    let original_revision = first.subject.material().unwrap().1;
-    let session = start(
-        &mut store,
-        "first-session",
-        &[first],
-        ReviewMode::Continuous,
-    );
-    let reveal_command = ReviewCommand::Reveal {
-        mutation: mutation(&session, "reveal"),
-        encounter_id: session.encounter.as_ref().unwrap().id.clone(),
-    };
-    let session = store.review_apply(&reveal_command, 110).unwrap().session;
-    drop(store);
-    let old = rusqlite::Connection::open(&path).unwrap();
-    let document: String = old
-        .query_row("SELECT admission FROM review_work LIMIT 1", [], |row| {
-            row.get(0)
-        })
-        .unwrap();
-    let document: serde_json::Value = serde_json::from_str(&document).unwrap();
-    assert!(document.get("subject").is_none());
-    assert_eq!(
-        document["materialId"],
-        serde_json::to_value(original_id).unwrap()
-    );
-    assert_eq!(document["materialRevision"], original_revision);
-    old.execute_batch(
-        "DROP TABLE review_disclosures; DROP TABLE review_captures; PRAGMA user_version=19;",
-    )
-    .unwrap();
-    drop(old);
-    // When migration runs and another Material tests the same canonical keys.
-    let mut store = ProfileStore::open(&path).unwrap();
-    assert_eq!(store.review_session(&session.id).unwrap(), session);
-    assert_eq!(
-        store
-            .review_receipt(&reveal_command)
-            .unwrap()
-            .unwrap()
-            .session,
-        session
-    );
-    let second = admission(&mut store, "second");
-    let next = start(
-        &mut store,
-        "second-session",
-        &[second.clone()],
-        practice(&[second]),
-    );
-    // Then canonical prior disclosure survives the different authored identity.
-    assert!(
-        next.encounter
-            .unwrap()
-            .conditions
-            .assistance
-            .contains(&ReviewAssistance::PriorDisclosure),
-        "Revealed canonical answers must taint related Material"
     );
 }
 

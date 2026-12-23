@@ -4,23 +4,6 @@ use crate::{ProfileStore, StorageError, knowledge, material_validation::bounded}
 use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS plan_goals(
-            package_id TEXT NOT NULL,outcome_id TEXT NOT NULL,document TEXT NOT NULL,
-            PRIMARY KEY(package_id,outcome_id));
-         CREATE TABLE IF NOT EXISTS plan_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
-         CREATE TABLE IF NOT EXISTS assessment_runs(
-            session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),outcome TEXT NOT NULL,
-            pools TEXT NOT NULL,started_at INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS assessment_pauses(
-            session_id TEXT NOT NULL REFERENCES assessment_runs(session_id),
-            paused_at INTEGER NOT NULL,resumed_at INTEGER,PRIMARY KEY(session_id,paused_at));
-         PRAGMA user_version=27;",
-    )?;
-    Ok(())
-}
-
 pub(crate) fn outcome(
     db: &Connection,
     package_id: &str,

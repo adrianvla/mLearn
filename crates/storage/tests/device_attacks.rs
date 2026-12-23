@@ -1041,30 +1041,6 @@ fn s23_an_old_backup_restored_then_synced_gets_everything_back() {
     assert_eq!(known(&a, "word"), Some(true));
 }
 
-/// Learner updates, goes back to the previous application, imports a deck there, and updates again.
-/// The previous application's import writes no journal row (exchange.rs `import` at b2e39c50), which
-/// deleting that row reproduces; s24_previous proves that application really behaves so.
-#[test]
-fn s24_items_imported_while_back_on_the_previous_application_still_sync() {
-    let (dir, mut a, mut b, peer) = two();
-    both(&mut a, &mut b, &peer);
-    let (_, id) = import(&mut a, "anki:note:1", "river", "meaning", 100).unwrap();
-    drop(a);
-    Connection::open(dir.path().join("a"))
-        .unwrap()
-        .execute(
-            "DELETE FROM device_journal WHERE target='material:'||?1",
-            [&id.0],
-        )
-        .unwrap();
-    let mut a = open(&dir, "a");
-    both(&mut a, &mut b, &peer);
-    assert!(
-        b.material(&id).is_ok(),
-        "the imported item never reaches the other device"
-    );
-}
-
 /// Time to open a profile and sync while many illustrated items wait for their pictures.
 #[test]
 fn s25_many_waiting_items_do_not_make_the_profile_slow_to_open() {
@@ -2074,32 +2050,4 @@ fn t17_a_lost_message_in_the_middle_of_a_session_is_filled_by_the_direct_sync() 
     }
     both(&mut a, &mut b, &peer);
     assert_eq!(session(&b, &s.id), Some(s));
-}
-
-/// Answers the previous version recorded name neither their time nor what they followed.
-#[test]
-fn answers_and_a_session_from_the_previous_version_agree_after_the_first_sync() {
-    let (dir, mut a, mut b, peer) = two();
-    let item = admission(&mut a, "card");
-    both(&mut a, &mut b, &peer);
-    let one = std::slice::from_ref(&item);
-    let (sa, sb) = (
-        start(&mut a, "a", one, practice(one)),
-        start(&mut b, "b", one, practice(one)),
-    );
-    answer(&mut b, &sb, "b", 2000, AttemptQuality::Missed);
-    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
-    drop((a, b));
-    for name in ["a", "b"] {
-        sql(&dir, name, "UPDATE device_journal SET clock=sequence,
-                payload=json_remove(payload,'$.after','$.answer','$.conditions','$.schedule') WHERE kind='review';
-            DELETE FROM review_answers; DELETE FROM review_answers_seen;");
-    }
-    let (mut a, mut b) = (open(&dir, "a"), open(&dir, "b"));
-    both(&mut a, &mut b, &peer);
-    assert_eq!(
-        (assessed(&a, "meaning"), assessed(&b, "meaning")),
-        (Some(false), Some(false)),
-        "(A, B)"
-    );
 }

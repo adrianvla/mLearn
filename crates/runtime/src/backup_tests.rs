@@ -157,7 +157,7 @@ fn an_unreadable_profile_is_kept_and_a_backup_takes_its_place() {
     fs::write(&database, "not a database".repeat(1000)).unwrap();
     fs::write(root.join("profile.sqlite3-wal"), "pending").unwrap();
     assert!(Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]).is_err());
-    assert!(!Runtime::profile_is_newer(&root));
+    assert_eq!(Runtime::profile_problem(&root), ProfileProblem::Unreadable);
 
     let unreadable = fs::read(&database).unwrap();
     assert!(Runtime::replace_unreadable(&root, &database).is_err());
@@ -180,12 +180,33 @@ fn a_profile_of_a_newer_version_is_refused_and_left_exactly_as_it_was() {
     let database = root.join("profile.sqlite3");
     let db = rusqlite::Connection::open(&database).unwrap();
     db.pragma_update(None, "journal_mode", "DELETE").unwrap();
-    db.pragma_update(None, "user_version", 32).unwrap();
+    db.pragma_update(None, "user_version", 41).unwrap();
     drop(db);
     let before = fs::read(&database).unwrap();
     assert!(Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]).is_err());
-    assert!(Runtime::profile_is_newer(&root));
+    assert_eq!(Runtime::profile_problem(&root), ProfileProblem::Newer);
     assert_eq!(fs::read(&database).unwrap(), before);
+}
+
+#[test]
+fn a_profile_of_an_earlier_version_is_not_opened_and_is_kept_beside_the_new_one() {
+    let directory = NativeTestProfile::new();
+    let root = directory.path().join("profile");
+    fs::create_dir_all(&root).unwrap();
+    let database = root.join("profile.sqlite3");
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.execute_batch("CREATE TABLE claims(target_id TEXT, claim INTEGER); INSERT INTO claims VALUES('a',1); PRAGMA user_version=31;")
+        .unwrap();
+    drop(db);
+    let before = fs::read(&database).unwrap();
+    let refused = Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]);
+    assert!(refused.err().unwrap().contains("A new profile is needed"));
+    assert_eq!(Runtime::profile_problem(&root), ProfileProblem::Older);
+    assert_eq!(fs::read(&database).unwrap(), before);
+
+    let kept = Runtime::set_profile_aside(&root).unwrap();
+    drop(open(&root));
+    assert_eq!(fs::read(kept.join("profile.sqlite3")).unwrap(), before);
 }
 
 #[test]

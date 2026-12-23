@@ -619,21 +619,10 @@ fn imported_items_and_words_reach_the_other_device_as_imported() {
         target_id: target.into(),
         ..key("meaning")
     };
-    let (_, before) = import_item(&mut a, "before the update");
+    let (_, before) = import_item(&mut a, "one");
     a.import_knowledge(&imported_word("plain", "a:plain", true, 5), 10)
         .unwrap();
-    drop(a);
-    // The previous version imported without telling the journal and had none of the new tables.
-    let db = rusqlite::Connection::open(dir.path().join("a")).unwrap();
-    db.execute_batch(
-        "DELETE FROM device_journal; DROP TABLE device_held; DROP TABLE device_parted;
-         DROP TABLE device_pieces; DROP TABLE device_current; DROP TABLE device_withheld;
-         DROP TABLE device_imports;",
-    )
-    .unwrap();
-    drop(db);
-    let mut a = ProfileStore::open(&dir.path().join("a")).unwrap();
-    let (_, after) = import_item(&mut a, "after the update");
+    let (_, after) = import_item(&mut a, "two");
 
     // Apart: two imports disagree, and the learner corrects another imported word.
     a.import_knowledge(&imported_word("disputed", "a:disputed", true, 100), 10)
@@ -684,7 +673,7 @@ fn imported_items_and_words_reach_the_other_device_as_imported() {
     })
     .unwrap();
     assert_eq!(
-        import_item(&mut b, "after the update").0,
+        import_item(&mut b, "two").0,
         ExchangeOutcome::Reused
     );
     sync(&mut b, &mut a, &peer);

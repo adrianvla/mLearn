@@ -32,111 +32,6 @@ const PIECE_BYTES: usize = 100 * 1024;
 const PIECES: u32 = 2048;
 const PIECE: &str = "piece";
 
-pub(crate) fn migrate(tx: &Connection) -> Result<(), StorageError> {
-    // Existing Material, removals and claims enter the journal so a first pairing carries
-    // them. Review history recorded before this step has no replayable commands and stays local.
-    tx.execute_batch("
-        CREATE TABLE IF NOT EXISTS device_peers(
-            id TEXT PRIMARY KEY, secret BLOB NOT NULL CHECK(length(secret)=32),
-            joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER,
-            sent INTEGER NOT NULL DEFAULT 0, relayed INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS device_relay(id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS device_journal(
-            sequence INTEGER PRIMARY KEY, kind TEXT NOT NULL, command_id TEXT NOT NULL,
-            payload TEXT NOT NULL, clock INTEGER NOT NULL, target TEXT, origin TEXT,
-            UNIQUE(kind, command_id));
-        CREATE INDEX IF NOT EXISTS device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
-        CREATE INDEX IF NOT EXISTS device_journal_clock ON device_journal(clock);
-        CREATE TABLE IF NOT EXISTS device_conflicts(
-            command_id TEXT PRIMARY KEY, kind TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL);
-        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
-            SELECT 'material_put','snapshot:'||id,
-                json_object('id',id,'content',json(content),'excluded',json(CASE excluded WHEN 0 THEN 'false' ELSE 'true' END)),
-                1,'material:'||id FROM materials ORDER BY id;
-        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
-            SELECT 'material_remove','snapshot:'||id,json_object('id',id),1,'material:'||id
-            FROM material_removals ORDER BY id;
-        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
-            SELECT 'claim',command_id,
-                json_object('key',json(json_extract(projection,'$.key')),
-                    'claim',json(CASE json_type(projection,'$.claim') WHEN 'true' THEN 'true' WHEN 'false' THEN 'false' ELSE 'null' END),
-                    'commandId',command_id),
-                1+rowid,json(json_extract(projection,'$.key')) FROM claim_receipts ORDER BY rowid;
-    ")?;
-    Ok(())
-}
-
-/// Received changes this device cannot apply. The tables are added without a schema step, so the
-/// previous application still opens the profile, and never hold entries in `device_journal`,
-/// which that application could not send.
-pub(crate) fn prepare(tx: &Connection) -> Result<(), StorageError> {
-    tx.execute_batch(
-        "CREATE INDEX IF NOT EXISTS review_receipts_session ON review_receipts(session_id, revision);",
-    )?;
-    let known: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='device_held')",
-        [],
-        |r| r.get(0),
-    )?;
-    if known {
-        return journal_imports(tx);
-    }
-    // Earlier versions forgot which session a refused command belonged to. With a paired device,
-    // every session that can still change therefore counts as parted.
-    tx.execute_batch("
-        CREATE TABLE device_held(
-            sequence INTEGER PRIMARY KEY, peer TEXT NOT NULL, kind TEXT NOT NULL, command_id TEXT NOT NULL,
-            entry TEXT NOT NULL, session_id TEXT, reason TEXT NOT NULL, at INTEGER NOT NULL,
-            UNIQUE(kind, command_id));
-        CREATE INDEX device_held_session ON device_held(session_id, sequence) WHERE session_id IS NOT NULL;
-        CREATE TABLE device_parted(session_id TEXT PRIMARY KEY);
-        CREATE TABLE device_pieces(
-            peer TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL,
-            PRIMARY KEY(peer, id, position));
-        CREATE TABLE device_current(peer TEXT PRIMARY KEY);
-        CREATE TABLE device_withheld(
-            peer TEXT NOT NULL, relay INTEGER NOT NULL, sequence INTEGER NOT NULL, subject TEXT,
-            PRIMARY KEY(peer, relay, sequence));
-        CREATE TABLE device_imports(
-            peer TEXT NOT NULL, relay INTEGER NOT NULL, source TEXT NOT NULL, sequence INTEGER NOT NULL,
-            PRIMARY KEY(peer, relay, source));
-        INSERT INTO device_parted SELECT id FROM review_sessions
-            WHERE EXISTS(SELECT 1 FROM device_peers)
-              AND (json_extract(projection,'$.state') NOT IN ('complete','stopped')
-                OR json_extract(projection,'$.canUndo')=1);
-    ")?;
-    journal_imports(tx)
-}
-
-/// The previous version imports items without telling the journal. Runs at every start, because
-/// the learner may have gone back to that version in between.
-fn journal_imports(tx: &Connection) -> Result<(), StorageError> {
-    let missing = tx
-        .prepare(
-            "SELECT id,content,excluded,(SELECT o.origin FROM exchange_origins o
-                WHERE o.material_id=materials.id AND o.imported_revision=materials.revision ORDER BY o.origin LIMIT 1)
-             FROM materials
-             WHERE NOT EXISTS(SELECT 1 FROM device_journal WHERE target='material:'||materials.id) ORDER BY id",
-        )?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-        .collect::<Result<Vec<(String, String, bool, Option<String>)>, _>>()?;
-    for (id, content, excluded, origin) in missing {
-        let content: MaterialContent = serde_json::from_str(&content)?;
-        match origin {
-            Some(origin) => {
-                ReceivedOrigin::read(tx, &origin)?.journal(tx, &id, &content, excluded)?;
-            }
-            None => append_import(
-                tx,
-                &format!("snapshot:{id}"),
-                &json!({"id": id, "content": content, "excluded": excluded}),
-                &format!("material:{id}"),
-            )?,
-        }
-    }
-    Ok(())
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryKind {
@@ -559,7 +454,7 @@ fn reason(error: &StorageError) -> Option<DeviceConflictReason> {
         StorageError::Sql(rusqlite::Error::QueryReturnedNoRows) => {
             Some(DeviceConflictReason::Unavailable)
         }
-        StorageError::Sql(_) | StorageError::Newer => None,
+        StorageError::Sql(_) | StorageError::Newer | StorageError::Older => None,
     }
 }
 

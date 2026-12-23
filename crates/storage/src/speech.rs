@@ -4,16 +4,6 @@ use mlearn_core::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS speech_provider(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
-         INSERT OR IGNORE INTO speech_provider VALUES(1,'{\"revision\":0,\"endpoint\":\"\",\"synthesisModel\":\"\",\"transcriptionModel\":\"\",\"voice\":\"\",\"sessionCredentialReady\":false}');
-         CREATE TABLE IF NOT EXISTS speech_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
-         PRAGMA user_version=23;",
-    )?;
-    Ok(())
-}
-
 fn settings(db: &Connection, ready: bool) -> Result<SpeechSettings, StorageError> {
     let data = db.query_row("SELECT data FROM speech_provider WHERE id=1", [], |r| {
         crate::document_validation::json(r, 0, 8192)

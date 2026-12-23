@@ -41,7 +41,7 @@ pub(super) fn storage_failure(error: StorageError) -> Failure {
     match error {
         StorageError::Conflict => Failure::Protocol("conflict", error.to_string()),
         StorageError::Invalid(_) => Failure::Protocol("invalid_review", error.to_string()),
-        StorageError::Sql(_) | StorageError::Json(_) | StorageError::Newer => {
+        StorageError::Sql(_) | StorageError::Json(_) | StorageError::Newer | StorageError::Older => {
             Failure::Operation(error.to_string())
         }
     }

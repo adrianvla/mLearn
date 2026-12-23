@@ -8,34 +8,8 @@ use crate::{
 use mlearn_core::{
     DocumentBlock, DocumentCheckpoint, DocumentNavigation, DocumentRecord, DocumentResourceLocation,
 };
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use sha2::{Digest, Sha256};
-
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "
-        CREATE TABLE IF NOT EXISTS documents(
-            id TEXT PRIMARY KEY,record TEXT NOT NULL,digest BLOB NOT NULL,touched REAL NOT NULL);
-        CREATE INDEX IF NOT EXISTS documents_recent ON documents(touched DESC,id);
-        CREATE TABLE IF NOT EXISTS document_resources(
-            source_id TEXT NOT NULL REFERENCES documents(id),resource_id TEXT NOT NULL,
-            location TEXT NOT NULL,PRIMARY KEY(source_id,resource_id));
-        CREATE TABLE IF NOT EXISTS document_blocks(
-            source_id TEXT NOT NULL,resource TEXT NOT NULL,block_id TEXT NOT NULL,
-            ordinal INTEGER NOT NULL,payload_bytes INTEGER NOT NULL,block TEXT NOT NULL,
-            PRIMARY KEY(source_id,resource,block_id),UNIQUE(source_id,ordinal),
-            FOREIGN KEY(source_id,resource) REFERENCES document_resources(source_id,resource_id));
-        CREATE TABLE IF NOT EXISTS document_navigation(
-            source_id TEXT NOT NULL REFERENCES documents(id),ordinal INTEGER NOT NULL,
-            resource TEXT NOT NULL,block_id TEXT NOT NULL,navigation TEXT NOT NULL,
-            PRIMARY KEY(source_id,ordinal),
-            FOREIGN KEY(source_id,resource,block_id)
-                REFERENCES document_blocks(source_id,resource,block_id));
-        PRAGMA user_version=6;
-        ",
-    )?;
-    Ok(())
-}
 
 impl ProfileStore {
     pub fn import_document(

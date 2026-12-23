@@ -8,34 +8,6 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS review_captures(
-            encounter_id TEXT PRIMARY KEY REFERENCES review_encounters(id),
-            id TEXT NOT NULL UNIQUE,command_id TEXT NOT NULL UNIQUE,
-            response TEXT NOT NULL,outcome TEXT NOT NULL,conditions TEXT NOT NULL);
-         CREATE TABLE IF NOT EXISTS review_disclosures(
-            encounter_id TEXT NOT NULL REFERENCES review_encounters(id),
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            PRIMARY KEY(encounter_id,package_id,target_id,capability,kind));
-         CREATE INDEX IF NOT EXISTS review_disclosure_key
-            ON review_disclosures(package_id,target_id,capability,encounter_id);
-         INSERT OR IGNORE INTO review_disclosures
-            SELECT e.id,json_extract(k.value,'$.packageId'),json_extract(k.value,'$.targetId'),
-                json_extract(k.value,'$.capability'),'cue'
-            FROM review_encounters e,json_each(e.projection,'$.supplied') k;
-         INSERT OR IGNORE INTO review_disclosures
-            SELECT e.id,json_extract(t.value,'$.key.packageId'),json_extract(t.value,'$.key.targetId'),
-                json_extract(t.value,'$.key.capability'),'answer'
-            FROM review_encounters e,json_each(e.projection,'$.targets') t
-            WHERE json_extract(e.projection,'$.conditions.revealed')=1
-                AND json_type(t.value,'$.key')='object';
-         PRAGMA user_version=20;",
-    )?;
-    Ok(())
-}
-
 pub(crate) fn disclose(
     db: &Connection,
     encounter: &ReviewEncounterId,

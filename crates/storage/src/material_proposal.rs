@@ -9,21 +9,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS material_proposals(
-            id TEXT PRIMARY KEY,package_id TEXT NOT NULL,pending INTEGER NOT NULL,
-            document TEXT NOT NULL);
-         CREATE INDEX IF NOT EXISTS material_proposals_scope ON material_proposals(package_id,pending,id);
-         CREATE INDEX IF NOT EXISTS material_proposals_pending ON material_proposals(pending,id);
-         CREATE TABLE IF NOT EXISTS material_proposal_receipts(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,proposal_id TEXT NOT NULL,
-            document TEXT NOT NULL);
-         PRAGMA user_version=18;",
-    )?;
-    Ok(())
-}
-
 #[derive(Serialize, Deserialize)]
 struct Receipt {
     revision: u32,

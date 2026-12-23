@@ -18,31 +18,6 @@ use sha2::{Digest, Sha256};
 
 const PAYLOAD_BYTES: usize = 65_536;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS exchange_origins(
-            origin TEXT PRIMARY KEY,format TEXT NOT NULL,material_id TEXT NOT NULL,
-            imported_revision INTEGER NOT NULL,peer_modified INTEGER,
-            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
-         CREATE INDEX IF NOT EXISTS exchange_origins_material ON exchange_origins(material_id,origin);
-         CREATE TABLE IF NOT EXISTS exchange_reviews(
-            origin TEXT NOT NULL,review_id TEXT NOT NULL,material_id TEXT NOT NULL,
-            answered_at INTEGER NOT NULL,rating INTEGER NOT NULL,interval_days INTEGER NOT NULL,
-            duration_ms INTEGER NOT NULL,PRIMARY KEY(origin,review_id));
-         CREATE INDEX IF NOT EXISTS exchange_reviews_material ON exchange_reviews(material_id,answered_at);
-         CREATE TABLE IF NOT EXISTS external_memberships(
-            material_id TEXT NOT NULL,provider_id TEXT NOT NULL,label TEXT NOT NULL,remote_id TEXT NOT NULL,
-            PRIMARY KEY(material_id,provider_id));
-         CREATE UNIQUE INDEX IF NOT EXISTS external_memberships_remote ON external_memberships(provider_id,remote_id);
-         CREATE TABLE IF NOT EXISTS anki_settings(id INTEGER PRIMARY KEY CHECK(id=1),
-            data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
-         INSERT OR IGNORE INTO anki_settings VALUES(1,'{\"revision\":0,\"endpoint\":\"\",\"deck\":\"\",\"noteType\":\"Basic\",\"phraseField\":\"Front\",\"readingField\":\"\",\"meaningField\":\"Back\"}');
-         CREATE TABLE IF NOT EXISTS exchange_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
-         PRAGMA user_version=25;",
-    )?;
-    Ok(())
-}
-
 /// The text a source record supplies. A field its mapping does not name is None, and an update
 /// leaves that field as it is here.
 #[derive(Clone, Default)]

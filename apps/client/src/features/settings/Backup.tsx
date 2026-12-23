@@ -11,6 +11,7 @@ import { failure, type Failure } from '../failure';
 
 const refused: Record<string, string> = {
   backup_damaged: 'This backup is incomplete or damaged. Your profile wasn’t changed.',
+  backup_older: 'This backup was made by an earlier version of mLearn and can’t be restored. Your profile wasn’t changed.',
   backup_newer: 'This backup was made by a newer version of mLearn. Update mLearn, then restore it. Your profile wasn’t changed.',
   backup_unsupported: 'This file isn’t an mLearn backup. Your profile wasn’t changed.',
 };

@@ -9,40 +9,6 @@ use serde::{Deserialize, Serialize};
 /// Seconds that still fit a device clock in microseconds.
 const LAST_SECOND: i64 = 8_000_000_000;
 
-/// `active` is set for an answer of another device's branch of a session; an answer of this
-/// device's own branch has its state in `review_attempts`.
-pub(crate) fn prepare(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS review_answers(
-            answer TEXT PRIMARY KEY, clock INTEGER NOT NULL, at INTEGER NOT NULL,
-            material_id TEXT, probe_id TEXT, schedule TEXT, active INTEGER);
-         CREATE INDEX IF NOT EXISTS review_answers_card ON review_answers(material_id, probe_id, at)
-            WHERE schedule IS NOT NULL;
-         CREATE TABLE IF NOT EXISTS review_elsewhere(
-            answer TEXT NOT NULL, package_id TEXT NOT NULL, target_id TEXT NOT NULL,
-            capability TEXT NOT NULL, assessed INTEGER NOT NULL,
-            PRIMARY KEY(package_id, target_id, capability, answer));
-         CREATE INDEX IF NOT EXISTS review_elsewhere_answer ON review_elsewhere(answer);
-         CREATE TABLE IF NOT EXISTS review_answers_seen(sequence INTEGER NOT NULL);",
-    )?;
-    // Answers given with the previous application, also after going back to it. This one marks
-    // the last answer it recorded, so only later entries are looked at.
-    let found = db.execute(
-            "INSERT OR IGNORE INTO review_answers(answer,clock,at)
-             SELECT a.id,max(j.clock,min(json_extract(j.payload,'$.now'),?1)*1000000),a.created_at
-             FROM device_journal j JOIN review_attempts a
-               ON a.session_id=json_extract(j.payload,'$.command.mutation.sessionId')
-              AND a.encounter_id=json_extract(j.payload,'$.command.response.encounterId')
-             WHERE j.sequence>(SELECT coalesce(max(sequence),0) FROM review_answers_seen) AND j.kind='review'
-               AND json_extract(j.payload,'$.command.kind')='submit'",
-            [LAST_SECOND],
-        )?;
-    if found > 0 {
-        mark(db)?;
-    }
-    Ok(())
-}
-
 fn mark(db: &Connection) -> Result<(), StorageError> {
     db.execute("DELETE FROM review_answers_seen", [])?;
     db.execute(

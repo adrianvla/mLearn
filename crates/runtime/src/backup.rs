@@ -57,6 +57,7 @@ fn disk(error: io::Error) -> Failure {
 fn stored(error: StorageError) -> Failure {
     match error {
         StorageError::Newer => newer(),
+        StorageError::Older => older(),
         error => Failure::Protocol("backup_failed", error.to_string()),
     }
 }
@@ -64,6 +65,12 @@ fn newer() -> Failure {
     Failure::Protocol(
         "backup_newer",
         "This backup was made by a newer version of mLearn".into(),
+    )
+}
+fn older() -> Failure {
+    Failure::Protocol(
+        "backup_older",
+        "This backup was made by an earlier version of mLearn".into(),
     )
 }
 fn damaged() -> Failure {
@@ -379,7 +386,7 @@ fn unpack(path: &Path, staging: &Path) -> Result<Manifest, Failure> {
     }
     match check_copy(&staging.join(DATABASE)) {
         Ok(counts) if counts == manifest.counts => {}
-        Err(StorageError::Newer) => return Err(newer()),
+        Err(error @ (StorageError::Newer | StorageError::Older)) => return Err(stored(error)),
         _ => return Err(damaged()),
     }
     complete_copy(&staging.join(DATABASE)).map_err(|_| damaged())?;
@@ -417,9 +424,20 @@ fn place(root: &Path, staging: &Path, manifest: &Manifest) -> Result<(), Failure
 }
 
 impl Runtime {
-    /// Whether this profile cannot be opened because a newer version wrote it.
-    pub fn profile_is_newer(root: &Path) -> bool {
-        matches!(check_copy(&root.join(DATABASE)), Err(StorageError::Newer))
+    /// Why a profile that did not open cannot be opened.
+    pub fn profile_problem(root: &Path) -> ProfileProblem {
+        match check_copy(&root.join(DATABASE)) {
+            Err(StorageError::Newer) => ProfileProblem::Newer,
+            Err(StorageError::Older) => ProfileProblem::Older,
+            _ => ProfileProblem::Unreadable,
+        }
+    }
+
+    /// Makes room for a new profile. The old database is kept in the returned folder beside it.
+    pub fn set_profile_aside(root: &Path) -> Result<PathBuf, String> {
+        let kept = keep_database(root, "older")?;
+        fs::remove_file(root.join(DATABASE)).map_err(|error| error.to_string())?;
+        Ok(kept)
     }
 
     /// Puts a checked backup in the place of a profile that cannot be opened. The old database is
@@ -430,27 +448,41 @@ impl Runtime {
         let staging = staging(root).map_err(text)?;
         let manifest = unpack(backup, staging.path()).map_err(text)?;
         place(root, staging.path(), &manifest).map_err(text)?;
-        let kept = root.join(format!("unreadable-{}", now_ms()));
-        fs::create_dir(&kept).map_err(|error| error.to_string())?;
-        let pending = ["profile.sqlite3-wal", "profile.sqlite3-shm"];
-        for name in pending.into_iter().chain([DATABASE]) {
-            let old = root.join(name);
-            if old.exists() {
-                fs::hard_link(&old, kept.join(name))
-                    .or_else(|_| fs::copy(&old, kept.join(name)).map(drop))
-                    .map_err(|error| error.to_string())?;
-            }
-        }
-        // Pending changes of the old database must never be applied to the new one.
-        for name in pending.map(|name| root.join(name)) {
-            if name.exists() {
-                fs::remove_file(name).map_err(|error| error.to_string())?;
-            }
-        }
+        let kept = keep_database(root, "unreadable")?;
         fs::rename(staging.path().join(DATABASE), root.join(DATABASE))
             .map_err(|error| error.to_string())?;
         Ok(kept)
     }
+}
+
+/// Why a profile cannot be opened.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProfileProblem {
+    Newer,
+    Older,
+    Unreadable,
+}
+
+/// Keeps the current database, with its pending changes, in a new folder beside it.
+fn keep_database(root: &Path, reason: &str) -> Result<PathBuf, String> {
+    let kept = root.join(format!("{reason}-{}", now_ms()));
+    fs::create_dir(&kept).map_err(|error| error.to_string())?;
+    let pending = ["profile.sqlite3-wal", "profile.sqlite3-shm"];
+    for name in pending.into_iter().chain([DATABASE]) {
+        let old = root.join(name);
+        if old.exists() {
+            fs::hard_link(&old, kept.join(name))
+                .or_else(|_| fs::copy(&old, kept.join(name)).map(drop))
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    // Pending changes of the old database must never be applied to the new one.
+    for name in pending.map(|name| root.join(name)) {
+        if name.exists() {
+            fs::remove_file(name).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(kept)
 }
 
 fn put_back(runtime: &Arc<Mutex<Runtime>>, root: &Path) -> Result<BackupCounts, Failure> {

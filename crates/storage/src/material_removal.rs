@@ -10,15 +10,6 @@ use mlearn_core::{MaterialRemoval, MaterialRemove};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::json;
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS material_removals(id TEXT PRIMARY KEY,revision INTEGER NOT NULL);
-         CREATE INDEX IF NOT EXISTS review_work_media ON review_work(json_extract(admission,'$.probe.requiredMedia'));
-         PRAGMA user_version=15;",
-    )?;
-    Ok(())
-}
-
 impl ProfileStore {
     pub fn remove_material(
         &mut self,

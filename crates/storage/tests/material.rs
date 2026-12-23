@@ -107,8 +107,8 @@ fn released_bulk_receipts_discard_edit_text_but_keep_exact_replay_identity() {
 }
 
 #[test]
-fn schema_sixteen_bulk_migration_compacts_retired_drafts_without_inventing_removed_labels() {
-    // Given a historical removed-item receipt and a retired full edit document.
+fn a_released_bulk_edit_keeps_its_receipt_but_not_its_text_after_a_restart() {
+    // Given a finished removal and a cancelled edit whose results were released.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -139,31 +139,19 @@ fn schema_sixteen_bulk_migration_compacts_retired_drafts_without_inventing_remov
         },
     };
     store.begin_material_bulk(&edit).unwrap();
-    let mut legacy = store.cancel_material_bulk(&edit.command_id).unwrap();
+    store.cancel_material_bulk(&edit.command_id).unwrap();
     store.release_material_bulk(&edit.command_id).unwrap();
-    legacy.results_available = false;
     let selected = store.collection_selection(&selected.id).unwrap();
     assert_eq!(selected.in_use, Some(true));
     drop(store);
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute(
-        "UPDATE material_bulk_jobs SET document=?2 WHERE command_id=?1",
-        rusqlite::params![edit.command_id, serde_json::to_string(&legacy).unwrap()],
-    )
-    .unwrap();
-    db.execute_batch(
-        "ALTER TABLE material_bulk_results DROP COLUMN label; PRAGMA user_version=16;",
-    )
-    .unwrap();
-    drop(db);
 
-    // When the current owner migrates that actual prior row shape.
+    // When the profile is opened again.
     let mut store = ProfileStore::open(&path).unwrap();
 
-    // Then identity/progress survive, retired edit text is dropped, and missing historical labels stay honest.
+    // Then identity and progress survive, and the text of the edit is gone.
     assert_eq!(store.collection_selection(&selected.id).unwrap(), selected);
     let page = store.material_bulk_page(&remove.command_id, None).unwrap();
-    assert_eq!(page.items[0].label, original.id.0);
+    assert_eq!(page.items[0].label, original.content.phrase);
     assert!(matches!(
         page.items[0].outcome,
         Some(MaterialBulkOutcome::Removed { .. })

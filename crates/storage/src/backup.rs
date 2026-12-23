@@ -1,6 +1,6 @@
 //! A complete copy of the profile database, and its replacement by such a copy. The runtime adds
 //! the media files and owns the backup file around both.
-use crate::{MANAGED_SCHEMA, ProfileStore, StorageError};
+use crate::{ProfileStore, StorageError, check_version};
 use mlearn_core::{AuthoredMedia, BackupCounts};
 use rusqlite::{
     Connection, OpenFlags, OptionalExtension,
@@ -8,13 +8,6 @@ use rusqlite::{
     params,
 };
 use std::{collections::BTreeSet, path::Path};
-
-/// Which saved copy the current profile replaced. Written with the replacement itself, so the way
-/// back always belongs to the profile that is really here.
-pub(crate) fn prepare(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch("CREATE TABLE IF NOT EXISTS profile_restores(copy TEXT NOT NULL);")?;
-    Ok(())
-}
 
 fn columns(db: &Connection) -> Result<BTreeSet<(String, String)>, StorageError> {
     let mut statement = db.prepare(
@@ -139,9 +132,7 @@ pub fn check_copy(path: &Path) -> Result<BackupCounts, StorageError> {
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
     let version: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    if version > MANAGED_SCHEMA {
-        return Err(StorageError::Newer);
-    }
+    check_version(&db, version)?;
     // A trigger or view that mLearn does not make could change what is read or written later.
     if !programs(&db)?.is_subset(&programs(&ProfileStore::open(Path::new(":memory:"))?.connection)?) {
         return Err(StorageError::Invalid("The profile copy is damaged".into()));

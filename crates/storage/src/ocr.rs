@@ -16,52 +16,6 @@ struct CompletionJob {
     committed_revision: Option<u32>,
 }
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
-    db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS ocr_jobs(
-            sequence INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT NOT NULL UNIQUE,
-            request TEXT NOT NULL,plan TEXT NOT NULL,base_revision INTEGER,
-            state TEXT NOT NULL CHECK(state IN ('pending','cancelled','completed')),
-            result_digest BLOB,revision INTEGER);
-         CREATE UNIQUE INDEX IF NOT EXISTS ocr_single_admission ON ocr_jobs(state) WHERE state='pending';
-         CREATE TABLE IF NOT EXISTS ocr_pages(
-            source_id TEXT NOT NULL,resource_id TEXT NOT NULL,revision INTEGER NOT NULL,
-            page TEXT NOT NULL,evidence TEXT NOT NULL,
-            PRIMARY KEY(source_id,resource_id,revision),
-            FOREIGN KEY(source_id,resource_id) REFERENCES document_resources(source_id,resource_id));
-         CREATE TABLE IF NOT EXISTS ocr_corrections(
-            command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,source_id TEXT NOT NULL,
-            resource_id TEXT NOT NULL,revision INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS image_reader_settings(
-            source_id TEXT PRIMARY KEY REFERENCES documents(id),settings TEXT NOT NULL);
-         PRAGMA user_version=7;",
-    )?;
-    Ok(())
-}
-
-pub(crate) fn migrate_pages(db: &Connection) -> Result<(), StorageError> {
-    // A JSON expression index rejects a corrupted distant block even when the
-    // reader does not load it. Keep bounded page lookup in a normalized registry.
-    db.execute_batch(
-        "DROP INDEX IF EXISTS document_source_pages;
-         CREATE TABLE IF NOT EXISTS document_pages(
-            source_id TEXT NOT NULL,page_index INTEGER NOT NULL,
-            resource_id TEXT NOT NULL,block_id TEXT NOT NULL,
-            PRIMARY KEY(source_id,page_index),
-            FOREIGN KEY(source_id,resource_id,block_id)
-                REFERENCES document_blocks(source_id,resource,block_id));
-         CREATE INDEX IF NOT EXISTS document_pages_resource ON document_pages(source_id,resource_id);
-         INSERT OR IGNORE INTO document_pages
-            SELECT source_id,json_extract(block,'$.page'),resource,block_id
-            FROM document_blocks WHERE json_valid(block) AND json_extract(block,'$.page') IS NOT NULL
-            ORDER BY ordinal;
-         CREATE TABLE IF NOT EXISTS ocr_cancellations(
-            sequence INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT NOT NULL UNIQUE);
-         PRAGMA user_version=8;",
-    )?;
-    Ok(())
-}
-
 fn read_page(
     db: &Connection,
     source: &str,
