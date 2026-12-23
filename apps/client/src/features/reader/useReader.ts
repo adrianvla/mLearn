@@ -16,6 +16,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
     reviewSessionId?: string, reviewEncounterId?: string, originalPages: boolean | null = null, proposalId?: string) {
     const [window, setWindow] = useState<DocumentWindow | null>(null);
     const [batch, setBatch] = useState<DocumentAnalysisBatch | null>(null);
+    const [inView, setInView] = useState<readonly VisiblePassage[]>([]);
     const [contents, setContents] = useState<DocumentContentsPage | null>(null);
     const [languages, setLanguages] = useState<PluginSummary[]>([]);
     const [position, setPosition] = useState<DocumentPosition | null>(null);
@@ -77,7 +78,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         const first = value.blocks[0];
         const target = point ?? value.source.position ?? (first ? blockPosition(value.source, first) : null);
         current.current = value; visible.current = target;
-        passages.current = [];
+        passages.current = []; setInView([]);
         projections.current = new Map();
         setWindow(value); setPosition(target); setBatch(null);
     }
@@ -280,6 +281,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         visible.current = point; setPosition(point);
         if (viewport) {
             passages.current = viewport;
+            setInView(viewport);
             fillVisible.current?.();
         }
         if (checkpoint) void persist().catch(() => { /* saveError is shown next to Reader progress. */ });
@@ -342,7 +344,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
             if (stillCurrent()) { publishAnalysis(value, entries); fillVisible.current?.(); }
         }
     }
-    return { window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
+    return { inView, window, batch, contents, languages, position, returned, returnedPage, imageMode, pending, analysisPending, contentsPending,
         error, analysisError, contentsError, saveError, persist, navigate, locate, cancel, onPosition, appearance,
         loadContents, refreshKnowledge, retry: () => setReload(value => value + 1),
         retryAnalysis: () => setAnalysisReload(value => value + 1),

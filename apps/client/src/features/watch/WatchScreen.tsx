@@ -20,6 +20,7 @@ import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
 import { AnnotatedText } from '../annotated-text';
 import { Inspector, type Inspection } from '../inspector';
+import { cueScene, lookUpScene, useMeetings } from '../meeting';
 import { Transcript } from './Transcript';
 import { LiveWordCards } from './LiveWordCards';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
@@ -57,6 +58,9 @@ function subtitleFileFailure(error: unknown) {
   return error instanceof RuntimeError && error.code === 'operation_failed'
     && /^(Source unavailable|Subtitle file changed)/.test(error.message);
 }
+
+/** Going back by less is a wobble of the player; by more, the learner is looking for another scene. */
+const REPLAY_MS = { least: 300, most: 60_000 };
 
 export function WatchScreen() {
     const host = useRuntime();
@@ -106,9 +110,12 @@ function WatchWorkspace() {
     const withRegion = (value: Inspection): Inspection => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
     function inspect(value: Inspection) {
         setInspection(withRegion(value));
+        if (window) meetings.opened(lookUpScene('watch', window.source.packageId, value));
         setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
+    const meetings = useMeetings(host.available ? host.client : null);
+    const [meanings, setMeanings] = useState<ReadonlySet<string>>(new Set());
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);
     const restoredInspection = useRef<SourceAnchor | null>(null);
@@ -332,6 +339,15 @@ function WatchWorkspace() {
     const packageId = window?.source.packageId;
     const packageVersion = window?.source.packageVersion;
     useEffect(() => {
+        const source = window?.source;
+        const inView = routeFocused && !sourceCovered && source && batch?.sourceId === source.id
+            && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId ? cues : [];
+        meetings.show(inView.flatMap(cue => {
+            const tokens = batch?.cues.find(value => value.cue.index === cue.index)?.tokens;
+            return source && tokens ? [cueScene(source, source.packageId, cue, tokens, meanings)] : [];
+        }));
+    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings]);
+    useEffect(() => {
         if (!host.available || !ready || !window || !subtitleRevision || sourceCovered)
             return;
         let active = true;
@@ -390,6 +406,9 @@ function WatchWorkspace() {
     function progress(positionMs: number, durationMs: number, checkpoint: boolean) {
         if (activeSource.current !== id || !session.current?.isCurrent())
             return;
+        const back = latest.current.position - positionMs;
+        if (back > REPLAY_MS.least && back < REPLAY_MS.most)
+            meetings.replayed([Math.round(positionMs), Math.round(latest.current.position)]);
         latest.current = {
             position: positionMs, duration: durationMs
         };
@@ -907,8 +926,8 @@ function WatchWorkspace() {
                      client={host.client} batch={batch} source={window.source} cueKey={cueKey} focusFallback={moreTrigger}
                      onClose={() => setLiveWordsOpen(false)} onInspect={value => {
                         checkpoint();
-                        setInspection(withRegion(value));
-                     }} />
+                        inspect(value);
+                     }} onShown={setMeanings} />
             </View> : null}
             {sourceSynchronization ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>
               {sourceSynchronization}

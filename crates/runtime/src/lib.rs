@@ -44,6 +44,7 @@ mod media_format;
 mod media_import;
 mod media_recovery;
 mod media_tracks;
+mod meet;
 pub mod native_ocr;
 #[cfg(test)]
 mod native_test_profile;

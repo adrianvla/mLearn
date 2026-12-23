@@ -1,5 +1,5 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
-import type { DeviceCommand, DeviceStatus, Shown, Tap, TapKind, WordQuery } from '@mlearn/contracts';
+import type { DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, WordQuery } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -351,6 +351,8 @@ export function createRuntimeClient(transport: Transport) {
       return response.page;
     },
     prepareTap(word:WordQuery,link:string,said:TapKind,cue:Shown[]):Tap{return {commandId:transport.commandId(),word,link,said,at:'inspector',cue,aid:[],minutesEast:0-new Date().getTimezoneOffset()};},
+    prepareMeeting(meeting:Omit<Meeting,'commandId'|'minutesEast'>):Meeting{return {...meeting,commandId:transport.commandId(),minutesEast:0-new Date().getTimezoneOffset()};},
+    async meet(meeting:Meeting){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='word'||r.word.packageId!==tap.word.packageId)throw new RuntimeError('protocol','Missing saved word');return r.word;},
     async snapshot(): Promise<Snapshot> {
       const response = await request({ type: 'snapshot' });

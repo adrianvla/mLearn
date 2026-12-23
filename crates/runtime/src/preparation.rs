@@ -570,6 +570,7 @@ impl Runtime {
             | Request::SetInspectionTrigger { .. }
             | Request::SavePosition { .. }
             | Request::Evidence { .. }
+            | Request::Meet { .. }
             | Request::SaveTheme { .. }
             | Request::SaveInlineLevelScale { .. }
             | Request::SaveStarCollapse { .. }) => {

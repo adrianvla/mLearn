@@ -36,6 +36,7 @@ function bundleKnowledgeScreen() {
                 contents = `${common}
                   export const Platform = { OS: 'web' };
                   export const AccessibilityInfo = {};
+                  export const AppState = { addEventListener: () => ({ remove() {} }) };
                   export const findNodeHandle = () => null;
                   export const useWindowDimensions = () => ({ width: 1440, height: 900 });
                   export const View = React.forwardRef(({ children, testID }, ref) =>
@@ -89,6 +90,8 @@ function bundleKnowledgeScreen() {
                     return null;
                   }
                   const client = {
+                    prepareMeeting: meeting => meeting,
+                    meet: async meeting => { (window.meetings ??= []).push(meeting); },
                     snapshot: async () => ({ installedPlugins: [
                       { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['read'] },
                     ] }),
@@ -274,6 +277,9 @@ test('package kind scopes both bounded pages and selection while grid/list retai
       await expect(inspector).toHaveAttribute('data-package', 'fixture.pkg');
       await expect(inspector).toHaveAttribute('data-revision', 'revision-pinned');
       await expect(inspector).toHaveAttribute('data-source', 'null');
+      // Opening it is recorded as one look-up, without a text it was in.
+      assert.deepEqual(await page.evaluate('window.meetings.map(({ at, words, acts }) => [at, words.map(word => word.words[0].item), acts])'),
+        [['knowledge', ['opaque-b'], [{ open: { ms: 0, entry: 0 } }]]]);
       await page.getByRole('button', { name: 'Close inspection' }).click();
       await expect(metadata).toBeFocused();
       await page.getByLabel('Knowledge layout').selectOption('list');

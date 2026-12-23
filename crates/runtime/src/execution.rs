@@ -640,6 +640,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SourceTracks { .. }
         | Request::SetAudioTrack { .. }
         | Request::SetInspectionTrigger { .. }
+        | Request::Meet { .. }
         | Request::Evidence { .. }
         | Request::SaveTheme { .. }
         | Request::SaveInlineLevelScale { .. }

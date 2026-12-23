@@ -461,6 +461,9 @@ pub enum Request {
     Evidence {
         query: crate::EvidenceQuery,
     },
+    Meet {
+        meeting: crate::Meeting,
+    },
     SaveTheme {
         document: ThemeDocument,
         #[serde(rename = "expectedRevision")]

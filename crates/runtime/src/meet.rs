@@ -1,0 +1,282 @@
+//! What was in front of the learner, looked up and replayed. It never says what they know.
+use crate::{Installed, Runtime, execution::Failure, words::Met as Seen};
+use mlearn_core::{
+    FoundWord, Meeting,
+    history::{Act, Aid, Dot, Event, EventId, LinkEnd, Met, Occurrence, Run, Share, Span},
+    package::{Item, ItemLink},
+};
+use mlearn_storage::Clock;
+use std::{collections::BTreeMap, sync::Arc};
+
+const WORDS: usize = 1_024;
+const ACTS: usize = 1_024;
+
+/// The item, and the form and sound that were there.
+fn dots(found: &FoundWord) -> Vec<Dot> {
+    let mut dots = vec![found.item.clone()];
+    for dot in &found.seen {
+        if !dots.contains(dot) {
+            dots.push(dot.clone());
+        }
+    }
+    dots
+}
+
+/// The links that stand for an item, with every end: what its entry shows first.
+fn main_links(item: &Item) -> Vec<&ItemLink> {
+    let main = |link: &&ItemLink| item.main.values().any(|main| main.link == link.link);
+    item.links.iter().filter(main).collect()
+}
+
+fn ends<'a>(
+    link: &'a ItemLink,
+    is: impl Fn(&str) -> bool + 'a,
+) -> impl Iterator<Item = (LinkEnd, Share)> + 'a {
+    let ends = link.ends.iter();
+    ends.filter(move |(_, meaning)| meaning.shown.iter().any(|shown| is(&shown.ch)))
+        .map(|(end, _)| {
+            let link = link.link.clone();
+            let end = end.clone();
+            (LinkEnd { link, end }, Share::All)
+        })
+}
+
+/// Everything that showed a part of a word, and which links that gave away.
+struct Help<'a> {
+    package: &'a Installed,
+    meeting: &'a Meeting,
+    meant: Vec<Event>,
+}
+
+impl Help<'_> {
+    /// The item as it was looked up for this text. Nothing is worked out for a meeting, so an
+    /// item that is not at hand any more is left out.
+    fn item(&self, entry: usize) -> Option<Arc<Item>> {
+        let found = self.meeting.words.get(entry)?.words.first()?;
+        self.package.words.at_hand(&Seen {
+            item: found.item.clone(),
+            seen: found.seen.clone(),
+        })
+    }
+
+    fn aid(&mut self, what: &str, ms: i64, gives: BTreeMap<LinkEnd, Share>) -> Option<Aid> {
+        (!gives.is_empty()).then(|| Aid {
+            what: what.into(),
+            ms,
+            gives,
+        })
+    }
+
+    fn all(&mut self) -> Vec<Aid> {
+        let (mut sounds, mut meanings) = (BTreeMap::new(), BTreeMap::new());
+        for (entry, word) in self.meeting.words.iter().enumerate() {
+            if word.sound_shown
+                && let Some(item) = self.item(entry)
+            {
+                let links = main_links(&item);
+                sounds.extend(links.iter().flat_map(|link| ends(link, |ch| ch == "sound")));
+            }
+            let link = word.words.first().and_then(|found| found.link.clone());
+            if word.meaning_shown
+                && let Some(link) = link
+            {
+                meanings.insert(link, Share::All);
+            }
+        }
+        let mut aids = vec![
+            self.aid("sound-above", 0, sounds),
+            self.aid("meaning-beside", 0, meanings),
+        ];
+        let manifest = &self.package.manifest;
+        for act in &self.meeting.acts {
+            let Act::Open { ms, entry } = act else {
+                continue;
+            };
+            let Some(item) = self.item(*entry) else {
+                continue;
+            };
+            let links = main_links(&item);
+            let meant = links
+                .iter()
+                .map(|link| link.definition(&manifest.id, &manifest.version));
+            self.meant.extend(meant);
+            let gives = links.iter().flat_map(|link| ends(link, |_| true)).collect();
+            aids.push(self.aid("inspector", i64::from(*ms), gives));
+        }
+        aids.into_iter().flatten().collect()
+    }
+}
+
+impl Runtime {
+    pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
+        let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
+        let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
+        if !named(&meeting.command_id, 128) || !named(&meeting.at, 64) {
+            return Err(refused("A meeting has a command and a place"));
+        }
+        if !named(&meeting.source.id, 2_048) || meeting.source.revision.len() > 512 {
+            return Err(refused("A meeting names its source"));
+        }
+        if meeting.words.is_empty() || meeting.words.len() > WORDS || meeting.acts.len() > ACTS {
+            return Err(refused("A meeting is about some words"));
+        }
+        let package = self.installed.get(&meeting.package_id);
+        let package = package.ok_or_else(|| refused("This language is not installed"))?;
+        let mut help = Help {
+            package,
+            meeting,
+            meant: Vec::new(),
+        };
+        let aid = help.all();
+        let meant = help.meant;
+        let occ = meeting.words.iter().map(|word| {
+            let (dots, cand) = match word.words.as_slice() {
+                [found] => (dots(found), Vec::new()),
+                several => (Vec::new(), several.iter().map(dots).collect()),
+            };
+            Occurrence {
+                dots,
+                places: vec![word.place],
+                ch: None,
+                when: meeting.played,
+                cand,
+                of: Vec::new(),
+            }
+        });
+        let occ: Vec<_> = occ.collect();
+        let places = meeting.words.iter().map(|word| word.place);
+        let whole = places.reduce(|one: Span, other| (one.0.min(other.0), one.1.max(other.1)));
+        let run = meeting.played.or(whole).map(|source| Run {
+            source,
+            shown: (0, meeting.shown_ms),
+        });
+        let rel = [(
+            package.manifest.id.clone(),
+            package.manifest.version.clone(),
+        )]
+        .into();
+        let id = EventId::of("command", &[&meeting.command_id]);
+        let at = Clock {
+            t: meeting.began,
+            z: meeting.minutes_east,
+        };
+        let make = |stamp| {
+            Event::Met(Met {
+                stamp,
+                at: meeting.at.clone(),
+                from: meeting.source.clone(),
+                rel,
+                runs: run.into_iter().collect(),
+                occ,
+                aid,
+                acts: meeting.acts.clone(),
+                lost: None,
+                quiet: None,
+            })
+        };
+        let saved = self.store.record_event(&id, at, &meant, make);
+        saved.map_err(|error| Failure::Operation(error.to_string()))?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{BundledPlugin, Runtime, RuntimeExecutor, words::tests::tide_plugin};
+    use mlearn_core::history::Dot;
+    use mlearn_language_host::CodePolicy;
+    use mlearn_storage::ProfileStore;
+    use serde_json::{Value, json};
+    use std::path::Path;
+
+    fn open(root: &Path) -> RuntimeExecutor {
+        let plugins: Vec<BundledPlugin> = vec![tide_plugin()];
+        let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
+        RuntimeExecutor::new(runtime.expect("a profile"))
+    }
+
+    fn send(app: &RuntimeExecutor, request: &Value) -> Value {
+        serde_json::from_str(&app.execute(&request.to_string())).expect("a reply")
+    }
+
+    fn found(sign: &str) -> Value {
+        json!({"item": format!("tide:sign/{sign}"), "seen": [],
+            "link": format!("tide:means/{sign}>idea")})
+    }
+
+    /// Two signs: the first was opened, and the meaning of the second stood beside it.
+    fn meeting(command: &str) -> Value {
+        json!({"type": "meet", "meeting": {
+            "commandId": command, "packageId": "example.tide", "at": "watch",
+            "source": {"id": "film", "revision": "1"}, "began": 1_700_000_000_000_i64,
+            "minutesEast": 60, "shownMs": 4_000, "played": [61_000, 64_000],
+            "words": [
+                {"place": [0, 1], "words": [found("wave")], "soundShown": false, "meaningShown": false},
+                {"place": [2, 3], "words": [found("boat")], "soundShown": false, "meaningShown": true},
+            ],
+            "acts": [{"open": {"ms": 900, "entry": 0}}, {"replay": {"ms": 3_000, "source": [61_000, 64_000]}}],
+        }})
+    }
+
+    #[test]
+    fn a_meeting_is_kept_once_with_its_help_and_changes_no_state() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let app = open(folder.path());
+        let query = json!({"packageId": "example.tide", "expectedRevision": null,
+            "item": "tide:sign/wave", "seen": []});
+        let look = json!({"type": "look_up", "word": query});
+        assert_eq!(send(&app, &look)["type"], "word");
+        for _ in 0..2 {
+            assert_eq!(send(&app, &meeting("one"))["type"], "met");
+        }
+        drop(app);
+
+        let app = open(folder.path());
+        assert_eq!(send(&app, &look)["word"]["states"], json!([]));
+        drop(app);
+        let path = folder.path().join("profile.sqlite3");
+        let store = ProfileStore::open(&path).expect("the profile");
+        let seen = |sign: &str| {
+            let dot = Dot::parse(&format!("tide:sign/{sign}")).expect("a dot");
+            let meetings = store.dot_meetings(&dot).expect("meetings");
+            (meetings.met, meetings.opened, meetings.replayed)
+        };
+        assert_eq!((seen("wave"), seen("boat")), ((1, 1, 1), (1, 0, 1)));
+        let db = rusqlite::Connection::open(&path).expect("the file");
+        let body: String = db
+            .query_row(
+                "SELECT body FROM event WHERE body LIKE '%met/1%'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("one meeting");
+        let body: Value = serde_json::from_str(&body).expect("an event");
+        let aid = body["aid"].as_array().expect("help");
+        let what: Vec<_> = aid
+            .iter()
+            .map(|aid| aid["what"].as_str().unwrap())
+            .collect();
+        assert_eq!(what, ["meaning-beside", "inspector"]);
+        assert_eq!(aid[0]["gives"], json!({"tide:means/boat>idea": "all"}));
+        assert_eq!(
+            aid[1]["gives"],
+            json!({"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"})
+        );
+    }
+
+    #[test]
+    fn a_meeting_without_words_or_with_an_unknown_language_is_refused() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let app = open(folder.path());
+        for (field, value) in [
+            ("words", json!([])),
+            ("packageId", json!("not.installed")),
+            ("commandId", json!("")),
+            ("acts", json!([{"open": {"ms": 1, "entry": 7}}])),
+        ] {
+            let mut request = meeting("refused");
+            request["meeting"][field] = value;
+            assert_eq!(send(&app, &request)["type"], "error", "{field}");
+        }
+    }
+}

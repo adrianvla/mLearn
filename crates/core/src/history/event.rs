@@ -247,10 +247,14 @@ record!(
     }
 );
 
-record!(Source {
-    id: String,
-    revision: String,
-});
+record!(
+    /// What it was in, such as a book, a film or a message, and which version of it.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Source {
+        id: String,
+        revision: String,
+    }
+);
 
 record!(
     /// A stretch of the source, and when it was shown or played.
@@ -282,10 +286,22 @@ record!(
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Act {
-    Open { ms: u32, entry: usize },
-    Hover { ms: u32, entry: usize, lasted: u32 },
-    Replay { ms: u32, source: Span },
+    Open {
+        ms: u32,
+        entry: usize,
+    },
+    Hover {
+        ms: u32,
+        entry: usize,
+        lasted: u32,
+    },
+    Replay {
+        ms: u32,
+        #[cfg_attr(feature = "typescript", ts(type = "[number, number]"))]
+        source: Span,
+    },
 }
 
 record!(

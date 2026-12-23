@@ -118,6 +118,7 @@ export function isWatchResponse(v: unknown): v is Response {
  case 'sources':return list(v.sources,20,source);
  case 'packages':return list(v.plugins,64,plugin);
  case 'installed':return plugin(v.plugin);
+ case 'met':return true;
  case 'package_removed':return typeof v.pluginId==='string';
  case 'package_install_status':return v.status===null||isPackageInstallStatus(v.status);
  case 'media_tracks':return string(v.sourceId)&&list(v.tracks,64,mediaTrack);

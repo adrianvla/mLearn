@@ -13,6 +13,7 @@ import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, firstSense, knowledgeState, type Inspection } from '../inspector';
+import { lookUpScene, useMeetings } from '../meeting';
 import { LinguisticWord, TextColoringScope } from '../linguistic';
 import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
@@ -56,6 +57,7 @@ export function KnowledgeScreen() {
   const [error, setError] = useState<Failure | null>(null);
   const [reload, setReload] = useState(0);
   const [inspection, setInspection] = useState<Inspection | null>(null);
+  const meetings = useMeetings(host.available ? host.client : null);
   const [practiceCapability, setPracticeCapability] = useState('');
   const [practicePending, setPracticePending] = useState(false);
   const [practiceError, setPracticeError] = useState<Failure | null>(null);
@@ -363,6 +365,8 @@ export function KnowledgeScreen() {
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
                 activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
+                  meetings.opened(lookUpScene('knowledge', packageId, { sourceForm: target.summary.headword,
+                    words: [{ item: target.summary.targetId, seen: [], link: null }], sourceAnchor: null }));
                   setInspection({
                   sourceForm: target.summary.headword, context: '', words: [{ item: target.summary.targetId, seen: [], link: null }],
                   anchor: { ...anchor, restoreFocus: () => {

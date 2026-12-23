@@ -1,6 +1,7 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
-    history::{Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown},
+    FoundWord,
+    history::{Act, Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span},
     package::Item,
 };
 use serde::{Deserialize, Serialize};
@@ -63,6 +64,43 @@ record!(
         cue: Vec<Shown>,
         aid: Vec<Aid>,
         minutes_east: i32,
+    }
+);
+
+record!(
+    /// A word that was there, as it was found.
+    MetWord {
+        /// Its place in the text, in bytes.
+        #[cfg_attr(feature = "typescript", ts(type = "[number, number]"))]
+        place: Span,
+        /// Several if the package was unsure, the likeliest first.
+        words: Vec<FoundWord>,
+        /// How it sounds was written with it.
+        sound_shown: bool,
+        /// What it means was written beside it.
+        meaning_shown: bool,
+    }
+);
+record!(
+    /// Words that were in front of the learner for a while.
+    Meeting {
+        /// A repeated command is the same meeting.
+        command_id: String,
+        package_id: String,
+        /// The environment, such as reader or watch.
+        at: String,
+        source: Source,
+        /// In milliseconds since 1970.
+        #[cfg_attr(feature = "typescript", ts(type = "number"))]
+        began: i64,
+        minutes_east: i32,
+        shown_ms: u32,
+        /// The stretch of a film or recording it belongs to, in milliseconds.
+        #[cfg_attr(feature = "typescript", ts(type = "[number, number] | null"))]
+        played: Option<Span>,
+        words: Vec<MetWord>,
+        /// What the learner did meanwhile. An entry is a place in `words`.
+        acts: Vec<Act>,
     }
 );
 

@@ -25,12 +25,14 @@ type Card = {
 };
 
 /** A bounded display history, never a second dictionary or Knowledge authority. */
-export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusFallback, onClose }: {
+export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShown, focusFallback, onClose }: {
     readonly client: RuntimeClient;
     readonly batch: AnalysisBatch;
     readonly source: SourceRecord;
     readonly cueKey: string;
     readonly onInspect: (inspection: Inspection) => void;
+    /** The items whose meaning is in view. */
+    readonly onShown: (items: ReadonlySet<string>) => void;
     readonly focusFallback: RefObject<View | null>;
     readonly onClose: () => void;
 }) {
@@ -110,6 +112,10 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
             Math.max(0, Math.min(...cards.map(card => card.expiresAt)) - Date.now()));
         return () => clearTimeout(timer);
     }, [cards]);
+    useEffect(() => {
+        onShown(new Set(cards.flatMap(card => card.result.state === 'available' ? [card.id] : [])));
+    }, [cards, onShown]);
+    useEffect(() => () => onShown(new Set()), [onShown]);
     const sourceIdentity = JSON.stringify([batch.sourceId, batch.subtitleRevision, batch.packageRevision]);
     const current = useRef<string | null>(sourceIdentity); current.current = sourceIdentity;
     useEffect(() => () => { current.current = null; }, []);

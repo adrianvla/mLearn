@@ -39,11 +39,11 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
             PRIMARY KEY(kind,one,other)) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS here(
             one INTEGER PRIMARY KEY CHECK(one=1), name TEXT NOT NULL, next INTEGER NOT NULL,
-            rules INTEGER NOT NULL);",
+            rules INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0);",
     )?;
     answers::create(db)?;
     db.execute(
-        "INSERT OR IGNORE INTO here VALUES(1,lower(hex(randomblob(8))),1,?1)",
+        "INSERT OR IGNORE INTO here(one,name,next,rules) VALUES(1,lower(hex(randomblob(8))),1,?1)",
         [RULES],
     )?;
     Ok(())
@@ -77,9 +77,10 @@ impl Names {
     }
 }
 
-/// Grows with every event, so a list can tell that it is out of date.
+/// Grows with every event that can change a state, so a list can tell that it is out of date.
+/// What was only met leaves every list as it is.
 pub(crate) fn revision(db: &Connection) -> Result<u32, StorageError> {
-    Ok(db.query_row("SELECT coalesce(max(n),0) FROM event", [], |r| r.get(0))?)
+    Ok(db.query_row("SELECT changed FROM here", [], |r| r.get(0))?)
 }
 
 /// Works out what was put off, so that lists see it.
@@ -180,6 +181,9 @@ pub(crate) fn insert(
         }) = &event
         {
             erase(db, of)?;
+        }
+        if matches!(event, Event::Answer(_) | Event::Say(_) | Event::Edit(_)) {
+            db.execute("UPDATE here SET changed=changed+1", [])?;
         }
         match &event {
             Event::Answer(_) => answers::refresh(db, names, id)?,

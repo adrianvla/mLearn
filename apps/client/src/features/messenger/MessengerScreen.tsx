@@ -19,6 +19,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
+import { lookUpScene, messageScene, useMeetings } from '../meeting';
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -109,6 +110,17 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const prepend = useRef<{ id: string; y: number } | null>(null);
   const rows = useRef(new Map<string, View>());
   const visibleIds = useRef<string[]>([]);
+  const [inView, setInView] = useState<readonly string[]>([]);
+  const meetings = useMeetings(client);
+  useEffect(() => {
+    const { id, analysis, messages } = messenger;
+    meetings.show(!focused || !id || analysis?.conversationId !== id ? [] : messages.flatMap(message => {
+      // What the learner wrote themselves was not put in front of them.
+      if (message.role === 'user' || message.status !== 'complete' || !inView.includes(message.id)) return [];
+      const found = analysis.messages.find(value => value.messageId === message.id && value.messageRevision === message.revision);
+      return found ? [messageScene(message, id, analysis.packageId, found.tokens, shownAnalysis.has(message.id))] : [];
+    }));
+  }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis]);
   const chat = messenger.conversation;
   const replaced = supersededReplies(messenger.messages);
   // A replaced attempt that produced no text has nothing to read; its retry is the reply shown.
@@ -126,7 +138,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   });
   const visibleChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<ConversationMessage>[] }) => {
     const ids = viewableItems.filter(item => item.isViewable).map(item => item.item.id);
-    visibleIds.current = ids; messenger.setVisibleMessages(ids);
+    visibleIds.current = ids; setInView(ids); messenger.setVisibleMessages(ids);
   }).current;
   function restorePrepend() {
     const previous = prepend.current;
@@ -417,6 +429,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onInspect={(token, anchor) => {
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
+                    meetings.opened(lookUpScene('messenger', messenger.analysis.packageId,
+                      { sourceForm: token.displayText ?? token.text, words: token.words, sourceAnchor }));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
                     setInspection({ sourceForm: token.displayText ?? token.text, words: token.words, sourceAnchor,
                       anchor: wide ? { ...anchor, region: { x: railWidth, width: width - railWidth } } : anchor,

@@ -1,0 +1,100 @@
+/// <reference types="node" />
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createRuntimeClient } from '@mlearn/runtime-client';
+import { closeInspector } from './inspector-knowledge';
+import { createVideo, expect, installPackage, test } from './journeys/fixture';
+
+const english = 'org.mlearn.english';
+interface Met {
+  readonly at: string;
+  readonly from: { readonly id: string; readonly revision: string };
+  readonly occ: readonly { readonly dots?: readonly string[]; readonly cand?: readonly (readonly string[])[]; readonly places: readonly [number, number][]; readonly when?: readonly [number, number] }[];
+  readonly acts: readonly { readonly open?: { readonly entry: number }; readonly replay?: { readonly source: readonly [number, number] } }[];
+  readonly aid: readonly { readonly what: string; readonly gives: Record<string, string> }[];
+}
+
+/** What the history of a profile holds, read beside the running app. */
+function met(profile: string): Met[] {
+  const db = new DatabaseSync(path.join(profile, 'profile.sqlite3'), { readOnly: true });
+  try {
+    return db.prepare('SELECT body FROM event ORDER BY n').all()
+      .map(row => JSON.parse(String(row.body))).filter(event => event.k === 'met/1');
+  } finally { db.close(); }
+}
+
+test('a watched film leaves what was met, looked up and played again, and no state @watch @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-meetings-'));
+  try {
+    const video = path.join(directory, 'words.webm');
+    const subtitles = path.join(directory, 'words.srt');
+    await createVideo(video);
+    await writeFile(subtitles, '1\n00:00:00,000 --> 00:00:10,000\ncat dog\n\n2\n00:00:20,000 --> 00:00:30,000\nbook house\n');
+    await installPackage(page);
+    const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+    const { source } = await client.openSource(video, english);
+    await client.attachSubtitles(source.id, subtitles);
+    await page.goto(`/watch?id=${encodeURIComponent(source.id)}`);
+    const lines = page.getByTestId('subtitle-window');
+    await lines.getByText('cat', { exact: true }).click();
+    await expect(page.getByTestId('inspector-panel')).toBeVisible();
+    await closeInspector(page);
+    const film = page.locator('video');
+    const to = (seconds: number) => film.evaluate((element: HTMLVideoElement, at) => new Promise<void>(resolve => {
+      element.addEventListener('seeked', () => resolve(), { once: true });
+      element.currentTime = at;
+    }), seconds);
+    await to(25);
+    await expect(lines.getByText('book', { exact: true })).toBeVisible();
+    await expect.poll(() => met(nativeCore.profile).length).toBe(1);
+    await to(22);
+    await to(40);
+    await expect(lines.getByText('book', { exact: true })).toHaveCount(0);
+    await expect.poll(() => met(nativeCore.profile).length).toBe(2);
+
+    const [first, second] = met(nativeCore.profile);
+    expect(first.at).toBe('watch');
+    expect(first.from.id.startsWith(`${source.id}/`)).toBe(true);
+    expect(second.from.id).not.toBe(first.from.id);
+    expect(second.from.revision).toBe(first.from.revision);
+    expect(first.occ.map(entry => entry.places)).toEqual([[[0, 3]], [[4, 7]]]);
+    expect(first.occ[0].when).toEqual([0, 10_000]);
+    expect(first.acts.map(act => act.open?.entry)).toEqual([0]);
+    expect(first.aid.map(aid => aid.what)).toEqual(['inspector']);
+    expect(Object.keys(first.aid[0].gives).length).toBeGreaterThan(0);
+    const replay = second.acts.find(act => act.replay)?.replay;
+    expect(replay?.source.map(ms => Math.round(ms / 1000))).toEqual([22, 25]);
+    // Meeting and looking up say nothing about what the learner knows.
+    const word = await client.lookUp({ packageId: english, expectedRevision: null, item: String((first.occ[0].dots ?? first.occ[0].cand?.[0])?.[0]), seen: [] });
+    expect(word.states).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a page that was read leaves its words once, also when the reader is closed by leaving @reader', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+  await installPackage(page);
+  const opened = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
+  await page.goto(`/reader?id=${opened.source.id}`);
+  const text = page.getByRole('document', { name: 'Document text' });
+  await text.getByRole('button', { name: /^anywhere: / }).first().click();
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+  await closeInspector(page);
+  expect(met(nativeCore.profile)).toEqual([]);
+  await page.getByRole('button', { name: 'Home', exact: true }).first().click();
+  await expect.poll(() => met(nativeCore.profile).filter(event => event.acts.length).length).toBe(1);
+  const meetings = met(nativeCore.profile);
+  expect(meetings.every(event => event.at === 'reader' && event.occ.length > 0)).toBe(true);
+  expect(new Set(meetings.map(event => event.from.id)).size).toBe(meetings.length);
+  const [looked] = meetings.filter(event => event.acts.length);
+  expect(looked.occ.length).toBeGreaterThan(5);
+});

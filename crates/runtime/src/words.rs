@@ -40,6 +40,11 @@ impl Words {
             .map_err(|_| Failure::Operation("Looked-up words lock poisoned".into()))
     }
 
+    /// An item that was looked up a moment ago, without asking the package again.
+    pub(super) fn at_hand(&self, met: &Met) -> Option<Arc<Item>> {
+        self.kept().ok()?.items.get(met).cloned()
+    }
+
     fn keep(&self, met: Met, item: Arc<Item>) -> Result<(), Failure> {
         let mut kept = self.kept()?;
         if kept.items.insert(met.clone(), item).is_none() {

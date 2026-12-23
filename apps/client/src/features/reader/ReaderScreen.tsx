@@ -17,6 +17,7 @@ import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { useDeveloperMode } from '../../bootstrap/developerMode';
 import { Inspector, type Inspection } from '../inspector';
+import { lookUpScene, passageScene, regionScene, useMeetings } from '../meeting';
 import { blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
@@ -184,7 +185,23 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         setInspection(null);
         reader.appearance({ ...source.appearance, ...change });
     }
+    const meetings = useMeetings(host.available ? client : null);
+    useEffect(() => {
+        const window = reader.window;
+        if (!focused || !window) { meetings.show([]); return; }
+        const { source } = window;
+        meetings.show(imageMode ? imageReader.pages.flatMap(({ descriptor, page, batch }) => page && batch?.packageId === source.packageId
+            ? batch.regions.map(region => regionScene(source, batch.packageId, descriptor.resourceId, page.ocrRevision, region.regionId,
+                region.tokens, imageReader.settings?.showAnnotations ?? false)) : [])
+            : reader.inView.flatMap(passage => {
+                const same = (block: { resource: string; blockId: string }) => block.resource === passage.resource && block.blockId === passage.blockId;
+                const tokens = reader.batch?.blocks.filter(same).flatMap(block => block.tokens) ?? [];
+                const authored = window.blocks.find(block => block.resource === passage.resource && block.id === passage.blockId)?.readings ?? [];
+                return tokens.length ? [passageScene(source, source.packageId, passage, tokens, authored, annotations)] : [];
+            }));
+    }, [meetings, focused, imageMode, reader.window, reader.batch, reader.inView, imageReader.pages, imageReader.settings, annotations]);
     function inspect(value: Inspection) {
+        if (source) meetings.opened(lookUpScene('reader', source.packageId, value));
         // The Inspector stays over the page, beside the page rail and any open side panel.
         // Only the wide layout docks the rail and panel; narrow layouts overlay them.
         const left = wide && showRail ? 160 : 0;

@@ -484,6 +484,10 @@ impl Runtime {
                 self.store.save_source(&source).map_err(|e| e.to_string())?;
                 Ok(Response::PositionSaved)
             }
+            Request::Meet { meeting } => {
+                self.meet(&meeting).map_err(|error| error.to_string())?;
+                Ok(Response::Met)
+            }
             Request::Evidence { query } => Ok(Response::Evidence {
                 page: self.store.evidence(&query).map_err(|e| e.to_string())?,
             }),
