@@ -14,7 +14,7 @@ import { Select } from '@mlearn/ui/select';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
 import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
-import type { RuntimeClient } from '@mlearn/runtime-client';
+import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
 import { MediaTracks } from './MediaTracks';
@@ -50,6 +50,12 @@ function displayTitle(source: SourceWindow['source']) {
 function listLimitations(values: readonly SubtitleLimitation[]) {
   const names = values.map(value => limitationNames[value]);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+}
+// A resume checks the video first (a missing one fails as "File unavailable"), then the subtitle copy:
+// gone ("Source unavailable") or edited ("Subtitle file changed"). Only the message tells them apart.
+function subtitleFileFailure(error: unknown) {
+  return error instanceof RuntimeError && error.code === 'operation_failed'
+    && /^(Source unavailable|Subtitle file changed)/.test(error.message);
 }
 
 export function WatchScreen() {
@@ -108,7 +114,7 @@ function WatchWorkspace() {
     const restoredInspection = useRef<SourceAnchor | null>(null);
     const selectedSource = useRef(returnedSelection);
     selectedSource.current = returnedSelection;
-    const [error, setError] = useState<Failure | null>(null);
+    const [error, setError] = useState<(Failure & { readonly subtitles?: true }) | null>(null);
     const [analysisError, setAnalysisError] = useState<Failure | null>(null);
     const [analysisPending, setAnalysisPending] = useState(false);
     const analysisStarted = useRef(0);
@@ -300,7 +306,9 @@ function WatchWorkspace() {
             }
         }).catch(e => {
             if (active && current.isCurrent())
-                setError(failure(e, 'This video couldn’t be opened.'));
+                setError(subtitleFileFailure(e)
+                    ? { ...failure(e, 'This video’s subtitles are missing or changed, and your place is kept.'), subtitles: true }
+                    : failure(e, 'This video couldn’t be opened.'));
         });
         return () => {
             active = false;
@@ -554,6 +562,7 @@ function WatchWorkspace() {
                     await host.media.releasePicked(path);
                 }
                 setWindow(w);
+                setError(previous => previous?.subtitles ? null : previous);
                 setBatch(null);
                 setAnalysisReload(v => v + 1);
             }
@@ -834,7 +843,9 @@ function WatchWorkspace() {
     };
     const videoNotice = error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
         <Button label="Retry" accessibilityLabel="Retry source" variant="secondary" onPress={() => { setError(null); setSourceReload(v => v + 1); }} />
-        <Button label="Reselect video" variant="secondary" disabled={busy} onPress={reselectVideo} />
+        {error.subtitles
+            ? <Button label="Reselect subtitles" variant="secondary" disabled={busy} onPress={() => void attach()} />
+            : <Button label="Reselect video" variant="secondary" disabled={busy} onPress={reselectVideo} />}
     </FailureNotice> : null;
     const analysisNotice = !window || !analysisError ? null : packageMissing
         ? <FailureNotice testID="watch-package-missing" tone="media" message="This video’s language package isn’t installed." detail={analysisError.detail}>

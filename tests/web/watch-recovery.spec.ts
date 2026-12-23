@@ -17,8 +17,9 @@ async function watched(page: Page, nativeCore: NativeCore, directory: string, cu
   await createVideo(video);
   await writeFile(subtitles, `1\n00:00:00,000 --> 00:10:00,000\n${cue}\n`);
   const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId });
-  await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
-  return { sourceId: opened.window.source.id as string, video };
+  const attached = await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
+  // The runtime keeps its own copy of attached subtitles; that copy is what a resume reads.
+  return { sourceId: opened.window.source.id as string, video, subtitles: attached.window.source.subtitlePath as string };
 }
 
 test.describe('Watch recovery and real-time inspection', () => {
@@ -121,6 +122,31 @@ test.describe('Watch recovery and real-time inspection', () => {
     await expect(page.getByRole('button', { name: 'Reselect subtitles', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Reselect video', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/watch\\?packageId=${packageId.replaceAll('.', '\\.')}$`));
+  });
+
+  // E2E audit 2026-12-22: a missing subtitle file was reported as an unopenable video with only Reselect video.
+  test('missing subtitles lead to reselecting them and the video resumes at its place @watch', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId, subtitles } = await watched(page, nativeCore, directory);
+    await execute(nativeCore, { type: 'save_position', sourceId, positionMs: 12_000, durationMs: 60_000 });
+    await rename(subtitles, `${subtitles}.moved`);
+    const replacement = path.join(directory, 'Harbour again.srt');
+    await writeFile(replacement, '1\n00:00:00,000 --> 00:10:00,000\nbird tree book house\n');
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    const notice = page.getByRole('alert').filter({ hasText: 'subtitles' });
+    await expect(notice.getByText('This video’s subtitles are missing or changed, and your place is kept.', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('watch-source-title')).toHaveText('Harbour');
+    await expect(page.getByRole('button', { name: 'Retry source', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reselect video', exact: true })).toHaveCount(0);
+    // The desktop file picker is the only host step this harness lacks; it answers with the new file.
+    await page.route('**/invoke', route => route.request().postDataJSON()?.command === 'pick_local_file'
+      ? route.fulfill({ json: { value: replacement } }) : route.fallback());
+    await page.getByRole('button', { name: 'Reselect subtitles', exact: true }).click();
+    await expect(page.getByTestId('subtitle-window').getByText('bird', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'subtitles' })).toHaveCount(0);
+    const player = page.getByLabel('Local video player', { exact: true });
+    await expect.poll(() => player.evaluate((video: HTMLVideoElement) => Math.round(video.currentTime))).toBe(12);
   });
 
   // Critic r2 Watch: over a cue with no dictionary words the translator showed nothing at all.
