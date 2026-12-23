@@ -12,6 +12,7 @@ mod media_capture;
 mod ocr;
 #[cfg(feature = "ocr-probe")]
 pub mod ocr_probe;
+mod startup;
 mod window_material;
 
 struct NativeState {
@@ -353,9 +354,9 @@ pub fn run() {
                 .map(serde_json::from_str)
                 .transpose()?;
             // Desktop never receives bundled executable language modules.
-            let mut runtime =
-                Runtime::open(&path, CodePolicy::DesktopDownloaded, trust.clone(), vec![])
-                    .map_err(std::io::Error::other)?;
+            let Some(mut runtime) = startup::open_profile(&path, trust.as_ref()) else {
+                std::process::exit(1);
+            };
             let snapshot =
                 window_material::startup_snapshot(&mut runtime).map_err(std::io::Error::other)?;
             let theme_script = window_material::initialization_script(&snapshot.theme)?;

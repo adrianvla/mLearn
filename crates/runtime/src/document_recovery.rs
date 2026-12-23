@@ -72,9 +72,7 @@ impl Runtime {
             if !entry.file_type().map_err(io_error)?.is_dir()
                 || !entry.file_name().to_string_lossy().starts_with("import-")
             {
-                return Err(Failure::Operation(
-                    "Unexpected document staging entry".into(),
-                ));
+                continue;
             }
             let journal = entry.path().join("journal.json");
             match fs::File::open(journal) {
