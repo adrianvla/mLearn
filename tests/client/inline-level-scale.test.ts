@@ -29,8 +29,8 @@ test('the real cosmetic selector updates shared annotations without learning com
         execute:async raw=>{
           const request = JSON.parse(raw); commands.push(request);
           if(request.type==='describe_language') return JSON.stringify({type:'language',description:{
-            language:'example',label:'Example',annotationCapability:'p:meaning',attribution:'Package',
-            capabilities:[{id:'p:meaning',label:'Meaning'}],levelScales:scales,
+            language:'example',label:'Example',attribution:'Package',channels:[],kinds:[],situations:[],
+            abilities:[{id:'p:meaning',label:'Meaning',kind:'meaning',end:'meaning'}],levelScales:scales,
           }});
           if(request.type==='save_inline_level_scale'||request.type==='save_star_collapse'){
             // The first reply is lost after commit. Its retry returns the same receipt.
@@ -47,11 +47,11 @@ test('the real cosmetic selector updates shared annotations without learning com
       function App(){
         const [view,setView]=useState(saved);
         const snapshot={protocolVersion:1,revision:0,theme:{},codePolicy:'mobile-bundled',catalogConfigured:false,
-          availablePlugins:[],installedPlugins:[{id:'p',version:'1',capabilities:['language.describe.v1']}],viewPreferences:view};
+          availablePlugins:[],installedPlugins:[{id:'p',version:'1',capabilities:['describe']}],viewPreferences:view};
         return <ViewPreferencesContext.Provider value={{value:view,publish:setView}}>
           <InlineLevelScaleSetting client={client} snapshot={snapshot} onSaved={async()=>setView({...saved})}/>
           <div><LinguisticWord text="word" presentation={{readings:[],labels:[],contours:[],levels}}
-            activation={{status:'claimed_known',onActivate:()=>{}}}/></div>
+            activation={{status:'known',onActivate:()=>{}}}/></div>
         </ViewPreferencesContext.Provider>;
       }
       const root=createRoot(document.getElementById('root'));
@@ -129,7 +129,7 @@ test('the real cosmetic selector updates shared annotations without learning com
     assert.deepEqual(writes[0], writes[1]);
     assert.notEqual(writes[1].commandId, writes[2].commandId);
     assert.equal(commands.filter(command => command.type === 'save_star_collapse').length, 3);
-    await expect(page.getByRole('button', { name: 'word: claimed known' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'word: known', exact: true })).toBeVisible();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

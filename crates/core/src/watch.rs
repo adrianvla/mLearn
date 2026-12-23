@@ -117,14 +117,16 @@ model!(LinguisticPresentation { readings:Vec<ReadingSpan>,labels:Vec<LinguisticL
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] levels:Option<Vec<InlineLevel>>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] properties:Option<Vec<LinguisticLabel>> });
 // `text` stays the exact source slice; `display_text` omits authored reading notation.
-model!(AnalyzedToken { start:u32,end:u32,text:String,targets:Vec<String>,
+// One item a word can be, the form and sound that are there, and the link its colour stands for.
+model!(FoundWord { item:crate::history::Dot,seen:Vec<crate::history::Dot>,link:Option<crate::history::LinkEnd> });
+model!(AnalyzedToken { start:u32,end:u32,text:String,words:Vec<FoundWord>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] display_text:Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] nearby_meaning:Option<bool> });
 model!(CueAnalysis { cue:Cue,tokens:Vec<AnalyzedToken> });
-model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,knowledge:Vec<KnowledgeProjection>,annotations:Vec<OccurrenceKnowledge> });
+model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,annotations:Vec<OccurrenceKnowledge> });
 model!(LexicalSense { heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });
 // Absent structured detail remains readable for already installed ABI-v1 packages.
-model!(LexicalEntry { target_id:String,headword:String,reading:Option<String>,part_of_speech:String,definition:String,summary:Option<String>,senses:Option<Vec<LexicalSense>>,attribution:String,capabilities:Vec<Capability>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] canonical_practice_capabilities:Option<Vec<String>>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation> });
+model!(LexicalEntry { target_id:String,headword:String,reading:Option<String>,part_of_speech:String,definition:String,summary:Option<String>,senses:Option<Vec<LexicalSense>>,attribution:String,capabilities:Vec<Capability>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation> });
 model!(KnowledgeKey {
     package_id: String,
     target_id: String,
@@ -193,6 +195,19 @@ pub enum AggregateClaim {
 }
 model!(TargetKnowledge { projections:Vec<KnowledgeProjection>,claim:AggregateClaim });
 model!(LexicalSummary { target_id:String,headword:String,reading:Option<String>,summary:String,presentation:Option<LinguisticPresentation> });
+impl From<&crate::package::Item> for LexicalSummary {
+    fn from(item: &crate::package::Item) -> Self {
+        let shown = |at: usize| item.shown.get(at).map(|shown| shown.v.clone());
+        let meaning = item.senses.first().map(|sense| sense.definitions.join("; "));
+        Self {
+            target_id: item.item.to_string(),
+            headword: shown(0).unwrap_or_default(),
+            reading: shown(1),
+            summary: meaning.unwrap_or_default().chars().take(512).collect(),
+            presentation: item.presentation.clone(),
+        }
+    }
+}
 impl From<LexicalEntry> for LexicalSummary {
     fn from(entry: LexicalEntry) -> Self {
         let summary = entry

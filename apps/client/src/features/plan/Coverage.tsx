@@ -24,17 +24,17 @@ export function Coverage({ coverage, capabilities }: { readonly coverage: ScopeC
                 ? group.availability.reason.reason : 'This language package doesn’t list this group.'}</Text></View>}
         </View>)}
         {coverage.requirements.map(requirement => {
-          const { supported, weak, unmeasured, claimedKnown, claimedUnknown } = requirement.counts;
+          const { known, inferredKnown, inferredUnknown, unknown, untracked } = requirement.counts;
           const capability = capabilities.find(value => value.id === requirement.capability)?.label;
           return <View key={requirement.requirement} style={styles.requirement} testID={`plan-requirement-${requirement.requirement}`}>
             <Text variant="listTitle">{requirement.label}</Text>
             {capability ? <Text variant="caption" muted>{capability}</Text> : null}
             <View style={styles.counts}>
-              <Badge variant="label" state="positive" label={`Supported ${count(supported)}`} />
-              <Badge variant="label" state="warning" label={`Weak ${count(weak)}`} />
-              <Badge variant="label" state="neutral" label={`Unmeasured ${count(unmeasured)}`} />
-              {claimedKnown || claimedUnknown ? <Badge variant="label" state="info"
-                label={`Marked by you ${count(claimedKnown + claimedUnknown)}`} /> : null}
+              <Badge variant="label" state="positive" label={`Known ${count(known)}`} />
+              {inferredKnown ? <Badge variant="label" state="positive" label={`Known? ${count(inferredKnown)}`} /> : null}
+              {inferredUnknown ? <Badge variant="label" state="negative" label={`Unknown? ${count(inferredUnknown)}`} /> : null}
+              <Badge variant="label" state="negative" label={`Unknown ${count(unknown)}`} />
+              <Badge variant="label" state="neutral" label={`Untracked ${count(untracked)}`} />
             </View>
           </View>;
         })}

@@ -1,7 +1,8 @@
+import { isKnown } from '@mlearn/ui/word-color';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AnalysisBatch, DictionaryResult, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import type { FoundWord, AnalysisBatch, DictionaryResult, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { DictionaryCard } from '@mlearn/ui/dictionary-card';
 import { MediaOverlay } from '@mlearn/ui/media-overlay';
@@ -18,7 +19,7 @@ type Card = {
     readonly result: DictionaryResult;
     readonly sourceForm: string;
     readonly context: string;
-    readonly alternatives: string[];
+    readonly alternatives: readonly FoundWord[];
     readonly sourceAnchor: SourceAnchor;
     readonly expiresAt: number;
 };
@@ -57,12 +58,12 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
         for (const token of cue.tokens) {
             if (token.nearbyMeaning === false || batch.annotations.some(annotation =>
                 annotation.cueIndex === cue.cue.index && annotation.tokenStart === token.start
-                && (annotation.status === 'claimed_known' || annotation.status === 'assessed_known'))) continue;
+                && (isKnown(annotation.status)))) continue;
             // One card per lexical group, not six homographs crowding out the
             // next word. The initial dictionary alternative is not a sense rank.
-            const target = token.targets[0];
+            const target = token.words[0]?.item;
             if (target && candidates.size < 6 && !candidates.has(target))
-                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: token.targets,
+                candidates.set(target, { sourceForm: token.displayText ?? token.text, context: displayedText(cue.cue.text, cue.tokens), alternatives: token.words,
                     sourceAnchor: cueAnchor(source, cue.cue, token, Math.max(0, cue.cue.startMs - source.subtitleOffsetMs)) });
         }
     }
@@ -121,7 +122,7 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, focusF
         try {
             const position = await client.cuePosition(captured.sourceId, locator.subtitleRevision, cueIndex);
             if (current.current !== sourceIdentity) return;
-            onInspect({ sourceForm: card.sourceForm, context: card.context, targets: card.alternatives,
+            onInspect({ sourceForm: card.sourceForm, context: card.context, words: card.alternatives,
                 initialTargetId: card.id, packageRevision: batch.packageRevision, anchor,
                 sourceAnchor: { ...captured, locator: { ...locator, positionMs: position } } });
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }

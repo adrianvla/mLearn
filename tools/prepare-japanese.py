@@ -55,8 +55,37 @@ def stored(value) -> bytes:
     return data
 
 
+# Which classes of the text analyzer an entry can be, by its parts of speech in JMdict.
+CLASSES = {
+    "名詞": lambda p: "noun" in p or "numeric" in p or "counter" in p,
+    "代名詞": lambda p: "pronoun" in p,
+    "動詞": lambda p: "verb" in p and "auxiliary" not in p,
+    # JMdict's taru and na categories also contain "adjective", but are not
+    # Sudachi keiyoushi. Keep auxiliary adjectives without admitting them.
+    "形容詞": lambda p: p.startswith("adjective (keiyoushi)") or p == "auxiliary adjective",
+    "形状詞": lambda p: "na-adjective" in p or "adjectival nouns" in p,
+    "副詞": lambda p: "adverb" in p,
+    "助詞": lambda p: "particle" in p,
+    "助動詞": lambda p: "auxiliary" in p,
+    # JMdict files some adnominals (同じ) as nouns acting prenominally.
+    "連体詞": lambda p: "pre-noun adjectival" in p or "acting prenominally" in p,
+    "接続詞": lambda p: "conjunction" in p,
+    "感動詞": lambda p: "interjection" in p,
+    "接頭辞": lambda p: "prefix" in p,
+    "接尾辞": lambda p: "suffix" in p or "counter" in p,
+}
+
+
+def classes(pos: list[str]) -> list[str]:
+    return [name for name, matches in CLASSES.items() if any(matches(p) for p in pos)]
+
+
+def hiragana(text: str) -> str:
+    return "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in text)
+
+
 def reading_key(written: str, reading: str) -> str:
-    reading = "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in reading)
+    reading = hiragana(reading)
     # Length-prefix the original UTF-8 form: no join ambiguity, hash collisions
     # or 64-byte hexadecimal overhead on each of 124,000 supplemental records.
     key = f"linguistic/{len(written.encode())}:{written}{reading}"
@@ -111,6 +140,11 @@ def prepare_index(
     *,
     character_archives: tuple[Path, Path],
 ) -> None:
+    supplemented = {
+        reading_key(written, reading)
+        for source_rows in ((enrichment or {}).get("pitch", []), (enrichment or {}).get("levels", []))
+        for written, reading, _ in source_rows
+    }
     temporary = destination.with_suffix(".part")
     temporary.unlink(missing_ok=True)
     with closing(sqlite3.connect(temporary)) as db:
@@ -207,10 +241,19 @@ def prepare_index(
                         ]
                         if not applicable:
                             continue
-                        pos = list(dict.fromkeys(p for s in applicable for p in s["pos"]))
-                        value = {"id": target, "reading": reading, "pos": pos}
+                        value = {"id": target, "reading": reading,
+                                 "classes": classes([p for s in applicable for p in s["pos"]])}
                         matches[(form, reading)] = value
-                for (form, _), value in matches.items():
+                spelled = {}
+                for form, reading in matches:
+                    spelled.setdefault(hiragana(reading), set()).add(form)
+                for (form, reading), value in matches.items():
+                    # A text can use a spelling without a pitch or level of its own. Opening the
+                    # whole entry of every word it could be does not fit in one call.
+                    others = sorted(other for other in spelled[hiragana(reading)] - {form}
+                                    if reading_key(other, reading) in supplemented)
+                    if others and reading_key(form, reading) not in supplemented:
+                        value["others"] = others
                     if len(("form/" + form).encode()) > 256:
                         raise RuntimeError("JMdict lookup key exceeds ABI limit")
                     db.execute("INSERT INTO candidates VALUES(?,?,?)", (form, target, encoded(value)))
@@ -243,7 +286,7 @@ def prepare_index(
         if enrichment is not None:
             prepare_enrichment(db, enrichment)
         db.execute("INSERT INTO resource_entries VALUES(?,?)", ("metadata", encoded({
-            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 4, "valueCodec": "zlib-json-v1",
+            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5, "valueCodec": "zlib-json-v1",
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "provenance": {
                 "jmdict": PIN["jmdict"], "importArtifact": ENRICHMENT_PIN["artifact"],

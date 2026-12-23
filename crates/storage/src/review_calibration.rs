@@ -1,6 +1,6 @@
 //! Bounded unmeasured keys, independent of claims and scheduled retention work.
 use crate::{
-    ProfileStore, StorageError, collection::compile_collection, knowledge,
+    ProfileStore, StorageError, collection::compile_collection, events::listed_tested_sql,
     material_validation::bounded, review_target_practice,
 };
 use mlearn_core::*;
@@ -54,11 +54,11 @@ pub(crate) fn candidates(
     let capability = format!("?{}", compiled.values.len());
     // A claim is not an assessment. Both claimed-known and claimed-unknown keys
     // remain eligible until an active independent observation measures this key.
-    let assessed = knowledge::assessed_sql("t.package_id", "t.target_id", &capability);
+    let assessed = listed_tested_sql("t.package_id", "t.target_id", &capability);
     let mut statement = db.prepare(&format!(
-        "SELECT t.target_id {} AND ({assessed}) IS NULL
-         AND EXISTS(SELECT 1 FROM json_each(t.document,'$.calibrationCapabilities') f
-             WHERE f.value={capability})
+        "SELECT t.target_id {} AND {assessed}=0
+         AND EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id
+             AND f.target_id=t.target_id AND f.capability={capability})
          AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=t.package_id
              AND e.target_id=t.target_id AND e.excluded=1)
          ORDER BY t.target_id LIMIT {}",

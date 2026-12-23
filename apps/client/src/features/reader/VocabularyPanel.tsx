@@ -1,8 +1,9 @@
+import { isKnown } from '@mlearn/ui/word-color';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { useRouter } from 'expo-router';
-import type { DocumentAnalysisBatch, DocumentRecord, OcrPage, SourceAnchor } from '@mlearn/contracts';
+import type { FoundWord, DocumentAnalysisBatch, DocumentRecord, OcrPage, SourceAnchor } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
@@ -18,25 +19,24 @@ import type { ImageReaderPage } from './useImageReader';
 
 export type VocabularyWord = {
     readonly candidate: CaptureCandidate;
-    readonly targets: readonly string[];
+    readonly found: readonly FoundWord[];
     readonly packageRevision: string;
     readonly lexical: boolean;
 };
 type Filter = 'all' | 'dictionary' | 'hovered';
 const pageSize = 128;
-const known = (status: string | undefined) => status === 'claimed_known' || status === 'assessed_known';
 
 export function documentWords(source: DocumentRecord, batch: DocumentAnalysisBatch | null): VocabularyWord[] {
     if (!batch || batch.packageId !== source.packageId || batch.packageVersion !== source.packageVersion) return [];
     const seen = new Set<string>();
     const words: VocabularyWord[] = [];
     for (const block of batch.blocks) for (const token of block.tokens) {
-        const targetId = token.targets[0];
+        const targetId = token.words[0]?.item;
         if (!targetId || seen.has(targetId)) continue;
         seen.add(targetId);
         const status = batch.annotations.find(item => item.resource === block.resource && item.blockId === block.blockId
             && item.tokenStart === token.start)?.status ?? 'untracked';
-        words.push({ targets: token.targets, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
+        words.push({ found: token.words, packageRevision: batch.packageRevision, lexical: token.nearbyMeaning !== false,
             candidate: { key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
                 content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text, packageRevision: batch.packageRevision,
                     context: block.text, source: documentAnchor(source, block, token) } } });
@@ -54,12 +54,12 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
             const region = item.page.regions.find(value => value.id === analyzed.regionId);
             if (!region || region.readingOf) continue;
             for (const token of analyzed.tokens) {
-                const targetId = token.targets[0];
+                const targetId = token.words[0]?.item;
                 if (!targetId || seen.has(targetId)) continue;
                 seen.add(targetId);
                 const status = item.batch.annotations.find(annotation => annotation.regionId === region.id
                     && annotation.tokenStart === token.start)?.status ?? 'pending';
-                words.push({ targets: token.targets, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
+                words.push({ found: token.words, packageRevision: item.batch.packageRevision, lexical: token.nearbyMeaning !== false,
                     candidate: { key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text,
                         content: { ...emptyMaterial(source.packageId), targetId, phrase: token.displayText ?? token.text,
                             packageRevision: item.batch.packageRevision, context: imageContext(item.page, region),
@@ -95,9 +95,9 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
     const close = useRef<View>(null);
     const filtered = useMemo(() => {
         const selected = words.filter(word => filter === 'all' ? true : filter === 'dictionary' ? word.lexical
-            : word.targets.some(target => hovered.has(target)));
+            : word.found.some(found => hovered.has(found.item)));
         return order === 'unknown'
-            ? [...selected].sort((a, b) => Number(known(a.candidate.knowledgeStatus)) - Number(known(b.candidate.knowledgeStatus)))
+            ? [...selected].sort((a, b) => Number(isKnown(a.candidate.knowledgeStatus)) - Number(isKnown(b.candidate.knowledgeStatus)))
             : selected;
     }, [words, filter, order, hovered]);
     const first = offset < filtered.length ? offset : 0;
@@ -152,7 +152,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
                 const sourceAnchor = candidate.content.source;
                 if (!word || !sourceAnchor) return;
                 onInspect({ sourceForm: candidate.content.phrase, context: candidate.content.context,
-                    targets: [...word.targets], packageRevision: word.packageRevision, sourceAnchor, showContext: true,
+                    words: word.found, packageRevision: word.packageRevision, sourceAnchor, showContext: true,
                     anchor: { ...anchor, restoreFocus: () => {
                         if (visibleKeys.current.has(candidate.key)) anchor.restoreFocus();
                         else close.current?.focus();

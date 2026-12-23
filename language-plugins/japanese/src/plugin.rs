@@ -18,8 +18,6 @@ mod calls;
 mod catalog;
 #[path = "characters.rs"]
 mod characters;
-#[path = "graph.rs"]
-mod graph;
 #[path = "links.rs"]
 mod links;
 #[path = "ocr.rs"]
@@ -30,8 +28,6 @@ mod outcome;
 mod presentation;
 #[path = "read.rs"]
 mod read;
-#[path = "review.rs"]
-mod review;
 
 thread_local! {
     static ENGINE: RefCell<Option<JapaneseEngine>> = const { RefCell::new(None) };
@@ -60,7 +56,7 @@ fn initialize() -> Result<(), String> {
 }
 fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
     if metadata["schema"] != "org.mlearn.japanese.lexicon"
-        || metadata["schemaVersion"] != 4
+        || metadata["schemaVersion"] != 5
         || metadata["valueCodec"] != "zlib-json-v1"
         || metadata["linguisticSchema"]["id"] != "org.mlearn.japanese.linguistic"
         || metadata["linguisticSchema"]["version"] != 1
@@ -118,52 +114,30 @@ fn hiragana(text: &str) -> String {
 struct Candidate {
     id: String,
     reading: String,
-    pos: Vec<String>,
+    /// The classes of the text analyzer it can be.
+    classes: Vec<String>,
+    /// If this spelling has no pitch or level of its own: the ones with this reading that do.
+    #[serde(default)]
+    others: Vec<String>,
 }
 
-fn compatible(pos: &[String], lexical: &[String]) -> bool {
-    let Some(category) = pos.first().map(String::as_str) else {
-        return false;
-    };
-    lexical.iter().any(|p| match category {
-        "名詞" => p.contains("noun") || p.contains("numeric") || p.contains("counter"),
-        "代名詞" => p.contains("pronoun"),
-        "動詞" => p.contains("verb") && !p.contains("auxiliary"),
-        // JMdict's taru and na categories also contain "adjective", but are not
-        // Sudachi keiyoushi. Keep auxiliary adjectives without admitting them.
-        "形容詞" => p.starts_with("adjective (keiyoushi)") || p == "auxiliary adjective",
-        "形状詞" => p.contains("na-adjective") || p.contains("adjectival nouns"),
-        "副詞" => p.contains("adverb"),
-        "助詞" => p.contains("particle"),
-        "助動詞" => p.contains("auxiliary"),
-        // JMdict files some adnominals (同じ) as nouns acting prenominally.
-        "連体詞" => p.contains("pre-noun adjectival") || p.contains("acting prenominally"),
-        "接続詞" => p.contains("conjunction"),
-        "感動詞" => p.contains("interjection"),
-        "接頭辞" => p.contains("prefix"),
-        "接尾辞" => p.contains("suffix") || p.contains("counter"),
-        _ => false,
-    })
-}
-fn candidates(
-    token: &Token,
-    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Vec<String>, String> {
-    Ok(found_entries(token, lookup)?
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect())
+/// An entry a word can be.
+struct FoundEntry {
+    id: String,
+    /// The reading it was found under.
+    reading: String,
+    /// Its spellings with that reading that can have a pitch or a level.
+    spelled: Vec<String>,
 }
 
-/// The entries a word can be, each with the reading it was found under.
 fn found_entries(
     token: &Token,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Vec<(String, String)>, String> {
+) -> Result<Vec<FoundEntry>, String> {
     if token.oov {
         return Ok(vec![]);
     }
-    let mut targets: Vec<(String, String)> = Vec::new();
+    let mut targets: Vec<FoundEntry> = Vec::new();
     // Prefer the tokenizer's normalized spelling over same-reading homographs
     // from the dictionary form. Keep every alternative as a separate identity.
     for (index, form) in [token.normalized.as_str(), token.lemma.as_str()]
@@ -190,11 +164,24 @@ fn found_entries(
                     || token.pos.get(4).is_some_and(|p| p == "*");
                 let reading_matches =
                     !uninflected || hiragana(&token.reading) == hiragana(&candidate.reading);
-                if reading_matches
-                    && compatible(&token.pos, &candidate.pos)
-                    && !targets.iter().any(|(id, _)| *id == candidate.id)
+                let category = token.pos.first();
+                if !reading_matches
+                    || !category.is_some_and(|category| candidate.classes.contains(category))
                 {
-                    targets.push((candidate.id, candidate.reading));
+                    continue;
+                }
+                let mut spelled = candidate.others;
+                spelled.push(form.to_owned());
+                match targets.iter_mut().find(|found| found.id == candidate.id) {
+                    Some(found) if found.reading == candidate.reading => {
+                        found.spelled.append(&mut spelled);
+                    }
+                    Some(_) => {}
+                    None => targets.push(FoundEntry {
+                        id: candidate.id,
+                        reading: candidate.reading,
+                        spelled,
+                    }),
                 }
             }
         }
@@ -203,53 +190,6 @@ fn found_entries(
         return Err("Too many lexical alternatives".into());
     }
     Ok(targets)
-}
-
-fn project(
-    text: &str,
-    tokens: Vec<Token>,
-    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<Vec<Value>, String> {
-    let mut result = Vec::new();
-    let mut cursor = 0;
-    for token in tokens {
-        // Sudachi's one-to-many normalization can emit zero-width expansions.
-        // M01 exposes only positive top-level source spans. Do not attach the
-        // expansion's lexical identity to unrelated original bytes.
-        if token.start == token.end {
-            continue;
-        }
-        if token.start < cursor || text.get(token.start..token.end) != Some(token.surface.as_str())
-        {
-            return Err("Analyzer returned invalid original source coordinates".into());
-        }
-        if token.start > cursor {
-            result.push(json!({"start":cursor,"end":token.start,"text":&text[cursor..token.start],"targets":[]}));
-        }
-        let targets = candidates(&token, lookup)?;
-        let presentation = presentation::token(&token, &targets, lookup)?;
-        let mut value =
-            json!({"start":token.start,"end":token.end,"text":token.surface,"targets":targets});
-        if let Some(clean) = token.display_text {
-            value["displayText"] = json!(clean);
-        }
-        value["nearbyMeaning"] = json!(
-            !token.oov
-                && matches!(
-                    token.pos.first().map(String::as_str).unwrap_or(""),
-                    "名詞" | "動詞" | "形容詞" | "形状詞" | "形容動詞" | "副詞"
-                )
-        );
-        if let Some(presentation) = presentation {
-            value["presentation"] = presentation;
-        }
-        result.push(value);
-        cursor = token.end;
-    }
-    if cursor < text.len() {
-        result.push(json!({"start":cursor,"end":text.len(),"text":&text[cursor..],"targets":[]}));
-    }
-    Ok(result)
 }
 
 #[derive(Deserialize)]
@@ -375,20 +315,12 @@ fn inspect_entry(
         })
         .collect::<Vec<_>>();
     let supported = dictionary_capabilities(target);
-    let canonical = review::canonical_capabilities(
-        target,
-        &entry.headword,
-        reading.as_deref().unwrap_or(""),
-        &definition,
-        &supported,
-    );
     Ok((
         json!({
             "targetId":entry.target_id,"headword":entry.headword,"reading":reading,"presentation":presentation,
             "partOfSpeech":if target == SOURCE_METADATA_TARGET { String::new() } else { parts.join("; ") },
             "definition":definition,"summary":summary,"senses":senses,
-            "attribution":ATTRIBUTION,"capabilities":supported,
-            "canonicalPracticeCapabilities":canonical
+            "attribution":ATTRIBUTION,"capabilities":supported
         }),
         levels,
     ))
@@ -452,64 +384,11 @@ fn handle(call: Call) -> Result<Value, String> {
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
-        "learning.probes.v1" => review::generate(call.input, &read_record),
-        "learning.probes.v2" => review::generate_tasks(call.input, &read_record),
-        "learning.validate.v1" => review::validate_task(call.input, &read_record),
         "language.describe.v1" => Ok(
             json!({"language":"ja","label":"Japanese","capabilities":capabilities(),"annotationCapability":format!("{PACKAGE}:meaning"),"attribution":format!("{ATTRIBUTION}\n{}\n{}", characters::ATTRIBUTION, characters::COMPONENT_ATTRIBUTION),
                 "levelScales":level_scales(),"textColoring":text_coloring(),
                 "catalog":catalog::description()}),
         ),
-        "collection.targets.v1" => serde_json::to_value(catalog::page(
-            call.input,
-            &read_record,
-            &|prefix, after, limit| {
-                mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
-            },
-        )?)
-        .map_err(|error| error.to_string()),
-        "text.analyze.v1" => {
-            let texts = call
-                .input
-                .get("texts")
-                .and_then(Value::as_array)
-                .ok_or("Expected texts batch")?;
-            if texts.len() > 16 {
-                return Err("Analysis batch exceeds 16 spans".into());
-            }
-            let mut bytes = 0;
-            let mut count = 0;
-            let mut batch = Vec::new();
-            let cache = RefCell::new(BTreeMap::<String, Option<Rc<Value>>>::new());
-            let lookup = |key: &str| {
-                if let Some(value) = cache.borrow().get(key) {
-                    return Ok(value.clone());
-                }
-                let value = read_record(key)?.map(Rc::new);
-                if cache.borrow().len() < 128 {
-                    cache.borrow_mut().insert(key.into(), value.clone());
-                }
-                Ok(value)
-            };
-            ENGINE.with(|owner| {
-                let mut owner = owner.borrow_mut();
-                let engine = owner.as_mut().ok_or("Japanese engine not initialized")?;
-                for value in texts {
-                    let text = value.as_str().ok_or("Batch contains non-text input")?;
-                    bytes += text.len();
-                    if text.len() > 2048 || bytes > 8192 {
-                        return Err("Analysis exceeds 2048 bytes per span / 8192 per batch".into());
-                    }
-                    let tokens = engine.analyze(text).map_err(|e| e.to_string())?;
-                    count += tokens.len();
-                    if count > 512 {
-                        return Err("Analysis batch exceeds 512 morphemes".into());
-                    }
-                    batch.push(project(text, tokens, &lookup)?);
-                }
-                Ok(Value::Array(batch.into_iter().map(Value::Array).collect()))
-            })
-        }
         "target.inspect.v1" => {
             let target = call
                 .input
@@ -529,10 +408,6 @@ fn handle(call: Call) -> Result<Value, String> {
             })
             .map(|(entry, _)| entry)
         }
-        "graph.neighborhood.v1" => {
-            serde_json::to_value(graph::neighborhood(call.input, &read_record)?)
-                .map_err(|error| error.to_string())
-        }
         _ => Err("Unsupported Japanese capability".into()),
     }
 }
@@ -542,19 +417,20 @@ mlearn_language_sdk::export_plugin!(handle, initialize);
 mod tests {
     use super::*;
 
-    #[test]
-    fn adnominal_tokens_match_nouns_acting_prenominally() {
-        // Given Sudachi's adnominal class for 同じ in 同じ道 and JMdict's prenominal sense.
-        let pos = ["連体詞".to_owned(), "*".to_owned()];
-        let lexical = ["noun or verb acting prenominally".to_owned()];
-        // Then the dictionary entry is admitted for the token; unrelated classes are not.
-        assert!(compatible(&pos, &lexical));
-        assert!(!compatible(&pos, &["adverb (fukushi)".to_owned()]));
+    fn candidates(
+        token: &Token,
+        lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    ) -> Result<Vec<String>, String> {
+        Ok(found_entries(token, lookup)?
+            .into_iter()
+            .map(|found| found.id)
+            .collect())
     }
+
     #[test]
     fn canonical_package_metadata_does_not_require_legacy_source_structures() {
         let metadata = json!({
-            "schema":"org.mlearn.japanese.lexicon","schemaVersion":4,"valueCodec":"zlib-json-v1",
+            "schema":"org.mlearn.japanese.lexicon","schemaVersion":5,"valueCodec":"zlib-json-v1",
             "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
             "characterSchema":{"id":"org.mlearn.japanese.characters","version":1,"characters":0}
         });
@@ -675,10 +551,10 @@ mod tests {
     fn reading_and_pos_restrict_candidates_without_collapsing_entries() {
         let lookup = |_: &str| {
             Ok(Some(Rc::new(json!([
-                {"id":"jmdict:1","reading":"せいぶつ","pos":["noun (common) (futsuumeishi)"]},
-                {"id":"jmdict:2","reading":"せいぶつ","pos":["noun (common) (futsuumeishi)"]},
-                {"id":"jmdict:3","reading":"なまもの","pos":["noun (common) (futsuumeishi)"]},
-                {"id":"jmdict:4","reading":"せいぶつ","pos":["Godan verb"]}
+                {"id":"jmdict:1","reading":"せいぶつ","classes":["名詞"]},
+                {"id":"jmdict:2","reading":"せいぶつ","classes":["名詞"]},
+                {"id":"jmdict:3","reading":"なまもの","classes":["名詞"]},
+                {"id":"jmdict:4","reading":"せいぶつ","classes":["動詞"]}
             ]))))
         };
         assert_eq!(
@@ -703,9 +579,9 @@ mod tests {
         let lookup = |_: &str| {
             Ok(Some(Rc::new(json!([
                 {"id":"jmdict:2571360","reading":"いい",
-                 "pos":["'taru' adjective","adverb taking the 'to' particle"]},
+                 "classes":["副詞"]},
                 {"id":"jmdict:2820690","reading":"いい",
-                 "pos":["adjective (keiyoushi) - yoi/ii class"]}
+                 "classes":["形容詞"]}
             ]))))
         };
         assert_eq!(candidates(&adjective, &lookup).unwrap(), ["jmdict:2820690"]);
@@ -725,12 +601,12 @@ mod tests {
             Ok(Some(Rc::new(match key {
                 "form/無い" => json!([
                     {"id":"jmdict:1529520","reading":"ない",
-                     "pos":["adjective (keiyoushi)","auxiliary adjective"]}
+                     "classes":["形容詞"]}
                 ]),
                 "form/ない" => json!([
-                    {"id":"jmdict:1518450","reading":"ない","pos":["adjective (keiyoushi)"]},
+                    {"id":"jmdict:1518450","reading":"ない","classes":["形容詞"]},
                     {"id":"jmdict:1529520","reading":"ない",
-                     "pos":["adjective (keiyoushi)","auxiliary adjective"]}
+                     "classes":["形容詞"]}
                 ]),
                 _ => panic!("Unexpected form lookup: {key}"),
             })))
@@ -739,61 +615,5 @@ mod tests {
             candidates(&negative, &lookup).unwrap(),
             ["jmdict:1529520", "jmdict:1518450"]
         );
-    }
-    #[test]
-    fn katakana_dictionary_reading_preserves_half_width_source_association() {
-        let token = Token {
-            start: 0,
-            end: 12,
-            surface: "ｶﾞｯﾂ".into(),
-            display_text: None,
-            lemma: "ガッツ".into(),
-            normalized: "ガッツ".into(),
-            reading: "ガッツ".into(),
-            pos: vec![
-                "名詞".into(),
-                "普通名詞".into(),
-                "一般".into(),
-                "*".into(),
-                "*".into(),
-                "*".into(),
-            ],
-            oov: false,
-        };
-        let lookup = |key: &str| {
-            if key.starts_with("linguistic/") {
-                return Ok(None);
-            }
-            if key == "entry/1040280" {
-                return Ok(None);
-            }
-            assert_eq!(key, "form/ガッツ");
-            Ok(Some(Rc::new(json!([{
-                "id":"jmdict:1040280", "reading":"ガッツ",
-                "pos":["noun (common) (futsuumeishi)"]
-            }]))))
-        };
-        let result = project("ｶﾞｯﾂ", vec![token], &lookup).unwrap();
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0]["start"], 0);
-        assert_eq!(result[0]["end"], 12);
-        assert_eq!(result[0]["text"], "ｶﾞｯﾂ");
-        assert_eq!(result[0]["targets"], json!(["jmdict:1040280"]));
-        assert_eq!(result[0]["presentation"]["readings"][0]["text"], "がっつ");
-    }
-    #[test]
-    fn zero_width_expansion_has_no_fabricated_source_association() {
-        let mut first = token();
-        first.surface = "㍿".into();
-        first.end = 3;
-        let mut expansion = token();
-        expansion.surface.clear();
-        expansion.start = 3;
-        expansion.end = 3;
-        let result = project("㍿", vec![first, expansion], &|_| Ok(None)).unwrap();
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0]["text"], "㍿");
-        assert_eq!(result[0]["end"], 3);
-        assert_eq!(result[0]["targets"], json!([]));
     }
 }

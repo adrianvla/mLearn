@@ -6,6 +6,8 @@ mod asm;
 mod chat;
 #[path = "support/collection.rs"]
 mod col;
+#[path = "support/links.rs"]
+mod links;
 #[path = "support/review.rs"]
 mod support;
 use mlearn_core::*;
@@ -239,7 +241,7 @@ fn import(
 fn word(target: &str, origin: &str, known: bool, at: i64) -> KnowledgeImport {
     KnowledgeImport {
         origin: origin.into(),
-        format: ExchangeFormat::MlearnV2,
+        format: ExchangeFormat::MlearnArchive,
         language: "en".into(),
         package_id: "package".into(),
         word: Some(target.into()),
@@ -1116,18 +1118,6 @@ fn correct(
         .unwrap()
         .session
 }
-fn compact(store: &mut ProfileStore) {
-    for _ in 0..50 {
-        if store
-            .compact_history("compact", true, NOW)
-            .unwrap()
-            .finished
-        {
-            return;
-        }
-    }
-    panic!("never finished");
-}
 fn meaning(store: &ProfileStore, id: &MaterialId) -> Option<String> {
     store.material(id).ok().map(|m| m.content.meaning)
 }
@@ -1287,88 +1277,6 @@ fn t03c_an_item_removed_on_both_devices_and_imported_on_a_third_stays_away() {
             "{one}"
         );
     }
-}
-
-// ------------------------------------------------------------ compacted history
-#[test]
-fn t04_tidying_old_history_keeps_the_later_answer() {
-    let (_d, mut a, _b, _p) = two();
-    let (first, _) = studied(&mut a, "left open", 2);
-    answer(&mut a, &first, "missed", 102, AttemptQuality::Missed);
-    let (second, _) = studied(&mut a, "finished", 1);
-    answer(&mut a, &second, "fluent", 500, AttemptQuality::Fluent);
-    assert_eq!(assessed(&a, "meaning"), Some(true));
-    compact(&mut a);
-    assert_eq!(
-        assessed(&a, "meaning"),
-        Some(true),
-        "the older answer counts again"
-    );
-}
-#[test]
-fn t04b_two_devices_agree_after_each_tidied_its_history() {
-    let (_d, mut a, mut b, peer) = two();
-    let item = admission(&mut a, "card");
-    both(&mut a, &mut b, &peer);
-    let one = std::slice::from_ref(&item);
-    let (sa, sb) = (
-        start(&mut a, "a", one, practice(one)),
-        start(&mut b, "b", one, practice(one)),
-    );
-    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
-    answer(&mut b, &sb, "b", 2000, AttemptQuality::Missed);
-    both(&mut a, &mut b, &peer);
-    assert_eq!(
-        (assessed(&a, "meaning"), assessed(&b, "meaning")),
-        (Some(false), Some(false)),
-        "before"
-    );
-    compact(&mut a);
-    compact(&mut b);
-    assert_eq!(
-        (assessed(&a, "meaning"), assessed(&b, "meaning")),
-        (Some(false), Some(false)),
-        "after"
-    );
-}
-#[test]
-fn t04c_an_older_answer_that_arrives_after_tidying_does_not_win() {
-    let (_d, mut a, mut b, peer) = two();
-    let item = admission(&mut a, "card");
-    both(&mut a, &mut b, &peer);
-    let one = std::slice::from_ref(&item);
-    let sb = start(&mut b, "b", one, practice(one));
-    answer(&mut b, &sb, "b", 1000, AttemptQuality::Missed);
-    let sa = start(&mut a, "a", one, practice(one));
-    answer(&mut a, &sa, "a", 2000, AttemptQuality::Fluent);
-    compact(&mut a);
-    both(&mut a, &mut b, &peer);
-    assert_eq!(
-        (assessed(&a, "meaning"), assessed(&b, "meaning")),
-        (Some(true), Some(true)),
-        "(A, B)"
-    );
-}
-#[test]
-fn t04d_a_device_paired_after_tidying_gets_every_answer() {
-    let (dir, mut a, mut b, peer) = two();
-    let (s, _) = studied(&mut a, "s", 3);
-    let s = answer(&mut a, &s, "1", 102, AttemptQuality::Fluent);
-    let s = next(&mut a, &s, "n1");
-    let s = answer(&mut a, &s, "2", 202, AttemptQuality::Fluent);
-    let s = next(&mut a, &s, "n2");
-    answer(&mut a, &s, "3", 202, AttemptQuality::Missed);
-    compact(&mut a);
-    assert_eq!(count(&dir, "a", "SELECT count(*) FROM review_attempts"), 0);
-    both(&mut a, &mut b, &peer);
-    both(&mut a, &mut b, &peer);
-    assert_eq!(count(&dir, "b", "SELECT count(*) FROM review_attempts"), 3);
-    assert_eq!(
-        count(&dir, "a", "SELECT count(*) FROM review_attempts"),
-        0,
-        "answers doubled on A"
-    );
-    assert_eq!(assessed(&a, "meaning"), assessed(&b, "meaning"));
 }
 
 // ------------------------------------------------------------ clocks
@@ -1987,42 +1895,13 @@ fn t15_a_reply_that_ends_after_a_restore_changes_nothing() {
     );
 }
 
-/// Both devices hold both answers; they arrived in a different order.
-#[test]
-fn t04e_history_can_still_be_tidied_after_an_older_answer_arrived_late() {
-    let (_d, mut a, mut b, peer) = two();
-    let item = admission(&mut a, "card");
-    both(&mut a, &mut b, &peer);
-    let one = std::slice::from_ref(&item);
-    let (sa, sb) = (
-        start(&mut a, "a", one, practice(one)),
-        start(&mut b, "b", one, practice(one)),
-    );
-    answer(&mut a, &sa, "a", 1000, AttemptQuality::Fluent);
-    answer(&mut b, &sb, "b", 2000, AttemptQuality::Missed);
-    both(&mut a, &mut b, &peer);
-    let tidy = |s: &mut ProfileStore| {
-        s.compact_history("tidy", true, NOW)
-            .map(|m| m.intervals)
-            .map_err(|e| e.to_string())
-    };
-    let (ra, rb) = (tidy(&mut a), tidy(&mut b));
-    let again = b
-        .compact_history("another day", true, NOW + 86400)
-        .map(|m| m.intervals)
-        .map_err(|e| e.to_string());
-    assert!(
-        ra.is_ok() && rb.is_ok(),
-        "A {ra:?}, B {rb:?}, B another day {again:?}"
-    );
-}
 /// Two exports of one old profile, months apart, each imported on one device. A word keeps its origin.
 #[test]
 fn t16_one_word_from_two_exports_ends_the_same_on_both_devices() {
     let (_d, mut a, mut b, peer) = two();
-    a.import_knowledge(&word("river", "mlearn-v2:word:en:river", false, 100), 10)
+    a.import_knowledge(&word("river", "archive:word:en:river", false, 100), 10)
         .unwrap();
-    b.import_knowledge(&word("river", "mlearn-v2:word:en:river", true, 200), 20)
+    b.import_knowledge(&word("river", "archive:word:en:river", true, 200), 20)
         .unwrap();
     both(&mut a, &mut b, &peer);
     assert_eq!(

@@ -63,9 +63,8 @@ export function createHost(): Host {
     }),
     ocrModels: createOcrModelsHost((command, args) => invoke<unknown>(command, args)),
     exchange: {
-      supportsFolders: true,
-      async pickSource(folder) {
-        const path = await invoke<string | null>('pick_exchange_source', { folder });
+      async pickSource() {
+        const path = await invoke<string | null>('pick_exchange_source');
         return path ? { path, release: async () => {} } : null;
       },
       pickDestination: name => invoke<string | null>('pick_exchange_destination', { name }),

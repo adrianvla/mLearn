@@ -24,6 +24,23 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         "entry/1" => Some(word("jmdict:1", "橋", "はし", "bridge")),
         "entry/2" => Some(word("jmdict:2", "箸", "はし", "chopsticks")),
         "entry/3" => Some(word("jmdict:3", "ハシ箱", "はしばこ", "chopstick box")),
+        "entry/4" => Some(word("jmdict:4", "はし", "はし", "bridge")),
+        "entry/5" => Some(json!({"targetId":"jmdict:5","headword":"ネコ",
+            "variants":[{"written":"ネコ","reading":"ねこ"},{"written":"ネコ","reading":"ねご"}],
+            "senses":[{"pos":["noun"],"glosses":["cat"]}]})),
+        "entry/6" => Some(word("jmdict:7", "猫", "ねこ", "cat")),
+        "entry/9999999" => Some(word(
+            "jmdict:9999999",
+            "ＪＭｄｉｃｔ",
+            "ジェイエムディクト",
+            "metadata",
+        )),
+        "character/5b57" => Some(json!({"literal":"字","codepoint":"5b57","nameReadings":[],
+            "groups":[{"readings":[{"text":"ジ","attributes":{"r_type":"ja_on"}}],
+            "meanings":[{"text":"caractère","attributes":{"m_lang":"fr"}}]}]})),
+        "character/20000" => {
+            Some(json!({"literal":"𠀀","codepoint":"20000","groups":[],"nameReadings":[]}))
+        }
         "linguistic/3:橋はし" => Some(json!({"accent": [{"drop": 2, "pos": []}], "jlpt": []})),
         _ => None,
     }
@@ -70,13 +87,81 @@ fn what_gives_another_part_away_is_another_question() {
 
 #[test]
 fn a_reading_that_stands_in_the_word_is_not_asked() {
-    let own = json!({"id": "m1", "phrase": "ハシ", "reading": "はし", "meaning": "bridge", "audio": null});
-    let page = asked(json!({"item": null, "own": own, "links": [], "options": null}));
-    assert_eq!(parts(&page.questions[0]), ["ja:own/m1/written>sense"]);
-    assert!(page
-        .left_out
-        .iter()
-        .any(|link| link.to_string() == "ja:own/m1/reading>sound"));
+    for phrase in ["ハシ", "橋（はし）"] {
+        let own = json!({"id": "m1", "phrase": phrase, "reading": "はし", "meaning": "bridge", "audio": null});
+        let page = asked(json!({"item": null, "own": own, "links": [], "options": null}));
+        assert_eq!(parts(&page.questions[0]), ["ja:own/m1/written>sense"]);
+        assert!(page
+            .left_out
+            .iter()
+            .any(|link| link.to_string() == "ja:own/m1/reading>sound"));
+    }
+}
+
+#[test]
+fn kana_words_do_not_test_visible_readings_even_with_an_alternative() {
+    let kana = asked(json!({"item":"jmdict:4","links":[]}));
+    assert_eq!(text(&kana.questions[0].cue), "はし");
+    assert_eq!(text(&kana.questions[0].answer), "bridge");
+    assert_eq!(kana.questions[0].parts.len(), 1);
+    let visible = LinkEnd::parse("ja:reading/ネコ/ねこ>sound").unwrap();
+    let page = asked(json!({"item":"jmdict:5","links":[]}));
+    assert!(page.left_out.contains(&visible));
+    assert_eq!(page.questions[0].gives.get(&visible), Some(&Share::All));
+    assert_eq!(text(&page.questions[0].answer), "cat");
+}
+
+#[test]
+fn only_requested_links_are_tested_and_revealed() {
+    let all = asked(json!({"item":"jmdict:1","links":[]}));
+    let [meaning, reading]: [String; 2] = parts(&all.questions[0]).try_into().unwrap();
+    let spelling = parts(&all.questions[1])[0].clone();
+    let page = asked(json!({"item":"jmdict:1","links":[meaning, reading, spelling]}));
+    let [read, recall] = page.questions.as_slice() else {
+        panic!("two cues")
+    };
+    assert_eq!(parts(read), [meaning.clone(), reading.clone()]);
+    assert_eq!(parts(recall), [spelling]);
+    let subset = asked(json!({"item":"jmdict:1","links":[meaning]}));
+    let [q] = subset.questions.as_slice() else {
+        panic!("one cue")
+    };
+    assert_eq!(parts(q), [meaning]);
+    assert_eq!(q.response, ResponseSpec::SelfReport);
+    assert_eq!(text(&q.answer), "bridge");
+    assert!(!q.reveals.contains_key(&LinkEnd::parse(&reading).unwrap()));
+}
+
+#[test]
+fn character_questions_use_published_facts_even_with_authored_audio() {
+    let own = json!({"id":"m","phrase":"字","reading":"じ","meaning":"letter","audio":"clip"});
+    let page = asked(json!({"item":"kanjidic:5b57","own":own,"links":[]}));
+    let [q] = page.questions.as_slice() else {
+        panic!("only reading")
+    };
+    assert_eq!(parts(q), ["ja:reading/character-5b57/ジ>sound"]);
+    assert_eq!(text(&q.cue), "字");
+    assert_eq!(text(&q.answer), "ジ");
+    assert_eq!(q.attribution, super::super::characters::ATTRIBUTION);
+    let own = json!({"id":"m","phrase":"𠀀","reading":"じ","meaning":"letter","audio":"clip"});
+    assert!(asked(json!({"item":"kanjidic:20000","own":own,"links":[]}))
+        .questions
+        .is_empty());
+}
+
+#[test]
+fn metadata_and_unrelated_entries_cannot_supply_dictionary_questions() {
+    assert!(asked(json!({"item":"jmdict:9999999","links":[]}))
+        .questions
+        .is_empty());
+    for item in ["jmdict:6", "jmdict:9", "wordnet:cat"] {
+        let request = serde_json::from_value(json!({"item":item,"links":[]})).unwrap();
+        assert!(ask(&request, &lookup).is_err());
+    }
+    let other = LinkEnd::parse("ja:reading/箸/はし>sound").unwrap();
+    let page = asked(json!({"item":"jmdict:1","links":[other]}));
+    assert!(page.questions.is_empty());
+    assert_eq!(page.left_out, [other]);
 }
 
 #[test]
@@ -128,7 +213,9 @@ fn a_chosen_option_is_judged_by_the_package() {
             response: serde_json::from_value(response).unwrap(),
         };
         let result = check(&request).unwrap();
-        result.check(question).unwrap();
+        result
+            .check(question.parts.iter().map(|part| part.id.as_str()))
+            .unwrap();
         assert_eq!(
             result.parts[0].got,
             if option.label == "橋" {
@@ -138,4 +225,24 @@ fn a_chosen_option_is_judged_by_the_package() {
             }
         );
     }
+}
+
+#[test]
+fn seeded_choices_put_the_answer_in_every_position() {
+    let all = asked(json!({"item":"jmdict:1","links":[]}));
+    let spelling = &all.questions[1].parts[0].id;
+    let positions: BTreeSet<_> = (1..=40)
+        .map(|seed| {
+            let page = asked(json!({"item":"jmdict:1","links":[spelling],
+            "options":{"seed":seed,"others":["jmdict:2","jmdict:3","jmdict:4"]}}));
+            let ResponseSpec::ChoiceId { options } = &page.questions[0].response else {
+                panic!("options")
+            };
+            options
+                .iter()
+                .position(|option| option.label == "橋")
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(positions, BTreeSet::from([0, 1, 2, 3]));
 }

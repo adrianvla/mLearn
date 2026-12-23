@@ -1,6 +1,6 @@
 //! Practice source alignment is shared by saved Materials and canonical targets.
 use super::*;
-use mlearn_core::{AnalyzedToken, SourceAnchor, SourceLocator};
+use mlearn_core::{SourceAnchor, SourceLocator};
 
 fn selection(anchor: &SourceAnchor) -> Result<(u32, u32, &str), Failure> {
     let (start, end) = match &anchor.locator {
@@ -68,20 +68,13 @@ impl LanguageWork {
         anchor: &SourceAnchor,
     ) -> Result<(), Failure> {
         let (start, end, selected) = selection(anchor)?;
-        let output = self.invoke(
-            "text.analyze.v1",
-            serde_json::json!({"texts":[anchor.text]}),
-        )?;
-        let tokens: Vec<Vec<AnalyzedToken>> = serde_json::from_value(output)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
-        if tokens.len() != 1
-            || !tokens[0].iter().any(|token| {
-                token.start == start
-                    && token.end == end
-                    && token.text == selected
-                    && token.targets.iter().any(|id| id == target)
-            })
-        {
+        let tokens = self.analyze_span(&anchor.text)?;
+        if !tokens.iter().any(|token| {
+            token.start == start
+                && token.end == end
+                && token.text == selected
+                && token.words.iter().any(|word| word.item.as_str() == target)
+        }) {
             return Err(Failure::Protocol(
                 "invalid_review",
                 "Word Practice source selection does not match the canonical target".into(),

@@ -82,16 +82,16 @@ pub(crate) fn observe(
             .iter()
             .find(|g| g.target_id == target.id)
             .ok_or_else(|| StorageError::Invalid("Missing Review target grade".into()))?;
-        if let Some(key) = &target.key {
+        if let Some(key) = &admission.listed_key(target) {
             let assessed = match &encounter.capture {
                 Some(capture) => {
                     let output = capture.feedback.as_ref().ok_or_else(|| {
                         StorageError::Invalid("Reveal captured validation before submitting".into())
                     })?;
                     let outcome = output
-                        .outcomes
+                        .parts
                         .iter()
-                        .find(|row| row.target_id == target.id)
+                        .find(|row| row.id == target.id)
                         .ok_or_else(|| {
                             StorageError::Invalid("Missing captured validation row".into())
                         })?;
@@ -104,10 +104,10 @@ pub(crate) fn observe(
                         )
                         && grade.method == ResponseMethod::Remembered
                     {
-                        match outcome.result {
-                            ValidationResult::Accepted => Some(true),
-                            ValidationResult::Rejected => Some(false),
-                            ValidationResult::Unassessed => None,
+                        match outcome.got {
+                            history::Got::Right => Some(true),
+                            history::Got::Wrong => Some(false),
+                            _ => None,
                         }
                     } else {
                         None
@@ -137,9 +137,17 @@ pub(crate) fn observe(
                 ],
             )?;
             if let Some(fluent) = assessed {
-                crate::prediction::advance(db, admission, key, RetrievalObservation {
-                    at, fluent, validated: encounter.capture.is_some(),
-                }, encounter.correction)?;
+                crate::prediction::advance(
+                    db,
+                    admission,
+                    key,
+                    RetrievalObservation {
+                        at,
+                        fluent,
+                        validated: encounter.capture.is_some(),
+                    },
+                    encounter.correction,
+                )?;
             }
         }
     }

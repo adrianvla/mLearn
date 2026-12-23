@@ -64,16 +64,15 @@ function bundleKnowledgeScreen() {
                   const capability = { id: 'decode-v3', label: 'Decode' };
                   // A package capability no fixture target supports.
                   const unsupported = { id: 'listen-v2', label: 'Listen' };
-                  const description = { language: 'fixture', label: 'Fixture',
-                    capabilities: [capability, unsupported], annotationCapability: capability.id,
+                  const description = { language: 'fixture', label: 'Fixture', channels: [], kinds: [], situations: [],
+                    abilities: [capability, unsupported].map(value => ({ ...value, kind: value.id, end: 'meaning' })),
                     attribution: 'Fixture', catalog: { kinds, capabilities: [capability], scopes: [], levels: [] } };
                   const row = (id, headword, kind, supported) => ({
                     kind: 'target', target: { kind, summary: {
                       targetId: id, headword, reading: null, summary: id,
                       presentation: null,
-                    }, capabilities: supported ? [capability.id] : [], scopes: [], levels: [], extensions: {} },
-                    knowledge: supported ? [{ key: { packageId: 'fixture.pkg', targetId: id, capability: capability.id },
-                      status: 'claimed_known', claim: true, assessed: null, prediction: null, revision: 1 }] : [],
+                    }, main: supported ? { [capability.id]: id + '>meaning' } : {}, scopes: [], levels: [], extensions: {} },
+                    knowledge: supported ? [{ link: id + '>meaning', state: 'known' }] : [],
                     materialCount: 0,
                   });
                   const rows = [
@@ -166,7 +165,7 @@ function bundleKnowledgeScreen() {
                   export { firstSense } from './apps/client/src/features/inspector/gloss';
                   export const Inspector = ({ inspection, packageId, onClose }) =>
                     <section data-testid="inspector" data-package={packageId}
-                      data-target={inspection.targets[0]} data-revision={inspection.packageRevision}
+                      data-target={inspection.words[0].item} data-revision={inspection.packageRevision}
                       data-source={JSON.stringify(inspection.sourceAnchor)}>
                       <button aria-label="Close inspection" onClick={() => {
                         inspection.anchor.restoreFocus(); onClose();

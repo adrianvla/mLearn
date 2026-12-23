@@ -5,7 +5,7 @@ use mlearn_core::{
     history::Refused,
     package::{
         AskPage, AskRequest, CheckRequest, CheckResult, Description, LinksPage, LinksRequest,
-        Question, ReadPage, ReadRequest,
+        ReadPage, ReadRequest,
     },
 };
 use serde::{Serialize, de::DeserializeOwned};
@@ -28,6 +28,7 @@ impl LanguageWork {
         let language: Description = self.call("describe", ())?;
         language.check().map_err(|refused| broken(&refused))?;
         let package = &self.package.manifest.id;
+        crate::language::check_display(package, &language.level_scales, &language.text_coloring)?;
         if let Some(catalog) = &language.catalog {
             catalog.validate(package).map_err(Failure::Operation)?;
         }
@@ -41,6 +42,11 @@ impl LanguageWork {
     ) -> Result<LinksPage, Failure> {
         let page: LinksPage = self.call("links", request)?;
         page.check(language).map_err(|refused| broken(&refused))?;
+        for item in &page.items {
+            let title = item.shown.first().map_or("", |shown| &shown.v);
+            let package = &self.package.manifest.id;
+            crate::linguistic::validate(&item.presentation, title, package)?;
+        }
         Ok(page)
     }
 
@@ -61,13 +67,14 @@ impl LanguageWork {
         Ok(page)
     }
 
-    pub(super) fn check(
+    /// `asked` are the names of the parts of the question.
+    pub(super) fn check<'a>(
         &self,
-        question: &Question,
+        asked: impl IntoIterator<Item = &'a str>,
         request: &CheckRequest,
     ) -> Result<CheckResult, Failure> {
         let result: CheckResult = self.call("check", request)?;
-        result.check(question).map_err(|refused| broken(&refused))?;
+        result.check(asked).map_err(|refused| broken(&refused))?;
         Ok(result)
     }
 }

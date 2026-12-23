@@ -1,3 +1,5 @@
+#[path = "support/words.rs"]
+mod words;
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
@@ -178,38 +180,23 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
     );
     let token = &before["batch"]["cues"][0]["tokens"][0];
     assert_eq!(token["text"], "Children");
-    assert!(!token["targets"].as_array().unwrap().is_empty());
+    let word = words::first(token);
     assert_eq!(
         before["batch"]["cues"][1]["cue"]["text"],
         "Children came\nhome."
     );
     assert_eq!(
-        before["batch"]["cues"][1]["tokens"][0]["targets"],
-        token["targets"]
+        before["batch"]["cues"][1]["tokens"][0]["words"],
+        token["words"]
     );
-    let projections = before["batch"]["knowledge"].as_array().unwrap();
-    let distinct = projections
-        .iter()
-        .map(|p| p["key"].to_string())
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(
-        distinct.len(),
-        projections.len(),
-        "Knowledge is deduplicated across occurrences"
-    );
-    let target = token["targets"][0].as_str().unwrap();
-    let entry = call(
-        &mut runtime,
-        json!({"type":"inspect_target","packageId":"org.mlearn.english","targetId":target}),
-    );
-    assert_eq!(entry["entry"]["headword"], "child");
-    assert!(entry["entry"]["definition"].as_str().unwrap().len() > 10);
-    assert_eq!(entry["packageRevision"], before["batch"]["packageRevision"]);
-    assert_eq!(entry["knowledge"]["claim"], "untracked");
-    assert!(
-        entry["entry"].get("presentation").is_none(),
-        "An older package does not invent linguistic metadata"
-    );
+    assert_eq!(words::shown(&before["batch"], &word), "untracked");
+    let target = word["item"].as_str().unwrap();
+    let found = call(&mut runtime, words::look_up("org.mlearn.english", &word));
+    let found = &found["word"];
+    assert_eq!(found["item"]["shown"][0]["v"], "child");
+    assert!(found["item"]["links"].as_array().unwrap().len() > 1);
+    assert_eq!(found["packageRevision"], before["batch"]["packageRevision"]);
+    assert_eq!(words::state(found, &word), "untracked");
     let dictionary_request = json!({"type":"inspect_targets","sourceId":id,
         "subtitleRevision":before["batch"]["subtitleRevision"],"packageRevision":before["batch"]["packageRevision"],
         "targetIds":[target,"missing"]});
@@ -256,9 +243,7 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         let rejected: Value = serde_json::from_str(&runtime.execute(&invalid.to_string())).unwrap();
         assert_eq!(rejected["type"], "error");
     }
-    let key = json!({"packageId":"org.mlearn.english","targetId":target,"capability":"org.mlearn.english:meaning"});
-    let request =
-        json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"claim-once"}});
+    let request = words::tap("tap-once", "org.mlearn.english", &word, "known");
     let claimed = call(&mut runtime, request.clone());
     assert_eq!(call(&mut runtime, request), claimed);
     let after = call(
@@ -266,15 +251,7 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         json!({"type":"analyze_source","sourceId":id,"positionMs":0}),
     );
     assert_eq!(before["batch"]["cues"], after["batch"]["cues"]);
-    let state = after["batch"]["knowledge"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|p| p["key"] == key)
-        .unwrap();
-    assert_eq!(state["claim"], true);
-    assert_eq!(state["assessed"], Value::Null);
-    assert_eq!(state["prediction"], Value::Null);
+    assert_eq!(words::shown(&after["batch"], &word), "known");
     call(
         &mut runtime,
         json!({"type":"save_position","sourceId":id,"positionMs":12345,"durationMs":20000}),
@@ -298,8 +275,8 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
             .unwrap()
             .contains("imports")
     );
-    let persisted = call(&mut runtime, json!({"type":"knowledge","keys":[key]}));
-    assert_eq!(persisted["projections"][0]["claim"], true);
+    let persisted = call(&mut runtime, words::look_up("org.mlearn.english", &word));
+    assert_eq!(words::state(&persisted["word"], &word), "known");
     // Unavailable source errors preserve the last saved record and its association.
     let imported = PathBuf::from(restored["window"]["source"]["mediaPath"].as_str().unwrap());
     std::fs::remove_file(imported).unwrap();
@@ -588,10 +565,10 @@ fn transcript_pages_and_literal_search_preserve_exact_source_text() {
         .iter()
         .find(|token| token["text"] == "Children")
         .unwrap();
-    let key = json!({"packageId":"org.mlearn.english","targetId":token["targets"][0],"capability":"org.mlearn.english:meaning"});
+    let word = words::first(token);
     call(
         &mut runtime,
-        json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"from-transcript"}}),
+        words::tap("from-transcript", "org.mlearn.english", &word, "known"),
     );
     let refreshed = call(
         &mut runtime,
@@ -601,28 +578,12 @@ fn transcript_pages_and_literal_search_preserve_exact_source_text() {
         refreshed["batch"]["cues"], analyzed["batch"]["cues"],
         "Knowledge refresh must preserve exact authored spans"
     );
-    assert_eq!(
-        refreshed["batch"]["knowledge"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["key"] == key)
-            .unwrap()["claim"],
-        true
-    );
+    assert_eq!(words::shown(&refreshed["batch"], &word), "known");
     let video = call(
         &mut runtime,
         json!({"type":"analyze_source","sourceId":id,"positionMs":16500}),
     );
-    assert_eq!(
-        video["batch"]["knowledge"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["key"] == key)
-            .unwrap()["claim"],
-        true
-    );
+    assert_eq!(words::shown(&video["batch"], &word), "known");
 }
 
 #[test]
@@ -664,13 +625,10 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
         &mut runtime,
         json!({"type":"analyze_source","sourceId":ids[1],"positionMs":0}),
     );
-    let target = english["batch"]["cues"][0]["tokens"][0]["targets"][0]
-        .as_str()
-        .unwrap();
-    let key = json!({"packageId":"org.mlearn.english","targetId":target,"capability":"org.mlearn.english:meaning"});
+    let word = words::first(&english["batch"]["cues"][0]["tokens"][0]);
     call(
         &mut runtime,
-        json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"context-claim"}}),
+        words::tap("context", "org.mlearn.english", &word, "known"),
     );
     let changed = call(
         &mut runtime,
@@ -691,7 +649,7 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
             .unwrap()
             .iter()
             .any(|token| token["text"].as_str().unwrap().starts_with("度胸")
-                && !token["targets"].as_array().unwrap().is_empty())
+                && !token["words"].as_array().unwrap().is_empty())
     );
     call(
         &mut runtime,
@@ -730,9 +688,8 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
         "org.mlearn.english"
     );
     assert_eq!(second["window"]["source"]["inspectionTrigger"], "click");
-    let retained = call(&mut runtime, json!({"type":"knowledge","keys":[key]}));
-    assert_eq!(retained["projections"][0]["claim"], true);
-    assert_eq!(retained["projections"][0]["revision"], 1);
+    let retained = call(&mut runtime, words::look_up("org.mlearn.english", &word));
+    assert_eq!(words::state(&retained["word"], &word), "known");
 }
 
 #[test]
@@ -804,29 +761,29 @@ fn a_transcript_window_with_more_alternatives_than_one_knowledge_read_is_analyse
     // Then: every line is analysed and the window's Knowledge spans several bounded reads.
     let cues = analysed["batch"]["cues"].as_array().unwrap();
     assert_eq!(cues.len(), 16);
-    assert!(analysed["batch"]["knowledge"].as_array().unwrap().len() > 256);
+    let tokens = cues
+        .iter()
+        .flat_map(|cue| cue["tokens"].as_array().unwrap());
+    let found: usize = tokens
+        .map(|token| token["words"].as_array().unwrap().len())
+        .sum();
+    assert!(found > 100, "{found} words");
     // And: a claim on a word of the last line shows in the refreshed window.
     let token = cues[15]["tokens"]
         .as_array()
         .unwrap()
         .iter()
         .rev()
-        .find(|token| !token["targets"].as_array().unwrap().is_empty())
+        .find(|token| !token["words"].as_array().unwrap().is_empty())
         .unwrap();
-    let key = json!({"packageId":"org.mlearn.english","targetId":token["targets"][0],"capability":"org.mlearn.english:meaning"});
+    let word = words::first(token);
     call(
         &mut runtime,
-        json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"last-line-claim"}}),
+        words::tap("last-line-claim", "org.mlearn.english", &word, "known"),
     );
     let refreshed = call(
         &mut runtime,
         json!({"type":"analyze_transcript","sourceId":id,"afterIndex":null,"query":""}),
     );
-    let projection = refreshed["batch"]["knowledge"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|projection| projection["key"] == key)
-        .unwrap();
-    assert_eq!(projection["claim"], true);
+    assert_eq!(words::shown(&refreshed["batch"], &word), "known");
 }

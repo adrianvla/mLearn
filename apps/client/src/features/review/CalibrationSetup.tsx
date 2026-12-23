@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import type { CollectionFilter, LanguageDescription, PluginSummary, ReviewMode } from '@mlearn/contracts';
+import type { CollectionFilter, Description, PluginSummary, ReviewMode } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Row, SettingRow, Stack } from '@mlearn/ui/layout';
@@ -24,7 +24,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
 }) {
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [packageId, setPackageId] = useState(initialPackageId);
-  const [description, setDescription] = useState<LanguageDescription | null>(null);
+  const [description, setDescription] = useState<Description | null>(null);
   const [capability, setCapability] = useState('');
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<CollectionFilter>({ kind: 'all', filters: [] });
@@ -48,7 +48,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
     void (async () => {
       const snapshot = await client.snapshot();
       if (owner.current !== scope) return;
-      const available = snapshot.installedPlugins.filter(item => item.capabilities.includes('learning.probes.v2'));
+      const available = snapshot.installedPlugins.filter(item => item.capabilities.includes('ask'));
       setPackages(available);
       if (!packageId) { setPackageId(available[0]?.id ?? ''); return; }
       const language = await client.describeLanguage(packageId);

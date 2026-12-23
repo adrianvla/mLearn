@@ -65,3 +65,23 @@ record!(
         minutes_east: i32,
     }
 );
+
+record!(
+    /// The items near this one, a page at a time.
+    RelatedQuery { word: WordQuery, after: Option<String> }
+);
+record!(
+    /// Why an item is on the page. It says nothing about what the learner knows.
+    RelatedBridge {
+        /// In the package's own words.
+        label: String,
+        from: LinkEnd,
+        to: LinkEnd,
+    }
+);
+record!(RelatedPage {
+    word: Word,
+    related: Vec<Word>,
+    bridges: Vec<RelatedBridge>,
+    next: Option<String>,
+});

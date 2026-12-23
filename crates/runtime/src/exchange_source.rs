@@ -1,4 +1,4 @@
-//! Reads an exchange source (folder or archive) within fixed bounds and stages what an import
+//! Reads an exchange archive within fixed bounds and stages what an import
 //! needs into a private directory. The source itself is only ever opened for reading.
 use crate::{execution::Failure, media_format};
 use mlearn_core::{
@@ -24,9 +24,17 @@ pub(crate) struct StagedMedia {
 impl StagedMedia {
     /// The file at `path` when its bytes are media a Material can hold. Anything else counts as
     /// absent, so the item it belongs to is kept and the file is reported missing.
-    pub fn supported(path: PathBuf, kind: MaterialMediaKind, name: String) -> Result<Option<Self>, Failure> {
+    pub fn supported(
+        path: PathBuf,
+        kind: MaterialMediaKind,
+        name: String,
+    ) -> Result<Option<Self>, Failure> {
         let mut header = Vec::new();
-        fs::File::open(&path).map_err(io)?.take(16).read_to_end(&mut header).map_err(io)?;
+        fs::File::open(&path)
+            .map_err(io)?
+            .take(16)
+            .read_to_end(&mut header)
+            .map_err(io)?;
         if media_format::mime(&header, kind).is_ok() {
             return Ok(Some(Self { path, kind, name }));
         }
@@ -120,42 +128,42 @@ pub(crate) fn media_kind(name: &str) -> Option<MaterialMediaKind> {
     let extension = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
         "jpg" | "jpeg" | "png" | "gif" | "webp" => Some(MaterialMediaKind::Image),
-        "mp3" | "ogg" | "oga" | "wav" | "m4a" | "opus" | "flac" | "aac" => Some(MaterialMediaKind::Audio),
+        "mp3" | "ogg" | "oga" | "wav" | "m4a" | "opus" | "flac" | "aac" => {
+            Some(MaterialMediaKind::Audio)
+        }
         "mp4" | "webm" | "mov" | "m4v" => Some(MaterialMediaKind::Video),
         _ => None,
     }
 }
 
-pub(crate) enum Source {
-    Folder(PathBuf),
-    Archive {
-        archive: zip::ZipArchive<fs::File>,
-        expanded: u64,
-    },
+pub(crate) struct Source {
+    archive: zip::ZipArchive<fs::File>,
+    expanded: u64,
 }
 
 impl Source {
     pub fn open(path: &Path) -> Result<Self, Failure> {
         let metadata = fs::metadata(path).map_err(|_| rejected("The file can't be opened"))?;
-        if metadata.is_dir() {
-            return Ok(Self::Folder(path.into()));
+        if !metadata.is_file() {
+            return Err(rejected("This file is not a supported export"));
         }
-        if !metadata.is_file() || metadata.len() > EXCHANGE_ARCHIVE_BYTES {
+        if metadata.len() > EXCHANGE_ARCHIVE_BYTES {
             return Err(rejected("The file is too large to import"));
         }
         let file = fs::File::open(path).map_err(|_| rejected("The file can't be opened"))?;
-        let archive = zip::ZipArchive::new(file).map_err(|_| rejected("This file is not a supported export"))?;
+        let archive = zip::ZipArchive::new(file)
+            .map_err(|_| rejected("This file is not a supported export"))?;
         if archive.len() > EXCHANGE_ENTRIES {
             return Err(rejected("The archive holds too many files"));
         }
-        Ok(Self::Archive { archive, expanded: 0 })
+        Ok(Self {
+            archive,
+            expanded: 0,
+        })
     }
 
     pub fn contains(&mut self, name: &str) -> bool {
-        match self {
-            Self::Folder(root) => root.join(name).is_file(),
-            Self::Archive { archive, .. } => archive.index_for_name(name).is_some(),
-        }
+        self.archive.index_for_name(name).is_some()
     }
 
     /// Copies one named entry to `destination`, enforcing the per-entry, ratio and total bounds
@@ -168,12 +176,13 @@ impl Source {
     /// nothing else. Silence and plain pictures compress far beyond the ratio, and the limit
     /// already bounds what one file can take.
     pub fn media(&mut self, name: &str, destination: &Path, limit: u64) -> Result<bool, Failure> {
-        let size = match self {
-            Self::Folder(root) => fs::metadata(root.join(name)).map_or(0, |file| file.len()),
-            Self::Archive { archive, .. } => match archive.index_for_name(name) {
-                Some(index) => archive.by_index(index).map_err(|_| rejected("The archive is damaged"))?.size(),
-                None => 0,
-            },
+        let size = match self.archive.index_for_name(name) {
+            Some(index) => self
+                .archive
+                .by_index(index)
+                .map_err(|_| rejected("The archive is damaged"))?
+                .size(),
+            None => 0,
         };
         if size > limit {
             return Ok(false);
@@ -181,14 +190,22 @@ impl Source {
         self.copy(name, destination, limit, false)
     }
 
-    fn copy(&mut self, name: &str, destination: &Path, limit: u64, bounded_ratio: bool) -> Result<bool, Failure> {
+    fn copy(
+        &mut self,
+        name: &str,
+        destination: &Path,
+        limit: u64,
+        bounded_ratio: bool,
+    ) -> Result<bool, Failure> {
         let limit = limit.min(EXCHANGE_ENTRY_BYTES);
         let output = |reader: &mut dyn Read, compressed: Option<u64>| -> Result<u64, Failure> {
             let mut file = fs::File::create(destination).map_err(io)?;
             let mut buffer = [0u8; 65536];
             let mut written = 0u64;
             loop {
-                let count = reader.read(&mut buffer).map_err(|_| rejected("The archive is damaged"))?;
+                let count = reader
+                    .read(&mut buffer)
+                    .map_err(|_| rejected("The archive is damaged"))?;
                 if count == 0 {
                     break;
                 }
@@ -206,41 +223,36 @@ impl Source {
             }
             Ok(written)
         };
-        match self {
-            Self::Folder(root) => {
-                let path = root.join(name);
-                if !path.is_file() || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
-                    return Ok(false);
-                }
-                let mut file = fs::File::open(path).map_err(io)?;
-                output(&mut file, None)?;
-                Ok(true)
-            }
-            Self::Archive { archive, expanded } => {
-                let Some(index) = archive.index_for_name(name) else {
-                    return Ok(false);
-                };
-                let mut entry = archive.by_index(index).map_err(|_| rejected("The archive is damaged"))?;
-                if entry.size() > limit {
-                    return Err(rejected("A file in the archive exceeds the size limit"));
-                }
-                let compressed = bounded_ratio.then_some(entry.compressed_size());
-                let written = output(&mut entry, compressed)?;
-                *expanded += written;
-                if *expanded > EXCHANGE_EXPANDED_BYTES {
-                    return Err(rejected("The archive expands beyond the import limit"));
-                }
-                Ok(true)
-            }
+        let Some(index) = self.archive.index_for_name(name) else {
+            return Ok(false);
+        };
+        let mut entry = self
+            .archive
+            .by_index(index)
+            .map_err(|_| rejected("The archive is damaged"))?;
+        if entry.size() > limit {
+            return Err(rejected("A file in the archive exceeds the size limit"));
         }
+        let compressed = bounded_ratio.then_some(entry.compressed_size());
+        self.expanded += output(&mut entry, compressed)?;
+        if self.expanded > EXCHANGE_EXPANDED_BYTES {
+            return Err(rejected("The archive expands beyond the import limit"));
+        }
+        Ok(true)
     }
 
-    pub fn text(&mut self, name: &str, staging: &Path, limit: u64) -> Result<Option<String>, Failure> {
+    pub fn text(
+        &mut self,
+        name: &str,
+        staging: &Path,
+        limit: u64,
+    ) -> Result<Option<String>, Failure> {
         let path = staging.join(format!("text-{:x}", Sha256::digest(name.as_bytes())));
         if !self.extract(name, &path, limit)? {
             return Ok(None);
         }
-        let text = fs::read_to_string(&path).map_err(|_| rejected("The archive holds unreadable text"))?;
+        let text =
+            fs::read_to_string(&path).map_err(|_| rejected("The archive holds unreadable text"))?;
         fs::remove_file(&path).map_err(io)?;
         Ok(Some(text))
     }
@@ -261,7 +273,11 @@ pub(crate) fn source_id(path: &Path) -> Result<String, Failure> {
         .map_or(0, |duration| duration.as_nanos());
     Ok(format!(
         "{:x}",
-        Sha256::digest(format!("{}\u{0}{}\u{0}{modified}", canonical.display(), metadata.len()))
+        Sha256::digest(format!(
+            "{}\u{0}{}\u{0}{modified}",
+            canonical.display(),
+            metadata.len()
+        ))
     )[..32]
         .to_owned())
 }

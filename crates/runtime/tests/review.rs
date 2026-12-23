@@ -18,10 +18,7 @@ fn open(root: &Path, packages: bool) -> Runtime {
             .filter(|m| m.id == "org.mlearn.english")
             .map(|manifest| {
                 assert!(
-                    manifest
-                        .capabilities
-                        .iter()
-                        .any(|c| c == "learning.probes.v1"),
+                    manifest.capabilities.iter().any(|c| c == "ask"),
                     "Rebuild the actual Review package fixture before running this owner suite"
                 );
                 BundledPlugin {

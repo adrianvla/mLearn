@@ -3,11 +3,12 @@
 use crate::{Installed, Runtime};
 use crate::{
     execution::{Cancellation, Failure},
+    guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
 };
 use mlearn_core::{
-    CollectionCatalogPage, CollectionCatalogRequest, CollectionPreparationCommand,
-    CollectionPreparationPhase, CollectionPreparationStatus, Response,
+    CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
+    CollectionPreparationStatus, CollectionTarget, Response, package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -177,29 +178,15 @@ impl Transfer {
         after: Option<String>,
     ) -> Result<CollectionCatalogPage, Failure> {
         let _admission = guest.lock().map_err(|_| poisoned())?;
-        let cancellation = self.cancellation();
-        let request = CollectionCatalogRequest { after, limit: 24 };
-        let value = cancellation.invoke(
-            package,
-            "collection.targets.v1",
-            serde_json::to_value(request).map_err(|error| Failure::Operation(error.to_string()))?,
-        )?;
-        let page: CollectionCatalogPage =
-            serde_json::from_value(value).map_err(|error| Failure::Operation(error.to_string()))?;
-        if page.items.len() > 24
-            || (page.total == 0 && (!page.items.is_empty() || page.next.is_some()))
-        {
-            return Err(Failure::Operation("Invalid package catalog window".into()));
+        catalog_page(&self.work(package), after)
+    }
+
+    fn work(&self, package: &Installed) -> LanguageWork {
+        LanguageWork {
+            package: package.clone(),
+            cancellation: self.cancellation(),
+            action: LanguageAction::Describe,
         }
-        for item in &page.items {
-            cancellation.check()?;
-            crate::linguistic::validate(
-                &item.summary.presentation,
-                &item.summary.headword,
-                &package.manifest.id,
-            )?;
-        }
-        Ok(page)
     }
 
     fn run(&self, runtime: &Mutex<Runtime>, guest: &GuestGate) -> Result<(), Failure> {
@@ -219,9 +206,9 @@ impl Transfer {
             .ok_or_else(|| Failure::Operation("Install the selected language package".into()))?;
         let description = {
             let _admission = guest.lock().map_err(|_| poisoned())?;
-            crate::language::description(&package, &self.cancellation())?
+            self.work(&package).language()?
         };
-        let metadata = description.catalog.ok_or_else(|| {
+        let metadata = description.catalog.clone().ok_or_else(|| {
             Failure::Operation(
                 "Selected language package does not provide a collection catalog".into(),
             )
@@ -446,6 +433,40 @@ impl Runtime {
     }
 }
 
+/// One page of the package's list, as storage keeps it.
+fn catalog_page(
+    work: &LanguageWork,
+    after: Option<String>,
+) -> Result<CollectionCatalogPage, Failure> {
+    let request = LinksRequest::Page { after, limit: 64 };
+    let page = work.links(&*work.language()?, &request)?;
+    let total = page.total.ok_or_else(|| {
+        Failure::Operation("The language package does not say how long its list is".into())
+    })?;
+    if total == 0 && (!page.items.is_empty() || page.next.is_some()) {
+        return Err(Failure::Operation("Invalid package catalog window".into()));
+    }
+    let listed = page.items.iter().map(|item| {
+        let listed = item
+            .listed
+            .clone()
+            .ok_or_else(|| Failure::Operation("A listed item has no place in the list".into()))?;
+        Ok(CollectionTarget {
+            summary: item.into(),
+            kind: listed.kind,
+            main: item.main.clone(),
+            scopes: listed.scopes,
+            levels: listed.levels,
+            extensions: std::collections::BTreeMap::new(),
+        })
+    });
+    Ok(CollectionCatalogPage {
+        items: listed.collect::<Result<_, Failure>>()?,
+        next: page.next,
+        total,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -498,6 +519,16 @@ mod tests {
             )
             .unwrap(),
         )
+    }
+
+    fn first_page(executor: &RuntimeExecutor, package: &str) -> mlearn_core::CollectionCatalogPage {
+        let package = executor.runtime.lock().unwrap().installed[package].clone();
+        let work = LanguageWork {
+            package,
+            cancellation: Cancellation::durable(),
+            action: LanguageAction::Describe,
+        };
+        catalog_page(&work, None).unwrap()
     }
 
     fn call(executor: &RuntimeExecutor, request: Request) -> Response {
@@ -625,17 +656,7 @@ mod tests {
         ) else {
             panic!("Expected actual package metadata");
         };
-        let Response::PluginResult { output } = call(
-            &executor,
-            Request::InvokePlugin {
-                plugin_id: package_id.into(),
-                capability: "collection.targets.v1".into(),
-                input: serde_json::json!({"after":null,"limit":1}),
-            },
-        ) else {
-            panic!("Expected actual package targets");
-        };
-        let page: CollectionCatalogPage = serde_json::from_value(output).unwrap();
+        let page = first_page(&executor, package_id);
         let target = page.items[0].clone();
         let Response::Entry {
             entry,
@@ -681,7 +702,7 @@ mod tests {
         let key = KnowledgeKey {
             package_id: package_id.into(),
             target_id: entry.target_id.clone(),
-            capability: target.capabilities[0].clone(),
+            capability: target.main.keys().next().unwrap().clone(),
         };
         assert!(matches!(
             call(
@@ -785,18 +806,7 @@ mod tests {
         ) else {
             panic!("Expected actual package metadata");
         };
-        let Response::PluginResult { output } = call(
-            &executor,
-            Request::InvokePlugin {
-                plugin_id: package_id.into(),
-                capability: "collection.targets.v1".into(),
-                input: serde_json::json!({"after":null,"limit":1}),
-            },
-        ) else {
-            panic!("Expected an actual package target page");
-        };
-        let page: CollectionCatalogPage = serde_json::from_value(output).unwrap();
-        assert_eq!(page.items.len(), 1);
+        let page = first_page(&executor, package_id);
         let target = page.items[0].clone();
         let Response::Entry {
             entry,
@@ -1106,7 +1116,7 @@ mod tests {
             command_id: "prepare-first".into(),
             package_id: "org.mlearn.english".into(),
         };
-        std::thread::scope(|scope| {
+        let first = std::thread::scope(|scope| {
             let (committed, release) = executor.observe_collection();
             let worker = scope.spawn(|| {
                 call(
@@ -1116,7 +1126,8 @@ mod tests {
                     },
                 )
             });
-            assert_eq!(committed.recv_timeout(Duration::from_secs(10)).unwrap(), 24);
+            let first = committed.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert!(first > 0);
 
             // When cancellation is acknowledged while the task is between pages.
             let replay = status(call(
@@ -1126,7 +1137,7 @@ mod tests {
                 },
             ))
             .unwrap();
-            assert_eq!(replay.processed, 24);
+            assert_eq!(replay.processed, first);
             assert_eq!(replay.phase, CollectionPreparationPhase::Preparing);
             let cancelled = status(call(
                 &executor,
@@ -1141,7 +1152,8 @@ mod tests {
 
             // Then no next page publishes after that acknowledgement.
             assert_eq!(finished.phase, CollectionPreparationPhase::Cancelled);
-            assert_eq!(finished.processed, 24);
+            assert_eq!(finished.processed, first);
+            first
         });
         drop(executor);
 
@@ -1158,7 +1170,7 @@ mod tests {
             Response::Collection {
                 result: CollectionResult::Preparing { processed, .. },
             } => {
-                assert_eq!(processed, 24);
+                assert_eq!(processed, first);
             }
             other => panic!("Expected the persisted preparation, got {other:?}"),
         }
@@ -1178,7 +1190,8 @@ mod tests {
             });
 
             // When resumed, the next committed page starts at the saved cursor.
-            assert_eq!(committed.recv_timeout(Duration::from_secs(10)).unwrap(), 48);
+            let second = committed.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert!(second > first);
             assert!(
                 status(call(
                     &executor,
@@ -1200,7 +1213,7 @@ mod tests {
             // Then an old command cannot cancel the new one or replay its first page.
             let finished = status(worker.join().unwrap()).unwrap();
             assert_eq!(finished.phase, CollectionPreparationPhase::Cancelled);
-            assert_eq!(finished.processed, 48);
+            assert_eq!(finished.processed, second);
         });
     }
 }

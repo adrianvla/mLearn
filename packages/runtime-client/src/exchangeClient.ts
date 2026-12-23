@@ -13,7 +13,7 @@ function list<T>(v: unknown, max: number, item: (value: unknown) => boolean): v 
   return Array.isArray(v) && v.length <= max && v.every(item);
 }
 const optional = (v: unknown, check: (value: unknown) => boolean) => v === null || check(v);
-const formats = ['mlearn_v2', 'mlearn_archive', 'anki'];
+const formats = ['mlearn_archive', 'anki'];
 const reasons = ['unmapped', 'missing_media', 'invalid', 'conflict', 'rejected', 'missing_field'];
 
 const isIssue = (v: unknown): v is ExchangeIssue =>

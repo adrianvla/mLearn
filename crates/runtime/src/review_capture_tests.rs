@@ -107,26 +107,24 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
         .unwrap();
         let package = runtime.installed.get(package_id).unwrap();
         let revision = package.revision().unwrap();
-        assert!(package
-            .manifest
-            .capabilities
-            .iter()
-            .any(|capability| capability == "learning.probes.v2"));
+        assert!(
+            package
+                .manifest
+                .capabilities
+                .iter()
+                .any(|capability| capability == "ask")
+        );
         let work = LanguageWork {
             package: package.clone(),
             cancellation: Cancellation::durable(),
             action: LanguageAction::Describe,
         };
         // When actual guest analysis resolves the target and v2 admits only meaning.
-        let tokens: Vec<Vec<AnalyzedToken>> = serde_json::from_value(
-            work.invoke("text.analyze.v1", json!({"texts":[text]}))
-                .unwrap(),
-        )
-        .unwrap();
+        let tokens = work.analyze_span(text).unwrap();
         let target = tokens
             .iter()
-            .flatten()
-            .flat_map(|token| &token.targets)
+            .flat_map(|token| &token.words)
+            .map(|word| word.item.to_string())
             .next()
             .expect("The real package must resolve its canonical sample");
         let keys = [KnowledgeKey {
@@ -134,15 +132,24 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             target_id: target.clone(),
             capability: format!("{package_id}:meaning"),
         }];
-        let tasks = work.review_tasks(target, &revision, Some(&keys), None).unwrap();
+        let tasks = work
+            .item_questions(
+                &target,
+                Some(std::slice::from_ref(&keys[0].capability)),
+                None,
+            )
+            .unwrap();
         // Then the real native owner receives exact, honest recall without hidden saves.
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].probe.targets.len(), 1);
-        assert_eq!(tasks[0].probe.targets[0].key.as_ref(), Some(&keys[0]));
-        assert!(!tasks[0].probe.supplied.contains(&keys[0]));
-        assert!(tasks[0].task.answer_supplied.contains(&keys[0]));
+        assert_eq!(
+            tasks[0].probe.targets[0].ability.as_ref(),
+            Some(&keys[0].capability)
+        );
+        let tested = &tasks[0].probe.targets[0].link;
+        assert!(!tasks[0].probe.supplied.contains(tested));
+        assert!(tasks[0].task.answer_supplied.contains(tested));
         assert_eq!(tasks[0].task.response_spec, ResponseSpec::SelfReport);
-        assert!(tasks[0].task.validator_id.is_none());
         let command = ReviewCommand::Start {
             start: ReviewStart {
                 command_id: "canonical-start".into(),
@@ -167,7 +174,10 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                 target_id: target.clone()
             }
         );
-        assert_eq!(current.targets[0].key.as_ref(), Some(&keys[0]));
+        assert_eq!(
+            current.targets[0].ability.as_ref(),
+            Some(&keys[0].capability)
+        );
         assert_eq!(
             current.task.as_ref().unwrap().response_spec,
             ResponseSpec::SelfReport
@@ -254,22 +264,26 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             corrected.observations[0].attempt_id,
             evidence.observations[0].attempt_id
         );
-        assert!(runtime
-            .store
-            .materials(&MaterialQuery {
-                query: String::new(),
-                source_id: None,
-                after: None,
-                include_excluded: true,
-            })
-            .unwrap()
-            .items
-            .is_empty());
-        assert!(runtime
-            .store
-            .review_due_materials(None, 0, 1)
-            .unwrap()
-            .is_empty());
+        assert!(
+            runtime
+                .store
+                .materials(&MaterialQuery {
+                    query: String::new(),
+                    source_id: None,
+                    after: None,
+                    include_excluded: true,
+                })
+                .unwrap()
+                .items
+                .is_empty()
+        );
+        assert!(
+            runtime
+                .store
+                .review_due_materials(None, 0, 1)
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 
@@ -279,38 +293,34 @@ fn partial_task_scope_retains_real_disclosures_without_testing_sibling_capabilit
     let directory = NativeTestProfile::new();
     let runtime = super::tests::runtime_with_package(directory.path());
     let package = runtime.installed.get(PACKAGE).unwrap();
-    let revision = package.revision().unwrap();
     let work = LanguageWork {
         package: package.clone(),
         cancellation: Cancellation::durable(),
         action: LanguageAction::Describe,
     };
-    for capability in ["grammar-form", "grammar-meaning", "grammar-recall"] {
-        let keys = [KnowledgeKey {
-            package_id: PACKAGE.into(),
-            target_id: TARGET.into(),
-            capability: format!("{PACKAGE}:{capability}"),
-        }];
-        // When the real guest generates exactly the requested direction.
-        let tasks = work.review_tasks(TARGET, &revision, Some(&keys), None).unwrap();
-        // Then tested scope stays narrow while honest sibling disclosure survives.
-        assert_eq!(tasks.len(), 1);
-        assert_eq!(tasks[0].probe.targets.len(), 1);
-        assert_eq!(tasks[0].probe.targets[0].key.as_ref(), Some(&keys[0]));
-        assert_eq!(tasks[0].task.answer_supplied.len(), 3);
-        assert!(tasks[0].probe.supplied.iter().all(|key| key != &keys[0]));
+    for (capability, questions) in [("grammar-form", 2), ("grammar-meaning", 1)] {
+        let ability = [format!("{PACKAGE}:{capability}")];
+        // When the real guest makes the questions about exactly that ability.
+        let asked = work.item_questions(TARGET, Some(&ability), None).unwrap();
+        // Then only it is tested, and what an answer shows of the other end is kept.
+        assert_eq!(asked.len(), questions);
+        for question in asked {
+            let [tested] = question.probe.targets.as_slice() else {
+                panic!("one tested part")
+            };
+            assert_eq!(tested.ability.as_ref(), ability.first());
+            assert_eq!(question.task.answer_supplied.len(), 2);
+            assert_eq!(question.probe.supplied.len(), 1);
+            assert!(!question.probe.supplied.contains(&tested.link));
+        }
     }
     // Unsupported and foreign keys cannot become admitted work.
     for (target, capability) in [
         (TARGET, "meaning"),
         ("org.mlearn.english:grammar/unregistered", "grammar-form"),
     ] {
-        let keys = [KnowledgeKey {
-            package_id: PACKAGE.into(),
-            target_id: target.into(),
-            capability: format!("{PACKAGE}:{capability}"),
-        }];
-        assert!(work.review_tasks(TARGET, &revision, Some(&keys), None).is_err());
+        let ability = [format!("{PACKAGE}:{capability}")];
+        assert!(work.item_questions(target, Some(&ability), None).is_err());
     }
 }
 
@@ -348,16 +358,18 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
     let Response::Review { commit } = result else {
         panic!("Expected captured validation, received {result:?}")
     };
-    assert!(commit
-        .session
-        .encounter
-        .as_ref()
-        .unwrap()
-        .capture
-        .as_ref()
-        .unwrap()
-        .feedback
-        .is_none());
+    assert!(
+        commit
+            .session
+            .encounter
+            .as_ref()
+            .unwrap()
+            .capture
+            .as_ref()
+            .unwrap()
+            .feedback
+            .is_none()
+    );
     let result: Response = serde_json::from_str(
         &executor.execute(
             &json!({
@@ -388,8 +400,8 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
         }
     );
     assert_eq!(
-        saved.feedback.as_ref().unwrap().outcomes[0].result,
-        ValidationResult::Accepted
+        saved.feedback.as_ref().unwrap().parts[0].got,
+        history::Got::Right
     );
     let result: Response = serde_json::from_str(
         &executor.execute(
@@ -583,8 +595,8 @@ fn validation_cancel_wakes_queued_work_without_unlocking_unrelated_guest() {
 
 #[test]
 fn validation_cancel_drains_actual_guest_result_before_capacity_and_retry() {
-    use crate::execution::bounded_read_tests::observe_cancel_join;
     use crate::execution::bounded_read_tests::HeldOperation;
+    use crate::execution::bounded_read_tests::observe_cancel_join;
     use std::sync::Arc;
     use std::{sync::mpsc, thread, time::Duration};
     // Given actual package output held before publication, with both slots charged.
@@ -710,8 +722,8 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
         }
     );
     assert_eq!(
-        saved.feedback.as_ref().unwrap().outcomes[0].result,
-        ValidationResult::Accepted
+        saved.feedback.as_ref().unwrap().parts[0].got,
+        history::Got::Right
     );
     let submit = ReviewCommand::Submit {
         mutation: mutation(&revealed, "submit"),
@@ -719,7 +731,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
             encounter_id: encounter.id.clone(),
             capture_id: Some(saved.id.clone()),
             grades: vec![ReviewGrade {
-                target_id: "answer".into(),
+                target_id: encounter.targets[0].id.clone(),
                 quality: Some(AttemptQuality::Missed),
                 method: ResponseMethod::Remembered,
                 easy: false,
@@ -770,23 +782,23 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             Some(TaskResponse::TypedText {
                 text: "never folded".into(),
             }),
-            Some(ValidationResult::Unassessed),
+            Some(history::Got::Unjudged),
         ),
         (
             "grammar-meaning",
             "contrast",
-            Some(TaskResponse::ChoiceId {
-                id: "negative".into(),
-            }),
-            Some(ValidationResult::Accepted),
+            Some(TaskResponse::ChoiceId { id: "1".into() }),
+            Some(history::Got::Right),
         ),
-        ("grammar-recall", "recall", None, None),
+        ("grammar-form", "recall", None, None),
     ];
     // When actual native capture/Reveal/Submit executes each declared response kind.
     for (index, (capability, suffix, raw, expected)) in cases.into_iter().enumerate() {
         let encounter = session.encounter.as_ref().unwrap();
         let encounter_id = encounter.id.clone();
-        assert_eq!(encounter.probe_id, format!("{TARGET}/{suffix}"));
+        let ability = format!("{PACKAGE}:{capability}");
+        assert_eq!(encounter.targets[0].ability.as_ref(), Some(&ability));
+        let part = encounter.targets[0].id.clone();
         if let Some(raw) = raw {
             if matches!(&raw, TaskResponse::ChoiceId { .. }) {
                 let invalid = ReviewCommand::CaptureResponse {
@@ -824,10 +836,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
                 "Feedback for {suffix} must stay private before Reveal"
             );
         } else {
-            assert!(matches!(
-                encounter.task.as_ref().unwrap().response_spec,
-                ResponseSpec::SelfReport
-            ));
+            assert!(encounter.task.is_none(), "the learner rates this one");
             let invalid = capture(&session, "recall-cannot-validate");
             assert!(matches!(
                 runtime.prepare_review(invalid, Cancellation::durable()),
@@ -843,14 +852,14 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
         );
         let saved = session.encounter.as_ref().unwrap().capture.as_ref();
         assert_eq!(
-            saved.map(|capture| capture.feedback.as_ref().unwrap().outcomes[0].result),
+            saved.map(|capture| capture.feedback.as_ref().unwrap().parts[0].got),
             expected
         );
         let response = ReviewResponse {
             encounter_id,
             capture_id: saved.map(|capture| capture.id.clone()),
             grades: vec![ReviewGrade {
-                target_id: "answer".into(),
+                target_id: part,
                 quality: Some(AttemptQuality::Fluent),
                 method: ResponseMethod::Remembered,
                 easy: false,
@@ -876,7 +885,9 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             })
             .unwrap();
         assert_eq!(evidence.projection.assessed, None);
-        assert_eq!(evidence.observations.len(), 1);
+        // The form was asked twice, typed and from memory.
+        let times = if suffix == "recall" { 2 } else { 1 };
+        assert_eq!(evidence.observations.len(), times);
         assert_eq!(
             evidence.observations[0].capture.is_some(),
             expected.is_some()
@@ -945,7 +956,7 @@ fn pause_after_real_validation_rejects_late_publication_then_resume_retries() {
     };
     let mut output = work.run().unwrap();
     assert!(
-        matches!(&output, GuestOutput::Validation(result) if result.outcomes[0].result == ValidationResult::Accepted)
+        matches!(&output, GuestOutput::Validation(result) if result.parts[0].got == history::Got::Right)
     );
     // When Pause commits before that result can publish.
     let paused = execute(

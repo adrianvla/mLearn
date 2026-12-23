@@ -145,6 +145,7 @@ record!(
 
 choice!(
     /// Weakest first, so that the weakest of several results is the smallest.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Got {
         Wrong,
         /// Only some of what was asked was right.

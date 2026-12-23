@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LinguisticPresentation, TextColoring } from '@mlearn/contracts';
-import { wordColor } from '@mlearn/ui/word-color';
+import { spokenState, wordColor } from '@mlearn/ui/word-color';
 
 const contour = (color: string | null) => ({ id: color ?? 'none', reading: 'あ', units: [{ text: 'あ', height: 1 }],
   followingHeight: null, label: 'Fixture', color, attribution: 'Fixture' });
@@ -14,10 +14,11 @@ const pitch: TextColoring = { layers: [{ property: 'contour', weight: 1 }], know
 test('a word takes its declared layer color as ink, faded once the learner has shown it', () => {
   // 40% of #FF0000 over #FFFFFF text.
   assert.equal(wordColor(pitch, word([contour('#ff0000')]), 'untracked', onBlack), 'rgb(255, 153, 153)');
-  // Shown Knowledge first fades the layer halfway to the text color, then applies the same ink.
-  assert.equal(wordColor(pitch, word([contour('#ff0000')]), 'assessed_known', onBlack), 'rgb(255, 204, 204)');
-  // A prediction is not shown Knowledge.
-  assert.equal(wordColor(pitch, word([contour('#ff0000')]), 'predicted_known', onBlack), 'rgb(255, 153, 153)');
+  // Known first fades the layer halfway to the text color, then applies the same ink, whoever it comes from.
+  for (const status of ['known', 'inferred_known'])
+    assert.equal(wordColor(pitch, word([contour('#ff0000')]), status, onBlack), 'rgb(255, 204, 204)');
+  for (const status of ['unknown', 'inferred_unknown'])
+    assert.equal(wordColor(pitch, word([contour('#ff0000')]), status, onBlack), 'rgb(255, 153, 153)');
 });
 
 test('layers blend by weight and only properties a word carries count', () => {
@@ -52,4 +53,9 @@ test('a coloured word keeps 4.5:1 against its surface by moving toward the neutr
   assert.ok(green > red && green > blue, color);
   // A colour that already reads is left alone.
   assert.equal(wordColor(full, word([contour('#0000ff')]), 'untracked', onWhite), 'rgb(0, 0, 255)');
+});
+
+test('a screen reader hears where a state comes from, as the screen shows it', () => {
+  assert.deepEqual(['known', 'inferred_known', 'unknown', 'inferred_unknown', 'untracked'].map(spokenState),
+    ['known', 'known?', 'unknown', 'unknown?', 'untracked']);
 });

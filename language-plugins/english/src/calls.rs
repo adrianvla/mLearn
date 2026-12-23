@@ -1,10 +1,11 @@
 //! The five calls of the package contract.
 use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates};
 use mlearn_core::{
+    Capability, CollectionDescription,
     history::Dot,
     package::{
-        AskPage, AskRequest, Bridge, Description, Found, FoundItem, Item, LinksPage, LinksRequest,
-        ReadPage, ReadRequest,
+        AskPage, AskRequest, Bridge, BridgeKind, Description, Found, FoundItem, Item, LinksPage,
+        LinksRequest, ReadPage, ReadRequest,
     },
 };
 use mlearn_language_sdk::{
@@ -13,7 +14,10 @@ use mlearn_language_sdk::{
     serde_json::{self, Value},
 };
 use serde::{Serialize, de::DeserializeOwned};
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"];
@@ -21,8 +25,10 @@ pub(super) const NAMES: [&str; 5] = ["describe", "links", "read", "ask", "check"
 /// keeps it inside the host's budget.
 const PAGE: usize = 8;
 const PAGE_LINKS: usize = 32;
-/// Fewer beside the work of finding the neighbours.
-const NEAR_LINKS: usize = 12;
+/// This many words near another one fit in one call, each with a few of its meanings, the shared
+/// ones first.
+const NEAR: usize = 4;
+const NEAR_MEANINGS: usize = 4;
 const WORDS: &str = "lemma/";
 const MAX_PIECES: usize = 16;
 const MAX_PIECE_BYTES: usize = 2048;
@@ -46,9 +52,22 @@ pub(super) fn describe() -> Result<Description, String> {
         kinds: links::kinds()?,
         abilities: links::abilities()?,
         situations: links::situations(),
+        bridges: vec![BridgeKind {
+            id: "same-meaning".into(),
+            label: "Shares a meaning".into(),
+        }],
         level_scales: None,
         text_coloring: None,
-        catalog: Some(catalog::description()),
+        catalog: Some(CollectionDescription {
+            capabilities: links::abilities()?
+                .into_iter()
+                .map(|ability| Capability {
+                    id: ability.id,
+                    label: ability.label,
+                })
+                .collect(),
+            ..catalog::description()
+        }),
     })
 }
 
@@ -74,19 +93,18 @@ pub(super) fn handle(
     }
 }
 
-/// As many of the words as fit in one call, in order.
+/// As many of the words as fit in one call, in order, and at least one.
 fn inspect_some(
     words: &[Dot],
     seen: &[Dot],
-    enough: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Vec<Item>, String> {
     let (mut items, mut links) = (Vec::new(), 0);
     for word in words.iter().take(PAGE) {
-        if links >= enough {
+        if !items.is_empty() && links + links::count(word, lookup)? > PAGE_LINKS {
             break;
         }
-        let item = links::inspect(word, seen, lookup)?;
+        let item = links::inspect(word, seen, links::MEANINGS, lookup)?;
         links += item.links.len();
         items.push(item);
     }
@@ -106,7 +124,7 @@ fn find(
     };
     match request {
         LinksRequest::Items { items, seen } => {
-            let found = inspect_some(&items, &seen, PAGE_LINKS, lookup)?;
+            let found = inspect_some(&items, &seen, lookup)?;
             let next = items.get(found.len()).map(ToString::to_string);
             Ok(page(found, next, None))
         }
@@ -120,14 +138,23 @@ fn find(
             {
                 return Err("Not a place in this list".into());
             }
+            // The grammar unit comes before the words, on a page of its own.
+            let Some(after) = after else {
+                return Ok(page(
+                    vec![grammar::item()?],
+                    Some(WORDS.into()),
+                    Some(total),
+                ));
+            };
+            let after = Some(after.as_str()).filter(|after| *after != WORDS);
             let limit = usize::try_from(limit).map_err(|error| error.to_string())?;
-            let window = keys(WORDS, after.as_deref(), limit.clamp(1, PAGE))?;
+            let window = keys(WORDS, after, limit.clamp(1, PAGE))?;
             let words = window.keys.iter().map(|key| {
                 let word = key.replacen(WORDS, "wordnet:", 1);
                 Dot::parse(&word).map_err(|error| error.to_string())
             });
             let words = words.collect::<Result<Vec<_>, _>>()?;
-            let mut items = inspect_some(&words, &[], PAGE_LINKS, lookup)?;
+            let items = inspect_some(&words, &[], lookup)?;
             let next = if items.len() < window.keys.len() {
                 items
                     .len()
@@ -136,9 +163,6 @@ fn find(
             } else {
                 window.next
             };
-            if after.is_none() {
-                items.insert(0, grammar::item()?);
-            }
             Ok(page(items, next, Some(total)))
         }
         LinksRequest::Around { item, after } => around(&item, after.as_deref(), lookup),
@@ -151,23 +175,35 @@ fn around(
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<LinksPage, String> {
-    let mut near = BTreeMap::<Dot, Vec<Bridge>>::new();
-    for (other, from, to) in links::same_meaning(item, lookup)? {
-        near.entry(other).or_default().push(Bridge {
-            kind: "same-meaning".into(),
-            from,
-            to,
-            helps: None,
-            confuses: None,
-        });
-    }
-    near.retain(|other, _| after.is_none_or(|after| other.as_str() > after));
-    let words: Vec<_> = near.keys().take(PAGE).cloned().collect();
-    let items = inspect_some(&words, &[], NEAR_LINKS, lookup)?;
+    let near = links::same_meaning(item, after, lookup)?;
+    let words = near.keys().take(NEAR).map(|word| Dot::parse(word));
+    let words = words.collect::<Result<Vec<_>, _>>();
+    let words = words.map_err(|error| error.to_string())?;
+    // The shared meaning comes first, also in a word with many others.
+    let page = near.values().take(NEAR).flatten();
+    let shared: BTreeSet<_> = page.map(links::Shared::sense).collect::<Result<_, _>>()?;
+    let shared: Vec<_> = shared.into_iter().collect();
+    let items = words
+        .iter()
+        .map(|word| links::inspect(word, &shared, NEAR_MEANINGS, lookup));
+    let items: Vec<_> = items.collect::<Result<_, _>>()?;
     let last = items.last().map(|item| item.item.to_string());
     let next = last.filter(|_| items.len() < near.len());
-    let shown = near.into_values().take(items.len());
-    let bridges = shown.flatten().collect();
+    let mut bridges = Vec::new();
+    for (item, shared) in items.iter().zip(near.values()) {
+        for shared in shared {
+            let (from, to) = shared.ends()?;
+            if item.links.iter().any(|link| link.link == to.link) {
+                bridges.push(Bridge {
+                    kind: "same-meaning".into(),
+                    from,
+                    to,
+                    helps: None,
+                    confuses: None,
+                });
+            }
+        }
+    }
     Ok(LinksPage {
         items,
         bridges,
@@ -238,8 +274,14 @@ fn found_items(
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Vec<FoundItem>, String> {
     let mut items: Vec<FoundItem> = Vec::new();
-    for sense in candidates(word, lookup)? {
-        let (item, form) = links::word_of(&sense)?;
+    let senses = candidates(word, lookup)?;
+    // Common words have dozens of meanings under one name.
+    let mut named = BTreeSet::new();
+    for sense in &senses {
+        if !named.insert(sense.splitn(4, ':').nth(3)) {
+            continue;
+        }
+        let (item, form) = links::word_of(sense)?;
         let dots = [links::form_dot(&form)?, links::sound_dot(&form)?];
         match items.iter_mut().find(|found| found.item == item) {
             Some(found) => {
@@ -272,7 +314,7 @@ fn ask(
         Some(item) => {
             let phrase = own.map(|own| own.phrase.trim());
             let seen = phrase.map(links::form_dot).transpose()?;
-            let item = links::inspect(item, seen.as_slice(), lookup)?;
+            let item = links::inspect(item, seen.as_slice(), links::MEANINGS, lookup)?;
             // A card about another form than the dictionary knows is only the learner's own.
             let known = |link: &mlearn_core::package::ItemLink| {
                 let mut ends = link.ends.values();
@@ -318,7 +360,7 @@ fn ask(
         visible: &visible,
     };
     shared::ask(request, &subject, &|other| {
-        Ok(links::inspect(other, &[], lookup)?.links)
+        Ok(links::inspect(other, &[], links::MEANINGS, lookup)?.links)
     })
 }
 

@@ -1,4 +1,4 @@
-use crate::{StorageError, review_evidence, review_read};
+use crate::{StorageError, review_event::Writing, review_evidence, review_read};
 use mlearn_core::*;
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
@@ -17,8 +17,9 @@ pub(crate) fn submit(
     db: &Connection,
     session: &mut ReviewSession,
     response: &ReviewResponse,
-    now: i64,
+    writing: &Writing<'_>,
 ) -> Result<(), StorageError> {
+    let now = writing.now;
     let encounter = session
         .encounter
         .as_ref()
@@ -42,7 +43,10 @@ pub(crate) fn submit(
     // Every device breaks a tie the same way.
     let superseded = previous.as_ref().is_some_and(|schedule| {
         let answered = schedule.due_at - i64::from(schedule.interval_seconds);
-        let owner = schedule.owner_attempt.as_ref().map(|owner| owner.0.as_str());
+        let owner = schedule
+            .owner_attempt
+            .as_ref()
+            .map(|owner| owner.0.as_str());
         (answered, owner) > (now, Some(attempt.0.as_str()))
     });
     if session.mode.is_scheduled()
@@ -61,6 +65,7 @@ pub(crate) fn submit(
             )),
         )?;
     }
+    writing.answer(&attempt, session, encounter, response, &admission)?;
     review_evidence::observe(db, &attempt, encounter, response, &admission, now)?;
     db.execute(
         "UPDATE review_sessions SET last_attempt=?2 WHERE id=?1",
@@ -78,7 +83,11 @@ pub(crate) fn submit(
     Ok(())
 }
 
-pub(crate) fn undo(db: &Connection, session: &mut ReviewSession) -> Result<(), StorageError> {
+pub(crate) fn undo(
+    db: &Connection,
+    session: &mut ReviewSession,
+    writing: &Writing<'_>,
+) -> Result<(), StorageError> {
     if !session.can_undo {
         return Err(StorageError::Invalid(
             "No recent Review response to undo".into(),
@@ -101,6 +110,7 @@ pub(crate) fn undo(db: &Connection, session: &mut ReviewSession) -> Result<(), S
     let previous: Option<ReviewSchedule> =
         previous.map(|v| serde_json::from_str(&v)).transpose()?;
     let response: ReviewResponse = serde_json::from_str(&response)?;
+    writing.undo(&attempt)?;
     let restored = session.mode.is_scheduled()
         && (current
             .as_ref()
@@ -149,7 +159,7 @@ pub(crate) fn correct(
     db: &Connection,
     session: &mut ReviewSession,
     response: &ReviewResponse,
-    _now: i64,
+    writing: &Writing<'_>,
 ) -> Result<(), StorageError> {
     let encounter = session
         .encounter
@@ -201,6 +211,7 @@ pub(crate) fn correct(
         "UPDATE review_attempts SET active=1,response=?2 WHERE id=?1",
         params![attempt.0, serde_json::to_string(response)?],
     )?;
+    writing.correct(&attempt, &original, response, &admission)?;
     review_evidence::observe(db, &attempt, &original, response, &admission, created)?;
     let suspended: Option<String> = db.query_row(
         "SELECT suspended FROM review_sessions WHERE id=?1",

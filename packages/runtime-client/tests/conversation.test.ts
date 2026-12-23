@@ -15,8 +15,8 @@ const message: ConversationMessage = { id: 'message', conversationId: conversati
   replyTo: null, generationId: null, status: 'complete', sources: [], witnesses: [], integratedFrom: null, delivery: null };
 const batch: ConversationAnalysisBatch = { conversationId: conversation.id, packageId: 'language', packageVersion: '1',
   packageRevision: revision, messages: [{ messageId: message.id, messageRevision: 1, contentRevision: revision,
-    text: message.text, tokens: [{ start: 0, end: 3, text: '猫', targets: ['cat'] }, { start: 3, end: 7, text: '🌱', targets: [] }] }],
-  knowledge: [], annotations: [{ messageId: message.id, tokenStart: 0, status: 'untracked' }] };
+    text: message.text, tokens: [{ start: 0, end: 3, text: '猫', words: [{ item: 'cat', seen: [], link: 'cat>meaning' }] }, { start: 3, end: 7, text: '🌱', words: [] }] }],
+  annotations: [{ messageId: message.id, tokenStart: 0, status: 'untracked' }] };
 const protocolError = (cause: unknown) => cause instanceof RuntimeError && cause.code === 'protocol';
 
 test('contact retry preserves the admitted command and rejects another identity', async () => {

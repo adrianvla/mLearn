@@ -1,6 +1,8 @@
 use crate::{
-    ProfileStore, StorageError, knowledge, material_read::read_material,
-    material_validation::bounded, review_read,
+    ProfileStore, StorageError,
+    events::{self, listed_state_sql},
+    material_read::read_material,
+    material_validation::bounded,
 };
 use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
@@ -151,19 +153,13 @@ impl FilterSql<'_> {
                 let mut seen = BTreeSet::new();
                 let mut values = Vec::with_capacity(states.len());
                 for state in states {
-                    let name = match state {
-                        CollectionKnowledgeState::Untracked => "untracked",
-                        CollectionKnowledgeState::ClaimedKnown => "claimed_known",
-                        CollectionKnowledgeState::ClaimedUnknown => "claimed_unknown",
-                        CollectionKnowledgeState::AssessedKnown => "assessed_known",
-                        CollectionKnowledgeState::AssessedUnknown => "assessed_unknown",
-                    };
+                    let name = state.name();
                     if !seen.insert(name) {
                         return Err(StorageError::Invalid("Duplicate collection state".into()));
                     }
                     values.push(self.bind(name.into()));
                 }
-                let state = knowledge::state_sql("t.package_id", "t.target_id", &capability);
+                let state = listed_state_sql("t.package_id", "t.target_id", &capability);
                 Ok(format!(
                     "(EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id AND f.target_id=t.target_id AND f.capability={capability}) AND ({state}) IN ({}))",
                     values.join(",")
@@ -307,15 +303,16 @@ fn item(
     };
     let mut knowledge = Vec::new();
     if let Some(target) = &target {
-        for capability in &target.capabilities {
-            knowledge.push(review_read::projection(
-                db,
-                &KnowledgeKey {
-                    package_id: package_id.into(),
-                    target_id: target.summary.target_id.clone(),
-                    capability: capability.clone(),
-                },
-            )?);
+        for (ability, link) in &target.main {
+            let state: String = db.query_row(
+                &format!("SELECT {}", listed_state_sql("?1", "?2", "?3")),
+                params![package_id, target.summary.target_id, ability],
+                |r| r.get(0),
+            )?;
+            knowledge.push(LinkState {
+                link: link.clone(),
+                state: serde_json::from_value(serde_json::Value::String(state))?,
+            });
         }
     }
     match material {
@@ -384,6 +381,7 @@ impl ProfileStore {
 
     pub fn collection(&self, query: &CollectionQuery) -> Result<CollectionResult, StorageError> {
         let tx = self.connection.unchecked_transaction()?;
+        events::settle(&tx, &self.names)?;
         let result = read_collection(&tx, query)?;
         tx.commit()?;
         Ok(result)
@@ -498,11 +496,7 @@ fn read_collection_page(
         params_from_iter(&values),
         |r| r.get(0),
     )?;
-    let knowledge_revision: u32 = tx.query_row(
-        "SELECT revision FROM knowledge_revision WHERE id=1",
-        [],
-        |r| r.get(0),
-    )?;
+    let knowledge_revision = events::revision(tx)?;
     let material_revision: u32 = tx.query_row(
         "SELECT revision FROM collection_revision WHERE id=1",
         [],

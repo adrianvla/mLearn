@@ -112,7 +112,7 @@ impl Runtime {
                                 .map_err(|error| Failure::Operation(error.to_string()))?,
                         }
                     }
-                    (LanguageAction::EditMaterial(command), GuestOutput::Entry(_)) => {
+                    (LanguageAction::EditMaterial(command), GuestOutput::Word(_)) => {
                         Response::MaterialWritten {
                             outcome: self.write_material_edit(command)?,
                         }
@@ -161,7 +161,7 @@ impl Runtime {
                     }
                     (LanguageAction::Describe, GuestOutput::Description(description)) => {
                         Response::Language {
-                            description: description.clone(),
+                            description: Box::new(description.as_ref().clone()),
                         }
                     }
                     (LanguageAction::LookUp(_), GuestOutput::Word(item)) => Response::Word {
@@ -178,8 +178,10 @@ impl Runtime {
                             knowledge: self.target_knowledge(&work.package.manifest.id, entry)?,
                         }
                     }
-                    (LanguageAction::Graph(query), GuestOutput::Graph(value)) => {
-                        self.complete_graph(query, &work.package, value)?
+                    (LanguageAction::Related(..), GuestOutput::Related(near)) => {
+                        Response::Related {
+                            page: Box::new(self.complete_related(&work.package, near)?),
+                        }
                     }
                     (LanguageAction::SourcePractice(_), GuestOutput::SourcePractice(items)) => {
                         self.validate_target_practice(
@@ -226,37 +228,32 @@ impl Runtime {
                             ..
                         },
                         GuestOutput::Dictionary(items),
-                    ) => {
-                        Response::Dictionary {
-                            batch: mlearn_core::DictionaryBatch {
-                                source_id: source.id.clone(),
-                                subtitle_revision: source
-                                    .subtitle_revision
-                                    .clone()
-                                    .ok_or(Failure::Cancelled)?,
-                                package_id: source.package_id.clone(),
-                                package_version: source.package_version.clone(),
-                                package_revision: work.package.revision()?,
-                                items: items.clone(),
-                            },
-                        }
-                    }
+                    ) => Response::Dictionary {
+                        batch: mlearn_core::DictionaryBatch {
+                            source_id: source.id.clone(),
+                            subtitle_revision: source
+                                .subtitle_revision
+                                .clone()
+                                .ok_or(Failure::Cancelled)?,
+                            package_id: source.package_id.clone(),
+                            package_version: source.package_version.clone(),
+                            package_revision: work.package.revision()?,
+                            items: items.clone(),
+                        },
+                    },
                     (LanguageAction::Claim(change, clock), GuestOutput::Entry(_)) => {
                         Response::ClaimChanged {
                             projection: self
                                 .store
-                                .admit_claim(change, clock.as_ref().map(|(at, peer)| (*at, peer.as_str())))
+                                .admit_claim(
+                                    change,
+                                    clock.as_ref().map(|(at, peer)| (*at, peer.as_str())),
+                                )
                                 .map_err(|e| Failure::Operation(e.to_string()))?,
                         }
                     }
-                    (
-                        LanguageAction::Analyze(input),
-                        GuestOutput::Analysis {
-                            tokens,
-                            description,
-                        },
-                    ) => {
-                        self.complete_analysis(input, (tokens, description), &work.cancellation)?
+                    (LanguageAction::Analyze(input), GuestOutput::Analysis(tokens)) => {
+                        self.complete_analysis(input, tokens, &work.cancellation)?
                     }
                     (LanguageAction::Invoke { .. }, GuestOutput::Plugin(value)) => {
                         Response::PluginResult {

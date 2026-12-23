@@ -1,10 +1,10 @@
 //! The five package calls with an invented signed language: no writing, two channels in time,
 //! a sign made in two places at once and a mark that is only there because nothing moves.
 use mlearn_core::history::{
-    statements, Event, KnowledgeState, Lineage, LinkEnd, Record, Refused, Standing,
+    Event, KnowledgeState, Lineage, LinkEnd, Record, Refused, Standing, statements,
 };
 use mlearn_core::package::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value).expect("the shape of the contract")
@@ -74,7 +74,11 @@ fn a_language_without_writing_goes_through_all_five_calls_into_a_state() {
     asked.check(&ask_everything()).expect("a question");
     let result: CheckResult =
         parsed(json!({"parts": [{"id": "idea", "got": "right", "reason": "same"}]}));
-    result.check(&asked.questions[0]).expect("a verdict");
+    result.check(["idea"]).expect("a verdict");
+    assert!(
+        result.check(["idea", "sign"]).is_err(),
+        "a part without a verdict"
+    );
 
     let part = &asked.questions[0].parts[0];
     let answer = json!({"k": "answer/1", "at": "review", "rel": {"tide": "1"}, "task": "wave?",

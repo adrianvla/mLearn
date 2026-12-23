@@ -1,3 +1,4 @@
+import { isKnown } from '@mlearn/ui/word-color';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PropsWithChildren, type ReactNode, type RefObject } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
@@ -19,7 +20,6 @@ import { cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, us
 import { useRouter } from 'expo-router';
 import { divider } from '@mlearn/ui/surface';
 
-const known = (status: CaptureCandidate['knowledgeStatus']) => status === 'claimed_known' || status === 'assessed_known';
 
 export function cueTime(milliseconds: number) {
   const seconds = Math.floor(Math.max(0, milliseconds) / 1000);
@@ -148,7 +148,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     try {
       const position = await client.cuePosition(source.id, source.subtitleRevision, cue.index);
       if (current.current !== identity || owner !== generation.current) return;
-      onInspect({ sourceForm: token.displayText ?? token.text, context: cue.text, targets: token.targets, anchor,
+      onInspect({ sourceForm: token.displayText ?? token.text, context: cue.text, words: token.words, anchor,
         sourceAnchor: cueAnchor(source, cue, token, position), packageRevision: prepared?.packageRevision,
         showContext: true, onChanged: refreshAnalysis });
     } catch (cause) {
@@ -159,11 +159,11 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   const captureCandidates: CaptureCandidate[] = [];
   const seen = new Set<string>();
   for (const analyzed of prepared?.cues ?? []) for (const token of analyzed.tokens) {
-    const targetId = token.targets[0];
+    const targetId = token.words[0]?.item;
     const status = prepared?.annotations.find(annotation => annotation.cueIndex === analyzed.cue.index
       && annotation.tokenStart === token.start)?.status ?? 'pending';
     if (!targetId || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(targetId) || captureCandidates.length >= 128
-      || vocabulary && filter === 'hovered' && !token.targets.some(target => hovered.has(target))) continue;
+      || vocabulary && filter === 'hovered' && !token.words.some(word => hovered.has(word.item))) continue;
     seen.add(targetId);
     // The bulk action resolves each selected cue's native media time on demand.
     captureCandidates.push({ key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
@@ -171,7 +171,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
       source: cueAnchor(source, analyzed.cue, token, Math.max(0, analyzed.cue.startMs - source.subtitleOffsetMs)) } });
   }
   // "Unknown first" orders, it does not hide: known words keep their place after the rest (stable sort).
-  if (vocabulary && order === 'unknown') captureCandidates.sort((a, b) => Number(known(a.knowledgeStatus)) - Number(known(b.knowledgeStatus)));
+  if (vocabulary && order === 'unknown') captureCandidates.sort((a, b) => Number(isKnown(a.knowledgeStatus)) - Number(isKnown(b.knowledgeStatus)));
   const meanings = useCandidateMeanings(open && prepared ? ids => client.inspectTargets(source.id, prepared.subtitleRevision,
     prepared.packageRevision, ids).then(batch => batch.items) : null,
     JSON.stringify([prepared?.sourceId, prepared?.subtitleRevision, prepared?.packageRevision]), captureCandidates);
@@ -267,7 +267,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         const locator = candidate.content.source?.locator;
         if (locator?.kind !== 'video') return;
         const analyzed = prepared?.cues.find(cue => cue.cue.index === locator.cueIndex);
-        const token = analyzed?.tokens.find(token => token.targets.includes(candidate.key));
+        const token = analyzed?.tokens.find(token => token.words.some(word => word.item === candidate.key));
         if (analyzed && token) void inspect(analyzed.cue, token, { ...anchor, restoreFocus: () => {
           if (visibleWords.current.has(candidate.key)) anchor.restoreFocus();
           else trigger.current?.focus();

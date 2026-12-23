@@ -11,7 +11,7 @@ use crate::{
 use mlearn_core::{
     ClaimChange, DeviceConflict, DeviceConflictKind, DeviceConflictReason, DevicePeer,
     MaterialContent, MaterialId, ReviewAdmission, ReviewCommand, ReviewSchedule, ReviewStart,
-    ValidationOutput,
+    package::CheckResult,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -236,7 +236,7 @@ struct ReviewApplied {
     admissions: Vec<ReviewAdmission>,
     now: i64,
     /// The package result of a checked answer; the receiving device never checks it again.
-    output: Option<ValidationOutput>,
+    output: Option<CheckResult>,
     schedule: Option<ReviewSchedule>,
     conditions: Option<Value>,
     exhausted: Option<bool>,

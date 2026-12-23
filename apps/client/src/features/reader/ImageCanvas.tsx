@@ -246,10 +246,10 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                         return <div key={region.id} data-ocr-region={region.id}
                             style={{ ...geometry.style, whiteSpace: 'pre', lineHeight: 1,
                                 ...textStyle(region, geometry.width, geometry.height) }}>
-                             {analyzed?.tokens.some(token => token.targets.length) ? analyzed.tokens.map(token => {
+                             {analyzed?.tokens.some(token => token.words.length) ? analyzed.tokens.map(token => {
                                 const selected = selection?.resourceId === page.resourceId && selection.ocrRevision === page.page?.ocrRevision
                                     && selection.regionId === region.id && token.end > selection.start && token.start < selection.end;
-                                return token.targets.length ? <DocumentWord key={token.start} text={token.text} presentation={null}
+                                return token.words.length ? <DocumentWord key={token.start} text={token.text} presentation={null}
                                     hiddenText display={display} sourceStart={token.start} highlighted={selected}
                                     status={page.batch?.annotations.find(item => item.regionId === region.id && item.tokenStart === token.start)?.status ?? 'pending'}
                                     onActivate={value => activate(page.resourceId, region.id, token.start, value)} />

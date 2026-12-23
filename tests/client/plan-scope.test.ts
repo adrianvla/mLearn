@@ -46,7 +46,7 @@ function bundlePlanScreen() {
                   deadline: '2027-07-04', dailyMinutes: 20, revision: 1 };
                 const client = {
                   snapshot: async () => { window.loads += 1;
-                    return { installedPlugins: [{ id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['collection.targets.v1'] }] }; },
+                    return { installedPlugins: [{ id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['links'] }] }; },
                   planGoals: async () => [goal],
                   describeLanguage: async () => ({ catalog: { outcomes: [{ id: 'outcome-1', label: 'Outcome', attribution: null,
                     groups: [{ id: 'group-1', label: 'Group one' }] }] } }),

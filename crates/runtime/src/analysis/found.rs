@@ -1,0 +1,143 @@
+//! Turns what a package found in a text into the words a screen shows.
+use crate::{execution::Failure, guest::LanguageWork, words::Met};
+use mlearn_core::{
+    AnalyzedToken, FoundWord,
+    history::Shown,
+    package::{Found, ReadRequest, Unit},
+};
+use std::collections::BTreeSet;
+
+fn wrong(error: impl std::fmt::Display) -> Failure {
+    Failure::Operation(error.to_string())
+}
+
+/// The whole text, in order. Words the package does not know stay plain. A scattered word is
+/// there at each of its places; one without a length has nothing to show.
+fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
+    let mut places: Vec<_> = found
+        .iter()
+        .flat_map(|found| found.places.iter().map(move |place| (*place, found)))
+        .filter(|((from, to), _)| from < to)
+        .collect();
+    places.sort_by_key(|((from, to), _)| (*from, std::cmp::Reverse(*to)));
+    let plain = |from: u32, to: u32| -> Result<AnalyzedToken, Failure> {
+        let part = text.get(from as usize..to as usize);
+        Ok(AnalyzedToken {
+            start: from,
+            end: to,
+            text: part.ok_or_else(|| wrong("A word cuts a character"))?.into(),
+            words: Vec::new(),
+            display_text: None,
+            presentation: None,
+            nearby_meaning: None,
+        })
+    };
+    let mut out = Vec::with_capacity(places.len() * 2);
+    let mut end = 0;
+    for ((from, to), found) in places {
+        // Of two words in one place, the one that begins first is shown, and then the longer one.
+        if from < end {
+            continue;
+        }
+        if from > end {
+            out.push(plain(end, from)?);
+        }
+        let words = found.items.iter().map(|word| FoundWord {
+            item: word.item.clone(),
+            seen: word.dots.clone(),
+            link: None,
+        });
+        out.push(AnalyzedToken {
+            words: words.collect(),
+            display_text: found.clean.clone(),
+            presentation: found.presentation.clone(),
+            nearby_meaning: Some(found.content),
+            ..plain(from, to)?
+        });
+        end = to;
+    }
+    let length = u32::try_from(text.len()).map_err(wrong)?;
+    if end < length {
+        out.push(plain(end, length)?);
+    }
+    Ok(out)
+}
+
+impl LanguageWork {
+    /// Each call has its own budget and its own check for cancellation.
+    pub(crate) fn analyze_span(&self, text: &str) -> Result<Vec<AnalyzedToken>, Failure> {
+        let language = self.language()?;
+        let mut channels = language.channels.iter();
+        let channel = channels
+            .find(|channel| channel.unit == Unit::Text)
+            .ok_or_else(|| wrong("This language is not read from text"))?;
+        let request = ReadRequest {
+            content: vec![Shown {
+                ch: channel.id.clone(),
+                v: text.into(),
+                span: None,
+            }],
+        };
+        let page = self.read(&language, &request)?;
+        tokens(text, page.found.first().map_or(&[][..], Vec::as_slice))
+    }
+
+    /// Names the link behind the colour of each word: the first ability of the language, for the
+    /// form that is there.
+    pub(super) fn name_links(&self, analyses: &mut [Vec<AnalyzedToken>]) -> Result<(), Failure> {
+        let met = |word: &FoundWord| Met {
+            item: word.item.clone(),
+            seen: word.seen.clone(),
+        };
+        let words = analyses.iter().flatten().flat_map(|token| &token.words);
+        let asked: Vec<_> = words
+            .map(met)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let items = self.words(&asked)?;
+        let language = self.language()?;
+        let first = language.abilities.first().map(|ability| &ability.id);
+        for token in analyses.iter_mut().flatten() {
+            for word in &mut token.words {
+                let at = asked
+                    .binary_search(&met(word))
+                    .map_err(|_| wrong("A word is missing"))?;
+                word.link = first.and_then(|first| items[at].main.get(first)).cloned();
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn found(places: &[(u32, u32)], item: &str) -> Found {
+        let word =
+            json!({"items": [{"item": item, "dots": []}], "places": places, "content": true});
+        serde_json::from_value(word).expect("a found word")
+    }
+
+    #[test]
+    fn the_text_stays_whole_around_scattered_and_invisible_words() {
+        let text = "give it up now";
+        let all = [
+            found(&[(8, 10), (0, 4)], "x:give-up"),
+            found(&[(4, 4)], "x:nothing"),
+            found(&[(5, 7)], "x:it"),
+            found(&[(5, 6)], "x:i"),
+        ];
+        let tokens = tokens(text, &all).expect("the text");
+        let joined: String = tokens.iter().map(|token| token.text.as_str()).collect();
+        assert_eq!(joined, text);
+        let words: Vec<_> = tokens
+            .iter()
+            .filter_map(|token| Some((token.text.as_str(), token.words.first()?.item.as_str())))
+            .collect();
+        let expected = [("give", "x:give-up"), ("it", "x:it"), ("up", "x:give-up")];
+        assert_eq!(words, expected);
+    }
+}

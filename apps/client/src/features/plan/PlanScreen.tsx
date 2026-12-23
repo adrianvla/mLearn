@@ -3,7 +3,7 @@ import { OutcomeAttribution } from './OutcomeAttribution';
 import { View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AssessmentAvailability, LanguageDescription, PlanGoal, PluginSummary, ScopeCoverage, TargetPracticeItem } from '@mlearn/contracts';
+import type { AssessmentAvailability, Description, PlanGoal, PluginSummary, ScopeCoverage, TargetPracticeItem } from '@mlearn/contracts';
 import { AppShell, Panel, Row, Section } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -40,7 +40,7 @@ export function PlanScreen() {
   const params = useLocalSearchParams<{ packageId?: string; result?: string }>();
   const [packages, setPackages] = useState<PluginSummary[] | null>(null);
   const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
-  const [description, setDescription] = useState<{ packageId: string; value: LanguageDescription } | null>(null);
+  const [description, setDescription] = useState<{ packageId: string; value: Description } | null>(null);
   const [goals, setGoals] = useState<PlanGoal[]>([]);
   const [outcomeId, setOutcomeId] = useState('');
   const [draft, setDraft] = useState<Draft>(empty);
@@ -63,7 +63,7 @@ export function PlanScreen() {
     let live = true;
     Promise.all([client.snapshot(), client.planGoals()]).then(([snapshot, stored]) => {
       if (!live) return;
-      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('collection.targets.v1'));
+      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('links'));
       setPackages(languages); setGoals(stored);
       setPackageId(previous => previous || languages[0]?.id || '');
     }, (cause: unknown) => { if (live) setError(failure(cause, 'Your Plan couldn’t be loaded.')); });

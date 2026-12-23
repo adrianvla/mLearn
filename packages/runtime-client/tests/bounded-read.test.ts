@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { DocumentSearchQuery, GraphQuery, KnowledgeEvidenceQuery } from '@mlearn/contracts';
+import type { DocumentSearchQuery, KnowledgeEvidenceQuery, RelatedQuery } from '@mlearn/contracts';
 import { createRuntimeClient, RuntimeError, type BoundedReadTransport } from '../src/client.ts';
-import { createBoundedReadTestClient } from './boundedReadFixture.ts';
+import { createBoundedReadTestClient, word, wordQuery } from './boundedReadFixture.ts';
 
 function deferred<T>() {
   let resolve: (value: T) => void = () => {};
@@ -23,7 +23,7 @@ const evidence = JSON.stringify({
 function clientFor(boundedReads: BoundedReadTransport) {
   return createRuntimeClient({
     commandId: () => 'unused', boundedReads,
-    execute: async () => JSON.stringify({ type: 'knowledge', projections: [] }),
+    execute: async () => JSON.stringify({ type: 'word', word }),
     cancelSourceOpen: async () => { assert.fail('Individual cancellation must not cancel a source.'); },
   });
 }
@@ -92,7 +92,7 @@ for (const first of ['ack', 'execute'] as const) {
     // Drain the signalled gate's continuation, not a timer or a poll.
     await Promise.all(first === 'ack' ? acks.map(gate => gate.promise) : executions.map(gate => gate.promise));
     // Then: no late value publishes and no replacement steals either still-owned slot.
-    assert.deepEqual(await client.knowledge([query.key]), []);
+    assert.deepEqual(await client.lookUp(wordQuery), word);
     await assert.rejects(client.knowledgeEvidence(query), { code: 'busy' });
     assert.equal(cancellations, 2);
     acks.forEach(gate => gate.resolve());
@@ -113,7 +113,7 @@ test('bounded lanes progress while ordinary execute is held and ordinary reads p
     commandId: () => 'unused',
     execute: async () => {
       if (++reads === 1) { ordinaryEntered.resolve(); return ordinary.promise; }
-      return JSON.stringify({ type: 'knowledge', projections: [] });
+      return JSON.stringify({ type: 'word', word });
     },
     boundedReads: {
       begin: async () => 'independent',
@@ -121,15 +121,15 @@ test('bounded lanes progress while ordinary execute is held and ordinary reads p
       cancel: async () => {},
     },
   });
-  const held = client.knowledge([query.key]);
+  const held = client.lookUp(wordQuery);
   await ordinaryEntered.promise;
   // When: a dedicated bounded execution begins behind that ordinary request.
   const reading = client.knowledgeEvidence(query);
   await boundedEntered.promise;
-  ordinary.resolve(JSON.stringify({ type: 'knowledge', projections: [] }));
+  ordinary.resolve(JSON.stringify({ type: 'word', word }));
   await held;
   // Then: both lanes stay independent in both directions.
-  assert.deepEqual(await client.knowledge([query.key]), []);
+  assert.deepEqual(await client.lookUp(wordQuery), word);
   bounded.resolve(evidence);
   assert.equal((await reading).projection.revision, 0);
 });
@@ -138,19 +138,19 @@ test('all bounded methods require host support even without a signal', async () 
   // Given: an older host with only ordinary execute.
   let calls = 0;
   const client = createRuntimeClient({ commandId: () => 'unused', execute: async () => { calls++; return evidence; } });
-  const graph: GraphQuery = { packageId: 'package', targetId: 'target', expectedRevision: null, after: null };
+  const near: RelatedQuery = { word: wordQuery, after: null };
   const document: DocumentSearchQuery = {
     sourceId: 'source', contentRevision: 'content', parserRevision: 'parser', scope: 'text', text: 'word', after: null,
   };
   // When: any bounded read is requested.
   await Promise.all([
-    client.knowledgeEvidence(query), client.graphNeighborhood(graph), client.searchDocument(document),
+    client.knowledgeEvidence(query), client.related(near), client.searchDocument(document),
   ].map(result => assert.rejects(result, { code: 'transport' })));
   // Then: the unavailable host never receives a noncancellable fallback.
   assert.equal(calls, 0);
 });
 
-test('graph and document signals reach bounded admission before registration', async () => {
+test('related and document signals reach bounded admission before registration', async () => {
   // Given: a host that must never receive a preaborted bounded operation.
   const controller = new AbortController();
   const client = clientFor({
@@ -160,12 +160,12 @@ test('graph and document signals reach bounded admission before registration', a
   });
   controller.abort();
   // When: either typed facade receives an already-aborted signal.
-  const graph: GraphQuery = { packageId: 'package', targetId: 'target', expectedRevision: null, after: null };
+  const near: RelatedQuery = { word: wordQuery, after: null };
   const document: DocumentSearchQuery = {
     sourceId: 'source', contentRevision: 'content', parserRevision: 'parser', scope: 'text', text: 'word', after: null,
   };
   // Then: cancellation is preserved through each facade, not replaced by host execution.
-  await assert.rejects(client.graphNeighborhood(graph, controller.signal), { code: 'cancelled' });
+  await assert.rejects(client.related(near, controller.signal), { code: 'cancelled' });
   await assert.rejects(client.searchDocument(document, controller.signal), { code: 'cancelled' });
 });
 

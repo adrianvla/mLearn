@@ -82,7 +82,7 @@ impl Runtime {
         work: &LanguageWork,
         command: &ReviewCommand,
         admission: &ReviewAdmission,
-        output: &ValidationOutput,
+        output: &package::CheckResult,
     ) -> Result<Response, Failure> {
         if work.package.revision()? != admission.package_revision {
             return Err(Failure::Protocol(
@@ -105,7 +105,7 @@ impl LanguageWork {
         &self,
         command: &ReviewCommand,
         admission: &ReviewAdmission,
-    ) -> Result<ValidationOutput, Failure> {
+    ) -> Result<package::CheckResult, Failure> {
         let ReviewCommand::CaptureResponse { response, .. } = command else {
             return Err(Failure::Operation(
                 "Expected a captured Review response".into(),
@@ -118,35 +118,14 @@ impl LanguageWork {
         response
             .validate(&task.response_spec)
             .map_err(|error| Failure::Operation(error.to_string()))?;
-        let input = ValidationInput {
-            contract_version: 1,
-            package_id: admission.package_id.clone(),
-            package_revision: admission.package_revision.clone(),
-            task_id: admission.probe.id.clone(),
-            task_revision: task.revision,
-            validator_id: task.validator_id.clone().ok_or_else(|| {
-                Failure::Operation("Self-report has no executed validator".into())
-            })?,
-            response: response.clone(),
+        let given = response.given(&task.response_spec).ok_or_else(|| {
+            Failure::Operation("This question takes no such response".into())
+        })?;
+        let request = package::CheckRequest {
+            task: task.question.clone(),
+            response: given,
         };
-        input
-            .validate(&admission.package_id)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
-        let value = self.invoke(
-            "learning.validate.v1",
-            serde_json::to_value(&input).map_err(|error| Failure::Operation(error.to_string()))?,
-        )?;
-        let output: ValidationOutput =
-            serde_json::from_value(value).map_err(|error| Failure::Operation(error.to_string()))?;
-        let rows: Vec<_> = admission
-            .probe
-            .targets
-            .iter()
-            .map(|row| row.id.as_str())
-            .collect();
-        output
-            .validate(&input, &rows)
-            .map_err(|error| Failure::Operation(error.to_string()))?;
-        Ok(output)
+        let asked = admission.probe.targets.iter().map(|row| row.id.as_str());
+        self.check(asked, &request)
     }
 }

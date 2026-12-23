@@ -6,7 +6,8 @@ use super::{
 use crate::Token;
 use mlearn_core::{
     history::{Dot, End, LinkEnd},
-    package::{Bridge, Description, Item, LinksPage, LinksRequest},
+    package::{Bridge, BridgeKind, Description, Item, LinksPage, LinksRequest},
+    Capability, CollectionDescription,
 };
 use mlearn_language_sdk::{
     links as shared,
@@ -44,9 +45,28 @@ pub(super) fn describe() -> Result<Description, String> {
         kinds: links::kinds()?,
         abilities: links::abilities()?,
         situations: links::situations(),
+        bridges: [
+            ("same-sound", "Sounds the same"),
+            ("same-form", "Written the same"),
+            ("written-with", "Written with"),
+        ]
+        .map(|(id, label)| BridgeKind {
+            id: id.into(),
+            label: label.into(),
+        })
+        .into(),
         level_scales: input(level_scales())?,
         text_coloring: input(text_coloring())?,
-        catalog: Some(catalog::description()),
+        catalog: Some(CollectionDescription {
+            capabilities: links::abilities()?
+                .into_iter()
+                .map(|ability| Capability {
+                    id: ability.id,
+                    label: ability.label,
+                })
+                .collect(),
+            ..catalog::description()
+        }),
     })
 }
 
@@ -85,7 +105,8 @@ fn inspect_some(
 ) -> Result<Vec<Item>, String> {
     let (mut items, mut links) = (Vec::new(), 0);
     for entry in entries.iter().take(PAGE) {
-        if links >= PAGE_LINKS {
+        let next = links::count(entry, lookup)?;
+        if links >= PAGE_LINKS || !items.is_empty() && links + next > links::ENOUGH_LINKS {
             break;
         }
         let item = links::inspect(entry, seen, lookup)?;

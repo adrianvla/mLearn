@@ -75,7 +75,7 @@ impl Runtime {
                     .manifest
                     .capabilities
                     .iter()
-                    .any(|id| id == "learning.probes.v2")
+                    .any(|id| id == "ask")
                 {
                     return Err(Failure::Operation(
                         "Package does not support assessment tasks".into(),

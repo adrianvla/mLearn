@@ -1,23 +1,19 @@
 //! Package task and executed-validation wire contracts; no linguistic grading in core.
-use crate::{KnowledgeKey, ReviewProbe};
+use crate::history::{Choice, LinkEnd, Response, Shown};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, fmt};
+use std::{collections::BTreeSet, fmt, num::NonZeroU32};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TaskError {
     Contract,
-    Identity,
     Response,
-    Outcomes,
 }
 
 impl fmt::Display for TaskError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Contract => "Unsupported or invalid learning task contract",
-            Self::Identity => "Learning task identity does not match its package or scope",
             Self::Response => "Response does not match the admitted learning task",
-            Self::Outcomes => "Validation outcomes do not match the admitted target rows",
         })
     }
 }
@@ -99,6 +95,36 @@ impl TaskResponse {
         };
         valid.then_some(()).ok_or(TaskError::Response)
     }
+
+    /// The same response as the history keeps it and as the package judges it.
+    #[must_use]
+    pub fn given(&self, specification: &ResponseSpec) -> Option<Response> {
+        let text = |value: &str| Shown {
+            ch: "text".into(),
+            v: value.into(),
+            span: None,
+        };
+        match (self, specification) {
+            (Self::TypedText { text: typed }, _) => {
+                let made = Some(typed).filter(|typed| !typed.is_empty());
+                Some(Response::Made(made.map(|typed| text(typed)).into_iter().collect()))
+            }
+            (Self::ChoiceId { id }, ResponseSpec::ChoiceId { options }) => {
+                let at = options.iter().position(|option| option.id == *id)?;
+                Some(Response::Chose {
+                    options: options
+                        .iter()
+                        .map(|option| Choice {
+                            shown: text(&option.label),
+                            link: None,
+                        })
+                        .collect(),
+                    chosen: NonZeroU32::new(u32::try_from(at).ok()? + 1),
+                })
+            }
+            (Self::ChoiceId { .. }, _) => None,
+        }
+    }
 }
 
 /// Answer-bearing rules remain private to the package, not in this descriptor.
@@ -106,53 +132,32 @@ impl TaskResponse {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct TaskContract {
-    pub revision: u32,
     pub response_spec: ResponseSpec,
-    pub validator_id: Option<String>,
+    /// The package's own name for the question. Its check takes it back.
+    pub question: String,
     /// Knowledge disclosed by revealing the answer, including related task directions.
-    pub answer_supplied: Vec<KnowledgeKey>,
+    pub answer_supplied: Vec<LinkEnd>,
     pub attribution: String,
     pub limitations: String,
 }
 
 impl TaskContract {
-    /// Require executed validators for typed/choice work, never for retrospective recall.
+    /// Check what the app keeps of a package question.
     ///
     /// # Errors
     /// Returns [`TaskError::Contract`] for a missing, misleading or unbounded descriptor.
     pub fn validate(&self) -> Result<(), TaskError> {
         self.response_spec.validate()?;
         let mut disclosed = BTreeSet::new();
-        let disclosure_valid = self.answer_supplied.len() <= 64
-            && self.answer_supplied.iter().all(|key| {
-                bounded(&key.package_id, 512)
-                    && bounded(&key.target_id, 512)
-                    && bounded(&key.capability, 512)
-                    && disclosed.insert((&key.package_id, &key.target_id, &key.capability))
-            });
-        let validator_matches = match &self.response_spec {
-            ResponseSpec::SelfReport => self.validator_id.is_none(),
-            ResponseSpec::TypedText { .. } | ResponseSpec::ChoiceId { .. } => self
-                .validator_id
-                .as_ref()
-                .is_some_and(|id| bounded(id, 256)),
-        };
-        (self.revision > 0
-            && validator_matches
+        let disclosure_valid = self.answer_supplied.len() <= 512
+            && self.answer_supplied.iter().all(|link| disclosed.insert(link));
+        (bounded(&self.question, 16_384)
             && disclosure_valid
             && bounded(&self.attribution, 4096)
             && bounded(&self.limitations, 4096))
         .then_some(())
         .ok_or(TaskError::Contract)
     }
-}
-
-/// V2 retains the existing cue/target contract rather than creating another probe model.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PackageTask {
-    pub probe: ReviewProbe,
-    pub task: TaskContract,
 }
 
 /// A checked choice task for one target: its alternatives come from the same
@@ -172,168 +177,12 @@ pub fn choice_mix(seed: u32, salt: &str, step: u64) -> u64 {
     let salt = salt.bytes().fold(0xCBF2_9CE4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
     });
-    let mut z = (u64::from(seed) ^ salt).wrapping_add(step).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = (u64::from(seed) ^ salt)
+        .wrapping_add(step)
+        .wrapping_add(0x9E37_79B9_7F4A_7C15);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
-}
-
-impl ChoiceRequest {
-    /// Where the answer sits among the options, varying by item so no position is favoured.
-    #[must_use]
-    pub fn answer_position(&self, target: &str) -> usize {
-        let options = self.distractors.len() as u64 + 1;
-        (choice_mix(self.seed, target, u64::MAX) % options) as usize
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TaskInput {
-    pub contract_version: u32,
-    pub package_id: String,
-    pub package_revision: String,
-    pub target_id: String,
-    pub eligible_keys: Vec<KnowledgeKey>,
-    /// Present only for a checked choice form; the package returns that form or fails.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub choice: Option<ChoiceRequest>,
-}
-
-impl TaskInput {
-    /// Scope a package-owned target without manufacturing an authored Material.
-    ///
-    /// # Errors
-    /// Returns an error for unsupported contracts, foreign identity or widened/duplicate scope.
-    pub fn validate(&self, package: &str) -> Result<(), TaskError> {
-        if self.contract_version != 2 {
-            return Err(TaskError::Contract);
-        }
-        let mut keys = BTreeSet::new();
-        let mut distractors = BTreeSet::new();
-        let choice_valid = self.choice.as_ref().is_none_or(|choice| {
-            (1..=7).contains(&choice.distractors.len())
-                && choice.distractors.iter().all(|id| {
-                    bounded(id, 512) && *id != self.target_id && distractors.insert(id)
-                })
-        });
-        (choice_valid
-            && self.package_id == package
-            && bounded(&self.package_id, 512)
-            && bounded(&self.package_revision, 512)
-            && bounded(&self.target_id, 512)
-            && (1..=32).contains(&self.eligible_keys.len())
-            && self.eligible_keys.iter().all(|key| {
-                key.package_id == self.package_id
-                    && key.target_id == self.target_id
-                    && bounded(&key.capability, 512)
-                    && keys.insert(&key.capability)
-            }))
-        .then_some(())
-        .ok_or(TaskError::Identity)
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TaskOutput {
-    pub contract_version: u32,
-    pub tasks: Vec<PackageTask>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ValidationInput {
-    pub contract_version: u32,
-    pub package_id: String,
-    pub package_revision: String,
-    pub task_id: String,
-    pub task_revision: u32,
-    pub validator_id: String,
-    pub response: TaskResponse,
-}
-
-impl ValidationInput {
-    /// Check the invocation envelope; the package still resolves the actual task and validator.
-    ///
-    /// # Errors
-    /// Returns an error for unsupported contracts, invalid identity or excessive response input.
-    pub fn validate(&self, package: &str) -> Result<(), TaskError> {
-        if self.contract_version != 1 {
-            return Err(TaskError::Contract);
-        }
-        if self.package_id != package
-            || !bounded(&self.package_id, 512)
-            || !bounded(&self.package_revision, 512)
-            || !bounded(&self.task_id, 256)
-            || self.task_revision == 0
-            || !bounded(&self.validator_id, 256)
-        {
-            return Err(TaskError::Identity);
-        }
-        let valid = match &self.response {
-            TaskResponse::TypedText { text } => text.len() <= 2048,
-            TaskResponse::ChoiceId { id } => bounded(id, 256),
-        };
-        valid.then_some(()).ok_or(TaskError::Response)
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ValidationResult {
-    Accepted,
-    Rejected,
-    Unassessed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct ValidationOutcome {
-    /// The admitted probe row ID, not an independently supplied Knowledge identity.
-    pub target_id: String,
-    pub result: ValidationResult,
-    pub reason: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct ValidationOutput {
-    pub contract_version: u32,
-    pub task_id: String,
-    pub task_revision: u32,
-    pub validator_id: String,
-    pub outcomes: Vec<ValidationOutcome>,
-}
-
-impl ValidationOutput {
-    /// Bind actual validator output to exactly the admitted tested rows.
-    ///
-    /// # Errors
-    /// Returns an error for mismatched identity, missing/duplicate/extra rows or oversized reasons.
-    pub fn validate(&self, input: &ValidationInput, tested_rows: &[&str]) -> Result<(), TaskError> {
-        if self.contract_version != 1
-            || self.task_id != input.task_id
-            || self.task_revision != input.task_revision
-            || self.validator_id != input.validator_id
-        {
-            return Err(TaskError::Identity);
-        }
-        let mut rows = BTreeSet::new();
-        ((1..=32).contains(&tested_rows.len())
-            && self.outcomes.len() == tested_rows.len()
-            && self.outcomes.iter().all(|outcome| {
-                bounded(&outcome.target_id, 256)
-                    && bounded(&outcome.reason, 256)
-                    && tested_rows.contains(&outcome.target_id.as_str())
-                    && rows.insert(outcome.target_id.as_str())
-            }))
-        .then_some(())
-        .ok_or(TaskError::Outcomes)
-    }
 }
 
 fn bounded(value: &str, maximum: usize) -> bool {
@@ -354,36 +203,6 @@ mod tests {
         let restored = serde_json::to_string(&command).unwrap();
         // Then absent capture metadata cannot invalidate previously committed retries.
         assert_eq!(restored, original);
-    }
-
-    #[test]
-    fn scope_input_rejects_foreign_and_duplicate_capabilities() {
-        // Given exact keys for one authenticated package target.
-        let value = json!({"contractVersion":2,"packageId":"pkg","packageRevision":"r1",
-            "targetId":"grammar:one","eligibleKeys":[
-                {"packageId":"pkg","targetId":"grammar:one","capability":"pkg:form"}]});
-        let mut cases = vec![(value.clone(), true)];
-        let mut foreign = value.clone();
-        foreign["eligibleKeys"][0]["targetId"] = json!("grammar:other");
-        cases.push((foreign, false));
-        let mut duplicate = value;
-        duplicate["eligibleKeys"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"packageId":"pkg","targetId":"grammar:one","capability":"pkg:form"}));
-        cases.push((duplicate, false));
-        // When accepting each scope at the package boundary.
-        let accepted: Vec<_> = cases
-            .iter()
-            .map(|(value, _)| {
-                serde_json::from_value::<TaskInput>(value.clone())
-                    .unwrap()
-                    .validate("pkg")
-                    .is_ok()
-            })
-            .collect();
-        // Then target membership cannot broaden or duplicate a capability.
-        assert_eq!(accepted, vec![true, false, false]);
     }
 
     #[test]
@@ -431,9 +250,9 @@ mod tests {
     #[test]
     fn answer_disclosure_is_required_bounded_and_unique() {
         // Given a self-report task with explicit answer disclosure.
-        let key = json!({"packageId":"pkg","targetId":"grammar:one","capability":"pkg:form"});
+        let key = json!("pkg:grammar/one>form");
         let valid = json!({
-            "revision":1,"responseSpec":{"kind":"self_report"},"validatorId":null,
+            "responseSpec":{"kind":"self_report"},"question":"one",
             "answerSupplied":[key.clone()],
             "attribution":"Original package content","limitations":"Self-report only"
         });
@@ -444,7 +263,7 @@ mod tests {
         let mut oversized = valid.clone();
         oversized["answerSupplied"] = json!(vec![key; 65]);
         let mut empty_identity = valid.clone();
-        empty_identity["answerSupplied"][0]["capability"] = json!("");
+        empty_identity["answerSupplied"][0] = json!("pkg:grammar/one");
         // When admitting wire descriptors.
         let accepted: Vec<_> = [valid, missing, duplicate, oversized, empty_identity]
             .into_iter()
@@ -455,59 +274,5 @@ mod tests {
             .collect();
         // Then missing metadata cannot silently imply independent recall.
         assert_eq!(accepted, vec![true, false, false, false, false]);
-    }
-
-    #[test]
-    fn self_report_cannot_claim_an_executed_validator() {
-        // Given a retrospective task carrying a forged validator identity.
-        let task = TaskContract {
-            revision: 1,
-            response_spec: ResponseSpec::SelfReport,
-            validator_id: Some("validator".into()),
-            answer_supplied: vec![],
-            attribution: "Original package content".into(),
-            limitations: "Retrospective self-report only".into(),
-        };
-        // When validating its declared measurement method.
-        let result = task.validate();
-        // Then it cannot be admitted as validated recall.
-        assert_eq!(result, Err(TaskError::Contract));
-    }
-
-    #[test]
-    fn validator_output_cannot_replace_or_omit_admitted_rows() {
-        // Given an invocation and its two actual tested row identities.
-        let input: ValidationInput = serde_json::from_value(json!({
-            "contractVersion":1,"packageId":"pkg","packageRevision":"r1",
-            "taskId":"task","taskRevision":1,"validatorId":"validator",
-            "response":{"kind":"typed_text","text":"answer"}
-        }))
-        .unwrap();
-        let output = |rows: &[&str]| ValidationOutput {
-            contract_version: 1,
-            task_id: "task".into(),
-            task_revision: 1,
-            validator_id: "validator".into(),
-            outcomes: rows
-                .iter()
-                .map(|id| ValidationOutcome {
-                    target_id: (*id).into(),
-                    result: ValidationResult::Unassessed,
-                    reason: "outside_finite_validator".into(),
-                })
-                .collect(),
-        };
-        // When matching output against admitted rows rather than renderer identities.
-        let accepted: Vec<_> = [
-            output(&["one", "two"]),
-            output(&["one"]),
-            output(&["one", "one"]),
-            output(&["one", "foreign"]),
-        ]
-        .iter()
-        .map(|value| value.validate(&input, &["one", "two"]).is_ok())
-        .collect();
-        // Then exactly one outcome per declared row is required.
-        assert_eq!(accepted, vec![true, false, false, false]);
     }
 }

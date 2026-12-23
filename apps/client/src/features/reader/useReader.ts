@@ -153,8 +153,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         if (!latest) { setBatch(null); return; }
         const order = (block: { resource: string; blockId: string }) => ordered.get(blockKey(block.resource, block.blockId)) ?? 0;
         const blocks = results.flatMap(item => item.blocks).sort((a, b) => order(a) - order(b) || a.start - b.start);
-        const knowledge = new Map(results.flatMap(item => item.knowledge.map(entry => [JSON.stringify(entry.key), entry] as const)));
-        setBatch({ ...latest, blocks, knowledge: [...knowledge.values()], annotations: results.flatMap(item => item.annotations) });
+        setBatch({ ...latest, blocks, annotations: results.flatMap(item => item.annotations) });
     }
     useEffect(() => {
         const value = current.current;

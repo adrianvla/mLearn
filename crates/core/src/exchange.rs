@@ -1,4 +1,4 @@
-//! Exchange with other stores: v2 profiles, Anki packages, mLearn archives and a live Anki peer.
+//! Exchange with other stores: Anki packages, mLearn archives and a live Anki peer.
 //! Imported records keep their origin; imported review history is external observation, never
 //! v3 Review evidence, and nothing missing from a source is invented.
 use crate::MaterialId;
@@ -17,8 +17,6 @@ pub const EXCHANGE_CHUNK: u32 = 100;
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ExchangeFormat {
-    /// A copy of a v2 profile folder or its "Export All Data" backup.
-    MlearnV2,
     /// A versioned v3 Material archive.
     MlearnArchive,
     /// Anki: a legacy-layout (schema 11) deck or collection package, or a live peer.
@@ -206,13 +204,22 @@ pub struct AnkiSettings {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "state",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum AnkiPeer {
     NotConfigured,
     /// The peer did not answer; local Material and memberships are kept.
-    Unavailable { reason: String },
-    Connected { decks: Vec<String>, note_types: Vec<String> },
+    Unavailable {
+        reason: String,
+    },
+    Connected {
+        decks: Vec<String>,
+        note_types: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -233,11 +240,17 @@ pub struct AnkiSent {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "action", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "action",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ExchangeCommand {
     /// Validate and stage a file or folder; reads it only.
-    Inspect { path: String },
+    Inspect {
+        path: String,
+    },
     /// Import one language group of the staged source, from `offset`, one bounded chunk per call.
     Import {
         source: String,
@@ -246,12 +259,16 @@ pub enum ExchangeCommand {
         offset: u32,
     },
     /// Release the staged copy of a source.
-    Release { source: String },
+    Release {
+        source: String,
+    },
     Export {
         path: String,
         format: ExchangeExportFormat,
     },
-    Origins { material_id: MaterialId },
+    Origins {
+        material_id: MaterialId,
+    },
     ReadAnki,
     SaveAnki {
         command_id: String,
@@ -265,21 +282,45 @@ pub enum ExchangeCommand {
     },
     CheckAnki,
     /// Import the configured deck from the peer, one bounded chunk per call.
-    PullAnki { package_id: String, offset: u32 },
+    PullAnki {
+        package_id: String,
+        offset: u32,
+    },
     /// Add Material not yet linked with the peer, one bounded chunk per call after `after`.
-    SendToAnki { after: Option<MaterialId> },
+    SendToAnki {
+        after: Option<MaterialId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum ExchangeResult {
-    Preview { preview: ExchangePreview },
-    Progress { progress: ExchangeProgress },
+    Preview {
+        preview: ExchangePreview,
+    },
+    Progress {
+        progress: ExchangeProgress,
+    },
     Released,
-    Exported { exported: ExchangeExported },
-    Origins { origins: Vec<MaterialOrigin> },
-    AnkiSettings { settings: AnkiSettings },
-    AnkiStatus { status: AnkiStatus },
-    AnkiSent { sent: AnkiSent, next: Option<MaterialId> },
+    Exported {
+        exported: ExchangeExported,
+    },
+    Origins {
+        origins: Vec<MaterialOrigin>,
+    },
+    AnkiSettings {
+        settings: AnkiSettings,
+    },
+    AnkiStatus {
+        status: AnkiStatus,
+    },
+    AnkiSent {
+        sent: AnkiSent,
+        next: Option<MaterialId>,
+    },
 }

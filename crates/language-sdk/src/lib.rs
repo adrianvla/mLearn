@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 pub use serde_json;
 pub const ABI_VERSION: u32 = 1;
 pub const MAX_MESSAGE_BYTES: usize = 262_144;
-pub mod learning;
 pub mod links;
 
 #[derive(Serialize, Deserialize)]

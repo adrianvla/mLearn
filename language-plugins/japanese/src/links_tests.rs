@@ -11,6 +11,7 @@ fn description() -> Description {
         kinds: kinds().unwrap(),
         abilities: abilities().unwrap(),
         situations: situations(),
+        bridges: Vec::new(),
         level_scales: None,
         text_coloring: None,
         catalog: None,
@@ -153,5 +154,18 @@ fn a_character_is_not_the_word_written_with_it() {
 #[test]
 fn a_word_is_not_called_by_its_rare_spelling() {
     let item = inspect(&Dot::parse("jmdict:1012980").unwrap(), &[], &lookup).unwrap();
+    assert_eq!(item.shown.len(), 1, "the title already says how it sounds");
     assert_eq!(item.shown[0].v, "やる");
+    let said: Vec<_> = met(&[])
+        .shown
+        .into_iter()
+        .map(|shown| (shown.ch, shown.v))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("text".into(), "会う".into()),
+            ("sound".into(), "あう".into())
+        ]
+    );
 }

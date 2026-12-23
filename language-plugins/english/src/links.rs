@@ -10,7 +10,7 @@ use mlearn_language_sdk::{
     links::{self as shared, SOUND, TEXT, end, shown},
     serde_json::Value,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const NAME: &str = "en";
 const WORD: &str = "wordnet:";
@@ -122,7 +122,15 @@ fn plain(definition: &str) -> &str {
 }
 
 /// Some words have more than seventy meanings. One answer names this many.
-const MEANINGS: usize = 24;
+pub(super) const MEANINGS: usize = 24;
+
+/// The example sentences of a definition.
+fn examples(definition: &str) -> Vec<String> {
+    let quoted = definition.split("; \"").skip(1);
+    quoted
+        .map(|text| text.trim_end_matches('"').to_owned())
+        .collect()
+}
 
 struct Meaning {
     /// Part of speech and number in WordNet 3.0, which never changes.
@@ -137,11 +145,14 @@ struct Meaning {
 fn meanings(
     word: &str,
     seen: &[Dot],
+    limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<(Vec<Meaning>, bool), String> {
     let senses = lookup(&format!("lemma/{word}"))?.ok_or("This dictionary has no such word")?;
     let senses = senses.as_array().ok_or("Not a list of senses")?;
     let mut found = Vec::with_capacity(senses.len());
+    // Dozens of meanings are written in one or two ways.
+    let mut forms = BTreeMap::new();
     for sense in senses {
         let sense = sense.as_str().ok_or("Not a sense")?;
         let parts: Vec<_> = sense.splitn(4, ':').collect();
@@ -149,16 +160,24 @@ fn meanings(
             return Err("Not a sense".into());
         };
         let form = form.replace('_', " ");
-        let met = !seen.is_empty()
-            && (seen.contains(&shared::dot(NAME, &["sense", &format!("{tag}{number}")])?)
-                || seen.contains(&form_dot(&form)?)
-                || seen.contains(&sound_dot(&form)?));
+        let mut met = seen.iter().any(|dot| dot.as_str().ends_with(number))
+            && seen.contains(&shared::dot(NAME, &["sense", &format!("{tag}{number}")])?);
+        if !seen.is_empty() && !met {
+            met = match forms.get(&form) {
+                Some(met) => *met,
+                None => {
+                    let met = seen.contains(&form_dot(&form)?) || seen.contains(&sound_dot(&form)?);
+                    forms.insert(form.clone(), met);
+                    met
+                }
+            };
+        }
         found.push((!met, tag, number, form));
     }
     found.sort_by_key(|(other, ..)| *other);
-    let more = found.len() > MEANINGS;
-    let mut out = Vec::with_capacity(found.len().min(MEANINGS));
-    for (_, tag, number, form) in found.into_iter().take(MEANINGS) {
+    let more = found.len() > limit;
+    let mut out = Vec::with_capacity(found.len().min(limit));
+    for (_, tag, number, form) in found.into_iter().take(limit) {
         let record = lookup(&format!("sense/{tag}:{number}"))?.ok_or("A sense is missing")?;
         let text = |key: &str| record[key].as_str().map(str::to_owned);
         let words = record["words"].as_array().into_iter().flatten();
@@ -199,10 +218,27 @@ fn word_links(meanings: &[Meaning], seen: &[Dot]) -> Result<Vec<ItemLink>, Strin
     Ok(links.into_iter().map(|(_, link)| link).collect())
 }
 
+/// How many links a word is shown with. The most common words have by far the most.
+pub(super) fn count(
+    item: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<usize, String> {
+    let Some(word) = item.as_str().strip_prefix(WORD) else {
+        return Ok(1);
+    };
+    let senses = lookup(&format!("lemma/{word}"))?;
+    let senses = senses
+        .as_ref()
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    Ok(senses.min(MEANINGS) * 2)
+}
+
 /// One word, or the grammar unit of this package.
 pub(super) fn inspect(
     item: &Dot,
     seen: &[Dot],
+    limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Item, String> {
     if item.as_str() == grammar::TARGET {
@@ -212,7 +248,7 @@ pub(super) fn inspect(
         .as_str()
         .strip_prefix(WORD)
         .ok_or("Unknown English item")?;
-    let (meanings, more) = meanings(word, seen, lookup)?;
+    let (meanings, more) = meanings(word, seen, limit, lookup)?;
     let first = meanings.first().ok_or("A word has no sense")?;
     let links = word_links(&meanings, seen)?;
     let groups: BTreeSet<_> = meanings
@@ -240,33 +276,58 @@ pub(super) fn inspect(
             .map(|meaning| LexicalSense {
                 heading: meaning.group.clone(),
                 labels: Vec::new(),
-                definitions: vec![meaning.definition.clone()],
-                notes: Vec::new(),
+                definitions: vec![plain(&meaning.definition).to_owned()],
+                notes: examples(&meaning.definition),
             })
             .collect(),
         presentation: None,
+        facts: Vec::new(),
         attribution: ATTRIBUTION.into(),
     })
 }
 
-/// Other words with a meaning of this one, each with the two links that share it.
-pub(super) fn same_meaning(
-    item: &Dot,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Vec<(Dot, LinkEnd, LinkEnd)>, String> {
-    let Some(word) = item.as_str().strip_prefix(WORD) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for meaning in meanings(word, &[], lookup)?.0 {
+/// A meaning that two words share, and how it is written with each of them.
+pub(super) struct Shared {
+    id: String,
+    from: String,
+    to: String,
+}
+
+impl Shared {
+    /// Its meaning end in the link of the first word and in the one of the other.
+    pub(super) fn ends(&self) -> Result<(LinkEnd, LinkEnd), String> {
         let end = |form: &str| {
-            let link = shared::name(NAME, &["written", form, &meaning.id]);
+            let link = shared::name(NAME, &["written", form, &self.id]);
             LinkEnd::parse(&format!("{link}>sense")).map_err(|error| error.to_string())
         };
+        Ok((end(&self.from)?, end(&self.to)?))
+    }
+
+    pub(super) fn sense(&self) -> Result<Dot, String> {
+        shared::dot(NAME, &["sense", &self.id])
+    }
+}
+
+/// The words after this place in the list that have a meaning of this one. The most common words
+/// have hundreds, so nothing is built for them yet.
+pub(super) fn same_meaning(
+    item: &Dot,
+    after: Option<&str>,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<BTreeMap<String, Vec<Shared>>, String> {
+    let Some(word) = item.as_str().strip_prefix(WORD) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut out = BTreeMap::<_, Vec<_>>::new();
+    for meaning in meanings(word, &[], MEANINGS, lookup)?.0 {
         for other in &meaning.words {
-            let (other, form) = word_of(&format!("wn30:::{other}"))?;
-            if other != *item {
-                out.push((other, end(&meaning.form)?, end(&form)?));
+            let name = format!("{WORD}{}", other.to_lowercase());
+            if name != item.as_str() && after.is_none_or(|after| name.as_str() > after) {
+                out.entry(name).or_default().push(Shared {
+                    id: meaning.id.clone(),
+                    from: meaning.form.clone(),
+                    to: other.replace('_', " "),
+                });
             }
         }
     }

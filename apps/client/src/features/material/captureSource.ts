@@ -32,7 +32,7 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
   type Line = typeof batch.cues[number];
   const candidates = new Map<string, { cue: Line['cue']; tokens: Line['tokens']; token: Line['tokens'][number] }>();
   for (const { cue, tokens } of batch.cues) for (const token of tokens) {
-    const target = token.targets[0];
+    const target = token.words[0]?.item;
     if (target && !candidates.has(target)) candidates.set(target, { cue, tokens, token });
   }
   let saved = 0;

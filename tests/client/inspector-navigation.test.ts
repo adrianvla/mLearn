@@ -29,39 +29,32 @@ test('Inspector graph navigation keeps source identity separate from active targ
       };
       window.originalAnchor = anchor;
       window.mount = scenario => {
-        window.graphKnowledgeScenario = scenario === 'knowledge';
-        // An unclaimed word carrying only the learner model's inference, or only Review evidence.
-        const seed = scenario === 'failedClaim' ? { assessed: null, prediction: null }
-          : scenario === 'inferred' ? { assessed: null, prediction: 0.8 }
-          : scenario === 'inferredUnknown' ? { assessed: null, prediction: 0.2 }
-          : scenario === 'assessed' ? { assessed: true, prediction: null } : null;
+        window.relatedScenario = scenario === 'knowledge';
+        const initial = { inferred: 'inferred_known', inferredUnknown: 'inferred_unknown',
+          failedClaim: 'untracked', closedDuringClaim: 'untracked' }[scenario] ?? 'known';
         const calls = [], claims = [];
         let releaseSlow, pendingSlow, failure = true, command = 0;
-        const projection = targetId => {
-          const changes = claims.filter(change => change.key.targetId === targetId);
-          const claim = changes.length ? changes.at(-1).known : seed ? null : true;
-          const assessed = seed?.assessed ?? null;
-          return { key: { packageId: 'package', targetId, capability: 'meaning' },
-            claim, assessed, prediction: seed?.prediction ?? null, revision: changes.length,
-            status: claim !== null ? (claim ? 'claimed_known' : 'claimed_unknown')
-              : assessed !== null ? (assessed ? 'assessed_known' : 'assessed_unknown') : 'untracked' };
+        const stateOf = targetId => {
+          const said = claims.filter(tap => tap.word.item === targetId).at(-1)?.said;
+          return said ? (said === 'withdraw' ? 'untracked' : said) : targetId === 'alternative' ? initial : 'untracked';
         };
-        const aggregate = item => item.claim === true ? 'claimed_known' : item.claim === false ? 'claimed_unknown' : 'untracked';
-        const lookup = targetId => ({
-          packageRevision: revision,
-          entry: { targetId, headword: 'headword ' + targetId, definition: 'meaning ' + targetId,
-            summary: null, reading: null, presentation: null,
+        const lookup = item => ({
+          packageId: 'package', packageVersion: '1', packageRevision: revision,
+          item: { item, label: 'word', shown: [{ ch: 'text', v: 'headword ' + item }],
+            links: ['written', 'meaning'].map(kind => ({ link: item + '-' + kind, kind, ends: {} })),
+            // The ability that colours words is deliberately not the first one of the item.
+            main: { written: item + '-written>text', meaning: item + '-meaning>meaning' },
             senses: scenario === 'senses' ? [
               { heading: '', labels: ['adverb'], definitions: ['that is to say'], notes: [] },
-              { heading: '', labels: ['conjunction'], definitions: ['in other words'], notes: [] }] : null,
-            attribution: 'fixture', capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }] },
-          knowledge: { claim: window.graphKnowledgeScenario || seed ? aggregate(projection(targetId))
-              : targetId === 'alternative' ? 'claimed_known' : 'untracked',
-            projections: window.graphKnowledgeScenario || seed ? [projection(targetId)] : [] }
+              { heading: '', labels: ['conjunction'], definitions: ['in other words'], notes: [] }]
+              : [{ heading: '', labels: [], definitions: ['meaning ' + item], notes: [] }],
+            attribution: 'fixture' },
+          states: stateOf(item) === 'untracked' ? [] : [{ link: item + '-meaning>meaning', state: stateOf(item) }]
         });
         const client = {
-          inspectTarget: (packageId, targetId, packageRevision) => {
-            calls.push({ packageId, targetId, packageRevision });
+          lookUp: word => {
+            calls.push(word);
+            const targetId = word.item;
             if (targetId === 'slow') {
               pendingSlow = new Promise(resolve => { releaseSlow = resolve; });
               return pendingSlow;
@@ -72,24 +65,21 @@ test('Inspector graph navigation keeps source identity separate from active targ
             }
             return Promise.resolve(lookup(targetId));
           },
-          // The annotation capability is deliberately not the entry's first capability.
-          describeLanguage: async () => ({ language: 'fixture', label: 'Fixture',
-            capabilities: [{ id: 'written', label: 'Written recognition' }, { id: 'meaning', label: 'Meaning' }],
-            annotationCapability: 'meaning', attribution: 'Fixture' }),
-          prepareClaim: (key, known) => ({ commandId: 'claim-' + command++, key, known }),
+          describeLanguage: async () => ({ language: 'fixture', label: 'Fixture', attribution: 'Fixture',
+            channels: [], kinds: [], situations: [],
+            abilities: [{ id: 'meaning', label: 'Meaning', kind: 'meaning', end: 'meaning' },
+              { id: 'written', label: 'Written recognition', kind: 'written', end: 'text' }] }),
+          prepareTap: (word, link, said, cue) => ({ commandId: 'claim-' + command++, word, link, said, cue }),
           // A held claim stays in flight until the test releases it, as a slow native write would.
-          changeClaim: change => window.failClaim
+          tap: change => window.failClaim
             ? (window.failClaim = false, Promise.reject(new Error('claim refused')))
             : window.holdClaim
-            ? new Promise(resolve => { window.releaseClaim = () => { claims.push(change); resolve(); }; })
-            : (claims.push(change), Promise.resolve()),
-          graphNeighborhood: async query => ({
-            packageId: 'package', packageVersion: '1', packageRevision: revision,
-            entity: { id: 'entity:' + query.targetId, targetId: query.targetId, label: 'Graph entry',
-              kind: { id: 'package:entry', label: 'Entry', color: null, attribution: 'Fixture' },
-              capabilities: [{ id: 'meaning', label: 'Meaning' }], properties: [], attribution: 'Fixture' },
-            connections: [], knowledge: [projection(query.targetId)], next: null
-          })
+            ? new Promise(resolve => { window.releaseClaim = () => { claims.push(change); resolve(lookup(change.word.item)); }; })
+            : (claims.push(change), Promise.resolve(lookup(change.word.item))),
+          // The state of the related word is the newest one when the page is read.
+          related: async ({ word }) => ({ word: lookup(word.item), next: null,
+            related: [{ ...lookup('near'), states: [{ link: 'near-meaning>meaning', state: stateOf(word.item) }] }],
+            bridges: [{ label: 'Shares a meaning', from: word.item + '-meaning>meaning', to: 'near-meaning>meaning' }] })
         };
         window.navigationState = () => ({ calls, claims });
         window.releaseSlow = async () => {
@@ -103,7 +93,8 @@ test('Inspector graph navigation keeps source identity separate from active targ
           const inspection = React.useMemo(() => ({
             sourceForm: changed ? 'replacement phrase' : 'original phrase',
             context: changed ? 'replacement context' : 'original context',
-            targets: ['root', 'alternative'], initialTargetId: 'alternative',
+            words: [{ item: 'root', seen: [], link: null }, { item: 'alternative', seen: ['met form'], link: null }],
+            initialTargetId: 'alternative',
             sourceAnchor: changed ? { ...source, sourceId: 'replacement' } : source,
             anchor, packageRevision: revision
           }), [changed]);
@@ -119,15 +110,15 @@ test('Inspector graph navigation keeps source identity separate from active targ
     plugins: [{
       name: 'inspector-presentation',
       setup(builder) {
-        builder.onResolve({ filter: /^\.\/GraphDetails$/ }, args =>
+        builder.onResolve({ filter: /^\.\/RelatedDetails$/ }, args =>
           args.importer.endsWith('/inspector/Inspector.tsx')
             ? { path: args.path, namespace: 'graph' } : undefined);
         builder.onLoad({ filter: /.*/, namespace: 'graph' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
-            import { GraphDetails as RealGraphDetails } from './apps/client/src/features/inspector/GraphDetails';
-            export function GraphDetails({ targetId, onInspectTarget, ...props }) {
-              if (window.graphKnowledgeScenario)
-                return <RealGraphDetails targetId={targetId} onInspectTarget={onInspectTarget} {...props} />;
+            import { RelatedDetails as RealRelatedDetails } from './apps/client/src/features/inspector/RelatedDetails';
+            export function RelatedDetails({ targetId, onInspectTarget, ...props }) {
+              if (window.relatedScenario)
+                return <RealRelatedDetails targetId={targetId} onInspectTarget={onInspectTarget} {...props} />;
               return <section data-testid="graph-target" data-target={targetId}>
                 {['deep', 'slow', 'failed', targetId + '-next'].map(id =>
                   <button key={id} onClick={() => onInspectTarget(id)}>Graph: {id}</button>)}
@@ -189,7 +180,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
   assert.ok(script);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'assessed', 'closedDuringClaim', 'failedClaim', 'senses'] as const) {
+    for (const scenario of ['identity', 'stale', 'bounded', 'replacement', 'knowledge', 'inferred', 'inferredUnknown', 'alreadyKnown', 'closedDuringClaim', 'failedClaim', 'senses'] as const) {
       await t.test(scenario, async () => {
         const page = await browser.newPage();
         page.setDefaultTimeout(3000);
@@ -220,23 +211,22 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
             await expect(page.getByRole('alert')).toHaveCount(0);
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
-            assert.deepEqual(claims.map((change: { known: boolean }) => change.known), [true]);
+            assert.deepEqual(claims.map((tap: { said: string; commandId: string }) => [tap.said, tap.commandId]), [['known', 'claim-0']]);
             return;
           }
           await page.getByRole('button', { name: 'Inspect', exact: true }).click();
           await page.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
 
           if (scenario === 'knowledge') {
-            // When a successful claim refreshes the entry, the real graph must
-            // display the same native projection without a manual refresh.
-            const graph = page.getByTestId('graph-details');
-            await expect(graph).toContainText('Meaning: Known');
+            // When a tap is saved, the related words are read again without a manual refresh.
+            const near = page.getByTestId('related-item');
+            await expect(near).toContainText('headword near');
+            await expect(near.getByText('Known', { exact: true })).toBeVisible();
             await page.getByRole('button', { name: 'Adjust knowledge', exact: true }).click();
             await page.getByRole('button', { name: 'Claim Meaning unknown', exact: true }).click();
             await expect(page.getByTestId('knowledge-state')).toHaveText(['Unknown', 'Unknown']);
-            // Then the graph agrees, while source identity and the active target
-            // remain unchanged.
-            await expect(graph).toContainText('Meaning: Unknown');
+            // Then they agree, while source identity and the active target remain unchanged.
+            await expect(near.getByText('Unknown', { exact: true })).toBeVisible();
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).targetId, 'alternative');
             await expect(page.getByTestId('context')).toHaveText('original context');
@@ -248,8 +238,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await page.getByRole('button', { name: 'Known', exact: true }).click();
             await expect(state).toHaveText('Known');
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
-            assert.deepEqual(claims.map((change: { key: object; known: boolean }) => ({ ...change.key, known: change.known })),
-              [{ packageId: 'package', targetId: 'alternative', capability: 'meaning', known: true }]);
+            assert.deepEqual(claims, [{ commandId: 'claim-0', said: 'known', link: 'alternative-meaning>meaning',
+              word: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'] },
+              cue: [{ ch: 'text', v: 'original phrase' }] }]);
           } else if (scenario === 'closedDuringClaim') {
             // When the learner presses Known and closes the Inspector before the claim is saved (M05-7),
             await page.evaluate(() => Reflect.set(window, 'holdClaim', true));
@@ -259,18 +250,26 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // then the saved claim still reaches the source, which refreshes its annotations once.
             await expect.poll(() => page.evaluate(() => Reflect.get(window, 'sourceRefreshes'))).toBe(1);
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
-            assert.deepEqual(claims.map((change: { known: boolean }) => change.known), [true]);
-          } else if (scenario === 'assessed') {
-            // Then Review evidence reads plain "Known", and the Known action asserts it as the learner's own claim.
-            await expect(page.getByTestId('knowledge-state')).toHaveText('Known');
+            assert.deepEqual(claims.map((tap: { said: string }) => tap.said), ['known']);
+          } else if (scenario === 'alreadyKnown') {
+            // Then a word the learner already called known, by a tap or in Review, reads plain "Known", and the Known
+            // action says nothing twice: it opens the controls that change or withdraw it.
+            const state = page.getByTestId('knowledge-state');
+            await expect(state).toHaveText('Known');
             await page.getByRole('button', { name: 'Known', exact: true }).click();
+            const withdraw = page.getByRole('button', { name: 'Withdraw Meaning claim', exact: true });
+            await expect(withdraw).toBeEnabled();
+            assert.deepEqual((await page.evaluate(() => Reflect.get(window, 'navigationState')())).claims, []);
+            await withdraw.click();
+            await expect(state).toHaveCount(0);
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
-            assert.deepEqual(claims.map((change: { known: boolean }) => change.known), [true]);
+            assert.deepEqual(claims.map((tap: { link: string; said: string }) => [tap.link, tap.said]),
+              [['alternative-meaning>meaning', 'withdraw']]);
           } else if (scenario === 'identity') {
             // When: a related target is inspected and claimed.
             await page.getByRole('button', { name: 'Graph: deep', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword deep');
-            // A word with no claim, Review evidence or inference shows no state: the only "Known" on the panel
+            // An untracked word shows no state: the only "Known" on the panel
             // is the Known action, which states nothing about the word.
             await expect(page.getByTestId('knowledge-state')).toHaveCount(0);
             await expect(page.getByText(/^(Known|Unknown)\??$/)).toHaveCount(1);
@@ -283,9 +282,10 @@ test('Inspector graph navigation keeps source identity separate from active targ
             // Then: claim/evidence/capture use that identity, never root Knowledge
             // or the original inflected phrase, while source provenance is intact.
             const state = await page.evaluate(() => Reflect.get(window, 'navigationState')());
-            assert.equal(state.claims[0].key.targetId, 'deep');
-            assert.ok(state.calls.every((call: { packageId: string; packageRevision: string }) =>
-              call.packageId === 'package' && call.packageRevision === 'a'.repeat(64)));
+            assert.equal(state.claims[0].word.item, 'deep');
+            assert.equal(state.claims[0].link, 'deep-meaning>meaning');
+            assert.ok(state.calls.every((call: { packageId: string; expectedRevision: string }) =>
+              call.packageId === 'package' && call.expectedRevision === 'a'.repeat(64)));
             const evidence = JSON.parse(await page.getByTestId('evidence-key').innerText());
             assert.equal(evidence.targetId, 'deep');
             const content = JSON.parse(await page.getByTestId('capture-content').innerText());

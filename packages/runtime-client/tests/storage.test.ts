@@ -15,7 +15,7 @@ test('history rejects fabricated detail on summaries and outcomes from another c
   const query = { scope: null, capability: 'meaning', after: null };
   const read = (row: unknown) => createStorageClient(async () => ({
     type: 'progress', page: { attempts: 2, assessed: 2, fluent: 2, items: [row], next: null },
-  }), () => 'id').progress(query);
+  })).progress(query);
   assert.deepEqual((await read(entry)).items, [entry]);
   await assert.rejects(read({ ...entry, period: { ...entry.period, attemptId: 'false-detail' } }), /Malformed/);
   await assert.rejects(read({ ...entry, observations: [{ ...entry.observations[0], capability: 'audio' }] }), /Malformed/);

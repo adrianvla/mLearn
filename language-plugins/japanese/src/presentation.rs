@@ -1,4 +1,4 @@
-use super::{hiragana, DictionaryVariant, PACKAGE};
+use super::{hiragana, DictionaryVariant, FoundEntry, PACKAGE};
 use crate::Token;
 use mlearn_core::InlineLevel;
 use mlearn_language_sdk::serde_json::{self, json, Value};
@@ -240,7 +240,7 @@ fn has_japanese(written: &str) -> bool {
 
 pub(super) fn token(
     token: &Token,
-    targets: &[String],
+    entries: &[FoundEntry],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Option<Value>, String> {
     let written = token.display_text.as_ref().unwrap_or(&token.surface);
@@ -292,23 +292,12 @@ pub(super) fn token(
         // Sudachi can retain kana even when JMdict has an equivalent written
         // form. Only admitted lexical alternatives and their restricted pairs
         // establish that join; matching a reading alone across words does not.
-        for target in targets {
-            let Some(seq) = target.strip_prefix("jmdict:") else {
-                continue;
-            };
-            let Some(value) = lookup(&format!("entry/{seq}"))? else {
-                continue;
-            };
-            let variants = Vec::<DictionaryVariant>::deserialize(&value["variants"])
-                .map_err(|e| e.to_string())?;
-            forms.extend(
-                variants
-                    .into_iter()
-                    .filter(|variant| {
-                        hiragana(&variant.reading) == reading && variant.written != *written
-                    })
-                    .map(|variant| variant.written),
-            );
+        for entry in entries
+            .iter()
+            .filter(|entry| hiragana(&entry.reading) == reading)
+        {
+            let others = entry.spelled.iter().filter(|form| *form != written);
+            forms.extend(others.cloned());
         }
         let mut pronunciations = Vec::new();
         let mut levels = BTreeSet::new();
@@ -592,13 +581,18 @@ mod tests {
             ],
             oov: false,
         };
-        let value = super::token(&token, &["jmdict:1".into()], &|requested| {
+        let found = |reading: &str, spelled: &[&str]| FoundEntry {
+            id: "jmdict:1".into(),
+            reading: reading.into(),
+            spelled: spelled.iter().map(ToString::to_string).collect(),
+        };
+        let entries = [
+            found("つまり", &["つまり", "詰まり"]),
+            found("べつご", &["別語"]),
+        ];
+        let value = super::token(&token, &entries, &|requested| {
             if requested == key("つまり", "つまり") {
                 return Ok(None);
-            }
-            if requested == "entry/1" {
-                return Ok(Some(Rc::new(json!({"targetId":"jmdict:1","headword":"詰まり","senses":[],
-                    "variants":[{"written":"詰まり","reading":"つまり"},{"written":"別語","reading":"べつご"}]}))));
             }
             assert_eq!(requested, key("詰まり", "つまり"));
             Ok(Some(Rc::new(json!({
@@ -606,7 +600,8 @@ mod tests {
                 "jlpt":[3]
             }))))
         })
-        .unwrap().unwrap();
+        .unwrap()
+        .unwrap();
         assert_eq!(value["labels"][0]["label"], "JLPT N3");
         assert_eq!(value["readings"], json!([]));
         assert_eq!(value["contours"].as_array().unwrap().len(), 1);

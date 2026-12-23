@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MAX_ITEMS: usize = 64;
 pub const MAX_LINKS: usize = 256;
 pub const MAX_GROUPS: usize = 5;
+pub const MAX_FACTS: usize = 16;
 pub const MAX_QUESTIONS: usize = 32;
 
 macro_rules! record {
@@ -48,23 +49,31 @@ fn distinct<T: Ord>(values: impl IntoIterator<Item = T>) -> bool {
 /// What a place on a channel counts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Unit {
     /// UTF-8 bytes of the content.
     Text,
     /// Milliseconds.
     Time,
 }
-record!(Channel {
-    id: String,
-    label: String,
-    unit: Unit,
-});
-record!(EndKind {
-    end: End,
-    label: String,
-});
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Channel {
+        id: String,
+        label: String,
+        unit: Unit,
+    }
+);
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    EndKind {
+        end: End,
+        label: String,
+    }
+);
 record!(
     /// One sort of link, such as from a form to a sound, with the ends it has.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     LinkKind {
         id: String,
         label: String,
@@ -73,6 +82,7 @@ record!(
 );
 record!(
     /// Something that can be known about many items: a kind of link, asked at one end.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Ability {
         id: String,
         label: String,
@@ -83,13 +93,16 @@ record!(
 record!(
     /// What an activity takes. The ways are alternatives, and one way needs all of its
     /// abilities. A situation is never stored as knowledge.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Situation {
         id: String,
         label: String,
         ways: Vec<Vec<String>>,
     }
 );
-record!(Description {
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Description {
     language: String,
     label: String,
     attribution: String,
@@ -98,6 +111,8 @@ record!(Description {
     /// The first one colours content.
     abilities: Vec<Ability>,
     situations: Vec<Situation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    bridges: Vec<BridgeKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     level_scales: Option<Vec<LevelScale>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,7 +133,8 @@ impl Description {
             distinct(self.channels.iter().map(|channel| &channel.id))
                 && distinct(self.kinds.iter().map(|kind| &kind.id))
                 && distinct(self.abilities.iter().map(|ability| &ability.id))
-                && distinct(self.situations.iter().map(|situation| &situation.id)),
+                && distinct(self.situations.iter().map(|situation| &situation.id))
+                && distinct(self.bridges.iter().map(|bridge| &bridge.id)),
             "every name in a description is given once",
         )?;
         for kind in &self.kinds {
@@ -208,12 +224,18 @@ record!(
     levels: Vec<CollectionLevelMembership>,
 });
 record!(
+    /// Something the package tells about an item that nobody is tested on.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    Fact { label: String, values: Vec<String>, attribution: String }
+);
+record!(
     /// Something a learner can look up, with everything that can be known about it.
     #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
     Item {
         item: Dot,
         /// What sort of thing it is, in the package's own words.
         label: String,
+        /// Its title, and after it how it sounds if the title does not say so.
         shown: Vec<Shown>,
         links: Vec<ItemLink>,
         /// Where lists put it, in the names of the catalog.
@@ -228,8 +250,15 @@ record!(
         senses: Vec<LexicalSense>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         presentation: Option<LinguisticPresentation>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        facts: Vec<Fact>,
         attribution: String,
     }
+);
+record!(
+    /// A way in which two links are near each other.
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    BridgeKind { id: String, label: String }
 );
 record!(
     /// Two links that can help or confuse each other. It is never knowledge.
@@ -267,6 +296,15 @@ impl LinksPage {
                 .iter()
                 .all(|bridge| fraction(&bridge.helps) && fraction(&bridge.confuses)),
             "a bridge has a strength from 0 to 1",
+        )?;
+        let kinds: BTreeSet<_> = language.bridges.iter().map(|kind| &kind.id).collect();
+        let links = self.items.iter().flat_map(|item| &item.links);
+        let links: BTreeSet<_> = links.map(|link| &link.link).collect();
+        rule(
+            self.bridges
+                .iter()
+                .all(|bridge| kinds.contains(&bridge.kind) && links.contains(&bridge.to.link)),
+            "a bridge has a declared kind and leads to an item on its page",
         )
     }
 }
@@ -275,6 +313,11 @@ impl Item {
     fn check(&self, language: &Description) -> Result<(), Refused> {
         rule(!self.shown.is_empty(), "an item can be shown")?;
         rule(self.links.len() <= MAX_LINKS, "too many links on an item")?;
+        let filled = |fact: &Fact| !fact.label.is_empty() && !fact.values.is_empty();
+        rule(
+            self.facts.len() <= MAX_FACTS && self.facts.iter().all(filled),
+            "an item has a few facts, each with a value",
+        )?;
         rule(
             distinct(self.links.iter().map(|link| &link.link)),
             "an item has each link once",
@@ -423,6 +466,8 @@ record!(
     AskedPart {
         id: String,
         label: String,
+        /// The ability this part stands for, if it stands for one.
+        ability: Option<String>,
         need: Need,
     }
 );
@@ -511,20 +556,30 @@ record!(CheckRequest {
     task: String,
     response: Response,
 });
-record!(CheckedPart {
-    id: String,
-    got: Got,
-    reason: String,
-});
-record!(CheckResult { parts: Vec<CheckedPart> });
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    CheckedPart {
+        id: String,
+        got: Got,
+        reason: String,
+    }
+);
+record!(
+    #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+    CheckResult { parts: Vec<CheckedPart> });
 
 impl CheckResult {
-    pub fn check(&self, question: &Question) -> Result<(), Refused> {
-        let checked: BTreeSet<_> = self.parts.iter().map(|part| &part.id).collect();
-        let asked: BTreeSet<_> = question.parts.iter().map(|part| &part.id).collect();
+    /// `asked` are the names of the parts of the question.
+    pub fn check<'a>(&self, asked: impl IntoIterator<Item = &'a str>) -> Result<(), Refused> {
+        let asked: BTreeSet<_> = asked.into_iter().collect();
+        let checked: BTreeSet<_> = self.parts.iter().map(|part| part.id.as_str()).collect();
         rule(
-            checked == asked && self.parts.len() == question.parts.len(),
+            checked == asked && self.parts.len() == asked.len(),
             "every asked part is judged once",
+        )?;
+        rule(
+            self.parts.iter().all(|part| part.reason.len() <= 256),
+            "a reason is short",
         )
     }
 }

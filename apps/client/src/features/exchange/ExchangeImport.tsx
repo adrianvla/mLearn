@@ -37,11 +37,11 @@ export function ExchangeImport({ client, host, packages }: {
   }
   useEffect(() => { alive.current = true; return () => { alive.current = false; void release(); }; }, [client]);
 
-  async function choose(folder: boolean) {
+  async function choose() {
     if (busy) return;
     setBusy(true); setError(null);
     try {
-      const chosen = await host.pickSource(folder);
+      const chosen = await host.pickSource();
       if (!chosen) return;
       await release();
       picked.current = { source: null, release: chosen.release };
@@ -53,9 +53,7 @@ export function ExchangeImport({ client, host, packages }: {
         packageId: defaultPackage(group, packages), processed: 0, total: group.items + group.knowledge, tally: null, running: false, error: null,
       }])));
     } catch (cause) {
-      if (alive.current) { setPreview(null); setError(folder
-        ? exchangeFailure(cause, 'This folder couldn’t be checked.', 'folder')
-        : exchangeFailure(cause, 'This file couldn’t be checked.')); }
+      if (alive.current) { setPreview(null); setError(exchangeFailure(cause, 'This file couldn’t be checked.')); }
     } finally { if (alive.current) setBusy(false); }
   }
 
@@ -95,9 +93,7 @@ export function ExchangeImport({ client, host, packages }: {
   return <View style={styles.root}>
     <Row>
       <Button label="Choose file to import" icon="plus" variant="secondary" busy={busy && !preview} disabled={busy}
-        onPress={() => void choose(false)} />
-      {host.supportsFolders ? <Button label="Choose profile folder" variant="secondary" disabled={busy}
-        onPress={() => void choose(true)} /> : null}
+        onPress={() => void choose()} />
     </Row>
     {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
     {preview ? <View style={styles.preview} testID="exchange-preview">

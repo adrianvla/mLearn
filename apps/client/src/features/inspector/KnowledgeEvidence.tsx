@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { KnowledgeEvidenceCursor, KnowledgeEvidencePage, KnowledgeKey, ReviewCapture, ValidationResult } from '@mlearn/contracts';
+import type { KnowledgeEvidenceCursor, KnowledgeEvidencePage, KnowledgeKey, ReviewCapture, Got } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Badge, type BadgeState } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
@@ -80,9 +80,9 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
                 {item.capture ? <Row>
                     <Text tone="media" selectable>{item.capture.response.kind === 'typed_text'
                         ? `“${item.capture.response.text}”` : 'Picked an option'}</Text>
-                    {item.capture.feedback ? item.capture.feedback.outcomes.map(outcome => <Badge key={outcome.targetId}
-                        variant="label" tone="media" size="compact" {...verdict[outcome.result]} />)
-                        : <Badge variant="label" tone="media" size="compact" {...verdict.unassessed} />}
+                    {item.capture.feedback ? item.capture.feedback.parts.map(part => <Badge key={part.id}
+                        variant="label" tone="media" size="compact" {...verdict[part.got]} />)
+                        : <Badge variant="label" tone="media" size="compact" {...verdict.unjudged} />}
                 </Row> : null}
                 <Text tone="media" muted variant="caption">{item.capture ? '' : 'Self-rated · '}{!item.active ? 'Undone · excluded from assessment'
                     : page.assessedAttempt === item.attemptId ? 'Current assessment basis' : 'Recorded observation'}
@@ -134,17 +134,19 @@ export function KnowledgeEvidence({ client, knowledgeKey, label, onBack }: {
 }
 
 // The package validator's verdict, worded as Review words it when the response is checked.
-const verdict: Record<ValidationResult, { readonly label: string; readonly state: BadgeState }> = {
-    accepted: { label: 'Correct', state: 'positive' },
-    rejected: { label: 'Incorrect', state: 'negative' },
-    unassessed: { label: 'Not checked', state: 'neutral' },
+const verdict: Record<Got, { readonly label: string; readonly state: BadgeState }> = {
+    right: { label: 'Correct', state: 'positive' },
+    shaky: { label: 'Almost', state: 'warning' },
+    part: { label: 'Partly correct', state: 'warning' },
+    wrong: { label: 'Incorrect', state: 'negative' },
+    skip: { label: 'Not checked', state: 'neutral' },
+    unjudged: { label: 'Not checked', state: 'neutral' },
 };
 
 function captureDetail({ response, feedback }: ReviewCapture): string {
     const answer = response.kind === 'typed_text' ? `Response: ${response.text}` : `Response: option ${response.id}`;
-    return feedback === null ? `${answer}\nValidator: not run`
-        : `${answer}\nValidator: ${feedback.validatorId} · task ${feedback.taskId} · revision ${feedback.taskRevision}`
-            + `\nOutcome: ${feedback.outcomes.map(outcome => `${outcome.result} (${outcome.reason})`).join(', ')}`;
+    return feedback === null ? `${answer}\nNot checked`
+        : `${answer}\nChecked: ${feedback.parts.map(part => `${verdict[part.got].label} (${part.reason})`).join(', ')}`;
 }
 
 const styles = StyleSheet.create(theme => ({

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KnowledgeEvidencePage, KnowledgeEvidenceQuery } from '@mlearn/contracts';
-import { createBoundedReadTestClient as createRuntimeClient } from './boundedReadFixture.ts';
+import { createBoundedReadTestClient as createRuntimeClient, word, wordQuery } from './boundedReadFixture.ts';
 import { isKnowledgeEvidencePage } from '../src/knowledgeProtocol';
 
 function fixture(): { query: KnowledgeEvidenceQuery; page: KnowledgeEvidencePage } {
@@ -32,14 +32,12 @@ test('captured validation permits an unrated row without fabricating retrospecti
   observation.capture = {
     id: 'capture', response: { kind: 'typed_text', text: ' raw answer ' },
     conditions: { ...observation.conditions, revealed: false },
-    feedback: { contractVersion: 1, taskId: observation.probeId, taskRevision: 1,
-      validatorId: 'package:finite',
-      outcomes: [{ targetId: observation.grade.targetId, result: 'rejected', reason: 'listed_contrast' }] },
+    feedback: { parts: [{ id: observation.grade.targetId, got: 'wrong', reason: 'listed_contrast' }] },
   };
   // When that validation is projected beside the exact tested row.
   const valid = isKnowledgeEvidencePage(page);
   const foreign = isKnowledgeEvidencePage({ ...page, observations: [{ ...observation,
-    capture: { ...observation.capture, feedback: { ...observation.capture.feedback, taskId: 'other-task' } },
+    capture: { ...observation.capture, feedback: { parts: [{ id: 'other-row', got: 'wrong', reason: 'listed_contrast' }] } },
   }] });
   const privateResult = isKnowledgeEvidencePage({ ...page, observations: [{ ...observation,
     capture: { ...observation.capture, feedback: null },
@@ -157,8 +155,7 @@ test('held evidence permits one bounded replacement and does not block ordinary 
     commandId: () => 'unused',
     execute: async raw => {
       const request = JSON.parse(raw);
-      if (request.type === 'knowledge')
-        return JSON.stringify({ type: 'knowledge', projections: [page.projection] });
+      if (request.type === 'look_up') return JSON.stringify({ type: 'word', word });
       evidenceReads++;
       if (evidenceReads === 2) entered();
       await held;
@@ -170,7 +167,7 @@ test('held evidence permits one bounded replacement and does not block ordinary 
   try {
     await admitted;
     await assert.rejects(client.knowledgeEvidence(query), { code: 'busy' });
-    assert.deepEqual(await client.knowledge([query.key]), [page.projection]);
+    assert.deepEqual(await client.lookUp(wordQuery), word);
   } finally {
     release();
     await Promise.all([first, second]);

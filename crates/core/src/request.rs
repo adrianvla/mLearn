@@ -13,9 +13,8 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Request {
-    Devices { command: crate::DeviceCommand },
-    GraphNeighborhood {
-        query: crate::GraphQuery,
+    Devices {
+        command: crate::DeviceCommand,
     },
     Conversation {
         command: crate::ConversationCommand,
@@ -388,6 +387,9 @@ pub enum Request {
     Tap {
         tap: crate::Tap,
     },
+    Related {
+        query: crate::RelatedQuery,
+    },
     InspectTarget {
         #[serde(rename = "packageId")]
         package_id: String,
@@ -406,14 +408,13 @@ pub enum Request {
     PrepareCalibration {
         query: crate::CalibrationQuery,
     },
-    Managed { action: crate::ManagedAction },
+    Managed {
+        action: crate::ManagedAction,
+    },
     PlanGoals,
     StorageUsage,
-    Progress { query: crate::ProgressQuery },
-    CompactHistory {
-        #[serde(rename = "commandId")]
-        command_id: String,
-        explicit: bool,
+    Progress {
+        query: crate::ProgressQuery,
     },
     LearningDecision {
         #[serde(rename = "packageId")]

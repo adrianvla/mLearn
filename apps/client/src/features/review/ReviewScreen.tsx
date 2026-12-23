@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse, ValidationResult } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse, Got } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge, type BadgeState } from '@mlearn/ui/badge';
@@ -11,7 +11,7 @@ import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, type SpeechHost } from '../../bootstrap/RuntimeProvider';
-import { PronunciationPlayback } from '../inspector';
+import { PronunciationPlayback, sound, title } from '../inspector';
 import { ReviewAudio } from '../review-media';
 import { ActivityBackButton, ActivityCapsule, ActivityNavigation } from '../navigation';
 import { MissingSource, isSourceMissing } from '../source-entry';
@@ -390,7 +390,8 @@ function ReviewWorkspace({ client, media, speech }: {
     let live = true;
     const form = 'materialId' in encounter
       ? client.material(encounter.materialId).then(item => item ? item.content.reading || item.content.phrase : '')
-      : client.inspectTarget(encounter.packageId, encounter.targetId).then(item => item.entry.reading ?? item.entry.headword);
+      : client.lookUp({ packageId: encounter.packageId, expectedRevision: null, item: encounter.targetId, seen: [] })
+        .then(word => sound(word.item) ?? title(word.item));
     // An item without a spoken form offers no pronunciation; a failed lookup says so with Retry.
     form.then(text => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: text.trim() }); },
       () => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: null }); });
@@ -632,9 +633,9 @@ function ReviewWorkspace({ client, media, speech }: {
               disabled={stopping} onPress={() => { setStopping(true); validation.current?.abort(); }} /> : null}
             {encounter.capture?.feedback ? <Stack>
               <Text variant="caption" muted>Feedback</Text>
-              {encounter.capture.feedback.outcomes.map(outcome => <Row key={outcome.targetId}>
-                <Text>{encounter.targets.find(target => target.id === outcome.targetId)?.label}</Text>
-                <Badge variant="label" {...checkedBadge[outcome.result]} />
+              {encounter.capture.feedback.parts.map(part => <Row key={part.id}>
+                <Text>{encounter.targets.find(target => target.id === part.id)?.label}</Text>
+                <Badge variant="label" {...checkedBadge[part.got]} />
               </Row>)}
             </Stack> : null}
             {encounter.correction ? <Text accessibilityLiveRegion="polite">Correcting previous response</Text> : null}
@@ -674,16 +675,19 @@ function ReviewWorkspace({ client, media, speech }: {
 // A checked pick is graded by the package validator, never by the learner.
 function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): ReviewGrade[] {
   return encounter.targets.map(target => {
-    const result = encounter.capture?.feedback?.outcomes.find(outcome => outcome.targetId === target.id)?.result;
+    const got = encounter.capture?.feedback?.parts.find(part => part.id === target.id)?.got;
     return { targetId: target.id, method: 'remembered', easy: false,
-      quality: result === 'accepted' ? 'fluent' : result === 'rejected' ? 'missed' : null };
+      quality: got === 'right' ? 'fluent' : got === 'wrong' ? 'missed' : null };
   });
 }
 
-const checkedBadge: Record<ValidationResult, { readonly label: string; readonly state: BadgeState }> = {
-  accepted: { label: 'Correct', state: 'positive' },
-  rejected: { label: 'Incorrect', state: 'negative' },
-  unassessed: { label: 'Not checked', state: 'neutral' },
+const checkedBadge: Record<Got, { readonly label: string; readonly state: BadgeState }> = {
+  right: { label: 'Correct', state: 'positive' },
+  shaky: { label: 'Almost', state: 'warning' },
+  part: { label: 'Partly correct', state: 'warning' },
+  wrong: { label: 'Incorrect', state: 'negative' },
+  skip: { label: 'Not checked', state: 'neutral' },
+  unjudged: { label: 'Not checked', state: 'neutral' },
 };
 
 const styles = StyleSheet.create(theme => ({

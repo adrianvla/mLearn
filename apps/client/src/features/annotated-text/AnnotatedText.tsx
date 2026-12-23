@@ -39,7 +39,7 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
     text={text}
     presentation={text === token.text ? token.presentation : undefined}
     variant={variant}
-    activation={token.targets.length ? {
+    activation={token.words.length ? {
         inspectionMode,
         status: annotations.find(a => (a.cueIndex === undefined || a.cueIndex === analysis?.cue?.index)
             && a.tokenStart === token.start)?.status ?? 'untracked',

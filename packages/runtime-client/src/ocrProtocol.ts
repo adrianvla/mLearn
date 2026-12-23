@@ -134,7 +134,7 @@ export function isImageResponse(value: unknown): value is ImageResponse {
       if (!object(batch) || !['sourceId', 'contentRevision', 'resourceId', 'packageId', 'packageVersion', 'packageRevision']
         .every(key => text(batch[key])) || !uint(batch.ocrRevision) || !batch.ocrRevision
         || !Array.isArray(batch.regions) || batch.regions.length > 16 || !batch.regions.every(analyzedRegion)
-        || !Array.isArray(batch.knowledge) || batch.knowledge.length > 256 || !batch.knowledge.every(isKnowledgeProjection)
+       
         || !Array.isArray(batch.annotations) || batch.annotations.length > 4096) return false;
       let bytes = 0;
       for (const item of batch.regions) {

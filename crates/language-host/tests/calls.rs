@@ -68,7 +68,7 @@ fn a_language_without_writing_works_through_the_real_host() {
         let response = json!({"chose": {"options": [], "chosen": chosen}});
         let input = json!({"task": question.task, "response": response});
         let result: CheckResult = tide.call("check", input);
-        result.check(question).expect("a verdict");
+        result.check(question.parts.iter().map(|part| part.id.as_str())).expect("a verdict");
         if result.parts[0].got != Got::Right {
             continue;
         }

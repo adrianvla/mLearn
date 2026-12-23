@@ -9,6 +9,12 @@ pub fn key(capability: &str) -> KnowledgeKey {
     }
 }
 
+/// The link behind an ability of an invented entry, as in links.rs.
+pub fn tested(entry: &str, ability: &str) -> history::LinkEnd {
+    let ability = ability.rsplit(':').next().unwrap();
+    history::LinkEnd::parse(&format!("x:{entry}/{ability}>end")).unwrap()
+}
+
 pub fn practice(items: &[ReviewAdmission]) -> ReviewMode {
     ReviewMode::Practice {
         items: items
@@ -64,6 +70,7 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
         package_id: "package".into(),
         package_version: "1".into(),
         package_revision: "revision".into(),
+        item: Some(target.into()),
         scheduler_version: REVIEW_POLICY_VERSION,
         task: None,
         source: Some(SourceAnchor {
@@ -93,19 +100,15 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
                     id: "meaning".into(),
                     label: "Meaning".into(),
                     mnemonic: None,
-                    key: Some(KnowledgeKey {
-                        target_id: target.into(),
-                        ..key("meaning")
-                    }),
+                    link: tested(target, "meaning"),
+                    ability: Some("meaning".into()),
                 },
                 ReviewTarget {
                     id: "reading".into(),
                     label: "Reading".into(),
                     mnemonic: None,
-                    key: Some(KnowledgeKey {
-                        target_id: target.into(),
-                        ..key("reading")
-                    }),
+                    link: tested(target, "reading"),
+                    ability: Some("reading".into()),
                 },
             ],
             supplied: vec![],

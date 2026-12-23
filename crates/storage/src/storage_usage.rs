@@ -5,9 +5,7 @@ use std::collections::BTreeMap;
 fn category(table: &str) -> StorageCategory {
     use StorageCategory::*;
     match table {
-        "history_blocks" | "history_replay" => Archive,
-        "history_activity" | "history_review" => Summaries,
-        "history_latest" => Learner,
+        "event" | "about" | "state" | "last" | "alias" | "here" => Learner,
         "review_attempts" | "review_observations" => ReviewLog,
         "review_work" | "review_encounters" | "review_sessions" | "review_disclosures"
         | "review_receipts" | "review_captures" => Presentation,
@@ -38,8 +36,6 @@ impl ProfileStore {
             (ReviewLog, 0),
             (Presentation, 0),
             (Traces, 0),
-            (Summaries, 0),
-            (Archive, 0),
         ]);
         let mut stmt = self.connection.prepare(
             "SELECT coalesce(s.tbl_name,d.name),d.pgsize FROM dbstat d
@@ -64,8 +60,7 @@ impl ProfileStore {
                     ReviewLog => Some(64 << 20),
                     Presentation => Some(128 << 20),
                     Traces => Some(4 << 20),
-                    Summaries => Some(64 << 20),
-                    Archive | Packages | Catalogs | Material | Documents | Learner
+                    Packages | Catalogs | Material | Documents | Learner
                     | Conversations | Other => None,
                 };
                 StorageUsage {

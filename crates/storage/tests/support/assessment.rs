@@ -1,3 +1,4 @@
+use super::links::link;
 use super::support::*;
 use mlearn_core::*;
 use mlearn_storage::*;
@@ -121,7 +122,6 @@ pub fn catalog(store: &mut ProfileStore) {
         .unwrap();
     let items = (0..20_u32)
         .map(|index| CollectionTarget {
-            calibration_capabilities: Some(vec![id("meaning")]),
             summary: LexicalSummary {
                 target_id: format!("entry-{index:03}"),
                 headword: format!("word {index}"),
@@ -130,7 +130,7 @@ pub fn catalog(store: &mut ProfileStore) {
                 presentation: None,
             },
             kind: id("lexeme"),
-            capabilities: vec![id("meaning")],
+            main: BTreeMap::from([(id("meaning"), link(&format!("entry-{index:03}"), "meaning"))]),
             scopes: vec![],
             levels: [(index < 12).then_some("1"), (index >= 8).then_some("2")]
                 .into_iter()
@@ -174,11 +174,7 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
     ReviewMode::assessment_items(sections)
         .iter()
         .map(|item| {
-            let key = KnowledgeKey {
-                package_id: PACKAGE.into(),
-                target_id: item.target_id.clone(),
-                capability: id("meaning"),
-            };
+            let tested = link(&item.target_id, "meaning");
             ReviewAdmission {
                 work_id: ReviewWorkId(item.target_id.clone()),
                 subject: ReviewSubject::Target {
@@ -187,6 +183,7 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                 package_id: PACKAGE.into(),
                 package_version: "1".into(),
                 package_revision: REVISION.into(),
+                item: Some(item.target_id.clone()),
                 scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
@@ -199,13 +196,13 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                         id: "row".into(),
                         label: "Meaning".into(),
                         mnemonic: None,
-                        key: Some(key.clone()),
+                        link: tested.clone(),
+                        ability: Some(id("meaning")),
                     }],
                     supplied: vec![],
                     required_media: None,
                 },
                 task: Some(TaskContract {
-                    revision: 1,
                     response_spec: if checked {
                         ResponseSpec::ChoiceId {
                             options: (1..=4)
@@ -218,8 +215,8 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                     } else {
                         ResponseSpec::SelfReport
                     },
-                    validator_id: checked.then(|| "choice".into()),
-                    answer_supplied: vec![key],
+                    question: "one".into(),
+                    answer_supplied: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),
                 }),

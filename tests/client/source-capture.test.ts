@@ -15,7 +15,7 @@ const source: SourceRecord = {
   id: 'video', title: 'Source', mediaPath: '/source.mp4', mediaRevision: 'media',
   subtitlePath: '/source.srt', subtitleRevision: 'subtitles', packageId: 'example.language',
   packageVersion: '1', positionMs: 1000, durationMs: 10000, subtitleOffsetMs: 500,
-  subtitleOffsetRevision: 1, playbackRate: 1.25, inspectionTrigger: 'click', subtitleLimitations: [],
+  subtitleOffsetRevision: 1, playbackRate: 1.25, inspectionTrigger: 'click', subtitleLimitations: [], audioTrack: null,
 };
 
 function fixture(count: number) {
@@ -23,12 +23,12 @@ function fixture(count: number) {
   let offset = 0;
   const tokens = words.map(text => {
     const start = offset; offset += text.length + 1;
-    return { start, end: start + text.length, text, targets: [text] };
+    return { start, end: start + text.length, text, words: [{ item: text, seen: [], link: null }] };
   });
   const batch: AnalysisBatch = {
     sourceId: source.id, subtitleRevision: 'subtitles', packageId: source.packageId,
-    packageVersion: '1', packageRevision: 'package', knowledge: [],
-    annotations: tokens.map(token => ({ cueIndex: 0, tokenStart: token.start, status: 'claimed_known' })),
+    packageVersion: '1', packageRevision: 'package',
+    annotations: tokens.map(token => ({ cueIndex: 0, tokenStart: token.start, status: 'known' })),
     cues: [{ cue: { index: 0, startMs: 1500, endMs: 4000, text: words.join(' ') }, tokens }],
   };
   const captured: MaterialCreate[][] = [];
@@ -85,8 +85,8 @@ test('capture stores display text but anchors the untouched UTF-8 selection', as
   const end = new TextEncoder().encode(raw).length;
   const line = batch.cues[0];
   line.cue.text = raw + '。';
-  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', targets: ['think'] },
-    { start: end, end: end + 3, text: '。', targets: [] }];
+  line.tokens = [{ start: 0, end, text: raw, displayText: '思う', words: [{ item: 'think', seen: [], link: null }] },
+    { start: end, end: end + 3, text: '。', words: [] }];
   await captureSourcePage(client, source, null, new AbortController().signal);
   const { phrase, context, source: anchor } = captured[0][0].content;
   assert.equal(phrase, '思う');
@@ -474,6 +474,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
             export const Panel = View;
             export const Platform = { OS: 'web' };
             export { levelFor } from './packages/ui/src/levelFor';
+            export { isKnown, isUnknown, spokenState } from './packages/ui/src/wordColor';
             export const useRuntime = () => ({ available: false });
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight });
             export const dialogSidebarBreakpoint = 720;

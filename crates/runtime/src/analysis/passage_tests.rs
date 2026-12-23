@@ -20,7 +20,7 @@ thread_local! {
 }
 /// Counts the real analyzer calls of this thread and can cancel the source during one of them.
 pub(crate) fn on_guest_call(capability: &str, epoch: &AtomicU64) {
-    if capability != "text.analyze.v1" {
+    if capability != "read" {
         return;
     }
     let call = CALLS.get() + 1;

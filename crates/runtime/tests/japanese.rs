@@ -1,6 +1,8 @@
+#[path = "support/words.rs"]
+mod words;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime};
-use serde_json::{json, Value};
+use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
+use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf};
 
 fn bundle() -> Vec<BundledPlugin> {
@@ -99,12 +101,13 @@ fn japanese_transcript_metadata_fits_the_existing_guest_budget() {
             text
         );
     }
-    assert!(cues
-        .iter()
-        .flat_map(|cue| cue["tokens"].as_array().unwrap())
-        .any(|token| token["presentation"]["contours"]
-            .as_array()
-            .is_some_and(|values| !values.is_empty())));
+    assert!(
+        cues.iter()
+            .flat_map(|cue| cue["tokens"].as_array().unwrap())
+            .any(|token| token["presentation"]["contours"]
+                .as_array()
+                .is_some_and(|values| !values.is_empty()))
+    );
 }
 #[test]
 fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
@@ -139,21 +142,74 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
             .len(),
         1
     );
-    let katakana = call(
-        &mut runtime,
-        json!({
-            "type":"invoke_plugin", "pluginId":"org.mlearn.japanese",
-            "capability":"text.analyze.v1", "input":{"texts":["ｶﾞｯﾂﾎﾟｰｽﾞ"]}
-        }),
-    );
+    let package = "org.mlearn.japanese";
+    // What the package finds in a text, with the piece of the text it stands on.
+    let mut found = |text: &str| -> Vec<Value> {
+        let page = call(&mut runtime, words::read(package, text));
+        let entries = page["output"]["found"][0].as_array().unwrap().iter();
+        entries
+            .map(|entry| {
+                let place = |end: usize| entry["places"][0][end].as_u64().unwrap() as usize;
+                let items = entry["items"].as_array().unwrap().iter();
+                let items: Vec<_> = items.map(|item| item["item"].clone()).collect();
+                json!({"text": &text[place(0)..place(1)], "start": place(0), "end": place(1),
+                    "items": items, "content": entry["content"] == true, "presentation": entry["presentation"]})
+            })
+            .collect()
+    };
+    let at = |entries: &[Value], text: &str| -> Value {
+        let mut entries = entries.iter();
+        entries
+            .find(|entry| entry["text"] == text)
+            .unwrap_or_else(|| panic!("{text}"))
+            .clone()
+    };
+    let katakana = found("ｶﾞｯﾂﾎﾟｰｽﾞ");
+    let places: Vec<_> = katakana
+        .iter()
+        .map(|entry| (&entry["start"], &entry["end"], &entry["items"]))
+        .collect();
     assert_eq!(
-        json!(katakana["output"][0].as_array().unwrap().iter().map(|token| json!({
-            "start":token["start"],"end":token["end"],"text":token["text"],"targets":token["targets"]
-        })).collect::<Vec<_>>()),
+        json!(places),
         json!([
-            {"start":0,"end":12,"text":"ｶﾞｯﾂ","targets":["jmdict:1040280"]},
-            {"start":12,"end":27,"text":"ﾎﾟｰｽﾞ","targets":["jmdict:1124650","jmdict:2780530","jmdict:2858735"]}
+            [0, 12, ["jmdict:1040280"]],
+            [
+                12,
+                27,
+                ["jmdict:1124650", "jmdict:2780530", "jmdict:2858735"]
+            ]
         ])
+    );
+    let reading = &katakana[0]["presentation"]["readings"][0];
+    assert_eq!(
+        (&reading["text"], &reading["end"]),
+        (&json!("がっつ"), &json!(12))
+    );
+    assert!(reading["base"].is_null());
+    let adjectives = found("いい度胸じゃないか");
+    let good = at(&adjectives, "いい")["items"].clone();
+    assert!(good.as_array().unwrap().contains(&json!("jmdict:2820690")));
+    assert!(!good.as_array().unwrap().contains(&json!("jmdict:2571360")));
+    assert_eq!(
+        at(&adjectives, "ない")["items"][0],
+        "jmdict:1529520",
+        "The normalized negative form must precede the dead homograph in nearby meanings"
+    );
+    let marked_source = "勝(か)った。銀河(ぎんが)の";
+    let marked = found(marked_source);
+    let inflected = at(&marked, "勝(か)っ");
+    assert_eq!(inflected["presentation"]["readings"][0]["base"], "勝っ");
+    assert_eq!(inflected["content"], true);
+    let galaxy = at(&marked, "銀河(ぎんが)");
+    assert_eq!(galaxy["presentation"]["readings"][0]["base"], "銀河");
+    assert_eq!(galaxy["start"], marked_source.find("銀河").unwrap());
+    assert_eq!(galaxy["end"], marked_source.find("の").unwrap());
+    let particle = at(&marked, "の");
+    assert_eq!(particle["content"], false);
+    assert_ne!(
+        particle["items"],
+        json!([]),
+        "a word that makes no card can still be looked up"
     );
     for (target, reading) in [
         ("jmdict:1040280", "ガッツ"),
@@ -161,100 +217,24 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         ("jmdict:2780530", "ポーズ"),
         ("jmdict:2858735", "ポーズ"),
     ] {
-        let entry = call(
+        let looked_up = call(
             &mut runtime,
-            json!({"type":"inspect_target","packageId":"org.mlearn.japanese","targetId":target}),
+            words::look_up(
+                package,
+                &json!({"item": target, "seen": [format!("ja:sound/{reading}")]}),
+            ),
         );
-        assert_eq!(entry["entry"]["targetId"], target);
-        assert!(entry["entry"]["reading"]
-            .as_str()
-            .unwrap()
-            .split(" / ")
-            .any(|value| value == reading));
+        let item = &looked_up["word"]["item"];
+        assert_eq!(item["item"], target);
+        assert!(
+            item["shown"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|shown| shown["v"] == reading),
+            "{item}"
+        );
     }
-    assert_eq!(
-        katakana["output"][0][0]["presentation"]["readings"][0]["text"],
-        "がっつ"
-    );
-    assert_eq!(
-        katakana["output"][0][0]["presentation"]["readings"][0]["end"],
-        12
-    );
-    assert!(katakana["output"][0][0]["presentation"]["readings"][0]["base"].is_null());
-    let adjective_source = "いい度胸じゃないか";
-    let adjectives = call(
-        &mut runtime,
-        json!({
-            "type":"invoke_plugin", "pluginId":"org.mlearn.japanese",
-            "capability":"text.analyze.v1", "input":{"texts":[adjective_source]}
-        }),
-    );
-    let adjective_tokens = adjectives["output"][0].as_array().unwrap();
-    assert_eq!(
-        adjective_tokens
-            .iter()
-            .map(|token| token["text"].as_str().unwrap())
-            .collect::<String>(),
-        adjective_source
-    );
-    let ii = adjective_tokens
-        .iter()
-        .find(|token| token["text"] == "いい")
-        .unwrap();
-    let targets = ii["targets"].as_array().unwrap();
-    assert!(targets.iter().any(|target| target == "jmdict:2820690"));
-    assert!(!targets.iter().any(|target| target == "jmdict:2571360"));
-    let nai = adjective_tokens
-        .iter()
-        .find(|token| token["text"] == "ない")
-        .unwrap();
-    assert_eq!(
-        nai["targets"][0], "jmdict:1529520",
-        "The normalized negative form must precede the dead homograph in nearby meanings"
-    );
-    assert!(nai["targets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|target| target == "jmdict:1529520"));
-    let marked_source = "勝(か)った。銀河(ぎんが)の";
-    let marked = call(
-        &mut runtime,
-        json!({
-            "type":"invoke_plugin", "pluginId":"org.mlearn.japanese",
-            "capability":"text.analyze.v1", "input":{"texts":[marked_source]}
-        }),
-    );
-    let marked_tokens = marked["output"][0].as_array().unwrap();
-    assert_eq!(
-        marked_tokens
-            .iter()
-            .map(|token| token["text"].as_str().unwrap())
-            .collect::<String>(),
-        marked_source
-    );
-    let inflected = marked_tokens
-        .iter()
-        .find(|token| token["text"] == "勝(か)っ")
-        .unwrap();
-    assert_eq!(inflected["presentation"]["readings"][0]["base"], "勝っ");
-    assert_eq!(inflected["nearbyMeaning"], true);
-    let galaxy = marked_tokens
-        .iter()
-        .find(|token| token["text"] == "銀河(ぎんが)")
-        .unwrap();
-    assert_eq!(galaxy["presentation"]["readings"][0]["base"], "銀河");
-    assert_eq!(galaxy["start"], marked_source.find("銀河").unwrap());
-    assert_eq!(galaxy["end"], marked_source.find("の").unwrap());
-    let particle = marked_tokens
-        .iter()
-        .find(|token| token["text"] == "の")
-        .unwrap();
-    assert_eq!(particle["nearbyMeaning"], false);
-    assert!(
-        !particle["targets"].as_array().unwrap().is_empty(),
-        "Automatic-card eligibility must not remove inspection targets"
-    );
     let source = call(
         &mut runtime,
         json!({"type":"open_source","path":video,"packageId":"org.mlearn.japanese"}),
@@ -287,16 +267,20 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         .collect::<Vec<_>>();
     let yesterday = tokens.iter().find(|token| token["text"] == "昨日").unwrap();
     assert_eq!(yesterday["presentation"]["readings"][0]["text"], "きのう");
-    assert!(yesterday["presentation"]["labels"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|label| label["label"] == "JLPT N5"));
-    assert!(yesterday["presentation"]["contours"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|contour| contour["reading"] == "きのう"));
+    assert!(
+        yesterday["presentation"]["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|label| label["label"] == "JLPT N5")
+    );
+    assert!(
+        yesterday["presentation"]["contours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|contour| contour["reading"] == "きのう")
+    );
     if std::env::var_os("MLEARN_JAPANESE_SRT").is_none() {
         let alias_batch = call(
             &mut runtime,
@@ -321,27 +305,20 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         );
     }
     let target = "jmdict:1579260"; // Actual pinned JMdict entry for 昨日, not a gloss hash.
-    assert!(before["batch"]["cues"]
-        .as_array()
+    let words_of_yesterday = yesterday["words"].as_array().unwrap().iter();
+    let word = words_of_yesterday
+        .clone()
+        .find(|word| word["item"] == target)
         .unwrap()
-        .iter()
-        .flat_map(|c| c["tokens"].as_array().unwrap())
-        .any(|t| t["targets"].as_array().unwrap().contains(&json!(target))));
-    let entry = call(
-        &mut runtime,
-        json!({"type":"inspect_target","packageId":"org.mlearn.japanese","targetId":target}),
-    );
-    assert_eq!(entry["entry"]["headword"], "昨日");
-    assert_eq!(entry["knowledge"]["claim"], "untracked");
-    let pronunciations = entry["entry"]["presentation"]["contours"]
-        .as_array()
-        .unwrap();
-    assert!(pronunciations
-        .iter()
-        .any(|contour| contour["reading"] == "きのう"));
-    assert!(pronunciations
-        .iter()
-        .any(|contour| contour["reading"] == "さくじつ"));
+        .clone();
+    let looked_up = call(&mut runtime, words::look_up(package, &word))["word"].clone();
+    let item = &looked_up["item"];
+    assert_eq!(item["shown"][0]["v"], "昨日");
+    assert_eq!(words::state(&looked_up, &word), "untracked");
+    let contours = item["presentation"]["contours"].as_array().unwrap();
+    for reading in ["きのう", "さくじつ"] {
+        assert!(contours.iter().any(|contour| contour["reading"] == reading));
+    }
     let dictionary = call(
         &mut runtime,
         json!({"type":"inspect_targets","sourceId":id,
@@ -359,33 +336,23 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
             .unwrap()
             .is_empty()
     );
-    assert!(entry["entry"]["reading"]
-        .as_str()
-        .unwrap()
-        .contains("きのう"));
-    assert!(entry["entry"]["definition"]
-        .as_str()
-        .unwrap()
-        .contains("yesterday"));
-    let senses = entry["entry"]["senses"]
-        .as_array()
-        .expect("JMdict sense groups must survive the package/runtime boundary");
-    assert!(!senses.is_empty());
-    assert!(senses.iter().all(|sense| {
-        sense["definitions"]
-            .as_array()
-            .is_some_and(|definitions| !definitions.is_empty())
-    }));
-    let key = json!({"packageId":"org.mlearn.japanese","targetId":target,"capability":"org.mlearn.japanese:meaning"});
-    let claim = json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"japanese-claim-once"}});
-    let claimed = call(&mut runtime, claim.clone());
-    assert_eq!(claimed, call(&mut runtime, claim));
-    let mixed = call(
-        &mut runtime,
-        json!({"type":"inspect_target","packageId":"org.mlearn.japanese","targetId":target,
-        "expectedRevision":before["batch"]["packageRevision"]}),
+    let senses = item["senses"].as_array().unwrap();
+    assert!(senses.iter().all(|sense| sense["definitions"] != json!([])));
+    assert!(
+        senses
+            .iter()
+            .any(|sense| sense["definitions"].to_string().contains("yesterday"))
     );
-    assert_eq!(mixed["knowledge"]["claim"], "mixed");
+    let tap = words::tap("japanese-tap", package, &word, "known");
+    let tapped = call(&mut runtime, tap.clone());
+    assert_eq!(
+        tapped,
+        call(&mut runtime, tap),
+        "a repeated command is one tap"
+    );
+    // Knowing what the written word means says nothing about its other links.
+    let known = json!([{"link": word["link"], "state": "known"}]);
+    assert_eq!(tapped["word"]["states"], known);
     let after = call(
         &mut runtime,
         json!({"type":"analyze_source","sourceId":id,"positionMs":12000}),
@@ -403,21 +370,17 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         resumed["window"]["source"]["packageId"],
         "org.mlearn.japanese"
     );
-    assert_eq!(
-        call(&mut runtime, json!({"type":"knowledge","keys":[key]}))["projections"][0]["claim"],
-        true
-    );
+    let kept = call(&mut runtime, words::look_up(package, &word));
+    assert_eq!(kept["word"]["states"], known);
     let withdrawn = call(
         &mut runtime,
-        json!({"type":"change_claim","change":{"key":key,"claim":null,"commandId":"japanese-withdraw-once"}}),
+        words::tap("japanese-withdraw", package, &word, "withdraw"),
     );
-    assert_eq!(withdrawn["projection"]["claim"], Value::Null);
+    assert_eq!(withdrawn["word"]["states"], json!([]));
     drop(runtime);
     let mut runtime = Runtime::open(&profile, CodePolicy::MobileBundled, None, bundle()).unwrap();
-    let restored = call(&mut runtime, json!({"type":"knowledge","keys":[key]}));
-    assert_eq!(restored["projections"][0]["claim"], Value::Null);
-    assert_eq!(restored["projections"][0]["assessed"], Value::Null);
-    assert_eq!(restored["projections"][0]["prediction"], Value::Null);
+    let restored = call(&mut runtime, words::look_up(package, &word));
+    assert_eq!(restored["word"]["states"], json!([]));
     println!(
         "JAPANESE_RUNTIME_PROOF source={} target={} restart_claim_withdraw=PASS",
         id, target

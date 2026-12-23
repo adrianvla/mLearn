@@ -1,5 +1,8 @@
+#[path = "support/links.rs"]
+mod links;
 #[path = "support/review.rs"]
 mod support;
+use links::link;
 use mlearn_core::*;
 use mlearn_storage::{ProfileStore, StorageError};
 use std::collections::BTreeMap;
@@ -74,13 +77,12 @@ fn catalog(store: &mut ProfileStore) {
     };
     store.begin_collection_catalog(PACKAGE, REVISION, &description, 20).unwrap();
     let items = (0..20_u32).map(|index| CollectionTarget {
-        calibration_capabilities: Some(vec![id("meaning")]),
         summary: LexicalSummary {
             target_id: format!("entry-{index:03}"), headword: format!("word {index}"),
             reading: None, summary: format!("meaning {index}"), presentation: None,
         },
         kind: id("lexeme"),
-        capabilities: vec![id("meaning")],
+        main: BTreeMap::from([(id("meaning"), link(&format!("entry-{index:03}"), "meaning"))]),
         scopes: vec![],
         levels: [(index < 12).then_some("1"), (index >= 8).then_some("2")].into_iter().flatten()
             .map(|value| CollectionLevelMembership { scale_id: id("scale"), level: value.into() }).collect(),
@@ -100,24 +102,24 @@ fn goal(groups: &[&str]) -> PlanGoal {
 fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
     let checked = sections.iter().any(|draw| !draw.choices.is_empty());
     ReviewMode::assessment_items(sections).iter().map(|item| {
-        let key = KnowledgeKey { package_id: PACKAGE.into(), target_id: item.target_id.clone(), capability: id("meaning") };
+        let tested = link(&item.target_id, "meaning");
         ReviewAdmission {
             work_id: ReviewWorkId(item.target_id.clone()),
             subject: ReviewSubject::Target { target_id: item.target_id.clone() },
             package_id: PACKAGE.into(), package_version: "1".into(), package_revision: REVISION.into(),
+            item: Some(item.target_id.clone()),
             scheduler_version: REVIEW_POLICY_VERSION, source: None,
             probe: ReviewProbe {
                 id: "meaning".into(), contract_version: 1, direction: ReviewDirection::Written,
                 cue: "Original cue".into(), answer: "Original answer".into(),
-                targets: vec![ReviewTarget { id: "row".into(), label: "Meaning".into(), mnemonic: None, key: Some(key.clone()) }],
+                targets: vec![ReviewTarget { id: "row".into(), label: "Meaning".into(), mnemonic: None, link: tested.clone(), ability: Some(id("meaning")) }],
                 supplied: vec![], required_media: None,
             },
             task: Some(TaskContract {
-                revision: 1,
                 response_spec: if checked {
                     ResponseSpec::ChoiceId { options: (1..=4).map(|n| ChoiceOption { id: n.to_string(), label: format!("word {n}") }).collect() }
                 } else { ResponseSpec::SelfReport },
-                validator_id: checked.then(|| "choice".into()), answer_supplied: vec![key],
+                question: "one".into(), answer_supplied: vec![tested],
                 attribution: "Original storage fixture".into(), limitations: "Retrospective recall only".into(),
             }),
         }
@@ -167,10 +169,7 @@ fn open() -> (tempfile::TempDir, ProfileStore) {
 #[test]
 fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
     let (_directory, mut store) = open();
-    store.change_claim(&ClaimChange {
-        key: KnowledgeKey { package_id: PACKAGE.into(), target_id: "entry-000".into(), capability: id("meaning") },
-        claim: Some(true), command_id: "claim".into(),
-    }).unwrap();
+    links::say(&mut store, "claim", link("entry-000", "meaning"), Some(true));
     let coverage = store.plan_coverage(&goal(&["one", "two", "unsupplied", "missing"])).unwrap();
     assert_eq!((coverage.distinct_targets, coverage.overlapping_targets), (20, 4));
     let groups: Vec<_> = coverage.groups.iter().map(|g| (g.label.as_str(), g.targets, g.shared, g.availability.clone())).collect();
@@ -181,8 +180,8 @@ fn coverage_counts_overlap_once_and_never_broadens_unavailable_groups() {
         ("Group missing", 0, 0, GroupAvailability::Unavailable { reason: GroupUnavailable::NotInCatalog }),
     ]);
     let counts = &coverage.requirements[0].counts;
-    // A claim is reported beside measurements; it never becomes supported evidence.
-    assert_eq!((counts.supported, counts.weak, counts.unmeasured, counts.claimed_known), (0, 0, 19, 1));
+    // What the learner says counts as known, and is still named below as not measured.
+    assert_eq!((counts.known, counts.untracked), (1, 19));
     assert_eq!(coverage.requirements[0].unavailable_groups, vec![id("unsupplied")]);
     for limit in [
         EvidenceLimit::NotOfficial { provenance: OutcomeProvenance::CommunityList },
@@ -289,15 +288,13 @@ fn checked_choice_draws_alternatives_from_the_section_list_and_scores_the_valida
     }
     let mut session = begin(&mut store, query("choice", true), "choice", 100);
     // The package validator rejects the second pick; the learner's own grade cannot overturn it.
-    for (index, result) in [ValidationResult::Accepted, ValidationResult::Rejected].into_iter().enumerate() {
+    for (index, result) in [history::Got::Right, history::Got::Wrong].into_iter().enumerate() {
         let encounter = session.encounter.clone().unwrap();
         let command = ReviewCommand::CaptureResponse {
             mutation: mutation(&session, &format!("capture-{index}")), encounter_id: encounter.id.clone(),
             response: TaskResponse::ChoiceId { id: "2".into() },
         };
-        let output = ValidationOutput {
-            contract_version: 1, task_id: "meaning".into(), task_revision: 1, validator_id: "choice".into(),
-            outcomes: vec![ValidationOutcome { target_id: "row".into(), result, reason: "choice".into() }],
+        let output = package::CheckResult { parts: vec![package::CheckedPart { id: "row".into(), got: result, reason: "choice".into() }],
         };
         session = store.review_capture(&command, &output).unwrap().session;
         session = act(&mut store, ReviewCommand::Reveal { mutation: mutation(&session, &format!("reveal-{index}")), encounter_id: encounter.id }, 110);

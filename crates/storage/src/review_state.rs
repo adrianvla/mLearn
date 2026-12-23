@@ -1,4 +1,6 @@
-use crate::{StorageError, review_admission::next, review_attempt, review_read};
+use crate::{
+    StorageError, review_admission::next, review_attempt, review_event::Writing, review_read,
+};
 use mlearn_core::*;
 use rusqlite::Connection;
 
@@ -7,8 +9,9 @@ pub(crate) fn apply(
     session: &mut ReviewSession,
     command: &ReviewCommand,
     candidate: Option<&ReviewAdmission>,
-    now: i64,
+    writing: &Writing<'_>,
 ) -> Result<(), StorageError> {
+    let now = writing.now;
     if session.state == ReviewSessionState::Stopped
         && !matches!(command, ReviewCommand::Stop { .. })
     {
@@ -30,7 +33,9 @@ pub(crate) fn apply(
     if assessment
         && matches!(
             command,
-            ReviewCommand::Undo { .. } | ReviewCommand::Correct { .. } | ReviewCommand::Assistance { .. }
+            ReviewCommand::Undo { .. }
+                | ReviewCommand::Correct { .. }
+                | ReviewCommand::Assistance { .. }
         )
     {
         return Err(StorageError::Invalid(
@@ -94,11 +99,11 @@ pub(crate) fn apply(
             Ok(())
         }
         ReviewCommand::Submit { response, .. } => {
-            review_attempt::submit(db, session, response, now)
+            review_attempt::submit(db, session, response, writing)
         }
-        ReviewCommand::Undo { .. } => review_attempt::undo(db, session),
+        ReviewCommand::Undo { .. } => review_attempt::undo(db, session, writing),
         ReviewCommand::Correct { response, .. } => {
-            review_attempt::correct(db, session, response, now)
+            review_attempt::correct(db, session, response, writing)
         }
         ReviewCommand::Reveal { encounter_id, .. } => {
             let encounter = current(session, encounter_id)?;
@@ -112,7 +117,7 @@ pub(crate) fn apply(
                         .probe
                         .targets
                         .into_iter()
-                        .filter_map(|row| row.key)
+                        .map(|row| row.link)
                         .collect()
                 },
                 |task| task.answer_supplied,

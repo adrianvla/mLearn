@@ -1,10 +1,10 @@
-import type { BackupCommand, BackupCounts, BackupResult, HistoryEntry, HistoryMaintenance, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
+import type { BackupCommand, BackupCounts, BackupResult, HistoryEntry, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
 import { isCollectionFilter } from './collectionProtocol';
 import { isReviewConditions } from './reviewProtocol';
 import { RuntimeError } from './errors';
 
 const categories = new Set<StorageCategory>([
-  'review_log', 'presentation', 'traces', 'summaries', 'archive', 'learner',
+  'review_log', 'presentation', 'traces', 'learner',
   'material', 'documents', 'conversations', 'catalogs', 'packages', 'other',
 ]);
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -66,7 +66,7 @@ function backupResult(value: unknown): value is BackupResult {
   }
 }
 
-export function createStorageClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>, commandId: () => string) {
+export function createStorageClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>) {
   async function backup<K extends BackupResult['kind']>(command: BackupCommand, kind: K): Promise<Extract<BackupResult, { kind: K }>> {
     const reply = await request({ type: 'backup', command });
     if (!object(reply) || reply.type !== 'backup' || !backupResult(reply.result) || reply.result.kind !== kind)
@@ -98,16 +98,6 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
     },
     /** Replaces the profile by a backup, or by the profile from before the last restore. */
     restoreBackup: async (path: string | null) => (await backup({ kind: 'restore', path }, 'restored')).counts,
-    prepareHistoryMaintenance: (explicit: boolean) => ({ commandId: commandId(), explicit }),
-    async compactHistory(command: { readonly commandId: string; readonly explicit: boolean }): Promise<HistoryMaintenance> {
-      const reply = await request({ type: 'compact_history', commandId: command.commandId, explicit: command.explicit });
-      if (!object(reply) || reply.type !== 'history_maintenance' || !object(reply.result)
-        || reply.result.commandId !== command.commandId || typeof reply.result.finished !== 'boolean'
-        || !count(reply.result.intervals) || reply.result.intervals > 4294967295) {
-        throw new RuntimeError('protocol', 'Malformed history maintenance receipt.');
-      }
-      return { commandId: command.commandId, finished: reply.result.finished, intervals: reply.result.intervals };
-    },
     async storageUsage(signal?: AbortSignal): Promise<StorageUsage[]> {
       const reply = await request({ type: 'storage_usage' }, signal);
       if (!object(reply) || reply.type !== 'storage_usage' || !Array.isArray(reply.categories)

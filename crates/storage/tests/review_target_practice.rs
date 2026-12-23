@@ -6,14 +6,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     // Given explicit canonical scope and a real empty profile.
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
-    let keys: Vec<_> = ["meaning", "reading"]
-        .into_iter()
-        .map(|capability| KnowledgeKey {
-            package_id: "package".into(),
-            target_id: "stable".into(),
-            capability: capability.into(),
-        })
-        .collect();
+    let link = |ability: &str| history::LinkEnd::parse(&format!("x:stable/{ability}>end")).unwrap();
+    let abilities = ["meaning", "reading"];
     let value = ReviewAdmission {
         work_id: ReviewWorkId("work".into()),
         subject: ReviewSubject::Target {
@@ -22,6 +16,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         package_id: "package".into(),
         package_version: "1".into(),
         package_revision: "revision".into(),
+        item: Some("stable".into()),
         scheduler_version: REVIEW_POLICY_VERSION,
         probe: ReviewProbe {
             id: "recall".into(),
@@ -29,24 +24,23 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
             direction: ReviewDirection::Written,
             cue: "cue".into(),
             answer: "answer".into(),
-            targets: keys
-                .iter()
-                .map(|key| ReviewTarget {
-                    id: key.capability.clone(),
-                    label: key.capability.clone(),
+            targets: abilities
+                .map(|ability| ReviewTarget {
+                    id: ability.into(),
+                    label: ability.into(),
                     mnemonic: None,
-                    key: Some(key.clone()),
+                    link: link(ability),
+                    ability: Some(ability.into()),
                 })
-                .collect(),
+                .into(),
             supplied: vec![],
             required_media: None,
         },
         source: None,
         task: Some(TaskContract {
-            revision: 1,
             response_spec: ResponseSpec::SelfReport,
-            validator_id: None,
-            answer_supplied: keys,
+            question: "one".into(),
+            answer_supplied: abilities.map(link).into(),
             attribution: "Original fixture".into(),
             limitations: "Retrospective recall only".into(),
         }),
@@ -64,7 +58,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     let mut omitted = value.clone();
     omitted.probe.targets.pop();
     let mut broadened = value.clone();
-    broadened.probe.targets[1].key.as_mut().unwrap().capability = "writing".into();
+    broadened.probe.targets[1].ability = Some("writing".into());
     let mut duplicated = value.clone();
     let mut duplicate = value.probe.targets[0].clone();
     duplicate.id = "another-row".into();

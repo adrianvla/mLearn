@@ -298,17 +298,12 @@ async fn pick_local_file(subtitles: bool) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-async fn pick_exchange_source(folder: bool) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let picker = rfd::FileDialog::new();
-        let picked = if folder {
-            picker.pick_folder()
-        } else {
-            picker
-                .add_filter("mLearn or Anki export", &["zip", "apkg", "colpkg"])
-                .pick_file()
-        };
-        picked.map(|p| p.to_string_lossy().into_owned())
+async fn pick_exchange_source() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .add_filter("mLearn or Anki export", &["zip", "apkg", "colpkg"])
+            .pick_file()
+            .map(|p| p.to_string_lossy().into_owned())
     })
     .await
     .map_err(|e| e.to_string())

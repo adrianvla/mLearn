@@ -61,8 +61,7 @@ fn piece_of(
         }
         end = token.end;
         let entries = found_entries(token, lookup)?;
-        let ids: Vec<_> = entries.iter().map(|(id, _)| id.clone()).collect();
-        let presentation = presentation::token(token, &ids, lookup)?
+        let presentation = presentation::token(token, &entries, lookup)?
             .map(serde_json::from_value)
             .transpose()
             .map_err(|error| error.to_string())?;
@@ -71,11 +70,14 @@ fn piece_of(
         }
         let items = entries
             .into_iter()
-            .map(|(id, sound)| {
+            .map(|found| {
                 Ok(FoundItem {
-                    item: Dot::parse(&id).map_err(|error| error.to_string())?,
+                    item: Dot::parse(&found.id).map_err(|error| error.to_string())?,
                     // The spelling in the text, not the one the analyzer would prefer.
-                    dots: vec![links::form_dot(&token.lemma)?, links::sound_dot(&sound)?],
+                    dots: vec![
+                        links::form_dot(&token.lemma)?,
+                        links::sound_dot(&found.reading)?,
+                    ],
                 })
             })
             .collect::<Result<_, String>>()?;
@@ -124,7 +126,7 @@ mod tests {
             serde_json::from_value(json!({"content": [{"ch": "text", "v": "と逢っ"}]})).unwrap();
         let lookup = |key: &str| {
             Ok(matches!(key, "form/会う" | "form/逢う").then(|| {
-                Rc::new(json!([{"id": "jmdict:1198180", "reading": "あう", "pos": ["Godan verb with 'u' ending"]}]))
+                Rc::new(json!([{"id": "jmdict:1198180", "reading": "あう", "classes": ["動詞"]}]))
             }))
         };
         let mut analyze = |_: &str| Ok(vec![token("逢っ", 3, "逢う", "会う")]);
@@ -140,6 +142,30 @@ mod tests {
         ];
         assert_eq!(found.items[0].dots, dots);
         assert!(found.content);
+    }
+
+    #[test]
+    fn half_width_signs_keep_their_place_and_an_added_word_has_none() {
+        let half = "ｶﾞｯﾂ";
+        let mut guts = token(half, 0, "ガッツ", "ガッツ");
+        guts.reading = "ガッツ".into();
+        guts.pos = vec!["名詞".into()];
+        // One sign can stand for several words: the second one takes no room in the text.
+        let mut added = guts.clone();
+        added.surface = String::new();
+        added.start = added.end;
+        let content = json!({"content": [{"ch": "text", "v": half}]});
+        let lookup = |key: &str| {
+            Ok((key == "form/ガッツ").then(|| {
+                Rc::new(json!([{"id": "jmdict:1040280", "reading": "ガッツ", "classes": ["名詞"]}]))
+            }))
+        };
+        let mut analyze = |_: &str| Ok(vec![guts.clone(), added.clone()]);
+        let request = serde_json::from_value(content).unwrap();
+        let page = read(&request, &mut analyze, &lookup).unwrap();
+        assert_eq!(page.found[0].len(), 1);
+        assert_eq!(page.found[0][0].places, [(0, 12)]);
+        assert_eq!(page.found[0][0].items[0].item.as_str(), "jmdict:1040280");
     }
 
     #[test]

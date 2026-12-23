@@ -1,5 +1,5 @@
 //! Source-aligned provider evidence and immutable OCR projections.
-use crate::{AnalyzedToken, KnowledgeProjection};
+use crate::AnalyzedToken;
 use serde::{Deserialize, Serialize};
 
 macro_rules! model {
@@ -227,6 +227,5 @@ model!(OcrAnalysisBatch {
     package_version: String,
     package_revision: String,
     regions: Vec<OcrAnalyzedRegion>,
-    knowledge: Vec<KnowledgeProjection>,
     annotations: Vec<OcrOccurrenceKnowledge>,
 });

@@ -1,10 +1,12 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {isWatchResponse} from '../src/watchProtocol';
 import {createRuntimeClient} from '../src/client';
+import {word,wordQuery} from './boundedReadFixture';
 test('bounded JSON is validated instead of trusting a response discriminator',()=>{
  assert.equal(isWatchResponse({type:'source',window:{source:{id:'fake'},cues:[],totalCues:0}}),false);
- assert.equal(isWatchResponse({type:'knowledge',projections:[{key:{packageId:'p',targetId:'t',capability:'c'},claim:true,assessed:null,prediction:null,revision:1,status:'claimed_known'}]}),true);
- assert.equal(isWatchResponse({type:'knowledge',projections:new Array(257).fill(null)}),false);
+ assert.equal(isWatchResponse({type:'word',word}),true);
+ assert.equal(isWatchResponse({type:'word',word:{...word,states:[{link:'target>meaning',state:'claimed_known'}]}}),false);
+ assert.equal(isWatchResponse({type:'word',word:{...word,states:new Array(1025).fill(word.states[0])}}),false);
 });
 test('transcript admission stays bounded and retains untouched source coordinates',()=>{
  const cue={index:7,startMs:1000,endMs:2000,text:' e\u0301 日本語\n%_'};
@@ -21,16 +23,13 @@ test('structured dictionary senses remain bounded typed values at transport admi
  assert.equal(isWatchResponse({...response,entry:{...entry,senses:null}}),true);
  assert.equal(isWatchResponse({...response,entry:{...entry,senses:[{...entry.senses[0],definitions:'flattened'}]}}),false);
  assert.equal(isWatchResponse({...response,entry:{...entry,senses:new Array(129).fill(entry.senses[0])}}),false);
- const supported={...entry,capabilities:[{id:'meaning',label:'Meaning'}],canonicalPracticeCapabilities:['meaning']};
- assert.equal(isWatchResponse({...response,entry:supported}),true);
- for(const canonicalPracticeCapabilities of [['meaning','meaning'],['unavailable'],[1],'meaning'])
-  assert.equal(isWatchResponse({...response,entry:{...supported,canonicalPracticeCapabilities}}),false);
 });
-test('retry keeps the admitted claim identity and exact payload',async()=>{
+test('retry keeps the admitted tap identity and exact payload',async()=>{
  const requests:string[]=[];let attempt=0;
- const client=createRuntimeClient({commandId:()=> 'same-command',execute:async(raw)=>{requests.push(raw);if(attempt++===0)throw new Error('connection lost after commit');return JSON.stringify({type:'claim_changed',projection:{key:{packageId:'p',targetId:'t',capability:'c'},claim:true,assessed:null,prediction:null,revision:1,status:'claimed_known'}});}});
- const change=client.prepareClaim({packageId:'p',targetId:'t',capability:'c'},true);
- await assert.rejects(client.changeClaim(change));await client.changeClaim(change);assert.equal(requests[0],requests[1]);
+ const client=createRuntimeClient({commandId:()=> 'same-command',execute:async(raw)=>{requests.push(raw);if(attempt++===0)throw new Error('connection lost after commit');return JSON.stringify({type:'word',word});}});
+ const tap=client.prepareTap(wordQuery,'target>meaning','known',[{ch:'text',v:'word'}]);
+ await assert.rejects(client.tap(tap));assert.deepEqual(await client.tap(tap),word);assert.equal(requests[0],requests[1]);
+ assert.equal(tap.commandId,'same-command');assert.deepEqual(JSON.parse(requests[0]),{type:'tap',tap});
 });
 test('cancelling a queued source request prevents transport admission and stale publication',async()=>{
  let unblock:()=>void=()=>{};const gate=new Promise<void>(resolve=>{unblock=resolve;});const admitted:string[]=[];let cancellations=0;
@@ -50,7 +49,7 @@ test('cancellation rejects obsolete analysis without discarding an admitted chec
    if(command.type==='save_position'){entered();await gate;return JSON.stringify({type:'position_saved'});}
    assert.equal(command.type,'analyze_source');
    assert.ok('sourceId'in command&&typeof command.sourceId==='string');
-   return JSON.stringify({type:'analysis',batch:{sourceId:command.sourceId,subtitleRevision:'revision',packageId:'package',packageVersion:'1',packageRevision:'a'.repeat(64),cues:[],knowledge:[],annotations:[]}});
+   return JSON.stringify({type:'analysis',batch:{sourceId:command.sourceId,subtitleRevision:'revision',packageId:'package',packageVersion:'1',packageRevision:'a'.repeat(64),cues:[],annotations:[]}});
   }
  });
  const checkpoint=client.savePosition('old',0,30000);await started;
@@ -73,7 +72,7 @@ test('source and transcript display work share the latest desired read without b
   assert.ok('positionMs'in command&&typeof command.positionMs==='number');
   positions.push(command.positionMs);
   if(command.positionMs===0){entered();await gate;}
-  return JSON.stringify({type:'analysis',batch:{sourceId:'source',subtitleRevision:'revision',packageId:'package',packageVersion:'1',packageRevision:'a'.repeat(64),cues:[],knowledge:[],annotations:[]}});
+  return JSON.stringify({type:'analysis',batch:{sourceId:'source',subtitleRevision:'revision',packageId:'package',packageVersion:'1',packageRevision:'a'.repeat(64),cues:[],annotations:[]}});
  }});
  const first=client.analyzeSource('source',0);await started;
  const second=client.analyzeTranscript('source',null,'came');
@@ -94,7 +93,7 @@ test('old source cleanup cannot cancel its replacement session',async()=>{
 });
 test('source cancellation drops queued Inspector lookups without dropping durable writes',{timeout:5000},async()=>{
  for(const lookup of [
-  (client:ReturnType<typeof createRuntimeClient>)=>client.inspectTarget('package','target'),
+  (client:ReturnType<typeof createRuntimeClient>)=>client.lookUp(wordQuery),
   (client:ReturnType<typeof createRuntimeClient>)=>client.inspectTargets('source','subtitles','a'.repeat(64),['target']),
  ]){
   let release!:()=>void;let entered!:()=>void;
@@ -136,9 +135,9 @@ test('linguistic transport rejects executable colors and excessive nested pronun
    {scaleId:'p:exam',level:'stage-one',label:'Stage One',rank:4,attribution:'Exam author'},
    {scaleId:'p:course',level:'lesson-3',label:'Lesson 3',rank:2,attribution:'University'},
   ];
-  const token={start:0,end:4,text:'word',targets:['t'],presentation:{readings:[],labels:[],contours:[],levels}};
+  const token={start:0,end:4,text:'word',words:[{item:'t',seen:[],link:'t>meaning'}],presentation:{readings:[],labels:[],contours:[],levels}};
   const batch={sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
-   cues:[{cue:{index:0,startMs:0,endMs:1000,text:'word'},tokens:[token]}],knowledge:[],annotations:[]};
+   cues:[{cue:{index:0,startMs:0,endMs:1000,text:'word'},tokens:[token]}],annotations:[]};
   const response={type:'analysis',batch};
   assert.equal(isWatchResponse(response),true);
   assert.deepEqual(response.batch.cues[0].tokens[0].presentation.levels,levels);
@@ -157,10 +156,10 @@ test('dictionary batches reject mismatched source and target identities',async()
  await assert.rejects(client.inspectTargets('replacement','r',revision,['other']),{code:'protocol'});
 });
 test('optional source bases and nearby meaning eligibility remain typed bounded projections',()=>{
- const token={start:0,end:12,text:'a(reading)',targets:['t'],partOfSpeech:[],nearbyMeaning:false,
+ const token={start:0,end:12,text:'a(reading)',words:[{item:'t',seen:[],link:null}],nearbyMeaning:false,
   presentation:{readings:[{start:0,end:12,text:'reading',base:'a',attribution:'Package'}],labels:[],contours:[]}};
  const batch={sourceId:'s',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:'a'.repeat(64),
-  cues:[{cue:{index:0,startMs:0,endMs:1000,text:token.text},tokens:[token]}],knowledge:[],annotations:[]};
+  cues:[{cue:{index:0,startMs:0,endMs:1000,text:token.text},tokens:[token]}],annotations:[]};
  const response={type:'analysis',batch};
  assert.equal(isWatchResponse(response),true);
  for(const nearbyMeaning of [true,null,undefined])assert.equal(isWatchResponse({...response,batch:{...batch,

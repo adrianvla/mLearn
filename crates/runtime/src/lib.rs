@@ -25,17 +25,14 @@ mod exchange_archive;
 mod exchange_export;
 mod exchange_knowledge;
 mod exchange_source;
-mod exchange_v2;
-mod exchange_v2_knowledge;
 mod exchange_write;
 mod execution;
-mod graph;
 mod guest;
 mod guest_gate;
 mod language;
-mod lookup;
 mod learning_decision;
 mod linguistic;
+mod lookup;
 mod managed;
 mod material;
 mod material_bulk;
@@ -297,15 +294,6 @@ impl Runtime {
                         .map_err(|e| Failure::Operation(e.to_string()))?,
                 })
             }
-            Request::CompactHistory {
-                command_id,
-                explicit,
-            } => Ok(Response::HistoryMaintenance {
-                result: self
-                    .store
-                    .compact_history(&command_id, explicit, review::now()?)
-                    .map_err(|e| Failure::Operation(e.to_string()))?,
-            }),
             Request::StorageUsage => {
                 let mut seen = std::collections::BTreeSet::new();
                 let mut bytes = 0_u64;

@@ -12,7 +12,7 @@ const encounter: ReviewEncounter = {
   packageId: 'package', packageVersion: '1', packageRevision: 'revision', probeId: 'written',
   probeContractVersion: 1, direction: 'written', cue: 'cue', answer: null,
   targets: [{ id: 'row', label: 'Meaning', mnemonic: null,
-    key: { packageId: 'package', targetId: 'target', capability: 'package:meaning' } }],
+    link: 'target>meaning', ability: 'package:meaning' }],
   supplied: [], requiredMedia: null, source: null,
   conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'not_required' }, correction: false,
 };
@@ -32,7 +32,7 @@ const protocol = (error: unknown) => error instanceof RuntimeError && error.code
 
 const typedEncounter: ReviewEncounter = {
   ...encounter,
-  task: { revision: 1, responseSpec: { kind: 'typed_text', maxBytes: 2048 },
+  task: { responseSpec: { kind: 'typed_text', maxBytes: 2048 },
     attribution: 'Original package content', limitations: 'Finite matching only' },
 };
 const typedSession: ReviewSession = {
@@ -239,7 +239,7 @@ test('validation preserves its frozen request outside ordinary and source cancel
       cancel: async () => { assert.fail('Source cancellation must not cancel this response.'); },
     },
   });
-  const knowledge = client.knowledge([{ packageId: 'package', targetId: 'target', capability: 'package:meaning' }]);
+  const recent = client.recentSources();
   await ordinaryEntered.promise;
   const cancellingSource = client.cancelSourceOpen();
   await sourceEntered.promise;
@@ -258,9 +258,9 @@ test('validation preserves its frozen request outside ordinary and source cancel
   assert.equal(sent[0], registered);
   assert.equal(JSON.parse(registered).command.response.text, '  RAW  ');
   assert.equal(result.session.revision, 2);
-  ordinary.release(JSON.stringify({ type: 'knowledge', projections: [] }));
+  ordinary.release(JSON.stringify({ type: 'sources', sources: [] }));
   source.release();
-  await Promise.all([knowledge, cancellingSource]);
+  await Promise.all([recent, cancellingSource]);
 });
 
 test('registration abort retains its shared operation slot until native acknowledgment', { timeout: 5000 }, async () => {
@@ -396,10 +396,7 @@ test('captured responses require the cancellable host capability without ordinar
 
 test('captured questions reject feedback leaks and foreign validator rows', () => {
   // Given valid hidden and Revealed projections of one immutable capture.
-  const feedback = { contractVersion: 1, taskId: 'written', taskRevision: 1,
-    validatorId: 'package:validator',
-    outcomes: [{ targetId: 'row', result: 'accepted', reason: 'finite_match' }],
-  };
+  const feedback = { parts: [{ id: 'row', got: 'right', reason: 'finite_match' }] };
   const revealedCapture = { ...capturedEncounter, answer: 'answer',
     conditions: { ...encounter.conditions, revealed: true },
     capture: { ...capturedEncounter.capture, feedback },
@@ -407,7 +404,7 @@ test('captured questions reject feedback leaks and foreign validator rows', () =
   assert.equal(isReviewResponse({ type: 'review_session', session: typedSession }), true);
   for (const value of [capturedEncounter, revealedCapture])
     assert.equal(isReviewResponse({ type: 'review_session', session: { ...typedSession, encounter: value } }), true);
-  // When feedback appears early, claims another task/row or violates the admitted input.
+  // When feedback appears early, claims another row or result or violates the admitted input.
   const invalid = [
     { ...capturedEncounter, capture: { ...capturedEncounter.capture, feedback } },
     { ...capturedEncounter, capture: { ...capturedEncounter.capture,
@@ -418,12 +415,14 @@ test('captured questions reject feedback leaks and foreign validator rows', () =
       response: { kind: 'typed_text', text: 'é'.repeat(1025) } } },
     { ...typedEncounter, task: { ...typedEncounter.task, responseSpec: { kind: 'typed_text', maxBytes: 0 } } },
     { ...typedEncounter, task: { ...typedEncounter.task, hiddenAnswer: 'leaked' } },
-    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: { ...feedback, taskId: 'another-task' } } },
-    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: { ...feedback, taskRevision: 2 } } },
-    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: { ...feedback,
-      outcomes: [...feedback.outcomes, ...feedback.outcomes] } } },
-    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: { ...feedback,
-      outcomes: [{ ...feedback.outcomes[0], targetId: 'another-row' }] } } },
+    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: { ...feedback, taskId: 'written' } } },
+    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: { parts: [] } } },
+    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: {
+      parts: [{ ...feedback.parts[0], got: 'accepted' }] } } },
+    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: {
+      parts: [...feedback.parts, ...feedback.parts] } } },
+    { ...revealedCapture, capture: { ...revealedCapture.capture, feedback: {
+      parts: [{ ...feedback.parts[0], id: 'another-row' }] } } },
   ];
   // Then none acquires the trusted question projection.
   for (const value of invalid)
@@ -434,7 +433,7 @@ test('captured questions reject feedback leaks and foreign validator rows', () =
 test('choice captures retain only a declared option identity', () => {
   // Given a question with two actual stable choice IDs.
   const choice = { ...capturedEncounter, task: {
-    revision: 1, responseSpec: { kind: 'choice_id', options: [
+    responseSpec: { kind: 'choice_id', options: [
       { id: 'a', label: 'First sentence' }, { id: 'b', label: 'Second sentence' },
     ] }, attribution: 'Original package content', limitations: 'Choice contrast only',
   }, capture: { ...capturedEncounter.capture, response: { kind: 'choice_id', id: 'a' } } };
@@ -514,7 +513,7 @@ test('canonical Practice confines target identity revision and tested capabiliti
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, targetId: 'target', task: {
-    revision: 1, responseSpec: { kind: 'self_report' },
+    responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   } };
   const practice = { ...session, mode: { kind: 'target_practice', items: [item] },
@@ -532,13 +531,13 @@ test('canonical Practice confines target identity revision and tested capabiliti
       commandId: 'start', sessionId: 's', mode: { ...practice.mode, assistance },
     } }), false);
   }
-  // Then a different subject, revision, key or authored identity cannot broaden it.
+  // Then a different subject, revision, ability or authored identity cannot broaden it.
   for (const invalid of [
     { ...current, targetId: 'other-target' },
     { ...current, packageRevision: 'other-revision' },
     { ...current, materialId: 'invented', materialRevision: 1 },
-    { ...current, targets: [{ ...encounter.targets[0],
-      key: { packageId: 'package', targetId: 'target', capability: 'package:reading' } }] },
+    { ...current, targets: [{ ...encounter.targets[0], ability: 'package:reading' }] },
+    { ...current, targets: [{ ...encounter.targets[0], ability: null }] },
   ]) assert.equal(isReviewResponse({
     type: 'review_session', session: { ...practice, encounter: invalid },
   }), false);
@@ -549,7 +548,7 @@ test('collection Practice keeps a frozen native scope distinct from due work and
   const canonical = Object.fromEntries(Object.entries(encounter)
     .filter(([name]) => name !== 'materialId' && name !== 'materialRevision'));
   const current = { ...canonical, targetId: 'target', task: {
-    revision: 1, responseSpec: { kind: 'self_report' },
+    responseSpec: { kind: 'self_report' },
     attribution: 'Package content', limitations: 'Recall only',
   }, conditions: { ...encounter.conditions, assistance: ['source'] } };
   const practice = { ...session, total: null, mode: {
@@ -595,8 +594,9 @@ test('Review rejects leaked answers malformed rows and incompatible delivery at 
     { ...encounter, hiddenAnswer: 'leaked' },
     { ...encounter, cue: 'é'.repeat(8193) },
     { ...encounter, targets: [...encounter.targets, ...encounter.targets] },
-    { ...encounter, supplied: [encounter.targets[0].key] },
-    { ...encounter, targets: [{ ...encounter.targets[0], key: { packageId: 'other', targetId: 'target', capability: 'meaning' } }] },
+    { ...encounter, supplied: [encounter.targets[0].link] },
+    { ...encounter, targets: [encounter.targets[0], { ...encounter.targets[0], id: 'same-link' }] },
+    { ...encounter, targets: [{ ...encounter.targets[0], link: null }] },
     { ...encounter, direction: 'audio' },
     { ...encounter, requiredMedia: 'audio' },
     { ...encounter, conditions: { ...encounter.conditions, delivery: 'completed' } },
@@ -608,7 +608,7 @@ test('Review rejects leaked answers malformed rows and incompatible delivery at 
   for (const value of invalidEncounters)
     assert.equal(isReviewResponse({ type: 'review_session', session: { ...session, encounter: value } }), false);
   assert.equal(isReviewResponse({ type: 'review_session', session: { ...session, encounter: {
-    ...encounter, targets: [{ ...encounter.targets[0], key: null }], direction: 'audio',
+    ...encounter, targets: [{ ...encounter.targets[0], ability: null }], direction: 'audio',
     requiredMedia: 'audio', conditions: { ...encounter.conditions, delivery: 'failed' },
   } } }), true);
 });

@@ -1,6 +1,7 @@
 //! The learner's history: one permanent table, and views that can always be made again.
 //! Rules: `mlearn_core::history`. Design: `docs/architecture/learner-history.md`.
 mod views;
+pub(crate) use views::{listed_state_sql, listed_tested_sql};
 
 #[cfg(test)]
 mod tests;
@@ -25,7 +26,8 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
             key TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(key,n)) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS state(
             link TEXT PRIMARY KEY NOT NULL, word TEXT, word_at INTEGER, answer TEXT, answer_at INTEGER,
-            last_at INTEGER NOT NULL, stale INTEGER NOT NULL) WITHOUT ROWID;
+            last_at INTEGER NOT NULL, stale INTEGER NOT NULL, now TEXT NOT NULL,
+            tested INTEGER NOT NULL) WITHOUT ROWID;
          CREATE INDEX IF NOT EXISTS state_stale ON state(link) WHERE stale=1;
          CREATE TABLE IF NOT EXISTS last(
             place TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
@@ -69,6 +71,17 @@ impl Names {
             dots: Lineage::new(dots),
         })
     }
+}
+
+/// Grows with every event, so a list can tell that it is out of date.
+pub(crate) fn revision(db: &Connection) -> Result<u32, StorageError> {
+    Ok(db.query_row("SELECT coalesce(max(n),0) FROM event", [], |r| r.get(0))?)
+}
+
+/// Works out what was put off, so that lists see it.
+pub(crate) fn settle(db: &Connection, names: &Names) -> Result<(), StorageError> {
+    while views::settle_one(db, names)? {}
+    Ok(())
 }
 
 /// When something began: milliseconds, and minutes east of Greenwich.

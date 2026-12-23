@@ -20,10 +20,6 @@ mod exchange;
 mod exchange_knowledge;
 mod exchange_read;
 mod exchange_settings;
-mod history;
-mod history_archive;
-mod history_compact;
-mod history_replay;
 mod knowledge;
 pub mod managed;
 mod material;
@@ -49,6 +45,7 @@ mod review_attempt;
 mod review_calibration;
 mod review_capture;
 mod review_collection_practice;
+mod review_event;
 mod review_evidence;
 mod review_read;
 mod review_receipts;
@@ -56,7 +53,6 @@ mod review_state;
 mod review_target_practice;
 mod speech;
 mod storage_usage;
-pub mod v2_journal;
 mod view_preferences;
 mod watch;
 pub use backup::{check_copy, complete_copy};
@@ -72,7 +68,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 40;
+const SCHEMA: u32 = 41;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -92,8 +88,9 @@ pub enum StorageError {
 
 /// A file without a number is a new profile only if it is empty.
 fn check_version(db: &Connection, version: u32) -> Result<(), StorageError> {
-    let used: bool =
-        db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |row| row.get(0))?;
+    let used: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |row| {
+        row.get(0)
+    })?;
     match version.cmp(&SCHEMA) {
         std::cmp::Ordering::Greater => Err(StorageError::Newer),
         std::cmp::Ordering::Less if version > 0 || used => Err(StorageError::Older),

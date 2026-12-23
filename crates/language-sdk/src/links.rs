@@ -265,6 +265,7 @@ fn question(
         asked.push(AskedPart {
             id: part.link.to_string(),
             label: ability.map_or_else(String::new, |ability| ability.label.clone()),
+            ability: ability.map(|ability| ability.id.clone()),
             need: Need::Link(LinkUse {
                 of: part.link.clone(),
                 number: None,

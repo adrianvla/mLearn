@@ -1,5 +1,5 @@
 use crate::{
-    AnalysisBatch, CuePosition, DictionaryBatch, DictionaryResult, KnowledgeProjection, LanguageDescription,
+    AnalysisBatch, CuePosition, DictionaryBatch, DictionaryResult, KnowledgeProjection,
     LexicalEntry, PackageInstallStatus, PluginSummary, Snapshot, SourceRecord, SourceWindow,
     TargetKnowledge, TranscriptPage,
 };
@@ -14,9 +14,11 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub enum Response {
-    Devices { status: crate::DeviceStatus },
-    GraphNeighborhood {
-        page: crate::GraphPage,
+    Devices {
+        status: crate::DeviceStatus,
+    },
+    Related {
+        page: Box<crate::RelatedPage>,
     },
     Collection {
         result: crate::CollectionResult,
@@ -214,7 +216,7 @@ pub enum Response {
         batch: AnalysisBatch,
     },
     Language {
-        description: LanguageDescription,
+        description: Box<crate::package::Description>,
     },
     Word {
         word: Box<crate::Word>,
@@ -243,16 +245,17 @@ pub enum Response {
     Calibration {
         items: Vec<crate::TargetPracticeItem>,
     },
-    Managed { accounts: Vec<crate::ManagedAccount> },
+    Managed {
+        accounts: Vec<crate::ManagedAccount>,
+    },
     PlanGoals {
         goals: Vec<crate::PlanGoal>,
     },
     StorageUsage {
         categories: Vec<crate::StorageUsage>,
     },
-    Progress { page: crate::ProgressPage },
-    HistoryMaintenance {
-        result: crate::HistoryMaintenance,
+    Progress {
+        page: crate::ProgressPage,
     },
     LearningDecision {
         decision: crate::LearningDecision,

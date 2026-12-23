@@ -80,8 +80,8 @@ export function isPlanGoal(value: unknown): value is PlanGoal {
 }
 
 function counts(value: unknown): value is CoverageCounts {
-  return record(value, ['supported', 'weak', 'unmeasured', 'claimedKnown', 'claimedUnknown'])
-    && [value.supported, value.weak, value.unmeasured, value.claimedKnown, value.claimedUnknown].every(uint);
+  return record(value, ['known', 'inferredKnown', 'inferredUnknown', 'unknown', 'untracked'])
+    && [value.known, value.inferredKnown, value.inferredUnknown, value.unknown, value.untracked].every(uint);
 }
 
 function group(value: unknown): value is GroupCoverage {

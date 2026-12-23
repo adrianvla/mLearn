@@ -1,3 +1,4 @@
+use crate::review_event::Writing;
 use crate::{
     ProfileStore, StorageError,
     devices::{EntryKind, Origin, append, latest},
@@ -28,7 +29,8 @@ pub(crate) struct Received {
 
 impl Received {
     pub(crate) fn condition(&self, session: &mut ReviewSession) -> Result<(), StorageError> {
-        if let (Some(conditions), Some(encounter)) = (&self.conditions, session.encounter.as_mut()) {
+        if let (Some(conditions), Some(encounter)) = (&self.conditions, session.encounter.as_mut())
+        {
             encounter.conditions = serde_json::from_value(conditions.clone())?;
         }
         Ok(())
@@ -183,8 +185,7 @@ impl ProfileStore {
             }
         };
         let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1
-             UNION ALL SELECT 1 FROM history_sessions WHERE id=?1 AND archived=1)",
+            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1)",
             [&start.session_id.0],
             |r| r.get(0),
         )?;
@@ -210,7 +211,11 @@ impl ProfileStore {
         )?;
         match &session.mode {
             ReviewMode::CollectionPractice { .. } => {
-                crate::review_collection_practice::start(&tx, &session, origin.map(|_| (admissions, last)))?;
+                crate::review_collection_practice::start(
+                    &tx,
+                    &session,
+                    origin.map(|_| (admissions, last)),
+                )?;
             }
             ReviewMode::Assessment { query, sections } => {
                 crate::assessment::start(&tx, &session.id, query, sections, now, origin.is_some())?;
@@ -250,10 +255,15 @@ impl ProfileStore {
             ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
         };
         review_admission::next(&tx, &mut session, None)?;
-        crate::history::track(&tx, &session, now)?;
         let result = commit(&tx, &command, &session)?;
-        append(&tx, EntryKind::ReviewStart, &start.command_id,
-            &json!({"start": start, "admissions": admissions, "now": now, "exhausted": exhausted(&tx, &session)?}), None, origin)?;
+        append(
+            &tx,
+            EntryKind::ReviewStart,
+            &start.command_id,
+            &json!({"start": start, "admissions": admissions, "now": now, "exhausted": exhausted(&tx, &session)?}),
+            None,
+            origin,
+        )?;
         tx.commit()?;
         Ok(result)
     }
@@ -353,7 +363,8 @@ impl ProfileStore {
         if matches!(session.mode, ReviewMode::CollectionPractice { .. })
             && matches!(command, ReviewCommand::Next { .. })
         {
-            let received = origin.map(|_| received.and_then(|value| value.exhausted).unwrap_or(false));
+            let received =
+                origin.map(|_| received.and_then(|value| value.exhausted).unwrap_or(false));
             crate::review_collection_practice::append(&tx, &session, admissions, received)?;
         } else if admissions.len() > 1 {
             return Err(StorageError::Invalid(
@@ -375,21 +386,45 @@ impl ProfileStore {
         if let Some(received) = received {
             received.condition(&mut session)?;
         }
-        let conditions = session.encounter.as_ref().map(|value| value.conditions.clone());
+        let conditions = session
+            .encounter
+            .as_ref()
+            .map(|value| value.conditions.clone());
         advance_revision(&mut session)?;
-        review_state::apply(&tx, &mut session, command, admission, now)?;
-        crate::history::track(&tx, &session, now)?;
-        if matches!(command, ReviewCommand::Submit { .. } | ReviewCommand::Undo { .. } | ReviewCommand::Correct { .. }) {
+        let writing = Writing {
+            db: &tx,
+            names: &self.names,
+            command_id: identity(command).0,
+            now,
+        };
+        review_state::apply(&tx, &mut session, command, admission, &writing)?;
+        if matches!(
+            command,
+            ReviewCommand::Submit { .. }
+                | ReviewCommand::Undo { .. }
+                | ReviewCommand::Correct { .. }
+        ) {
             crate::managed::record(&tx, &session, identity(command).0)?;
         }
-        let decided = review_answers::decide(&tx, &session, command, received.and_then(|value| value.schedule.as_ref()))?;
+        let decided = review_answers::decide(
+            &tx,
+            &session,
+            command,
+            received.and_then(|value| value.schedule.as_ref()),
+        )?;
         let after = latest(&tx, &session.id.0)?;
         let result = commit(&tx, command, &session)?;
-        append(&tx, EntryKind::Review, identity(command).0,
+        append(
+            &tx,
+            EntryKind::Review,
+            identity(command).0,
             &json!({"command": command, "admissions": admissions, "now": now, "after": after, "conditions": conditions,
                 "schedule": decided.as_ref().and_then(|value| value.schedule.as_ref()),
                 "answer": decided.as_ref().map(|value| &value.answer),
-                "exhausted": exhausted(&tx, &session)?}), None, origin)?;
+                "exhausted": exhausted(&tx, &session)?}),
+            None,
+            origin,
+        )?;
         if let Some(decided) = &decided {
             review_answers::record(&tx, command, identity(command).0, now, decided)?;
         }

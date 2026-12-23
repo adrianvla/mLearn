@@ -1,4 +1,4 @@
-use super::support::*;
+use super::{links::link, support::*};
 use mlearn_core::*;
 use mlearn_storage::*;
 use std::collections::BTreeMap;
@@ -51,10 +51,6 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                 &CollectionCatalogPage {
                     items: (offset..end)
                         .map(|index| CollectionTarget {
-                            calibration_capabilities: Some(vec![
-                                capability("meaning"),
-                                capability("reading"),
-                            ]),
                             summary: LexicalSummary {
                                 target_id: format!("entry-{index:03}"),
                                 headword: format!("word {index}"),
@@ -63,10 +59,13 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                                 presentation: None,
                             },
                             kind: capability("lexeme"),
-                            capabilities: description
+                            main: description
                                 .capabilities
                                 .iter()
-                                .map(|value| value.id.clone())
+                                .map(|value| {
+                                    let entry = format!("entry-{index:03}");
+                                    (value.id.clone(), link(&entry, &value.id))
+                                })
                                 .collect(),
                             scopes: if index % 2 == 0 {
                                 vec![capability("even")]
@@ -124,11 +123,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
     item.capabilities
         .iter()
         .map(|capability| {
-            let key = KnowledgeKey {
-                package_id: item.package_id.clone(),
-                target_id: item.target_id.clone(),
-                capability: capability.clone(),
-            };
+            let tested = link(&item.target_id, capability);
             ReviewAdmission {
                 work_id: ReviewWorkId(format!("{}-{capability}", item.target_id)),
                 subject: ReviewSubject::Target {
@@ -137,6 +132,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_id: item.package_id.clone(),
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
+                item: Some(item.target_id.clone()),
                 scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
@@ -149,16 +145,16 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                         id: capability.clone(),
                         label: capability.clone(),
                         mnemonic: None,
-                        key: Some(key.clone()),
+                        link: tested.clone(),
+                        ability: Some(capability.clone()),
                     }],
                     supplied: vec![],
                     required_media: None,
                 },
                 task: Some(TaskContract {
-                    revision: 1,
                     response_spec: ResponseSpec::SelfReport,
-                    validator_id: None,
-                    answer_supplied: vec![key],
+                    question: "one".into(),
+                    answer_supplied: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),
                 }),

@@ -23,9 +23,6 @@ fn assessment_sql(field: &str, package: &str, target: &str, capability: &str) ->
           FROM review_observations o JOIN review_attempts a ON a.id=o.attempt_id
           WHERE o.package_id={package} AND o.target_id={target} AND o.capability={capability}
             AND a.active=1 AND o.assessed IS NOT NULL
-          UNION ALL SELECT h.assessed,h.attempt,h.sequence,
-            coalesce((SELECT w.clock FROM review_answers w WHERE w.answer=h.attempt),0) FROM history_latest h
-          WHERE h.package_id={package} AND h.target_id={target} AND h.capability={capability}
           UNION ALL SELECT e.assessed,e.answer,0,w.clock FROM review_elsewhere e
           JOIN review_answers w ON w.answer=e.answer AND w.active=1
           WHERE e.package_id={package} AND e.target_id={target} AND e.capability={capability}

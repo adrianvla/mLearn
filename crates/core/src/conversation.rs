@@ -1,6 +1,6 @@
 //! Bounded conversation content. Network, credentials, source validation and
 //! linguistic analysis belong to the native runtime, not the content store.
-use crate::{AnalyzedToken, KnowledgeProjection, SourceAnchor};
+use crate::{AnalyzedToken, SourceAnchor};
 use serde::{Deserialize, Serialize};
 
 pub const CONVERSATION_LIST_LIMIT: usize = 30;
@@ -239,7 +239,6 @@ record!(ConversationAnalysisBatch {
     package_version: String,
     package_revision: String,
     messages: Vec<MessageAnalysis>,
-    knowledge: Vec<KnowledgeProjection>,
     annotations: Vec<MessageOccurrenceKnowledge>,
 });
 // Never contains a token. Runtime supplies the readiness bit for this session.

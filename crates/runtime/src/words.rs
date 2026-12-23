@@ -64,6 +64,16 @@ impl LanguageWork {
         Ok(words.language.get_or_init(|| language).clone())
     }
 
+    /// One item by the name a material or a list has for it.
+    pub(super) fn item(&self, name: &str) -> Result<Arc<Item>, Failure> {
+        let item = Dot::parse(name).map_err(|error| Failure::Operation(error.to_string()))?;
+        let met = Met {
+            item,
+            seen: Vec::new(),
+        };
+        Ok(self.words(&[met])?.remove(0))
+    }
+
     /// Each item with its links, in the same order. An item the package does not have is an error.
     pub(super) fn words(&self, met: &[Met]) -> Result<Vec<Arc<Item>>, Failure> {
         let store = &self.package.words;

@@ -114,7 +114,7 @@ CREATE TABLE collection_targets(
             PRIMARY KEY(package_id,target_id),UNIQUE(package_id,ordinal),
             FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
 CREATE TABLE collection_capabilities(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
+            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,link TEXT NOT NULL,
             PRIMARY KEY(package_id,target_id,capability),
             FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
 CREATE TABLE collection_scopes(
@@ -159,9 +159,8 @@ CREATE TABLE review_captures(
             response TEXT NOT NULL,outcome TEXT NOT NULL,conditions TEXT NOT NULL);
 CREATE TABLE review_disclosures(
             encounter_id TEXT NOT NULL REFERENCES review_encounters(id),
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            PRIMARY KEY(encounter_id,package_id,target_id,capability,kind));
+            link TEXT NOT NULL,kind TEXT NOT NULL,
+            PRIMARY KEY(encounter_id,link,kind));
 CREATE TABLE review_collection_scopes(
             session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),
             selection_id TEXT NOT NULL,after_id TEXT NOT NULL,exhausted INTEGER NOT NULL);
@@ -209,38 +208,6 @@ CREATE TABLE retrieval_checkpoints(
             document TEXT NOT NULL,
             PRIMARY KEY(package_id,target_id,capability,revision,direction,contract)
         );
-CREATE TABLE history_review(
-            bucket INTEGER NOT NULL, days INTEGER NOT NULL,
-            package_id TEXT NOT NULL,revision TEXT NOT NULL,material TEXT NOT NULL,
-            direction TEXT NOT NULL,contract INTEGER NOT NULL,probe TEXT NOT NULL,
-            purpose TEXT NOT NULL,conditions TEXT NOT NULL,outcomes TEXT NOT NULL,
-            attempts INTEGER NOT NULL,anchor INTEGER NOT NULL,
-            PRIMARY KEY(bucket,days,package_id,revision,material,direction,contract,
-                        probe,purpose,conditions,outcomes)) WITHOUT ROWID;
-CREATE TABLE history_activity(
-            bucket INTEGER NOT NULL,days INTEGER NOT NULL,package_id TEXT NOT NULL,
-            kind TEXT NOT NULL,quantity INTEGER NOT NULL,
-            PRIMARY KEY(bucket,days,package_id,kind)) WITHOUT ROWID;
-CREATE TABLE history_blocks(
-            id INTEGER PRIMARY KEY,month TEXT NOT NULL,first_sequence INTEGER NOT NULL UNIQUE,
-            digest BLOB NOT NULL,payload BLOB NOT NULL CHECK(length(payload)<=8388608));
-CREATE TABLE history_replay(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            revision TEXT NOT NULL,direction TEXT NOT NULL,contract INTEGER NOT NULL,
-            sequence INTEGER NOT NULL,row_id TEXT NOT NULL,at INTEGER NOT NULL,
-            fluent INTEGER NOT NULL,validated INTEGER NOT NULL,
-            block INTEGER NOT NULL REFERENCES history_blocks(id),
-            PRIMARY KEY(package_id,target_id,capability,revision,direction,contract,sequence,row_id)
-         ) WITHOUT ROWID;
-CREATE TABLE history_latest(
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            sequence INTEGER NOT NULL,attempt TEXT NOT NULL,assessed INTEGER NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability)) WITHOUT ROWID;
-CREATE TABLE history_sessions(
-            id TEXT PRIMARY KEY,closed INTEGER NOT NULL,archived INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE history_commands(
-            id TEXT PRIMARY KEY,cutoff INTEGER NOT NULL,finished INTEGER NOT NULL DEFAULT 0,
-            intervals INTEGER NOT NULL DEFAULT 0,explicit INTEGER NOT NULL);
 CREATE TABLE device_peers(
             id TEXT PRIMARY KEY, secret BLOB NOT NULL CHECK(length(secret)=32),
             joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER,
@@ -314,7 +281,7 @@ CREATE INDEX material_bulk_selection ON material_bulk_jobs(selection_id,retained
 CREATE INDEX material_proposals_scope ON material_proposals(package_id,pending,id);
 CREATE INDEX material_proposals_pending ON material_proposals(pending,id);
 CREATE INDEX review_disclosure_key
-            ON review_disclosures(package_id,target_id,capability,encounter_id);
+            ON review_disclosures(link,encounter_id);
 CREATE INDEX review_collection_selection
             ON review_collection_scopes(selection_id);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
@@ -324,11 +291,7 @@ CREATE INDEX knowledge_import_targets_origin ON knowledge_import_targets(origin)
 CREATE INDEX decision_active_attempts ON review_attempts(sequence) WHERE active=1;
 CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
             WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');
-CREATE INDEX history_block_rows ON history_replay(block);
-CREATE INDEX history_closed ON history_sessions(archived,closed);
-CREATE INDEX history_receipt_session ON review_receipts(session_id);
-CREATE INDEX history_attempt_time ON review_attempts(created_at);
-CREATE INDEX history_last_touch ON review_sessions(touched);
+CREATE INDEX review_attempt_time ON review_attempts(created_at);
 CREATE INDEX device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
 CREATE INDEX device_journal_clock ON device_journal(clock);
 CREATE INDEX managed_scope ON managed_attempts(material);

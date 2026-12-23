@@ -2,6 +2,9 @@ use super::*;
 use mlearn_core::history::{Got, LinkEnd, Share};
 use mlearn_language_sdk::serde_json::json;
 
+#[path = "grammar_tests.rs"]
+mod grammar_tests;
+
 fn lookup(key: &str) -> Result<Option<Value>, String> {
     Ok(match key {
         "metadata" => Some(json!({"schemaVersion": 1, "entries": 5, "lemmas": 3})),
@@ -25,7 +28,8 @@ fn lookup(key: &str) -> Result<Option<Value>, String> {
 fn keys(_: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, String> {
     let (keys, next) = match after {
         None => (vec!["lemma/may", "lemma/stroll"], Some("lemma/stroll")),
-        Some(_) => (vec!["lemma/walk"], None),
+        Some("lemma/stroll") => (vec!["lemma/walk"], None),
+        _ => return Err("Unexpected cursor".into()),
     };
     Ok(ResourceKeyPage {
         keys: keys.into_iter().map(String::from).collect(),
@@ -54,6 +58,7 @@ fn asked(value: Value) -> AskPage {
 #[test]
 fn a_word_is_one_item_and_every_meaning_has_its_own_links() {
     let page = found(json!({"of": "items", "items": ["wordnet:walk"], "seen": []}));
+    assert_eq!(page.items[0].senses[1].notes, ["Walk, don't run!"]);
     let names: Vec<_> = page.items[0]
         .links
         .iter()
@@ -96,10 +101,41 @@ fn an_example_sentence_does_not_give_the_word_away() {
 
 #[test]
 fn the_whole_list_and_the_neighbours_are_reached() {
-    let first = found(json!({"of": "page", "after": null, "limit": 8}));
-    let second = found(json!({"of": "page", "after": first.next, "limit": 8}));
-    assert_eq!((first.total, second.next), (Some(4), None));
-    assert_eq!(first.items.len() + second.items.len(), 4);
+    let (mut items, mut after) = (Vec::new(), Value::Null);
+    loop {
+        let page = found(json!({"of": "page", "after": after, "limit": 2}));
+        assert!(page.items.len() <= 2);
+        assert_eq!(page.total, Some(4));
+        items.extend(page.items);
+        let Some(next) = page.next else { break };
+        after = json!(next);
+    }
+    assert_eq!(items[0].listed.as_ref().unwrap().kind, grammar::kind().id);
+    let ids: Vec<_> = items.iter().map(|item| item.item.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            grammar::TARGET,
+            "wordnet:may",
+            "wordnet:stroll",
+            "wordnet:walk"
+        ]
+    );
+    let walk = &items[3];
+    assert_eq!(
+        walk.listed.as_ref().unwrap().scopes,
+        [catalog::scope_id("noun"), catalog::scope_id("verb")]
+    );
+    assert_eq!(walk.senses[0].definitions, ["the act of going on foot"]);
+    assert!(
+        handle(
+            "links",
+            json!({"of":"page","after":"other/1","limit":2}),
+            &lookup,
+            &keys
+        )
+        .is_err()
+    );
     let near = found(json!({"of": "around", "item": "wordnet:walk", "after": null}));
     assert_eq!(near.items[0].item.as_str(), "wordnet:stroll");
     assert_eq!(
@@ -109,28 +145,85 @@ fn the_whole_list_and_the_neighbours_are_reached() {
 }
 
 #[test]
-fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
-    let page = asked(json!({"item": grammar::TARGET, "own": null, "links": [], "options": null}));
-    let [typed, contrast, recall] = page.questions.as_slice() else {
-        panic!("three questions")
+fn requested_word_ends_are_asked_separately_without_giving_away_the_answer() {
+    let meaning = "en:written/walk/n0002>sense";
+    let spelling = "en:written/walk/n0002>form";
+    let unavailable = ["en:heard/walk/n0002>sense", "en:written/May/n0003>form"];
+    for (answer, given, cue, text) in [
+        (meaning, spelling, "walk", "the act of going on foot"),
+        (spelling, meaning, "the act of going on foot", "walk"),
+    ] {
+        let page =
+            asked(json!({"item":"wordnet:walk","links":[answer, unavailable[0], unavailable[1]]}));
+        let [q] = page.questions.as_slice() else {
+            panic!("one direction")
+        };
+        assert_eq!(q.cue, shared::shown(TEXT, cue));
+        assert_eq!(q.answer, shared::shown(TEXT, text));
+        assert_eq!(q.parts.len(), 1);
+        assert_eq!(q.parts[0].id, answer);
+        assert_eq!(q.gives[&LinkEnd::parse(given).unwrap()], Share::All);
+        assert_eq!(q.reveals[&LinkEnd::parse(answer).unwrap()], Share::All);
+        assert_eq!(q.response, mlearn_core::ResponseSpec::SelfReport);
+        assert_eq!(
+            q.attribution,
+            crate::inspect("wn30:n:0002:walk", &lookup)
+                .unwrap()
+                .attribution
+        );
+        assert_eq!(
+            page.left_out,
+            unavailable.map(|id| LinkEnd::parse(id).unwrap())
+        );
+    }
+    for item in ["wordnet:absent", "jmdict:1"] {
+        assert!(handle("ask", json!({"item":item,"links":[]}), &lookup, &keys).is_err());
+    }
+}
+
+#[test]
+fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
+    let revealing = |key: &str| match key {
+        "sense/n:0002" => Ok(Some(json!({"pos":"noun","definition":"a WALK on foot"}))),
+        _ => lookup(key),
     };
-    let form = LinkEnd::parse("en:grammar/past-simple-negative>form").unwrap();
-    assert_eq!(contrast.gives.get(&form), Some(&Share::All));
-    let judged = |task: &str, response: Value| -> Got {
-        let result: mlearn_core::package::CheckResult =
-            call("check", json!({"task": task, "response": response}));
-        result.parts[0].got
-    };
-    let made = |text: &str| json!({"made": [{"ch": "text", "v": text}]});
-    assert_eq!(judged(&typed.task, made(" Didn't fold\n")), Got::Right);
-    assert_eq!(judged(&typed.task, made("did not folded")), Got::Wrong);
-    assert_eq!(judged(&typed.task, made("refused to fold")), Got::Unjudged);
-    assert_eq!(judged(&typed.task, json!({"made": []})), Got::Wrong);
-    let chose = |at: u32| json!({"chose": {"options": [], "chosen": at}});
-    assert_eq!(judged(&contrast.task, chose(1)), Got::Right);
-    assert_eq!(judged(&contrast.task, chose(2)), Got::Wrong);
-    let recall = json!({"task": recall.task, "response": made("did not + verb")});
-    assert!(handle("check", recall, &lookup, &keys).is_err());
+    let spelling = "en:written/walk/n0002>form";
+    let request = json!({"item":"wordnet:walk","links":[spelling]});
+    let page: AskPage = input(handle("ask", request, &revealing, &keys).unwrap()).unwrap();
+    assert!(page.questions.is_empty());
+    assert_eq!(page.left_out, [LinkEnd::parse(spelling).unwrap()]);
+    let own = json!({"id":"m1","phrase":"cat","reading":"","meaning":"a cat is a feline"});
+    let local = asked(json!({"own":own,"links":[]}));
+    assert!(
+        local
+            .left_out
+            .contains(&LinkEnd::parse("en:own/m1/written>form").unwrap())
+    );
+}
+
+#[test]
+fn local_cards_use_only_their_own_links_and_explicit_recording() {
+    for audio in [None, Some("clip")] {
+        let own = json!({"id":"m1","phrase":"cat","reading":"","meaning":"a feline","audio":audio});
+        let page = asked(json!({"own":own,"links":[]}));
+        let parts: Vec<_> = page
+            .questions
+            .iter()
+            .flat_map(|q| &q.parts)
+            .map(|p| p.id.as_str())
+            .collect();
+        let mut expected = vec![
+            "en:own/m1/written>sense",
+            "en:own/m1/written>form",
+            "en:own/m1/heard>sound",
+        ];
+        if audio.is_some() {
+            expected.push("en:own/m1/heard>sense");
+        }
+        assert_eq!(parts, expected);
+        let heard = page.questions.iter().find(|q| q.cue[0].ch == "sound");
+        assert_eq!(heard.map(|q| q.cue[0].v.as_str()), audio);
+    }
 }
 
 #[test]
@@ -146,11 +239,22 @@ fn a_word_with_many_meanings_shows_the_frequent_ones_and_any_that_was_just_met()
     };
     let item = mlearn_core::history::Dot::parse("wordnet:break").unwrap();
     let first = |seen: &[mlearn_core::history::Dot]| {
-        let item = links::inspect(&item, seen, &many).unwrap();
+        let item = links::inspect(&item, seen, links::MEANINGS, &many).unwrap();
         assert!(item.more && item.senses.len() == 24);
         item.senses[0].definitions[0].clone()
     };
     assert_eq!(first(&[]), "sense/v:0000");
     let met = mlearn_core::history::Dot::parse("en:sense/v0029").unwrap();
     assert_eq!(first(&[met]), "sense/v:0029");
+}
+
+#[test]
+fn the_app_accepts_the_whole_description() {
+    let language = super::describe().unwrap();
+    language.check().unwrap();
+    language
+        .catalog
+        .unwrap()
+        .validate("org.mlearn.english")
+        .unwrap();
 }

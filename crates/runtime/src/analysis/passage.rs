@@ -68,30 +68,24 @@ impl AnalysisInput {
                     .end;
                 remember_edge(edges, start)?;
                 if start > *offset {
-                    return Ok(Some(vec![tokens]));
+                    let mut analyses = vec![tokens];
+                    work.name_links(&mut analyses)?;
+                    return Ok(Some(analyses));
                 }
             }
         }
         let texts = self.texts();
-        let analyses = texts
+        let mut analyses = texts
             .iter()
             .map(|text| work.analyze_span(text))
             .collect::<Result<Vec<_>, _>>()?;
         validate(&texts, &analyses, self.package_id())?;
+        work.name_links(&mut analyses)?;
         Ok(Some(analyses))
     }
 }
 
 impl LanguageWork {
-    // Each invocation has independent fuel and cancellation checks.
-    fn analyze_span(&self, text: &str) -> Result<Vec<AnalyzedToken>, Failure> {
-        let [tokens]: [Vec<AnalyzedToken>; 1] = serde_json::from_value(
-            self.invoke("text.analyze.v1", serde_json::json!({"texts":[text]}))?,
-        )
-        .map_err(|e| Failure::Operation(e.to_string()))?;
-        Ok(tokens)
-    }
-
     fn passage(&self, remaining: &str) -> Result<Vec<AnalyzedToken>, Failure> {
         // Group from the last passage edge, never the requested offset. Keep
         // the full lookahead even when only a few bytes fit in this response.
@@ -110,17 +104,6 @@ impl LanguageWork {
                 passage.push(token);
                 bytes = end;
             }
-        }
-        // The client accepts at most one Knowledge batch per reply. Stop
-        // before the first token that would overflow it, never within a token.
-        let mut targets = std::collections::BTreeSet::<&String>::new();
-        if let Some(index) = passage.iter().position(|token| {
-            targets.extend(&token.targets);
-            targets.len() > super::KNOWLEDGE_BATCH
-        }) {
-            bytes = usize::try_from(passage[index].start)
-                .map_err(|e| Failure::Operation(e.to_string()))?;
-            passage.truncate(index);
         }
         validate(
             &[&remaining[..bytes]],
@@ -157,7 +140,7 @@ impl LanguageWork {
                 return Ok(tokens);
             }
             // One token filled a probe. Follow it with overlapping calls until
-            // the package supplies an end. Neither fragment's targets describe
+            // the package supplies an end. Neither fragment's words describe
             // the whole run, so keep the source intact and non-interactive.
             for token in tokens {
                 let edge = from
@@ -167,7 +150,7 @@ impl LanguageWork {
                         start: 0,
                         end: u32::try_from(edge).map_err(|e| Failure::Operation(e.to_string()))?,
                         text: remaining[..edge].into(),
-                        targets: Vec::new(),
+                        words: Vec::new(),
                         display_text: None,
                         presentation: None,
                         nearby_meaning: None,

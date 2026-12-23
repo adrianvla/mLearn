@@ -147,7 +147,7 @@ export function isDocumentResponse(value: unknown): value is DocumentResponse {
       const batch = value.batch;
       return object(batch) && ['sourceId', 'contentRevision', 'parserRevision', 'packageId', 'packageVersion'].every(key => text(batch[key]))
         && typeof batch.packageRevision === 'string' && /^[a-f0-9]{64}$/.test(batch.packageRevision)
-        && list(batch.blocks, 4, analyzedBlock) && list(batch.knowledge, 256, isKnowledgeProjection)
+        && list(batch.blocks, 4, analyzedBlock)
         && list(batch.annotations, 2048, item => object(item) && text(item.resource) && text(item.blockId)
           && uint(item.tokenStart) && text(item.status));
     }

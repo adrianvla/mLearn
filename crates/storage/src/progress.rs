@@ -11,9 +11,6 @@ const HISTORY: &str = "
     SELECT sequence AS anchor,created_at AS at,0 AS days,id,package_id,revision,material,
            direction,contract,probe,purpose,conditions,outcomes,1 AS attempts
     FROM history_live WHERE active=1
-    UNION ALL
-    SELECT anchor,bucket*86400,days,NULL,package_id,revision,material,
-           direction,contract,probe,purpose,conditions,outcomes,attempts FROM history_review
  )";
 
 fn scope(
@@ -41,13 +38,11 @@ fn scope(
         values.push(Value::Text(capability.clone()));
         predicate.push_str(&format!(" AND o.value->>1=?{}", values.len()));
     }
-    let revisions: (i64, i64, i64, i64) = db.query_row(
+    let revisions: (i64, i64) = db.query_row(
         "SELECT (SELECT revision FROM knowledge_revision WHERE id=1),
-         (SELECT revision FROM collection_revision WHERE id=1),
-         (SELECT coalesce(max(id),0) FROM history_blocks),
-         (SELECT count(*) FROM history_commands WHERE finished=1)",
+         (SELECT revision FROM collection_revision WHERE id=1)",
         [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let identity = format!(
         "{:x}",

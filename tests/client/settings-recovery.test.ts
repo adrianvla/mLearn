@@ -8,13 +8,12 @@ import { RuntimeError } from '../../packages/runtime-client/src/errors';
 import { exchangeFailure } from '../../apps/client/src/features/exchange/copy';
 import { failureNoticeStub } from './failure-notice-stub';
 
-test('a refused profile folder is named as a folder, with the runtime reason only under Details', () => {
+test('a refused file says so plainly, with the runtime reason only under Details', () => {
   const cause = new RuntimeError('exchange_rejected', 'The file can\'t be opened');
-  const folder = exchangeFailure(cause, 'This folder couldn’t be checked.', 'folder');
-  assert.match(folder.message, /^This folder can’t be imported\./);
-  assert.doesNotMatch(folder.message, /\bfile\b/);
-  assert.match(folder.detail ?? '', /The file can't be opened/);
-  assert.match(exchangeFailure(cause, 'This file couldn’t be checked.').message, /^This file can’t be imported\./);
+  const refused = exchangeFailure(cause, 'This file couldn’t be checked.');
+  assert.match(refused.message, /^This file can’t be imported\./);
+  assert.doesNotMatch(refused.message, /can't be opened/);
+  assert.match(refused.detail ?? '', /The file can't be opened/);
 });
 
 /** Real Settings feature components over a fake runtime client, with presentation-only stand-ins for @mlearn/ui. */

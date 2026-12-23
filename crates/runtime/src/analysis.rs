@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Instant,
 };
+mod found;
 mod passage;
 #[cfg(test)]
 pub(crate) mod passage_tests;
@@ -45,8 +46,6 @@ pub(super) struct AnalysisInput {
     pub cache_key: String,
     pub cached: Option<Vec<Vec<AnalyzedToken>>>,
 }
-/// Knowledge targets in one store read (the store's own bound).
-const KNOWLEDGE_BATCH: usize = 256;
 /// Blocks whose passage edges are remembered.
 const EDGE_BLOCKS: usize = 32;
 
@@ -417,10 +416,9 @@ impl Runtime {
     pub(super) fn complete_analysis(
         &mut self,
         input: &AnalysisInput,
-        output: (&Option<Vec<Vec<AnalyzedToken>>>, &LanguageDescription),
+        tokens: &Option<Vec<Vec<AnalyzedToken>>>,
         cancellation: &Cancellation,
     ) -> Result<Response, Failure> {
-        let (tokens, description) = output;
         let analyses = match (&input.cached, tokens) {
             (Some(cached), None) => cached.clone(),
             (None, Some(tokens)) => tokens.clone(),
@@ -430,69 +428,42 @@ impl Runtime {
                 ));
             }
         };
-        let targets = analyses
-            .iter()
-            .flatten()
-            .flat_map(|token| &token.targets)
-            .collect::<BTreeSet<_>>();
-        let keys = targets
-            .into_iter()
-            .map(|target| KnowledgeKey {
-                package_id: input.package_id().into(),
-                target_id: target.clone(),
-                capability: description.annotation_capability.clone(),
-            })
-            .collect::<Vec<_>>();
+        let words = analyses.iter().flatten().flat_map(|token| &token.words);
+        let links: BTreeSet<_> = words.filter_map(|word| word.link.clone()).collect();
+        let links: Vec<_> = links.into_iter().collect();
         let started = std::env::var_os("MLEARN_PLUGIN_METRICS")
             .is_some()
             .then(Instant::now);
-        // A window may offer more alternatives than one store read admits: read them in
-        // bounded batches rather than failing the whole window.
-        let knowledge = keys
-            .chunks(KNOWLEDGE_BATCH)
-            .map(|batch| self.store.knowledge(batch))
-            .collect::<Result<Vec<_>, _>>()
-            .map(|batches| batches.into_iter().flatten().collect::<Vec<_>>());
+        let states = self
+            .store
+            .link_states(&links)
+            .map_err(|error| Failure::Operation(error.to_string()))?;
         if let Some(started) = started {
             eprintln!(
-                "runtime-analysis owner=analysis phase=knowledge elapsed_us={} key_count={} cache_hit={} cue_count={} success={}",
+                "runtime-analysis owner=analysis phase=knowledge elapsed_us={} key_count={} cache_hit={} cue_count={} success=true",
                 started.elapsed().as_micros(),
-                keys.len(),
+                links.len(),
                 input.cached.is_some(),
-                input.texts().len(),
-                knowledge.is_ok()
+                input.texts().len()
             );
         }
-        let knowledge = knowledge.map_err(|error| Failure::Operation(error.to_string()))?;
-        let status_of = knowledge
-            .iter()
-            .filter(|projection| projection.key.capability == description.annotation_capability)
-            .map(|projection| {
-                (
-                    projection.key.target_id.as_str(),
-                    projection.status.as_str(),
-                )
-            })
-            .collect::<BTreeMap<_, _>>();
+        let state_of: BTreeMap<_, _> = links.iter().zip(states).collect();
+        let status = |token: &AnalyzedToken| {
+            let states = token.words.iter().map(|word| {
+                let state = word.link.as_ref().and_then(|link| state_of.get(link));
+                state.copied().unwrap_or_default().name()
+            });
+            let states: BTreeSet<_> = states.collect();
+            match states.len() {
+                0 => "unresolved",
+                1 => states.first().copied().unwrap_or("unresolved"),
+                _ => "mixed",
+            }
+            .to_owned()
+        };
         let statuses = analyses
             .iter()
-            .map(|tokens| {
-                tokens
-                    .iter()
-                    .map(|token| {
-                        let states = token
-                            .targets
-                            .iter()
-                            .map(|id| status_of.get(id.as_str()).copied().unwrap_or("untracked"))
-                            .collect::<BTreeSet<_>>();
-                        match states.len() {
-                            0 => "unresolved".to_owned(),
-                            1 => states.first().copied().unwrap_or("unresolved").to_owned(),
-                            _ => "mixed".to_owned(),
-                        }
-                    })
-                    .collect::<Vec<_>>()
-            })
+            .map(|tokens| tokens.iter().map(status).collect::<Vec<_>>())
             .collect::<Vec<_>>();
         cancellation.check()?;
         if input.cached.is_none() {
@@ -544,7 +515,6 @@ impl Runtime {
                             package_version: package_version.clone(),
                             package_revision,
                             messages,
-                            knowledge,
                             annotations,
                         },
                     },
@@ -586,7 +556,6 @@ impl Runtime {
                         package_version: source.package_version.clone(),
                         package_revision,
                         regions,
-                        knowledge,
                         annotations,
                     },
                 })
@@ -625,7 +594,6 @@ impl Runtime {
                                 tokens,
                             })
                             .collect(),
-                        knowledge,
                         annotations,
                     },
                 })
@@ -661,7 +629,6 @@ impl Runtime {
                         package_version: source.package_version.clone(),
                         package_revision,
                         blocks,
-                        knowledge,
                         annotations,
                     },
                 })
@@ -701,11 +668,7 @@ fn validate(texts: &[&str], batches: &[Vec<AnalyzedToken>], package: &str) -> Re
             if start != cursor
                 || end <= start
                 || text.get(cursor..end) != Some(token.text.as_str())
-                || token.targets.len() > 128
-                || token
-                    .targets
-                    .iter()
-                    .any(|id| id.is_empty() || id.len() > 512)
+                || token.words.len() > 128
             {
                 return Err(Failure::Operation(
                     "Package returned invalid UTF-8 source spans or targets".into(),

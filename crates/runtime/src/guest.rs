@@ -5,8 +5,7 @@ use crate::{
     execution::{Cancellation, Failure},
 };
 use mlearn_core::{
-    AnalyzedToken, ClaimChange, DictionaryResult, LanguageDescription, LexicalEntry, Response,
-    SourceRecord,
+    AnalyzedToken, ClaimChange, DictionaryResult, LexicalEntry, Response, SourceRecord,
 };
 use serde_json::Value;
 use std::{path::PathBuf, sync::Arc};
@@ -67,7 +66,7 @@ pub(super) enum LanguageAction {
     },
     SourcePractice(Vec<mlearn_core::SourcePracticeTarget>),
     AuthoredPreview(Box<mlearn_core::Material>),
-    Graph(mlearn_core::GraphQuery),
+    Related(crate::words::Met, Option<String>),
     /// A video source window checks its subtitle/package identity on completion; without one the
     /// package revision alone scopes the result.
     Summaries {
@@ -83,22 +82,19 @@ pub(super) enum LanguageAction {
     },
 }
 pub(super) enum GuestOutput {
-    Validation(mlearn_core::ValidationOutput),
+    Validation(mlearn_core::package::CheckResult),
     Review(Vec<mlearn_core::ReviewAdmission>),
     Capture(Vec<Result<(), String>>),
     Open,
     Document(Box<crate::document_import::PreparedDocument>),
-    Description(LanguageDescription),
+    Description(Arc<mlearn_core::package::Description>),
     Word(Arc<mlearn_core::package::Item>),
     Entry(LexicalEntry),
     SourcePractice(Vec<mlearn_core::TargetPracticeItem>),
     AuthoredPreview(Box<mlearn_core::AuthoredPracticePreview>),
-    Graph(mlearn_core::GraphNeighborhood),
+    Related(Box<crate::lookup::Near>),
     Dictionary(Vec<DictionaryResult>),
-    Analysis {
-        tokens: Option<Vec<Vec<AnalyzedToken>>>,
-        description: LanguageDescription,
-    },
+    Analysis(Option<Vec<Vec<AnalyzedToken>>>),
     Plugin(Value),
     OcrRegions(Vec<mlearn_core::OcrRegion>),
     Installed(Option<Installed>),
@@ -146,18 +142,15 @@ impl GuestWork {
                         let target = command.content.target_id.as_deref().ok_or_else(|| {
                             Failure::Operation("Missing edited target identity".into())
                         })?;
-                        let entry = work.entry(target)?;
+                        let item = work.item(target)?;
                         if let Some(sense) = &command.content.sense
-                            && !entry
-                                .senses
-                                .as_ref()
-                                .is_some_and(|senses| senses.contains(sense))
+                            && !item.senses.contains(sense)
                         {
                             return Err(Failure::Operation(
                                 "Selected dictionary sense changed; inspect the item again".into(),
                             ));
                         }
-                        GuestOutput::Entry(entry)
+                        GuestOutput::Word(item)
                     }
                     LanguageAction::Capture { inputs, .. } => {
                         GuestOutput::Capture(work.check_capture_targets(inputs))
@@ -168,7 +161,7 @@ impl GuestWork {
                         work.description()?;
                         GuestOutput::Open
                     }
-                    LanguageAction::Describe => GuestOutput::Description(work.description()?),
+                    LanguageAction::Describe => GuestOutput::Description(work.language()?),
                     LanguageAction::LookUp(met) | LanguageAction::Tap(_, met) => {
                         GuestOutput::Word(work.words(std::slice::from_ref(met))?.remove(0))
                     }
@@ -181,15 +174,16 @@ impl GuestWork {
                     LanguageAction::AuthoredPreview(material) => {
                         GuestOutput::AuthoredPreview(Box::new(work.authored_preview(material)?))
                     }
-                    LanguageAction::Graph(query) => GuestOutput::Graph(work.graph(query)?),
+                    LanguageAction::Related(met, after) => {
+                        GuestOutput::Related(Box::new(work.near(met, after.as_ref())?))
+                    }
                     LanguageAction::Summaries { targets, .. } => {
-                        let schema = work.description()?;
                         let mut items = Vec::new();
                         for target in targets {
                             work.cancellation.check()?;
-                            items.push(match work.entry_with_schema(target, &schema) {
-                                Ok(entry) => DictionaryResult::Available {
-                                    summary: entry.into(),
+                            items.push(match work.item(target) {
+                                Ok(item) => DictionaryResult::Available {
+                                    summary: item.as_ref().into(),
                                 },
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {
@@ -213,10 +207,7 @@ impl GuestWork {
                         }
                         GuestOutput::Entry(entry)
                     }
-                    LanguageAction::Analyze(input) => GuestOutput::Analysis {
-                        tokens: input.analyze(work)?,
-                        description: work.description()?,
-                    },
+                    LanguageAction::Analyze(input) => GuestOutput::Analysis(input.analyze(work)?),
                     LanguageAction::Invoke { capability, input } => {
                         GuestOutput::Plugin(work.invoke(capability, input.clone())?)
                     }
@@ -243,19 +234,18 @@ impl GuestWork {
     }
     pub fn capability(&self) -> &str {
         match self {
-            Self::Review(_) => "learning.probes.v1",
+            Self::Review(_) => "ask",
             Self::Language(work) => match &work.action {
-                LanguageAction::ReviewCapture { .. } => "learning.validate.v1",
-                LanguageAction::AuthoredPreview(_) => "learning.probes.v1",
-                LanguageAction::Analyze(_) => "text.analyze.v1",
-                LanguageAction::Graph(_) => "graph.neighborhood.v1",
-                LanguageAction::LookUp(_) | LanguageAction::Tap(..) => "links",
-                LanguageAction::Inspect { .. }
-                | LanguageAction::SourcePractice(_)
+                LanguageAction::ReviewCapture { .. } => "check",
+                LanguageAction::AuthoredPreview(_) | LanguageAction::SourcePractice(_) => "ask",
+                LanguageAction::Analyze(_) => "read",
+                LanguageAction::LookUp(_)
+                | LanguageAction::Tap(..)
+                | LanguageAction::Related(..)
                 | LanguageAction::EditMaterial(_)
                 | LanguageAction::Capture { .. }
-                | LanguageAction::Summaries { .. }
-                | LanguageAction::Claim(..) => "target.inspect.v1",
+                | LanguageAction::Summaries { .. } => "links",
+                LanguageAction::Inspect { .. } | LanguageAction::Claim(..) => "target.inspect.v1",
                 LanguageAction::OpenDocument { .. }
                 | LanguageAction::OpenImageCollection { .. } => "document.parse",
                 LanguageAction::PostprocessOcr(_) => "image.ocr.postprocess.v1",

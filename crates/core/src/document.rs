@@ -1,5 +1,5 @@
 //! Revision-bound document projections. Display pages never identify source text.
-use crate::{AnalyzedToken, KnowledgeProjection};
+use crate::AnalyzedToken;
 use serde::{Deserialize, Serialize};
 
 macro_rules! model {
@@ -214,6 +214,5 @@ model!(DocumentAnalysisBatch {
     package_version: String,
     package_revision: String,
     blocks: Vec<DocumentAnalyzedBlock>,
-    knowledge: Vec<KnowledgeProjection>,
     annotations: Vec<DocumentOccurrenceKnowledge>,
 });

@@ -1,11 +1,11 @@
 use super::*;
-use mlearn_core::{ClaimChange, KnowledgeKey};
+use mlearn_core::{ClaimChange, KnowledgeKey, Tap};
 
 #[test]
 fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
-    let (directory, a, source) = fixture();
+    let (directory, a, _) = fixture();
     let b = RuntimeExecutor::new(english_runtime(&directory.path().join("peer")).0);
-    let (_, mut change) = claim_for_first_token(&a, &source);
+    let mut change = old_claim();
     let send = |executor: &RuntimeExecutor, request: Value| -> Value {
         serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
     };
@@ -72,12 +72,12 @@ fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
 
 #[test]
 fn known_word_waits_on_a_device_without_its_language_and_applies_once_it_arrives() {
-    let (directory, a, source) = fixture();
+    let (directory, a, _) = fixture();
     let profile = directory.path().join("peer");
     let b = RuntimeExecutor::new(
         Runtime::open(&profile, CodePolicy::MobileBundled, None, vec![]).unwrap(),
     );
-    let (_, change) = claim_for_first_token(&a, &source);
+    let change = old_claim();
     let send = |executor: &RuntimeExecutor, request: Value| -> Value {
         serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
     };
@@ -112,171 +112,89 @@ fn known_word_waits_on_a_device_without_its_language_and_applies_once_it_arrives
     assert_eq!(known["projections"][0]["claim"], true);
 }
 
-fn claim_for_first_token(
-    executor: &RuntimeExecutor,
-    source: &SourceRecord,
-) -> (Value, ClaimChange) {
-    let analysis: Value = serde_json::from_str(
-        &executor.execute(
-            &json!({
-                "type":"analyze_source","sourceId":source.id,"positionMs":0,
-            })
-            .to_string(),
-        ),
-    )
-    .unwrap();
-    assert_eq!(analysis["type"], "analysis");
-    let description: Value = serde_json::from_str(
-        &executor.execute(
-            &json!({
-                "type":"describe_language","packageId":source.package_id,
-            })
-            .to_string(),
-        ),
-    )
-    .unwrap();
-    assert_eq!(description["type"], "language");
-    let annotation = &description["description"]["annotationCapability"];
-    let target = &analysis["batch"]["cues"][0]["tokens"][0]["targets"][0];
-    let projection = analysis["batch"]["knowledge"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|projection| {
-            &projection["key"]["targetId"] == target
-                && &projection["key"]["capability"] == annotation
-        })
-        .unwrap();
-    let key: KnowledgeKey = serde_json::from_value(projection["key"].clone()).unwrap();
-    (
-        analysis,
-        ClaimChange {
-            key,
-            claim: Some(true),
-            command_id: "held-claim-receipt".into(),
+/// What an older device sends about "child". It goes when devices exchange events.
+fn old_claim() -> ClaimChange {
+    ClaimChange {
+        key: KnowledgeKey {
+            package_id: "org.mlearn.english".into(),
+            target_id: "wn30:n:09917593:child".into(),
+            capability: "org.mlearn.english:meaning".into(),
         },
-    )
+        claim: Some(true),
+        command_id: "first".into(),
+    }
+}
+
+fn send(executor: &RuntimeExecutor, request: &Request) -> Value {
+    let request = serde_json::to_string(request).unwrap();
+    serde_json::from_str(&executor.execute(&request)).unwrap()
+}
+
+/// The analysed source, and a tap on its first word.
+fn tap_on_first_word(executor: &RuntimeExecutor, source: &SourceRecord) -> (Value, Tap) {
+    let request = Request::AnalyzeSource {
+        source_id: source.id.clone(),
+        position_ms: 0,
+    };
+    let analysis = send(executor, &request);
+    assert_eq!(analysis["type"], "analysis", "{analysis}");
+    let word = &analysis["batch"]["cues"][0]["tokens"][0]["words"][0];
+    let tap = json!({
+        "commandId": "held-tap", "link": word["link"], "said": "known", "at": "watch",
+        "cue": [], "aid": [], "minutesEast": 60,
+        "word": {"packageId": source.package_id, "expectedRevision": null,
+            "item": word["item"], "seen": word["seen"]},
+    });
+    let tap = serde_json::from_value(tap).unwrap();
+    (analysis, tap)
 }
 
 #[test]
-fn analysis_projects_current_knowledge_when_claim_commits_before_completion() {
-    // Given cached real analysis with untracked, ambiguous lexical alternatives.
+fn a_text_shows_a_tap_that_was_saved_while_it_was_analysed() {
     let (_directory, executor, source) = fixture();
-    let (before, change) = claim_for_first_token(&executor, &source);
+    let (before, tap) = tap_on_first_word(&executor, &source);
     assert_eq!(before["batch"]["annotations"][0]["status"], "untracked");
-    assert!(
-        before["batch"]["cues"][0]["tokens"][0]["targets"]
-            .as_array()
-            .unwrap()
-            .len()
-            > 1
-    );
-    // When a normal claim commits between guest return and analysis completion.
-    let (claimed, completed) = with_held_guest(
-        &executor,
-        Request::AnalyzeSource {
-            source_id: source.id.clone(),
-            position_ms: 0,
-        },
-        || {
-            serde_json::from_str::<Value>(
-                &executor.execute(
-                    &serde_json::to_string(&Request::ChangeClaim {
-                        change: change.clone(),
-                    })
-                    .unwrap(),
-                ),
-            )
-            .unwrap()
-        },
-    );
-    // Then unchanged tokens reflect one claimed alternative, not a fabricated disambiguation.
-    assert_eq!(claimed["type"], "claim_changed");
-    assert_eq!(claimed["projection"]["claim"], true);
-    assert_eq!(completed["type"], "analysis");
+    let request = Request::AnalyzeSource {
+        source_id: source.id.clone(),
+        position_ms: 0,
+    };
+    let (tapped, completed) = with_held_guest(&executor, request, || {
+        send(&executor, &Request::Tap { tap })
+    });
+    assert_eq!(tapped["type"], "word", "{tapped}");
     assert_eq!(completed["batch"]["cues"], before["batch"]["cues"]);
-    let key = serde_json::to_value(&change.key).unwrap();
-    let projection = completed["batch"]["knowledge"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|projection| projection["key"] == key)
-        .unwrap();
-    assert_eq!(projection, &claimed["projection"]);
-    assert_eq!(completed["batch"]["annotations"][0]["status"], "mixed");
+    assert_eq!(completed["batch"]["annotations"][0]["status"], "known");
 }
 
 #[test]
-fn inspection_projects_claims_committed_after_dictionary_work() {
+fn a_look_up_shows_a_tap_that_was_saved_while_it_ran() {
     let (_directory, executor, source) = fixture();
-    let (_, change) = claim_for_first_token(&executor, &source);
-    let (claimed, completed) = with_held_guest(
-        &executor,
-        Request::InspectTarget {
-            package_id: source.package_id.clone(),
-            target_id: change.key.target_id.clone(),
-            expected_revision: None,
-        },
-        || {
-            serde_json::from_str::<Value>(
-                &executor.execute(
-                    &serde_json::to_string(&Request::ChangeClaim {
-                        change: change.clone(),
-                    })
-                    .unwrap(),
-                ),
-            )
-            .unwrap()
-        },
-    );
-    assert_eq!(claimed["type"], "claim_changed");
-    assert_eq!(completed["type"], "entry");
-    let key = serde_json::to_value(&change.key).unwrap();
-    let projection = completed["knowledge"]["projections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|projection| projection["key"] == key)
-        .unwrap();
-    assert_eq!(projection, &claimed["projection"]);
-    assert_eq!(projection["assessed"], Value::Null);
-    assert_eq!(projection["prediction"], Value::Null);
+    let (_, tap) = tap_on_first_word(&executor, &source);
+    let request = Request::LookUp {
+        word: tap.word.clone(),
+    };
+    let (tapped, completed) = with_held_guest(&executor, request, || {
+        send(&executor, &Request::Tap { tap })
+    });
+    assert_eq!(completed["type"], "word", "{completed}");
+    assert_eq!(completed["word"]["states"][0]["state"], "known");
+    assert_eq!(completed["word"]["states"], tapped["word"]["states"]);
 }
 
 #[test]
-fn admitted_claim_preserves_receipt_when_source_cancellation_advances() {
-    // Given a real target and claim whose guest validation has completed.
+fn a_tap_is_saved_once_although_its_source_was_closed() {
     let (directory, executor, source) = fixture();
-    let (_analysis, change) = claim_for_first_token(&executor, &source);
+    let (_, tap) = tap_on_first_word(&executor, &source);
+    let request = Request::Tap { tap: tap.clone() };
     let cancellation = executor.cancellation_handle();
-    // When source cancellation occurs before the admitted durable claim commits.
-    let ((), completed) = with_held_guest(
-        &executor,
-        Request::ChangeClaim {
-            change: change.clone(),
-        },
-        || {
-            cancellation.fetch_add(1, Ordering::Relaxed);
-        },
-    );
-    // Then the exact command commits once and its retry retains the receipt.
-    assert_eq!(completed["type"], "claim_changed");
-    assert_eq!(completed["projection"]["claim"], true);
-    let replay: Value = serde_json::from_str(
-        &executor.execute(
-            &serde_json::to_string(&Request::ChangeClaim {
-                change: change.clone(),
-            })
-            .unwrap(),
-        ),
-    )
-    .unwrap();
-    assert_eq!(replay, completed);
+    let ((), completed) = with_held_guest(&executor, request.clone(), || {
+        cancellation.fetch_add(1, Ordering::Relaxed);
+    });
+    assert_eq!(completed["type"], "word", "{completed}");
+    assert_eq!(send(&executor, &request), completed);
     let store = ProfileStore::open(&directory.path().join("profile/profile.sqlite3")).unwrap();
-    assert_eq!(
-        serde_json::to_value(store.knowledge(&[change.key]).unwrap()[0].clone()).unwrap(),
-        completed["projection"]
-    );
+    let states = store.link_states(&[tap.link]).unwrap();
+    assert_eq!(states, [mlearn_core::history::KnowledgeState::Known]);
 }
 
 #[test]

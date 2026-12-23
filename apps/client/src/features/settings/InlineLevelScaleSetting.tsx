@@ -25,7 +25,7 @@ export function InlineLevelScaleSetting({ client, snapshot, onSaved }: {
   const [pending, setPending] = useState<Command | null>(null);
   const [reload, setReload] = useState(0);
   const admitted = useRef(false);
-  const packages = snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('language.describe.v1'))
+  const packages = snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('describe'))
     .map(plugin => plugin.id).join('\n');
   useEffect(() => {
     let active = true;

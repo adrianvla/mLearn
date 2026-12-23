@@ -11,19 +11,13 @@ use sha2::{Digest, Sha256};
 pub(crate) fn disclose(
     db: &Connection,
     encounter: &ReviewEncounterId,
-    keys: &[KnowledgeKey],
+    links: &[history::LinkEnd],
     kind: &str,
 ) -> Result<(), StorageError> {
     let mut statement =
-        db.prepare_cached("INSERT OR IGNORE INTO review_disclosures VALUES(?1,?2,?3,?4,?5)")?;
-    for key in keys {
-        statement.execute(params![
-            encounter.0,
-            key.package_id,
-            key.target_id,
-            key.capability,
-            kind
-        ])?;
+        db.prepare_cached("INSERT OR IGNORE INTO review_disclosures VALUES(?1,?2,?3)")?;
+    for link in links {
+        statement.execute(params![encounter.0, link.to_string(), kind])?;
     }
     Ok(())
 }
@@ -109,7 +103,7 @@ impl ProfileStore {
     pub fn review_capture(
         &mut self,
         command: &ReviewCommand,
-        output: &ValidationOutput,
+        output: &package::CheckResult,
     ) -> Result<ReviewCommit, StorageError> {
         self.review_capture_from(command, output, None, None)
     }
@@ -118,7 +112,7 @@ impl ProfileStore {
     pub(crate) fn review_capture_from(
         &mut self,
         command: &ReviewCommand,
-        output: &ValidationOutput,
+        output: &package::CheckResult,
         origin: Origin<'_>,
         received: Option<&review::Received>,
     ) -> Result<ReviewCommit, StorageError> {
@@ -146,29 +140,8 @@ impl ProfileStore {
                 "Expected a Review response capture".into(),
             ));
         };
-        let task = admission
-            .task
-            .as_ref()
-            .ok_or_else(|| StorageError::Invalid("Missing admitted task contract".into()))?;
-        let input = ValidationInput {
-            contract_version: 1,
-            package_id: admission.package_id,
-            package_revision: admission.package_revision,
-            task_id: admission.probe.id,
-            task_revision: task.revision,
-            validator_id: task.validator_id.clone().ok_or_else(|| {
-                StorageError::Invalid("Self-report has no executed validator".into())
-            })?,
-            response: response.clone(),
-        };
-        let rows: Vec<_> = admission
-            .probe
-            .targets
-            .iter()
-            .map(|row| row.id.as_str())
-            .collect();
         output
-            .validate(&input, &rows)
+            .check(admission.probe.targets.iter().map(|row| row.id.as_str()))
             .map_err(|error| StorageError::Invalid(error.to_string()))?;
         let encounter = session
             .encounter

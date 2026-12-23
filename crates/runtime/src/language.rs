@@ -1,6 +1,7 @@
 use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::{
-    AggregateClaim, KnowledgeKey, LanguageDescription, LexicalEntry, TargetKnowledge, TextColoring,
+    AggregateClaim, KnowledgeKey, LanguageDescription, LevelScale, LexicalEntry, TargetKnowledge,
+    TextColoring,
 };
 use serde_json::Value;
 
@@ -21,7 +22,7 @@ pub(super) fn description(
         .manifest
         .capabilities
         .iter()
-        .any(|capability| capability == "collection.targets.v1")
+        .any(|capability| capability == "links")
     {
         description.catalog = None;
     }
@@ -39,28 +40,8 @@ pub(super) fn description(
             "Invalid package capability schema".into(),
         ));
     }
-    let mut scales = std::collections::BTreeSet::new();
+    check_display(id, &description.level_scales, &description.text_coloring)?;
     let declared_scales = description.level_scales.as_deref().unwrap_or_default();
-    if declared_scales.len() > 16
-        || declared_scales.iter().any(|scale| {
-            !scale.id.starts_with(&format!("{id}:"))
-                || scale.id.len() > 512
-                || !scales.insert(&scale.id)
-                || scale.label.is_empty()
-                || scale.label.len() > 128
-                || scale.attribution.is_empty()
-                || scale.attribution.len() > 2048
-        })
-    {
-        return Err(Failure::Operation("Invalid package level scales".into()));
-    }
-    if description
-        .text_coloring
-        .as_ref()
-        .is_some_and(|coloring| !valid_text_coloring(id, coloring))
-    {
-        return Err(Failure::Operation("Invalid package text coloring".into()));
-    }
     if let Some(catalog) = &description.catalog {
         catalog.validate(id).map_err(Failure::Operation)?;
         if catalog
@@ -82,12 +63,42 @@ pub(super) fn description(
         .manifest
         .capabilities
         .iter()
-        .any(|capability| capability == "learning.probes.v2")
+        .any(|capability| capability == "ask")
         && let Some(catalog) = &mut description.catalog
     {
         catalog.calibration_capabilities = None;
     }
     Ok(description)
+}
+
+/// Level scales and colours name only things of the declaring package.
+pub(super) fn check_display(
+    package: &str,
+    scales: &Option<Vec<LevelScale>>,
+    coloring: &Option<TextColoring>,
+) -> Result<(), Failure> {
+    let mut names = std::collections::BTreeSet::new();
+    let scales = scales.as_deref().unwrap_or_default();
+    if scales.len() > 16
+        || scales.iter().any(|scale| {
+            !scale.id.starts_with(&format!("{package}:"))
+                || scale.id.len() > 512
+                || !names.insert(&scale.id)
+                || scale.label.is_empty()
+                || scale.label.len() > 128
+                || scale.attribution.is_empty()
+                || scale.attribution.len() > 2048
+        })
+    {
+        return Err(Failure::Operation("Invalid package level scales".into()));
+    }
+    if coloring
+        .as_ref()
+        .is_some_and(|coloring| !valid_text_coloring(package, coloring))
+    {
+        return Err(Failure::Operation("Invalid package text coloring".into()));
+    }
+    Ok(())
 }
 
 /// A coloring may only name properties core can resolve generically, and only
@@ -131,7 +142,7 @@ impl LanguageWork {
         if target.len() > 512 {
             return Err(Failure::Operation("Target id exceeds limit".into()));
         }
-        let mut entry: LexicalEntry = serde_json::from_value(
+        let entry: LexicalEntry = serde_json::from_value(
             self.invoke("target.inspect.v1", serde_json::json!({"targetId":target}))?,
         )
         .map_err(|e| Failure::Operation(e.to_string()))?;
@@ -186,30 +197,6 @@ impl LanguageWork {
             return Err(Failure::Operation(
                 "Entry declares an unavailable capability".into(),
             ));
-        }
-        if let Some(canonical) = &entry.canonical_practice_capabilities {
-            let unique = canonical.iter().collect::<std::collections::BTreeSet<_>>();
-            if canonical.len() > 8
-                || unique.len() != canonical.len()
-                || canonical
-                    .iter()
-                    .any(|id| !entry.capabilities.iter().any(|cap| cap.id == *id))
-            {
-                return Err(Failure::Operation(
-                    "Entry declares unavailable canonical practice".into(),
-                ));
-            }
-        }
-        // Retained ABI1 manifests still own ordinary dictionary inspection.
-        // Optional task metadata cannot grant an undeclared execution capability.
-        if !self
-            .package
-            .manifest
-            .capabilities
-            .iter()
-            .any(|capability| capability == "learning.probes.v2")
-        {
-            entry.canonical_practice_capabilities = None;
         }
         Ok(entry)
     }

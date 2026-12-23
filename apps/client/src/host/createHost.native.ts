@@ -100,7 +100,6 @@ export function createHost(): Host {
     cancel:id=>module.cancelOcr(id),
     uri:(sourceId,resourceId,crop)=>module.imagePageUri(sourceId,resourceId,crop ? JSON.stringify(crop) : null),
   }), exchange:{
-    supportsFolders:false,
     async pickSource(){
       const result=await DocumentPicker.getDocumentAsync({type:'*/*',copyToCacheDirectory:true,multiple:false});
       if(result.canceled)return null;

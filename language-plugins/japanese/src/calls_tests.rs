@@ -9,15 +9,18 @@ fn word(id: u32, form: &str) -> Value {
 
 fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
     let same = |ids: &[u32]| -> Value {
-        let of =
-            |id: &u32| json!({"id": format!("jmdict:{id}"), "reading": "はし", "pos": ["noun"]});
+        let of = |id: &u32| json!({"id": format!("jmdict:{id}"), "reading": "はし", "classes": ["名詞"]});
         ids.iter().map(of).collect()
     };
     Ok(match key {
-        "metadata" => Some(json!({"schema": "org.mlearn.japanese.lexicon", "schemaVersion": 4,
-            "valueCodec": "zlib-json-v1", "entries": 2,
+        "metadata" => Some(json!({"schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5,
+            "valueCodec": "zlib-json-v1", "entries": 3,
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
-            "characterSchema": {"id": "org.mlearn.japanese.characters", "version": 1, "characters": 1}})),
+            "characterSchema": {"id": "org.mlearn.japanese.characters", "version": 1, "characters": 2}})),
+        "linguistic/3:橋はし" => Some(json!({"accent":[],"jlpt":[1,5]})),
+        "linguistic/3:箸はし" => Some(json!({"accent":[],"jlpt":[5]})),
+        "entry/9999999" => Some(word(9999999, "ＪＭｄｉｃｔ")),
+        "character/20000" => Some(json!({"literal":"𠀀","codepoint":"20000","groups":[],"nameReadings":[]})),
         "entry/1" => Some(word(1, "橋")),
         "entry/2" => Some(word(2, "箸")),
         "entry/3" => Some(json!({"targetId": "jmdict:3", "headword": "嘴",
@@ -36,8 +39,10 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
 fn keys(prefix: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, String> {
     let (keys, next) = match (prefix, after) {
         ("entry/", None) => (vec!["entry/1"], Some("entry/1")),
-        ("entry/", Some("entry/1")) => (vec!["entry/2"], None),
-        ("character/", None) => (vec!["character/6a4b"], None),
+        ("entry/", Some("entry/1")) => (vec!["entry/2"], Some("entry/2")),
+        ("entry/", Some("entry/2")) => (vec!["entry/9999999"], None),
+        ("character/", None) => (vec!["character/20000"], Some("character/20000")),
+        ("character/", Some("character/20000")) => (vec!["character/6a4b"], None),
         other => return Err(format!("unexpected {other:?}")),
     };
     Ok(ResourceKeyPage {
@@ -54,6 +59,12 @@ fn call(name: &str, value: Value) -> Value {
 fn links(value: Value) -> LinksPage {
     let language: Description = input(call("describe", Value::Null)).unwrap();
     language.check().unwrap();
+    language
+        .catalog
+        .as_ref()
+        .unwrap()
+        .validate(super::super::PACKAGE)
+        .unwrap();
     let page: LinksPage = input(call("links", value)).unwrap();
     page.check(&language).unwrap();
     page
@@ -66,16 +77,119 @@ fn names(page: &LinksPage) -> Vec<&str> {
 #[test]
 fn the_whole_list_is_reached_page_by_page() {
     let (mut after, mut seen) = (None, Vec::new());
-    loop {
-        let page = links(json!({"of": "page", "after": after, "limit": 64}));
-        assert_eq!(page.total, Some(3));
-        seen.extend(names(&page).into_iter().map(String::from));
+    for _ in 0..5 {
+        let page = links(json!({"of": "page", "after": after, "limit": 1}));
+        assert_eq!(page.total, Some(5));
+        assert_eq!(page.items.len(), 1);
+        seen.extend(page.items);
         after = page.next;
         if after.is_none() {
             break;
         }
     }
-    assert_eq!(seen, ["jmdict:1", "jmdict:2", "kanjidic:6a4b"]);
+    assert!(after.is_none());
+    let ids: Vec<_> = seen.iter().map(|item| item.item.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "jmdict:1",
+            "jmdict:2",
+            "jmdict:9999999",
+            "kanjidic:20000",
+            "kanjidic:6a4b"
+        ]
+    );
+    let listed = |at: usize| seen[at].listed.as_ref().unwrap();
+    let levels = |at| {
+        listed(at)
+            .levels
+            .iter()
+            .map(|l| l.level.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(levels(0), ["N1", "N5"]);
+    assert_eq!(levels(1), ["N5"]);
+    assert_eq!(
+        seen[0]
+            .presentation
+            .as_ref()
+            .unwrap()
+            .levels
+            .as_ref()
+            .unwrap()[0]
+            .level,
+        "N1"
+    );
+    assert_eq!(listed(2).kind, "org.mlearn.japanese:source-metadata");
+    assert_eq!(listed(4).kind, "org.mlearn.japanese:character");
+    for at in [2, 3] {
+        assert!(seen[at].links.is_empty() && seen[at].main.is_empty());
+    }
+    assert!(!seen[4].links.is_empty());
+    for at in 2..5 {
+        assert!(levels(at).is_empty());
+        assert!(seen[at].presentation.is_none());
+    }
+    assert!(page(Some("lemma/a"), 1, &lookup, &keys).is_err());
+}
+
+#[test]
+fn a_large_window_resumes_after_the_last_word_that_fit() {
+    let records = |key: &str| {
+        if key == "metadata" {
+            let mut data = lookup(key)?.unwrap().as_ref().clone();
+            data["entries"] = json!(9);
+            data["characterSchema"]["characters"] = json!(0);
+            return Ok(Some(Rc::new(data)));
+        }
+        Ok(key
+            .strip_prefix("entry/")
+            .map(|id| Rc::new(word(id.parse().unwrap(), "語"))))
+    };
+    let window = |_: &str, after: Option<&str>, limit: usize| {
+        let mut available = (1..=9)
+            .map(|n| format!("entry/{n}"))
+            .filter(|key| after.is_none_or(|after| key.as_str() > after));
+        let keys: Vec<_> = available.by_ref().take(limit).collect();
+        let next = available.next().and_then(|_| keys.last().cloned());
+        Ok(ResourceKeyPage { keys, next })
+    };
+    let first = page(None, 64, &records, &window).unwrap();
+    assert_eq!(first.items.len(), 8);
+    let last = page(first.next.as_deref(), 64, &records, &window).unwrap();
+    assert_eq!(names(&last), ["jmdict:9"]);
+    assert_eq!(last.next, None);
+}
+
+#[test]
+fn a_character_only_list_reaches_the_character_without_word_entries() {
+    let records = |key: &str| {
+        if key != "metadata" {
+            return lookup(key);
+        }
+        let mut data = lookup(key)?.unwrap().as_ref().clone();
+        data["entries"] = json!(0);
+        data["characterSchema"]["characters"] = json!(1);
+        Ok(Some(Rc::new(data)))
+    };
+    let window = |prefix: &str, _: Option<&str>, _: usize| {
+        let keys = if prefix == "character/" {
+            vec!["character/20000".into()]
+        } else {
+            vec![]
+        };
+        Ok(ResourceKeyPage { keys, next: None })
+    };
+    let first = page(None, 64, &records, &window).unwrap();
+    assert_eq!(first.total, Some(1));
+    let mut ids = names(&first);
+    let last;
+    if let Some(next) = first.next.as_deref() {
+        last = page(Some(next), 64, &records, &window).unwrap();
+        assert!(last.next.is_none());
+        ids.extend(names(&last));
+    }
+    assert_eq!(ids, ["kanjidic:20000"]);
 }
 
 #[test]
@@ -109,4 +223,15 @@ fn what_does_not_fit_in_one_call_is_named() {
         (page.items.len(), page.next.as_deref()),
         (8, Some("jmdict:2"))
     );
+}
+
+#[test]
+fn the_app_accepts_the_whole_description() {
+    let language = super::describe().unwrap();
+    language.check().unwrap();
+    language
+        .catalog
+        .unwrap()
+        .validate("org.mlearn.japanese")
+        .unwrap();
 }

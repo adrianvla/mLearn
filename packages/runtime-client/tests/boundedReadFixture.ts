@@ -1,4 +1,14 @@
+import type { Word, WordQuery } from '@mlearn/contracts';
 import { createRuntimeClient, RuntimeError, type Transport } from '../src/client.ts';
+
+export const wordQuery: WordQuery = { packageId: 'package', expectedRevision: null, item: 'target', seen: [] };
+export const word: Word = {
+  packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
+  item: { item: 'target', label: 'Word', shown: [{ ch: 'text', v: 'word' }],
+    links: [{ link: 'target', kind: 'meaning', ends: { meaning: { dot: 'sense', shown: [{ ch: 'text', v: 'gloss' }] } } }],
+    main: { 'package:meaning': 'target>meaning' }, attribution: 'Fixture' },
+  states: [{ link: 'target>meaning', state: 'known' }],
+};
 
 /** In-memory ticket owner for wire fixtures; ordinary and bounded lanes stay independent. */
 export function createBoundedReadTestClient(transport: Transport) {

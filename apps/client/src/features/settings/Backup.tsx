@@ -66,7 +66,7 @@ export function Backup({ client, host, reload }: {
       ? ` ${missing.toLocaleString()} media ${missing === 1 ? 'file was' : 'files were'} already missing on this device.` : ''}`);
   }, 'The backup wasn’t saved. Choose another folder or free up some space, then try again.');
   const choose = () => run('choose', async () => {
-    const file = await host.pickSource(false);
+    const file = await host.pickSource();
     if (!file) return;
     let kept = false;
     try {

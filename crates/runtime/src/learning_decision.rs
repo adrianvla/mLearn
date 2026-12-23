@@ -20,7 +20,7 @@ impl Runtime {
         options.push(LearningOption::context(LearningAction::Defer));
         let package = self.installed.get(package_id);
         let supports = |id| package.is_some_and(|p| p.manifest.capabilities.iter().any(|cap| cap == id));
-        let learning_available = supports("learning.probes.v1") || supports("learning.probes.v2");
+        let learning_available = supports("ask");
         let mut goal_label = None;
         if let Some(package) = package {
             let revision = package.revision()?;
@@ -35,10 +35,8 @@ impl Runtime {
             if resume.is_none() && learning_available && (goal.is_none() || outcome.is_some()) {
                 options.extend(self.study_options(StudyScope {
                     package_id, revision: &revision, at, goal: goal.as_ref(),
-                    v1: supports("learning.probes.v1"), v2: supports("learning.probes.v2"),
                 })?);
-                if supports("learning.probes.v2")
-                    && let (Some(catalog), Some(outcome), Some(goal)) = (description.as_ref(), outcome, goal.as_ref())
+                if let (Some(catalog), Some(outcome), Some(goal)) = (description.as_ref(), outcome, goal.as_ref())
                     && let Some(probe) = self.diagnostic_option(catalog, outcome, goal)?
                 {
                     options.push(probe);
@@ -82,20 +80,20 @@ impl Runtime {
         for admission in self.store.recent_prediction_admissions(scope.package_id, scope.revision).map_err(storage_failure)? {
             if admission.probe.required_media.is_some() || !seen.insert(admission.work_id.0.clone()) { continue; }
             let material = match &admission.subject {
-                ReviewSubject::Material { material_id, material_revision } if scope.v1 && admission.task.is_none() => {
+                ReviewSubject::Material { material_id, material_revision } if admission.task.is_none() => {
                     let Some(material) = self.store.decision_material(material_id, *material_revision)
                         .map_err(storage_failure)? else { continue; };
                     if material.media.iter().any(|media| media.kind == MaterialMediaKind::Audio) { continue; }
-                    if scope.goal.is_some() && admission.probe.targets.iter().any(|target| target.key.is_none()) {
+                    if scope.goal.is_some() && admission.probe.targets.iter().any(|target| admission.listed_key(target).is_none()) {
                         continue;
                     }
                     Some(material)
                 }
-                ReviewSubject::Target { .. } if scope.v2 => None,
-                ReviewSubject::Material { .. } | ReviewSubject::Target { .. } => continue,
+                ReviewSubject::Target { .. } => None,
+                ReviewSubject::Material { .. } => continue,
             };
             for target in &admission.probe.targets {
-                let Some(key) = target.key.as_ref() else { continue; };
+                let Some(key) = &admission.listed_key(target) else { continue; };
                 if let Some(goal) = scope.goal
                     && !self.store.decision_scope_contains(goal, key).map_err(storage_failure)?
                 {
@@ -110,7 +108,7 @@ impl Runtime {
                     ),
                     // With a saved scope launch only the measured capability, never an
                     // authored card that can widen the probe to out-of-scope siblings.
-                    _ if scope.v2 => {
+                    _ => {
                         let eligible = self.store.capture_eligibility(&[MaterialTarget {
                             package_id: key.package_id.clone(), target_id: key.target_id.clone(),
                         }]).map_err(storage_failure)?;
@@ -127,7 +125,6 @@ impl Runtime {
                             assistance: None,
                         }, target.label.clone())
                     }
-                    _ => continue,
                 };
                 // Conservative scenario gains; uncertainty is not mistaken for a gap.
                 let (action, value, best) = if prediction.upper < 0.57 {
@@ -184,6 +181,4 @@ struct StudyScope<'a> {
     revision: &'a str,
     at: i64,
     goal: Option<&'a PlanGoal>,
-    v1: bool,
-    v2: bool,
 }

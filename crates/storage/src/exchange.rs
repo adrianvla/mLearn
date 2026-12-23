@@ -69,7 +69,7 @@ pub struct ExchangeRecord {
     /// Source data without a v3 owner, kept for inspection and re-export.
     pub payload: serde_json::Value,
     pub peer_modified: Option<i64>,
-    /// Earlier origins the source carried for the same item (an archive's v2 or Anki origin).
+    /// Earlier origins the source carried for the same item (an archive's Anki origin).
     pub linked: Vec<(String, ExchangeFormat, serde_json::Value)>,
     /// (origin, review id, review); the origin is `origin` or one of `linked`.
     pub reviews: Vec<(String, String, ImportedReview)>,
@@ -83,7 +83,9 @@ pub enum ExchangeOutcome {
     /// Already present: linked to the existing Material, nothing rewritten.
     Reused,
     /// The supplied fields changed. `left_out` names media the item had no room for.
-    Updated { left_out: Vec<String> },
+    Updated {
+        left_out: Vec<String>,
+    },
     /// The peer and this profile both changed it; the local Material is kept.
     Conflict,
 }
@@ -103,7 +105,6 @@ pub struct ExchangeEntry {
 
 pub(crate) fn format_name(format: ExchangeFormat) -> &'static str {
     match format {
-        ExchangeFormat::MlearnV2 => "mlearn_v2",
         ExchangeFormat::MlearnArchive => "mlearn_archive",
         ExchangeFormat::Anki => "anki",
     }
@@ -111,7 +112,6 @@ pub(crate) fn format_name(format: ExchangeFormat) -> &'static str {
 
 pub(crate) fn parse_format(value: &str) -> Result<ExchangeFormat, StorageError> {
     match value {
-        "mlearn_v2" => Ok(ExchangeFormat::MlearnV2),
         "mlearn_archive" => Ok(ExchangeFormat::MlearnArchive),
         "anki" => Ok(ExchangeFormat::Anki),
         _ => Err(StorageError::Invalid("Unknown exchange format".into())),
@@ -160,7 +160,9 @@ fn write_origin(
     let encode = |payload: &serde_json::Value| -> Result<String, StorageError> {
         let payload = serde_json::to_string(payload)?;
         if payload.len() > PAYLOAD_BYTES {
-            return Err(StorageError::Invalid("Exchange payload exceeds 64 KiB".into()));
+            return Err(StorageError::Invalid(
+                "Exchange payload exceeds 64 KiB".into(),
+            ));
         }
         Ok(payload)
     };
@@ -214,20 +216,35 @@ impl ReceivedOrigin {
             [origin],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
-        Ok(Self { origin: origin.into(), format, peer_modified, payload: serde_json::from_str(&payload)?, imported_at })
+        Ok(Self {
+            origin: origin.into(),
+            format,
+            peer_modified,
+            payload: serde_json::from_str(&payload)?,
+            imported_at,
+        })
     }
 
     /// Journals an imported content. It is named by its age and content: the same file imported on
     /// two devices is one change, and of two files the newer one counts.
-    pub(crate) fn journal(&self, tx: &Connection, id: &str, content: &MaterialContent, excluded: bool) -> Result<(), StorageError> {
+    pub(crate) fn journal(
+        &self,
+        tx: &Connection,
+        id: &str,
+        content: &MaterialContent,
+        excluded: bool,
+    ) -> Result<(), StorageError> {
         let command_id = format!(
             "exchange:{:020}:{:x}",
             self.peer_modified.unwrap_or(0).max(0),
             Sha256::digest(serde_json::to_vec(&(id, content))?)
         );
-        append_import(tx, &command_id,
+        append_import(
+            tx,
+            &command_id,
             &serde_json::json!({"id": id, "content": content, "excluded": excluded, "exchange": self}),
-            &format!("material:{id}"))
+            &format!("material:{id}"),
+        )
     }
 
     /// Links the item to its source. Only while the item has the content of that source does a
@@ -264,12 +281,19 @@ pub(crate) struct SentOrigin {
 
 fn content_digest(db: &Connection, material_id: &str) -> Result<Option<String>, StorageError> {
     let content: Option<String> = db
-        .query_row("SELECT content FROM materials WHERE id=?1", [material_id], |r| r.get(0))
+        .query_row(
+            "SELECT content FROM materials WHERE id=?1",
+            [material_id],
+            |r| r.get(0),
+        )
         .optional()?;
     content
         .map(|text| {
             let content: MaterialContent = serde_json::from_str(&text)?;
-            Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(&content)?)))
+            Ok(format!(
+                "{:x}",
+                Sha256::digest(serde_json::to_vec(&content)?)
+            ))
         })
         .transpose()
 }
@@ -277,9 +301,18 @@ fn content_digest(db: &Connection, material_id: &str) -> Result<Option<String>, 
 impl SentOrigin {
     pub(crate) fn read(db: &Connection, origin: &str) -> Result<Self, StorageError> {
         let exchange = ReceivedOrigin::read(db, origin)?;
-        let link = link(db, origin)?.ok_or_else(|| StorageError::Invalid("Unknown exchange origin".into()))?;
-        let content = if link.current { content_digest(db, &link.material_id.0)? } else { None };
-        Ok(Self { material_id: link.material_id.0, exchange, content })
+        let link = link(db, origin)?
+            .ok_or_else(|| StorageError::Invalid("Unknown exchange origin".into()))?;
+        let content = if link.current {
+            content_digest(db, &link.material_id.0)?
+        } else {
+            None
+        };
+        Ok(Self {
+            material_id: link.material_id.0,
+            exchange,
+            content,
+        })
     }
 
     pub(crate) fn receive(&self, db: &Connection) -> Result<(), StorageError> {
@@ -289,11 +322,21 @@ impl SentOrigin {
         bounded(&self.material_id, 512)?;
         let here = content_digest(db, &self.material_id)?;
         if here.is_none()
-            && !db.query_row("SELECT EXISTS(SELECT 1 FROM material_removals WHERE id=?1)", [&self.material_id], |r| r.get(0))?
+            && !db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM material_removals WHERE id=?1)",
+                [&self.material_id],
+                |r| r.get(0),
+            )?
         {
-            return Err(StorageError::Invalid("The item of this origin is not here yet".into()));
+            return Err(StorageError::Invalid(
+                "The item of this origin is not here yet".into(),
+            ));
         }
-        self.exchange.link(db, &self.material_id, here.is_some() && here == self.content)
+        self.exchange.link(
+            db,
+            &self.material_id,
+            here.is_some() && here == self.content,
+        )
     }
 }
 
@@ -305,8 +348,11 @@ fn write_reviews(
     let mut added = 0;
     for (origin, review_id, review) in &record.reviews {
         bounded(review_id, 128)?;
-        if *origin != record.origin && !record.linked.iter().any(|(linked, _, _)| linked == origin) {
-            return Err(StorageError::Invalid("Review belongs to an origin outside this record".into()));
+        if *origin != record.origin && !record.linked.iter().any(|(linked, _, _)| linked == origin)
+        {
+            return Err(StorageError::Invalid(
+                "Review belongs to an origin outside this record".into(),
+            ));
         }
         added += db.execute(
             "INSERT OR IGNORE INTO exchange_reviews(origin,review_id,material_id,answered_at,rating,interval_days,duration_ms)
@@ -346,7 +392,10 @@ pub(crate) fn membership(
 }
 
 fn derived_id(origin: &str) -> String {
-    format!("material-{:x}", Sha256::digest(format!("exchange:{origin}")))
+    format!(
+        "material-{:x}",
+        Sha256::digest(format!("exchange:{origin}"))
+    )
 }
 
 fn import(
@@ -384,7 +433,10 @@ fn import(
                 added.push(asset.clone());
             }
             let edit = MaterialEdit {
-                command_id: format!("exchange-update:{:x}", Sha256::digest(format!("{}:{:?}", record.origin, record.peer_modified))),
+                command_id: format!(
+                    "exchange-update:{:x}",
+                    Sha256::digest(format!("{}:{:?}", record.origin, record.peer_modified))
+                ),
                 id: existing.material_id.clone(),
                 expected_revision: current.revision,
                 content,
@@ -441,7 +493,10 @@ fn import(
         }
     }
     // The item may already be here by sync from the device that imported it first.
-    let derived = record.material_id.as_ref().map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
+    let derived = record
+        .material_id
+        .as_ref()
+        .map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
     let mut current = true;
     if known.is_none() && material_exists(tx, &derived)? {
         // What the learner changed since stays; a newer file does not overwrite it.
@@ -457,7 +512,11 @@ fn import(
             let mut id = derived;
             bounded(&id, 512)?;
             // A removal stands on every device; importing the item again makes a new one.
-            while tx.query_row("SELECT EXISTS(SELECT 1 FROM material_removals WHERE id=?1)", [&id], |r| r.get(0))? {
+            while tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM material_removals WHERE id=?1)",
+                [&id],
+                |r| r.get(0),
+            )? {
                 id = derived_id(&id);
             }
             insert_material(tx, &id, &value, media)?;
@@ -501,7 +560,6 @@ impl ProfileStore {
         tx.commit()?;
         Ok(result)
     }
-
 }
 
 pub(crate) fn memberships(
@@ -513,7 +571,13 @@ pub(crate) fn memberships(
     )?;
     Ok(statement
         .query_map([material_id], |r| {
-            Ok((ExternalStorageRef { provider_id: r.get(0)?, label: r.get(1)? }, r.get(2)?))
+            Ok((
+                ExternalStorageRef {
+                    provider_id: r.get(0)?,
+                    label: r.get(1)?,
+                },
+                r.get(2)?,
+            ))
         })?
         .collect::<Result<Vec<_>, _>>()?)
 }

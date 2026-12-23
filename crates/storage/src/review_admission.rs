@@ -9,15 +9,6 @@ pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageE
     if let Some(task) = &value.task {
         task.validate()
             .map_err(|error| StorageError::Invalid(error.to_string()))?;
-        if task
-            .answer_supplied
-            .iter()
-            .any(|key| key.package_id != value.package_id)
-        {
-            return Err(StorageError::Invalid(
-                "Task answer disclosure belongs to another package".into(),
-            ));
-        }
     }
     for id in [
         &value.work_id.0,
@@ -39,13 +30,7 @@ pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageE
         }
         ReviewSubject::Target { target_id } => {
             bounded(target_id, 512)?;
-            if value.task.is_none()
-                || value.probe.targets.iter().any(|row| {
-                    row.key
-                        .as_ref()
-                        .is_none_or(|key| key.target_id != *target_id)
-                })
-            {
+            if value.task.is_none() || value.probe.targets.iter().any(|row| row.ability.is_none()) {
                 return Err(StorageError::Invalid(
                     "Invalid canonical Review subject".into(),
                 ));
@@ -55,16 +40,6 @@ pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageE
     if !review_compatible(&value.probe)
         || value.scheduler_version != REVIEW_POLICY_VERSION
         || serde_json::to_vec(value)?.len() > 131072
-        || value.probe.targets.iter().any(|t| {
-            t.key
-                .as_ref()
-                .is_some_and(|k| k.package_id != value.package_id)
-        })
-        || value
-            .probe
-            .supplied
-            .iter()
-            .any(|key| key.package_id != value.package_id)
     {
         return Err(StorageError::Invalid("Invalid Review admission".into()));
     }
@@ -217,20 +192,12 @@ pub(crate) fn next(
             )?,
             None => false,
         };
-        let tested: Vec<_> = value
-            .probe
-            .targets
-            .iter()
-            .filter_map(|row| row.key.as_ref())
-            .collect();
+        let tested: Vec<_> = value.probe.targets.iter().map(|row| &row.link).collect();
         let key_disclosed: bool = db.query_row(
             "SELECT EXISTS(
                 SELECT 1 FROM review_disclosures d
                 JOIN review_encounters e ON e.id=d.encounter_id
-                JOIN json_each(?2) k
-                    ON d.package_id=json_extract(k.value,'$.packageId')
-                    AND d.target_id=json_extract(k.value,'$.targetId')
-                    AND d.capability=json_extract(k.value,'$.capability')
+                JOIN json_each(?2) k ON d.link=k.value
                 WHERE e.session_id=?1 OR NOT EXISTS(
                     SELECT 1 FROM review_attempts a WHERE a.encounter_id=e.id AND a.active=1
                     AND (json_extract(a.response,'$.captureId') IS NOT NULL OR EXISTS(
@@ -263,7 +230,6 @@ pub(crate) fn next(
             conditions,
             correction: false,
             task: value.task.as_ref().map(|task| ReviewTask {
-                revision: task.revision,
                 response_spec: task.response_spec.clone(),
                 attribution: task.attribution.clone(),
                 limitations: task.limitations.clone(),

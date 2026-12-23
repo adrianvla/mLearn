@@ -5,9 +5,9 @@ import type { ReviewTarget } from '@mlearn/contracts';
 import { initialRating, learningKeyAllowed, rateAll, rateTarget, ratingActions, ratingGrade, ratingKey } from '../../apps/client/src/features/review/rating';
 
 const targets: ReviewTarget[] = [
-  { id: 'reading', label: 'Reading', mnemonic: 'r', key: null },
-  { id: 'meaning', label: 'Meaning', mnemonic: 'm', key: null },
-  { id: 'pitch', label: 'Pitch', mnemonic: 'p', key: null },
+  { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'word>reading', ability: null },
+  { id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'word>meaning', ability: null },
+  { id: 'pitch', label: 'Pitch', mnemonic: 'p', link: 'word>pitch', ability: null },
 ];
 test('collapsed digits submit compatible rows and Easy remains fluent evidence', () => {
   for (const action of ratingActions) {

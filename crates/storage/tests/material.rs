@@ -547,7 +547,6 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
             None,
             &CollectionCatalogPage {
                 items: vec![CollectionTarget {
-                    calibration_capabilities: None,
                     summary: LexicalSummary {
                         target_id: "target-one".into(),
                         headword: "語".into(),
@@ -556,7 +555,11 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
                         presentation: None,
                     },
                     kind: "example.language:lexeme".into(),
-                    capabilities: vec!["example.language:meaning".into()],
+                    main: [(
+                        "example.language:meaning".into(),
+                        history::LinkEnd::parse("x:one>end").unwrap(),
+                    )]
+                    .into(),
                     scopes: vec![],
                     levels: vec![],
                     extensions: Default::default(),

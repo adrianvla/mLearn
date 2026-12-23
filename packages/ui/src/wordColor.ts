@@ -2,6 +2,12 @@ import type { LinguisticPresentation, TextColoring } from '@mlearn/contracts';
 
 import { css, legibleOn, mix, parseHex as parse, type Rgb } from './primitives/Contrast';
 
+/** Whether a word is drawn as known. The "?" says where a state comes from, not how sure it is, so it does not matter here. */
+export const isKnown = (state: string | undefined) => state === 'known' || state === 'inferred_known';
+export const isUnknown = (state: string | undefined) => state === 'unknown' || state === 'inferred_unknown';
+/** The state as a screen reader says it, with the "?" the screen shows. */
+export const spokenState = (state: string) => state.startsWith('inferred_') ? `${state.slice('inferred_'.length)}?` : state.replaceAll('_', ' ');
+
 /** The surface a word is drawn on: its neutral ink and the colour of the page behind it. */
 export interface WordSurface { readonly text: string; readonly page: string }
 
@@ -40,7 +46,7 @@ export function wordColor(coloring: TextColoring, presentation: LinguisticPresen
     }
     if (!weight) return undefined;
     const blend = sum.map(channel => channel / weight);
-    const shown = status === 'claimed_known' || status === 'assessed_known';
+    const shown = isKnown(status);
     const faded = shown ? mix(blend, neutral, 1 - coloring.knownFade) : blend;
     return css(legibleOn(mix(faded, neutral, coloring.ink), neutral, page));
 }

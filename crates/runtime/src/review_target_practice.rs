@@ -1,6 +1,6 @@
 //! Canonical tasks use the same admitted Review work without creating Materials.
 use super::*;
-use mlearn_core::{ChoiceRequest, KnowledgeKey, ReviewAssistance, TargetPracticeItem};
+use mlearn_core::{ChoiceRequest, ReviewAssistance, TargetPracticeItem};
 
 impl Runtime {
     pub(crate) fn validate_target_practice(
@@ -46,13 +46,7 @@ impl ReviewWork {
                 ))
             })?;
             let revision = package.revision()?;
-            if revision != item.package_revision
-                || !package
-                    .manifest
-                    .capabilities
-                    .iter()
-                    .any(|capability| capability == "learning.probes.v2")
-            {
+            if revision != item.package_revision {
                 return Err(Failure::Protocol(
                     "invalid_review",
                     "Selected target package revision or learning capability is unavailable".into(),
@@ -66,18 +60,12 @@ impl ReviewWork {
             if let Some(anchor) = &item.source {
                 work.validate_canonical_practice_source(&item.target_id, anchor)?;
             }
-            let keys: Vec<_> = item
-                .capabilities
-                .iter()
-                .map(|capability| KnowledgeKey {
-                    package_id: item.package_id.clone(),
-                    target_id: item.target_id.clone(),
-                    capability: capability.clone(),
-                })
-                .collect();
-            // The package owner resolves identity and rejects unsupported scope.
-            let tasks = work.review_tasks(&item.target_id, &revision, Some(&keys), choices.get(index))?;
-            for task in tasks {
+            let questions = work.item_questions(
+                &item.target_id,
+                Some(&item.capabilities),
+                choices.get(index),
+            )?;
+            for task in questions {
                 use sha2::{Digest, Sha256};
                 let identity = serde_json::to_vec(&(
                     "canonical-target",
@@ -97,6 +85,7 @@ impl ReviewWork {
                     package_id: item.package_id.clone(),
                     package_version: package.manifest.version.clone(),
                     package_revision: revision.clone(),
+                    item: Some(item.target_id.clone()),
                     probe: task.probe,
                     source: item.source.clone(),
                     scheduler_version: REVIEW_POLICY_VERSION,
@@ -113,21 +102,24 @@ impl LanguageWork {
         &self,
         targets: &[mlearn_core::SourcePracticeTarget],
     ) -> Result<Vec<TargetPracticeItem>, Failure> {
-        let schema = self.description()?;
         let revision = self.package.revision()?;
         let mut items = Vec::with_capacity(targets.len());
         for target in targets {
             self.cancellation.check()?;
-            let entry = self.entry_with_schema(&target.target_id, &schema)?;
-            let capabilities = entry
-                .canonical_practice_capabilities
-                .filter(|capabilities| !capabilities.is_empty())
-                .ok_or_else(|| {
-                    Failure::Operation(format!(
-                        "Selected target {} has no package-supported canonical Practice",
-                        target.target_id
-                    ))
-                })?;
+            // Every ability that can really be asked, once.
+            let mut capabilities = Vec::new();
+            for asked in self.item_questions(&target.target_id, None, None)? {
+                let abilities = asked.probe.targets.into_iter().filter_map(|row| row.ability);
+                capabilities.extend(abilities);
+            }
+            capabilities.sort();
+            capabilities.dedup();
+            if capabilities.is_empty() {
+                return Err(Failure::Operation(format!(
+                    "Selected target {} cannot be practised",
+                    target.target_id
+                )));
+            }
             self.validate_canonical_practice_source(&target.target_id, &target.source)?;
             items.push(TargetPracticeItem {
                 package_id: self.package.manifest.id.clone(),

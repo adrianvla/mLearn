@@ -1,6 +1,9 @@
+#[path = "support/links.rs"]
+mod links;
 #[path = "support/review.rs"]
 mod support;
-use mlearn_core::*;
+use links::link;
+use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use std::collections::BTreeMap;
 use support::{mutation, reveal, submit};
@@ -53,10 +56,6 @@ fn catalog(store: &mut ProfileStore, count: u32) {
                 &CollectionCatalogPage {
                     items: (offset..end)
                         .map(|index| CollectionTarget {
-                            calibration_capabilities: Some(vec![
-                                capability("meaning"),
-                                capability("reading"),
-                            ]),
                             summary: LexicalSummary {
                                 target_id: format!("entry-{index:03}"),
                                 headword: format!("word {index}"),
@@ -65,10 +64,13 @@ fn catalog(store: &mut ProfileStore, count: u32) {
                                 presentation: None,
                             },
                             kind: capability("lexeme"),
-                            capabilities: description
+                            main: description
                                 .capabilities
                                 .iter()
-                                .map(|value| value.id.clone())
+                                .map(|value| {
+                                    let entry = format!("entry-{index:03}");
+                                    (value.id.clone(), link(&entry, &value.id))
+                                })
                                 .collect(),
                             scopes: if index % 2 == 0 {
                                 vec![capability("even")]
@@ -126,11 +128,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
     item.capabilities
         .iter()
         .map(|capability| {
-            let key = KnowledgeKey {
-                package_id: item.package_id.clone(),
-                target_id: item.target_id.clone(),
-                capability: capability.clone(),
-            };
+            let tested = link(&item.target_id, capability);
             ReviewAdmission {
                 work_id: ReviewWorkId(format!("{}-{capability}", item.target_id)),
                 subject: ReviewSubject::Target {
@@ -139,6 +137,7 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_id: item.package_id.clone(),
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
+                item: Some(item.target_id.clone()),
                 scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
@@ -151,16 +150,16 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                         id: capability.clone(),
                         label: capability.clone(),
                         mnemonic: None,
-                        key: Some(key.clone()),
+                        link: tested.clone(),
+                        ability: Some(capability.clone()),
                     }],
                     supplied: vec![],
                     required_media: None,
                 },
                 task: Some(TaskContract {
-                    revision: 1,
                     response_spec: ResponseSpec::SelfReport,
-                    validator_id: None,
-                    answer_supplied: vec![key],
+                    question: "one".into(),
+                    answer_supplied: vec![tested],
                     attribution: "Original storage fixture".into(),
                     limitations: "Retrospective recall only".into(),
                 }),
@@ -234,7 +233,7 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
                 },
                 CollectionFilter::Capability {
                     capability: capability("meaning"),
-                    states: vec![CollectionKnowledgeState::Untracked],
+                    states: vec![KnowledgeState::Untracked],
                 },
             ],
         },
@@ -255,18 +254,8 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         started
     );
     let mut session = started.session;
-    let changed = KnowledgeKey {
-        package_id: PACKAGE.into(),
-        target_id: "entry-002".into(),
-        capability: capability("meaning"),
-    };
-    store
-        .change_claim(&ClaimChange {
-            command_id: "change-live-membership".into(),
-            key: changed.clone(),
-            claim: Some(true),
-        })
-        .unwrap();
+    let changed = link("entry-002", "meaning");
+    links::say(&mut store, "change-live-membership", changed.clone(), Some(true));
 
     // When each frozen target is prepared and queued separately.
     for index in 0..129 {
@@ -281,8 +270,8 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         assert_eq!(encounter.package_revision, REVISION);
         assert_eq!(encounter.source, None);
         assert_eq!(
-            encounter.targets[0].key.as_ref().unwrap().capability,
-            capabilities[0]
+            encounter.targets[0].ability.as_ref(),
+            capabilities.first()
         );
         assert!(encounter
             .conditions
@@ -315,7 +304,8 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
     assert_eq!(ended.completed, 129);
     assert_eq!(ended.total, Some(129));
     assert_eq!(ended.state, ReviewSessionState::Complete);
-    assert_eq!(store.knowledge(&[changed]).unwrap()[0].assessed, None);
+    // Practice with help never replaces what the learner said.
+    assert_eq!(store.link_states(&[changed]).unwrap(), [KnowledgeState::Known]);
     assert!(support::schedule(&store, &unrelated).is_none());
     store.release_collection_selection(&selection.id).unwrap();
     assert_eq!(store.review_collection_candidate(&ended.id).unwrap(), None);
@@ -463,21 +453,13 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
         target_id: "unselected".into(),
     };
     let mut wrong_key = valid.clone();
-    wrong_key[0].probe.targets[0]
-        .key
-        .as_mut()
-        .unwrap()
-        .package_id = "foreign".into();
+    wrong_key[0].probe.targets[0].ability = None;
     let mut missing_task = valid.clone();
     missing_task[0].task = None;
     let mut duplicate = valid.clone();
     duplicate[1].work_id = duplicate[0].work_id.clone();
     let mut unsupported = valid.clone();
-    unsupported[0].probe.targets[0]
-        .key
-        .as_mut()
-        .unwrap()
-        .capability = capability("unsupported");
+    unsupported[0].probe.targets[0].ability = Some(capability("unsupported"));
     let mut malformed = valid.clone();
     malformed[0].package_version.clear();
 
@@ -559,7 +541,11 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
     );
     assert_eq!(
         store
-            .knowledge(&[valid[0].probe.targets[0].key.clone().unwrap()])
+            .knowledge(&[KnowledgeKey {
+                package_id: PACKAGE.into(),
+                target_id: first.target_id.clone(),
+                capability: capability("meaning"),
+            }])
             .unwrap()[0]
             .assessed,
         None
@@ -622,7 +608,11 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
         .is_err());
     let evidence = store
         .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: admissions(&first)[0].probe.targets[0].key.clone().unwrap(),
+            key: KnowledgeKey {
+                package_id: PACKAGE.into(),
+                target_id: first.target_id.clone(),
+                capability: capability("meaning"),
+            },
             after: None,
         })
         .unwrap();
@@ -648,13 +638,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
         capability: capability("meaning"),
     };
     for (target, known) in [("entry-000", true), ("entry-002", false)] {
-        store
-            .change_claim(&ClaimChange {
-                command_id: format!("claim-{target}"),
-                key: key(target),
-                claim: Some(known),
-            })
-            .unwrap();
+        links::say(&mut store, target, link(target, "meaning"), Some(known));
     }
     store
         .set_capture_exclusion(&CaptureExclusion {
@@ -743,7 +727,8 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
             after: None,
         })
         .unwrap();
-    assert_eq!(measured.projection.claim, Some(true));
+    let said = link("entry-000", "meaning");
+    assert_eq!(store.link_states(&[said]).unwrap(), [KnowledgeState::Known]);
     assert_eq!(measured.projection.assessed, Some(true));
     assert_eq!(measured.observations.len(), 1);
     assert_eq!(
@@ -842,13 +827,7 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
             target_id: "entry-000".into(),
             capability: capability("meaning"),
         };
-        store
-            .change_claim(&ClaimChange {
-                command_id: "claim".into(),
-                key: key.clone(),
-                claim: Some(true),
-            })
-            .unwrap();
+        links::say(&mut store, "claim", link("entry-000", "meaning"), Some(true));
         let query = CalibrationQuery {
             package_id: PACKAGE.into(),
             capability: capability("meaning"),
@@ -910,7 +889,9 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         let evidence = store
             .knowledge_evidence(&KnowledgeEvidenceQuery { key, after: None })
             .unwrap();
-        assert_eq!(evidence.projection.claim, Some(true));
+        // The answer is gone; what the learner said before it stays.
+        let said = link("entry-000", "meaning");
+        assert_eq!(store.link_states(&[said]).unwrap(), [KnowledgeState::Known]);
         assert_eq!(evidence.projection.assessed, None);
         assert_eq!(evidence.observations.len(), 1);
         assert!(!evidence.observations[0].active);

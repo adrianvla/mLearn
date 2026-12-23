@@ -1,4 +1,5 @@
 use super::{capabilities, links::CharacterFacts, PACKAGE};
+use mlearn_core::package::Fact;
 use mlearn_language_sdk::serde_json::{self, json, Value};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -39,6 +40,64 @@ struct Character {
     codepoint: String,
     groups: Vec<Group>,
     name_readings: Vec<String>,
+    #[serde(default)]
+    stroke_counts: Vec<u32>,
+    grade: Option<u32>,
+    frequency: Option<u32>,
+    legacy_jlpt: Option<u32>,
+    #[serde(default)]
+    radicals: Vec<SourceValue>,
+    #[serde(default)]
+    variants: Vec<SourceValue>,
+    components: Option<Vec<String>>,
+}
+
+/// What a dictionary of characters tells beside sounds and meanings.
+fn facts(character: &Character) -> Vec<Fact> {
+    let of = |values: &[SourceValue], attribute: &str, wanted: &str| -> Vec<String> {
+        let mut found = values.iter().collect::<Vec<_>>();
+        found.retain(|value| {
+            value
+                .attributes
+                .get(attribute)
+                .is_some_and(|kind| kind == wanted)
+        });
+        found.into_iter().map(|value| value.text.clone()).collect()
+    };
+    let one = |value: Option<u32>| value.map(|value| value.to_string()).into_iter().collect();
+    let variants = of(&character.variants, "var_type", "ucs");
+    let variants = variants
+        .iter()
+        .filter_map(|code| u32::from_str_radix(code, 16).ok());
+    let variants = variants.filter_map(char::from_u32).map(String::from);
+    [
+        (
+            "Strokes",
+            character.stroke_counts.iter().map(u32::to_string).collect(),
+        ),
+        ("School grade", one(character.grade)),
+        ("Frequency rank", one(character.frequency)),
+        ("JLPT (pre-2010)", one(character.legacy_jlpt)),
+        (
+            "Radical number",
+            of(&character.radicals, "rad_type", "classical"),
+        ),
+        ("Variants", variants.collect()),
+        ("Parts", character.components.clone().unwrap_or_default()),
+    ]
+    .into_iter()
+    .filter(|(_, values): &(_, Vec<String>)| !values.is_empty())
+    .map(|(label, values)| Fact {
+        label: label.into(),
+        values,
+        attribution: if label == "Parts" {
+            COMPONENT_ATTRIBUTION
+        } else {
+            ATTRIBUTION
+        }
+        .into(),
+    })
+    .collect()
 }
 
 fn load(
@@ -72,8 +131,9 @@ fn load(
 pub(super) fn links(
     target: &str,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<(Value, CharacterFacts), String> {
+) -> Result<(Value, CharacterFacts, Vec<Fact>), String> {
     let character = load(target, lookup)?;
+    let told = facts(&character);
     let facts = CharacterFacts {
         readings: readings(&character)
             .into_iter()
@@ -86,7 +146,7 @@ pub(super) fn links(
         literal: character.literal,
         codepoint: character.codepoint,
     };
-    Ok((inspect(target, lookup)?, facts))
+    Ok((inspect(target, lookup)?, facts, told))
 }
 
 fn readings(character: &Character) -> Vec<&str> {
@@ -173,13 +233,6 @@ pub(super) fn inspect(
             .collect::<Vec<_>>()
     });
     let reading = has_reading.then(|| readings.join(" / "));
-    let canonical = super::review::canonical_capabilities(
-        target,
-        &character.literal,
-        reading.as_deref().unwrap_or(""),
-        &definition,
-        &supported,
-    );
     Ok(json!({
         "targetId":target,
         "headword":character.literal,
@@ -190,7 +243,6 @@ pub(super) fn inspect(
         "senses":senses,
         "attribution":ATTRIBUTION,
         "capabilities":supported,
-        "canonicalPracticeCapabilities":canonical,
     }))
 }
 

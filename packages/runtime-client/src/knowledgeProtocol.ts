@@ -24,8 +24,7 @@ function observation(value: unknown): value is KnowledgeObservation {
     && isReviewConditions(value.conditions) && value.conditions.revealed
     && (value.capture === undefined ? grade.quality !== null
       : isReviewCapture(value.capture) && value.capture.feedback !== null
-        && value.capture.feedback.taskId === value.probeId
-        && value.capture.feedback.outcomes.some(row => row.targetId === grade.targetId))
+        && value.capture.feedback.parts.some(row => row.id === grade.targetId))
     && optionalBoolean(value.assessed) && typeof value.practice === 'boolean'
     && (value.purpose === undefined || value.purpose === null
       || typeof value.purpose === 'string' && ['review', 'practice', 'calibration', 'assessment'].includes(value.purpose)

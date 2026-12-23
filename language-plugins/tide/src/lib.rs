@@ -4,14 +4,14 @@
 use mlearn_core::{
     history::{Dot, Shown},
     package::{
-        Ability, AskRequest, Channel, Description, EndKind, Found, FoundItem, Item, ItemLink,
-        LinkKind, LinksPage, LinksRequest, ReadPage, ReadRequest, Situation, Unit,
+        Ability, AskRequest, Bridge, BridgeKind, Channel, Description, EndKind, Found, FoundItem,
+        Item, ItemLink, LinkKind, LinksPage, LinksRequest, ReadPage, ReadRequest, Situation, Unit,
     },
 };
 use mlearn_language_sdk::{
+    Call,
     links::{self, Subject},
     serde_json::{self, Value},
-    Call,
 };
 
 const HANDS: &str = "hands";
@@ -68,6 +68,10 @@ fn describe() -> Result<Description, String> {
             label: "Talk".into(),
             ways: vec![vec!["tide:understand".into(), "tide:sign".into()]],
         }],
+        bridges: vec![BridgeKind {
+            id: "made-around".into(),
+            label: "One is made around the other".into(),
+        }],
         level_scales: None,
         text_coloring: None,
         catalog: None,
@@ -107,11 +111,37 @@ fn item(dot: &Dot) -> Result<Item, String> {
                 listed: None,
                 senses: Vec::new(),
                 presentation: None,
+                facts: Vec::new(),
                 attribution: "Invented for tests".into(),
             });
         }
     }
     Err("No such sign".into())
+}
+
+/// A wave is made in the middle of a boat.
+fn around(center: &Dot) -> Result<LinksPage, String> {
+    let (boat, wave) = (sign_dot("boat")?, sign_dot("wave")?);
+    let other = match center {
+        center if *center == boat => Some(wave),
+        center if *center == wave => Some(boat),
+        _ => None,
+    };
+    let items: Vec<_> = other.iter().map(item).collect::<Result<_, _>>()?;
+    let from = item(center)?.main["tide:sign"].clone();
+    let bridges = items.iter().map(|other| Bridge {
+        kind: "made-around".into(),
+        from: from.clone(),
+        to: other.main["tide:sign"].clone(),
+        helps: None,
+        confuses: None,
+    });
+    Ok(LinksPage {
+        bridges: bridges.collect(),
+        items,
+        next: None,
+        total: None,
+    })
 }
 
 fn find(request: LinksRequest) -> Result<LinksPage, String> {
@@ -121,7 +151,7 @@ fn find(request: LinksRequest) -> Result<LinksPage, String> {
             let all = SIGNS.map(|(sign, _)| sign_dot(sign));
             (all.into_iter().collect::<Result<_, _>>()?, Some(3))
         }
-        LinksRequest::Around { .. } => (Vec::new(), None),
+        LinksRequest::Around { item, .. } => return around(&item),
     };
     Ok(LinksPage {
         items: items.iter().map(item).collect::<Result<_, _>>()?,

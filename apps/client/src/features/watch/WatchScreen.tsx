@@ -106,8 +106,8 @@ function WatchWorkspace() {
     const withRegion = (value: Inspection): Inspection => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
     function inspect(value: Inspection) {
         setInspection(withRegion(value));
-        setHovered(previous => value.targets.every(target => previous.has(target)) ? previous
-            : new Set([...previous, ...value.targets]));
+        setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
+            : new Set([...previous, ...value.words.map(word => word.item)]));
     }
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);
@@ -178,14 +178,14 @@ function WatchWorkspace() {
             || batch.packageId !== returnedSelection.packageId || batch.packageVersion !== returnedSelection.packageVersion) return;
         const cue = batch.cues.find(item => item.cue.index === returnedSelection.locator.cueIndex && item.cue.text === returnedSelection.text);
         const token = cue?.tokens.find(item => item.start === returnedSelection.locator.selectionStart && item.end === returnedSelection.locator.selectionEnd);
-        if (!token?.targets.length) return;
+        if (!token?.words.length) return;
         const current = session.current;
         const measure = (publish: (bounds: TextBounds) => void) => node.measureInWindow((x, y, width, height) => {
             if (selectedSource.current === returnedSelection && current?.isCurrent() && returnedCue.current === node) publish({ x, y, width, height });
         });
         measure(bounds => {
             restoredInspection.current = returnedSelection;
-            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), targets: token.targets,
+            setInspection(withRegion({ sourceForm: token.displayText ?? token.text, context: displayedText(returnedSelection.text, cue?.tokens ?? []), words: token.words,
                 packageRevision: batch.packageRevision, sourceAnchor: returnedSelection,
                 anchor: { ...bounds, measure, restoreFocus: () => node.focus() } }));
         });
@@ -651,7 +651,7 @@ function WatchWorkspace() {
         await refreshKnowledge();
     }
     const inspector = inspection && window && host.available ? (
-        <Inspector key={JSON.stringify([inspection.sourceAnchor, inspection.targets, inspection.initialTargetId])}
+        <Inspector key={JSON.stringify([inspection.sourceAnchor, inspection.words, inspection.initialTargetId])}
             inspection={inspection} packageId={window.source.packageId} client={host.client}
             onBeforeNavigate={pauseAndSave}
             onChanged={changedInspection} onClose={() => { setInspection(null); setReturnedSelection(null); }} />
@@ -951,7 +951,7 @@ function WatchWorkspace() {
                                     inspectionMode={window.source.inspectionTrigger}
                                     onInspect={(token, anchor) => {
                                         checkpoint();
-                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), targets: token.targets, anchor,
+                                        inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.words, anchor,
                                             sourceAnchor: cueAnchor(window.source, cue, token, latest.current.position),
                                             packageRevision: batch?.packageRevision });
                                     }} />

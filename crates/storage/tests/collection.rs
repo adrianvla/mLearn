@@ -1,14 +1,16 @@
-use mlearn_core::*;
+use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use std::collections::{BTreeMap, BTreeSet};
 
 const PACKAGE: &str = "example.language";
 
+#[path = "support/links.rs"]
+mod links;
 #[path = "support/review.rs"]
 pub mod review;
 
 #[test]
-fn knowledge_progress_matches_the_catalog_scope_and_assessed_state_after_archiving() {
+fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
     catalog(&mut store, 2);
@@ -43,12 +45,10 @@ fn knowledge_progress_matches_the_catalog_scope_and_assessed_state_after_archivi
         item.package_id = PACKAGE.into();
         item.package_revision = "revision-one".into();
         item.source = saved.content.source.clone();
+        item.item = Some(id.clone());
         item.probe.targets.truncate(1);
-        item.probe.targets[0].key = Some(KnowledgeKey {
-            package_id: PACKAGE.into(),
-            target_id: id.clone(),
-            capability: capability.clone(),
-        });
+        item.probe.targets[0].link = links::link(&id, "meaning");
+        item.probe.targets[0].ability = Some(capability.clone());
         let s = review::start(&mut store, &id, &[item], ReviewMode::Finite { limit: 1 });
         let s = review::reveal(&mut store, &s, &format!("show-{index}"));
         review::submit(&mut store, &s, &format!("answer-{index}"));
@@ -62,7 +62,7 @@ fn knowledge_progress_matches_the_catalog_scope_and_assessed_state_after_archivi
                 },
                 CollectionFilter::Capability {
                     capability,
-                    states: vec![CollectionKnowledgeState::AssessedKnown],
+                    states: vec![KnowledgeState::Known],
                 },
             ],
         },
@@ -73,19 +73,9 @@ fn knowledge_progress_matches_the_catalog_scope_and_assessed_state_after_archivi
         capability: None,
         after: None,
     };
-    let before = store.progress(&input).unwrap();
-    assert_eq!(before.attempts, 1);
-    assert_eq!(before.items[0].observations[0].target_id, "entry-000");
-    store
-        .compact_history("manual", true, 1_735_689_600)
-        .unwrap();
-    let after = store.progress(&input).unwrap();
-    assert_eq!((after.attempts, after.assessed), (1, 1));
-    assert_eq!(after.items[0].observations[0].target_id, "entry-000");
-    assert!(matches!(
-        after.items[0].period,
-        HistoryPeriod::Summary { days: 7 }
-    ));
+    let found = store.progress(&input).unwrap();
+    assert_eq!((found.attempts, found.assessed), (1, 1));
+    assert_eq!(found.items[0].observations[0].target_id, "entry-000");
 }
 
 #[test]
@@ -733,7 +723,6 @@ fn target(index: u32) -> CollectionTarget {
         scopes.push(format!("{PACKAGE}:third"));
     }
     CollectionTarget {
-        calibration_capabilities: None,
         summary: LexicalSummary {
             target_id: format!("entry-{index:03}"),
             headword: format!("Élément {:02}", index / 2),
@@ -748,7 +737,10 @@ fn target(index: u32) -> CollectionTarget {
             }),
         },
         kind: format!("{PACKAGE}:lexeme"),
-        capabilities: vec![format!("{PACKAGE}:meaning")],
+        main: BTreeMap::from([(
+            format!("{PACKAGE}:meaning"),
+            links::link(&format!("entry-{index:03}"), "meaning"),
+        )]),
         scopes,
         levels: vec![CollectionLevelMembership {
             scale_id: format!("{PACKAGE}:stage"),
@@ -964,10 +956,11 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
         }
     ));
     let mut malformed = target(1);
-    malformed.capabilities.push("other.package:injected".into());
-    let mut invalid_calibration = target(1);
-    invalid_calibration.calibration_capabilities = Some(vec!["other.package:injected".into()]);
-    for invalid in [malformed, invalid_calibration] {
+    malformed.main.insert(
+        "other.package:injected".into(),
+        links::link("entry-001", "injected"),
+    );
+    for invalid in [malformed] {
         assert!(
             store
                 .put_collection_catalog_page(
@@ -1032,7 +1025,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
         } => {
             assert_eq!(actual, &target(1));
             assert_eq!(*material_count, 0);
-            assert_eq!(knowledge[0].status, "untracked");
+            assert_eq!(knowledge[0].state, KnowledgeState::Untracked);
         }
         other => panic!("{other:?}"),
     }
@@ -1069,7 +1062,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
         (1, Some("fixture/1".into()))
     );
     let mut metadata = target(1);
-    metadata.capabilities.clear();
+    metadata.main.clear();
 
     // When the resumed publisher admits the metadata-only final page.
     store
@@ -1113,7 +1106,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
             CollectionSurface::Knowledge,
             CollectionFilter::Capability {
                 capability: format!("{PACKAGE}:meaning"),
-                states: vec![CollectionKnowledgeState::Untracked],
+                states: vec![KnowledgeState::Untracked],
             },
         ),
     );
@@ -1357,17 +1350,12 @@ fn compound_counts_match_membership_on_both_surfaces() {
     for index in 0..=12 {
         save(&mut store, index);
         if index % 4 < 2 {
-            store
-                .change_claim(&ClaimChange {
-                    command_id: format!("claim-{index}"),
-                    key: KnowledgeKey {
-                        package_id: PACKAGE.into(),
-                        target_id: format!("entry-{index:03}"),
-                        capability: format!("{PACKAGE}:meaning"),
-                    },
-                    claim: Some(index % 4 == 1),
-                })
-                .unwrap();
+            links::say(
+                &mut store,
+                &format!("claim-{index}"),
+                links::link(&format!("entry-{index:03}"), "meaning"),
+                Some(index % 4 == 1),
+            );
         }
     }
     let filter = CollectionFilter::All {
@@ -1388,10 +1376,7 @@ fn compound_counts_match_membership_on_both_surfaces() {
             },
             CollectionFilter::Capability {
                 capability: format!("{PACKAGE}:meaning"),
-                states: vec![
-                    CollectionKnowledgeState::ClaimedUnknown,
-                    CollectionKnowledgeState::Untracked,
-                ],
+                states: vec![KnowledgeState::Unknown, KnowledgeState::Untracked],
             },
             CollectionFilter::Source {
                 source_id: "source-one".into(),
@@ -1540,17 +1525,12 @@ fn tied_sort_pages_are_bounded_and_reject_changed_membership() {
         assert!(serde_json::to_vec(&returning).unwrap().len() <= 262144);
     }
     assert!(returning.previous.is_none());
-    store
-        .change_claim(&ClaimChange {
-            command_id: "change-during-page".into(),
-            key: KnowledgeKey {
-                package_id: PACKAGE.into(),
-                target_id: "entry-000".into(),
-                capability: format!("{PACKAGE}:meaning"),
-            },
-            claim: Some(true),
-        })
-        .unwrap();
+    links::say(
+        &mut store,
+        "change-during-page",
+        links::link("entry-000", "meaning"),
+        Some(true),
+    );
     selection.after = first.next;
     assert!(matches!(
         store.collection(&selection),
@@ -1753,17 +1733,12 @@ fn material_bookmark_refresh_preserves_the_window_without_weakening_continuation
         store.refresh_material_collection(&knowledge),
         Err(StorageError::Invalid(_))
     ));
-    store
-        .change_claim(&ClaimChange {
-            command_id: "change-window-knowledge".into(),
-            key: KnowledgeKey {
-                package_id: PACKAGE.into(),
-                target_id: "entry-000".into(),
-                capability: format!("{PACKAGE}:meaning"),
-            },
-            claim: Some(true),
-        })
-        .unwrap();
+    links::say(
+        &mut store,
+        "change-window-knowledge",
+        links::link("entry-000", "meaning"),
+        Some(true),
+    );
     assert!(matches!(
         store.refresh_material_collection(&browse),
         Err(StorageError::Conflict)
@@ -1806,18 +1781,8 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     catalog(&mut store, 2);
     save(&mut store, 0);
-    let key = KnowledgeKey {
-        package_id: PACKAGE.into(),
-        target_id: "entry-000".into(),
-        capability: format!("{PACKAGE}:meaning"),
-    };
-    store
-        .change_claim(&ClaimChange {
-            command_id: "claim-before-eviction".into(),
-            key: key.clone(),
-            claim: Some(false),
-        })
-        .unwrap();
+    let link = links::link("entry-000", "meaning");
+    links::say(&mut store, "before-eviction", link.clone(), Some(false));
     let material_query = query(
         CollectionSurface::Material,
         CollectionFilter::Text {
@@ -1849,8 +1814,8 @@ fn catalog_eviction_preserves_saved_content_and_learner_state() {
         other => panic!("{other:?}"),
     }
     assert_eq!(
-        store.knowledge(&[key]).unwrap()[0].status,
-        "claimed_unknown"
+        store.link_states(&[link]).unwrap(),
+        [KnowledgeState::Unknown]
     );
     assert_eq!(store.collection_description(PACKAGE).unwrap(), None);
     assert!(matches!(

@@ -45,13 +45,20 @@ XML = """<?xml version="1.0"?>
 ASSETS = ROOT / "language-plugins/japanese/assets"
 CHARACTERS = (ASSETS / recipe.PIN["kanjidic2"]["artifactPath"], ASSETS / recipe.PIN["kradfile"]["artifactPath"])
 
+ENRICHMENT = {"pitch": [["会う", "あう", [{"position": 1, "tags": []}]]], "levels": []}
+
+assert "連体詞" in recipe.classes(["noun or verb acting prenominally"])
+assert "連体詞" not in recipe.classes(["adverb (fukushi)"])
+assert "形容詞" in recipe.classes(["adjective (keiyoushi) - yoi/ii class"])
+assert "形容詞" not in recipe.classes(["'taru' adjective", "adverb taking the 'to' particle"])
+
 with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     root = Path(temporary)
     source = root / "fixture.gz"
     with gzip.open(source, "wb") as output:
         output.write(XML.encode())
     first = root / "first.sqlite"
-    recipe.prepare_index(source, first, character_archives=CHARACTERS)
+    recipe.prepare_index(source, first, ENRICHMENT, character_archives=CHARACTERS)
     with sqlite3.connect(first) as db:
         def value(key):
             data = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()[0]
@@ -60,7 +67,11 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         assert {c["reading"] for c in value("form/生物")} == {"せいぶつ", "なまもの"}
         restricted = value("form/生き物")
         assert len(restricted) == 1 and restricted[0]["reading"] == "いきもの"
-        assert restricted[0]["pos"] == ["noun (common) (futsuumeishi)"]
+        assert restricted[0]["classes"] == ["名詞"]
+        # A spelling without a pitch or level of its own names the ones that have it.
+        assert value("form/あう")[0]["others"] == ["会う"]
+        assert value("form/遭う")[0]["others"] == ["会う"]
+        assert "others" not in value("form/会う")[0]
         assert value("entry/1379430")["targetId"] == "jmdict:1379430"
         assert value("metadata")["schema"] == "org.mlearn.japanese.lexicon"
         assert value("metadata")["linguisticSchema"] == {"id": "org.mlearn.japanese.linguistic", "version": 1}
@@ -78,7 +89,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         assert "rare" not in today, "a special reading is not a rare one"
         assert today["senses"][0]["origin"] == [["por", "hoje"]]
     second = root / "second.sqlite"
-    recipe.prepare_index(source, second, character_archives=CHARACTERS)
+    recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS)
     assert recipe.digest(first) == recipe.digest(second), "Identical pin/recipe must rebuild byte-identically"
     with sqlite3.connect(root / "linguistic.sqlite") as db:
         db.execute("CREATE TABLE resource_entries(key TEXT PRIMARY KEY,value BLOB NOT NULL) WITHOUT ROWID")
@@ -108,7 +119,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     )
     with gzip.open(source, "wb") as output:
         output.write(reordered.encode())
-    recipe.prepare_index(source, second, character_archives=CHARACTERS)
+    recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS)
     with sqlite3.connect(second) as db:
         entry = json.loads(zlib.decompress(db.execute("SELECT value FROM resource_entries WHERE key='entry/1379430'").fetchone()[0]))
         assert entry["targetId"] == "jmdict:1379430"

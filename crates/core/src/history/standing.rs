@@ -16,6 +16,20 @@ pub enum KnowledgeState {
     InferredUnknown,
 }
 
+impl KnowledgeState {
+    /// The same text as in the contracts.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Untracked => "untracked",
+            Self::Known => "known",
+            Self::Unknown => "unknown",
+            Self::InferredKnown => "inferred_known",
+            Self::InferredUnknown => "inferred_unknown",
+        }
+    }
+}
+
 /// One piece of clear evidence, and the moment it counts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Mark {
@@ -29,6 +43,8 @@ pub struct Mark {
 pub struct Standing {
     pub word: Option<Mark>,
     pub answer: Option<Mark>,
+    /// Answered at least once without help, also where that set no state.
+    pub tested: bool,
 }
 
 impl Standing {
@@ -60,7 +76,10 @@ impl Standing {
             Told::Said(Said::Withdraw(_)) => self.word = None,
             Told::Said(Said::Wrong(_)) => *self = Self::default(),
             Told::Said(Said::Hook { .. } | Said::Mixed { .. } | Said::Bad { .. }) => {}
-            Told::Result { clear, .. } => {
+            Told::Result { outcomes, clear } => {
+                self.tested |= outcomes.iter().any(|outcome| {
+                    outcome.help.is_none() && !matches!(outcome.got, Got::Skip | Got::Unjudged)
+                });
                 if let Some(state) = clear.and_then(|(judge, got)| answered(judge, got)) {
                     self.answer = Some(Mark { state, at });
                 }

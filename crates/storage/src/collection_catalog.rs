@@ -24,7 +24,7 @@ fn target(
     // Metadata-only targets remain browsable without creating learner keys.
     // Capability membership, not catalog membership, controls their projections.
     if entry.summary.summary.len() > 4096
-        || entry.capabilities.len() > 32
+        || entry.main.len() > 32
         || entry.scopes.len() > 128
         || entry.levels.len() > 256
     {
@@ -40,31 +40,10 @@ fn target(
             "Undeclared catalog target kind".into(),
         ));
     }
-    let mut capabilities = BTreeSet::new();
-    for id in &entry.capabilities {
-        if !description.capabilities.iter().any(|value| &value.id == id) || !capabilities.insert(id)
-        {
-            return Err(StorageError::Invalid(
-                "Invalid catalog target capability".into(),
-            ));
-        }
-    }
-    if let Some(selected) = &entry.calibration_capabilities {
-        let mut seen = BTreeSet::new();
-        if selected.len() > 32
-            || selected.iter().any(|id| {
-                !capabilities.contains(id)
-                    || !seen.insert(id)
-                    || description
-                        .calibration_capabilities
-                        .as_ref()
-                        .is_some_and(|supported| !supported.contains(id))
-            })
-        {
-            return Err(StorageError::Invalid(
-                "Invalid catalog calibration target".into(),
-            ));
-        }
+    if entry.main.keys().any(|id| !description.capabilities.iter().any(|value| &value.id == id)) {
+        return Err(StorageError::Invalid(
+            "Invalid catalog target capability".into(),
+        ));
     }
     let mut scopes = BTreeSet::new();
     for id in &entry.scopes {
@@ -233,10 +212,11 @@ impl ProfileStore {
                     entry.kind
                 ],
             )?;
-            for capability in &entry.capabilities {
+            for (capability, link) in &entry.main {
+                let link = self.names.links.same(link);
                 tx.execute(
-                    "INSERT INTO collection_capabilities VALUES(?1,?2,?3)",
-                    params![package_id, entry.summary.target_id, capability],
+                    "INSERT INTO collection_capabilities VALUES(?1,?2,?3,?4)",
+                    params![package_id, entry.summary.target_id, capability, link.to_string()],
                 )?;
             }
             for scope in &entry.scopes {

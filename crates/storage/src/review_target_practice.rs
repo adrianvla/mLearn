@@ -1,5 +1,5 @@
 //! Exact canonical Practice scope, committed by the existing Review transaction.
-use crate::{material_read, material_validation, ProfileStore, StorageError};
+use crate::{ProfileStore, StorageError, material_read, material_validation};
 use mlearn_core::*;
 use rusqlite::Connection;
 use std::collections::BTreeSet;
@@ -111,19 +111,17 @@ pub(crate) fn admit(
             ));
         }
         for row in &admission.probe.targets {
-            let key = row.key.as_ref().ok_or_else(|| {
-                StorageError::Invalid("Canonical Practice requires exact tested keys".into())
+            let ability = row.ability.as_deref().ok_or_else(|| {
+                StorageError::Invalid("Canonical Practice requires exact tested abilities".into())
             })?;
-            let identity = (
-                key.package_id.as_str(),
-                key.target_id.as_str(),
-                key.capability.as_str(),
-            );
-            if !expected.contains(&identity) || !tested.insert(identity) {
+            let identity = (item.package_id.as_str(), item.target_id.as_str(), ability);
+            if !expected.contains(&identity) {
                 return Err(StorageError::Invalid(
-                    "Canonical Practice broadened or duplicated tested scope".into(),
+                    "Canonical Practice broadened its tested scope".into(),
                 ));
             }
+            // Several questions may test the same ability, each in its own way.
+            tested.insert(identity);
         }
     }
     if tested != expected {

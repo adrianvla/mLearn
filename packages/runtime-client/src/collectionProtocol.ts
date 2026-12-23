@@ -1,6 +1,6 @@
 import type { CollectionFilter, CollectionPreparationStatus, CollectionSelectionEntry, Response } from '@mlearn/contracts';
 import { encodedBytes, isMaterial } from './materialProtocol';
-import { isKnowledgeProjection, isLexicalSummary } from './watchProtocol';
+import { isLexicalSummary, isLinkState } from './watchProtocol';
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -33,7 +33,7 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
         && value.states.length > 0 && value.states.length <= 5
         && new Set(value.states).size === value.states.length
         && value.states.every(state => typeof state === 'string'
-          && ['untracked', 'claimed_known', 'claimed_unknown', 'assessed_known', 'assessed_unknown'].includes(state));
+          && ['untracked', 'known', 'unknown', 'inferred_known', 'inferred_unknown'].includes(state));
       case 'material': return typeof value.state === 'string'
         && ['assigned', 'saved', 'unsaved', 'excluded', 'not_excluded'].includes(value.state);
       default: return false;
@@ -43,13 +43,10 @@ export function isCollectionFilter(value: unknown): value is CollectionFilter {
 }
 function target(value: unknown): boolean {
   if (!object(value)) return false;
-  const capabilities = value.capabilities;
+  const main = value.main;
   return isLexicalSummary(value.summary) && text(value.kind, 512)
-    && Array.isArray(capabilities) && list(capabilities, 32, item => text(item, 512))
-    && (value.calibrationCapabilities === undefined || value.calibrationCapabilities === null
-      || Array.isArray(value.calibrationCapabilities) && list(value.calibrationCapabilities, 32, item => text(item, 512))
-        && new Set(value.calibrationCapabilities).size === value.calibrationCapabilities.length
-        && value.calibrationCapabilities.every(id => capabilities.includes(id)))
+    && object(main) && Object.keys(main).length <= 32
+    && Object.entries(main).every(([ability, link]) => text(ability, 512) && text(link, 2048))
     && list(value.scopes, 128, item => text(item, 512))
     && list(value.levels, 256, item => object(item) && text(item.scaleId, 512) && text(item.level, 128))
     && object(value.extensions)
@@ -57,7 +54,7 @@ function target(value: unknown): boolean {
     && encodedBytes(value) <= 16384;
 }
 function item(value: unknown): boolean {
-  if (!object(value) || !list(value.knowledge, 32, isKnowledgeProjection)) return false;
+  if (!object(value) || !list(value.knowledge, 32, isLinkState)) return false;
   switch (value.kind) {
     case 'target': return target(value.target) && uint(value.materialCount);
     case 'material': return isMaterial(value.material) && (value.target === null || target(value.target));

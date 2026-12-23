@@ -1,8 +1,8 @@
 //! Bounded management selections. Package catalogs describe targets; they do
 //! not contain learner state. Filters and frozen membership are native-owned.
 use crate::{
-    Capability, InlineLevel, KnowledgeProjection, LexicalSummary, LinguisticLabel, Material,
-    MaterialId,
+    history::{KnowledgeState, LinkEnd},
+    Capability, InlineLevel, LexicalSummary, LinguisticLabel, LinkState, Material, MaterialId,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -83,7 +83,11 @@ impl CollectionDescription {
         }
         let outcomes = self.outcomes.as_deref().unwrap_or_default();
         let mut outcome_ids = BTreeSet::new();
-        if outcomes.len() > 16 || outcomes.iter().any(|outcome| !outcome_ids.insert(&outcome.id)) {
+        if outcomes.len() > 16
+            || outcomes
+                .iter()
+                .any(|outcome| !outcome_ids.insert(&outcome.id))
+        {
             return Err("Invalid or duplicate catalog outcome".into());
         }
         for outcome in outcomes {
@@ -114,10 +118,8 @@ pub struct CollectionLevelMembership {
 pub struct CollectionTarget {
     pub summary: LexicalSummary,
     pub kind: String,
-    pub capabilities: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typescript", ts(optional))]
-    pub calibration_capabilities: Option<Vec<String>>,
+    /// The link that stands for each ability the item has.
+    pub main: BTreeMap<String, LinkEnd>,
     pub scopes: Vec<String>,
     /// Full source memberships, separate from the selected inline display level.
     pub levels: Vec<CollectionLevelMembership>,
@@ -176,18 +178,6 @@ pub enum CollectionSort {
     DueDescending,
 }
 
-/// These are the existing native projection states, not new thresholds.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum CollectionKnowledgeState {
-    Untracked,
-    ClaimedKnown,
-    ClaimedUnknown,
-    AssessedKnown,
-    AssessedUnknown,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -227,7 +217,7 @@ pub enum CollectionFilter {
     },
     Capability {
         capability: String,
-        states: Vec<CollectionKnowledgeState>,
+        states: Vec<KnowledgeState>,
     },
     Material {
         state: CollectionMaterialState,
@@ -260,14 +250,14 @@ pub struct CollectionQuery {
 pub enum CollectionItem {
     Target {
         target: CollectionTarget,
-        knowledge: Vec<KnowledgeProjection>,
+        knowledge: Vec<LinkState>,
         #[serde(rename = "materialCount")]
         material_count: u32,
     },
     Material {
         material: Box<Material>,
         target: Option<CollectionTarget>,
-        knowledge: Vec<KnowledgeProjection>,
+        knowledge: Vec<LinkState>,
     },
 }
 

@@ -3,7 +3,7 @@ import { Pressable, Text as NativeText, View, AccessibilityInfo, findNodeHandle 
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { PronunciationReading } from './PronunciationReading';
-import { wordColor } from './wordColor';
+import { isKnown, isUnknown, spokenState, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
 import { surface, surfaceState } from './primitives/Surface';
 import { useInteractionState } from './primitives/InteractionState';
@@ -22,14 +22,14 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
         {segments.map((segment, index) => segment.reading ?
             <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
-                    color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success
+                    color={computed ?? (isKnown(status) ? content ? theme.feedback.success : theme.media.success
                         : neutral)}
                     variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> :
                     <NativeText style={[contentStyles.reading(variant, status), tint]}>{segment.reading.text}</NativeText>}
                 <NativeText style={[contentStyles.source(variant, status), tint]}>{segment.reading.base ?? segment.text}</NativeText>
             </View> :
             segment.contour ? <PronunciationReading key={index} contour={segment.contour}
-                color={computed ?? (status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success : undefined)}
+                color={computed ?? (isKnown(status) ? content ? theme.feedback.success : theme.media.success : undefined)}
                 variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> :
                 <NativeText key={index} style={[contentStyles.source(variant, status), tint]}>{segment.text}</NativeText>
         )}
@@ -45,7 +45,7 @@ const contentStyles = StyleSheet.create(theme => ({
         flexShrink: 1,
         color: wordInk(theme, variant, status),
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
-        textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none',
+        textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none',
         textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid',
     }),
     reading: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
@@ -58,7 +58,7 @@ const contentStyles = StyleSheet.create(theme => ({
 function wordInk(theme: ResolvedTheme,
     variant: NonNullable<InlineWordContentProps['variant']>, status?: string) {
     const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
-    return status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success
+    return isKnown(status) ? content ? theme.feedback.success : theme.media.success
         : content ? theme.colors.text : theme.media.text;
 }
 
@@ -88,7 +88,7 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
       {...interaction.handlers}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `${text}: ${status.replaceAll('_', ' ')}`}
+      accessibilityLabel={accessibilityLabel ?? `${text}: ${spokenState(status)}`}
       onPress={activate}
       style={[styles.target, layout === 'tile' ? styles.tile : undefined,
         inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered || interaction.state.pressed ? styles.mark('hover', media) : undefined]}>
@@ -112,6 +112,6 @@ const styles = StyleSheet.create(theme => ({
         ...theme.typography[variant],
         flexShrink: 1,
         ...(variant === 'subtitle' ? { textShadowColor: theme.media.background, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } } : {}),
-        color: wordInk(theme, variant, status), textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        color: wordInk(theme, variant, status), textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     })
 }));

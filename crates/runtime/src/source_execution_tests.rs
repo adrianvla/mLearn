@@ -62,10 +62,7 @@ pub(crate) fn package_runtime(profile: &std::path::Path, package: &str) -> (Runt
         &std::fs::read(cdn.join("bundle.json")).expect("Prepare the existing plugin-cdn fixtures"),
     )
     .unwrap();
-    let manifest = manifests
-        .into_iter()
-        .find(|m| m.id == package)
-        .unwrap();
+    let manifest = manifests.into_iter().find(|m| m.id == package).unwrap();
     let code = std::fs::read(cdn.join(&manifest.code.path)).unwrap();
     let assets = manifest
         .assets
@@ -147,11 +144,11 @@ fn with_held_guest<T>(
     let capability = match &request {
         Request::AnalyzeSource { .. }
         | Request::AnalyzeDocument { .. }
-        | Request::AnalyzeOcr { .. } => "text.analyze.v1",
+        | Request::AnalyzeOcr { .. } => "read",
         Request::OpenDocument { .. } | Request::ImportImageCollection { .. } => "document.parse",
-        Request::ChangeClaim { .. }
-        | Request::InspectTarget { .. }
-        | Request::PrepareSourcePractice { .. } => "target.inspect.v1",
+        Request::PrepareSourcePractice { .. } => "ask",
+        Request::LookUp { .. } | Request::Tap { .. } => "links",
+        Request::ChangeClaim { .. } | Request::InspectTarget { .. } => "target.inspect.v1",
         _ => panic!("This fixture holds analysis, inspection or claim completion"),
     };
     let (returned, ready) = mpsc::sync_channel(1);
@@ -217,12 +214,12 @@ fn source_practice_request(executor: &RuntimeExecutor, source: &SourceRecord) ->
     let token = cue
         .tokens
         .iter()
-        .find(|token| !token.targets.is_empty())
+        .find(|token| !token.words.is_empty())
         .unwrap();
     serde_json::from_value(json!({
         "type":"prepare_source_practice","packageId":batch.package_id,
         "packageRevision":batch.package_revision,
-        "targets":[{"targetId":token.targets[0],"source":{
+        "targets":[{"targetId":token.words[0].item,"source":{
             "sourceId":source.id,"contentRevision":source.media_revision,
             "packageId":source.package_id,"packageVersion":source.package_version,"text":cue.cue.text,
             "locator":{"kind":"video","subtitleRevision":source.subtitle_revision,"cueIndex":cue.cue.index,

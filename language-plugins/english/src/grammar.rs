@@ -3,18 +3,14 @@
 use super::PACKAGE;
 use super::links;
 use mlearn_core::{
-    Capability, ChoiceOption, CollectionTarget, GraphNeighborhood, GraphProperty, LexicalEntry,
-    LexicalSense, LinguisticEntity, LinguisticLabel, ResponseSpec,
+    Capability, ChoiceOption, LexicalEntry, LexicalSense, LinguisticLabel, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
     package::{
-        AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Item, ItemLink,
-        Listed, Question,
+        AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
+        ItemLink, Listed, Question,
     },
 };
-use mlearn_language_sdk::{
-    links::{self as shared, TEXT, end, shown},
-    serde_json::json,
-};
+use mlearn_language_sdk::links::{self as shared, TEXT, end, shown};
 use std::collections::BTreeMap;
 
 pub(super) const TARGET: &str = "org.mlearn.english:grammar/past-simple-negative";
@@ -61,72 +57,7 @@ pub(super) fn entry() -> LexicalEntry {
         senses: None,
         attribution: ATTRIBUTION.into(),
         capabilities: capabilities(),
-        canonical_practice_capabilities: Some(
-            capabilities().into_iter().map(|value| value.id).collect(),
-        ),
     }
-}
-
-pub(super) fn collection_target() -> CollectionTarget {
-    CollectionTarget {
-        calibration_capabilities: Some(
-            capabilities()
-                .into_iter()
-                .map(|capability| capability.id)
-                .collect(),
-        ),
-        summary: entry().into(),
-        kind: kind().id,
-        capabilities: capabilities().into_iter().map(|value| value.id).collect(),
-        scopes: vec![],
-        levels: vec![],
-        extensions: BTreeMap::new(),
-    }
-}
-
-pub(super) fn neighborhood(after: Option<&str>) -> Result<GraphNeighborhood, String> {
-    if after.is_some() {
-        return Err("Grammar neighborhood has no continuation cursor".into());
-    }
-    let properties = [
-        ("detail", "Detail", json!(DETAIL), ATTRIBUTION),
-        ("formation", "Formation", json!(FORMATION), ATTRIBUTION),
-        (
-            "examples",
-            "Original examples",
-            json!(["Mira did not fold the map yesterday.", "We didn't move the desk on Monday."]),
-            ATTRIBUTION,
-        ),
-        ("limitations", "Finite scope", json!(LIMITATIONS), ATTRIBUTION),
-        (
-            "relationships",
-            "Unresolved relationship",
-            json!([{"relation":"contrast","concept":"affirmative past","status":"unresolved_no_target_identity"}]),
-            ATTRIBUTION,
-        ),
-        ("formation-reference", "Formation reference", json!(REFERENCE), REFERENCE),
-    ]
-    .into_iter()
-    .map(|(id, label, value, attribution)| GraphProperty {
-        id: format!("{PACKAGE}:grammar-{id}"),
-        label: label.into(),
-        value,
-        attribution: attribution.into(),
-    })
-    .collect();
-    Ok(GraphNeighborhood {
-        entity: LinguisticEntity {
-            id: TARGET.into(),
-            kind: kind(),
-            label: entry().headword,
-            target_id: Some(TARGET.into()),
-            capabilities: capabilities(),
-            properties,
-            attribution: ATTRIBUTION.into(),
-        },
-        connections: vec![],
-        next: None,
-    })
 }
 
 /// The construction as one link: from its form to what it says.
@@ -171,6 +102,11 @@ pub(super) fn item() -> Result<Item, String> {
             ],
         }],
         presentation: None,
+        facts: vec![Fact {
+            label: "Formation reference".into(),
+            values: vec![REFERENCE.into()],
+            attribution: REFERENCE.into(),
+        }],
         attribution: ATTRIBUTION.into(),
     })
 }
@@ -192,6 +128,7 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
         })
     };
     let (form, sense) = (at("form")?, at("sense")?);
+    let abilities = links::abilities()?;
     let both = || BTreeMap::from([(form.clone(), Share::All), (sense.clone(), Share::All)]);
     let option = |id: &str, label: &str| ChoiceOption {
         id: id.into(),
@@ -239,6 +176,10 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
                 parts: vec![AskedPart {
                     id: link.to_string(),
                     label: label.into(),
+                    ability: abilities
+                        .iter()
+                        .find(|ability| ability.kind == "grammar" && ability.end == link.end)
+                        .map(|ability| ability.id.clone()),
                     need: Need::Link(LinkUse {
                         of: link.clone(),
                         number: None,

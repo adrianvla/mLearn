@@ -9,9 +9,8 @@ use mlearn_core::{
     ReviewMode, ReviewProbe, ReviewSessionState, ReviewWorkId, review_compatible,
 };
 use mlearn_storage::{ProfileStore, StorageError};
-use serde::Deserialize;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     path::PathBuf,
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -24,6 +23,8 @@ mod capture;
 mod capture_tests;
 #[path = "review_practice.rs"]
 mod practice;
+#[path = "review_questions.rs"]
+mod questions;
 #[path = "review_source.rs"]
 mod source;
 #[path = "review_target_practice.rs"]
@@ -41,9 +42,10 @@ pub(super) fn storage_failure(error: StorageError) -> Failure {
     match error {
         StorageError::Conflict => Failure::Protocol("conflict", error.to_string()),
         StorageError::Invalid(_) => Failure::Protocol("invalid_review", error.to_string()),
-        StorageError::Sql(_) | StorageError::Json(_) | StorageError::Newer | StorageError::Older => {
-            Failure::Operation(error.to_string())
-        }
+        StorageError::Sql(_)
+        | StorageError::Json(_)
+        | StorageError::Newer
+        | StorageError::Older => Failure::Operation(error.to_string()),
     }
 }
 
@@ -418,25 +420,17 @@ impl ReviewWork {
                     )));
                     continue;
                 };
-                if !package
-                    .manifest
-                    .capabilities
-                    .iter()
-                    .any(|c| c == "learning.probes.v1")
-                {
-                    unavailable.get_or_insert_with(|| Failure::Operation(format!(
-                        "Review language package {package_id} does not provide learning.probes.v1; update it and retry"
-                    )));
-                    continue;
-                }
                 let work = LanguageWork {
                     package: package.clone(),
                     cancellation: Cancellation::durable(),
                     action: LanguageAction::Describe,
                 };
                 let revision = package.revision()?;
-                let probes = work.review_probes(&due.material, &revision)?;
-                for probe in probes {
+                // Scheduled Review is rated by the learner.
+                let questions = work.card_questions(&due.material)?.into_iter();
+                for questions::Asked { probe, .. } in
+                    questions.filter(questions::Asked::is_self_rated)
+                {
                     if due
                         .schedules
                         .iter()
@@ -469,6 +463,7 @@ impl ReviewWork {
                         package_id: package_id.clone(),
                         package_version: package.manifest.version.clone(),
                         package_revision: revision.clone(),
+                        item: due.material.content.target_id.clone(),
                         probe,
                         source: due.material.content.source.clone(),
                         scheduler_version: REVIEW_POLICY_VERSION,
@@ -481,13 +476,6 @@ impl ReviewWork {
             }
         }
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ProbeOutput {
-    contract_version: u32,
-    probes: Vec<ReviewProbe>,
 }
 
 impl Runtime {
@@ -515,11 +503,6 @@ impl Runtime {
             || package.revision()? != package_revision
             || fingerprint.len() != 64
             || !fingerprint.bytes().all(|value| value.is_ascii_hexdigit())
-            || !package
-                .manifest
-                .capabilities
-                .iter()
-                .any(|value| value == "learning.probes.v1")
         {
             return Err(Failure::Protocol(
                 "stale_authored_preview",
@@ -531,55 +514,14 @@ impl Runtime {
 }
 
 impl LanguageWork {
-    pub(super) fn review_probes(
-        &self,
-        material: &Material,
-        revision: &str,
-    ) -> Result<Vec<ReviewProbe>, Failure> {
-        let content = &material.content;
-        let entry = content
-            .target_id
-            .as_deref()
-            .map(|id| self.entry(id))
-            .transpose()?;
-        let media = material
-            .media
-            .iter()
-            .map(|media| {
-                serde_json::json!({
-                    "id": media.id,
-                    "kind": media.kind,
-                    "boundToTarget": target_bound_audio(material, &media.id),
-                })
-            })
-            .collect::<Vec<_>>();
-        let output = self.invoke(
-            "learning.probes.v1",
-            serde_json::json!({
-                "materialId": material.id,
-                "materialRevision": material.revision,
-                "packageId": content.package_id,
-                "packageRevision": revision,
-                "targetId": content.target_id,
-                "phrase": content.phrase,
-                "reading": content.reading,
-                "meaning": content.meaning,
-                "context": content.context,
-                "media": media,
-            }),
-        )?;
-        let output: ProbeOutput = serde_json::from_value(output)
-            .map_err(|e| Failure::Operation(format!("Invalid package Review probes: {e}")))?;
-        validate_probes(material, entry.as_ref(), &output)?;
-        Ok(output.probes)
-    }
-
     pub(super) fn authored_preview(
         &self,
         material: &Material,
     ) -> Result<mlearn_core::AuthoredPracticePreview, Failure> {
         let revision = self.package.revision()?;
-        let probes = self.review_probes(material, &revision)?;
+        let questions = self.card_questions(material)?.into_iter();
+        let self_rated = questions.filter(questions::Asked::is_self_rated);
+        let probes: Vec<_> = self_rated.map(|asked| asked.probe).collect();
         if probes.is_empty() {
             return Err(Failure::Operation(
                 "Package does not support authored recall for this Material".into(),
@@ -612,50 +554,6 @@ fn target_bound_audio(material: &Material, id: &mlearn_core::AuthoredMediaId) ->
                     && binding.phrase == material.content.phrase
             })
     })
-}
-
-fn validate_probes(
-    material: &Material,
-    entry: Option<&mlearn_core::LexicalEntry>,
-    output: &ProbeOutput,
-) -> Result<(), Failure> {
-    let mut ids = BTreeSet::new();
-    let valid_key = |key: &mlearn_core::KnowledgeKey| {
-        key.package_id == material.content.package_id
-            && material.content.target_id.as_ref() == Some(&key.target_id)
-            && entry.is_some_and(|entry| entry.capabilities.iter().any(|c| c.id == key.capability))
-    };
-    if output.contract_version != 1
-        || output.probes.len() > 8
-        || output.probes.iter().any(|probe| {
-            let supplied = probe
-                .supplied
-                .iter()
-                .map(|key| (&key.package_id, &key.target_id, &key.capability))
-                .collect::<BTreeSet<_>>();
-            !review_compatible(probe)
-                || !ids.insert(&probe.id)
-                || supplied.len() != probe.supplied.len()
-                || probe.targets.iter().any(|target| {
-                    target.mnemonic.as_ref().is_some_and(|s| s.len() > 4096)
-                        || match (&material.content.target_id, &target.key) {
-                            (Some(_), Some(key)) => !valid_key(key),
-                            (None, None) => false,
-                            (Some(_), None) | (None, Some(_)) => true,
-                        }
-                })
-                || probe.supplied.iter().any(|key| !valid_key(key))
-                || probe
-                    .required_media
-                    .as_ref()
-                    .is_some_and(|id| !target_bound_audio(material, id))
-        })
-    {
-        return Err(Failure::Operation(
-            "Package produced invalid or incompatible Review probes".into(),
-        ));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -724,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn due_queue_omits_v2_grammar_and_preserves_lexical_work() {
+    fn a_saved_grammar_card_is_reviewed_by_its_self_rated_question_only() {
         // Given ordinary saved vocabulary and a real package-owned grammar target.
         let directory = NativeTestProfile::new();
         let mut runtime = runtime_with_package(directory.path());
@@ -772,100 +670,19 @@ mod tests {
         else {
             unreachable!()
         };
-        // Then grammar neither aborts the queue nor becomes a fake lexical question.
-        assert_eq!(admissions.len(), 2);
-        assert!(
-            admissions
-                .iter()
-                .flat_map(|value| &value.probe.targets)
-                .all(|row| row.key.is_none())
-        );
-        assert_eq!(commit.session.total, Some(2));
-    }
-
-    #[test]
-    fn authenticated_grammar_tasks_execute_the_declared_finite_validator() {
-        // Given the real bundled package, authenticated resources and Wasmi owner.
-        let directory = NativeTestProfile::new();
-        let runtime = runtime_with_package(directory.path());
-        let package = runtime.installed.get("org.mlearn.english").unwrap().clone();
-        let revision = package.revision().unwrap();
-        let work = LanguageWork {
-            package,
-            cancellation: Cancellation::durable(),
-            action: LanguageAction::Describe,
-        };
-        let target = "org.mlearn.english:grammar/past-simple-negative";
-        let generated = work
-            .invoke(
-                "learning.probes.v2",
-                json!({
-                    "contractVersion":2,"packageId":"org.mlearn.english",
-                    "packageRevision":revision,"targetId":target,
-                    "eligibleKeys":[{"packageId":"org.mlearn.english","targetId":target,
-                        "capability":"org.mlearn.english:grammar-form"}]
-                }),
-            )
-            .unwrap();
-        assert_eq!(generated["contractVersion"], 2);
-        assert_eq!(generated["tasks"].as_array().unwrap().len(), 1);
-        let task = &generated["tasks"][0];
-        let task_id = format!("{target}/typed");
-        let validator_id = format!("{task_id}/validator-v1");
-        assert_eq!(task["probe"]["id"], task_id);
-        assert_eq!(task["task"]["validatorId"], validator_id);
-        // When actual package validation runs across all finite result classes.
-        let outcomes: Vec<_> = [" DID NOT FOLD ", "did not folded", "never folded"]
-            .into_iter()
-            .map(|response| {
-                work.invoke(
-                    "learning.validate.v1",
-                    json!({
-                        "contractVersion":1,"packageId":"org.mlearn.english",
-                        "packageRevision":revision,"taskId":task_id,"taskRevision":1,
-                        "validatorId":validator_id,
-                        "response":{"kind":"typed_text","text":response}
-                    }),
-                )
-                .unwrap()
+        // Then the typed and the checked question stay deliberate Practice.
+        let grammar = |admission: &&ReviewAdmission| {
+            let mut rows = admission.probe.targets.iter();
+            rows.any(|row| {
+                row.ability
+                    .as_deref()
+                    .is_some_and(|ability| ability.contains("grammar"))
             })
-            .collect();
-        // Then real guest execution, not a declared validator, supplies the outcomes.
-        for (output, result) in outcomes.iter().zip(["accepted", "rejected", "unassessed"]) {
-            assert_eq!(output["contractVersion"], 1);
-            assert_eq!(output["taskId"], task_id);
-            assert_eq!(output["validatorId"], validator_id);
-            assert_eq!(output["outcomes"].as_array().unwrap().len(), 1);
-            assert_eq!(output["outcomes"][0]["targetId"], "answer");
-            assert_eq!(output["outcomes"][0]["result"], result);
-        }
-    }
-
-    #[test]
-    fn authenticated_grammar_generation_does_not_substitute_an_unsupported_target() {
-        // Given a valid envelope naming a genuinely unsupported grammar target.
-        let directory = NativeTestProfile::new();
-        let runtime = runtime_with_package(directory.path());
-        let package = runtime.installed.get("org.mlearn.english").unwrap().clone();
-        let revision = package.revision().unwrap();
-        let work = LanguageWork {
-            package,
-            cancellation: Cancellation::durable(),
-            action: LanguageAction::Describe,
         };
-        let target = "org.mlearn.english:grammar/present-perfect";
-        // When generation executes in the authenticated package.
-        let result = work.invoke(
-            "learning.probes.v2",
-            json!({
-                "contractVersion":2,"packageId":"org.mlearn.english",
-                "packageRevision":revision,"targetId":target,
-                "eligibleKeys":[{"packageId":"org.mlearn.english","targetId":target,
-                    "capability":"org.mlearn.english:grammar-form"}]
-            }),
-        );
-        // Then neither due Review nor an unrelated recall task replaces this request.
-        assert!(matches!(result, Err(Failure::Operation(_))));
+        assert_eq!(admissions.len(), 3);
+        assert_eq!(admissions.iter().filter(grammar).count(), 1);
+        assert!(admissions.iter().all(|admission| admission.task.is_none()));
+        assert_eq!(commit.session.total, Some(3));
     }
 
     #[test]
@@ -966,56 +783,6 @@ mod tests {
         .unwrap()
     }
 
-    fn output() -> ProbeOutput {
-        serde_json::from_value(json!({"contractVersion":1,"probes":[{
-            "id":"written","contractVersion":1,"direction":"written","cue":"a phrase",
-            "answer":"a meaning","targets":[{"id":"meaning","label":"Meaning","mnemonic":null,"key":null}],
-            "supplied":[],"requiredMedia":null
-        }]})).unwrap()
-    }
-
-    #[test]
-    fn local_authored_probe_cannot_promote_a_package_key() {
-        // Given authored content with no canonical dictionary identity.
-        let material = material();
-        let mut output = output();
-        output.probes[0].targets[0].key = Some(mlearn_core::KnowledgeKey {
-            package_id: material.content.package_id.clone(),
-            target_id: "fabricated".into(),
-            capability: "example.language:meaning".into(),
-        });
-        // When validating guest output at its native admission boundary.
-        let result = validate_probes(&material, None, &output);
-        // Then no canonical observation target can be invented by the guest.
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn supplied_answer_rejects_otherwise_valid_linked_probe() {
-        // Given a real declared capability both supplied by the cue and tested.
-        let mut material = material();
-        material.content.target_id = Some("canonical".into());
-        let entry: mlearn_core::LexicalEntry = serde_json::from_value(json!({
-            "targetId":"canonical","headword":"a phrase","reading":null,"partOfSpeech":"noun",
-            "definition":"a meaning","summary":null,"senses":null,"attribution":"Dictionary",
-            "capabilities":[{"id":"example.language:meaning","label":"Meaning"}]
-        }))
-        .unwrap();
-        let mut output = output();
-        let key = mlearn_core::KnowledgeKey {
-            package_id: material.content.package_id.clone(),
-            target_id: "canonical".into(),
-            capability: "example.language:meaning".into(),
-        };
-        output.probes[0].targets[0].key = Some(key.clone());
-        assert!(validate_probes(&material, Some(&entry), &output).is_ok());
-        output.probes[0].supplied.push(key);
-        // When admitting the contaminated cue.
-        let result = validate_probes(&material, Some(&entry), &output);
-        // Then the package cannot claim incompatible fresh retrieval.
-        assert!(result.is_err());
-    }
-
     #[test]
     fn explicit_audio_binding_does_not_survive_target_content_change() {
         // Given audio explicitly bound to the exact authored phrase and package.
@@ -1041,24 +808,73 @@ mod tests {
         assert!(!bound);
     }
 
+    fn english(runtime: &Runtime) -> LanguageWork {
+        LanguageWork {
+            package: runtime.installed["org.mlearn.english"].clone(),
+            cancellation: Cancellation::durable(),
+            action: LanguageAction::Describe,
+        }
+    }
+
     #[test]
-    fn arbitrary_audio_attachment_cannot_satisfy_required_delivery() {
-        // Given a valid audio probe referring to an unbound authored attachment.
-        let mut material = material();
-        material.media = serde_json::from_value(json!([{
+    fn a_typed_grammar_answer_is_judged_by_the_package() {
+        use mlearn_core::{TaskResponse, history::Got, package::CheckRequest};
+        let directory = NativeTestProfile::new();
+        let runtime = runtime_with_package(directory.path());
+        let work = english(&runtime);
+        let form = ["org.mlearn.english:grammar-form".to_owned()];
+        let target = "org.mlearn.english:grammar/past-simple-negative";
+        let asked = work.item_questions(target, Some(&form), None).unwrap();
+        let mut typed = asked.iter().filter(|asked| !asked.is_self_rated());
+        let question = typed.next().unwrap();
+        assert!(typed.next().is_none());
+        assert_eq!(question.probe.targets[0].ability.as_ref(), form.first());
+        let judged = [" DID NOT FOLD ", "did not folded", "never folded"].map(|typed| {
+            let response = TaskResponse::TypedText { text: typed.into() };
+            let request = CheckRequest {
+                task: question.task.question.clone(),
+                response: response.given(&question.task.response_spec).unwrap(),
+            };
+            let parts = question.probe.targets.iter().map(|row| row.id.as_str());
+            work.check(parts, &request).unwrap().parts[0].got
+        });
+        assert_eq!(judged, [Got::Right, Got::Wrong, Got::Unjudged]);
+    }
+
+    #[test]
+    fn an_unknown_item_is_an_error_and_never_another_question() {
+        let directory = NativeTestProfile::new();
+        let runtime = runtime_with_package(directory.path());
+        let form = ["org.mlearn.english:grammar-form".to_owned()];
+        let target = "org.mlearn.english:grammar/present-perfect";
+        let asked = english(&runtime).item_questions(target, Some(&form), None);
+        assert!(matches!(asked, Err(Failure::Operation(_))));
+    }
+
+    #[test]
+    fn only_a_recording_tied_to_the_card_is_played_as_its_question() {
+        let directory = NativeTestProfile::new();
+        let runtime = runtime_with_package(directory.path());
+        let work = english(&runtime);
+        let mut card = material();
+        card.content.package_id = "org.mlearn.english".into();
+        card.media = serde_json::from_value(json!([{
             "id":"clip","kind":"audio","name":"clip.wav","mimeType":"audio/wav","byteLength":48
         }]))
         .unwrap();
-        material.content.attachments = serde_json::from_value(json!([{
-            "mediaId":"clip","segment":null
-        }]))
-        .unwrap();
-        let mut output = output();
-        output.probes[0].direction = mlearn_core::ReviewDirection::Audio;
-        output.probes[0].required_media = Some(AuthoredMediaId("clip".into()));
-        // When generic native admission checks the guest-required media.
-        let result = validate_probes(&material, None, &output);
-        // Then attached audio alone is not evidence that it matches the target.
-        assert!(result.is_err());
+        let mut played = |binding: serde_json::Value| {
+            card.content.attachments = serde_json::from_value(json!([{
+                "mediaId":"clip","segment":null,"audioBinding":binding
+            }]))
+            .unwrap();
+            let asked = work.card_questions(&card).unwrap();
+            let media = asked
+                .into_iter()
+                .filter_map(|asked| asked.probe.required_media);
+            media.map(|id| id.0).collect::<Vec<_>>()
+        };
+        assert_eq!(played(json!(null)), Vec::<String>::new());
+        let bound = json!({"packageId":"org.mlearn.english","targetId":null,"phrase":"a phrase"});
+        assert_eq!(played(bound), ["clip"]);
     }
 }

@@ -177,7 +177,6 @@ impl Runtime {
 
 impl LanguageWork {
     pub(super) fn check_capture_targets(&self, inputs: &[CaptureInput]) -> Vec<Result<(), String>> {
-        let schema = self.description().map_err(|e| e.to_string());
         inputs
             .iter()
             .map(|input| {
@@ -187,15 +186,9 @@ impl LanguageWork {
                 let Some(target) = &input.command.content.target_id else {
                     return Ok(());
                 };
-                let schema = schema.as_ref().map_err(Clone::clone)?;
-                let entry = self
-                    .entry_with_schema(target, schema)
-                    .map_err(|e| e.to_string())?;
+                let item = self.item(target).map_err(|e| e.to_string())?;
                 if let Some(selected) = &input.command.content.sense
-                    && !entry
-                        .senses
-                        .as_ref()
-                        .is_some_and(|senses| senses.contains(selected))
+                    && !item.senses.contains(selected)
                 {
                     return Err("Selected dictionary sense changed; inspect the item again".into());
                 }

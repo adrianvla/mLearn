@@ -55,10 +55,10 @@ fn fixture() -> (tempfile::TempDir, Arc<RuntimeExecutor>) {
     .unwrap();
     (directory, Arc::new(RuntimeExecutor::new(runtime)))
 }
-fn graph() -> String {
-    json!({"type":"graph_neighborhood","query":{
-        "packageId":"org.example","targetId":"target:root","expectedRevision":null,"after":null,
-    }})
+fn related() -> String {
+    json!({"type":"related","query":{"after":null,"word":{
+        "packageId":"org.example","item":"target:root","expectedRevision":null,"seen":[],
+    }}})
     .to_string()
 }
 fn evidence() -> String {
@@ -98,11 +98,7 @@ impl HeldOperation {
         request: String,
     ) -> Self {
         Self::spawn(move |ready, resume| {
-            crate::watch::source_execution_tests::observe_guest_result(
-                "learning.validate.v1",
-                ready,
-                resume,
-            );
+            crate::watch::source_execution_tests::observe_guest_result("check", ready, resume);
             decoded(&executor.execute_review_validation(&id, &request))
         })
     }
@@ -145,8 +141,9 @@ fn bounded_read_cancel_waiter_releases_before_unrelated_guest_unlock() {
     let id = executor.begin_bounded_read().unwrap();
     let worker_executor = Arc::clone(&executor);
     let worker_id = id.clone();
-    let worker =
-        thread::spawn(move || decoded(&worker_executor.execute_bounded_read(&worker_id, &graph())));
+    let worker = thread::spawn(move || {
+        decoded(&worker_executor.execute_bounded_read(&worker_id, &related()))
+    });
     let entered = ready.recv_timeout(Duration::from_secs(10));
     let (finished, receipt) = mpsc::sync_channel(1);
     let cancel_executor = Arc::clone(&executor);
@@ -162,7 +159,7 @@ fn bounded_read_cancel_waiter_releases_before_unrelated_guest_unlock() {
     drop(admission); // Failure cleanup must not make the before-unlock assertion pass.
     let result = worker.join().unwrap();
     cancel.join().unwrap();
-    // Then cancellation joins cleanup without entering graph preparation.
+    // Then cancellation joins cleanup without entering preparing related items.
     entered.unwrap();
     before_unlock.unwrap().unwrap();
     assert_eq!(result["code"], "cancelled"); // Missing package would fail if preparation ran.
@@ -180,7 +177,7 @@ fn bounded_read_cancellation_retains_lease_permit_and_both_control_slots_until_e
         let id = executor.begin_bounded_read().unwrap();
         let other = executor.begin_bounded_read().unwrap();
         let mut held =
-            HeldOperation::start(Arc::clone(&executor), id.clone(), graph(), Point::Claimed);
+            HeldOperation::start(Arc::clone(&executor), id.clone(), related(), Point::Claimed);
         held.reached.recv_timeout(Duration::from_secs(10)).unwrap();
         let permits = [executor.admit().unwrap(), executor.admit().unwrap()];
         let (accepted, signals) = mpsc::sync_channel(2);
@@ -216,7 +213,7 @@ fn bounded_read_cancellation_retains_lease_permit_and_both_control_slots_until_e
             "busy"
         );
         assert_eq!(
-            decoded(&executor.execute_bounded_read(&id, &graph()))["code"],
+            decoded(&executor.execute_bounded_read(&id, &related()))["code"],
             "invalid_bounded_read"
         );
         assert_eq!(held.finish()["code"], "cancelled");
@@ -245,14 +242,14 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
     let id = executor.begin_bounded_read().unwrap();
     executor.cancel_bounded_read(&id).unwrap();
     assert_eq!(
-        decoded(&executor.execute_bounded_read(&id, &graph()))["code"],
+        decoded(&executor.execute_bounded_read(&id, &related()))["code"],
         "invalid_bounded_read"
     );
     // When an admitted read fails, it must still consume its identity exactly once.
     for (request, expected) in [
         ("not-json".to_owned(), "invalid_request"),
         (r#"{"type":"snapshot"}"#.to_owned(), "invalid_bounded_read"),
-        (graph(), "operation_failed"),
+        (related(), "operation_failed"),
         (
             json!({"type":"search_document","query":{
                 "sourceId":"missing","contentRevision":"missing","parserRevision":"missing",
@@ -282,7 +279,7 @@ fn bounded_read_unclaimed_cancel_and_terminal_failures_never_resurrect_handles()
     let (_sibling_directory, sibling) = fixture();
     let foreign = executor.begin_bounded_read().unwrap();
     assert_eq!(
-        decoded(&sibling.execute_bounded_read(&foreign, &graph()))["code"],
+        decoded(&sibling.execute_bounded_read(&foreign, &related()))["code"],
         "invalid_bounded_read"
     );
 }
@@ -299,7 +296,7 @@ fn bounded_read_heavy_admission_failure_releases_only_the_claimed_lease() {
     let id = executor.begin_bounded_read().unwrap();
     let other = executor.begin_bounded_read().unwrap();
     // When execution cannot obtain its normal heavy permit.
-    let failed = decoded(&executor.execute_bounded_read(&id, &graph()));
+    let failed = decoded(&executor.execute_bounded_read(&id, &related()));
     // Then that identity is retired and its slot is reusable, not its sibling's.
     assert_eq!(failed["code"], "busy");
     let replacement = executor.begin_bounded_read().unwrap();
@@ -308,7 +305,7 @@ fn bounded_read_heavy_admission_failure_releases_only_the_claimed_lease() {
         Err(BoundedReadError::Busy)
     ));
     assert_eq!(
-        decoded(&executor.execute_bounded_read(&id, &graph()))["code"],
+        decoded(&executor.execute_bounded_read(&id, &related()))["code"],
         "invalid_bounded_read"
     );
     executor.cancel_bounded_read(&other).unwrap();
@@ -405,7 +402,7 @@ fn bounded_read_source_epoch_change_wakes_a_queued_read() {
     let running = Arc::clone(&executor);
     let worker = thread::spawn(move || {
         finished
-            .send(decoded(&running.execute_bounded_read(&id, &graph())))
+            .send(decoded(&running.execute_bounded_read(&id, &related())))
             .unwrap()
     });
     let entered = waiting.recv_timeout(Duration::from_secs(10));

@@ -287,7 +287,7 @@ impl RuntimeExecutor {
                 && !matches!(
                     request,
                     Request::AnalyzeSource { .. }
-                        | Request::GraphNeighborhood { .. }
+                        | Request::Related { .. }
                         | Request::PrepareSourcePractice { .. }
                         | Request::PreviewAuthoredPractice { .. }
                         | Request::PrepareCalibration { .. }
@@ -561,7 +561,7 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::InspectTarget { .. }
         | Request::PrepareSourcePractice { .. }
         | Request::PreviewAuthoredPractice { .. }
-        | Request::GraphNeighborhood { .. }
+        | Request::Related { .. }
         | Request::InspectTargets { .. }
         | Request::TargetSummaries { .. }
         | Request::ChangeClaim { .. }
@@ -574,7 +574,6 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::PlanGoals
         | Request::StorageUsage
         | Request::Progress { .. }
-        | Request::CompactHistory { .. }
         | Request::LearningDecision { .. }
         | Request::SavePlanGoal { .. }
         | Request::RemovePlanGoal { .. }

@@ -21,10 +21,10 @@ type Draft = { id: number; negated: boolean } & (
 type Option = { value: string; label: string };
 const states = [
   { value: 'untracked', label: 'Untracked' },
-  { value: 'claimed_known', label: 'Claimed known' },
-  { value: 'claimed_unknown', label: 'Claimed unknown' },
-  { value: 'assessed_known', label: 'Assessed known' },
-  { value: 'assessed_unknown', label: 'Assessed unknown' },
+  { value: 'known', label: 'Known' },
+  { value: 'inferred_known', label: 'Known?' },
+  { value: 'inferred_unknown', label: 'Unknown?' },
+  { value: 'unknown', label: 'Unknown' },
 ] as const;
 const materialStates = [
   { value: 'saved', label: 'Saved Material' },

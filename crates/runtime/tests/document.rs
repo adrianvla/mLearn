@@ -1,3 +1,5 @@
+#[path = "support/words.rs"]
+mod words;
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
@@ -125,7 +127,7 @@ fn document_analysis_isolates_the_visible_passage_from_unsupported_neighboring_t
             .as_array()
             .unwrap()
             .iter()
-            .any(|token| !token["targets"].as_array().unwrap().is_empty())
+            .any(|token| !token["words"].as_array().unwrap().is_empty())
     );
     let unsupported: Value = serde_json::from_str(&runtime.execute(&json!({
         "type":"analyze_document","sourceId":source["id"],"position":{
@@ -606,16 +608,10 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
         analyzed["batch"]["regions"][0]["text"],
         "Children walked home."
     );
-    assert!(
-        !analyzed["batch"]["knowledge"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    let key = analyzed["batch"]["knowledge"][0]["key"].clone();
+    let word = words::first(&analyzed["batch"]["regions"][0]["tokens"][0]);
     call(
         &mut runtime,
-        json!({"type":"change_claim","change":{"commandId":"ocr-claim","key":key,"claim":false}}),
+        words::tap("ocr", "org.mlearn.english", &word, "unknown"),
     );
     let refreshed = call(
         &mut runtime,
@@ -624,13 +620,7 @@ fn image_collection_ocr_uses_shared_analysis_and_frozen_capture_review_return_af
         }),
     );
     assert_eq!(refreshed["batch"]["regions"], analyzed["batch"]["regions"]);
-    assert!(
-        refreshed["batch"]["knowledge"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|item| item["key"] == key && item["claim"] == false)
-    );
+    assert_eq!(words::shown(&refreshed["batch"], &word), "unknown");
     let anchor = json!({
         "sourceId":source["id"],"contentRevision":source["contentRevision"],
         "packageId":source["packageId"],"packageVersion":source["packageVersion"],"text":"A😀 bridge",
@@ -1053,35 +1043,21 @@ fn passage(runtime: &mut Runtime, source: &Value, block: &Value, offset: usize) 
             "blockId": block["id"], "offset": offset,
         } }),
     );
-    assert!(response["batch"]["knowledge"].as_array().unwrap().len() <= 256);
     response["batch"]["blocks"].as_array().unwrap().clone()
 }
-/// What the package itself recognises in uncut pieces of the text: (start, end, targets).
+/// What the package itself recognises in uncut pieces of the text: (start, end, items).
 fn uncut(runtime: &mut Runtime, package: &str, pieces: &[&str]) -> Vec<(u64, u64, Value)> {
-    let mut words = Vec::new();
+    let mut found = Vec::new();
     let mut base = 0;
     for piece in pieces {
-        let response = call(
-            runtime,
-            json!({ "type": "invoke_plugin", "pluginId": package,
-                "capability": "text.analyze.v1", "input": { "texts": [piece] } }),
-        );
-        words.extend(
-            response["output"][0]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|token| {
-                    (
-                        base + token["start"].as_u64().unwrap(),
-                        base + token["end"].as_u64().unwrap(),
-                        token["targets"].clone(),
-                    )
-                }),
-        );
+        let response = call(runtime, words::read(package, piece));
+        for entry in response["output"]["found"][0].as_array().unwrap() {
+            let place = |end: usize| base + entry["places"][0][end].as_u64().unwrap();
+            found.push((place(0), place(1), entry["items"].clone()));
+        }
         base += piece.len() as u64;
     }
-    words
+    found
 }
 /// Edges of the passages and their spans that fall inside a recognised word, and all inner edges.
 fn cut_words(
@@ -1098,9 +1074,9 @@ fn cut_words(
     let cut = edges
         .iter()
         .filter_map(|edge| {
-            let (start, end, _) = words.iter().find(|(start, end, targets)| {
-                start < edge && edge < end && targets != &json!([])
-            })?;
+            let (start, end, _) = words
+                .iter()
+                .find(|(start, end, items)| start < edge && edge < end && items != &json!([]))?;
             let (start, edge, end) = (*start as usize, *edge as usize, *end as usize);
             Some(format!("{}|{}", &text[start..edge], &text[edge..end]))
         })
@@ -1298,11 +1274,11 @@ fn text_without_a_usable_edge_is_read_whole_and_never_repeated() {
         }
         if text.ends_with("walked home") {
             let first = &passages[0][0]["tokens"][0];
-            assert_eq!(first["text"], text.split_once(' ').unwrap().0);
-            assert_eq!(first["targets"], json!([]), "no lookup for a suffix");
+            assert_eq!(first["text"], text.strip_suffix("home").unwrap());
+            assert_eq!(first["words"], json!([]), "no lookup for a suffix");
             assert!(passages.iter().flatten().any(|slice| {
                 slice["tokens"].as_array().unwrap().iter().any(|token| {
-                    token["text"] == "home" && !token["targets"].as_array().unwrap().is_empty()
+                    token["text"] == "home" && !token["words"].as_array().unwrap().is_empty()
                 })
             }));
         }

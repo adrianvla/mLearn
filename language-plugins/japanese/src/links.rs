@@ -25,7 +25,7 @@ use std::{
 /// The start of every name this package gives.
 const NAME: &str = "ja";
 /// An entry with this many links names no further meanings, unless `seen` does.
-const ENOUGH_LINKS: usize = 96;
+pub(super) const ENOUGH_LINKS: usize = 96;
 /// The display groups an entry may have before the rest share one.
 const OWN_GROUPS: usize = 4;
 
@@ -379,6 +379,7 @@ fn item(
     attribution: &str,
 ) -> Result<Item, String> {
     let Links { mut all, mut more } = links;
+    let sound = end("sound")?;
     let main: BTreeMap<_, _> = shared::main_links(&all, &abilities()?)
         .into_iter()
         .collect();
@@ -388,18 +389,50 @@ fn item(
         all.truncate(MAX_LINKS);
         more = true;
     }
+    let mut title = shown(TEXT, title.as_ref().unwrap_or(&entry.headword));
+    let heard = all.iter().find_map(|link| link.ends.get(&sound));
+    let heard = heard.and_then(|end| end.shown.first()).cloned();
+    let heard = heard.filter(|sound| sound.v != title[0].v);
+    title.extend(heard);
     Ok(Item {
         item: Dot::parse(&entry.target_id).map_err(|error| error.to_string())?,
         label: entry.part_of_speech,
-        shown: shown(TEXT, title.as_ref().unwrap_or(&entry.headword)),
+        shown: title,
         links: all,
         main,
         more,
         listed: Some(listed),
         senses: entry.senses.unwrap_or_default(),
         presentation: entry.presentation,
+        facts: Vec::new(),
         attribution: attribution.into(),
     })
+}
+
+/// About how many links an item has, at most. A few words have by far the most.
+pub(super) fn count(
+    target: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<usize, String> {
+    let Some(sequence) = target.as_str().strip_prefix("jmdict:") else {
+        return Ok(1);
+    };
+    let Some(entry) = lookup(&format!("entry/{sequence}"))? else {
+        return Ok(1);
+    };
+    let variants = entry["variants"].as_array().map_or(&[][..], Vec::as_slice);
+    let usual = |text: &Value| {
+        let rare = entry["rare"].as_array();
+        !rare.is_some_and(|rare| rare.contains(text))
+    };
+    let different = |end: &str| {
+        let texts = variants.iter().map(|variant| &variant[end]);
+        let texts = texts.filter(|text| usual(text)).filter_map(Value::as_str);
+        texts.collect::<BTreeSet<_>>().len()
+    };
+    let senses = entry["senses"].as_array().map_or(0, Vec::len);
+    let all = variants.len() + senses * (different("written") + different("reading"));
+    Ok(all.min(ENOUGH_LINKS))
 }
 
 /// One item with its links. `seen` puts the form that was just met first.
@@ -413,14 +446,15 @@ pub(super) fn inspect(
         serde_json::from_value::<LexicalEntry>(value).map_err(|error| error.to_string())
     };
     if target.as_str().starts_with("kanjidic:") {
-        let (entry, links) = characters::links(target.as_str(), &plain)?;
-        return item(
+        let (entry, links, facts) = characters::links(target.as_str(), &plain)?;
+        let character = item(
             parsed(entry)?,
             links_of_character(links)?,
             listed("character", "kanjidic", BTreeSet::new()),
             None,
             characters::ATTRIBUTION,
-        );
+        )?;
+        return Ok(Item { facts, ..character });
     }
     let sequence = target
         .as_str()

@@ -29,8 +29,7 @@ test('a checked capture and a self-rating read differently in Knowledge evidence
                 observations: [
                     observation(2, { id: 'capture', response: { kind: 'typed_text', text: "didn't fold" },
                         conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'text' },
-                        feedback: { contractVersion: 1, taskId: 'task', taskRevision: 3, validatorId: 'validator',
-                            outcomes: [{ targetId: 'answer', result: 'accepted', reason: 'finite_match' }] } }),
+                        feedback: { parts: [{ id: 'answer', got: 'right', reason: 'finite_match' }] } }),
                     observation(1, null),
                 ],
             };
@@ -83,10 +82,10 @@ test('a checked capture and a self-rating read differently in Knowledge evidence
         await expect(checked.getByText(/Self-rated/)).toHaveCount(0);
         await expect(rated.getByText(/^Self-rated/)).toBeVisible();
         await expect(rated.getByTestId('badge')).toHaveCount(0);
-        // And the validator's provenance sits behind the attempt's details.
+        // And the reason for the verdict sits behind the attempt's details.
+        await expect(checked.getByText(/finite_match/)).toHaveCount(0);
         await checked.getByRole('button', { name: 'Attempt 2 details', exact: true }).click();
-        await expect(checked.getByText(/Validator: validator · task task · revision 3/)).toBeVisible();
-        await expect(checked.getByText(/finite_match/)).toBeVisible();
+        await expect(checked.getByText(/Response: didn't fold\s+Checked: Correct \(finite_match\)/)).toBeVisible();
         assert.deepEqual(errors, []);
     } finally { await browser.close(); }
 });

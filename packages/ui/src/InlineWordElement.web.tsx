@@ -2,6 +2,7 @@
 // phrasing layout while providing browser keyboard activation and real focus.
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
+import { isKnown, isUnknown, spokenState } from './wordColor';
 import { LevelStars } from './LevelStars.web';
 import { documentSurface } from './primitives/DocumentSurface';
 import { useInteractionState } from './primitives/InteractionState';
@@ -94,7 +95,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
     return <button
       ref={ref}
       type="button"
-      aria-label={accessibilityLabel ?? `${text}: ${status.replaceAll('_', ' ')}`}
+      aria-label={accessibilityLabel ?? `${text}: ${spokenState(status)}`}
       onPointerEnter={event => {
             if (event.pointerType !== 'mouse' || entered.current)
                 return;
@@ -144,7 +145,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        ...(surface ? surface({ ...interaction.state, inspected: inspections > 0 }) : documentSurface('bare')), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: status === 'claimed_known' || status === 'assessed_known' ? knownColor : color, textDecorationLine: status === 'claimed_unknown' || status === 'assessed_unknown' || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        ...(surface ? surface({ ...interaction.state, inspected: inspections > 0 }) : documentSurface('bare')), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</>}</button>;

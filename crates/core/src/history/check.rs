@@ -44,7 +44,12 @@ impl Event {
     /// The text to store. It is never written again.
     pub fn to_text(&self) -> Result<String, Refused> {
         self.check()?;
-        let raw = serde_json::to_string(self).map_err(|e| Refused::Malformed(e.to_string()))?;
+        let malformed = |error: serde_json::Error| Refused::Malformed(error.to_string());
+        // Only what can be read again may be stored.
+        if has_null(&serde_json::to_value(self).map_err(malformed)?) {
+            return Err(Refused::Null);
+        }
+        let raw = serde_json::to_string(self).map_err(malformed)?;
         if raw.len() > MAX_EVENT_BYTES {
             return Err(Refused::TooLarge);
         }

@@ -3,18 +3,54 @@ use crate::{
     Installed, Runtime,
     exchange_write::now_ms,
     execution::{Cancellation, Failure},
-    guest::{LanguageAction, Prepared},
+    guest::{LanguageAction, LanguageWork, Prepared},
     words::Met,
 };
 use mlearn_core::{
-    LinkState, Tap, TapKind, Word, WordQuery,
+    LinkState, RelatedBridge, RelatedPage, RelatedQuery, Tap, TapKind, Word, WordQuery,
     history::{Event, EventId, KnowledgeState, LinkEnd, Said, Say},
-    package::Item,
+    package::{Item, LinksRequest},
 };
 use mlearn_storage::{Clock, StorageError};
+use std::sync::Arc;
 
 fn stored(error: StorageError) -> Failure {
     Failure::Operation(error.to_string())
+}
+
+/// An item with the ones near it, before anything is known about the learner.
+pub(super) struct Near {
+    item: Arc<Item>,
+    others: Vec<Item>,
+    bridges: Vec<RelatedBridge>,
+    next: Option<String>,
+}
+
+impl LanguageWork {
+    pub(super) fn near(&self, met: &Met, after: Option<&String>) -> Result<Near, Failure> {
+        let item = self.words(std::slice::from_ref(met))?.remove(0);
+        let language = self.language()?;
+        let request = LinksRequest::Around {
+            item: item.item.clone(),
+            after: after.cloned(),
+        };
+        let page = self.links(&language, &request)?;
+        let label = |kind: &str| {
+            let declared = language.bridges.iter().find(|bridge| bridge.id == kind);
+            declared.map_or_else(String::new, |bridge| bridge.label.clone())
+        };
+        let bridges = page.bridges.into_iter().map(|bridge| RelatedBridge {
+            label: label(&bridge.kind),
+            from: bridge.from,
+            to: bridge.to,
+        });
+        Ok(Near {
+            item,
+            bridges: bridges.collect(),
+            others: page.items,
+            next: page.next,
+        })
+    }
 }
 
 impl Runtime {
@@ -54,6 +90,33 @@ impl Runtime {
         let package = tap.word.package_id.clone();
         let action = LanguageAction::Tap(Box::new(tap), met);
         self.language_work(&package, action, Cancellation::durable())
+    }
+
+    pub(super) fn prepare_related(
+        &self,
+        query: RelatedQuery,
+        cancellation: Cancellation,
+    ) -> Result<Prepared, Failure> {
+        let place = |after: &String| !after.is_empty() && after.len() <= 512;
+        if !query.after.as_ref().is_none_or(place) {
+            return Err(Failure::Operation("Invalid place in a list".into()));
+        }
+        let action = LanguageAction::Related(self.met(&query.word)?, query.after);
+        self.language_work(&query.word.package_id, action, cancellation)
+    }
+
+    pub(super) fn complete_related(
+        &self,
+        package: &Installed,
+        near: &Near,
+    ) -> Result<RelatedPage, Failure> {
+        let related = near.others.iter().map(|item| self.word(package, item));
+        Ok(RelatedPage {
+            word: self.word(package, &near.item)?,
+            related: related.collect::<Result<_, _>>()?,
+            bridges: near.bridges.clone(),
+            next: near.next.clone(),
+        })
     }
 
     pub(super) fn word(&self, package: &Installed, item: &Item) -> Result<Word, Failure> {
@@ -177,6 +240,25 @@ mod tests {
         );
         let states = send(&app, &tap("four", idea, "withdraw"))["word"]["states"].clone();
         assert_eq!(states, json!([{"link": sign, "state": "unknown"}]));
+    }
+
+    #[test]
+    fn what_is_near_an_item_shows_its_own_state() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let app = open(folder.path());
+        send(&app, &tap("one", "tide:means/wave>sign", "known"));
+        let near = |sign: &str| {
+            let query = json!({"word": query(sign), "after": null});
+            send(&app, &json!({"type": "related", "query": query}))["page"].clone()
+        };
+        let boat = near("boat");
+        assert_eq!(boat["word"]["states"], json!([]));
+        assert_eq!(boat["related"][0]["item"]["item"], "tide:sign/wave");
+        assert_eq!(boat["related"][0]["states"][0]["state"], "known");
+        let bridge = json!({"label": "One is made around the other",
+            "from": "tide:means/boat>sign", "to": "tide:means/wave>sign"});
+        assert_eq!(boat["bridges"], json!([bridge]));
+        assert_eq!(near("still")["related"], json!([]));
     }
 
     #[test]

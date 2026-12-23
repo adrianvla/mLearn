@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, View, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native-unistyles';
-import type { CollectionFilter, CollectionItemId, CollectionPreparationCommand, CollectionPreparationStatus, CollectionQuery, CollectionResult, CollectionSort, LanguageDescription, PluginSummary, ReviewCommand } from '@mlearn/contracts';
+import type { CollectionFilter, CollectionItemId, CollectionPreparationCommand, CollectionPreparationStatus, CollectionQuery, CollectionResult, CollectionSort, Description, PluginSummary, ReviewCommand } from '@mlearn/contracts';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -50,7 +50,7 @@ export function KnowledgeScreen() {
   const [filter, setFilter] = useState<CollectionFilter>({ kind: 'all', filters: [] });
   const [after, setAfter] = useState<string | null>(null);
   const [result, setResult] = useState<CollectionResult | null>(null);
-  const [described, setDescribed] = useState<{ packageId: string; value: LanguageDescription } | null>(null);
+  const [described, setDescribed] = useState<{ packageId: string; value: Description } | null>(null);
   const description = described?.packageId === packageId ? described.value : null;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
@@ -211,8 +211,8 @@ export function KnowledgeScreen() {
   // Practice offers only what every selected target on this page supports; the runtime owns the final check.
   const selectedTargets = page?.items.flatMap(item => item.kind === 'target'
     && selection.selected({ kind: 'target', targetId: item.target.summary.targetId }) ? [item.target] : []) ?? [];
-  const practiceOptions = description?.capabilities.filter(capability =>
-    selectedTargets.every(target => target.capabilities.includes(capability.id))) ?? [];
+  const practiceOptions = description?.abilities.filter(capability =>
+    selectedTargets.every(target => !!target.main[capability.id])) ?? [];
   const practiceChoice = practiceOptions.some(option => option.id === practiceCapability) ? practiceCapability : '';
   const activePreparation = preparation?.phase === 'preparing' || preparation?.phase === 'cancelling';
   // Preparation runs as one long native command; its progress is read while it runs.
@@ -297,7 +297,7 @@ export function KnowledgeScreen() {
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : view === 'progress' ? <>{bodyControls}<ProgressView client={host.client} compact={compact} language={packageId && description ? {
       label: packages.find(item => item.id === packageId)?.displayName ?? description.label,
-      query: collectionQuery, narrowed, capabilities: description.capabilities,
+      query: collectionQuery, narrowed, capabilities: description.abilities,
     } : null} /></>
     : languagesLoaded && !packages.length ? <View style={styles.notice}>
       {compact ? <Row>{viewControl}</Row> : null}
@@ -354,17 +354,17 @@ export function KnowledgeScreen() {
           {page.items.map(item => {
             if (item.kind !== 'target') return null;
             const target = item.target;
-            const annotationCapability = description?.annotationCapability;
-            const supportsColumn = !!annotationCapability && target.capabilities.includes(annotationCapability);
-            const projection = supportsColumn ? item.knowledge.find(value => value.key.capability === annotationCapability) : undefined;
+            const annotationCapability = description?.abilities[0]?.id;
+            const link = annotationCapability ? target.main[annotationCapability] : undefined;
+            const state = item.knowledge.find(value => value.link === link)?.state;
             return <View key={target.summary.targetId} testID={`knowledge-target-${target.summary.targetId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>
               <View style={layout === 'grid' ? styles.gridWord : styles.word(compact)}><LinguisticWord text={target.summary.headword} presentation={target.summary.presentation}
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
-                activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: projection?.status ?? 'unavailable', inspectionMode: 'click', onActivate: anchor => {
+                activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
                   setInspection({
-                  sourceForm: target.summary.headword, context: '', targets: [target.summary.targetId],
+                  sourceForm: target.summary.headword, context: '', words: [{ item: target.summary.targetId, seen: [], link: null }],
                   anchor: { ...anchor, restoreFocus: () => {
                     if (!inspectionChanged.current) { anchor.restoreFocus(); return; }
                     if (Platform.OS === 'web') heading.current?.focus();
@@ -387,7 +387,7 @@ export function KnowledgeScreen() {
                   accessibilityState={{ selected: selection.selected({ kind: 'target', targetId: target.summary.targetId }) }}
                   onPress={() => selection.toggle({ kind: 'target', targetId: target.summary.targetId })} /> : null}
                 {layout === 'list' ? <>
-                  {supportsColumn ? (state => state ? <Badge label={state.label} state={state.tone} /> : null)(knowledgeState(projection))
+                  {link ? (label => label ? <Badge label={label.label} state={label.tone} /> : null)(knowledgeState(state))
                     : <Text variant="caption">—</Text>}
                 </> : null}
               </View> : null}

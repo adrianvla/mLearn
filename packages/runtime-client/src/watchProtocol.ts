@@ -1,4 +1,4 @@
-import type { AnalyzedToken, CollectionDescription, KnowledgeProjection, LexicalSummary, PackageInstallStatus, Response } from '@mlearn/contracts';
+import type { AnalyzedToken, CollectionDescription, KnowledgeProjection, LexicalSummary, LinkState, Word, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
 function object(v: unknown): v is RecordValue { return !!v && typeof v === 'object' && !Array.isArray(v); }
 const string = (v: unknown): v is string => typeof v === 'string' && v.length <= 32768;
@@ -58,7 +58,8 @@ export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v 
  default:return false;
  }
 }
-function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.targets,128,string) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)); }
+function foundWord(v: unknown): boolean { return object(v) && string(v.item) && list(v.seen,16,string) && optionalString(v.link); }
+function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.words,128,foundWord) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)); }
 export { projection as isKnowledgeProjection };
 export function isAnalyzedToken(value: unknown): value is AnalyzedToken {
  return token(value)&&object(value)&&typeof value.text==='string'&&presentation(value.presentation,value.text);
@@ -96,16 +97,30 @@ function entry(v:unknown):boolean {
  if (!(object(v)&&['targetId','headword','partOfSpeech','definition','attribution'].every(k=>string(v[k]))
   &&typeof v.headword==='string'&&presentation(v.presentation,v.headword)&&optionalString(v.reading)&&optionalString(v.summary)
   &&(v.senses===null||list(v.senses,128,sense)&&Array.isArray(v.senses)&&v.senses.length>0)&&list(v.capabilities,8,capability))) return false;
- const canonical=v.canonicalPracticeCapabilities;
- const capabilities=v.capabilities;
- return canonical===undefined||canonical===null||list(canonical,8,string)&&Array.isArray(canonical)
-  &&new Set(canonical).size===canonical.length&&Array.isArray(capabilities)
-  &&canonical.every(id=>capabilities.some(cap=>object(cap)&&cap.id===id));
+ return true;
 }
 function targetKnowledge(v:unknown):boolean {
  return object(v)&&list(v.projections,8,projection)&&typeof v.claim==='string'
   &&['unavailable','untracked','claimed_known','claimed_unknown','mixed'].includes(v.claim);
 }
+const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
+export function isLinkState(v:unknown):v is LinkState{return object(v)&&string(v.link)&&typeof v.state==='string'&&knowledgeStates.includes(v.state);}
+function shown(v:unknown):boolean{return object(v)&&string(v.ch)&&string(v.v);}
+function word(v:unknown):boolean{
+ return object(v)&&string(v.packageId)&&string(v.packageVersion)&&revision(v.packageRevision)&&object(v.item)&&string(v.item.item)&&string(v.item.label)
+  &&Array.isArray(v.item.shown)&&v.item.shown.length>0&&list(v.item.shown,8,shown)&&list(v.item.links,256,link=>object(link)&&string(link.link)&&string(link.kind)&&object(link.ends))
+  &&object(v.item.main)&&Object.values(v.item.main).every(string)&&string(v.item.attribution)
+  &&list(v.states,1024,isLinkState);
+}
+function fact(v:unknown):boolean{return object(v)&&string(v.label)&&string(v.attribution)&&list(v.values,256,string);}
+export function isRelatedPage(v:unknown):v is RelatedPage{
+ if(!object(v)||!word(v.word)||!list(v.related,64,word)||!optionalString(v.next)
+  ||!list(v.bridges,1024,b=>object(b)&&string(b.label)&&string(b.from)&&string(b.to)))return false;
+ const words=[v.word,...v.related as unknown[]] as Word[];
+ return words.every(({packageId,packageRevision,item})=>packageId===words[0].packageId&&packageRevision===words[0].packageRevision
+  &&(item.facts===undefined||list(item.facts,16,fact)));
+}
+function ability(v:unknown):boolean{return object(v)&&string(v.id)&&string(v.label)&&string(v.kind)&&string(v.end);}
 const revision=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 /** Structure validation at the native JSON transport boundary, not a TypeScript cast. */
 export function isWatchResponse(v: unknown): v is Response {
@@ -121,16 +136,15 @@ export function isWatchResponse(v: unknown): v is Response {
  case 'transcript':return object(v.page) && string(v.page.sourceId) && string(v.page.subtitleRevision) && list(v.page.cues,16,cue) && (v.page.nextIndex===null||integer(v.page.nextIndex));
  case 'cue_position':return object(v.position) && string(v.position.sourceId) && string(v.position.subtitleRevision) && integer(v.position.cueIndex) && integer(v.position.positionMs);
  case 'position_saved':return true;
- case 'language':return object(v.description) && string(v.description.language) && string(v.description.label) && string(v.description.annotationCapability) && string(v.description.attribution) && list(v.description.capabilities,8,capability)
+ case 'language':return object(v.description) && string(v.description.language) && string(v.description.label) && string(v.description.attribution) && Array.isArray(v.description.abilities) && v.description.abilities.length>0 && list(v.description.abilities,64,ability)
   &&(v.description.levelScales===undefined||v.description.levelScales===null||list(v.description.levelScales,16,levelScale))
   &&(v.description.catalog===undefined||v.description.catalog===null||isCollectionDescription(v.description.catalog));
  case 'entry':return entry(v.entry)&&string(v.packageVersion)&&revision(v.packageRevision)&&targetKnowledge(v.knowledge);
  case 'dictionary':return object(v.batch)&&['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k]))
   &&revision(v.batch.packageRevision)&&list(v.batch.items,6,dictionaryItem);
  case 'target_summaries':return string(v.packageId)&&revision(v.packageRevision)&&list(v.items,6,dictionaryItem);
- case 'knowledge':return list(v.projections,256,projection);
- case 'claim_changed':return projection(v.projection);
- case 'analysis':return object(v.batch) && ['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k])) && revision(v.batch.packageRevision) && list(v.batch.knowledge,256,projection) && list(v.batch.annotations,8192,a=>object(a)&&integer(a.cueIndex)&&integer(a.tokenStart)&&string(a.status)) && list(v.batch.cues,16,a=>object(a)&&cue(a.cue)&&list(a.tokens,512,isAnalyzedToken));
+ case 'word':return word(v.word);
+ case 'analysis':return object(v.batch) && ['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k])) && revision(v.batch.packageRevision) && list(v.batch.annotations,8192,a=>object(a)&&integer(a.cueIndex)&&integer(a.tokenStart)&&string(a.status)) && list(v.batch.cues,16,a=>object(a)&&cue(a.cue)&&list(a.tokens,512,isAnalyzedToken));
  default:return false;
  }
 }

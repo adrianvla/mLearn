@@ -1,22 +1,16 @@
 //! English package: UAX #29 spans, WordNet 3.0 exceptions and Morphy suffix rules.
 //! Candidates are lexical senses, not a claim of contextual disambiguation.
-use mlearn_core::{AnalyzedToken, Capability, LexicalEntry};
+use mlearn_core::{Capability, LexicalEntry};
 use mlearn_language_sdk::{
     Call,
     serde_json::{self, Value, json},
 };
-use std::collections::BTreeMap;
-use unicode_segmentation::UnicodeSegmentation;
 mod calls;
 mod catalog;
 mod grammar;
-mod grammar_tasks;
-mod graph;
 mod links;
 mod morphology;
 mod ocr;
-mod review;
-use morphology::candidates;
 const PACKAGE: &str = "org.mlearn.english";
 const ATTRIBUTION: &str =
     "Princeton WordNet 3.0. The meanings of a word are listed, not told apart in a sentence.";
@@ -53,100 +47,9 @@ fn handle(call: Call) -> Result<Value, String> {
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
-        "learning.probes.v1" => review::generate(call.input, &read),
-        "learning.probes.v2" => {
-            if call.input.get("targetId").and_then(Value::as_str) == Some(grammar::TARGET) {
-                grammar_tasks::generate(call.input)
-            } else {
-                review::generate_tasks(call.input, &read)
-            }
-        }
-        "learning.validate.v1" => grammar_tasks::validate(call.input),
         "language.describe.v1" => Ok(
             json!({"language":"en","label":"English — WordNet 3.0","capabilities":capabilities().into_iter().chain(grammar::capabilities()).collect::<Vec<_>>(),"annotationCapability":"org.mlearn.english:meaning","attribution":format!("Princeton WordNet 3.0. All senses are alternatives; no contextual sense disambiguation. {}",grammar::ATTRIBUTION),"catalog":catalog::description()}),
         ),
-        "collection.targets.v1" => {
-            serde_json::to_value(catalog::page(call.input, &read, &|after| {
-                mlearn_language_sdk::resource_keys("lexicon.sqlite", "lemma/", after, 1)
-            })?)
-            .map_err(|error| error.to_string())
-        }
-        "text.analyze.v1" => {
-            let texts = call
-                .input
-                .get("texts")
-                .and_then(Value::as_array)
-                .ok_or("Expected texts batch")?;
-            if texts.len() > 16 {
-                return Err("Analysis batch exceeds 16 text spans".into());
-            }
-            let mut batch = Vec::new();
-            let mut bytes = 0;
-            let mut words = 0;
-            let mut memo: BTreeMap<String, Vec<String>> = BTreeMap::new();
-            for value in texts {
-                let text = value.as_str().ok_or("Batch contains non-text input")?;
-                bytes += text.len();
-                if text.len() > 2048 || bytes > 8192 {
-                    return Err("Analysis exceeds 2048 bytes per span / 8192 per batch".into());
-                }
-                if text.chars().any(char::is_alphabetic)
-                    && !text.chars().any(|c| c.is_ascii_alphabetic())
-                {
-                    return Err("This package analyzes English. This subtitle span has no supported English words; choose a compatible language package.".into());
-                }
-                let mut tokens = Vec::new();
-                let mut end = 0;
-                for (start, word) in text.unicode_word_indices() {
-                    if start > end {
-                        tokens.push(AnalyzedToken {
-                            start: end as u32,
-                            end: start as u32,
-                            text: text[end..start].into(),
-                            targets: vec![],
-                            display_text: None,
-                            presentation: None,
-                            nearby_meaning: None,
-                        });
-                    }
-                    words += 1;
-                    if words > 128 {
-                        return Err("Analysis batch exceeds 128 words".into());
-                    }
-                    let normalized = word.to_lowercase();
-                    let targets = if let Some(v) = memo.get(&normalized) {
-                        v.clone()
-                    } else {
-                        let v = candidates(word, &read)?;
-                        memo.insert(normalized, v.clone());
-                        v
-                    };
-                    end = start + word.len();
-                    tokens.push(AnalyzedToken {
-                        start: start as u32,
-                        end: end as u32,
-                        text: word.into(),
-                        targets,
-                        display_text: None,
-                        presentation: None,
-                        nearby_meaning: None,
-                    });
-                }
-                if end < text.len() {
-                    tokens.push(AnalyzedToken {
-                        start: end as u32,
-                        end: text.len() as u32,
-                        text: text[end..].into(),
-                        targets: vec![],
-                        display_text: None,
-                        presentation: None,
-                        nearby_meaning: None,
-                    });
-                }
-                batch.push(tokens);
-            }
-            Ok(json!(batch))
-        }
         "target.inspect.v1" => {
             let id = call
                 .input
@@ -155,8 +58,6 @@ fn handle(call: Call) -> Result<Value, String> {
                 .ok_or("Expected targetId")?;
             serde_json::to_value(inspect(id, &read)?).map_err(|error| error.to_string())
         }
-        "graph.neighborhood.v1" => serde_json::to_value(graph::neighborhood(call.input, &read)?)
-            .map_err(|error| error.to_string()),
         _ => Err("Unsupported English capability".into()),
     }
 }
@@ -171,7 +72,6 @@ fn inspect(
     let headword = id.splitn(4, ':').nth(3).ok_or("Target lemma missing")?;
     let headword = headword.replace('_', " ");
     let definition = sense["definition"].as_str().ok_or("Invalid definition")?;
-    let canonical = review::canonical_capabilities(id, &headword, definition);
     Ok(LexicalEntry {
         target_id: id.into(),
         headword,
@@ -183,7 +83,6 @@ fn inspect(
         senses: None,
         attribution: "Princeton WordNet 3.0".into(),
         capabilities: capabilities(),
-        canonical_practice_capabilities: Some(canonical),
     })
 }
 fn validate_target(
@@ -212,11 +111,13 @@ mlearn_language_sdk::export_plugin!(handle);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use morphology::candidates;
+    use unicode_segmentation::UnicodeSegmentation;
     #[test]
     fn unsupported_script_is_not_reported_as_empty_english_analysis() {
         let result = handle(Call {
-            capability: "text.analyze.v1".into(),
-            input: json!({"texts":["日本語"]}),
+            capability: "read".into(),
+            input: json!({"content":[{"ch":"text","v":"日本語"}]}),
         });
         assert!(result.unwrap_err().contains("English"));
     }

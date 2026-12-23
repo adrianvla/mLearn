@@ -28,7 +28,9 @@ impl Runtime {
             Request::Speech { .. } => Err(Failure::Operation(
                 "Speech requires the shared native executor".into(),
             )),
-            Request::Devices { .. } => Err(Failure::Operation("Devices require the shared native executor".into())),
+            Request::Devices { .. } => Err(Failure::Operation(
+                "Devices require the shared native executor".into(),
+            )),
             Request::WatchTogether { .. } => Err(Failure::Protocol(
                 "requires_executor",
                 "Watch Together requires the shared native executor".into(),
@@ -200,11 +202,7 @@ impl Runtime {
                 }
                 let package_id = material.content.package_id.clone();
                 if !self.installed.get(&package_id).is_some_and(|package| {
-                    package
-                        .manifest
-                        .capabilities
-                        .iter()
-                        .any(|id| id == "learning.probes.v1")
+                    package.manifest.capabilities.iter().any(|id| id == "ask")
                 }) {
                     return Err(Failure::Operation(
                         "Package does not support authored recall probes".into(),
@@ -222,12 +220,7 @@ impl Runtime {
                     .installed
                     .get(&query.package_id)
                     .ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
-                if !package
-                    .manifest
-                    .capabilities
-                    .iter()
-                    .any(|id| id == "learning.probes.v2")
-                {
+                if !package.manifest.capabilities.iter().any(|id| id == "ask") {
                     return Err(Failure::Operation(
                         "Package does not support Word Sync tasks".into(),
                     ));
@@ -426,53 +419,7 @@ impl Runtime {
                     cancellation,
                 )
             }
-            Request::GraphNeighborhood { query } => {
-                if [&query.package_id, &query.target_id]
-                    .iter()
-                    .any(|value| value.is_empty() || value.len() > 512 || value.contains('\0'))
-                    || query.after.as_ref().is_some_and(|cursor| {
-                        cursor.after.is_empty()
-                            || cursor.after.len() > 512
-                            || cursor.after.contains('\0')
-                    })
-                {
-                    return Err(Failure::Operation(
-                        "Invalid graph neighborhood query".into(),
-                    ));
-                }
-                let package = self
-                    .installed
-                    .get(&query.package_id)
-                    .ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
-                if !package
-                    .manifest
-                    .capabilities
-                    .iter()
-                    .any(|value| value == "graph.neighborhood.v1")
-                {
-                    return Err(Failure::Operation(
-                        "Package does not provide related-entity inspection".into(),
-                    ));
-                }
-                let revision = package.revision()?;
-                let identity =
-                    crate::graph::identity(&query.package_id, &revision, &query.target_id)?;
-                if query
-                    .expected_revision
-                    .as_ref()
-                    .is_some_and(|expected| expected != &revision)
-                    || query
-                        .after
-                        .as_ref()
-                        .is_some_and(|cursor| cursor.identity != identity)
-                {
-                    return Err(Failure::Operation(
-                        "Language package or graph scope changed; refresh related entities".into(),
-                    ));
-                }
-                let package_id = query.package_id.clone();
-                self.language_work(&package_id, LanguageAction::Graph(query), cancellation)
-            }
+            Request::Related { query } => self.prepare_related(query, cancellation),
             Request::InspectTargets {
                 source_id,
                 subtitle_revision,
@@ -581,9 +528,9 @@ impl Runtime {
             Request::PackageInstallStatus { command_id } => Ok(Prepared::Immediate(Box::new(
                 self.installs.status(&command_id, false)?,
             ))),
-            Request::RemovePackage { plugin_id } => {
-                Ok(Prepared::Immediate(Box::new(self.remove_package(&plugin_id)?)))
-            }
+            Request::RemovePackage { plugin_id } => Ok(Prepared::Immediate(Box::new(
+                self.remove_package(&plugin_id)?,
+            ))),
             Request::CurrentPackageInstall => Ok(Prepared::Immediate(Box::new(
                 self.installs.current_status()?,
             ))),
@@ -611,7 +558,6 @@ impl Runtime {
             | Request::PlanGoals
             | Request::StorageUsage
             | Request::Progress { .. }
-            | Request::CompactHistory { .. }
             | Request::LearningDecision { .. }
             | Request::SavePlanGoal { .. }
             | Request::RemovePlanGoal { .. }
@@ -665,8 +611,13 @@ impl Runtime {
     /// Uninstalls a downloaded package and deletes the stored files no remaining package uses.
     /// In-flight work keeps its own reference to the package; new work reports it not installed.
     fn remove_package(&mut self, plugin_id: &str) -> Result<Response, Failure> {
-        if self.store.managed_accounts().map_err(crate::review::storage_failure)?
-            .iter().any(|account| account.required.iter().any(|p| p == plugin_id)) {
+        if self
+            .store
+            .managed_accounts()
+            .map_err(crate::review::storage_failure)?
+            .iter()
+            .any(|account| account.required.iter().any(|p| p == plugin_id))
+        {
             return Err(Failure::Operation("Required by a managed account".into()));
         }
         self.policy
@@ -680,7 +631,10 @@ impl Runtime {
             .map_err(|e| Failure::Operation(e.to_string()))?
             && !self.installed.contains_key(plugin_id)
         {
-            return Err(Failure::Protocol("not_found", "This language package is not installed".into()));
+            return Err(Failure::Protocol(
+                "not_found",
+                "This language package is not installed".into(),
+            ));
         }
         let retired = self.installed.remove(plugin_id);
         self.package_issues.remove(plugin_id);
@@ -694,7 +648,8 @@ impl Runtime {
                         .chain(package.manifest.assets.values().map(|a| a.sha256.as_str()))
                 })
                 .collect();
-            let owned = std::iter::once(&retired.manifest.code).chain(retired.manifest.assets.values());
+            let owned =
+                std::iter::once(&retired.manifest.code).chain(retired.manifest.assets.values());
             for artifact in owned.filter(|a| !kept.contains(a.sha256.as_str())) {
                 let path = self.root.join("plugin-blobs").join(&artifact.sha256);
                 // The removal is already committed; a file another process holds open stays as an
@@ -706,7 +661,9 @@ impl Runtime {
                 }
             }
         }
-        Ok(Response::PackageRemoved { plugin_id: plugin_id.into() })
+        Ok(Response::PackageRemoved {
+            plugin_id: plugin_id.into(),
+        })
     }
     pub(crate) fn prepare_install(
         &self,

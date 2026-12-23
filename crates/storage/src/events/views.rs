@@ -1,11 +1,10 @@
 //! What is worked out from the events. Nothing here is a fact that could be lost.
-use super::{Names, read};
+use super::{read, Names};
 use crate::StorageError;
 use mlearn_core::history::{
-    Change, Dot, Edit, Event, EventId, KnowledgeState, LinkEnd, Mark, Place, Record, Said,
-    Standing, statements,
+    statements, Change, Dot, Edit, Event, EventId, LinkEnd, Mark, Place, Record, Said, Standing,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A link with more events than this is worked out right after the save, not during it.
@@ -213,7 +212,7 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
         Ok(Some(Mark { state, at }))
     };
     db.prepare_cached(
-        "SELECT word,word_at,answer,answer_at,last_at,stale FROM state WHERE link=?1",
+        "SELECT word,word_at,answer,answer_at,last_at,stale,tested FROM state WHERE link=?1",
     )?
     .query_row([link.to_string()], |r| {
         Ok((
@@ -223,14 +222,16 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
             r.get(3)?,
             r.get(4)?,
             r.get(5)?,
+            r.get(6)?,
         ))
     })
     .optional()?
-    .map(|(word, word_at, answer, answer_at, last_at, stale)| {
+    .map(|(word, word_at, answer, answer_at, last_at, stale, tested)| {
         Ok(Row {
             standing: Standing {
                 word: mark(word, word_at)?,
                 answer: mark(answer, answer_at)?,
+                tested,
             },
             last_at,
             stale,
@@ -240,8 +241,8 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
 }
 
 fn write(db: &Connection, link: &LinkEnd, row: &Row) -> Result<(), StorageError> {
-    let text = |mark: Option<Mark>| mark.map(|mark| state_text(mark.state));
-    db.prepare_cached("INSERT OR REPLACE INTO state VALUES(?1,?2,?3,?4,?5,?6,?7)")?
+    let text = |mark: Option<Mark>| mark.map(|mark| mark.state.name());
+    db.prepare_cached("INSERT OR REPLACE INTO state VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
         .execute(params![
             link.to_string(),
             text(row.standing.word),
@@ -250,19 +251,10 @@ fn write(db: &Connection, link: &LinkEnd, row: &Row) -> Result<(), StorageError>
             row.standing.answer.map(|mark| mark.at),
             row.last_at,
             row.stale,
+            row.standing.state().name(),
+            row.standing.tested,
         ])?;
     Ok(())
-}
-
-/// The same text as in the contracts.
-pub(crate) const fn state_text(state: KnowledgeState) -> &'static str {
-    match state {
-        KnowledgeState::Untracked => "untracked",
-        KnowledgeState::Known => "known",
-        KnowledgeState::Unknown => "unknown",
-        KnowledgeState::InferredKnown => "inferred_known",
-        KnowledgeState::InferredUnknown => "inferred_unknown",
-    }
 }
 
 fn moment(names: &Names, link: &LinkEnd, event: &Event) -> i64 {
@@ -317,7 +309,7 @@ pub(super) fn refresh(db: &Connection, names: &Names, link: &LinkEnd) -> Result<
     }
     if events > AT_ONCE {
         db.execute(
-            "INSERT INTO state VALUES(?1,NULL,NULL,NULL,NULL,-1,1)
+            "INSERT INTO state VALUES(?1,NULL,NULL,NULL,NULL,-1,1,'untracked',0)
              ON CONFLICT(link) DO UPDATE SET stale=1",
             [link.to_string()],
         )?;
@@ -413,6 +405,27 @@ pub(super) fn standing(
         row => row,
     };
     Ok(row.map(|row| row.standing).unwrap_or_default())
+}
+
+/// The row in `state` of the link that stands for an ability of a listed item, as an SQL
+/// expression over it. The arguments are SQL identifiers or placeholders, never text of a request.
+fn listed(field: &str, package: &str, target: &str, ability: &str) -> String {
+    format!(
+        "(SELECT {field} FROM collection_capabilities main JOIN state s ON s.link=main.link
+          WHERE main.package_id={package} AND main.target_id={target} AND main.capability={ability})"
+    )
+}
+
+pub(crate) fn listed_state_sql(package: &str, target: &str, ability: &str) -> String {
+    format!(
+        "coalesce({},'untracked')",
+        listed("s.now", package, target, ability)
+    )
+}
+
+/// 1 if it was ever answered without help. What the learner only said is not an answer.
+pub(crate) fn listed_tested_sql(package: &str, target: &str, ability: &str) -> String {
+    format!("coalesce({},0)", listed("s.tested", package, target, ability))
 }
 
 pub(super) fn settle_one(db: &Connection, names: &Names) -> Result<bool, StorageError> {

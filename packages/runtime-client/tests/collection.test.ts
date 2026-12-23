@@ -266,7 +266,7 @@ test('collection pages retain native counts and reject malformed or oversized ro
     kind: 'target',
     target: {
       summary: { targetId: 'entry-1', headword: 'word', reading: null, summary: 'meaning', presentation: null },
-      kind: 'org.example:lexeme', capabilities: ['org.example:meaning'], scopes: [], levels: [],
+      kind: 'org.example:lexeme', main: { 'org.example:meaning': 'target>meaning' }, scopes: [], levels: [],
       extensions: { 'org.future:data': { schemaVersion: 2, value: 'preserved' } },
     },
     knowledge: [], materialCount: 0,
@@ -317,8 +317,9 @@ test('language catalog metadata is optional but checked before the filter UI con
     }],
   };
   const description = {
-    language: 'example', label: 'Example', annotationCapability: 'org.example:meaning',
-    attribution: 'Fixture', capabilities: catalog.capabilities, catalog,
+    language: 'example', label: 'Example', attribution: 'Fixture', channels: [], kinds: [],
+    abilities: [{ id: 'org.example:meaning', label: 'Meaning', kind: 'meaning', end: 'meaning' }],
+    situations: [], catalog,
   };
   let response: unknown = { type: 'language', description };
   const client = createRuntimeClient({

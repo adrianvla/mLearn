@@ -379,14 +379,13 @@ fn undo_and_correction_of_a_refused_answer_never_touch_the_other_devices_answer(
 fn checked_session(store: &mut ProfileStore, name: &str) -> ReviewSession {
     let mut item = admission(store, name);
     item.task = Some(TaskContract {
-        revision: 1,
         response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
-        validator_id: Some("package:finite".into()),
+        question: "one".into(),
         answer_supplied: item
             .probe
             .targets
             .iter()
-            .filter_map(|row| row.key.clone())
+            .map(|row| row.link.clone())
             .collect(),
         attribution: "Original test content".into(),
         limitations: "Finite validation fixture".into(),
@@ -397,18 +396,14 @@ fn checked_session(store: &mut ProfileStore, name: &str) -> ReviewSession {
         std::slice::from_ref(&item),
         practice(std::slice::from_ref(&item)),
     );
-    let output = ValidationOutput {
-        contract_version: 1,
-        task_id: item.probe.id.clone(),
-        task_revision: 1,
-        validator_id: "package:finite".into(),
-        outcomes: [
-            ("meaning", ValidationResult::Accepted),
-            ("reading", ValidationResult::Rejected),
+    let output = package::CheckResult {
+        parts: [
+            ("meaning", history::Got::Right),
+            ("reading", history::Got::Wrong),
         ]
-        .map(|(target, result)| ValidationOutcome {
-            target_id: target.into(),
-            result,
+        .map(|(target, result)| package::CheckedPart {
+            id: target.into(),
+            got: result,
             reason: "finite_match".into(),
         })
         .into(),
@@ -592,7 +587,7 @@ fn import_as(
 fn imported_word(target: &str, origin: &str, known: bool, at_ms: i64) -> KnowledgeImport {
     KnowledgeImport {
         origin: origin.into(),
-        format: ExchangeFormat::MlearnV2,
+        format: ExchangeFormat::MlearnArchive,
         language: "en".into(),
         package_id: "package".into(),
         word: Some(target.into()),
@@ -672,10 +667,7 @@ fn imported_items_and_words_reach_the_other_device_as_imported() {
         expected_revision: revision,
     })
     .unwrap();
-    assert_eq!(
-        import_item(&mut b, "two").0,
-        ExchangeOutcome::Reused
-    );
+    assert_eq!(import_item(&mut b, "two").0, ExchangeOutcome::Reused);
     sync(&mut b, &mut a, &peer);
     assert!(a.material(&after).is_err() && b.material(&after).is_err());
 

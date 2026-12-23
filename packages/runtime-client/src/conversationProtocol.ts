@@ -112,7 +112,6 @@ export function isConversationResult(v: unknown): v is ConversationResult {
       const batch = v.batch;
       if (!object(batch) || !id(batch.conversationId) || !id(batch.packageId) || !text(batch.packageVersion, 128)
         || typeof batch.packageRevision !== 'string' || !/^[a-f0-9]{64}$/.test(batch.packageRevision)
-        || !list(batch.knowledge, 256, isKnowledgeProjection)
         || !list(batch.messages, 8, message => object(message) && id(message.messageId)
           && uint(message.messageRevision) && message.messageRevision > 0
           && typeof message.contentRevision === 'string' && /^[a-f0-9]{64}$/.test(message.contentRevision)

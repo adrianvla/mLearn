@@ -1,3 +1,5 @@
+#[path = "support/words.rs"]
+mod words;
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
 use serde_json::{Value, json};
@@ -165,24 +167,13 @@ fn capture_return_restores_exact_context_and_rejects_changed_or_missing_source()
 fn target_capture_rejects_fabricated_senses_and_replays_without_its_language_package() {
     let dir = tempfile::tempdir().unwrap();
     let mut runtime = open(dir.path());
-    let analyzed = call(
-        &mut runtime,
-        json!({
-            "type":"invoke_plugin","pluginId":"org.mlearn.english",
-            "capability":"text.analyze.v1","input":{"texts":["child"]}
-        }),
-    );
-    let target = &analyzed["output"][0][0]["targets"][0];
-    let inspected = call(
-        &mut runtime,
-        json!({
-            "type":"inspect_target","packageId":"org.mlearn.english","targetId":target,"expectedRevision":null
-        }),
-    );
+    let analyzed = call(&mut runtime, words::read("org.mlearn.english", "child"));
+    let word = json!({"item": analyzed["output"]["found"][0][0]["items"][0]["item"], "seen": []});
+    let inspected = call(&mut runtime, words::look_up("org.mlearn.english", &word))["word"].clone();
     let command = json!({"commandId":"actual-target","distinct":false,"content":{
-        "packageId":"org.mlearn.english","targetId":inspected["entry"]["targetId"],
+        "packageId":"org.mlearn.english","targetId":word["item"],
         "packageRevision":inspected["packageRevision"],"sense":null,
-        "phrase":inspected["entry"]["headword"],"reading":"","meaning":inspected["entry"]["definition"],
+        "phrase":inspected["item"]["shown"][0]["v"],"reading":"","meaning":inspected["item"]["senses"][0]["definitions"][0],
         "context":"","notes":"","examples":[],"source":null,"attachments":[]
     }});
     let mut forged = command.clone();

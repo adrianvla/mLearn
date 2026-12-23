@@ -4,18 +4,16 @@ use crate::{
     Runtime,
     anki_connect::{Peer, PeerError},
     exchange_anki::{self, FieldMapping},
-    exchange_archive,
+    exchange_archive, exchange_knowledge,
     exchange_source::{Issues, Source, Staged, StagedMedia, io, media_kind, rejected, source_id},
-    exchange_knowledge,
-    exchange_v2,
     exchange_write::{ANKI_LABEL, ANKI_PROVIDER, import_items, now_ms, record},
     execution::Failure,
     guest_gate::GuestGate,
 };
 use mlearn_core::{
     AnkiPeer, AnkiSent, AnkiStatus, EXCHANGE_CHUNK, ExchangeCommand, ExchangeFormat, ExchangeGroup,
-    ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExternalStorageRef, MaterialId,
-    MaterialOrigin, Response,
+    ExchangeIssueReason, ExchangePreview, ExchangeProgress, ExchangeResult, ExternalStorageRef,
+    MaterialId, MaterialOrigin, Response,
 };
 use mlearn_language_host::CodePolicy;
 use std::{
@@ -24,17 +22,12 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-/// Kept source fields under the names the import preview reported them by: v2 card fields are
-/// grouped ("schedule", "dates"); other formats keep the learner's own field names.
-fn kept(format: ExchangeFormat, unmapped: &[String]) -> Vec<String> {
+/// The learner's own names for the kept source fields, each once.
+fn kept(unmapped: &[String]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for field in unmapped {
-        let name = match format {
-            ExchangeFormat::MlearnV2 => exchange_v2::subject(field),
-            ExchangeFormat::MlearnArchive | ExchangeFormat::Anki => field,
-        };
-        if !names.iter().any(|known| known == name) {
-            names.push(name.to_owned());
+        if !names.contains(field) {
+            names.push(field.clone());
         }
     }
     names
@@ -46,7 +39,9 @@ pub(crate) struct ExchangeOwner {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, Failure> {
-    mutex.lock().map_err(|_| Failure::Operation("Exchange lock poisoned".into()))
+    mutex
+        .lock()
+        .map_err(|_| Failure::Operation("Exchange lock poisoned".into()))
 }
 
 fn storage(error: mlearn_storage::StorageError) -> Failure {
@@ -63,7 +58,10 @@ fn peer_failure(error: PeerError) -> Failure {
 fn peer(runtime: &Arc<Mutex<Runtime>>) -> Result<(Peer, mlearn_core::AnkiSettings), PeerError> {
     let (settings, mobile) = {
         let guard = runtime.lock().map_err(|_| PeerError::NotRunning)?;
-        let settings = guard.store.anki_settings().map_err(|_| PeerError::NotConfigured)?;
+        let settings = guard
+            .store
+            .anki_settings()
+            .map_err(|_| PeerError::NotConfigured)?;
         (settings, guard.policy == CodePolicy::MobileBundled)
     };
     Ok((Peer::new(&settings, mobile)?, settings))
@@ -77,9 +75,23 @@ impl ExchangeOwner {
         command: ExchangeCommand,
     ) -> Result<Response, Failure> {
         let result = match command {
-            ExchangeCommand::Inspect { path } => ExchangeResult::Preview { preview: self.inspect(runtime, &path)? },
-            ExchangeCommand::Import { source, language, package_id, offset } => ExchangeResult::Progress {
-                progress: self.import(runtime, guest, &source, language.as_deref(), &package_id, offset)?,
+            ExchangeCommand::Inspect { path } => ExchangeResult::Preview {
+                preview: self.inspect(runtime, &path)?,
+            },
+            ExchangeCommand::Import {
+                source,
+                language,
+                package_id,
+                offset,
+            } => ExchangeResult::Progress {
+                progress: self.import(
+                    runtime,
+                    guest,
+                    &source,
+                    language.as_deref(),
+                    &package_id,
+                    offset,
+                )?,
             },
             ExchangeCommand::Release { source } => {
                 let mut staged = lock(&self.staged)?;
@@ -92,17 +104,29 @@ impl ExchangeOwner {
                 exported: crate::exchange_export::export(runtime, &path, format, now_ms())?,
             },
             ExchangeCommand::Origins { material_id } => ExchangeResult::Origins {
-                origins: lock(runtime)?.store.material_origins(&material_id).map_err(storage)?
-                    .into_iter().map(|origin| MaterialOrigin { kept: kept(origin.format, &origin.unmapped), ..origin })
+                origins: lock(runtime)?
+                    .store
+                    .material_origins(&material_id)
+                    .map_err(storage)?
+                    .into_iter()
+                    .map(|origin| MaterialOrigin {
+                        kept: kept(&origin.unmapped),
+                        ..origin
+                    })
                     .collect(),
             },
             ExchangeCommand::ReadAnki => ExchangeResult::AnkiSettings {
                 settings: lock(runtime)?.store.anki_settings().map_err(storage)?,
             },
             command @ ExchangeCommand::SaveAnki { .. } => ExchangeResult::AnkiSettings {
-                settings: lock(runtime)?.store.save_anki_settings(&command).map_err(storage)?,
+                settings: lock(runtime)?
+                    .store
+                    .save_anki_settings(&command)
+                    .map_err(storage)?,
             },
-            ExchangeCommand::CheckAnki => ExchangeResult::AnkiStatus { status: check(runtime)? },
+            ExchangeCommand::CheckAnki => ExchangeResult::AnkiStatus {
+                status: check(runtime)?,
+            },
             ExchangeCommand::PullAnki { package_id, offset } => ExchangeResult::Progress {
                 progress: pull(runtime, &package_id, offset)?,
             },
@@ -114,7 +138,11 @@ impl ExchangeOwner {
         Ok(Response::Exchange { result })
     }
 
-    fn inspect(&self, runtime: &Arc<Mutex<Runtime>>, path: &str) -> Result<ExchangePreview, Failure> {
+    fn inspect(
+        &self,
+        runtime: &Arc<Mutex<Runtime>>,
+        path: &str,
+    ) -> Result<ExchangePreview, Failure> {
         if path.is_empty() || path.len() > 4096 {
             return Err(rejected("Choose a file to import"));
         }
@@ -130,15 +158,23 @@ impl ExchangeOwner {
         let mut source = Source::open(path)?;
         let mut issues = Issues::default();
         let (format, (items, knowledge)) = if exchange_archive::is_archive(&mut source) {
-            (ExchangeFormat::MlearnArchive, exchange_archive::read(&mut source, directory.path(), &mut issues)?)
-        } else if exchange_v2::is_v2(&mut source) {
-            (ExchangeFormat::MlearnV2, exchange_v2::read(&mut source, directory.path(), &mut issues)?)
+            (
+                ExchangeFormat::MlearnArchive,
+                exchange_archive::read(&mut source, directory.path(), &mut issues)?,
+            )
         } else if exchange_anki::is_anki(&mut source) {
-            (ExchangeFormat::Anki, (exchange_anki::read(&mut source, directory.path(), &mut issues)?, Vec::new()))
+            (
+                ExchangeFormat::Anki,
+                (
+                    exchange_anki::read(&mut source, directory.path(), &mut issues)?,
+                    Vec::new(),
+                ),
+            )
         } else {
             return Err(rejected("This file is not a supported export"));
         };
-        let mut groups: BTreeMap<(Option<String>, Option<String>), (Vec<String>, u32)> = BTreeMap::new();
+        let mut groups: BTreeMap<(Option<String>, Option<String>), (Vec<String>, u32)> =
+            BTreeMap::new();
         for item in &items {
             groups
                 .entry((item.language.clone(), item.package_id.clone()))
@@ -147,7 +183,10 @@ impl ExchangeOwner {
                 .push(item.origin.clone());
         }
         for entry in &knowledge {
-            groups.entry((entry.language.clone(), entry.package_id.clone())).or_default().1 += 1;
+            groups
+                .entry((entry.language.clone(), entry.package_id.clone()))
+                .or_default()
+                .1 += 1;
         }
         let groups = {
             let guard = lock(runtime)?;
@@ -167,13 +206,22 @@ impl ExchangeOwner {
         let preview = ExchangePreview {
             source: id.clone(),
             format,
-            title: path.file_stem().map(|name| name.to_string_lossy().chars().take(128).collect()).unwrap_or_default(),
+            title: path
+                .file_stem()
+                .map(|name| name.to_string_lossy().chars().take(128).collect())
+                .unwrap_or_default(),
             groups,
             media: items.iter().map(|item| item.media.len() as u32).sum(),
             reviews: items.iter().map(|item| item.reviews.len() as u32).sum(),
             issues: issues.into_list(),
         };
-        *lock(&self.staged)? = Some(Staged { id, format, _directory: directory, items, knowledge });
+        *lock(&self.staged)? = Some(Staged {
+            id,
+            format,
+            _directory: directory,
+            items,
+            knowledge,
+        });
         Ok(preview)
     }
 
@@ -196,13 +244,22 @@ impl ExchangeOwner {
             .items
             .iter()
             .filter(|item| item.language.as_deref() == language)
-            .filter(|item| item.package_id.as_deref().is_none_or(|named| named == package_id))
+            .filter(|item| {
+                item.package_id
+                    .as_deref()
+                    .is_none_or(|named| named == package_id)
+            })
             .collect();
         let knowledge: Vec<_> = staged
             .knowledge
             .iter()
             .filter(|entry| entry.language.as_deref() == language)
-            .filter(|entry| entry.package_id.as_deref().is_none_or(|named| named == package_id))
+            .filter(|entry| {
+                entry
+                    .package_id
+                    .as_deref()
+                    .is_none_or(|named| named == package_id)
+            })
             .collect();
         // Items first, then the group's word knowledge, in one offset space.
         let items = group.len() as u32;
@@ -219,31 +276,56 @@ impl ExchangeOwner {
         let words = &knowledge[(offset.saturating_sub(items) as usize).min(until)..until];
         exchange_knowledge::import(runtime, guest, package_id, words, &mut tally, &mut issues)?;
         tally.issues = issues.into_list();
-        Ok(ExchangeProgress { processed: end, total, next: (end < total).then_some(end), tally })
+        Ok(ExchangeProgress {
+            processed: end,
+            total,
+            next: (end < total).then_some(end),
+            tally,
+        })
     }
 }
 
 fn check(runtime: &Arc<Mutex<Runtime>>) -> Result<AnkiStatus, Failure> {
-    let linked = lock(runtime)?.store.linked_count(ANKI_PROVIDER).map_err(storage)?;
+    let linked = lock(runtime)?
+        .store
+        .linked_count(ANKI_PROVIDER)
+        .map_err(storage)?;
     let peer = match peer(runtime).and_then(|(peer, _)| peer.status()) {
         Ok(peer) => peer,
         Err(PeerError::NotConfigured) => AnkiPeer::NotConfigured,
-        Err(error) => AnkiPeer::Unavailable { reason: error.reason().into() },
+        Err(error) => AnkiPeer::Unavailable {
+            reason: error.reason().into(),
+        },
     };
     Ok(AnkiStatus { peer, linked })
 }
 
-fn pull(runtime: &Arc<Mutex<Runtime>>, package_id: &str, offset: u32) -> Result<ExchangeProgress, Failure> {
+fn pull(
+    runtime: &Arc<Mutex<Runtime>>,
+    package_id: &str,
+    offset: u32,
+) -> Result<ExchangeProgress, Failure> {
     lock(runtime)?.installed_package(package_id)?;
     let (peer, settings) = peer(runtime).map_err(peer_failure)?;
     if settings.deck.is_empty() {
-        return Err(Failure::Protocol("anki_unconfigured", "Choose a deck".into()));
+        return Err(Failure::Protocol(
+            "anki_unconfigured",
+            "Choose a deck".into(),
+        ));
     }
     let ids = peer.note_ids(&settings.deck).map_err(peer_failure)?;
     let total = ids.len() as u32;
     let end = offset.saturating_add(EXCHANGE_CHUNK).min(total);
-    let notes = peer.notes(&ids[offset.min(end) as usize..end as usize]).map_err(peer_failure)?;
-    let optional = |name: &str| if name.is_empty() { Vec::new() } else { vec![name.to_owned()] };
+    let notes = peer
+        .notes(&ids[offset.min(end) as usize..end as usize])
+        .map_err(peer_failure)?;
+    let optional = |name: &str| {
+        if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![name.to_owned()]
+        }
+    };
     let mapping = FieldMapping {
         phrase: vec![settings.phrase_field.clone()],
         reading: optional(&settings.reading_field),
@@ -256,8 +338,12 @@ fn pull(runtime: &Arc<Mutex<Runtime>>, package_id: &str, offset: u32) -> Result<
     let mut counter = 0usize;
     for note in notes {
         let mut resolve = |name: &str| -> Result<Option<StagedMedia>, Failure> {
-            let Some(kind) = media_kind(name) else { return Ok(None) };
-            let Some(bytes) = peer.media(name).map_err(peer_failure)? else { return Ok(None) };
+            let Some(kind) = media_kind(name) else {
+                return Ok(None);
+            };
+            let Some(bytes) = peer.media(name).map_err(peer_failure)? else {
+                return Ok(None);
+            };
             counter += 1;
             let path: PathBuf = directory.path().join(counter.to_string());
             std::fs::write(&path, bytes).map_err(io)?;
@@ -267,34 +353,57 @@ fn pull(runtime: &Arc<Mutex<Runtime>>, package_id: &str, offset: u32) -> Result<
             items.push(item);
         }
     }
-    let records = items.iter().map(|item| record(item, ExchangeFormat::Anki, package_id, true));
+    let records = items
+        .iter()
+        .map(|item| record(item, ExchangeFormat::Anki, package_id, true));
     let mut tally = import_items(runtime, records, &mut issues)?;
     tally.issues = issues.into_list();
-    Ok(ExchangeProgress { processed: end, total, next: (end < total).then_some(end), tally })
+    Ok(ExchangeProgress {
+        processed: end,
+        total,
+        next: (end < total).then_some(end),
+        tally,
+    })
 }
 
-fn send(runtime: &Arc<Mutex<Runtime>>, after: Option<MaterialId>) -> Result<(AnkiSent, Option<MaterialId>), Failure> {
+fn send(
+    runtime: &Arc<Mutex<Runtime>>,
+    after: Option<MaterialId>,
+) -> Result<(AnkiSent, Option<MaterialId>), Failure> {
     let (peer, settings) = peer(runtime).map_err(peer_failure)?;
     if settings.deck.is_empty() || settings.note_type.is_empty() {
-        return Err(Failure::Protocol("anki_unconfigured", "Choose a deck and note type".into()));
+        return Err(Failure::Protocol(
+            "anki_unconfigured",
+            "Choose a deck and note type".into(),
+        ));
     }
     let page = lock(runtime)?
         .store
-        .unlinked_materials(ANKI_PROVIDER, after.as_ref().map(|id| id.0.as_str()), EXCHANGE_CHUNK)
+        .unlinked_materials(
+            ANKI_PROVIDER,
+            after.as_ref().map(|id| id.0.as_str()),
+            EXCHANGE_CHUNK,
+        )
         .map_err(storage)?;
     let mut issues = Issues::default();
     let mut sent = 0;
     for material in &page {
         let content = &material.content;
         let mut fields = BTreeMap::from([(settings.phrase_field.clone(), content.phrase.clone())]);
-        for (field, value) in [(&settings.reading_field, &content.reading), (&settings.meaning_field, &content.meaning)] {
+        for (field, value) in [
+            (&settings.reading_field, &content.reading),
+            (&settings.meaning_field, &content.meaning),
+        ] {
             if !field.is_empty() {
                 fields.insert(field.clone(), value.clone());
             }
         }
         match peer.add(&settings, fields) {
             Ok(note) => {
-                let provider = ExternalStorageRef { provider_id: ANKI_PROVIDER.into(), label: ANKI_LABEL.into() };
+                let provider = ExternalStorageRef {
+                    provider_id: ANKI_PROVIDER.into(),
+                    label: ANKI_LABEL.into(),
+                };
                 lock(runtime)?
                     .store
                     .record_membership(&material.id, &provider, &note.to_string())
@@ -302,11 +411,22 @@ fn send(runtime: &Arc<Mutex<Runtime>>, after: Option<MaterialId>) -> Result<(Ank
                 sent += 1;
             }
             Err(PeerError::Rejected) => {
-                issues.add(ExchangeIssueReason::Rejected, &content.phrase.chars().take(60).collect::<String>());
+                issues.add(
+                    ExchangeIssueReason::Rejected,
+                    &content.phrase.chars().take(60).collect::<String>(),
+                );
             }
             Err(error) => return Err(peer_failure(error)),
         }
     }
-    let next = (page.len() as u32 == EXCHANGE_CHUNK).then(|| page.last().map(|m| m.id.clone())).flatten();
-    Ok((AnkiSent { sent, issues: issues.into_list() }, next))
+    let next = (page.len() as u32 == EXCHANGE_CHUNK)
+        .then(|| page.last().map(|m| m.id.clone()))
+        .flatten();
+    Ok((
+        AnkiSent {
+            sent,
+            issues: issues.into_list(),
+        },
+        next,
+    ))
 }

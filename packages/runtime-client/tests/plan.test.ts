@@ -14,7 +14,7 @@ function coverage(): ScopeCoverage {
     ],
     distinctTargets: 12, overlappingTargets: 4,
     requirements: [{ requirement: 'package:r', label: 'R', capability: 'package:meaning', unavailableGroups: ['package:b'],
-      counts: { supported: 1, weak: 1, unmeasured: 9, claimedKnown: 1, claimedUnknown: 0 } }],
+      counts: { known: 1, inferredKnown: 1, inferredUnknown: 1, unknown: 0, untracked: 9 } }],
     assessments: [{ assessment: 'package:check', label: 'Check', timeLimitSeconds: 300, grading: 'self_graded', checkedOptions: 4, items: 10, unavailable: null }],
     limits: [{ kind: 'not_official', provenance: 'community_list' }, { kind: 'unavailable_group', group: 'package:b', label: 'B' }],
   };

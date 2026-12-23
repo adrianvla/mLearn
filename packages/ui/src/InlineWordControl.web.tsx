@@ -2,7 +2,7 @@ import { useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
 import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
 import { PronunciationReading } from './PronunciationReading';
-import { wordColor } from './wordColor';
+import { isKnown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
 import { wordSurface } from './primitives/Surface';
 import { interactionFeedback } from './primitives/Capability';
@@ -24,7 +24,7 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
     const color = coloring ? wordColor(coloring, presentation, status,
         { text: neutral, page: content ? theme.colors.surface : theme.media.panel }) ?? neutral
-        : status === 'claimed_known' || status === 'assessed_known' ? content ? theme.feedback.success : theme.media.success : neutral;
+        : isKnown(status) ? content ? theme.feedback.success : theme.media.success : neutral;
     return <span style={{
         display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,

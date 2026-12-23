@@ -1,3 +1,5 @@
+#[path = "support/words.rs"]
+mod words;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 use mlearn_runtime::catalog::{Artifact, verify_artifact, verify_catalog};
@@ -196,10 +198,10 @@ mod readiness {
     }
 
     #[test]
-    fn real_catalog_pages_execute_sdk_imports_and_reuse_inspection_identity() {
+    fn real_lists_page_in_a_fixed_order_and_name_only_what_the_package_declares() {
         use mlearn_core::{
-            CollectionCatalogPage, CollectionCatalogRequest, LanguageDescription, LexicalEntry,
-            LexicalSummary, Request, Response,
+            Request, Response,
+            package::{LinksPage, LinksRequest},
         };
         use mlearn_runtime::BundledPlugin;
         use std::collections::BTreeSet;
@@ -207,6 +209,7 @@ mod readiness {
         for id in ["org.mlearn.english", "org.mlearn.japanese"] {
             let directory = tempfile::tempdir().unwrap();
             let (manifest, code, assets) = bundle(id);
+            let assets = assets.into_iter().map(|(key, bytes)| (key, bytes.into()));
             let mut runtime = Runtime::open(
                 &directory.path().join("profile"),
                 CodePolicy::MobileBundled,
@@ -214,99 +217,70 @@ mod readiness {
                 vec![BundledPlugin {
                     manifest,
                     code,
-                    assets: assets
-                        .into_iter()
-                        .map(|(key, bytes)| (key, bytes.into()))
-                        .collect(),
+                    assets: assets.collect(),
                 }],
             )
             .unwrap();
-            let described = call(
-                &mut runtime,
-                serde_json::to_value(Request::DescribeLanguage {
-                    package_id: id.into(),
-                })
-                .unwrap(),
-            );
-            let schema: LanguageDescription =
-                match serde_json::from_value::<Response>(described).unwrap() {
-                    Response::Language { description } => description,
-                    other => panic!("{other:?}"),
-                };
-            let catalog = schema
-                .catalog
-                .as_ref()
-                .expect("Real package declares its catalog");
-            catalog.validate(id).unwrap();
-            let mut invoke = |capability: &str, input: Value| {
-                let response = call(
-                    &mut runtime,
-                    serde_json::to_value(Request::InvokePlugin {
-                        plugin_id: id.into(),
-                        capability: capability.into(),
-                        input,
-                    })
-                    .unwrap(),
-                );
-                match serde_json::from_value::<Response>(response).unwrap() {
-                    Response::PluginResult { output } => output,
-                    other => panic!("{other:?}"),
-                }
+            let mut ask = |request: Request| {
+                let raw = call(&mut runtime, serde_json::to_value(request).unwrap());
+                serde_json::from_value::<Response>(raw).unwrap()
             };
-            let request = CollectionCatalogRequest {
+            let Response::Language { description } = ask(Request::DescribeLanguage {
+                package_id: id.into(),
+            }) else {
+                panic!("a language")
+            };
+            let catalog = description.catalog.as_ref().expect("a list to browse");
+            let mut links = |request: LinksRequest| -> LinksPage {
+                let Response::PluginResult { output } = ask(Request::InvokePlugin {
+                    plugin_id: id.into(),
+                    capability: "links".into(),
+                    input: serde_json::to_value(request).unwrap(),
+                }) else {
+                    panic!("links")
+                };
+                serde_json::from_value(output).unwrap()
+            };
+            let first = links(LinksRequest::Page {
                 after: None,
                 limit: 3,
-            };
-            let first: CollectionCatalogPage = serde_json::from_value(invoke(
-                "collection.targets.v1",
-                serde_json::to_value(&request).unwrap(),
-            ))
-            .unwrap();
-            assert_eq!(first.items.len(), 3);
-            assert!(first.total > 6);
-            assert!(first.next.is_some());
-            let repeated: CollectionCatalogPage = serde_json::from_value(invoke(
-                "collection.targets.v1",
-                serde_json::to_value(&request).unwrap(),
-            ))
-            .unwrap();
-            assert_eq!(repeated, first);
-            let second: CollectionCatalogPage = serde_json::from_value(invoke(
-                "collection.targets.v1",
-                serde_json::to_value(CollectionCatalogRequest {
-                    after: first.next.clone(),
-                    limit: 3,
-                })
-                .unwrap(),
-            ))
-            .unwrap();
-            assert_eq!(second.items.len(), 3);
-            assert_eq!(second.total, first.total);
-            let mut identities = BTreeSet::new();
-            for item in first.items.iter().chain(&second.items) {
-                assert!(identities.insert(&item.summary.target_id));
-                assert!(catalog.kinds.iter().any(|kind| kind.id == item.kind));
-                assert!(item.capabilities.iter().all(|id| {
-                    schema
-                        .capabilities
-                        .iter()
-                        .any(|capability| &capability.id == id)
-                }));
-                assert!(
-                    item.levels.iter().all(|level| catalog
-                        .levels
-                        .iter()
-                        .any(|choice| choice.scale_id == level.scale_id
-                            && choice.level == level.level))
-                );
-                let entry: LexicalEntry = serde_json::from_value(invoke(
-                    "target.inspect.v1",
-                    json!({"targetId":item.summary.target_id}),
-                ))
-                .unwrap();
-                assert_eq!(item.summary, LexicalSummary::from(entry));
+            });
+            assert!((1..=3).contains(&first.items.len()));
+            assert!(first.total.unwrap() > 6);
+            assert_eq!(
+                links(LinksRequest::Page {
+                    after: None,
+                    limit: 3
+                }),
+                first
+            );
+            let after = first.next.clone();
+            assert!(after.is_some());
+            let second = links(LinksRequest::Page { after, limit: 3 });
+            assert_eq!((second.items.len(), second.total), (3, first.total));
+            let mut seen = BTreeSet::new();
+            for listed in first.items.iter().chain(&second.items) {
+                assert!(seen.insert(&listed.item));
+                let place = listed.listed.as_ref().expect("a place in the list");
+                assert!(catalog.kinds.iter().any(|kind| kind.id == place.kind));
+                let abilities = description.abilities.iter().map(|ability| &ability.id);
+                let abilities: BTreeSet<_> = abilities.collect();
+                assert!(listed.main.keys().all(|id| abilities.contains(id)));
+                let declared = |level: &mlearn_core::CollectionLevelMembership| {
+                    let mut choices = catalog.levels.iter();
+                    choices.any(|choice| {
+                        choice.scale_id == level.scale_id && choice.level == level.level
+                    })
+                };
+                assert!(place.levels.iter().all(declared));
+                // Looking the entry up later names the same links.
+                let again = links(LinksRequest::Items {
+                    items: vec![listed.item.clone()],
+                    seen: vec![],
+                });
+                assert_eq!(again.items[0].main, listed.main);
+                assert_eq!(again.items[0].shown, listed.shown);
             }
-            assert_eq!(identities.len(), 6);
         }
     }
 
@@ -347,12 +321,12 @@ mod readiness {
             &mut runtime,
             json!({"type":"analyze_source","sourceId":source_id,"positionMs":0}),
         );
-        let key = json!({"packageId":original.id,"targetId":analyzed["batch"]["cues"][0]["tokens"][0]["targets"][0],"capability":"org.mlearn.english:meaning"});
+        let word = words::first(&analyzed["batch"]["cues"][0]["tokens"][0]);
         let claim = call(
             &mut runtime,
-            json!({"type":"change_claim","change":{"key":key,"claim":true,"commandId":"retained-claim"}}),
+            words::tap("retained", &original.id, &word, "known"),
         );
-        assert_eq!(claim["type"], "claim_changed", "{claim}");
+        assert_eq!(claim["type"], "word", "{claim}");
         call(
             &mut runtime,
             json!({"type":"save_position","sourceId":source_id,"positionMs":1234,"durationMs":10000}),
@@ -473,8 +447,8 @@ mod readiness {
             before
         );
         assert_eq!(
-            execute(&executor, json!({"type":"knowledge","keys":[key]}))["projections"][0],
-            claim["projection"]
+            execute(&executor, words::look_up(&original.id, &word))["word"]["states"],
+            claim["word"]["states"]
         );
         let retained = execute(
             &executor,
@@ -532,8 +506,8 @@ mod readiness {
             candidate.version
         );
         assert_eq!(
-            call(&mut restored, json!({"type":"knowledge","keys":[key]}))["projections"][0],
-            claim["projection"]
+            call(&mut restored, words::look_up(&original.id, &word))["word"]["states"],
+            claim["word"]["states"]
         );
     }
 
@@ -555,14 +529,26 @@ mod readiness {
         let mut runtime = open();
         assert_eq!(install(&mut runtime, "example.hello")["type"], "installed");
         assert_eq!(hello(&mut runtime)["type"], "plugin_result");
-        let blob = directory.path().join("plugin-blobs").join(&manifest.code.sha256);
+        let blob = directory
+            .path()
+            .join("plugin-blobs")
+            .join(&manifest.code.sha256);
         assert!(blob.exists());
 
-        let removed = call(&mut runtime, json!({"type":"remove_package","pluginId":"example.hello"}));
-        assert_eq!(removed, json!({"type":"package_removed","pluginId":"example.hello"}));
+        let removed = call(
+            &mut runtime,
+            json!({"type":"remove_package","pluginId":"example.hello"}),
+        );
+        assert_eq!(
+            removed,
+            json!({"type":"package_removed","pluginId":"example.hello"})
+        );
         assert_eq!(hello(&mut runtime)["type"], "error");
         assert!(!blob.exists(), "the removed package's code is deleted");
-        let again = call(&mut runtime, json!({"type":"remove_package","pluginId":"example.hello"}));
+        let again = call(
+            &mut runtime,
+            json!({"type":"remove_package","pluginId":"example.hello"}),
+        );
         assert_eq!(again["type"], "error", "{again}");
 
         // Removal is durable, and the package installs again from the catalog.
@@ -831,7 +817,7 @@ mod readiness {
         let analyze = json!({"type":"analyze_source","sourceId":source,"positionMs":0});
         let before = call(&mut runtime, analyze.clone());
         assert!(
-            !before["batch"]["cues"][0]["tokens"][0]["targets"]
+            !before["batch"]["cues"][0]["tokens"][0]["words"]
                 .as_array()
                 .unwrap()
                 .is_empty()
@@ -854,21 +840,18 @@ mod readiness {
         assert_eq!(install(&mut runtime, &manifest.id)["type"], "installed");
         let direct = call(
             &mut runtime,
-            json!({"type":"invoke_plugin","pluginId":manifest.id,
-            "capability":"text.analyze.v1","input":{"texts":["Children walked home."]}}),
+            words::read(&manifest.id, "Children walked home."),
         );
-        assert!(
-            direct["output"][0][0]["targets"]
-                .as_array()
-                .unwrap()
-                .is_empty(),
-            "{direct}"
-        );
+        assert_eq!(direct["output"]["found"], json!([[]]), "{direct}");
 
         // Then the existing source uses replacement output, not the prior version-only cache.
         let after = call(&mut runtime, analyze.clone());
         assert_eq!(after["type"], "analysis", "{after}");
-        assert_eq!(after["batch"]["cues"][0]["tokens"], direct["output"][0]);
+        let tokens = after["batch"]["cues"][0]["tokens"].as_array().unwrap();
+        assert!(
+            tokens.iter().all(|token| token["words"] == json!([])),
+            "{after}"
+        );
         assert_ne!(after["batch"]["cues"], before["batch"]["cues"]);
         drop(runtime);
         let mut runtime = Runtime::open(

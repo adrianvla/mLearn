@@ -1,5 +1,5 @@
 //! Native-owned Review admission, exposure and retrospective self-report.
-use crate::{AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor};
+use crate::{AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor, history::LinkEnd};
 use serde::{Deserialize, Serialize};
 
 macro_rules! identity {
@@ -55,7 +55,9 @@ record!(ReviewTarget {
     id: String,
     label: String,
     mnemonic: Option<String>,
-    key: Option<KnowledgeKey>
+    /// What this part tests, and the ability that link stands for, if it stands for one.
+    link: LinkEnd,
+    ability: Option<String>
 });
 
 record!(ReviewProbe {
@@ -65,7 +67,7 @@ record!(ReviewProbe {
     cue: String,
     answer: String,
     targets: Vec<ReviewTarget>,
-    supplied: Vec<KnowledgeKey>,
+    supplied: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>
 });
 
@@ -124,6 +126,8 @@ record!(ReviewAdmission {
     package_id: String,
     package_version: String,
     package_revision: String,
+    /// The item of the package it asks about, if it is about one.
+    item: Option<String>,
     probe: ReviewProbe,
     source: Option<SourceAnchor>,
     scheduler_version: u32,
@@ -132,9 +136,24 @@ record!(ReviewAdmission {
     task: Option<crate::TaskContract>
 });
 
+impl ReviewAdmission {
+    /// The name the predictor, Progress and assignments still use for what a part tests.
+    #[must_use]
+    pub fn listed_key(&self, target: &ReviewTarget) -> Option<KnowledgeKey> {
+        let item = match &self.subject {
+            ReviewSubject::Target { target_id } => Some(target_id),
+            ReviewSubject::Material { .. } => self.item.as_ref(),
+        };
+        Some(KnowledgeKey {
+            package_id: self.package_id.clone(),
+            target_id: item?.clone(),
+            capability: target.ability.clone()?,
+        })
+    }
+}
+
 // The question projection never contains validator rules or results.
 record!(ReviewTask {
-    revision: u32,
     response_spec: crate::ResponseSpec,
     attribution: String,
     limitations: String
@@ -144,7 +163,7 @@ record!(ReviewCapture {
     id: ReviewCaptureId,
     response: crate::TaskResponse,
     conditions: ReviewConditions,
-    feedback: Option<crate::ValidationOutput>
+    feedback: Option<crate::package::CheckResult>
 });
 
 record!(PracticeItem {
@@ -241,7 +260,10 @@ impl ReviewMode {
     /// Every drawn assessment item in queue order.
     #[must_use]
     pub fn assessment_items(sections: &[crate::AssessmentDraw]) -> Vec<TargetPracticeItem> {
-        sections.iter().flat_map(|draw| draw.items.iter().cloned()).collect()
+        sections
+            .iter()
+            .flat_map(|draw| draw.items.iter().cloned())
+            .collect()
     }
 }
 
@@ -301,7 +323,7 @@ record!(ReviewEncounter {
     cue: String,
     answer: Option<String>,
     targets: Vec<ReviewTarget>,
-    supplied: Vec<KnowledgeKey>,
+    supplied: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>,
     source: Option<SourceAnchor>,
     conditions: ReviewConditions,

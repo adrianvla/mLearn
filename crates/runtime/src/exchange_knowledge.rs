@@ -6,14 +6,14 @@ use crate::{
     exchange_source::{Issues, StagedKnowledge},
     exchange_write::now_ms,
     execution::{Cancellation, Failure},
+    guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
 };
 use mlearn_core::{AnalyzedToken, ExchangeIssueReason, ExchangeTally, ImportedKnowledgeStatus};
 use mlearn_storage::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
-use serde_json::json;
 use std::sync::Mutex;
 
-const ANALYZE: &str = "text.analyze.v1";
+const ANALYZE: &str = "read";
 /// The package analyzer's own batch bound.
 const BATCH: usize = 16;
 
@@ -26,18 +26,13 @@ fn poisoned() -> Failure {
 fn targets(word: &str, tokens: &[AnalyzedToken]) -> Vec<String> {
     let mut words = tokens.iter().filter(|token| token.text.chars().any(char::is_alphanumeric));
     match (words.next(), words.next()) {
-        (Some(token), None) if token.text == word => token.targets.iter().take(64).cloned().collect(),
+        (Some(token), None) if token.text == word => token.words.iter().take(64).map(|word| word.item.to_string()).collect(),
         _ => Vec::new(),
     }
 }
 
-fn analyze(package: &crate::Installed, cancellation: &Cancellation, words: &[&str]) -> Result<Vec<Vec<AnalyzedToken>>, Failure> {
-    let output = cancellation.invoke(package, ANALYZE, json!({ "texts": words }))?;
-    let tokens: Vec<Vec<AnalyzedToken>> = serde_json::from_value(output).map_err(|error| Failure::Operation(error.to_string()))?;
-    if tokens.len() != words.len() {
-        return Err(Failure::Operation("Analysis result does not match its input".into()));
-    }
-    Ok(tokens)
+fn analyze(work: &LanguageWork, words: &[&str]) -> Result<Vec<Vec<AnalyzedToken>>, Failure> {
+    words.iter().map(|word| work.analyze_span(word)).collect()
 }
 
 /// The annotation capability and each word's candidate targets. A batch the analyzer refuses is
@@ -56,14 +51,15 @@ fn resolve(runtime: &Mutex<Runtime>, guest: &GuestGate, package_id: &str, words:
     if !package.manifest.capabilities.iter().any(|name| name == ANALYZE) {
         return Ok((capability, vec![Vec::new(); words.len()]));
     }
+    let work = LanguageWork { package, cancellation, action: LanguageAction::Describe };
     let mut resolved = Vec::with_capacity(words.len());
     for batch in words.chunks(BATCH) {
-        match analyze(&package, &cancellation, batch) {
+        match analyze(&work, batch) {
             Ok(tokens) => resolved.extend(batch.iter().zip(&tokens).map(|(word, tokens)| targets(word, tokens))),
             Err(Failure::Busy) => return Err(Failure::Busy),
             Err(_) => {
                 for word in batch {
-                    match analyze(&package, &cancellation, &[word]) {
+                    match analyze(&work, &[word]) {
                         Ok(tokens) => resolved.push(targets(word, &tokens[0])),
                         Err(Failure::Busy) => return Err(Failure::Busy),
                         Err(_) => resolved.push(Vec::new()),

@@ -509,3 +509,16 @@ fn malformed_events_are_refused_with_a_reason() {
         malformed(&needs(json!(name)).to_string());
     }
 }
+
+#[test]
+fn an_event_that_could_not_be_read_again_is_not_written() {
+    let right = part(LINK, "right", "check");
+    let answer = answer(&stamp("A", 1, 0), &json!([]), &json!([right]));
+    let mut event = Event::parse(&answer.to_string()).unwrap();
+    assert!(Event::parse(&event.to_text().unwrap()).is_ok());
+    let Event::Answer(answer) = &mut event else {
+        panic!("an answer")
+    };
+    answer.parts[0].raw = Some(json!({"quality": null}));
+    assert_eq!(event.to_text(), Err(Refused::Null));
+}

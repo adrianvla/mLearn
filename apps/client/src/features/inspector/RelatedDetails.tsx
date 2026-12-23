@@ -1,0 +1,132 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { StyleSheet } from 'react-native-unistyles';
+import type { RelatedBridge, RelatedPage, Word } from '@mlearn/contracts';
+import type { RuntimeClient } from '@mlearn/runtime-client';
+import { Button } from '@mlearn/ui/button';
+import { Row } from '@mlearn/ui/layout';
+import { Text } from '@mlearn/ui/text';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { failure, type Failure } from '../failure';
+import { divider } from '@mlearn/ui/surface';
+import { knowledgeState } from './knowledgeState';
+import { meaning, title } from './word';
+
+type Props = {
+    readonly client: RuntimeClient;
+    readonly packageId: string;
+    readonly targetId: string;
+    readonly packageRevision: string;
+    readonly onInspectTarget: (targetId: string) => void;
+};
+
+/** Scope changes remount the bounded presentation before old content can be used. */
+export function RelatedDetails(props: Props) {
+    return <RelatedDetailsBody key={JSON.stringify([props.packageId, props.targetId, props.packageRevision])} {...props} />;
+}
+
+/** The items of a page under the reasons they are there, in the order the package gives them. */
+function reasons(page: RelatedPage) {
+    const groups = new Map<string, { readonly word: Word; readonly bridge: RelatedBridge }[]>();
+    for (const bridge of page.bridges) {
+        const word = page.related.find(({ item }) => item.links.some(({ link }) => bridge.to.startsWith(`${link}>`)));
+        if (word) groups.set(bridge.label, [...groups.get(bridge.label) ?? [], { word, bridge }]);
+    }
+    return [...groups];
+}
+
+function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onInspectTarget }: Props) {
+    const [page, setPage] = useState<RelatedPage | null>(null);
+    const [pending, setPending] = useState(true);
+    const [error, setError] = useState<Failure | null>(null);
+    const [stopped, setStopped] = useState(false);
+    const [showSources, setShowSources] = useState(false);
+    const operation = useRef<AbortController | null>(null);
+    const retry = useRef<string | null>(null);
+    async function load(after: string | null) {
+        if (operation.current) return;
+        const owner = new AbortController();
+        operation.current = owner;
+        retry.current = after;
+        setPending(true); setError(null); setStopped(false);
+        try {
+            const value = await client.related({
+                word: { packageId, item: targetId, expectedRevision: packageRevision, seen: [] }, after,
+            }, owner.signal);
+            if (operation.current === owner) setPage(value);
+        } catch (cause) {
+            if (operation.current !== owner) return;
+            setError(failure(cause, 'Related words couldn’t be loaded.'));
+        } finally {
+            if (operation.current === owner) { operation.current = null; setPending(false); }
+        }
+    }
+    useLayoutEffect(() => {
+        setPage(null);
+        void load(null);
+        return () => { operation.current?.abort(); operation.current = null; };
+    }, [client, packageId, targetId, packageRevision]);
+    return <View style={styles.stack} testID="related-details">
+        <Row>
+            <Text tone="media" variant="inspectionBody" accessibilityRole="header">Related entities</Text>
+            <Button label="Graph sources" variant="disclosure" surface="media" size="compact"
+                icon={showSources ? 'chevronDown' : 'chevronRight'}
+                accessibilityState={{ expanded: showSources }}
+                onPress={() => setShowSources(value => !value)} />
+        </Row>
+        {page ? <>
+            <Facts word={page.word} showSources={showSources} />
+            {!page.related.length ? <Text tone="media">No relations on this page.</Text> : null}
+            {reasons(page).map(([label, members]) => <View key={label} style={styles.stack} testID="related-reason">
+                <Text tone="media" variant="inspectionBody" accessibilityRole="header">{label}</Text>
+                {members.map(({ word, bridge }) => {
+                    const state = knowledgeState(word.states.find(({ link }) => link === bridge.to)?.state);
+                    return <View key={`${bridge.from} ${bridge.to}`} style={styles.relation} testID="related-item">
+                        <Text tone="media" selectable>{title(word.item)}</Text>
+                        <Text tone="media" muted variant="caption" selectable>{meaning(word.item) || word.item.label}</Text>
+                        {state ? <Text tone="media" variant="caption">{state.label}</Text> : null}
+                        <Facts word={word} showSources={showSources} />
+                        <Button label={`Inspect ${title(word.item)}`} variant="media" size="compact"
+                            onPress={() => onInspectTarget(word.item.item)} />
+                    </View>;
+                })}
+            </View>)}
+        </> : null}
+        {pending ? <Text tone="media" accessibilityLiveRegion="polite">Loading related entities…</Text> : null}
+        {stopped ? <Text tone="media" accessibilityLiveRegion="polite">Related-entity loading stopped.</Text> : null}
+        {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
+            <Button label="Retry" accessibilityLabel="Retry relations" variant="media" size="compact" disabled={pending}
+                onPress={() => void load(retry.current)} />
+        </FailureNotice> : null}
+        <Row>
+            {pending ? <Button label="Stop loading relations" variant="media" size="compact" onPress={() => {
+                // Cancel only this read, not unrelated Inspector/source work.
+                operation.current?.abort();
+                operation.current = null; setPending(false); setStopped(true);
+            }} /> : null}
+            <Button label="Refresh relations" variant="media" size="compact" disabled={pending}
+                onPress={() => void load(null)} />
+            {page?.next ? <Button label="Next relations" variant="media" size="compact" disabled={pending || !!error}
+                onPress={() => void load(page.next)} /> : null}
+        </Row>
+    </View>;
+}
+
+/** What the package tells about an item, in its own words. */
+function Facts({ word, showSources }: { readonly word: Word; readonly showSources: boolean }) {
+    return <>
+        {word.item.facts?.map(fact => <View key={fact.label} style={styles.stack}>
+            <Text tone="media" selectable>{fact.label}: {fact.values.join(', ')}</Text>
+            {showSources ? <Text tone="media" muted variant="caption" selectable>{fact.attribution}</Text> : null}
+        </View>)}
+        {showSources ? <Text tone="media" muted variant="caption" selectable>{word.item.attribution}</Text> : null}
+    </>;
+}
+
+// Inspector's body owns scrolling; wrapping children never create a second viewport.
+const styles = StyleSheet.create(theme => ({
+    stack: { gap: theme.spacing.small, minWidth: 0, maxWidth: '100%',
+        _web: { overflowWrap: 'anywhere' } },
+    relation: { gap: theme.spacing.small, minWidth: 0, maxWidth: '100%',
+        ...divider(theme, 'top', 'media'), paddingTop: theme.spacing.small },
+}));

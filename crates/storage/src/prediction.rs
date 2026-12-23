@@ -46,10 +46,34 @@ impl<'a> Series<'a> {
             .optional()?.map(|json| serde_json::from_str(&json)).transpose().map_err(Into::into)
     }
 
-    fn replay(&self, db: &Connection, incompatible: bool) -> Result<Option<(RetrievalCheckpoint, PredictionHistory)>, StorageError> {
-        if self.archived(db)? {
-            return self.exact(db);
+    /// Every answer of the series in the order it was given, wherever it arrived from.
+    fn exact(&self, db: &Connection) -> Result<Option<(RetrievalCheckpoint, PredictionHistory)>, StorageError> {
+        let mut statement = db.prepare_cached(
+            "SELECT a.created_at,o.assessed,coalesce(json_type(a.response,'$.captureId')='text',0)
+             FROM review_observations o JOIN review_attempts a ON a.id=o.attempt_id
+             JOIN review_encounters e ON e.id=a.encounter_id
+             JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id
+             WHERE o.package_id=?1 AND o.target_id=?2 AND o.capability=?3
+               AND o.assessed IS NOT NULL AND a.active=1
+               AND json_extract(w.admission,'$.packageRevision')=?4
+               AND json_extract(w.admission,'$.probe.direction')=?5
+               AND json_extract(w.admission,'$.probe.contractVersion')=?6
+             ORDER BY a.created_at,a.sequence,o.row_id",
+        )?;
+        let mut rows = statement.query(self.params())?;
+        let mut state = None;
+        while let Some(row) = rows.next()? {
+            let observation = RetrievalObservation { at: row.get(0)?, fluent: row.get(1)?, validated: row.get(2)? };
+            // Match the persisted numeric boundary between ordinary writes.
+            state = match retrieval_checkpoint(&[observation], state, false) {
+                Some((next, _)) => Some(serde_json::from_slice(&serde_json::to_vec(&next)?)?),
+                None => None,
+            };
         }
+        Ok(state.map(|state| (state, PredictionHistory::RetainedReplay)))
+    }
+
+    fn replay(&self, db: &Connection, incompatible: bool) -> Result<Option<(RetrievalCheckpoint, PredictionHistory)>, StorageError> {
         // Only qualifying rows can inform the posterior. The extra row witnesses truncation.
         let mut statement = db.prepare_cached(
             "SELECT a.created_at,o.assessed,json_type(a.response,'$.captureId')='text'

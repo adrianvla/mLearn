@@ -28,10 +28,10 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     );
     let token = &analysis["batch"]["cues"][0]["tokens"][0];
     assert_eq!(token["text"], "Children");
-    assert!(token["targets"][0].is_string());
+    assert!(token["words"][0]["item"].is_string());
     let material = create(&mut runtime, "saved", "Children", "young people");
     let mut content = material["content"].clone();
-    content["targetId"] = token["targets"][0].clone();
+    content["targetId"] = token["words"][0]["item"].clone();
     content["packageRevision"] = analysis["batch"]["packageRevision"].clone();
     call(
         &mut runtime,
@@ -69,13 +69,8 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     // Evidence inspection consumes the same actual admitted target and source,
     // and remains readable after the executable package is unavailable.
     let session = &started["commit"]["session"];
-    let key = session["encounter"]["targets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|target| !target["key"].is_null())
-        .unwrap()["key"]
-        .clone();
+    let key = json!({"packageId":"org.mlearn.english","targetId":content["targetId"],
+        "capability":session["encounter"]["targets"][0]["ability"]});
     let revealed = mutate(
         &mut runtime,
         session,
@@ -90,12 +85,6 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
         "submit",
         json!({"response":response(&revealed)}),
     );
-    call(
-        &mut runtime,
-        json!({"type":"change_claim","change":{
-            "key":key,"claim":true,"commandId":"claim-evidence"
-        }}),
-    );
     let evidence = call(
         &mut runtime,
         json!({"type":"knowledge_evidence","query":{
@@ -105,7 +94,6 @@ fn source_override_requires_the_saved_canonical_target_not_just_valid_source_coo
     let projection = call(&mut runtime, json!({"type":"knowledge","keys":[key]}));
     assert_eq!(evidence["type"], "knowledge_evidence");
     assert_eq!(evidence["page"]["projection"], projection["projections"][0]);
-    assert_eq!(evidence["page"]["projection"]["claim"], true);
     assert_eq!(evidence["page"]["projection"]["prediction"], Value::Null);
     assert_eq!(
         evidence["page"]["observations"].as_array().unwrap().len(),

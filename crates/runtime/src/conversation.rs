@@ -79,7 +79,7 @@ impl Runtime {
                 .manifest
                 .capabilities
                 .iter()
-                .any(|value| value == "text.analyze.v1")
+                .any(|value| value == "read")
             {
                 return Err(Failure::Operation(
                     "The selected package does not analyze text".into(),

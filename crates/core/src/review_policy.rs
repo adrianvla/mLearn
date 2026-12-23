@@ -15,7 +15,7 @@ pub fn review_compatible(probe: &ReviewProbe) -> bool {
         || probe.answer.len() > 16_384
         || probe.targets.is_empty()
         || probe.targets.len() > 32
-        || probe.supplied.len() > 64
+        || probe.supplied.len() > 512
     {
         return false;
     }
@@ -44,16 +44,11 @@ pub fn review_compatible(probe: &ReviewProbe) -> bool {
         {
             return false;
         }
-        if let Some(key) = &target.key {
-            let identity = (&key.package_id, &key.target_id, &key.capability);
-            if key.package_id.is_empty()
-                || key.target_id.is_empty()
-                || key.capability.is_empty()
-                || !tested.insert(identity)
-                || probe.supplied.iter().any(|supplied| supplied == key)
-            {
-                return false;
-            }
+        if !tested.insert(&target.link)
+            || probe.supplied.contains(&target.link)
+            || target.ability.as_ref().is_some_and(String::is_empty)
+        {
+            return false;
         }
     }
     true
@@ -93,14 +88,10 @@ pub fn review_schedule(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AuthoredMediaId, KnowledgeKey, ReviewTarget};
+    use crate::{AuthoredMediaId, ReviewTarget, history::LinkEnd};
 
-    fn key(capability: &str) -> KnowledgeKey {
-        KnowledgeKey {
-            package_id: "third.party".into(),
-            target_id: "stable:target".into(),
-            capability: capability.into(),
-        }
+    fn link(ability: &str) -> LinkEnd {
+        LinkEnd::parse(&format!("third.party:target/{ability}>end")).unwrap()
     }
 
     fn probe() -> ReviewProbe {
@@ -114,9 +105,10 @@ mod tests {
                 id: "meaning-row".into(),
                 label: "Meaning".into(),
                 mnemonic: Some("m".into()),
-                key: Some(key("package.meaning")),
+                link: link("meaning"),
+                ability: Some("package.meaning".into()),
             }],
-            supplied: vec![key("package.written")],
+            supplied: vec![link("written")],
             required_media: None,
         }
     }
@@ -125,7 +117,7 @@ mod tests {
     fn supplied_answers_cannot_be_tested_as_recall() {
         let mut candidate = probe();
         assert!(review_compatible(&candidate));
-        candidate.supplied.push(key("package.meaning"));
+        candidate.supplied.push(link("meaning"));
         assert!(!review_compatible(&candidate));
     }
 
@@ -135,16 +127,16 @@ mod tests {
         candidate.direction = ReviewDirection::Audio;
         assert!(!review_compatible(&candidate));
         candidate.required_media = Some(AuthoredMediaId("authored-audio".into()));
-        candidate.targets[0].key = Some(key("package.listening"));
+        candidate.targets[0].link = link("listening");
         assert!(review_compatible(&candidate));
-        candidate.supplied.push(key("package.listening"));
+        candidate.supplied.push(link("listening"));
         assert!(!review_compatible(&candidate));
     }
 
     #[test]
-    fn local_authored_rows_do_not_require_canonical_identity() {
+    fn a_link_that_stands_for_no_ability_can_be_tested() {
         let mut candidate = probe();
-        candidate.targets[0].key = None;
+        candidate.targets[0].ability = None;
         assert!(review_compatible(&candidate));
         candidate.targets.push(candidate.targets[0].clone());
         assert!(!review_compatible(&candidate));

@@ -78,7 +78,7 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
           onInspect={(token, anchor) => {
             if (!batch || !analyzed) return;
             setInspection({
-              sourceForm: token.displayText ?? token.text, targets: token.targets, context: original.message.text,
+              sourceForm: token.displayText ?? token.text, words: token.words, context: original.message.text,
               sourceAnchor: messageAnchor(original.message, batch.packageId, batch.packageVersion, token),
               packageRevision: batch.packageRevision, anchor, showContext: true,
             });

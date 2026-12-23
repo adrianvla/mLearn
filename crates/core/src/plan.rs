@@ -98,13 +98,13 @@ record!(GroupCoverage {
     shared: u32
 });
 
-// Evidence counts per state; claims are reported beside, not as, measurements.
+// How many items are in each state.
 record!(CoverageCounts {
-    supported: u32,
-    weak: u32,
-    unmeasured: u32,
-    claimed_known: u32,
-    claimed_unknown: u32
+    known: u32,
+    inferred_known: u32,
+    inferred_unknown: u32,
+    unknown: u32,
+    untracked: u32
 });
 
 record!(RequirementCoverage {

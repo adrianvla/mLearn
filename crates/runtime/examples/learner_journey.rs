@@ -201,9 +201,8 @@ fn large_practice(store: &mut ProfileStore, device: &str, deck: &[ReviewAdmissio
 fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i64) {
     let mut item = card.clone();
     item.task = Some(TaskContract {
-        revision: 1,
         response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
-        validator_id: Some("package:finite".into()),
+        question: "one".into(),
         answer_supplied: vec![],
         attribution: "Invented".into(),
         limitations: "Invented".into(),
@@ -215,18 +214,14 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
         mode: practice(one),
     };
     let session = store.review_start(&start, one, at).unwrap().session;
-    let output = ValidationOutput {
-        contract_version: 1,
-        task_id: item.probe.id.clone(),
-        task_revision: 1,
-        validator_id: "package:finite".into(),
-        outcomes: item
+    let output = package::CheckResult {
+        parts: item
             .probe
             .targets
             .iter()
-            .map(|target| ValidationOutcome {
-                target_id: target.id.clone(),
-                result: ValidationResult::Accepted,
+            .map(|target| package::CheckedPart {
+                id: target.id.clone(),
+                got: history::Got::Right,
                 reason: "finite_match".into(),
             })
             .collect(),
@@ -277,7 +272,7 @@ fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
     }
     let words: Vec<Value> = (0..count * 2)
         .map(|index| {
-            json!({"origin": format!("mlearn-v2:word:en:{name}-{index}"), "format": "mlearn_v2", "language": "en",
+            json!({"origin": format!("archive:word:en:{name}-{index}"), "format": "mlearn_archive", "language": "en",
                 "packageId": ENGLISH, "word": format!("{name}{index}"), "kind": "assertion",
                 "status": if index % 3 == 0 { "unknown" } else { "known" }, "atMs": 1000 + index, "seen": 4,
                 "capability": "meaning", "targets": [format!("{name}-target-{index}")], "payload": {"index": index}})
@@ -523,7 +518,7 @@ fn main() {
     let restored = learner(&third);
     let known = |root: &Path| {
         let store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
-        let key = deck[0].probe.targets[0].key.clone().unwrap();
+        let key = deck[0].listed_key(&deck[0].probe.targets[0]).unwrap();
         let state = store.knowledge(&[key]).unwrap().remove(0);
         (state.claim, state.assessed, state.status)
     };

@@ -101,14 +101,14 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
         <Text variant="caption" muted>Expected answer</Text><Text selectable>{probe.answer}</Text>
         <Text variant="caption" muted>Recall targets</Text>
         {probe.targets.map(target => <Text key={target.id} selectable>{target.label}
-          {!target.key ? ' · no Knowledge measurement' : ''}</Text>)}
+          {!target.ability ? ' · no Knowledge measurement' : ''}</Text>)}
         {assessmentDetails ? <>
           <Text variant="caption" muted>Package contract {probe.contractVersion}</Text>
-          {probe.targets.map(target => target.key ? <Text key={target.id} variant="caption" muted selectable>
-            {target.label} · {target.key.targetId} · {target.key.capability}
+          {probe.targets.map(target => target.ability ? <Text key={target.id} variant="caption" muted selectable>
+            {target.label} · {target.link}
           </Text> : null)}
           <Text variant="caption" muted selectable>Supplied information: {probe.supplied.length
-            ? probe.supplied.map(key => `${key.targetId} · ${key.capability}`).join('; ') : 'none'}</Text>
+            ? probe.supplied.join('; ') : 'none'}</Text>
         </> : null}
       </Panel>)}
     </Stack></View> : null}
