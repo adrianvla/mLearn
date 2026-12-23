@@ -379,25 +379,30 @@ function ReviewWorkspace({ client, media, speech }: {
   const encounter = session?.encounter;
   // After Reveal the item's target-language form can be heard through the shared speech
   // provider the Inspector uses: the Material's reading or phrase, or the entry's headword.
-  const [spoken, setSpoken] = useState<{ readonly id: string; readonly text: string | null } | null>(null);
+  // It is looked up when the item opens, and the answer shows only once it has settled, so the
+  // revealed card appears whole and the rating below it never moves under a press.
+  const [spoken, setSpoken] = useState<{ readonly id: string; readonly attempt: number; readonly text: string | null } | null>(null);
   const [spokenAttempt, setSpokenAttempt] = useState(0);
-  const revealedId = encounter?.conditions.revealed ? encounter.id : null;
+  const encounterId = encounter?.id ?? null;
   // Without a playback host there is no pronunciation to offer, so nothing is prepared or shown.
   useEffect(() => {
-    if (!encounter || !revealedId || !speech) return;
+    if (!encounter || !speech) return;
     let live = true;
     const form = 'materialId' in encounter
       ? client.material(encounter.materialId).then(item => item ? item.content.reading || item.content.phrase : '')
       : client.inspectTarget(encounter.packageId, encounter.targetId).then(item => item.entry.reading ?? item.entry.headword);
     // An item without a spoken form offers no pronunciation; a failed lookup says so with Retry.
-    form.then(text => { if (live && text.trim()) setSpoken({ id: revealedId, text }); },
-      () => { if (live) setSpoken({ id: revealedId, text: null }); });
+    form.then(text => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: text.trim() }); },
+      () => { if (live) setSpoken({ id: encounter.id, attempt: spokenAttempt, text: null }); });
     return () => { live = false; };
-  }, [client, revealedId, spokenAttempt, speech]);
+  }, [client, encounterId, spokenAttempt, speech]);
+  const spokenForm = spoken?.id === encounterId ? spoken : null;
+  const cardSettled = !speech || spokenForm !== null;
   const audioPlaying = encounter?.conditions.delivery === 'pending' || encounter?.conditions.delivery === 'started';
   const blocked = pending || failed !== null || loading || returning;
   const actionable = focused && session?.state === 'active' && !!encounter && !blocked;
-  const canRate = actionable && encounter.conditions.revealed && encounter.answer !== null && !audioPlaying;
+  const answered = encounter?.conditions.revealed === true && encounter.answer !== null;
+  const canRate = actionable && answered && cardSettled && !audioPlaying;
   const responseSpec = encounter?.task?.responseSpec;
   const requiresCapture = responseSpec !== undefined && responseSpec.kind !== 'self_report';
   const response = encounter?.capture?.response ?? (draft?.encounterId === encounter?.id ? draft?.response : null);
@@ -600,13 +605,14 @@ function ReviewWorkspace({ client, media, speech }: {
               <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'}>{encounter.cue}</Text>
               {encounter.requiredMedia ? <ReviewAudio ref={audio} key={encounter.id} encounter={encounter} media={media}
                 disabled={blocked} onDelivery={delivery} /> : null}
-              {encounter.conditions.revealed && encounter.answer !== null ?
+              {answered && cardSettled && encounter.answer !== null ?
                 <Text testID="review-answer" selectable align="center" variant={encounter.answer.length > longAnswer
                   ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'}>{encounter.answer}</Text> : null}
-              {!speech ? null : spoken?.id === revealedId && spoken.text !== null ? <PronunciationPlayback key={spoken.id} client={client} speech={speech} text={spoken.text} tone="content"
+              {!speech || !answered || !spokenForm ? null : spokenForm.text ? <PronunciationPlayback key={spokenForm.id} client={client} speech={speech} text={spokenForm.text} tone="content"
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
-                : spoken?.id === revealedId ? <FailureNotice message="The pronunciation couldn’t be prepared.">
-                  <Button label="Retry pronunciation" variant="secondary" onPress={() => { setSpoken(null); setSpokenAttempt(value => value + 1); }} />
+                : spokenForm.text === null ? <FailureNotice message="The pronunciation couldn’t be prepared.">
+                  <Button label="Retry pronunciation" variant="secondary" busy={spokenForm.attempt !== spokenAttempt}
+                    onPress={() => setSpokenAttempt(value => value + 1)} />
                 </FailureNotice> : null}
             </View>
             {responseSpec?.kind === 'typed_text' ? <TextField label="Your response"
@@ -635,12 +641,12 @@ function ReviewWorkspace({ client, media, speech }: {
             {encounter.conditions.assistance.length ? <Text testID="review-assistance" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.assistance
               .map(kind => assistanceReason(kind, session.mode)))].join(' · ')}</Text> : null}
             {saving}{saveFailure}
-            {encounter.conditions.revealed && encounter.answer !== null && assessment?.query.checked && encounter.capture?.feedback
+            {answered && cardSettled && assessment?.query.checked && encounter.capture?.feedback
               ? <Button label="Next item" disabled={!canRate} onPress={() => void submit(checkedGrades(encounter))} />
-              : encounter.conditions.revealed && encounter.answer !== null ?
+              : answered && cardSettled ?
               <RatingMatrix key={`${encounter.id}:${encounter.correction}`} targets={encounter.targets}
                 focused={encounter.direction === 'focused'} disabled={!canRate} onSubmit={grades => void submit(grades)} />
-              : <Button label="Reveal" shortcut="Space" disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
+              : <Button label="Reveal" shortcut="Space" busy={answered} disabled={!actionable || !canReveal || !!audioPlaying} onPress={reveal} />}
             {encounter.task && encounter.conditions.revealed ? <Stack>
               <Button label="Task details" variant="quiet" accessibilityState={{ expanded: taskDetails }}
                 onPress={() => setTaskDetails(value => !value)} />
