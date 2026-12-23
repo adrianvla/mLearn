@@ -40,9 +40,27 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 - **Help** says which links it gave away, wholly or in part, and when.
 - **A meeting** lists what was there with its places. Several places are scattered, a
   place with no length is invisible, and entries can be built from other entries.
+- **Places** in text count UTF-8 bytes, places in time milliseconds.
 - **One check** (`Event::parse`) covers every way in: made here, imported or received. An
   event is at most 1 MiB. What fails is kept and passed on, but not read.
 - **The text of an event is stored as it was first written** and is never written again.
+
+### What the app records as met
+
+Watch, Reader, Messenger and Knowledge report which text is in view. It becomes one event when
+it leaves the view, with its words, what was looked up and what was played again.
+
+- A text in view for less than half a second, without a look-up or replay, is left out.
+- Going back in a film by 0.3 to 60 seconds is a replay. More is looking for another scene.
+- What the learner wrote in a conversation is left out. A line of the open transcript counts
+  only if a word in it was looked up.
+
+### Reviews from Anki
+
+Each past review is one answer, judged by another program. What the front of the card showed
+decides the link: text tests reading, a sound alone tests hearing, both together prove
+neither one alone, and a front that already held the answer proves nothing. If nobody knows
+what the front showed, the review is kept and claims no single link.
 
 ### Identity
 
@@ -93,7 +111,8 @@ when. How much has faded since is worked out for today, by whoever asks.
 ## Names over time
 
 Events keep the names they were saved with. A package lists which names mean exactly the
-same (`Lineage`), and those are read as one link. A meaning that splits is not listed: the
+same (`Lineage`), and those are read as one link. The store learns such a pair when the
+package first mentions it, and joins what the views hold under both names. A meaning that splits is not listed: the
 old link keeps its state, and each half is Untracked until the learner meets it. A name
 never changes its meaning and is never used again.
 
@@ -108,6 +127,10 @@ Its definition holds no text, so that erasing the item leaves nothing behind.
 | `about` | no | Finds the events about a link, a dot, another event or a session |
 | `state` | no | The newest word and the newest clear answer for each link |
 | `last` | no | The latest moment anything counts for a link, needed to save the next event |
+| `answered`, `result` | no | Each answer given in mLearn and what it showed for each link, for Progress and estimates |
+| `review_schedules` | no | The next date of each question on a saved item |
+| `copied` | no | Finds the answers another program brought for a saved item |
+| `alias` | from packages | Which names mean the same link |
 | `here` | one row | This installation's name, its next number, and which rules made the views |
 
 **There is one writer.** An event, its index rows and its effect on `state` are saved in one
