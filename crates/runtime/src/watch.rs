@@ -198,8 +198,7 @@ impl Runtime {
         self.store
             .attach_cues(&source, &parsed.cues)
             .map_err(|e| e.to_string())?;
-        self.analysis_cache
-            .retain(|(key, _)| !key.starts_with(source_id));
+        self.forget_analyses(source_id);
         Ok(Response::Source {
             window: self.window(source.clone(), source.position_ms)?,
         })

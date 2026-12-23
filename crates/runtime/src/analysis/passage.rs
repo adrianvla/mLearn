@@ -1,4 +1,4 @@
-use super::{AnalysisInput, AnalysisSource, validate};
+use super::{AnalysisInput, AnalysisSource, PassageEdges, validate};
 use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::AnalyzedToken;
 
@@ -16,6 +16,24 @@ fn boundary(text: &str, limit: usize) -> usize {
     end
 }
 
+/// The last verified edge at or before the offset, or the block start.
+fn edge_before(edges: &PassageEdges, offset: u32) -> Result<u32, Failure> {
+    let edges = edges
+        .lock()
+        .map_err(|_| Failure::Operation("Passage edges lock poisoned".into()))?;
+    let count = edges.partition_point(|edge| *edge <= offset);
+    Ok(edges[..count].last().copied().unwrap_or(0))
+}
+fn remember_edge(edges: &PassageEdges, edge: u32) -> Result<(), Failure> {
+    let mut edges = edges
+        .lock()
+        .map_err(|_| Failure::Operation("Passage edges lock poisoned".into()))?;
+    if edges.last().is_none_or(|last| *last < edge) {
+        edges.push(edge);
+    }
+    Ok(())
+}
+
 impl AnalysisInput {
     pub(crate) fn analyze(
         &self,
@@ -27,13 +45,13 @@ impl AnalysisInput {
         if let AnalysisSource::Document {
             block: Some(block),
             offset,
-            resume,
+            edges,
             ..
         } = &self.source
         {
             // A cold jump follows the same boundaries as sequential reading. Never
             // initialize the tokenizer at an arbitrary byte in the middle of a word.
-            let mut start = *resume;
+            let mut start = edge_before(edges, *offset)?;
             loop {
                 let from = usize::try_from(start).map_err(|e| Failure::Operation(e.to_string()))?;
                 let mut tokens = work.passage(&block.text[from..])?;
@@ -48,6 +66,7 @@ impl AnalysisInput {
                         Failure::Operation("Empty analysis for nonempty passage".into())
                     })?
                     .end;
+                remember_edge(edges, start)?;
                 if start > *offset {
                     return Ok(Some(vec![tokens]));
                 }

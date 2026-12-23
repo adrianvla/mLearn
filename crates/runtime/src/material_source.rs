@@ -316,8 +316,7 @@ impl Runtime {
             self.store
                 .set_document_language(&source.id, &anchor.package_id, version)
                 .map_err(|error| Failure::Operation(error.to_string()))?;
-            self.analysis_cache
-                .retain(|(key, _)| !key.starts_with(&source.id));
+            self.forget_analyses(&source.id);
         }
         self.store
             .checkpoint_document(&DocumentCheckpoint {

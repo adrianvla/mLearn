@@ -5,9 +5,12 @@ use crate::{
 use mlearn_core::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex},
     time::Instant,
 };
 mod passage;
+#[cfg(test)]
+pub(crate) mod passage_tests;
 
 pub(super) enum AnalysisSource {
     Conversation {
@@ -30,9 +33,13 @@ pub(super) enum AnalysisSource {
         source: DocumentRecord,
         block: Option<DocumentBlock>,
         offset: u32,
-        resume: u32,
+        edges: PassageEdges,
     },
 }
+/// Verified passage ends of one block, ascending and complete from its start. A walk shares
+/// them with Runtime, so what it verified survives cancellation; forgetting a block only
+/// detaches them, so a walk still running cannot bring them back.
+pub(super) type PassageEdges = Arc<Mutex<Vec<u32>>>;
 pub(super) struct AnalysisInput {
     pub source: AnalysisSource,
     pub cache_key: String,
@@ -40,6 +47,8 @@ pub(super) struct AnalysisInput {
 }
 /// Knowledge targets in one store read (the store's own bound).
 const KNOWLEDGE_BATCH: usize = 256;
+/// Blocks whose passage edges are remembered.
+const EDGE_BLOCKS: usize = 32;
 
 impl AnalysisInput {
     pub fn package_id(&self) -> &str {
@@ -184,7 +193,7 @@ impl Runtime {
         self.analysis_input(AnalysisSource::Video { source, cues }, key)
     }
     pub(super) fn prepare_document_analysis(
-        &self,
+        &mut self,
         id: &str,
         position: Option<&DocumentPosition>,
     ) -> Result<AnalysisInput, Failure> {
@@ -220,19 +229,55 @@ impl Runtime {
             source.package_version,
             block.as_ref().map(|block| (&block.resource, &block.id))
         );
-        self.analysis_input(
+        let mut input = self.analysis_input(
             AnalysisSource::Document {
                 source,
                 block,
                 offset,
-                resume: 0,
+                edges: PassageEdges::default(),
             },
             key,
-        )
+        )?;
+        if let AnalysisSource::Document {
+            block: Some(_),
+            edges,
+            ..
+        } = &mut input.source
+        {
+            *edges = self.block_edges(&input.cache_key);
+        }
+        Ok(input)
+    }
+    /// The remembered edges of one block, now the most recent. The oldest block makes room.
+    fn block_edges(&mut self, key: &str) -> PassageEdges {
+        let known = self
+            .passage_edges
+            .iter()
+            .position(|(known, _)| known == key);
+        let entry = known
+            .and_then(|index| self.passage_edges.remove(index))
+            .unwrap_or_else(|| (key.to_owned(), PassageEdges::default()));
+        if self.passage_edges.len() >= EDGE_BLOCKS {
+            self.passage_edges.pop_front();
+        }
+        let edges = Arc::clone(&entry.1);
+        self.passage_edges.push_back(entry);
+        edges
+    }
+    /// Forgets the analyses of one source: its tokens and its passage edges.
+    pub(super) fn forget_analyses(&mut self, source_id: &str) {
+        self.analysis_cache
+            .retain(|(key, _)| !key.starts_with(source_id));
+        self.passage_edges
+            .retain(|(key, _)| !key.starts_with(source_id));
+    }
+    pub(super) fn clear_analyses(&mut self) {
+        self.analysis_cache.clear();
+        self.passage_edges.clear();
     }
     pub(super) fn analysis_input(
         &self,
-        mut source: AnalysisSource,
+        source: AnalysisSource,
         cache_key: String,
     ) -> Result<AnalysisInput, Failure> {
         let (package_id, version) = match &source {
@@ -267,17 +312,12 @@ impl Runtime {
             .iter()
             .filter(|(key, _)| key == &cache_key)
             .find(|(_, batches)| {
-                if let AnalysisSource::Document { offset, resume, .. } = &mut source {
-                    // Document tokens are cached in block coordinates. A miss can
-                    // continue from the closest preceding verified boundary.
-                    if let [tokens] = batches.as_slice()
-                        && let (Some(first), Some(last)) = (tokens.first(), tokens.last())
-                    {
-                        if last.end <= *offset {
-                            *resume = (*resume).max(last.end);
-                        }
-                        return first.start <= *offset && *offset < last.end;
-                    }
+                // Document tokens are cached in block coordinates, one passage per entry.
+                if let AnalysisSource::Document { offset, .. } = &source
+                    && let [tokens] = batches.as_slice()
+                    && let (Some(first), Some(last)) = (tokens.first(), tokens.last())
+                {
+                    return first.start <= *offset && *offset < last.end;
                 }
                 true
             })

@@ -77,6 +77,8 @@ impl Cancellation {
                 "Selected package does not support this language operation".into(),
             ));
         }
+        #[cfg(test)]
+        crate::analysis::passage_tests::on_guest_call(capability, &self.value);
         let output = package.compiled.invoke_cancellable_with_operation(
             capability,
             input,

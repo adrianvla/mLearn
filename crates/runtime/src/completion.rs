@@ -90,8 +90,7 @@ impl Runtime {
                                     &work.package.manifest.version,
                                 )
                                 .map_err(|error| Failure::Operation(error.to_string()))?;
-                            self.analysis_cache
-                                .retain(|(key, _)| !key.starts_with(&source.id));
+                            self.forget_analyses(&source.id);
                         }
                         Response::Document {
                             window: self.document_window(&source.id, source.position.as_ref())?,
@@ -132,8 +131,7 @@ impl Runtime {
                         self.store
                             .save_source(&source)
                             .map_err(|e| Failure::Operation(e.to_string()))?;
-                        self.analysis_cache
-                            .retain(|(key, _)| !key.starts_with(source_id));
+                        self.forget_analyses(source_id);
                         Response::Source { window }
                     }
                     (LanguageAction::SelectDocumentLanguage { source_id }, GuestOutput::Open) => {
@@ -145,8 +143,7 @@ impl Runtime {
                                 &work.package.manifest.version,
                             )
                             .map_err(|error| Failure::Operation(error.to_string()))?;
-                        self.analysis_cache
-                            .retain(|(key, _)| !key.starts_with(source_id));
+                        self.forget_analyses(source_id);
                         Response::Document {
                             window: self.document_window(source_id, source.position.as_ref())?,
                         }
@@ -299,7 +296,7 @@ impl Runtime {
                         .insert(installed.manifest.id.clone(), installed);
                     // Versions are not artifact identities: an authenticated replacement
                     // may keep its version while changing code or resource semantics.
-                    self.analysis_cache.clear();
+                    self.clear_analyses();
                     Ok((Response::Installed { plugin }, retired))
                 })
             }

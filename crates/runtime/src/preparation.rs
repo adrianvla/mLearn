@@ -679,7 +679,7 @@ impl Runtime {
         }
         let retired = self.installed.remove(plugin_id);
         self.package_issues.remove(plugin_id);
-        self.analysis_cache.clear();
+        self.clear_analyses();
         if let Some(retired) = retired {
             let kept: std::collections::BTreeSet<&str> = self
                 .installed

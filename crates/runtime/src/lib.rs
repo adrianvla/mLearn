@@ -103,6 +103,7 @@ pub struct Runtime {
     installed: BTreeMap<String, Installed>,
     package_issues: BTreeMap<String, String>,
     analysis_cache: std::collections::VecDeque<(String, Vec<Vec<mlearn_core::AnalyzedToken>>)>,
+    passage_edges: std::collections::VecDeque<(String, analysis::PassageEdges)>,
     ocr_admission: Option<(String, u64)>,
     review_validations: BTreeMap<String, std::sync::Weak<std::sync::atomic::AtomicU64>>,
 }
@@ -149,6 +150,7 @@ impl Runtime {
             installed: BTreeMap::new(),
             package_issues: BTreeMap::new(),
             analysis_cache: std::collections::VecDeque::new(),
+            passage_edges: std::collections::VecDeque::new(),
             ocr_admission: None,
             review_validations: BTreeMap::new(),
         };
