@@ -402,8 +402,9 @@ fn local_clock(
     )?;
     let same: i64 = match (target, kind) {
         (Some(target), _) => last_clock(tx, target)?,
+        // The plus keeps SQLite on the clock index; by kind it would read every answer ever given.
         (None, EntryKind::Review) => tx.query_row(
-            "SELECT coalesce(max(clock),0) FROM device_journal WHERE clock>?1 AND kind='review'",
+            "SELECT coalesce(max(clock),0) FROM device_journal WHERE clock>?1 AND +kind='review'",
             [plausible],
             |r| r.get(0),
         )?,
