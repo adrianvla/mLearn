@@ -1,0 +1,132 @@
+# Learner history
+
+mLearn stores what happened, once, and never changes it. What the learner knows is
+worked out from that, and can be thrown away and worked out again.
+
+Types and rules: `crates/core/src/history`. Tables: `crates/storage`. The worked
+examples are tests in `crates/core/tests/history.rs`.
+
+## Words
+
+| Word | Meaning |
+|---|---|
+| **Dot** | Anything a language package names: a spelling, a sound, a meaning, a rule, a movement. The core knows only its name |
+| **Link** | One ability between two or more dots. Its places are called **ends**, and the package names them |
+| **Link and end** | `link>end`: the link, and the end that was asked for. Understanding a word and finding it are two ends of one link. This is the only thing knowledge is about |
+| **Event** | One thing that happened, saved once |
+| **View** | Anything worked out from events. It can always be deleted |
+
+`>` and `#` are reserved in names, and so is `@` at the start. Otherwise the core never
+looks inside a name. No kind of link, script or language is known to the core.
+
+## Events
+
+The list is closed. A new kind, or a new meaning, gets a new number.
+
+| Kind | What happened |
+|---|---|
+| `answer/1` | The learner answered something |
+| `met/1` | Something was in front of the learner: what they met, looked up and replayed |
+| `say/1` | The learner told mLearn something: Known, Unknown, taking that back, "that is wrong", a hook, a mix-up, a bad question |
+| `edit/1` | Something saved is undone, corrected, chosen or erased |
+| `pick/1` | mLearn chose something, or chance did |
+| `sync/1` | Two devices spoke, and how far their clocks were apart |
+| `def/1` | What a link meant in the release that was used |
+
+- **A missing field was not recorded. An empty list means there was none.** `null` is refused.
+- **An answer names its links, what was shown, what help was there, what the learner
+  really answered, how long it took and who judged it.** A judged part needs one link,
+  several together (`all`) or alternatives (`any`). A link used twice has numbered uses.
+- **Help** says which links it gave away, wholly or in part, and when.
+- **A meeting** lists what was there with its places. Several places are scattered, a
+  place with no length is invisible, and entries can be built from other entries.
+- **One check** (`Event::parse`) covers every way in: made here, imported or received. An
+  event is at most 1 MiB. What fails is kept and passed on, but not read.
+- **The text of an event is stored as it was first written** and is never written again.
+
+### Identity
+
+An ID is 128 bits made from the event's origin. The same origin always gives the same
+ID, so these are each stored once:
+
+- a command that is tried again,
+- a review imported twice, or on two devices,
+- a definition that two devices wrote.
+
+If two devices hold different texts under one ID, the text with the smaller hash counts
+on both.
+
+## How events are read
+
+1. **Order.** Events about a link go by their time. An event made here counts later than
+   everything this device already had about the same link, whatever its clock says: `w`
+   holds that moment, for each link that needs it. An import keeps its own date. Equal
+   moments go by installation, number and ID.
+2. **Changes.** The last undo or correction of an event wins, whichever device made it. A
+   correction starts from the original answer and keeps its moment, its time and its help.
+   So a corrected slip stays in the history and never counts. Changing one's mind is a new
+   event, not a correction. Erasing always wins, and the erased content is deleted.
+3. **What a part proves.** Links that were given away are removed from what the part
+   needed. If nothing is left, nothing is proved. If one link is left, it gets the result.
+   If several are left, the result belongs to them together and to none of them alone.
+4. **Clear evidence** about a link is a right or wrong answer without help. "Only just" and
+   "partly" are near misses. A right answer that was worked out or lucky is not clear. If
+   the package and the learner judged the same answer, the package counts.
+5. **The newest clear evidence wins**, for that link only.
+6. **Meetings** never change what the learner knows.
+
+### The five states
+
+| State | Shown as | Where it comes from |
+|---|---|---|
+| Untracked | grey | no clear evidence |
+| Known, Unknown | Known, Unknown | the learner said so, or rated their own answer |
+| Inferred known, inferred unknown | Known?, Unknown? | the package checked the answer, or another program brought it |
+
+The "?" means "from mLearn, not from you", and never how sure mLearn is. Taking a word
+back leaves the state the answers give. "That is wrong" leaves Untracked until something
+new happens.
+
+**Whether something is known now is never stored.** The views hold what happened last and
+when. How much has faded since is worked out for today, by whoever asks.
+
+## Names over time
+
+Events keep the names they were saved with. A package lists which names mean exactly the
+same (`Lineage`), and those are read as one link. A meaning that splits is not listed: the
+old link keeps its state, and each half is Untracked until the learner meets it. A name
+never changes its meaning and is never used again.
+
+A question on a saved item without a dictionary entry gets a link named after that item.
+Its definition holds no text, so that erasing the item leaves nothing behind.
+
+## Tables
+
+| Table | Permanent | What it is for |
+|---|---|---|
+| `event` | **yes** | Arrival number on this device, ID, text |
+| `about` | no | Finds the events about a link, a dot, another event or a session |
+| `state` | no | The newest word and the newest clear answer for each link |
+| `last` | no | The latest moment anything counts for a link, needed to save the next event |
+| `here` | one row | This installation's name, its next number, and which rules made the views |
+
+**There is one writer.** An event, its index rows and its effect on `state` are saved in one
+transaction. The newest event on a link needs only one row of `state`. Anything else, such
+as an undo or a late arrival, works the link out again from its events. Both ways use the
+same functions and must give the same result.
+
+A profile made by another storage version is not opened. The app says that a new one is
+needed.
+
+## Two devices
+
+Devices exchange events and nothing else about the learner. Each sends what the other has
+not received, by its own arrival number, and both then compare one hash over all events. An
+event is usable as soon as it arrives. If the target of a change is missing, only the change
+waits.
+
+A restored or copied profile takes a new installation name before it saves anything, so two
+installations never share numbers.
+
+**What no rule can decide:** when two devices that have not spoken say opposite things, only
+their clocks can tell which was later.

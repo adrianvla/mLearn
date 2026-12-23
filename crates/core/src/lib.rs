@@ -6,6 +6,7 @@ mod devices;
 mod document;
 mod exchange;
 mod graph;
+pub mod history;
 mod learning_task;
 mod material;
 mod material_bulk;

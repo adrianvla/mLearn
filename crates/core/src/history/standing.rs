@@ -1,0 +1,92 @@
+//! The five states, from the newest clear evidence.
+use super::{Got, Judge, Said, Statement, Told};
+use serde::{Deserialize, Serialize};
+
+/// "Inferred" is shown with a "?": it comes from mLearn, not from the learner.
+/// It says nothing about how sure mLearn is.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum KnowledgeState {
+    #[default]
+    Untracked,
+    Known,
+    Unknown,
+    InferredKnown,
+    InferredUnknown,
+}
+
+/// One piece of clear evidence, and the moment it counts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Mark {
+    pub state: KnowledgeState,
+    pub at: i64,
+}
+
+/// The newest word of the learner and the newest clear answer about one link.
+/// It records what happened last; how much has faded since is never part of it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Standing {
+    pub word: Option<Mark>,
+    pub answer: Option<Mark>,
+}
+
+impl Standing {
+    #[must_use]
+    pub fn of(statements: &[Statement]) -> Self {
+        let mut standing = Self::default();
+        for statement in statements {
+            standing.take(statement);
+        }
+        standing
+    }
+
+    /// Adds a statement that counts later than everything taken before.
+    pub fn take(&mut self, statement: &Statement) {
+        let at = statement.at;
+        match &statement.told {
+            Told::Said(Said::Known(_)) => {
+                self.word = Some(Mark {
+                    state: KnowledgeState::Known,
+                    at,
+                });
+            }
+            Told::Said(Said::Unknown(_)) => {
+                self.word = Some(Mark {
+                    state: KnowledgeState::Unknown,
+                    at,
+                });
+            }
+            Told::Said(Said::Withdraw(_)) => self.word = None,
+            Told::Said(Said::Wrong(_)) => *self = Self::default(),
+            Told::Said(Said::Hook { .. } | Said::Mixed { .. } | Said::Bad { .. }) => {}
+            Told::Result { clear, .. } => {
+                if let Some(state) = clear.and_then(|(judge, got)| answered(judge, got)) {
+                    self.answer = Some(Mark { state, at });
+                }
+            }
+            Told::Joint(_) | Told::Given => {}
+        }
+    }
+
+    #[must_use]
+    pub fn state(&self) -> KnowledgeState {
+        match (self.word, self.answer) {
+            (Some(word), Some(answer)) if answer.at > word.at => answer.state,
+            (Some(word), _) => word.state,
+            (None, Some(answer)) => answer.state,
+            (None, None) => KnowledgeState::Untracked,
+        }
+    }
+}
+
+/// A near miss sets no state. Only the learner's own rating goes without the "?".
+fn answered(judge: Judge, got: Got) -> Option<KnowledgeState> {
+    match (got, judge) {
+        (Got::Right, Judge::Learner) => Some(KnowledgeState::Known),
+        (Got::Right, Judge::Check | Judge::Outside) => Some(KnowledgeState::InferredKnown),
+        (Got::Wrong, Judge::Learner) => Some(KnowledgeState::Unknown),
+        (Got::Wrong, Judge::Check | Judge::Outside) => Some(KnowledgeState::InferredUnknown),
+        (Got::Part | Got::Shaky | Got::Skip | Got::Unjudged, _) => None,
+    }
+}
