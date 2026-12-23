@@ -44,6 +44,7 @@ pub enum DeviceConflictKind {
     Knowledge,
     Material,
     Review,
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -53,6 +54,8 @@ pub enum DeviceConflictReason {
     Superseded,
     Diverged,
     Unavailable,
+    /// Written by a newer application version; kept until this one understands it.
+    Newer,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

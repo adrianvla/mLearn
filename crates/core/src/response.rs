@@ -56,6 +56,9 @@ pub enum Response {
     Exchange {
         result: crate::ExchangeResult,
     },
+    Backup {
+        result: crate::BackupResult,
+    },
     ConversationMaterialSource {
         conversation: crate::Conversation,
         message: crate::ConversationMessage,

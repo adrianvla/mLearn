@@ -13,6 +13,18 @@ device's journal entries through the same storage owners that admitted them loca
 | Sources | Anchors travel; files do not. A source missing on this device shows "not found on this device" with Locate and Skip. |
 | Not synced yet | Authored media files, conversations, collections, view preferences, package installs, Review history recorded before the device journal existed. |
 
+A received entry never stops the ones behind it. One that cannot be applied is kept whole in
+`device_held`, listed under Sync conflicts, and applied once what it needs is here: a media
+file, a language package, or a newer application. It never enters `device_journal`, which the
+previous application could not send. After one refused command of a Review session, its later
+commands from that device are kept too: they belong to the other device's branch and must not
+act on this one's answers.
+
+Messages from a version that reads checked answers and pieces end with a space, which older
+versions ignore. An entry above the message limit travels as numbered pieces named by the
+digest of the whole. Neither is sent to an older version: such an entry waits in
+`device_withheld` with the rest of its session until the other device is updated.
+
 Every command is idempotent by its command identity, so a resend, a replayed relay blob or
 a second route never admits evidence twice.
 
@@ -51,7 +63,7 @@ Protocol: one JSON object per line over TCP, one reply per request.
 | Request | Reply |
 | --- | --- |
 | `{"type":"put","box":<64 hex>,"blob":<base64>}` | `{"type":"stored"}` |
-| `{"type":"take","box":<64 hex>}` | `{"type":"blobs","items":[{"seq":n,"blob":...}]}`, oldest first, at most 16 |
+| `{"type":"take","box":<64 hex>}` | `{"type":"blobs","items":[{"seq":n,"blob":...}]}`, oldest first, at most 16 and at most one line of 512 KiB |
 | `{"type":"ack","box":<64 hex>,"through":n}` | `{"type":"acked"}`; deletes blobs up to `n` |
 | anything invalid | `{"type":"error","code":"invalid" \| "full" \| "rate_limited"}` |
 

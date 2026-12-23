@@ -2,6 +2,9 @@ mod analysis;
 mod anki_connect;
 #[cfg(test)]
 mod anki_connect_tests;
+mod backup;
+#[cfg(test)]
+mod backup_tests;
 mod capture;
 pub mod catalog;
 mod collection;
@@ -130,13 +133,7 @@ impl Runtime {
         std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let mut store =
             ProfileStore::open(&root.join("profile.sqlite3")).map_err(|e| e.to_string())?;
-        store
-            .interrupt_conversation_generations()
-            .map_err(|error| error.to_string())?;
-        store.interrupt_ocr().map_err(|error| error.to_string())?;
-        store
-            .interrupt_material_bulk()
-            .map_err(|error| error.to_string())?;
+        backup::settle(&mut store).map_err(|error| error.to_string())?;
         let catalog = trust.map(CatalogClient::new).transpose()?.map(Arc::new);
         let mut runtime = Self {
             guest: Arc::default(),

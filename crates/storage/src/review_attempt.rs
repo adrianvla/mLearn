@@ -38,7 +38,12 @@ pub(crate) fn submit(
     db.execute("INSERT INTO review_attempts(id,session_id,encounter_id,active,response,conditions,previous_schedule,created_at) VALUES(?1,?2,?3,1,?4,?5,?6,?7)",
         params![attempt.0, session.id.0, encounter.id.0, serde_json::to_string(response)?,
             serde_json::to_string(&encounter.conditions)?, previous.as_ref().map(serde_json::to_string).transpose()?, now])?;
+    // An older answer that arrives late from another device leaves the later answer's date alone.
+    let superseded = previous
+        .as_ref()
+        .is_some_and(|schedule| schedule.due_at - i64::from(schedule.interval_seconds) > now);
     if session.mode.is_scheduled()
+        && !superseded
         && let Some((quality, easy)) = review_evidence::quality(response)
     {
         review_evidence::write_schedule(

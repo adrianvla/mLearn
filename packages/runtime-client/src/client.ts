@@ -230,7 +230,8 @@ export function createRuntimeClient(transport: Transport) {
           (s.address !== null && (typeof s.address !== 'string' || s.address.length > 64)) ||
           (s.pin !== null && (typeof s.pin !== 'string' || !/^\d{8}$/.test(s.pin))) ||
           !Array.isArray(s.conflicts) || s.conflicts.length > 20 || !s.conflicts.every(c => c
-            && ['knowledge', 'material', 'review'].includes(c.kind) && ['superseded', 'diverged', 'unavailable'].includes(c.reason)
+            && ['knowledge', 'material', 'review', 'other'].includes(c.kind)
+            && ['superseded', 'diverged', 'unavailable', 'newer'].includes(c.reason)
             && typeof c.at === 'string' && c.at.length === 19) ||
           typeof s.failed !== 'boolean' || typeof s.warnLimit !== 'boolean')
         throw new RuntimeError('protocol', 'Malformed device status.');

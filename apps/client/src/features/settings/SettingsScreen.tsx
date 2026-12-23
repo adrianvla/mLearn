@@ -22,6 +22,7 @@ import { usePackageInstall } from './usePackageInstall';
 import { OcrModels } from './OcrModels';
 import { InlineLevelScaleSetting } from './InlineLevelScaleSetting';
 import { VoiceSettings } from './VoiceSettings';
+import { Backup } from './Backup';
 import { Devices } from './Devices';
 import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
@@ -254,6 +255,8 @@ export function SettingsScreen() {
       {section === 'storage' ? host.available ? <StorageHistory client={host.client} /> : unavailable : null}
       {section === 'devices' ? host.available ? <Devices client={host.client} /> : unavailable : null}
       {section === 'data' ? <>
+        {!host.available ? <Section title="Backup">{unavailable}</Section> : host.exchange
+          ? <Backup client={host.client} host={host.exchange} reload={host.reload} /> : null}
         <Section title="Import">
           {!host.available ? unavailable : host.exchange
             ? <ExchangeImport client={host.client} host={host.exchange} packages={packageOptions(snapshot?.installedPlugins ?? [])} />

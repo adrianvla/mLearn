@@ -149,10 +149,42 @@ pub(crate) fn imported(db: &Connection, key: &KnowledgeKey) -> Result<Option<Imp
     }))
 }
 
+/// Whether the current claim comes from an import that was stated before this one.
+fn states_later(db: &Connection, record: &KnowledgeImport, target: &str) -> Result<bool, StorageError> {
+    Ok(db
+        .query_row(
+            "SELECT (coalesce(?4,0),?5)>(coalesce(k.at_ms,0),k.origin) FROM claims c
+             JOIN knowledge_imports k ON k.claim_revision=c.revision
+             JOIN knowledge_import_targets t ON t.origin=k.origin AND t.package_id=c.package_id
+                AND t.target_id=c.target_id AND t.capability=c.capability
+             WHERE c.package_id=?1 AND c.target_id=?2 AND c.capability=?3",
+            params![record.package_id, target, record.capability, record.at_ms, record.origin],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false))
+}
+
 impl ProfileStore {
+    pub(crate) fn knowledge_import(&self, origin: &str) -> Result<KnowledgeImport, StorageError> {
+        self.read_imports("origin=?1", origin, 1)?
+            .pop()
+            .ok_or_else(|| StorageError::Invalid("Imported knowledge is missing".into()))
+    }
+
     /// Records one word's imported knowledge in one transaction. Rerunning the same origin
     /// changes nothing; an existing claim in this profile is never overwritten.
     pub fn import_knowledge(&mut self, record: &KnowledgeImport, now_ms: i64) -> Result<KnowledgeImportOutcome, StorageError> {
+        self.record_knowledge(record, now_ms, false)
+    }
+
+    /// An import made on another device. Where two imports disagree, both devices keep the one
+    /// stated later; what the learner said in this application still stands above either.
+    pub(crate) fn receive_knowledge(&mut self, record: &KnowledgeImport, imported_at: i64) -> Result<KnowledgeImportOutcome, StorageError> {
+        self.record_knowledge(record, imported_at, true)
+    }
+
+    fn record_knowledge(&mut self, record: &KnowledgeImport, now_ms: i64, received: bool) -> Result<KnowledgeImportOutcome, StorageError> {
         let payload = validate(record)?;
         let tx = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let known: bool = tx.query_row(
@@ -185,6 +217,13 @@ impl ProfileStore {
                 None => {
                     tx.execute(
                         "INSERT INTO claims(package_id,target_id,capability,claim,revision) VALUES(?1,?2,?3,?4,?5)",
+                        params![record.package_id, target, record.capability, claim, revision],
+                    )?;
+                    claim_revision = Some(revision);
+                }
+                Some(_) if received && states_later(&tx, record, target)? => {
+                    tx.execute(
+                        "UPDATE claims SET claim=?4,revision=?5 WHERE package_id=?1 AND target_id=?2 AND capability=?3",
                         params![record.package_id, target, record.capability, claim, revision],
                     )?;
                     claim_revision = Some(revision);
@@ -230,15 +269,19 @@ impl ProfileStore {
 
     /// Imported knowledge in origin order, one bounded page after `after`, for re-export.
     pub fn knowledge_imports(&self, after: Option<&str>, limit: u32) -> Result<Vec<KnowledgeImport>, StorageError> {
-        let mut statement = self.connection.prepare(
+        self.read_imports("origin>?1", after.unwrap_or(""), limit)
+    }
+
+    fn read_imports(&self, filter: &str, origin: &str, limit: u32) -> Result<Vec<KnowledgeImport>, StorageError> {
+        let mut statement = self.connection.prepare(&format!(
             "SELECT origin,format,language,package_id,word,kind,status,at_ms,seen,capability,payload
-             FROM knowledge_imports WHERE origin>?1 ORDER BY origin LIMIT ?2",
-        )?;
+             FROM knowledge_imports WHERE {filter} ORDER BY origin LIMIT ?2",
+        ))?;
         let mut targets = self
             .connection
             .prepare("SELECT target_id FROM knowledge_import_targets WHERE origin=?1 ORDER BY target_id")?;
         let rows = statement
-            .query_map(params![after.unwrap_or(""), limit.min(1000)], |r| {
+            .query_map(params![origin, limit.min(1000)], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,

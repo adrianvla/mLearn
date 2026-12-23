@@ -63,7 +63,14 @@ export async function startSyncRelay({ port = 0, host = '127.0.0.1', dir = null 
         return write(socket, { type: 'stored' });
       }
       case 'take': {
-        const items = (boxes.get(id)?.items ?? []).slice(0, TAKE).map(({ seq, blob }) => ({ seq, blob }));
+        // A reply is one line of at most LINE_BYTES, which always fits the first blob.
+        const items = [];
+        let size = 0;
+        for (const { seq, blob } of (boxes.get(id)?.items ?? []).slice(0, TAKE)) {
+          size += blob.length + 64;
+          if (items.length && size > LINE_BYTES - 1024) break;
+          items.push({ seq, blob });
+        }
         return write(socket, { type: 'blobs', items });
       }
       case 'ack': {

@@ -1,10 +1,10 @@
 //! Paired devices and the device journal: every admitted learner command, in admission
 //! order, with a Lamport device clock. Sync replays these commands on the peer; it never
 //! copies projections.
-use crate::{ProfileStore, StorageError, material_validation::bounded};
+use crate::{KnowledgeImport, ProfileStore, StorageError, material_validation::bounded};
 use mlearn_core::{
-    ClaimChange, DeviceConflict, DeviceConflictKind, DeviceConflictReason, DevicePeer, MaterialContent,
-    MaterialId, ReviewAdmission, ReviewCommand, ReviewStart,
+    ClaimChange, DeviceConflict, DeviceConflictKind, DeviceConflictReason, DevicePeer,
+    MaterialContent, MaterialId, ReviewAdmission, ReviewCommand, ReviewStart, ValidationOutput,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,12 @@ use sha2::{Digest, Sha256};
 const LAST_CLOCK: i64 = 9_007_199_254_740_991;
 const BATCH_ENTRIES: usize = 16;
 const BATCH_BYTES: usize = 160 * 1024;
+/// Below the 256 KiB transport message, with room for the envelope and the seal.
+const MESSAGE_BYTES: usize = 240 * 1024;
+/// Quoting text inside a piece at most doubles it.
+const PIECE_BYTES: usize = 100 * 1024;
+const PIECES: u32 = 128;
+const PIECE: &str = "piece";
 
 pub(crate) fn migrate(tx: &Connection) -> Result<(), StorageError> {
     // Existing Material, removals and claims enter the journal so a first pairing carries
@@ -50,6 +56,50 @@ pub(crate) fn migrate(tx: &Connection) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Received changes this device cannot apply. The tables are added without a schema step, so the
+/// previous application still opens the profile, and never hold entries in `device_journal`,
+/// which that application could not send.
+pub(crate) fn prepare(tx: &Connection) -> Result<(), StorageError> {
+    let known: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='device_held')",
+        [],
+        |r| r.get(0),
+    )?;
+    if known {
+        return Ok(());
+    }
+    // Earlier versions forgot which session a refused command belonged to. With a paired device,
+    // every session that can still change therefore counts as parted. They also imported items
+    // without telling the journal; those enter it now.
+    tx.execute_batch("
+        CREATE TABLE device_held(
+            sequence INTEGER PRIMARY KEY, peer TEXT NOT NULL, kind TEXT NOT NULL, command_id TEXT NOT NULL,
+            entry TEXT NOT NULL, session_id TEXT, reason TEXT NOT NULL, at INTEGER NOT NULL,
+            UNIQUE(kind, command_id));
+        CREATE INDEX device_held_session ON device_held(session_id, sequence) WHERE session_id IS NOT NULL;
+        CREATE TABLE device_parted(session_id TEXT PRIMARY KEY);
+        CREATE TABLE device_pieces(
+            peer TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL,
+            PRIMARY KEY(peer, id, position));
+        CREATE TABLE device_current(peer TEXT PRIMARY KEY);
+        CREATE TABLE device_withheld(
+            peer TEXT NOT NULL, relay INTEGER NOT NULL, sequence INTEGER NOT NULL, subject TEXT,
+            PRIMARY KEY(peer, relay, sequence));
+        CREATE TABLE device_imports(
+            peer TEXT NOT NULL, relay INTEGER NOT NULL, sequence INTEGER NOT NULL, PRIMARY KEY(peer, relay));
+        INSERT OR IGNORE INTO device_journal(kind,command_id,payload,clock,target)
+            SELECT 'material_put','snapshot:'||id,
+                json_object('id',id,'content',json(content),'excluded',json(CASE excluded WHEN 0 THEN 'false' ELSE 'true' END)),
+                1,'material:'||id FROM materials
+            WHERE NOT EXISTS(SELECT 1 FROM device_journal WHERE target='material:'||materials.id) ORDER BY id;
+        INSERT INTO device_parted SELECT id FROM review_sessions
+            WHERE EXISTS(SELECT 1 FROM device_peers)
+              AND (json_extract(projection,'$.state') NOT IN ('complete','stopped')
+                OR json_extract(projection,'$.canUndo')=1);
+    ")?;
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EntryKind {
@@ -58,6 +108,27 @@ pub enum EntryKind {
     MaterialRemove,
     ReviewStart,
     Review,
+    /// Sent from the imports themselves; never in the journal, which the previous application
+    /// could then not send.
+    KnowledgeImport,
+}
+
+/// How far a peer has received this device's changes.
+#[derive(Clone, Copy, Debug)]
+pub enum DeviceCursor {
+    Journal(i64),
+    Imports(i64),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportedWord {
+    record: KnowledgeImport,
+    imported_at: i64,
+}
+
+fn import_command(origin: &str) -> String {
+    format!("{:x}", Sha256::digest(origin))
 }
 
 impl EntryKind {
@@ -66,7 +137,7 @@ impl EntryKind {
     }
     fn conflict(self) -> DeviceConflictKind {
         match self {
-            Self::Claim => DeviceConflictKind::Knowledge,
+            Self::Claim | Self::KnowledgeImport => DeviceConflictKind::Knowledge,
             Self::MaterialPut | Self::MaterialRemove => DeviceConflictKind::Material,
             Self::ReviewStart | Self::Review => DeviceConflictKind::Review,
         }
@@ -87,10 +158,117 @@ impl JournalEntry {
     pub fn claim(&self) -> Result<ClaimChange, StorageError> {
         let change: ClaimChange = serde_json::from_value(self.payload.clone())?;
         if self.kind != EntryKind::Claim || change.command_id != self.command_id {
-            return Err(StorageError::Invalid("Claim entry does not match its command".into()));
+            return Err(StorageError::Invalid(
+                "Claim entry does not match its command".into(),
+            ));
         }
         Ok(change)
     }
+
+    fn session(&self) -> Option<String> {
+        match self.kind {
+            EntryKind::ReviewStart => serde_json::from_value::<ReviewStarted>(self.payload.clone())
+                .ok()
+                .map(|started| started.start.session_id.0),
+            EntryKind::Review => serde_json::from_value::<ReviewApplied>(self.payload.clone())
+                .ok()
+                .map(|applied| {
+                    crate::review_receipts::identity(&applied.command)
+                        .1
+                        .0
+                        .clone()
+                }),
+            EntryKind::Claim
+            | EntryKind::MaterialPut
+            | EntryKind::MaterialRemove
+            | EntryKind::KnowledgeImport => None,
+        }
+    }
+
+    /// Whether the previous application would refuse this entry: a checked answer carries its
+    /// result, a message above the transport limit travels in pieces, and an item whose media
+    /// file is missing there stops its sync.
+    fn needs_current(&self, bytes: usize) -> bool {
+        bytes > MESSAGE_BYTES
+            || self.payload.get("output").is_some()
+            || self.payload["content"]["attachments"]
+                .as_array()
+                .is_some_and(|attachments| !attachments.is_empty())
+    }
+
+    /// What this entry is about, and what must have arrived before it.
+    fn subjects(&self) -> (Option<String>, Vec<String>) {
+        let session = self.session().map(|id| format!("session:{id}"));
+        let mut needs: Vec<String> = session.iter().cloned().collect();
+        match self.kind {
+            EntryKind::MaterialPut => {
+                let id = self.payload["id"].as_str().unwrap_or_default();
+                return (Some(format!("material:{id}")), needs);
+            }
+            EntryKind::ReviewStart => {
+                if let Ok(started) = serde_json::from_value::<ReviewStarted>(self.payload.clone()) {
+                    needs.extend(started.admissions.iter().filter_map(|admission| {
+                        Some(format!("material:{}", admission.subject.material()?.0.0))
+                    }));
+                }
+            }
+            _ => {}
+        }
+        (session, needs)
+    }
+}
+
+/// Part of one entry too large for a message. `command_id` is the digest of the whole entry.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Piece {
+    kind: String,
+    command_id: String,
+    position: u32,
+    count: u32,
+    data: String,
+}
+
+/// The transport messages of one batch. The trailing space tells the peer that this version
+/// reads pieces and checked answers; the previous one ignores it.
+pub fn device_messages(batch: &[JournalEntry]) -> Result<Vec<Vec<u8>>, StorageError> {
+    let whole = serde_json::to_string(batch)? + " ";
+    if whole.len() <= MESSAGE_BYTES {
+        return Ok(vec![whole.into_bytes()]);
+    }
+    let mut messages = Vec::new();
+    for entry in batch {
+        let text = serde_json::to_string(entry)?;
+        let command_id = format!("{:x}", Sha256::digest(&text));
+        let mut parts = Vec::new();
+        let mut rest = text.as_str();
+        while !rest.is_empty() {
+            let mut end = rest.len().min(PIECE_BYTES);
+            while !rest.is_char_boundary(end) {
+                end -= 1;
+            }
+            let (part, after) = rest.split_at(end);
+            parts.push(part);
+            rest = after;
+        }
+        let count = u32::try_from(parts.len()).unwrap_or(u32::MAX);
+        for (position, data) in (0..).zip(parts) {
+            let piece = Piece {
+                kind: PIECE.into(),
+                command_id: command_id.clone(),
+                position,
+                count,
+                data: data.into(),
+            };
+            messages.push((serde_json::to_string(&[piece])? + " ").into_bytes());
+        }
+    }
+    Ok(messages)
+}
+
+/// Whether the peer that sent this message reads pieces and checked answers.
+pub fn device_message_current(message: &[u8]) -> bool {
+    message.ends_with(b" ")
 }
 
 #[derive(Deserialize)]
@@ -111,6 +289,8 @@ struct ReviewApplied {
     command: ReviewCommand,
     admissions: Vec<ReviewAdmission>,
     now: i64,
+    /// The package result of a checked answer; the receiving device never checks it again.
+    output: Option<ValidationOutput>,
 }
 
 /// Origin of a command being admitted: None for this device, Some((clock, peer)) when received.
@@ -126,7 +306,11 @@ pub(crate) fn append(
 ) -> Result<(), StorageError> {
     let clock = match origin {
         Some((clock, _)) => clock,
-        None => tx.query_row("SELECT coalesce(max(clock),0)+1 FROM device_journal", [], |r| r.get(0))?,
+        None => tx.query_row(
+            "SELECT coalesce(max(clock),0)+1 FROM device_journal",
+            [],
+            |r| r.get(0),
+        )?,
     };
     tx.execute(
         "INSERT INTO device_journal(kind,command_id,payload,clock,target,origin) VALUES(?1,?2,?3,?4,?5,?6)",
@@ -136,8 +320,15 @@ pub(crate) fn append(
 }
 
 /// Last writer wins per target: a later clock, ties broken by command identity.
-pub(crate) fn newest(tx: &Connection, target: &str, origin: Origin<'_>, command_id: &str) -> Result<bool, StorageError> {
-    let Some((clock, _)) = origin else { return Ok(true) };
+pub(crate) fn newest(
+    tx: &Connection,
+    target: &str,
+    origin: Origin<'_>,
+    command_id: &str,
+) -> Result<bool, StorageError> {
+    let Some((clock, _)) = origin else {
+        return Ok(true);
+    };
     if !(1..=LAST_CLOCK).contains(&clock) {
         return Err(StorageError::Invalid("Invalid device clock".into()));
     }
@@ -165,6 +356,23 @@ pub(crate) fn record_conflict(
     Ok(())
 }
 
+fn hold(
+    db: &Connection,
+    peer: &str,
+    kind: &str,
+    command_id: &str,
+    entry: &str,
+    session: Option<&str>,
+    reason: DeviceConflictReason,
+) -> Result<(), StorageError> {
+    db.execute(
+        "INSERT OR IGNORE INTO device_held(peer,kind,command_id,entry,session_id,reason,at)
+         VALUES(?1,?2,?3,?4,?5,?6,unixepoch())",
+        params![peer, kind, command_id, entry, session, label(reason)?],
+    )?;
+    Ok(())
+}
+
 fn label(value: impl Serialize) -> Result<String, StorageError> {
     match serde_json::to_value(value)? {
         Value::String(text) => Ok(text),
@@ -181,7 +389,11 @@ fn reason(error: &StorageError) -> Option<DeviceConflictReason> {
         {
             Some(DeviceConflictReason::Unavailable)
         }
-        StorageError::Sql(_) => None,
+        // The entry names an item, picture or session this device does not have.
+        StorageError::Sql(rusqlite::Error::QueryReturnedNoRows) => {
+            Some(DeviceConflictReason::Unavailable)
+        }
+        StorageError::Sql(_) | StorageError::Newer => None,
     }
 }
 
@@ -191,16 +403,29 @@ impl ProfileStore {
             "SELECT id,datetime(last_sync,'unixepoch') FROM device_peers ORDER BY rowid DESC LIMIT 128",
         )?;
         Ok(stmt
-            .query_map([], |r| Ok(DevicePeer { id: r.get(0)?, last_sync: r.get(1)? }))?
+            .query_map([], |r| {
+                Ok(DevicePeer {
+                    id: r.get(0)?,
+                    last_sync: r.get(1)?,
+                })
+            })?
             .collect::<Result<_, _>>()?)
     }
 
     pub fn device_conflicts(&self) -> Result<Vec<DeviceConflict>, StorageError> {
         let mut stmt = self.connection.prepare(
-            "SELECT kind,reason,datetime(at,'unixepoch') FROM device_conflicts ORDER BY at DESC,rowid DESC LIMIT 20",
+            "SELECT kind,reason,datetime(at,'unixepoch') FROM (
+                SELECT kind,reason,at,rowid AS position FROM device_conflicts
+                UNION ALL
+                SELECT CASE WHEN kind='claim' THEN 'knowledge' WHEN kind IN ('material_put','material_remove') THEN 'material'
+                    WHEN kind IN ('review_start','review') THEN 'review' ELSE 'other' END,
+                    reason,max(at),max(sequence) FROM device_held GROUP BY coalesce(session_id,sequence))
+             ORDER BY at DESC,position DESC LIMIT 20",
         )?;
         let rows = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get(2)?)))?
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get(2)?))
+            })?
             .collect::<Result<Vec<(String, String, String)>, _>>()?;
         rows.into_iter()
             .map(|(kind, reason, at)| {
@@ -238,7 +463,9 @@ impl ProfileStore {
     pub fn device_relay(&self) -> Result<Option<String>, StorageError> {
         Ok(self
             .connection
-            .query_row("SELECT address FROM device_relay WHERE id=1", [], |r| r.get(0))
+            .query_row("SELECT address FROM device_relay WHERE id=1", [], |r| {
+                r.get(0)
+            })
             .optional()?)
     }
 
@@ -259,112 +486,477 @@ impl ProfileStore {
     }
 
     pub fn unpair_device(&self, id: &str) -> Result<(), StorageError> {
-        self.connection.execute("DELETE FROM device_peers WHERE id=?1", [id])?;
+        let tx = self.connection.unchecked_transaction()?;
+        tx.execute("DELETE FROM device_peers WHERE id=?1", [id])?;
+        for table in [
+            "device_pieces",
+            "device_current",
+            "device_withheld",
+            "device_imports",
+        ] {
+            tx.execute(&format!("DELETE FROM {table} WHERE peer=?1"), [id])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
     /// Each route keeps its own cursor: a relay that drops a mailbox never hides
-    /// commands from the next direct sync, and admission is idempotent.
-    pub fn device_batch(&self, peer: &str, relay: bool) -> Result<(i64, Vec<JournalEntry>), StorageError> {
-        let mut stmt = self.connection.prepare(if relay {
+    /// commands from the next direct sync, and admission is idempotent. While the peer runs the
+    /// previous application (`current` is false), entries it cannot read are withheld with the
+    /// rest of their session; its first current sync starts again from the earliest of them.
+    pub fn device_batch(
+        &self,
+        peer: &str,
+        relay: bool,
+        current: bool,
+    ) -> Result<(DeviceCursor, Vec<JournalEntry>), StorageError> {
+        let cursor = if relay { "relayed" } else { "sent" };
+        if current {
+            let tx = self.connection.unchecked_transaction()?;
+            tx.execute(
+                &format!(
+                    "UPDATE device_peers SET {cursor}=min({cursor},
+                        (SELECT min(sequence)-1 FROM device_withheld WHERE peer=?1 AND relay=?2))
+                     WHERE id=?1 AND EXISTS(SELECT 1 FROM device_withheld WHERE peer=?1 AND relay=?2)"
+                ),
+                params![peer, relay],
+            )?;
+            tx.execute(
+                "DELETE FROM device_withheld WHERE peer=?1 AND relay=?2",
+                params![peer, relay],
+            )?;
+            tx.commit()?;
+        }
+        let mut stmt = self.connection.prepare(&format!(
             "SELECT sequence,kind,command_id,payload,clock FROM device_journal
-             WHERE sequence>(SELECT relayed FROM device_peers WHERE id=?1) AND (origin IS NULL OR origin<>?1)
-             ORDER BY sequence LIMIT ?2"
-        } else {
-            "SELECT sequence,kind,command_id,payload,clock FROM device_journal
-             WHERE sequence>(SELECT sent FROM device_peers WHERE id=?1) AND (origin IS NULL OR origin<>?1)
-             ORDER BY sequence LIMIT ?2"
-        })?;
-        let mut rows = stmt.query(params![peer, BATCH_ENTRIES as i64])?;
+             WHERE sequence>(SELECT {cursor} FROM device_peers WHERE id=?1) AND (origin IS NULL OR origin<>?1)
+             ORDER BY sequence"
+        ))?;
+        let mut rows = stmt.query([peer])?;
         let (mut end, mut bytes, mut batch) = (0, 0, Vec::new());
-        while let Some(row) = rows.next()? {
+        while batch.len() < BATCH_ENTRIES
+            && let Some(row) = rows.next()?
+        {
             let payload: String = row.get(3)?;
-            if !batch.is_empty() && bytes + payload.len() > BATCH_BYTES {
-                break;
-            }
-            bytes += payload.len();
-            end = row.get(0)?;
-            batch.push(JournalEntry {
+            let sequence: i64 = row.get(0)?;
+            let entry = JournalEntry {
                 kind: serde_json::from_value(Value::String(row.get(1)?))?,
                 command_id: row.get(2)?,
                 payload: serde_json::from_str(&payload)?,
                 clock: row.get(4)?,
-            });
+            };
+            if !current && self.withhold(peer, relay, sequence, &entry, payload.len())? {
+                continue;
+            }
+            if !batch.is_empty() && bytes + payload.len() > BATCH_BYTES {
+                break;
+            }
+            bytes += payload.len();
+            end = sequence;
+            batch.push(entry);
         }
-        Ok((end, batch))
+        if batch.is_empty() && current {
+            return self.import_batch(peer, relay);
+        }
+        Ok((DeviceCursor::Journal(end), batch))
     }
 
-    pub fn acknowledge_device(&self, peer: &str, end: i64, relay: bool) -> Result<(), StorageError> {
+    fn import_batch(
+        &self,
+        peer: &str,
+        relay: bool,
+    ) -> Result<(DeviceCursor, Vec<JournalEntry>), StorageError> {
+        let mut statement = self.connection.prepare(
+            "SELECT rowid,origin,imported_at FROM knowledge_imports
+             WHERE rowid>coalesce((SELECT sequence FROM device_imports WHERE peer=?1 AND relay=?2),0)
+             ORDER BY rowid LIMIT ?3",
+        )?;
+        let rows = statement
+            .query_map(params![peer, relay, BATCH_ENTRIES as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?
+            .collect::<Result<Vec<(i64, String, i64)>, _>>()?;
+        let (mut end, mut bytes, mut batch) = (0, 0, Vec::new());
+        for (sequence, origin, imported_at) in rows {
+            let payload = serde_json::to_value(ImportedWord {
+                record: self.knowledge_import(&origin)?,
+                imported_at,
+            })?;
+            let size = payload.to_string().len();
+            if !batch.is_empty() && bytes + size > BATCH_BYTES {
+                break;
+            }
+            bytes += size;
+            end = sequence;
+            batch.push(JournalEntry {
+                kind: EntryKind::KnowledgeImport,
+                command_id: import_command(&origin),
+                payload,
+                clock: 1,
+            });
+        }
+        Ok((DeviceCursor::Imports(end), batch))
+    }
+
+    fn withhold(
+        &self,
+        peer: &str,
+        relay: bool,
+        sequence: i64,
+        entry: &JournalEntry,
+        bytes: usize,
+    ) -> Result<bool, StorageError> {
+        let (subject, needs) = entry.subjects();
+        let mut withheld = entry.needs_current(bytes);
+        for need in needs {
+            withheld = withheld
+                || self.connection.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM device_withheld WHERE peer=?1 AND relay=?2 AND subject=?3)",
+                    params![peer, relay, need],
+                    |r| r.get(0),
+                )?;
+        }
+        if withheld {
+            self.connection.execute(
+                "INSERT OR IGNORE INTO device_withheld(peer,relay,sequence,subject) VALUES(?1,?2,?3,?4)",
+                params![peer, relay, sequence, subject],
+            )?;
+        }
+        Ok(withheld)
+    }
+
+    /// Whether the peer's latest message came from a version that reads pieces and checked answers.
+    pub fn device_current(&self, peer: &str) -> Result<bool, StorageError> {
+        Ok(self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM device_current WHERE peer=?1)",
+            [peer],
+            |r| r.get(0),
+        )?)
+    }
+
+    pub fn set_device_current(&self, peer: &str, current: bool) -> Result<(), StorageError> {
         self.connection.execute(
-            if relay {
-                "UPDATE device_peers SET relayed=max(relayed,?2) WHERE id=?1"
+            if current {
+                "INSERT OR IGNORE INTO device_current(peer) VALUES(?1)"
             } else {
-                "UPDATE device_peers SET sent=max(sent,?2) WHERE id=?1"
+                "DELETE FROM device_current WHERE peer=?1"
             },
-            params![peer, end],
+            [peer],
         )?;
         Ok(())
     }
 
-    pub fn device_synced(&self, peer: &str) -> Result<(), StorageError> {
-        self.connection
-            .execute("UPDATE device_peers SET last_sync=unixepoch() WHERE id=?1", [peer])?;
+    /// Joins the pieces of one entry; None until the last one is here. The pieces stay until
+    /// `forget_pieces`, so an interrupted admission starts again from them.
+    pub fn receive_piece(
+        &self,
+        peer: &str,
+        value: &Value,
+    ) -> Result<Option<(String, Value)>, StorageError> {
+        let piece: Piece = serde_json::from_value(value.clone())?;
+        if piece.kind != PIECE
+            || !(1..=PIECES).contains(&piece.count)
+            || piece.position >= piece.count
+        {
+            return Err(StorageError::Invalid(
+                "Invalid piece of a device change".into(),
+            ));
+        }
+        bounded(&piece.command_id, 128)?;
+        self.connection.execute(
+            "INSERT OR REPLACE INTO device_pieces(peer,id,position,data) VALUES(?1,?2,?3,?4)",
+            params![peer, piece.command_id, piece.position, piece.data],
+        )?;
+        let mut statement = self
+            .connection
+            .prepare("SELECT data FROM device_pieces WHERE peer=?1 AND id=?2 ORDER BY position")?;
+        let parts = statement
+            .query_map([peer, &piece.command_id], |r| r.get(0))?
+            .collect::<Result<Vec<String>, _>>()?;
+        if parts.len() < piece.count as usize {
+            return Ok(None);
+        }
+        let text = parts.concat();
+        if format!("{:x}", Sha256::digest(&text)) != piece.command_id {
+            self.forget_pieces(peer, &piece.command_id)?;
+            return Err(StorageError::Invalid(
+                "The pieces of a device change do not fit together".into(),
+            ));
+        }
+        Ok(Some((piece.command_id, serde_json::from_str(&text)?)))
+    }
+
+    pub fn forget_pieces(&self, peer: &str, id: &str) -> Result<(), StorageError> {
+        self.connection.execute(
+            "DELETE FROM device_pieces WHERE peer=?1 AND id=?2",
+            [peer, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn acknowledge_device(
+        &self,
+        peer: &str,
+        end: DeviceCursor,
+        relay: bool,
+    ) -> Result<(), StorageError> {
+        match end {
+            DeviceCursor::Journal(end) => self.connection.execute(
+                if relay {
+                    "UPDATE device_peers SET relayed=max(relayed,?2) WHERE id=?1"
+                } else {
+                    "UPDATE device_peers SET sent=max(sent,?2) WHERE id=?1"
+                },
+                params![peer, end],
+            )?,
+            DeviceCursor::Imports(end) => self.connection.execute(
+                "INSERT INTO device_imports(peer,relay,sequence) VALUES(?1,?2,?3)
+                 ON CONFLICT(peer,relay) DO UPDATE SET sequence=max(sequence,excluded.sequence)",
+                params![peer, relay, end],
+            )?,
+        };
+        Ok(())
+    }
+
+    pub fn device_synced(&mut self, peer: &str) -> Result<(), StorageError> {
+        self.apply_held()?;
+        self.connection.execute(
+            "UPDATE device_peers SET last_sync=unixepoch() WHERE id=?1",
+            [peer],
+        )?;
         Ok(())
     }
 
     pub fn device_known(&self, entry: &JournalEntry) -> Result<bool, StorageError> {
         Ok(self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM device_journal WHERE kind=?1 AND command_id=?2)",
+            "SELECT EXISTS(SELECT 1 FROM device_journal WHERE kind=?1 AND command_id=?2)
+                OR EXISTS(SELECT 1 FROM device_held WHERE kind=?1 AND command_id=?2)",
             params![entry.kind.name()?, entry.command_id],
             |r| r.get(0),
         )?)
     }
 
-    pub fn device_unavailable(&self, entry: &JournalEntry) -> Result<(), StorageError> {
-        record_conflict(&self.connection, entry.kind, &entry.command_id, DeviceConflictReason::Unavailable)
+    /// Keeps a received entry whole. A refused Review command parts its session: later commands
+    /// belong to the other device's branch and must not act on this one's answers.
+    pub fn hold_entry(
+        &mut self,
+        peer: &str,
+        entry: &JournalEntry,
+        reason: DeviceConflictReason,
+    ) -> Result<(), StorageError> {
+        let session = entry.session();
+        let tx = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        hold(
+            &tx,
+            peer,
+            &entry.kind.name()?,
+            &entry.command_id,
+            &serde_json::to_string(entry)?,
+            session.as_deref(),
+            reason,
+        )?;
+        if let Some(session) = session {
+            tx.execute(
+                "INSERT OR IGNORE INTO device_parted(session_id) VALUES(?1)",
+                [session],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
+    /// Keeps an entry this version does not understand until a later one does.
+    pub fn hold_unknown(&mut self, peer: &str, entry: &Value) -> Result<(), StorageError> {
+        let text = entry.to_string();
+        let named = |field: &str| {
+            entry[field]
+                .as_str()
+                .filter(|name| (1..=128).contains(&name.len()))
+        };
+        let digest = format!("{:x}", Sha256::digest(&text));
+        hold(
+            &self.connection,
+            peer,
+            named("kind").unwrap_or("unknown"),
+            named("commandId").unwrap_or(&digest),
+            &text,
+            None,
+            DeviceConflictReason::Newer,
+        )
+    }
+
+    /// Applies kept entries whose missing item, picture, language or application version has arrived.
+    pub fn apply_held(&mut self) -> Result<(), StorageError> {
+        self.connection.execute(
+            "DELETE FROM device_held WHERE EXISTS(SELECT 1 FROM device_journal j
+                WHERE j.kind=device_held.kind AND j.command_id=device_held.command_id)",
+            [],
+        )?;
+        loop {
+            let mut progress = false;
+            for (sequence, peer, entry) in self.held(
+                "reason IN ('unavailable','newer') AND kind NOT IN ('claim','review') AND ?1=''",
+                "",
+            )? {
+                if entry.kind == EntryKind::Claim || self.apply_entry(&peer, &entry).is_err() {
+                    continue;
+                }
+                self.connection
+                    .execute("DELETE FROM device_held WHERE sequence=?1", [sequence])?;
+                progress = true;
+                if let Some(session) = entry.session() {
+                    self.rejoin(&session)?;
+                }
+            }
+            if !progress {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Kept claims whose language package may have arrived since; only the runtime can check them.
+    pub fn held_claims(&self) -> Result<Vec<(i64, String, JournalEntry)>, StorageError> {
+        self.held("kind=?1", "claim")
+    }
+
+    pub fn release_held(&self, sequence: i64) -> Result<(), StorageError> {
+        self.connection
+            .execute("DELETE FROM device_held WHERE sequence=?1", [sequence])?;
+        Ok(())
+    }
+
+    /// The start of a kept session was admitted: its commands follow in their own order.
+    fn rejoin(&mut self, session: &str) -> Result<(), StorageError> {
+        self.connection
+            .execute("DELETE FROM device_parted WHERE session_id=?1", [session])?;
+        for (sequence, peer, entry) in self.held("session_id=?1", session)? {
+            if let Err(error) = self.apply_entry(&peer, &entry) {
+                reason(&error).ok_or(error)?;
+                self.connection.execute(
+                    "INSERT OR IGNORE INTO device_parted(session_id) VALUES(?1)",
+                    [session],
+                )?;
+                return Ok(());
+            }
+            self.connection
+                .execute("DELETE FROM device_held WHERE sequence=?1", [sequence])?;
+        }
+        Ok(())
+    }
+
+    fn held(
+        &self,
+        filter: &str,
+        value: &str,
+    ) -> Result<Vec<(i64, String, JournalEntry)>, StorageError> {
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT sequence,peer,entry FROM device_held WHERE {filter} ORDER BY sequence"
+        ))?;
+        let rows = statement
+            .query_map([value], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
+            })?
+            .collect::<Result<Vec<(i64, String, String)>, _>>()?;
+        // An entry this version still cannot read stays where it is.
+        Ok(rows
+            .into_iter()
+            .filter_map(|(sequence, peer, entry)| {
+                Some((sequence, peer, serde_json::from_str(&entry).ok()?))
+            })
+            .collect())
+    }
+
+    /// Admits one received entry, or keeps it whole and lists it. Only a failure of this device's
+    /// own storage is an error, so no entry can stop the ones behind it.
     pub fn receive_entry(&mut self, peer: &str, entry: &JournalEntry) -> Result<(), StorageError> {
+        if self.device_known(entry)? {
+            return Ok(());
+        }
+        match self.apply_entry(peer, entry) {
+            Ok(()) => Ok(()),
+            Err(error) => match reason(&error) {
+                Some(reason) => self.hold_entry(peer, entry, reason),
+                None => Err(error),
+            },
+        }
+    }
+
+    fn apply_entry(&mut self, peer: &str, entry: &JournalEntry) -> Result<(), StorageError> {
         bounded(&entry.command_id, 128)?;
         if !(1..=LAST_CLOCK).contains(&entry.clock) {
             return Err(StorageError::Invalid("Invalid device clock".into()));
         }
-        if self.device_known(entry)? {
-            return Ok(());
+        if entry.kind == EntryKind::Review
+            && let Some(session) = entry.session()
+            && self.connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM device_parted WHERE session_id=?1)",
+                [session],
+                |r| r.get(0),
+            )?
+        {
+            return Err(StorageError::Conflict);
         }
         let origin = Some((entry.clock, peer));
-        let outcome = match entry.kind {
+        match entry.kind {
             EntryKind::Claim => Err(StorageError::Invalid(
                 "Claims are admitted through their language package".into(),
             )),
-            EntryKind::MaterialPut | EntryKind::MaterialRemove => self.receive_material(entry, peer),
-            EntryKind::ReviewStart => serde_json::from_value::<ReviewStarted>(entry.payload.clone())
-                .map_err(StorageError::from)
-                .and_then(|started| {
-                    if started.start.command_id != entry.command_id || started.admissions.len() > 1024 {
-                        return Err(StorageError::Invalid("Review start does not match its command".into()));
-                    }
-                    self.review_start_from(&started.start, &started.admissions, started.now, origin)
+            EntryKind::MaterialPut | EntryKind::MaterialRemove => {
+                self.receive_material(entry, peer)
+            }
+            EntryKind::KnowledgeImport => {
+                let word: ImportedWord = serde_json::from_value(entry.payload.clone())?;
+                if import_command(&word.record.origin) != entry.command_id {
+                    return Err(StorageError::Invalid(
+                        "Imported word does not match its command".into(),
+                    ));
+                }
+                self.receive_knowledge(&word.record, word.imported_at)
+                    .map(drop)
+            }
+            EntryKind::ReviewStart => {
+                serde_json::from_value::<ReviewStarted>(entry.payload.clone())
+                    .map_err(StorageError::from)
+                    .and_then(|started| {
+                        if started.start.command_id != entry.command_id
+                            || started.admissions.len() > 1024
+                        {
+                            return Err(StorageError::Invalid(
+                                "Review start does not match its command".into(),
+                            ));
+                        }
+                        self.review_start_from(
+                            &started.start,
+                            &started.admissions,
+                            started.now,
+                            origin,
+                        )
                         .map(drop)
-                }),
+                    })
+            }
             EntryKind::Review => serde_json::from_value::<ReviewApplied>(entry.payload.clone())
                 .map_err(StorageError::from)
                 .and_then(|applied| {
                     if crate::review_receipts::identity(&applied.command).0 != entry.command_id
                         || applied.admissions.len() > 1024
                     {
-                        return Err(StorageError::Invalid("Review entry does not match its command".into()));
+                        return Err(StorageError::Invalid(
+                            "Review entry does not match its command".into(),
+                        ));
                     }
-                    self.review_mutate(&applied.command, &applied.admissions, applied.now, origin)
-                        .map(drop)
+                    match &applied.output {
+                        Some(output) => self.review_capture_from(&applied.command, output, origin),
+                        None => self.review_mutate(
+                            &applied.command,
+                            &applied.admissions,
+                            applied.now,
+                            origin,
+                        ),
+                    }
+                    .map(drop)
                 }),
-        };
-        match outcome {
-            Ok(()) => Ok(()),
-            Err(error) => match reason(&error) {
-                Some(reason) => record_conflict(&self.connection, entry.kind, &entry.command_id, reason),
-                None => Err(error),
-            },
         }
     }
 
@@ -384,7 +976,9 @@ impl ProfileStore {
             |r| r.get(0),
         )?;
         let current: Option<u32> = tx
-            .query_row("SELECT revision FROM materials WHERE id=?1", [&id.0], |r| r.get(0))
+            .query_row("SELECT revision FROM materials WHERE id=?1", [&id.0], |r| {
+                r.get(0)
+            })
             .optional()?;
         let next = |revision: u32| {
             revision
@@ -401,30 +995,59 @@ impl ProfileStore {
                          WHERE target=?1 AND kind=?2 AND origin IS NOT ?3 AND clock>=?4",
                     )?;
                     let lost: Vec<String> = lost
-                        .query_map(params![target, EntryKind::MaterialPut.name()?, peer, entry.clock], |r| r.get(0))?
+                        .query_map(
+                            params![target, EntryKind::MaterialPut.name()?, peer, entry.clock],
+                            |r| r.get(0),
+                        )?
                         .collect::<Result<_, _>>()?;
                     for command_id in &lost {
-                        record_conflict(&tx, EntryKind::MaterialPut, command_id, DeviceConflictReason::Superseded)?;
+                        record_conflict(
+                            &tx,
+                            EntryKind::MaterialPut,
+                            command_id,
+                            DeviceConflictReason::Superseded,
+                        )?;
                     }
                     crate::material_removal::tombstone(&tx, &id.0, next(revision)?)?
                 }
                 None if !removed => {
-                    tx.execute("INSERT INTO material_removals(id,revision) VALUES(?1,1)", [&id.0])?;
+                    tx.execute(
+                        "INSERT INTO material_removals(id,revision) VALUES(?1,1)",
+                        [&id.0],
+                    )?;
                 }
                 None => {}
             },
             EntryKind::MaterialPut => {
                 let put: MaterialPut = serde_json::from_value(entry.payload.clone())?;
                 if put.id != id {
-                    return Err(StorageError::Invalid("Material entry does not match its item".into()));
+                    return Err(StorageError::Invalid(
+                        "Material entry does not match its item".into(),
+                    ));
                 }
                 if removed {
                     // The tombstone already won; the edit is kept as journal history and listed as lost.
-                    record_conflict(&tx, entry.kind, &entry.command_id, DeviceConflictReason::Superseded)?;
+                    record_conflict(
+                        &tx,
+                        entry.kind,
+                        &entry.command_id,
+                        DeviceConflictReason::Superseded,
+                    )?;
                 } else if !newest(&tx, &target, origin, &entry.command_id)? {
-                    record_conflict(&tx, entry.kind, &entry.command_id, DeviceConflictReason::Superseded)?;
+                    record_conflict(
+                        &tx,
+                        entry.kind,
+                        &entry.command_id,
+                        DeviceConflictReason::Superseded,
+                    )?;
                 } else if let Some(revision) = current {
-                    crate::material::write_revision(&tx, &id.0, next(revision)?, put.excluded, &put.content)?;
+                    crate::material::write_revision(
+                        &tx,
+                        &id.0,
+                        next(revision)?,
+                        put.excluded,
+                        &put.content,
+                    )?;
                 } else {
                     crate::material::insert_material(&tx, &id.0, &put.content, &[])?;
                     if put.excluded {
@@ -432,11 +1055,21 @@ impl ProfileStore {
                     }
                 }
             }
-            EntryKind::Claim | EntryKind::ReviewStart | EntryKind::Review => {
+            EntryKind::Claim
+            | EntryKind::ReviewStart
+            | EntryKind::Review
+            | EntryKind::KnowledgeImport => {
                 return Err(StorageError::Invalid("Not a Material entry".into()));
             }
         }
-        append(&tx, entry.kind, &entry.command_id, &entry.payload, Some(target.as_str()), origin)?;
+        append(
+            &tx,
+            entry.kind,
+            &entry.command_id,
+            &entry.payload,
+            Some(target.as_str()),
+            origin,
+        )?;
         tx.commit()?;
         Ok(())
     }

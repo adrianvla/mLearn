@@ -1,9 +1,11 @@
 //! Immutable raw responses and package results, committed under the Review receipt.
+use crate::devices::{EntryKind, Origin, append};
 use crate::{ProfileStore, StorageError};
 use crate::{review, review_read, review_receipts};
 use mlearn_core::*;
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
@@ -137,6 +139,16 @@ impl ProfileStore {
         command: &ReviewCommand,
         output: &ValidationOutput,
     ) -> Result<ReviewCommit, StorageError> {
+        self.review_capture_from(command, output, None)
+    }
+
+    /// A received capture keeps the result its own device checked.
+    pub(crate) fn review_capture_from(
+        &mut self,
+        command: &ReviewCommand,
+        output: &ValidationOutput,
+        origin: Origin<'_>,
+    ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -205,6 +217,16 @@ impl ProfileStore {
         });
         review::advance_revision(&mut session)?;
         let result = review_receipts::commit(&tx, command, &session)?;
+        let now: i64 = tx.query_row("SELECT unixepoch()", [], |r| r.get(0))?;
+        // Journaled as a Review command, a kind the previous application can still send.
+        append(
+            &tx,
+            EntryKind::Review,
+            &mutation.command_id,
+            &json!({"command": command, "admissions": [], "now": now, "output": output}),
+            None,
+            origin,
+        )?;
         tx.commit()?;
         Ok(result)
     }

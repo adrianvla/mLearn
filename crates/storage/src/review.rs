@@ -96,6 +96,10 @@ impl ProfileStore {
                     "Finite Review limit must be 1..128".into(),
                 ));
             }
+            // The device that made the session admitted its scope; the answers in it are facts,
+            // whatever this device's own items, draw or exclusions are now.
+            _ if origin.is_some() => u32::try_from(admissions.len())
+                .map_err(|error| StorageError::Invalid(error.to_string()))?,
             ReviewMode::AuthoredPractice {
                 material_id,
                 material_revision,
@@ -218,10 +222,10 @@ impl ProfileStore {
         )?;
         match &session.mode {
             ReviewMode::CollectionPractice { .. } => {
-                crate::review_collection_practice::start(&tx, &session)?;
+                crate::review_collection_practice::start(&tx, &session, origin.map(|_| admissions))?;
             }
             ReviewMode::Assessment { query, sections } => {
-                crate::assessment::start(&tx, &session.id, query, sections, now)?;
+                crate::assessment::start(&tx, &session.id, query, sections, now, origin.is_some())?;
             }
             _ => {}
         }
@@ -236,7 +240,7 @@ impl ProfileStore {
                     "Package response tasks require deliberate Word Practice".into(),
                 ));
             }
-            if start.mode.is_scheduled() {
+            if start.mode.is_scheduled() && origin.is_none() {
                 review_admission::due(&tx, admission, now)?;
             }
             let inserted = tx.execute("INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
@@ -358,7 +362,7 @@ impl ProfileStore {
         if matches!(session.mode, ReviewMode::CollectionPractice { .. })
             && matches!(command, ReviewCommand::Next { .. })
         {
-            crate::review_collection_practice::append(&tx, &session, admissions)?;
+            crate::review_collection_practice::append(&tx, &session, admissions, origin.is_some())?;
         } else if admissions.len() > 1 {
             return Err(StorageError::Invalid(
                 "Unexpected Review admission batch".into(),
@@ -366,6 +370,7 @@ impl ProfileStore {
         }
         let admission = admissions.first();
         if matches!(session.mode, ReviewMode::Continuous)
+            && origin.is_none()
             && let Some(value) = admission
         {
             review_admission::due(&tx, value, now)?;

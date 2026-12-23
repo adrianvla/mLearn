@@ -6,11 +6,14 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 
-const conflictKind: Record<DeviceConflict['kind'], string> = { knowledge: 'Knowledge', material: 'Material', review: 'Review' };
+const conflictKind: Record<DeviceConflict['kind'], string> = {
+  knowledge: 'Knowledge', material: 'Material', review: 'Review', other: 'Other change',
+};
 const conflictReason: Record<DeviceConflict['reason'], string> = {
   superseded: 'Changed on both devices; the newer change was kept',
   diverged: 'Continued on both devices; this device kept its own progress',
   unavailable: 'Needs a language package or media this device does not have',
+  newer: 'Made by a newer version of mLearn. Kept until you update this device',
 };
 
 export function Devices({ client }: { client: RuntimeClient }) {

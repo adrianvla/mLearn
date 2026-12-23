@@ -10,44 +10,106 @@ fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
         serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
     };
     let devices = |executor: &RuntimeExecutor, command: Value| {
-        send(executor,json!({"type":"devices","command":command}))
+        send(executor, json!({"type":"devices","command":command}))
     };
     let connect = |peer: Value, correct: bool| {
-        let invite = devices(&a,json!({"kind":"receive","peer":peer}));
+        let invite = devices(&a, json!({"kind":"receive","peer":peer}));
         let status = &invite["status"];
-        let pin = if correct {status["pin"].clone()} else if status["pin"]=="00000000" {json!("11111111")} else {json!("00000000")};
-        let result = devices(&b,json!({"kind":"connect","peer":peer,"pin":pin,
-            "address":format!("127.0.0.1:{}",status["port"])}));
-        let deadline = std::time::Instant::now()+Duration::from_secs(5);
+        let pin = if correct {
+            status["pin"].clone()
+        } else if status["pin"] == "00000000" {
+            json!("11111111")
+        } else {
+            json!("00000000")
+        };
+        let result = devices(
+            &b,
+            json!({"kind":"connect","peer":peer,"pin":pin,
+            "address":format!("127.0.0.1:{}",status["port"])}),
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            let host = devices(&a,json!({"kind":"status"}));
+            let host = devices(&a, json!({"kind":"status"}));
             if host["status"]["port"].is_null() {
-                assert_eq!(host["status"]["failed"],!correct);
+                assert_eq!(host["status"]["failed"], !correct);
                 break;
             }
-            assert!(std::time::Instant::now()<deadline);
+            assert!(std::time::Instant::now() < deadline);
             thread::yield_now();
         }
         result
     };
-    assert_eq!(send(&a,json!({"type":"change_claim","change":change}))["type"],"claim_changed");
-    assert_eq!(connect(Value::Null,false)["type"],"error");
+    assert_eq!(
+        send(&a, json!({"type":"change_claim","change":change}))["type"],
+        "claim_changed"
+    );
+    assert_eq!(connect(Value::Null, false)["type"], "error");
     let key = change.key.clone();
-    let read = |e: &RuntimeExecutor| send(e,json!({"type":"knowledge","keys":[key]}))["projections"][0].clone();
-    assert_eq!(read(&b)["status"],"untracked");
-    let first = connect(Value::Null,true);
-    assert_eq!(first["type"],"devices","{first}");
-    assert_eq!(read(&b)["claim"],true);
+    let read = |e: &RuntimeExecutor| {
+        send(e, json!({"type":"knowledge","keys":[key]}))["projections"][0].clone()
+    };
+    assert_eq!(read(&b)["status"], "untracked");
+    let first = connect(Value::Null, true);
+    assert_eq!(first["type"], "devices", "{first}");
+    assert_eq!(read(&b)["claim"], true);
     let peer = first["status"]["peers"][0]["id"].clone();
     change.command_id = "second".into();
     change.claim = Some(false);
-    assert_eq!(send(&b,json!({"type":"change_claim","change":change}))["type"],"claim_changed");
-    assert_eq!(connect(peer.clone(),true)["type"],"devices");
+    assert_eq!(
+        send(&b, json!({"type":"change_claim","change":change}))["type"],
+        "claim_changed"
+    );
+    assert_eq!(connect(peer.clone(), true)["type"], "devices");
     let after = read(&a);
-    assert_eq!(after["claim"],false);
-    assert_eq!(connect(peer.clone(),true)["type"],"devices");
-    assert_eq!(read(&a),after);
-    assert_eq!(devices(&a,json!({"kind":"unpair","peer":peer}))["status"]["peers"],json!([]));
+    assert_eq!(after["claim"], false);
+    assert_eq!(connect(peer.clone(), true)["type"], "devices");
+    assert_eq!(read(&a), after);
+    assert_eq!(
+        devices(&a, json!({"kind":"unpair","peer":peer}))["status"]["peers"],
+        json!([])
+    );
+}
+
+#[test]
+fn known_word_waits_on_a_device_without_its_language_and_applies_once_it_arrives() {
+    let (directory, a, source) = fixture();
+    let profile = directory.path().join("peer");
+    let b = RuntimeExecutor::new(
+        Runtime::open(&profile, CodePolicy::MobileBundled, None, vec![]).unwrap(),
+    );
+    let (_, change) = claim_for_first_token(&a, &source);
+    let send = |executor: &RuntimeExecutor, request: Value| -> Value {
+        serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
+    };
+    let connect = |b: &RuntimeExecutor, peer: Value| {
+        let invite = send(
+            &a,
+            json!({"type":"devices","command":{"kind":"receive","peer":peer}}),
+        );
+        let result = send(
+            b,
+            json!({"type":"devices","command":{"kind":"connect","peer":peer,
+            "pin":invite["status"]["pin"],"address":format!("127.0.0.1:{}",invite["status"]["port"])}}),
+        );
+        assert_eq!(result["type"], "devices", "{result}");
+        result["status"].clone()
+    };
+    assert_eq!(
+        send(&a, json!({"type":"change_claim","change":change}))["type"],
+        "claim_changed"
+    );
+    let status = connect(&b, Value::Null);
+    assert_eq!(status["conflicts"][0]["kind"], "knowledge");
+    assert_eq!(status["conflicts"][0]["reason"], "unavailable");
+    let peer = status["peers"][0]["id"].clone();
+    drop(b);
+
+    // An app update brings the language; the next sync applies the word that waited.
+    let b = RuntimeExecutor::new(english_runtime(&profile).0);
+    let status = connect(&b, peer);
+    assert_eq!(status["conflicts"], json!([]));
+    let known = send(&b, json!({"type":"knowledge","keys":[change.key]}));
+    assert_eq!(known["projections"][0]["claim"], true);
 }
 
 fn claim_for_first_token(
@@ -263,10 +325,8 @@ fn resumed_caption_analysis_waits_for_guest_capacity() {
     let request = json!({"type":"analyze_source","sourceId":source.id,"positionMs":26_500});
     let executor = Arc::clone(&executor);
     let worker = std::thread::spawn(move || {
-        serde_json::from_str::<Value>(
-            &executor.execute_bounded_read(&ticket, &request.to_string()),
-        )
-        .unwrap()
+        serde_json::from_str::<Value>(&executor.execute_bounded_read(&ticket, &request.to_string()))
+            .unwrap()
     });
     let waited = ready.recv_timeout(std::time::Duration::from_secs(2));
     drop(admission);

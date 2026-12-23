@@ -41,7 +41,9 @@ pub(super) fn storage_failure(error: StorageError) -> Failure {
     match error {
         StorageError::Conflict => Failure::Protocol("conflict", error.to_string()),
         StorageError::Invalid(_) => Failure::Protocol("invalid_review", error.to_string()),
-        StorageError::Sql(_) | StorageError::Json(_) => Failure::Operation(error.to_string()),
+        StorageError::Sql(_) | StorageError::Json(_) | StorageError::Newer => {
+            Failure::Operation(error.to_string())
+        }
     }
 }
 
@@ -355,7 +357,10 @@ impl ReviewWork {
                     store
                         .validate_assessment(query, sections)
                         .map_err(storage_failure)?;
-                    let choices: Vec<_> = sections.iter().flat_map(|draw| draw.choices.iter().cloned()).collect();
+                    let choices: Vec<_> = sections
+                        .iter()
+                        .flat_map(|draw| draw.choices.iter().cloned())
+                        .collect();
                     return self.run_target_practice(
                         &store,
                         &ReviewMode::assessment_items(sections),

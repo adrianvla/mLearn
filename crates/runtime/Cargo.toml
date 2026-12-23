@@ -26,6 +26,7 @@ zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate
 # Reads tracks embedded in Matroska/WebM media without a system media tool.
 webm-iterable = "0.7"
 [dev-dependencies]
+rusqlite = "0.37"
 tempfile = "3"
 
 [target.'cfg(target_os = "android")'.dependencies]

@@ -49,7 +49,7 @@ async function mount(contents: string) {
               <option value="" />{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>;
             export const Dialog = ({ open, onOpenChange, title, trigger, children }) => <>
-              {React.cloneElement(trigger, { onPress: () => onOpenChange(true) })}
+              {trigger ? React.cloneElement(trigger, { onPress: () => { trigger.props.onPress?.(); onOpenChange(true); } }) : null}
               {open ? <div role="dialog" aria-label={title}>{children}</div> : null}
             </>;
             export const Progress = () => null;
@@ -129,6 +129,51 @@ test('devices: an invitation the other device closed without pairing tells the h
     await page.evaluate(() => Reflect.get(window, 'closeInvitation')());
     await expect(page.getByRole('alert')).toHaveText('That PIN was used or has expired. Show a new PIN to try again.');
     await expect(page.getByRole('button', { name: 'Show pairing PIN', exact: true })).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('backup: nothing is replaced before a confirmation, a refusal says why, and the last restore can be undone', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { Backup } from './apps/client/src/features/settings/Backup';
+    import { RuntimeError } from './packages/runtime-client/src/errors';
+    const calls = []; window.calls = calls;
+    const counts = { items: 2, answers: 1, words: 0, documents: 0, media: 3 };
+    let refusal = 'backup_damaged';
+    window.accept = () => { refusal = null; };
+    const client = {
+      backupStatus: async () => 1766486400000,
+      createBackup: async path => { calls.push('create ' + path.replace(/[0-9-]{10}/, 'DATE')); return { counts, missing: 1 }; },
+      restoreBackup: async path => {
+        calls.push('restore ' + path);
+        if (refusal) throw new RuntimeError(refusal, 'raw reason');
+        return counts;
+      },
+    };
+    const host = {
+      pickDestination: async name => '/' + name,
+      pickSource: async () => ({ path: '/mine.zip', release: async () => { calls.push('release'); } }),
+    };
+    createRoot(document.getElementById('root')).render(<Backup client={client} host={host} reload={async () => { calls.push('reload'); }} />);
+  `);
+  try {
+    await page.getByRole('button', { name: 'Save backup', exact: true }).click();
+    await expect(page.getByText('Backup saved: 2 items, 1 answer, 0 marked words, 0 documents, 3 media files. 1 media file was already missing on this device.')).toBeVisible();
+
+    const choose = page.getByRole('button', { name: 'Choose backup', exact: true });
+    const confirm = page.getByRole('dialog', { name: 'Restore this backup?' });
+    await choose.click();
+    await expect(confirm).toBeVisible();
+    assert.deepEqual(await calls(page), ['create /mLearn Backup DATE.zip']);
+    await confirm.getByRole('button', { name: 'Restore backup', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText('This backup is incomplete or damaged. Your profile wasn’t changed.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.evaluate(() => Reflect.get(window, 'accept')());
+    await page.getByRole('button', { name: 'Undo restore', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Undo the last restore?' }).getByRole('button', { name: 'Undo restore', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Profile restored' }).getByRole('button', { name: 'Continue', exact: true }).click();
+    assert.deepEqual((await calls(page)).slice(1), ['restore /mine.zip', 'release', 'restore null', 'reload']);
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

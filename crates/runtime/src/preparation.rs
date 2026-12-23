@@ -33,6 +33,9 @@ impl Runtime {
                 "requires_executor",
                 "Watch Together requires the shared native executor".into(),
             )),
+            Request::Backup { .. } => Err(Failure::Operation(
+                "Backup requires the shared native executor".into(),
+            )),
             Request::Exchange { .. } => Err(Failure::Operation(
                 "Exchange requires the shared native executor".into(),
             )),

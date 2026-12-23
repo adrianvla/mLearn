@@ -25,6 +25,8 @@ export type ExchangeHost = {
 };
 export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeClient; media:MediaHost; documents:DocumentHost; ocr:ImageOcrHost; authoredMedia:AuthoredMediaHost; label: string;
   copyText:(text:string)=>Promise<void>;
+  /** Starts the interface again, so that no screen keeps showing a replaced profile. */
+  reload: () => Promise<void>;
   ocrModels?: OcrModelsHost;
   speech?: SpeechHost;
   externalCapture?: ExternalCaptureHost;

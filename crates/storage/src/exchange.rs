@@ -2,6 +2,7 @@
 //! memberships of Material in external stores. One record commits all of it or none.
 use crate::{
     ProfileStore, StorageError,
+    devices::{EntryKind, append},
     material::{insert_material, update_in_transaction},
     material_identity::identity,
     material_media::{PreparedAuthoredMedia, prepared_content},
@@ -299,12 +300,19 @@ fn import(
     let (outcome, id) = match known.or(exact) {
         Some(id) => (ExchangeOutcome::Reused, id),
         None => {
-            let id = record
+            let mut id = record
                 .material_id
                 .as_ref()
                 .map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
             bounded(&id, 512)?;
+            // A removal stands on every device; importing the item again makes a new one.
+            while tx.query_row("SELECT EXISTS(SELECT 1 FROM material_removals WHERE id=?1)", [&id], |r| r.get(0))? {
+                id = derived_id(&id);
+            }
             insert_material(tx, &id, &value, media)?;
+            append(tx, EntryKind::MaterialPut, &format!("exchange:{:x}", Sha256::digest(&id)),
+                &serde_json::json!({"id": id, "content": &*value, "excluded": false}),
+                Some(&format!("material:{id}")), None)?;
             (ExchangeOutcome::Created, id)
         }
     };

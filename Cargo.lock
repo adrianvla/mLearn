@@ -3494,6 +3494,7 @@ dependencies = [
  "mlearn-storage",
  "reqwest 0.12.28",
  "ring",
+ "rusqlite",
  "rustix 1.1.5",
  "serde",
  "serde_json",

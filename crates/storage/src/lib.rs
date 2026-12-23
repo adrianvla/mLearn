@@ -1,8 +1,8 @@
 pub mod anki_collection;
 pub mod anki_text;
-pub mod v2_journal;
 mod assessment;
 mod assessment_result;
+mod backup;
 mod collection;
 mod collection_catalog;
 mod collection_selection;
@@ -54,10 +54,12 @@ mod review_state;
 mod review_target_practice;
 mod speech;
 mod storage_usage;
+pub mod v2_journal;
 mod view_preferences;
 mod watch;
+pub use backup::check_copy;
+pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_message_current, device_messages};
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord};
-pub use devices::{EntryKind, JournalEntry};
 pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
@@ -81,6 +83,8 @@ pub enum StorageError {
     Invalid(String),
     #[error("Settings changed elsewhere; reload before saving")]
     Conflict,
+    #[error("Profile was created by a newer application")]
+    Newer,
 }
 
 /// One native owner. Call on a blocking worker, never on a renderer/UI thread.
@@ -100,9 +104,7 @@ impl ProfileStore {
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version > MANAGED_SCHEMA {
-            return Err(StorageError::Invalid(
-                "Profile was created by a newer application".into(),
-            ));
+            return Err(StorageError::Newer);
         }
         if version == 0 {
             transaction.execute_batch("CREATE TABLE preferences (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, theme TEXT NOT NULL); CREATE TABLE receipts (sequence INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, digest BLOB NOT NULL, revision INTEGER NOT NULL); CREATE TABLE plugins (id TEXT PRIMARY KEY, manifest TEXT NOT NULL); PRAGMA user_version=1;")?;
@@ -205,9 +207,11 @@ impl ProfileStore {
             managed::migrate(&transaction)?;
             transaction.pragma_update(None, "user_version", MANAGED_SCHEMA)?;
         }
+        devices::prepare(&transaction)?;
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
-        let store = Self { connection };
+        let mut store = Self { connection };
+        store.apply_held()?;
         store.preferences()?;
         store.view_preferences()?;
         Ok(store)
@@ -287,7 +291,9 @@ impl ProfileStore {
     }
     /// Deactivates an installed package. Learner records keyed by the package are kept.
     pub fn remove_plugin(&mut self, id: &str) -> Result<bool, StorageError> {
-        let tx = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let tx = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let removed = tx.execute("DELETE FROM plugins WHERE id=?1", [id])? > 0;
         if removed {
             tx.execute("DELETE FROM collection_catalogs WHERE package_id=?1", [id])?;

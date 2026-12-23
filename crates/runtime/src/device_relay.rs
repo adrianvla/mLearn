@@ -1,14 +1,15 @@
 //! Optional relay route for paired devices: a mailbox per direction holding sealed journal
 //! batches. The relay (tools/sync-relay.mjs) sees mailbox identifiers and opaque blobs only;
 //! the mailbox identifier and key both derive from the pairing secret it never learns.
-use crate::devices::{Profile, invalid, profile, receive};
+use crate::devices::{Profile, admit_held_claims, invalid, profile, receive};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mlearn_storage::JournalEntry;
+use mlearn_storage::{device_message_current, device_messages};
 use ring::{
     aead,
     rand::{SecureRandom, SystemRandom},
 };
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -66,7 +67,10 @@ impl Relay {
         let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))?;
         stream.set_read_timeout(Some(Duration::from_secs(15)))?;
         stream.set_write_timeout(Some(Duration::from_secs(15)))?;
-        Ok(Self { reader: BufReader::new(stream.try_clone()?), writer: stream })
+        Ok(Self {
+            reader: BufReader::new(stream.try_clone()?),
+            writer: stream,
+        })
     }
 
     fn call(&mut self, request: &Request<'_>) -> io::Result<Reply> {
@@ -111,7 +115,9 @@ impl Mailbox {
     // blob cannot be moved to the other direction.
     fn seal(&self, mut bytes: Vec<u8>) -> io::Result<String> {
         let mut nonce = [0; 12];
-        SystemRandom::new().fill(&mut nonce).map_err(|_| invalid())?;
+        SystemRandom::new()
+            .fill(&mut nonce)
+            .map_err(|_| invalid())?;
         self.key
             .seal_in_place_append_tag(
                 aead::Nonce::assume_unique_for_key(nonce),
@@ -122,7 +128,7 @@ impl Mailbox {
         Ok(STANDARD.encode([nonce.as_slice(), bytes.as_slice()].concat()))
     }
 
-    fn open(&self, blob: &str) -> io::Result<Vec<JournalEntry>> {
+    fn open(&self, blob: &str) -> io::Result<(Vec<Value>, bool)> {
         let mut bytes = STANDARD.decode(blob).map_err(|_| invalid())?;
         if bytes.len() < 12 + aead::CHACHA20_POLY1305.tag_len() {
             return Err(invalid());
@@ -133,33 +139,48 @@ impl Mailbox {
             .key
             .open_in_place(nonce, aead::Aad::from(self.id.as_bytes()), sealed)
             .map_err(|_| invalid())?;
-        let batch: Vec<JournalEntry> = serde_json::from_slice(plain)?;
+        let batch: Vec<Value> = serde_json::from_slice(plain)?;
         if batch.len() > BATCH_ENTRIES {
             return Err(invalid());
         }
-        Ok(batch)
+        Ok((batch, device_message_current(plain)))
     }
 }
 
 pub(crate) fn sync(runtime: &Profile, address: &str) -> io::Result<()> {
-    let peers = profile(runtime)?.store.device_peers().map_err(io::Error::other)?;
+    let peers = profile(runtime)?
+        .store
+        .device_peers()
+        .map_err(io::Error::other)?;
     let mut relay = Relay::connect(address)?;
     for peer in peers {
-        let (secret, joined) = profile(runtime)?.store.device_key(&peer.id).map_err(io::Error::other)?;
+        let (secret, joined) = profile(runtime)?
+            .store
+            .device_key(&peer.id)
+            .map_err(io::Error::other)?;
         let outbox = mailbox(&secret, joined)?;
         let inbox = mailbox(&secret, !joined)?;
         for _ in 0..ROUNDS {
-            let (end, batch) = profile(runtime)?
-                .store
-                .device_batch(&peer.id, true)
-                .map_err(io::Error::other)?;
+            let (end, batch) = {
+                let store = &profile(runtime)?.store;
+                let current = store.device_current(&peer.id).map_err(io::Error::other)?;
+                store
+                    .device_batch(&peer.id, true, current)
+                    .map_err(io::Error::other)?
+            };
             if batch.is_empty() {
                 break;
             }
-            let blob = outbox.seal(serde_json::to_vec(&batch)?)?;
-            let Reply::Stored = relay.call(&Request::Put { mailbox: &outbox.id, blob })? else {
-                return Err(invalid());
-            };
+            for message in device_messages(&batch).map_err(io::Error::other)? {
+                let blob = outbox.seal(message)?;
+                let Reply::Stored = relay.call(&Request::Put {
+                    mailbox: &outbox.id,
+                    blob,
+                })?
+                else {
+                    return Err(invalid());
+                };
+            }
             profile(runtime)?
                 .store
                 .acknowledge_device(&peer.id, end, true)
@@ -169,20 +190,35 @@ pub(crate) fn sync(runtime: &Profile, address: &str) -> io::Result<()> {
             let Reply::Blobs { items } = relay.call(&Request::Take { mailbox: &inbox.id })? else {
                 return Err(invalid());
             };
-            let Some(last) = items.last().map(|item| item.seq) else { break };
+            let Some(last) = items.last().map(|item| item.seq) else {
+                break;
+            };
             if items.len() > BATCH_ENTRIES {
                 return Err(invalid());
             }
             for item in &items {
-                for entry in &inbox.open(&item.blob)? {
-                    receive(runtime, &peer.id, entry)?;
+                let (batch, current) = inbox.open(&item.blob)?;
+                for value in &batch {
+                    receive(runtime, &peer.id, value)?;
                 }
+                profile(runtime)?
+                    .store
+                    .set_device_current(&peer.id, current)
+                    .map_err(io::Error::other)?;
             }
-            let Reply::Acked = relay.call(&Request::Ack { mailbox: &inbox.id, through: last })? else {
+            let Reply::Acked = relay.call(&Request::Ack {
+                mailbox: &inbox.id,
+                through: last,
+            })?
+            else {
                 return Err(invalid());
             };
         }
-        profile(runtime)?.store.device_synced(&peer.id).map_err(io::Error::other)?;
+        admit_held_claims(runtime)?;
+        profile(runtime)?
+            .store
+            .device_synced(&peer.id)
+            .map_err(io::Error::other)?;
     }
     Ok(())
 }
@@ -190,22 +226,35 @@ pub(crate) fn sync(runtime: &Profile, address: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mlearn_storage::JournalEntry;
 
     #[test]
     fn sealed_batches_open_only_in_their_own_direction_and_unmodified() {
         let secret = [7; 32];
-        let (outbox, inbox) = (mailbox(&secret, true).unwrap(), mailbox(&secret, false).unwrap());
+        let (outbox, inbox) = (
+            mailbox(&secret, true).unwrap(),
+            mailbox(&secret, false).unwrap(),
+        );
         assert_ne!(outbox.id, inbox.id);
         let entry: JournalEntry = serde_json::from_value(serde_json::json!({
             "kind": "material_remove", "commandId": "remove", "payload": {"id": "material-1"}, "clock": 3,
         }))
         .unwrap();
         let blob = outbox.seal(serde_json::to_vec(&[&entry]).unwrap()).unwrap();
-        assert_eq!(mailbox(&secret, true).unwrap().open(&blob).unwrap(), vec![entry]);
+        assert_eq!(
+            mailbox(&secret, true).unwrap().open(&blob).unwrap(),
+            (vec![serde_json::to_value(entry).unwrap()], false)
+        );
         assert!(inbox.open(&blob).is_err(), "opened in the other direction");
-        assert!(mailbox(&[8; 32], true).unwrap().open(&blob).is_err(), "opened without the pairing secret");
+        assert!(
+            mailbox(&[8; 32], true).unwrap().open(&blob).is_err(),
+            "opened without the pairing secret"
+        );
         let mut bytes = STANDARD.decode(&blob).unwrap();
         *bytes.last_mut().unwrap() ^= 1;
-        assert!(outbox.open(&STANDARD.encode(bytes)).is_err(), "accepted a modified blob");
+        assert!(
+            outbox.open(&STANDARD.encode(bytes)).is_err(),
+            "accepted a modified blob"
+        );
     }
 }

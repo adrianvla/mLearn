@@ -29,6 +29,7 @@ export function createHost(): Host {
     available: true,
     label: 'Tauri desktop',
     copyText:text=>invoke<void>('copy_text',{text}),
+    reload: async () => window.location.reload(),
     externalCapture: {
       screen: window.__MLEARN_SCREEN_CAPTURE__ === true,
       capture: (kind, packageId) => invoke<unknown>('capture_external', { request: { kind, packageId } })

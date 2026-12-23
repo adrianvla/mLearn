@@ -93,8 +93,9 @@ pub(crate) fn replace_references(
 }
 
 impl ProfileStore {
-    pub fn register_authored_media(&self, media: &AuthoredMedia) -> Result<(), StorageError> {
-        register_media(&self.connection, media)
+    pub fn register_authored_media(&mut self, media: &AuthoredMedia) -> Result<(), StorageError> {
+        register_media(&self.connection, media)?;
+        self.apply_held()
     }
 
     pub fn find_authored_media(

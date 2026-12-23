@@ -29,6 +29,9 @@ pub enum Request {
     Exchange {
         command: crate::ExchangeCommand,
     },
+    Backup {
+        command: crate::BackupCommand,
+    },
     ImagePage {
         #[serde(rename = "sourceId")]
         source_id: String,

@@ -212,8 +212,18 @@ pub(crate) fn start(
     query: &AssessmentQuery,
     sections: &[AssessmentDraw],
     now: i64,
+    received: bool,
 ) -> Result<(), StorageError> {
-    let (outcome, pools) = held(db, query, sections)?;
+    let (outcome, pools) = if received {
+        let (_, description, outcome) = plan::outcome(db, &query.package_id, &query.outcome_id)?;
+        let blueprint = outcome.assessment(&query.assessment_id).ok_or_else(changed)?;
+        let pools = blueprint.sections.iter()
+            .map(|section| pool(&description, &outcome, &query.package_id, section).map_err(StorageError::Invalid))
+            .collect::<Result<Vec<_>, _>>()?;
+        (outcome, pools)
+    } else {
+        held(db, query, sections)?
+    };
     let pools = pools.iter().map(|pool| pool_size(db, pool)).collect::<Result<Vec<_>, _>>()?;
     db.execute(
         "INSERT INTO assessment_runs(session_id,outcome,pools,started_at) VALUES(?1,?2,?3,?4)",
