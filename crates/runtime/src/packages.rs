@@ -18,7 +18,7 @@ use std::{path::Path, sync::Arc};
 #[derive(Default)]
 pub(super) struct InstallOwner {
     current: Mutex<Option<Arc<InstallEntry>>>,
-    legacy_sequence: AtomicU64,
+    own_sequence: AtomicU64,
 }
 struct InstallEntry {
     record: Mutex<InstallRecord>,
@@ -70,12 +70,13 @@ impl InstallOwner {
                 .map_err(|_| Failure::Operation("Package install lock poisoned".into()))
         })
     }
-    pub fn legacy_command(&self, plugin_id: String) -> PackageInstallCommand {
+    /// An install that the app starts by itself, without a command from outside.
+    pub fn own_command(&self, plugin_id: String) -> PackageInstallCommand {
         PackageInstallCommand {
             plugin_id,
             command_id: format!(
                 "native:{}",
-                self.legacy_sequence.fetch_add(1, Ordering::Relaxed)
+                self.own_sequence.fetch_add(1, Ordering::Relaxed)
             ),
         }
     }

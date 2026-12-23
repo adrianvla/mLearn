@@ -484,7 +484,7 @@ impl Runtime {
                 cancellation,
             ),
             Request::InstallPlugin { plugin_id } => {
-                let command = self.installs.legacy_command(plugin_id);
+                let command = self.installs.own_command(plugin_id);
                 self.prepare_install(command)
             }
             Request::InstallPackage { command } => {

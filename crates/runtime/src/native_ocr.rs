@@ -316,7 +316,7 @@ impl NativeOcrModels {
             .mutations
             .try_lock()
             .map_err(|_| "Native model installation/removal is busy")?;
-        let command = self.installs.legacy_command(id.into());
+        let command = self.installs.own_command(id.into());
         let transfer = match self.installs.begin(command).map_err(|e| e.to_string())? {
             InstallStart::Started(transfer) => transfer,
             InstallStart::Replay(_) => return Err("Unexpected model install replay".into()),

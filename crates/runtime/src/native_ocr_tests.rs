@@ -246,7 +246,7 @@ fn cancelled_native_installation_cannot_start_extraction_or_activation() {
     let output = tempfile::tempdir().unwrap();
     let profile = fixture(input.path());
     let owner = InstallOwner::default();
-    let command = owner.legacy_command(profile.id.clone());
+    let command = owner.own_command(profile.id.clone());
     let InstallStart::Started(transfer) = owner.begin(command.clone()).unwrap() else {
         panic!("fresh install must start");
     };

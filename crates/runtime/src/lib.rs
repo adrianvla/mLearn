@@ -28,6 +28,7 @@ mod exchange_write;
 mod execution;
 mod guest;
 mod guest_gate;
+mod items;
 mod language;
 mod learning_decision;
 mod linguistic;
@@ -60,7 +61,6 @@ mod speech;
 mod watch;
 mod watch_together;
 mod watch_together_transport;
-mod items;
 pub use backup::ProfileProblem;
 use catalog::verify_artifact;
 use catalog::{CatalogClient, CatalogTrust, Manifest};
@@ -227,7 +227,7 @@ impl Runtime {
     pub fn cancellation_handle(&self) -> Arc<std::sync::atomic::AtomicU64> {
         self.cancellation.clone()
     }
-    /// Synchronous owner compatibility, using the same preparation and completion as native hosts.
+    /// Runs one request to its end, with the same preparation and completion as native hosts.
     pub fn execute(&mut self, request: &str) -> String {
         execution::encode(execution::parse(request).and_then(|request| {
             let epoch = self.cancellation.load(std::sync::atomic::Ordering::Relaxed);
