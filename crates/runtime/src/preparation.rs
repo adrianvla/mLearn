@@ -33,6 +33,9 @@ impl Runtime {
                 "requires_executor",
                 "Watch Together requires the shared native executor".into(),
             )),
+            Request::Backup { .. } => Err(Failure::Operation(
+                "Backup requires the shared native executor".into(),
+            )),
             Request::Exchange { .. } => Err(Failure::Operation(
                 "Exchange requires the shared native executor".into(),
             )),
@@ -679,7 +682,7 @@ impl Runtime {
         }
         let retired = self.installed.remove(plugin_id);
         self.package_issues.remove(plugin_id);
-        self.analysis_cache.clear();
+        self.clear_analyses();
         if let Some(retired) = retired {
             let kept: std::collections::BTreeSet<&str> = self
                 .installed

@@ -2,6 +2,9 @@ mod analysis;
 mod anki_connect;
 #[cfg(test)]
 mod anki_connect_tests;
+mod backup;
+#[cfg(test)]
+mod backup_tests;
 mod capture;
 pub mod catalog;
 mod collection;
@@ -19,8 +22,8 @@ mod exchange;
 mod exchange_anki;
 mod exchange_archive;
 mod exchange_export;
-mod exchange_source;
 mod exchange_knowledge;
+mod exchange_source;
 mod exchange_v2;
 mod exchange_v2_knowledge;
 mod exchange_write;
@@ -29,7 +32,9 @@ mod graph;
 mod guest;
 mod guest_gate;
 mod language;
+mod learning_decision;
 mod linguistic;
+mod managed;
 mod material;
 mod material_bulk;
 mod material_generation;
@@ -49,9 +54,7 @@ pub mod ocr_package;
 mod ocr_source;
 mod operation_leases;
 mod packages;
-mod managed;
 mod plan;
-mod learning_decision;
 mod review;
 mod source_file;
 mod speech;
@@ -103,6 +106,7 @@ pub struct Runtime {
     installed: BTreeMap<String, Installed>,
     package_issues: BTreeMap<String, String>,
     analysis_cache: std::collections::VecDeque<(String, Vec<Vec<mlearn_core::AnalyzedToken>>)>,
+    passage_edges: std::collections::VecDeque<(String, analysis::PassageEdges)>,
     ocr_admission: Option<(String, u64)>,
     review_validations: BTreeMap<String, std::sync::Weak<std::sync::atomic::AtomicU64>>,
 }
@@ -130,13 +134,7 @@ impl Runtime {
         std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let mut store =
             ProfileStore::open(&root.join("profile.sqlite3")).map_err(|e| e.to_string())?;
-        store
-            .interrupt_conversation_generations()
-            .map_err(|error| error.to_string())?;
-        store.interrupt_ocr().map_err(|error| error.to_string())?;
-        store
-            .interrupt_material_bulk()
-            .map_err(|error| error.to_string())?;
+        backup::settle(&mut store).map_err(|error| error.to_string())?;
         let catalog = trust.map(CatalogClient::new).transpose()?.map(Arc::new);
         let mut runtime = Self {
             guest: Arc::default(),
@@ -149,6 +147,7 @@ impl Runtime {
             installed: BTreeMap::new(),
             package_issues: BTreeMap::new(),
             analysis_cache: std::collections::VecDeque::new(),
+            passage_edges: std::collections::VecDeque::new(),
             ocr_admission: None,
             review_validations: BTreeMap::new(),
         };
@@ -213,6 +212,9 @@ impl Runtime {
         runtime
             .recover_document_files()
             .map_err(|error| error.to_string())?;
+        if let Err(error) = backup::tidy(&runtime) {
+            eprintln!("Old restore copies were not cleared: {error}");
+        }
         Ok(runtime)
     }
     pub fn cancellation_handle(&self) -> Arc<std::sync::atomic::AtomicU64> {
@@ -267,16 +269,31 @@ impl Runtime {
             Request::Progress { query } => {
                 if let Some(scope) = &query.scope {
                     if scope.surface == mlearn_core::CollectionSurface::Knowledge
-                        && scope.package_id.as_ref().is_none_or(|id| !self.installed.contains_key(id)) {
-                        return Err(Failure::Operation("Install the selected language package".into()));
+                        && scope
+                            .package_id
+                            .as_ref()
+                            .is_none_or(|id| !self.installed.contains_key(id))
+                    {
+                        return Err(Failure::Operation(
+                            "Install the selected language package".into(),
+                        ));
                     }
                     self.refresh_collection_catalogs(scope)?;
                 }
-                Ok(Response::Progress { page: self.store.progress(&query)
-                    .map_err(|e| Failure::Operation(e.to_string()))? })
+                Ok(Response::Progress {
+                    page: self
+                        .store
+                        .progress(&query)
+                        .map_err(|e| Failure::Operation(e.to_string()))?,
+                })
             }
-            Request::CompactHistory { command_id, explicit } => Ok(Response::HistoryMaintenance {
-                result: self.store.compact_history(&command_id, explicit, review::now()?)
+            Request::CompactHistory {
+                command_id,
+                explicit,
+            } => Ok(Response::HistoryMaintenance {
+                result: self
+                    .store
+                    .compact_history(&command_id, explicit, review::now()?)
                     .map_err(|e| Failure::Operation(e.to_string()))?,
             }),
             Request::StorageUsage => {
@@ -284,22 +301,27 @@ impl Runtime {
                 let mut bytes = 0_u64;
                 for package in self.installed.values() {
                     let manifest = &package.manifest;
-                    let code = (self.policy == CodePolicy::DesktopDownloaded).then_some(&manifest.code);
+                    let code =
+                        (self.policy == CodePolicy::DesktopDownloaded).then_some(&manifest.code);
                     for artifact in code.into_iter().chain(manifest.assets.values()) {
                         if seen.insert(&artifact.sha256) {
-                            bytes = bytes.checked_add(artifact.byte_length as u64)
-                                .ok_or_else(|| Failure::Operation("Package size overflow".into()))?;
+                            bytes = bytes.checked_add(artifact.byte_length as u64).ok_or_else(
+                                || Failure::Operation("Package size overflow".into()),
+                            )?;
                         }
                     }
                 }
                 Ok(Response::StorageUsage {
-                    categories: self.store.storage_usage(bytes)
+                    categories: self
+                        .store
+                        .storage_usage(bytes)
                         .map_err(|e| Failure::Operation(e.to_string()))?,
                 })
             }
-            Request::LearningDecision { package_id, outcome_id } => {
-                self.learning_decision(&package_id, outcome_id.as_deref())
-            }
+            Request::LearningDecision {
+                package_id,
+                outcome_id,
+            } => self.learning_decision(&package_id, outcome_id.as_deref()),
             Request::Collection { query } => self.collection_query(query, false),
             Request::RefreshMaterialCollection { query } => self.collection_query(query, true),
             Request::CreateCollectionSelection { command } => {

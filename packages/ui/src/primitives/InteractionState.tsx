@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type PropsWithChildren, type RefObject } from 'react';
 
 export type InteractionState = {
   readonly hovered: boolean;
@@ -21,7 +21,10 @@ type FocusEventLike = { readonly target?: unknown; readonly nativeEvent?: { read
  * toggle and after a menu or select hands focus back by script, so the selector alone draws rings the
  * learner never asked for. Pointer input since the last key press means no ring. */
 let pointerLast = false;
-const page = (globalThis as { document?: { addEventListener: (type: string, listener: () => void, capture: boolean) => void } }).document;
+const page = (globalThis as { document?: {
+  addEventListener: (type: string, listener: () => void, capture: boolean) => void;
+  readonly activeElement: unknown; readonly body: unknown;
+} }).document;
 page?.addEventListener('pointerdown', () => { pointerLast = true; }, true);
 page?.addEventListener('keydown', () => { pointerLast = false; }, true);
 
@@ -34,13 +37,21 @@ export function showsFocusRing(event: FocusEventLike | undefined): boolean {
 }
 
 /** The one owner of hover, press and focus for interactive controls. Spread
- * `handlers` onto the Pressable (chaining any caller handlers) and style from `state`. */
-export function useInteractionState(disabled = false) {
+ * `handlers` onto the Pressable (chaining any caller handlers) and style from `state`. On the web a control
+ * that disables itself while it works loses the focus; given its `target`, it gets the focus back afterwards,
+ * unless the learner has gone elsewhere meanwhile. */
+export function useInteractionState(disabled = false, target?: RefObject<{ focus: () => void } | null>) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [focused, setFocused] = useState(false);
-  // A press that disables its own control never receives the release.
+  // A press that disables its own control never receives the release, nor the loss of focus.
   if (disabled && pressed) setPressed(false);
+  if (disabled && focused) setFocused(false);
+  const holdsFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (disabled || !holdsFocus.current || !page || page.activeElement !== page.body) return;
+    target?.current?.focus();
+  }, [disabled, target]);
   const forced = useContext(Forced);
   const state: InteractionState = { hovered, pressed, focused, disabled, ...forced };
   return {
@@ -50,8 +61,8 @@ export function useInteractionState(disabled = false) {
       onHoverOut: () => setHovered(false),
       onPressIn: () => setPressed(true),
       onPressOut: () => setPressed(false),
-      onFocus: (event?: FocusEventLike) => setFocused(showsFocusRing(event)),
-      onBlur: () => setFocused(false),
+      onFocus: (event?: FocusEventLike) => { holdsFocus.current = true; setFocused(showsFocusRing(event)); },
+      onBlur: () => { holdsFocus.current = disabled; setFocused(false); },
     },
   };
 }

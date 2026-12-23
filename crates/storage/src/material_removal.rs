@@ -7,7 +7,7 @@ use crate::{
     ProfileStore, StorageError,
 };
 use mlearn_core::{MaterialRemoval, MaterialRemove};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::json;
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), StorageError> {
@@ -60,8 +60,15 @@ pub(crate) fn remove_in_transaction(
         .checked_add(1)
         .ok_or_else(|| StorageError::Invalid("Material revision exhausted".into()))?;
     tombstone(tx, &command.id.0, revision)?;
-    append(tx, EntryKind::MaterialRemove, &command.command_id, &json!({"id": command.id}),
-        Some(format!("material:{}", command.id.0).as_str()), None)?;
+    let target = format!("material:{}", command.id.0);
+    // Names the last change seen here, so the other device can tell which of its edits were not.
+    let after: Option<String> = tx.query_row(
+        "SELECT command_id FROM device_journal WHERE target=?1 ORDER BY sequence DESC LIMIT 1",
+        [&target],
+        |r| r.get(0),
+    ).optional()?;
+    append(tx, EntryKind::MaterialRemove, &command.command_id, &json!({"id": command.id, "after": after}),
+        Some(&target), None)?;
     Receipt {
         digest,
         item_id: Some(command.id.0.clone()),

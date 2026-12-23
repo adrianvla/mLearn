@@ -18,7 +18,7 @@ const MESSAGES_PER_SECOND = 100;
 const mailbox = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 const base64 = value => typeof value === 'string' && value.length > 0 && value.length <= BLOB_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
 
-export async function startSyncRelay({ port = 0, host = '127.0.0.1', dir = null } = {}) {
+export async function startSyncRelay({ port = 0, host = '127.0.0.1', dir = null, capacity = BLOBS_PER_BOX } = {}) {
   /** @type {Map<string, {next: number, items: {seq: number, blob: string, at: number}[]}>} */
   const boxes = new Map();
   const sockets = new Set();
@@ -56,14 +56,21 @@ export async function startSyncRelay({ port = 0, host = '127.0.0.1', dir = null 
         if (!base64(message.blob)) return write(socket, { type: 'error', code: 'invalid' });
         if (!boxes.has(id) && boxes.size >= BOXES) return write(socket, { type: 'error', code: 'full' });
         const box = boxes.get(id) ?? { next: 1, items: [] };
-        if (box.items.length >= BLOBS_PER_BOX) return write(socket, { type: 'error', code: 'full' });
+        if (box.items.length >= capacity) return write(socket, { type: 'error', code: 'full' });
         box.items.push({ seq: box.next++, blob: message.blob, at: Date.now() });
         boxes.set(id, box);
         persist(id);
         return write(socket, { type: 'stored' });
       }
       case 'take': {
-        const items = (boxes.get(id)?.items ?? []).slice(0, TAKE).map(({ seq, blob }) => ({ seq, blob }));
+        // A reply is one line of at most LINE_BYTES, which always fits the first blob.
+        const items = [];
+        let size = 0;
+        for (const { seq, blob } of (boxes.get(id)?.items ?? []).slice(0, TAKE)) {
+          size += blob.length + 64;
+          if (items.length && size > LINE_BYTES - 1024) break;
+          items.push({ seq, blob });
+        }
         return write(socket, { type: 'blobs', items });
       }
       case 'ack': {

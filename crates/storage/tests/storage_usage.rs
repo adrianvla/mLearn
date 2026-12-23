@@ -6,7 +6,7 @@ use rusqlite::Connection;
 fn usage_accounts_for_each_live_page_once_and_separates_installed_bytes() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("profile");
-    let store = ProfileStore::open(&path).unwrap();
+    let mut store = ProfileStore::open(&path).unwrap();
     let media = AuthoredMedia {
         id: AuthoredMediaId("clip".into()),
         name: "clip.wav".into(),

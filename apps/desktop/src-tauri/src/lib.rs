@@ -1,5 +1,4 @@
 use base64::Engine;
-use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BoundedReadError, Runtime, RuntimeExecutor, catalog::CatalogTrust};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -12,6 +11,7 @@ mod media_capture;
 mod ocr;
 #[cfg(feature = "ocr-probe")]
 pub mod ocr_probe;
+mod startup;
 mod window_material;
 
 struct NativeState {
@@ -353,9 +353,9 @@ pub fn run() {
                 .map(serde_json::from_str)
                 .transpose()?;
             // Desktop never receives bundled executable language modules.
-            let mut runtime =
-                Runtime::open(&path, CodePolicy::DesktopDownloaded, trust.clone(), vec![])
-                    .map_err(std::io::Error::other)?;
+            let Some(mut runtime) = startup::open_profile(&path, trust.as_ref()) else {
+                std::process::exit(1);
+            };
             let snapshot =
                 window_material::startup_snapshot(&mut runtime).map_err(std::io::Error::other)?;
             let theme_script = window_material::initialization_script(&snapshot.theme)?;
@@ -491,8 +491,13 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let video = root.path().join("source.mp4");
         std::fs::write(&video, b"media authorization fixture").unwrap();
-        let runtime =
-            Runtime::open(root.path(), CodePolicy::DesktopDownloaded, None, vec![]).unwrap();
+        let runtime = Runtime::open(
+            root.path(),
+            mlearn_language_host::CodePolicy::DesktopDownloaded,
+            None,
+            vec![],
+        )
+        .unwrap();
         let store = ProfileStore::open(&root.path().join("profile.sqlite3")).unwrap();
         store
             .save_source(&SourceRecord {

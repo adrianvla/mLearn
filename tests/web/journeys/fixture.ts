@@ -2,7 +2,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { open, readFile, stat } from 'node:fs/promises';
+import { open, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import { promisify } from 'node:util';
@@ -40,6 +40,8 @@ export const test = base.extend<{ nativeCore: NativeCore; consoleErrors: string[
       await page.unrouteAll({ behavior: 'wait' });
       await native.close();
     }
+    // A failed test keeps its profile for inspection; each one holds a 30 MB dictionary.
+    if (info.status === info.expectedStatus) await rm(native.profile, { recursive: true, force: true });
   },
 });
 

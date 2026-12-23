@@ -48,13 +48,13 @@ async function mount(contents: string) {
               value={value} disabled={disabled} onChange={event => onValueChange(event.target.value)}>
               <option value="" />{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>;
-            export const Dialog = ({ open, onOpenChange, title, trigger, children }) => <>
-              {React.cloneElement(trigger, { onPress: () => onOpenChange(true) })}
-              {open ? <div role="dialog" aria-label={title}>{children}</div> : null}
+            export const Dialog = ({ open, onOpenChange, title, description, trigger, children }) => <>
+              {trigger ? React.cloneElement(trigger, { onPress: () => { trigger.props.onPress?.(); onOpenChange(true); } }) : null}
+              {open ? <div role="dialog" aria-label={title}><p>{description}</p>{children}</div> : null}
             </>;
             export const Progress = () => null;
             export const Section = ({ title, children }) => <section aria-label={title}><h2>{title}</h2>{children}</section>;
-            export const SettingRow = ({ label, description, children }) => <div data-row={label}><span>{label}</span>{description}{children}</div>;
+            export const SettingRow = ({ label, description, notice, children }) => <div data-row={label}><span>{label}</span>{description}{children}{notice}</div>;
             export const Row = ({ children }) => <div>{children}</div>;
             export const Stack = ({ children }) => <div>{children}</div>;
             export const Facts = ({ facts }) => <dl>{facts.map(fact => <dd key={fact.label}>{fact.value}</dd>)}</dl>;
@@ -129,6 +129,57 @@ test('devices: an invitation the other device closed without pairing tells the h
     await page.evaluate(() => Reflect.get(window, 'closeInvitation')());
     await expect(page.getByRole('alert')).toHaveText('That PIN was used or has expired. Show a new PIN to try again.');
     await expect(page.getByRole('button', { name: 'Show pairing PIN', exact: true })).toBeVisible();
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('backup: nothing is replaced before a confirmation, a refusal says why, and the last restore can be undone', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { Backup } from './apps/client/src/features/settings/Backup';
+    import { RuntimeError } from './packages/runtime-client/src/errors';
+    const calls = []; window.calls = calls;
+    const counts = { items: 2, answers: 1, words: 0, documents: 0, media: 3 };
+    let refusal = 'backup_damaged';
+    window.accept = () => { refusal = null; };
+    const client = {
+      backupStatus: async () => 1766486400000,
+      createBackup: async path => { calls.push('create ' + path.replace(/[0-9-]{10}/, 'DATE')); return { counts, missing: 1 }; },
+      checkBackup: async path => {
+        calls.push('check ' + path);
+        if (refusal) throw new RuntimeError(refusal, 'raw reason');
+        return { counts, createdAtMs: 1766486400000 };
+      },
+      restoreBackup: async path => { calls.push('restore ' + path); return counts; },
+    };
+    const host = {
+      pickDestination: async name => '/' + name,
+      pickSource: async () => ({ path: '/mine.zip', release: async () => { calls.push('release'); } }),
+    };
+    createRoot(document.getElementById('root')).render(<Backup client={client} host={host} reload={async () => { calls.push('reload'); }} />);
+  `);
+  try {
+    await page.getByRole('button', { name: 'Save backup', exact: true }).click();
+    await expect(page.getByText('Backup saved: 2 items, 1 answer, 3 media files. 1 media file was already missing on this device.')).toBeVisible();
+
+    const choose = page.getByRole('button', { name: 'Choose file', exact: true });
+    const confirm = page.getByRole('dialog', { name: 'Restore this backup?' });
+    await choose.click();
+    await expect(page.getByRole('alert')).toHaveText('This backup is incomplete or damaged. Your profile wasn’t changed.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    assert.deepEqual((await calls(page)).slice(1), ['check /mine.zip', 'release']);
+
+    await page.evaluate(() => Reflect.get(window, 'accept')());
+    await choose.click();
+    await expect(confirm).toContainText(/This backup is from .*2025.*: 2 items, 1 answer, 3 media files\./);
+    assert.deepEqual((await calls(page)).slice(3), ['check /mine.zip']);
+    await confirm.getByRole('button', { name: 'Restore backup', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Profile restored' })).toBeVisible();
+    assert.deepEqual((await calls(page)).slice(4), ['restore /mine.zip', 'release']);
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Undo the last restore?' }).getByRole('button', { name: 'Undo restore', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Restore undone' })).toBeVisible();
+    assert.deepEqual((await calls(page)).slice(6), ['reload', 'restore null']);
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

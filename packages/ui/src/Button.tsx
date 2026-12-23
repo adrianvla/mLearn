@@ -39,7 +39,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
   // A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls.
   const narrow = useWindowDimensions().width < 720;
   const touchLayout = useFormFactor() !== 'desktop' || narrow;
-  const interaction = useInteractionState(disabled || busy);
+  const interaction = useInteractionState(disabled || busy, target);
   const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const state = { ...props.accessibilityState, disabled: blocked, busy };
   // A disclosure always shows which way it opens.

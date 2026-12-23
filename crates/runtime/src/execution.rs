@@ -77,6 +77,8 @@ impl Cancellation {
                 "Selected package does not support this language operation".into(),
             ));
         }
+        #[cfg(test)]
+        crate::analysis::passage_tests::on_guest_call(capability, &self.value);
         let output = package.compiled.invoke_cancellable_with_operation(
             capability,
             input,
@@ -112,6 +114,7 @@ pub struct RuntimeExecutor {
     together: crate::watch_together::WatchTogetherOwner,
     devices: crate::devices::Devices,
     exchange: crate::exchange::ExchangeOwner,
+    backup: crate::backup::BackupOwner,
     pub(super) guest: Arc<GuestGate>,
     operations: OperationLeases,
     admitted: AtomicUsize,
@@ -160,6 +163,7 @@ impl RuntimeExecutor {
             together: crate::watch_together::WatchTogetherOwner::default(),
             devices: crate::devices::Devices::default(),
             exchange: crate::exchange::ExchangeOwner::default(),
+            backup: crate::backup::BackupOwner::default(),
             operations: OperationLeases::default(),
             admitted: AtomicUsize::new(0),
             cancellation,
@@ -360,6 +364,7 @@ impl RuntimeExecutor {
                         .map_err(|error| Failure::Operation(error.to_string()))
                 });
             }
+            Request::Backup { command } => return self.backup.execute(&self.runtime, command),
             Request::Exchange { command } => {
                 return self.exchange.execute(&self.runtime, &self.guest, command);
             }
@@ -490,6 +495,9 @@ impl RuntimeExecutor {
                     .lock()
                     .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
                     .and_then(|mut runtime| runtime.finish_work(&work, result));
+                if matches!(work, GuestWork::Install { .. }) && result.is_ok() {
+                    crate::devices::admit_held_claims(&self.runtime)?;
+                }
                 if let Some(completion_started) = completion_started {
                     // Includes authoritative Knowledge projection and durable completion.
                     eprintln!(
@@ -519,7 +527,11 @@ impl RuntimeExecutor {
 }
 fn guest_bearing(request: &Request) -> bool {
     match request {
-        Request::Devices { .. } | Request::Speech { .. } | Request::WatchTogether { .. } | Request::Exchange { .. } => false,
+        Request::Devices { .. }
+        | Request::Speech { .. }
+        | Request::WatchTogether { .. }
+        | Request::Exchange { .. }
+        | Request::Backup { .. } => false,
         Request::Conversation { command } => matches!(
             command,
             mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }

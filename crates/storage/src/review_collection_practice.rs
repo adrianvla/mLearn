@@ -205,14 +205,34 @@ fn has_later(
     )?)
 }
 
-pub(crate) fn start(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
+fn last_target(admissions: &[ReviewAdmission]) -> Result<String, StorageError> {
+    match admissions.last().map(|value| &value.subject) {
+        Some(ReviewSubject::Target { target_id }) => Ok(target_id.clone()),
+        Some(ReviewSubject::Material { .. }) | None => {
+            Err(StorageError::Invalid("Collection Practice names no target".into()))
+        }
+    }
+}
+
+/// `received`: another device froze this list, which stays there; its targets come with its commands.
+pub(crate) fn start(
+    db: &Connection,
+    session: &ReviewSession,
+    received: Option<(&[ReviewAdmission], bool)>,
+) -> Result<(), StorageError> {
     let (selection_id, capabilities) = mode(&session.mode)?;
-    let item = first(db, selection_id, capabilities)?;
-    let exhausted = !has_later(db, selection_id, &item.target_id)?;
+    let (after, exhausted) = match received {
+        Some((admissions, exhausted)) => (last_target(admissions)?, exhausted),
+        None => {
+            let item = first(db, selection_id, capabilities)?;
+            let exhausted = !has_later(db, selection_id, &item.target_id)?;
+            (item.target_id, exhausted)
+        }
+    };
     db.execute(
         "INSERT INTO review_collection_scopes(session_id,selection_id,after_id,exhausted)
          VALUES(?1,?2,?3,?4)",
-        params![session.id.0, selection_id.0, item.target_id, exhausted],
+        params![session.id.0, selection_id.0, after, exhausted],
     )?;
     Ok(())
 }
@@ -229,6 +249,7 @@ pub(crate) fn append(
     db: &Connection,
     session: &ReviewSession,
     admissions: &[ReviewAdmission],
+    received: Option<bool>,
 ) -> Result<(), StorageError> {
     let (selection_id, _) = mode(&session.mode)?;
     let (_, exhausted) = scope(db, session)?;
@@ -240,14 +261,26 @@ pub(crate) fn append(
         }
         return Ok(());
     }
-    let item = candidate(db, session)?
-        .ok_or_else(|| StorageError::Invalid("Collection Practice candidate is missing".into()))?;
-    review_target_practice::admit(
-        db,
-        std::slice::from_ref(&item),
-        &[ReviewAssistance::Source],
-        admissions,
-    )?;
+    if received.is_some() && admissions.is_empty() {
+        db.execute(
+            "UPDATE review_collection_scopes SET exhausted=?2 WHERE session_id=?1",
+            params![session.id.0, received],
+        )?;
+        return Ok(());
+    }
+    let after = if received.is_some() {
+        last_target(admissions)?
+    } else {
+        let item = candidate(db, session)?
+            .ok_or_else(|| StorageError::Invalid("Collection Practice candidate is missing".into()))?;
+        review_target_practice::admit(
+            db,
+            std::slice::from_ref(&item),
+            &[ReviewAssistance::Source],
+            admissions,
+        )?;
+        item.target_id
+    };
     let mut work_ids = BTreeSet::new();
     for admission in admissions {
         review_admission::validate_admission(admission)?;
@@ -281,10 +314,14 @@ pub(crate) fn append(
             ],
         )?;
     }
-    let exhausted = !has_later(db, selection_id, &item.target_id)?;
+    // Whether more follows is what the device that made the selection says.
+    let exhausted = match received {
+        Some(exhausted) => exhausted,
+        None => !has_later(db, selection_id, &after)?,
+    };
     db.execute(
         "UPDATE review_collection_scopes SET after_id=?2,exhausted=?3 WHERE session_id=?1",
-        params![session.id.0, item.target_id, exhausted],
+        params![session.id.0, after, exhausted],
     )?;
     Ok(())
 }

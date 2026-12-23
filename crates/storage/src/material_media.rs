@@ -11,6 +11,10 @@ use std::borrow::Cow;
 const MEDIA_REFERENCED: &str = "EXISTS(SELECT 1 FROM material_assets r WHERE r.media_id=a.id)
     OR EXISTS(SELECT 1 FROM review_work w WHERE json_extract(w.admission,'$.probe.requiredMedia')=a.id)";
 
+/// How many media files one Material holds.
+pub(crate) const ATTACHMENTS: usize = 8;
+
+#[derive(Clone)]
 pub struct PreparedAuthoredMedia {
     pub media: AuthoredMedia,
     pub segment: Option<MediaSegment>,
@@ -22,8 +26,8 @@ pub(crate) fn prepared_content<'a>(
     prepared: &[PreparedAuthoredMedia],
 ) -> Result<Cow<'a, MaterialContent>, StorageError> {
     if requested.len() != prepared.len()
-        || prepared.len() > 8
-        || content.attachments.len() > 8usize.saturating_sub(prepared.len())
+        || prepared.len() > ATTACHMENTS
+        || content.attachments.len() > ATTACHMENTS.saturating_sub(prepared.len())
     {
         return Err(StorageError::Invalid(
             "Material media preparation does not match the request".into(),
@@ -93,8 +97,9 @@ pub(crate) fn replace_references(
 }
 
 impl ProfileStore {
-    pub fn register_authored_media(&self, media: &AuthoredMedia) -> Result<(), StorageError> {
-        register_media(&self.connection, media)
+    pub fn register_authored_media(&mut self, media: &AuthoredMedia) -> Result<(), StorageError> {
+        register_media(&self.connection, media)?;
+        self.apply_held()
     }
 
     pub fn find_authored_media(

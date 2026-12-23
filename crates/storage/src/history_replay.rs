@@ -3,7 +3,7 @@ use mlearn_core::*;
 use rusqlite::Connection;
 
 // The archived projection and remaining live series can interleave (paused
-// peers, corrections, clock changes). Sequence, not wall time, orders them.
+// peers, corrections, answers another device sends late). Time orders them, then sequence.
 impl Series<'_> {
     pub(crate) fn archived(&self, db: &Connection) -> Result<bool, StorageError> {
         Ok(db
@@ -36,7 +36,7 @@ impl Series<'_> {
                AND NOT EXISTS(SELECT 1 FROM history_replay h WHERE h.package_id=?1 AND h.target_id=?2
                   AND h.capability=?3 AND h.revision=?4 AND h.direction=?5 AND h.contract=?6
                   AND h.sequence=a.sequence AND h.row_id=o.row_id)
-             ORDER BY 1,5")?;
+             ORDER BY 2,1,5")?;
         let mut rows = stmt.query(self.params())?;
         let mut state = None;
         while let Some(row) = rows.next()? {

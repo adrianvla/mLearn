@@ -2,7 +2,7 @@
 //! It keeps Material identities, full content, origins, imported history and imported word
 //! knowledge for a round trip.
 use crate::{
-    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedKnowledge, StagedMedia, io, rejected},
+    exchange_source::{Issues, Source, StagedItem, StagedKnowledge, StagedMedia, io, rejected},
     execution::Failure,
 };
 use mlearn_core::{
@@ -103,10 +103,11 @@ pub(crate) fn read(
         let mut media = Vec::new();
         for (position, file) in item.media.into_iter().enumerate() {
             let path = directory.join(format!("{index}-{position}"));
-            if safe_file(&file.file) && source.extract(&format!("media/{}", file.file), &path, MEDIA_BYTES)? {
-                media.push(StagedMedia { path, kind: file.kind, name: file.name.chars().take(256).collect() });
-            } else {
-                issues.add(ExchangeIssueReason::MissingMedia, &file.name);
+            let present = safe_file(&file.file) && source.media(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
+            let name = file.name.chars().take(256).collect();
+            match if present { StagedMedia::supported(path, file.kind, name)? } else { None } {
+                Some(supported) => media.push(supported),
+                None => issues.add(ExchangeIssueReason::MissingMedia, &file.name),
             }
         }
         let origin = format!("mlearn:material:{}", item.id);
@@ -130,13 +131,13 @@ pub(crate) fn read(
             language: None,
             package_id: Some(full.package_id.clone()),
             material_id: Some(item.id),
-            content: StagedContent {
+            text: mlearn_storage::ExchangeText {
                 phrase: full.phrase.clone(),
-                reading: full.reading.clone(),
-                meaning: full.meaning.clone(),
-                context: full.context.clone(),
-                notes: full.notes.clone(),
-                examples: full.examples.clone(),
+                reading: Some(full.reading.clone()),
+                meaning: Some(full.meaning.clone()),
+                context: Some(full.context.clone()),
+                notes: Some(full.notes.clone()),
+                examples: Some(full.examples.clone()),
             },
             full: Some(full),
             media,

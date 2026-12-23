@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { pickWatchFile } from './watchPicker';
 import { File,Directory,Paths } from 'expo-file-system';
-import { requireOptionalNativeModule } from 'expo-modules-core';
+import { reloadAppAsync, requireOptionalNativeModule } from 'expo-modules-core';
 import { randomUUID } from 'expo-crypto';
 import { createRuntimeClient, RuntimeError } from '@mlearn/runtime-client';
 import type { Host } from './types';
@@ -52,7 +52,8 @@ export function createHost(): Host {
     const path=await module.importPickedMedia(asset.uri,asset.name);
     return {path,name:asset.name,kind,release:()=>module.releaseMediaCapture(path)};
   };
-  return { available: true, label: 'Expo native', copyText:text=>module.copyText(text), documents:{
+  return { available: true, label: 'Expo native', copyText:text=>module.copyText(text),
+    reload:()=>reloadAppAsync('Profile restored'), documents:{
     supportsFolders:false,
     async pickImages(folder,signal){
       if(folder)throw new RuntimeError('unavailable','Select image files on this device; folder selection is not supported.');

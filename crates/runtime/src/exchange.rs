@@ -215,7 +215,8 @@ impl ExchangeOwner {
             .take(end.min(items).saturating_sub(offset) as usize)
             .map(|item| record(item, staged.format, package_id, false));
         let mut tally = import_items(runtime, records, &mut issues)?;
-        let words = &knowledge[offset.max(items).min(end) as usize - items as usize..end as usize - items as usize];
+        let until = end.saturating_sub(items) as usize;
+        let words = &knowledge[(offset.saturating_sub(items) as usize).min(until)..until];
         exchange_knowledge::import(runtime, guest, package_id, words, &mut tally, &mut issues)?;
         tally.issues = issues.into_list();
         Ok(ExchangeProgress { processed: end, total, next: (end < total).then_some(end), tally })
@@ -260,7 +261,7 @@ fn pull(runtime: &Arc<Mutex<Runtime>>, package_id: &str, offset: u32) -> Result<
             counter += 1;
             let path: PathBuf = directory.path().join(counter.to_string());
             std::fs::write(&path, bytes).map_err(io)?;
-            Ok(Some(StagedMedia { path, kind, name: name.to_owned() }))
+            StagedMedia::supported(path, kind, name.to_owned())
         };
         if let Some(item) = exchange_anki::map_note(note, &mapping, &mut issues, &mut resolve)? {
             items.push(item);

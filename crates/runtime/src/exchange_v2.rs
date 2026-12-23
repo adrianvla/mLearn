@@ -3,11 +3,12 @@
 //! with their review history; word knowledge is read by `exchange_v2_knowledge`. Everything without a
 //! v3 owner is reported and kept with the item's origin, never interpreted.
 use crate::{
-    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedKnowledge, StagedMedia, io, media_kind, rejected},
+    exchange_source::{Issues, Source, StagedItem, StagedKnowledge, StagedMedia, io, media_kind, rejected},
     exchange_v2_knowledge,
     execution::Failure,
 };
 use mlearn_core::{EXCHANGE_ITEMS, ExchangeIssueReason, MaterialMediaKind};
+use mlearn_storage::ExchangeText;
 use serde_json::{Map, Value};
 use std::path::Path;
 
@@ -111,12 +112,11 @@ pub(crate) fn read(
                 continue;
             };
             let staged = media_directory.join(format!("{}-{}", items.len(), media.len()));
-            if source.extract(&format!("{directory}/{file}"), &staged, MEDIA_BYTES)?
-                && media_kind(&file).is_some_and(|found| found == kind)
-            {
-                media.push(StagedMedia { path: staged, kind, name: file });
-            } else {
-                issues.add(ExchangeIssueReason::MissingMedia, &file);
+            let present = media_kind(&file) == Some(kind)
+                && source.media(&format!("{directory}/{file}"), &staged, MEDIA_BYTES)?;
+            match if present { StagedMedia::supported(staged, kind, file.clone())? } else { None } {
+                Some(supported) => media.push(supported),
+                None => issues.add(ExchangeIssueReason::MissingMedia, &file),
             }
         }
         let mut unmapped = Map::new();
@@ -153,13 +153,13 @@ pub(crate) fn read(
             language: card.get("language").and_then(Value::as_str).map(|value| value.chars().take(32).collect()),
             package_id: None,
             material_id: None,
-            content: StagedContent {
+            text: ExchangeText {
                 phrase,
-                reading: text(&content, &["reading"]),
-                meaning: text(&content, &["back", "definition"]),
-                context: text(&content, &["context"]),
-                notes: String::new(),
-                examples: if example.is_empty() { Vec::new() } else { vec![example] },
+                reading: Some(text(&content, &["reading"])),
+                meaning: Some(text(&content, &["back", "definition"])),
+                context: Some(text(&content, &["context"])),
+                notes: None,
+                examples: Some(if example.is_empty() { Vec::new() } else { vec![example] }),
             },
             full: None,
             media,

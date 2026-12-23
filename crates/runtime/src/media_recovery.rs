@@ -23,10 +23,11 @@ impl Runtime {
         };
         for entry in entries.take(64) {
             let entry = entry.map_err(io_failure)?;
+            // A file the system left here, such as .DS_Store, must not keep the profile closed.
             if !entry.file_type().map_err(io_failure)?.is_dir()
                 || !entry.file_name().to_string_lossy().starts_with("capture-")
             {
-                return Err(Failure::Operation("Unexpected media staging entry".into()));
+                continue;
             }
             self.recover_media_directory(&entry.path())?;
         }

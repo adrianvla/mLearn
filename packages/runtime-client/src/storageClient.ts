@@ -1,4 +1,4 @@
-import type { HistoryEntry, HistoryMaintenance, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
+import type { BackupCommand, BackupCounts, BackupResult, HistoryEntry, HistoryMaintenance, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
 import { isCollectionFilter } from './collectionProtocol';
 import { isReviewConditions } from './reviewProtocol';
 import { RuntimeError } from './errors';
@@ -53,7 +53,26 @@ function usage(value: unknown): value is StorageUsage {
     && value.overBudget === (value.budgetBytes !== null && value.bytes > value.budgetBytes);
 }
 
+const backupCounts = (value: unknown): value is BackupCounts => object(value)
+  && [value.items, value.answers, value.words, value.documents, value.media].every(count);
+function backupResult(value: unknown): value is BackupResult {
+  if (!object(value)) return false;
+  switch (value.kind) {
+    case 'status': return value.previousAtMs === null || count(value.previousAtMs);
+    case 'created': return backupCounts(value.counts) && count(value.missing);
+    case 'checked': return backupCounts(value.counts) && Number.isSafeInteger(value.createdAtMs);
+    case 'restored': return backupCounts(value.counts);
+    default: return false;
+  }
+}
+
 export function createStorageClient(request: (command: Request, signal?: AbortSignal) => Promise<unknown>, commandId: () => string) {
+  async function backup<K extends BackupResult['kind']>(command: BackupCommand, kind: K): Promise<Extract<BackupResult, { kind: K }>> {
+    const reply = await request({ type: 'backup', command });
+    if (!object(reply) || reply.type !== 'backup' || !backupResult(reply.result) || reply.result.kind !== kind)
+      throw new RuntimeError('protocol', 'Malformed backup receipt.');
+    return reply.result as Extract<BackupResult, { kind: K }>;
+  }
   return {
     async progress(input: ProgressQuery, signal?: AbortSignal): Promise<ProgressPage> {
       const query = structuredClone(input);
@@ -67,6 +86,18 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
         throw new RuntimeError('protocol', 'Malformed progress page.');
       return reply.page;
     },
+    backupStatus: async () => (await backup({ kind: 'status' }, 'status')).previousAtMs,
+    async createBackup(path: string) {
+      const { counts, missing } = await backup({ kind: 'create', path }, 'created');
+      return { counts, missing };
+    },
+    /** Checks a backup completely and says when it was made and what is in it. */
+    async checkBackup(path: string) {
+      const { counts, createdAtMs } = await backup({ kind: 'check', path }, 'checked');
+      return { counts, createdAtMs };
+    },
+    /** Replaces the profile by a backup, or by the profile from before the last restore. */
+    restoreBackup: async (path: string | null) => (await backup({ kind: 'restore', path }, 'restored')).counts,
     prepareHistoryMaintenance: (explicit: boolean) => ({ commandId: commandId(), explicit }),
     async compactHistory(command: { readonly commandId: string; readonly explicit: boolean }): Promise<HistoryMaintenance> {
       const reply = await request({ type: 'compact_history', commandId: command.commandId, explicit: command.explicit });

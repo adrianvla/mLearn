@@ -85,7 +85,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
                   <Primitive.Close asChild><Button ref={closeTarget} label={closeLabel} icon="close" iconOnly variant="quiet" size="compact" /></Primitive.Close>
                 </View>
                 {!sidebar ? descriptionText : null}
-                <ScrollView onFocus={revealScrollFocus} style={styles.scroll} contentContainerStyle={styles.body(sidebar)} keyboardShouldPersistTaps="handled">
+                <ScrollView onFocus={revealScrollFocus} style={styles.scroll(sidebar)} contentContainerStyle={styles.body(sidebar)} keyboardShouldPersistTaps="handled">
                   {children}
                 </ScrollView>
                 {sidebar ? floatingControls?.(() => closeTarget.current) : null}
@@ -125,6 +125,7 @@ const styles = StyleSheet.create((theme) => ({
   // through useUnistyles so a surface mounted after a theme change cannot keep
   // the initial palette while its child controls use the active theme.
   content: (height: number) => ({ width: '100%', maxHeight: Math.max(0, height - 2 * theme.spacing.comfortable), flexShrink: 1, gap: theme.spacing.medium, padding: theme.spacing.large, ...surface(theme, 'raised') }),
-  scroll: { flexShrink: 1, minHeight: 0 },
-  body: (sidebar: boolean) => ({ gap: theme.spacing.medium, padding: sidebar ? theme.spacing.medium : 0 }),
+  // The scroll area clips what it holds; the inset leaves room for a focus ring at its edge.
+  scroll: (sidebar: boolean) => ({ flexShrink: 1, minHeight: 0, margin: sidebar ? 0 : -theme.spacing.small }),
+  body: (sidebar: boolean) => ({ gap: theme.spacing.medium, padding: sidebar ? theme.spacing.medium : theme.spacing.small }),
 }));

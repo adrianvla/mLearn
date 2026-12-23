@@ -98,6 +98,11 @@ pub fn retrieval_checkpoint(
 }
 
 impl RetrievalCheckpoint {
+    /// Whether an answer given at this time belongs before the last one counted here.
+    pub fn is_past(&self, at: i64) -> bool {
+        at < self.at
+    }
+
     pub fn prediction(self, at: i64, history: PredictionHistory) -> RetrievalPrediction {
         let [lower, chance, upper] = self.retained.map(|p| {
             let (known, novel) = SELF_REPORT_EMISSIONS;
