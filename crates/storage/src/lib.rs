@@ -15,6 +15,7 @@ mod document;
 mod document_read;
 mod document_search;
 mod document_validation;
+mod events;
 mod exchange;
 mod exchange_knowledge;
 mod exchange_read;
@@ -60,6 +61,7 @@ mod view_preferences;
 mod watch;
 pub use backup::{check_copy, complete_copy};
 pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_message_current, device_messages};
+pub use events::Clock;
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
 pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;
@@ -91,6 +93,7 @@ pub enum StorageError {
 /// One native owner. Call on a blocking worker, never on a renderer/UI thread.
 pub struct ProfileStore {
     connection: Connection,
+    names: events::Names,
 }
 
 impl ProfileStore {
@@ -213,9 +216,11 @@ impl ProfileStore {
         review_answers::prepare(&transaction)?;
         devices::prepare(&transaction)?;
         backup::prepare(&transaction)?;
+        events::create(&transaction)?;
+        let names = events::open(&transaction)?;
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
-        let mut store = Self { connection };
+        let mut store = Self { connection, names };
         store.apply_held()?;
         store.preferences()?;
         store.view_preferences()?;

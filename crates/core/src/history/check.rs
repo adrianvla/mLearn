@@ -36,6 +36,11 @@ impl Event {
         Ok(event)
     }
 
+    /// Reads back the text of an event that passed the check when it was stored.
+    pub fn reread(raw: &str) -> Result<Self, Refused> {
+        serde_json::from_str(raw).map_err(|error| Refused::Malformed(error.to_string()))
+    }
+
     /// The text to store. It is never written again.
     pub fn to_text(&self) -> Result<String, Refused> {
         self.check()?;

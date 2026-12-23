@@ -1,0 +1,438 @@
+//! The quick way, a rebuild and the plain rules over every event must agree, on every device.
+use super::{Clock, Names, create, insert, open, record, views};
+use mlearn_core::history::{
+    Answer, Change, Correction, Edit, Event, EventId, Got, Judge, KnowledgeState, Lineage, LinkEnd,
+    Need, Origin, Part, Record, Releases, Said, Say, Shown, Stamp, Standing, statements,
+};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const DAY: i64 = 86_400_000;
+const START: i64 = 1_700_000_000_000;
+
+/// SplitMix64: the same seed always gives the same history.
+struct Dice(u64);
+
+impl Dice {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        usize::try_from(self.next() % n as u64).expect("below a usize")
+    }
+    fn pick<T: Copy>(&mut self, from: &[T]) -> T {
+        from[self.below(from.len())]
+    }
+}
+
+struct Device {
+    db: Connection,
+    names: Names,
+    /// How far its clock is off.
+    off: i64,
+}
+
+fn link(name: &str) -> LinkEnd {
+    LinkEnd::parse(name).expect("a link")
+}
+
+fn names() -> Names {
+    Names {
+        links: Lineage::new([(link("x:old>e"), link("x:new>e"))]),
+        dots: Lineage::default(),
+    }
+}
+
+fn device(off: i64) -> Device {
+    let db = Connection::open_in_memory().expect("a database");
+    create(&db).expect("tables");
+    Device {
+        db,
+        names: names(),
+        off,
+    }
+}
+
+fn releases() -> Releases {
+    BTreeMap::from([("x".to_owned(), "1".to_owned())])
+}
+
+fn needs(dice: &mut Dice) -> Need {
+    let need = match dice.below(6) {
+        0 => json!({"all": ["x:a>e", "x:b>e"]}),
+        1 => json!({"any": ["x:b>e", {"all": ["x:a>e", "x:old>e"]}]}),
+        _ => json!(dice.pick(&["x:a>e", "x:b>e", "x:old>e", "x:new>e"])),
+    };
+    serde_json::from_value(need).expect("a need")
+}
+
+fn got(dice: &mut Dice) -> Got {
+    dice.pick(&[
+        Got::Right,
+        Got::Right,
+        Got::Wrong,
+        Got::Wrong,
+        Got::Shaky,
+        Got::Unjudged,
+    ])
+}
+
+fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
+    let parts = (0..=dice.below(2)).map(|_| Part {
+        need: needs(dice),
+        got: got(dice),
+        judge: dice.pick(&[Judge::Check, Judge::Learner]),
+        how: None,
+        free: false,
+        ms: None,
+        resp: None,
+        raw: None,
+    });
+    let parts = parts.collect();
+    let aid = match dice.below(4) {
+        0 => json!([{"what": "hint", "ms": 0, "gives": {"x:a>e": "part"}}]),
+        1 => json!([{"what": "hint", "ms": 0, "gives": {"x:new>e": "all"}}]),
+        _ => json!([]),
+    };
+    Event::Answer(Answer {
+        origin: Origin::Device(stamp),
+        at: "review".into(),
+        rel: releases(),
+        task: Some("q".into()),
+        session: None,
+        cue: vec![Shown {
+            ch: "text".into(),
+            v: "a".into(),
+            span: None,
+        }],
+        aid: Some(serde_json::from_value(aid).expect("help")),
+        resp: None,
+        ms: None,
+        away: None,
+        parts,
+        item: None,
+        pick: None,
+    })
+}
+
+fn say(dice: &mut Dice, stamp: Stamp) -> Event {
+    let on = link(dice.pick(&["x:a>e", "x:b>e", "x:old>e", "x:new>e"]));
+    let said = match dice.below(6) {
+        0 | 1 => Said::Known(on),
+        2 | 3 => Said::Unknown(on),
+        4 => Said::Withdraw(on),
+        _ => Said::Wrong(on),
+    };
+    Event::Say(Say {
+        stamp,
+        at: "inspector".into(),
+        rel: releases(),
+        cue: vec![],
+        aid: vec![],
+        said,
+    })
+}
+
+fn ids(device: &Device) -> Vec<(EventId, Event)> {
+    all(&device.db)
+        .into_iter()
+        .map(|record| (record.id, record.event))
+        .collect()
+}
+
+fn all(db: &Connection) -> Vec<Record> {
+    let mut statement = db
+        .prepare("SELECT id,body FROM event ORDER BY id")
+        .expect("events");
+    let rows = statement
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .expect("events");
+    rows.map(|row| {
+        let (id, body) = row.expect("an event");
+        Record {
+            id: EventId::parse(&id).expect("an id"),
+            event: Event::parse(&body).expect("a readable event"),
+        }
+    })
+    .collect()
+}
+
+fn change(dice: &mut Dice, target: &Event) -> Change {
+    let parts = match target {
+        Event::Answer(answer) => answer.parts.len(),
+        _ => 0,
+    };
+    match dice.below(5) {
+        0 => Change::Erase,
+        1 | 2 if parts > 0 => Change::Replace {
+            rel: releases(),
+            parts: vec![Correction {
+                was: dice.below(parts + 1),
+                need: needs(dice),
+                got: got(dice),
+                judge: Judge::Learner,
+                how: None,
+                free: false,
+                raw: None,
+            }],
+        },
+        _ => Change::Undo,
+    }
+}
+
+fn act(dice: &mut Dice, device: &Device, id: &EventId, now: i64) {
+    let at = Clock {
+        t: now + device.off,
+        z: 0,
+    };
+    let targets: Vec<_> = ids(device)
+        .into_iter()
+        .filter(|(_, event)| matches!(event, Event::Answer(_) | Event::Say(_)))
+        .collect();
+    let roll = dice.below(10);
+    let saved = if roll < 4 || targets.is_empty() {
+        record(&device.db, &device.names, id, at, |stamp| {
+            answer(dice, stamp)
+        })
+    } else if roll < 6 {
+        record(&device.db, &device.names, id, at, |stamp| say(dice, stamp))
+    } else {
+        let (of, target) = targets[dice.below(targets.len())].clone();
+        let change = change(dice, &target);
+        record(&device.db, &device.names, id, at, |stamp| {
+            Event::Edit(Edit { stamp, of, change })
+        })
+    };
+    assert!(saved.expect("saved"));
+    if let Some(Event::Say(say)) = super::read(&device.db, id).expect("read") {
+        let said = match &say.said {
+            Said::Known(on) => Some((on, KnowledgeState::Known)),
+            Said::Unknown(on) => Some((on, KnowledgeState::Unknown)),
+            _ => None,
+        };
+        if let Some((on, state)) = said {
+            let shown = views::standing(&device.db, &device.names, on).expect("a state");
+            assert_eq!(
+                shown.state(),
+                state,
+                "what is said now counts last on this device"
+            );
+        }
+    }
+}
+
+fn texts(db: &Connection) -> Vec<(String, String)> {
+    let mut statement = db
+        .prepare("SELECT id,body FROM event ORDER BY id")
+        .expect("events");
+    let rows = statement
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .expect("events");
+    rows.collect::<Result<_, _>>().expect("events")
+}
+
+/// Sends everything in a random order; receiving something twice changes nothing.
+fn send(dice: &mut Dice, from: &Device, to: &Device) {
+    let mut events = texts(&from.db);
+    while !events.is_empty() {
+        let (id, body) = events.swap_remove(dice.below(events.len()));
+        let id = EventId::parse(&id).expect("an id");
+        insert(&to.db, &to.names, &id, &body).expect("received");
+        assert!(!insert(&to.db, &to.names, &id, &body).expect("received again"));
+    }
+}
+
+fn dump(db: &Connection, sql: &str) -> Vec<String> {
+    let mut statement = db.prepare(sql).expect("a view");
+    let rows = statement.query_map([], |r| r.get(0)).expect("a view");
+    rows.collect::<Result<_, _>>().expect("a view")
+}
+
+const STATE: &str =
+    "SELECT json_array(link,word,word_at,answer,answer_at,last_at,stale) FROM state ORDER BY link";
+const ABOUT: &str =
+    "SELECT json_array(key,(SELECT id FROM event e WHERE e.n=a.n)) FROM about a ORDER BY 1";
+
+fn check(device: &Device, seed: u64) -> Vec<String> {
+    let quick = dump(&device.db, STATE);
+    let index = dump(&device.db, ABOUT);
+    let records = all(&device.db);
+    for name in ["x:a>e", "x:b>e", "x:old>e", "x:new>e"] {
+        let link = link(name);
+        let plain = Standing::of(&statements(&link, &device.names.links, &records));
+        let shown = views::standing(&device.db, &device.names, &link).expect("a state");
+        assert_eq!(
+            shown, plain,
+            "seed {seed}: {name} differs from the rules over all events"
+        );
+    }
+    views::rebuild(&device.db, &device.names).expect("rebuilt");
+    assert_eq!(
+        quick,
+        dump(&device.db, STATE),
+        "seed {seed}: a rebuild gives other states"
+    );
+    assert_eq!(
+        index,
+        dump(&device.db, ABOUT),
+        "seed {seed}: a rebuild gives another index"
+    );
+    quick
+}
+
+#[test]
+fn quick_updates_equal_a_full_recalculation_for_random_histories() {
+    // A longer run sets HISTORIES; the seed of a failure is in its message.
+    let histories = std::env::var("HISTORIES").map_or(2_000, |n| n.parse().expect("a number"));
+    for seed in 0..histories {
+        let mut dice = Dice(seed);
+        let offs = [0, 0, 90_000, -90_000, 3 * DAY, -3 * DAY, 400 * DAY];
+        let devices = [device(dice.pick(&offs)), device(dice.pick(&offs))];
+        let mut now = START;
+        for step in 0..6 + dice.below(20) {
+            now += dice.pick(&[0, 1, 5_000, DAY]);
+            let one = dice.below(2);
+            if dice.below(8) == 0 {
+                send(&mut dice, &devices[one], &devices[1 - one]);
+            } else {
+                let id = EventId::of("random", &[&seed.to_string(), &step.to_string()]);
+                act(&mut dice, &devices[one], &id, now);
+            }
+            if dice.below(4) == 0 {
+                check(&devices[one], seed);
+            }
+        }
+        // The second pass brings an erasure back to a device that was asked first.
+        for (from, to) in [(0, 1), (1, 0), (0, 1)] {
+            send(&mut dice, &devices[from], &devices[to]);
+        }
+        assert_eq!(
+            texts(&devices[0].db),
+            texts(&devices[1].db),
+            "seed {seed}: other events"
+        );
+        assert_eq!(
+            check(&devices[0], seed),
+            check(&devices[1], seed),
+            "seed {seed}: other states"
+        );
+    }
+}
+
+fn say_known(device: &Device, id: &str, t: i64) -> EventId {
+    let id = EventId::of("test", &[id]);
+    let make = |stamp| {
+        let said = Said::Known(link("x:a>e"));
+        Event::Say(Say {
+            stamp,
+            at: "inspector".into(),
+            rel: releases(),
+            cue: vec![],
+            aid: vec![],
+            said,
+        })
+    };
+    record(&device.db, &device.names, &id, Clock { t, z: 60 }, make).expect("saved");
+    id
+}
+
+#[test]
+fn a_repeated_command_is_saved_once() {
+    let device = device(0);
+    say_known(&device, "one", START);
+    say_known(&device, "one", START + 5);
+    assert_eq!(all(&device.db).len(), 1);
+}
+
+#[test]
+fn an_event_of_a_newer_version_is_kept_and_passed_on_but_not_read() {
+    let device = device(0);
+    let id = EventId::of("test", &["newer"]);
+    let raw = r#"{"k":"answer/2","anything":true}"#;
+    assert!(insert(&device.db, &device.names, &id, raw).expect("stored"));
+    say_known(&device, "after", START);
+    assert_eq!(
+        texts(&device.db)
+            .into_iter()
+            .filter(|(_, body)| body == raw)
+            .count(),
+        1
+    );
+    let state = views::standing(&device.db, &device.names, &link("x:a>e")).expect("a state");
+    assert_eq!(state.state(), KnowledgeState::Known);
+}
+
+#[test]
+fn two_texts_under_one_id_give_the_same_one_on_both_devices() {
+    let id = EventId::of("import", &["anki", "9"]);
+    let text = |on: &str| -> String {
+        let event: Value = json!({"k": "answer/1", "origin": {"key": "anki:9", "t": START}, "at": "anki",
+            "rel": {"x": "1"}, "task": "card", "cue": [],
+            "parts": [{"need": on, "got": "right", "judge": "outside"}]});
+        event.to_string()
+    };
+    let (one, other) = (device(0), device(0));
+    for (device, first, second) in [(&one, "x:a>e", "x:b>e"), (&other, "x:b>e", "x:a>e")] {
+        for on in [first, second] {
+            insert(&device.db, &device.names, &id, &text(on)).expect("stored");
+        }
+    }
+    assert_eq!(texts(&one.db), texts(&other.db));
+    assert_eq!(check(&one, 0), check(&other, 0));
+    assert_eq!(dump(&one.db, STATE).len(), 1);
+}
+
+#[test]
+fn a_long_history_is_marked_during_the_save_and_right_when_it_is_read() {
+    let device = device(0);
+    let first = say_known(&device, "first", START);
+    for n in 0..2_001 {
+        say_known(&device, &n.to_string(), START + 1 + n);
+    }
+    let undo = |stamp| {
+        Event::Edit(Edit {
+            stamp,
+            of: first,
+            change: Change::Undo,
+        })
+    };
+    let id = EventId::of("test", &["undo"]);
+    record(
+        &device.db,
+        &device.names,
+        &id,
+        Clock {
+            t: START + DAY,
+            z: 0,
+        },
+        undo,
+    )
+    .expect("saved");
+    let stale = "SELECT CAST(count(*) AS TEXT) FROM state WHERE stale=1";
+    assert_eq!(dump(&device.db, stale), ["1"]);
+    let state = views::standing(&device.db, &device.names, &link("x:a>e")).expect("a state");
+    assert_eq!(state.state(), KnowledgeState::Known);
+    assert!(views::settle_one(&device.db, &device.names).expect("settled"));
+    assert!(!views::settle_one(&device.db, &device.names).expect("nothing waits"));
+    assert_eq!(dump(&device.db, stale), ["0"]);
+}
+
+#[test]
+fn views_made_by_other_rules_are_made_again_when_the_profile_opens() {
+    let device = device(0);
+    say_known(&device, "one", START);
+    let right = dump(&device.db, STATE);
+    device
+        .db
+        .execute_batch(
+            "UPDATE here SET rules=0; UPDATE state SET word='unknown'; DELETE FROM about;",
+        )
+        .expect("damaged");
+    open(&device.db).expect("opened");
+    assert_eq!(dump(&device.db, STATE), right);
+}

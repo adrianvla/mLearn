@@ -1,0 +1,316 @@
+//! The learner's history: one permanent table, and views that can always be made again.
+//! Rules: `mlearn_core::history`. Design: `docs/architecture/learner-history.md`.
+mod views;
+
+#[cfg(test)]
+mod tests;
+
+use crate::{ProfileStore, StorageError};
+use mlearn_core::history::{
+    Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd, Meetings,
+    Place, Record, Stamp, meetings,
+};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The rules that made the views. A profile with other views gets new ones when it opens.
+const RULES: u32 = 1;
+
+pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS event(
+            n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS about(
+            key TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(key,n)) WITHOUT ROWID;
+         CREATE TABLE IF NOT EXISTS state(
+            link TEXT PRIMARY KEY NOT NULL, word TEXT, word_at INTEGER, answer TEXT, answer_at INTEGER,
+            last_at INTEGER NOT NULL, stale INTEGER NOT NULL) WITHOUT ROWID;
+         CREATE INDEX IF NOT EXISTS state_stale ON state(link) WHERE stale=1;
+         CREATE TABLE IF NOT EXISTS last(
+            place TEXT PRIMARY KEY NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID;
+         CREATE TABLE IF NOT EXISTS alias(
+            kind TEXT NOT NULL, one TEXT NOT NULL, other TEXT NOT NULL,
+            PRIMARY KEY(kind,one,other)) WITHOUT ROWID;
+         CREATE TABLE IF NOT EXISTS here(
+            one INTEGER PRIMARY KEY CHECK(one=1), name TEXT NOT NULL, next INTEGER NOT NULL,
+            rules INTEGER NOT NULL);",
+    )?;
+    db.execute(
+        "INSERT OR IGNORE INTO here VALUES(1,lower(hex(randomblob(8))),1,?1)",
+        [RULES],
+    )?;
+    Ok(())
+}
+
+/// Names that mean the same, as the installed packages list them.
+#[derive(Default)]
+pub(crate) struct Names {
+    pub links: Lineage<LinkEnd>,
+    pub dots: Lineage<Dot>,
+}
+
+impl Names {
+    pub(crate) fn read(db: &Connection) -> Result<Self, StorageError> {
+        let mut statement = db.prepare("SELECT kind,one,other FROM alias")?;
+        let rows = statement
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<Vec<(String, String, String)>, _>>()?;
+        let (mut links, mut dots) = (Vec::new(), Vec::new());
+        for (kind, one, other) in rows {
+            if kind == "link" {
+                links.push((LinkEnd::parse(&one)?, LinkEnd::parse(&other)?));
+            } else {
+                dots.push((Dot::parse(&one)?, Dot::parse(&other)?));
+            }
+        }
+        Ok(Self {
+            links: Lineage::new(links),
+            dots: Lineage::new(dots),
+        })
+    }
+}
+
+/// When something began: milliseconds, and minutes east of Greenwich.
+#[derive(Clone, Copy, Debug)]
+pub struct Clock {
+    pub t: i64,
+    pub z: i32,
+}
+
+/// Saves something that just happened here. `make` gets the stamp of this installation.
+/// `false`: this event was saved before, so the command that made it was only repeated.
+pub(crate) fn record(
+    db: &Connection,
+    names: &Names,
+    id: &EventId,
+    at: Clock,
+    make: impl FnOnce(Stamp) -> Event,
+) -> Result<bool, StorageError> {
+    if stored(db, id)?.is_some() {
+        return Ok(false);
+    }
+    let (by, c) = db.query_row("SELECT name,next FROM here", [], |r| {
+        Ok((r.get(0)?, r.get(1)?))
+    })?;
+    let mut event = make(Stamp {
+        by,
+        c,
+        t: at.t,
+        z: at.z,
+        w: BTreeMap::new(),
+    });
+    if let Event::Edit(edit) = &event {
+        let target = read(db, &edit.of)?
+            .ok_or_else(|| StorageError::Invalid("Nothing saved to change".into()))?;
+        edit.check_target(&target)?;
+    }
+    // What is said now counts later than everything this device already knew about the same place.
+    let mut later = BTreeMap::new();
+    for place in event.places() {
+        let last = latest(db, names, &place)?;
+        if last >= at.t {
+            later.insert(place, (last + 1).min(END_OF_TIME * 2 - 1));
+        }
+    }
+    if let Some(stamp) = event.stamp_mut() {
+        stamp.w = later;
+    }
+    let saved = insert(db, names, id, &event.to_text()?)?;
+    db.execute("UPDATE here SET next=next+1", [])?;
+    Ok(saved)
+}
+
+/// Stores the exact text of an event from anywhere and brings the views up to date.
+/// `false`: nothing new, or it was erased before.
+pub(crate) fn insert(
+    db: &Connection,
+    names: &Names,
+    id: &EventId,
+    raw: &str,
+) -> Result<bool, StorageError> {
+    let event = Event::parse(raw).ok();
+    if is_erased(db, id, event.as_ref())? {
+        return Ok(false);
+    }
+    let mut links = BTreeSet::new();
+    let previous = stored(db, id)?;
+    let replaced = previous.is_some();
+    let n = match previous {
+        Some((_, old)) if old == raw || Sha256::digest(&old) < Sha256::digest(raw) => {
+            return Ok(false);
+        }
+        Some((n, old)) => {
+            if let Ok(old) = Event::parse(&old) {
+                links = views::touched(db, names, id, &old)?;
+                views::unindex(db, n, &old)?;
+            }
+            db.execute("UPDATE event SET body=?2 WHERE n=?1", params![n, raw])?;
+            n
+        }
+        None => {
+            db.execute(
+                "INSERT INTO event(id,body) VALUES(?1,?2)",
+                params![id.as_str(), raw],
+            )?;
+            db.last_insert_rowid()
+        }
+    };
+    // An event of a newer version is kept and passed on, but not read.
+    if let Some(event) = event {
+        views::index(db, n, id, &event)?;
+        links.extend(views::touched(db, names, id, &event)?);
+        if let Event::Edit(Edit {
+            of,
+            change: Change::Erase,
+            ..
+        }) = &event
+        {
+            erase(db, of)?;
+        }
+        let changed = !views::changes(db, id)?.is_empty();
+        let record = Record {
+            id: id.clone(),
+            event,
+        };
+        if !replaced && !changed && matches!(record.event, Event::Answer(_) | Event::Say(_)) {
+            return views::add_newest(db, names, &links, record).map(|()| true);
+        }
+    }
+    for link in &links {
+        views::refresh(db, names, link)?;
+    }
+    Ok(true)
+}
+
+/// The latest moment anything counts for a place, under all of its names.
+fn latest(db: &Connection, names: &Names, place: &Place) -> Result<i64, StorageError> {
+    let places = match place {
+        Place::Link(link) => names
+            .links
+            .names(link)
+            .into_iter()
+            .map(Place::Link)
+            .collect(),
+        Place::Event(_) => vec![place.clone()],
+    };
+    let mut statement = db.prepare_cached("SELECT at FROM last WHERE place=?1")?;
+    let mut latest = -1;
+    for place in places {
+        let at = statement
+            .query_row([place.to_string()], |r| r.get(0))
+            .optional()?;
+        latest = latest.max(at.unwrap_or(-1));
+    }
+    Ok(latest)
+}
+
+fn stored(db: &Connection, id: &EventId) -> Result<Option<(i64, String)>, StorageError> {
+    Ok(db
+        .prepare_cached("SELECT n,body FROM event WHERE id=?1")?
+        .query_row([id.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?)
+}
+
+/// `None` also for an event this version cannot read.
+pub(crate) fn read(db: &Connection, id: &EventId) -> Result<Option<Event>, StorageError> {
+    Ok(stored(db, id)?.and_then(|(_, raw)| Event::parse(&raw).ok()))
+}
+
+/// The erasing event remembers the ID, so nothing erased comes back from another device.
+fn is_erased(db: &Connection, id: &EventId, event: Option<&Event>) -> Result<bool, StorageError> {
+    let of = match event {
+        Some(Event::Edit(Edit {
+            change: Change::Erase,
+            ..
+        })) => return Ok(false),
+        Some(Event::Edit(edit)) => &edit.of,
+        _ => id,
+    };
+    views::has(db, &views::erased_key(of))
+}
+
+/// Deletes an event and every change to it, except the erasing itself.
+fn erase(db: &Connection, of: &EventId) -> Result<(), StorageError> {
+    let mut gone: Vec<EventId> = views::changes(db, of)?
+        .into_iter()
+        .filter(
+            |record| !matches!(&record.event, Event::Edit(edit) if edit.change == Change::Erase),
+        )
+        .map(|record| record.id)
+        .collect();
+    if !matches!(
+        read(db, of)?,
+        Some(Event::Edit(_) | Event::Sync(_) | Event::Def(_))
+    ) {
+        gone.push(of.clone());
+    }
+    for id in gone {
+        if let Some((n, raw)) = stored(db, &id)? {
+            if let Ok(event) = Event::parse(&raw) {
+                views::unindex(db, n, &event)?;
+            }
+            db.execute("DELETE FROM event WHERE n=?1", [n])?;
+        }
+    }
+    Ok(())
+}
+
+impl ProfileStore {
+    /// Saves something that just happened here, with its effect on what is shown.
+    pub fn record_event(
+        &mut self,
+        id: &EventId,
+        at: Clock,
+        make: impl FnOnce(Stamp) -> Event,
+    ) -> Result<bool, StorageError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let saved = record(&tx, &self.names, id, at, make)?;
+        tx.commit()?;
+        Ok(saved)
+    }
+
+    /// The state of each link, in the same order.
+    pub fn link_states(&self, links: &[LinkEnd]) -> Result<Vec<KnowledgeState>, StorageError> {
+        links
+            .iter()
+            .map(|link| Ok(views::standing(&self.connection, &self.names, link)?.state()))
+            .collect()
+    }
+
+    /// How often something was in front of the learner, and what they did with it.
+    pub fn dot_meetings(&self, dot: &Dot) -> Result<Meetings, StorageError> {
+        let records = views::about_dot(&self.connection, &self.names, dot)?;
+        Ok(meetings(dot, &self.names.dots, &records))
+    }
+
+    /// Works out one link whose history was too long to work out while saving.
+    /// `false`: nothing is waiting.
+    pub fn settle_link(&mut self) -> Result<bool, StorageError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let settled = views::settle_one(&tx, &self.names)?;
+        tx.commit()?;
+        Ok(settled)
+    }
+}
+
+/// Makes the views again if other rules made them.
+pub(crate) fn open(db: &Connection) -> Result<Names, StorageError> {
+    let names = Names::read(db)?;
+    let rules: u32 = db.query_row("SELECT rules FROM here", [], |r| r.get(0))?;
+    if rules != RULES {
+        views::rebuild(db, &names)?;
+        db.execute("UPDATE here SET rules=?1", [RULES])?;
+    }
+    Ok(names)
+}
+
+impl From<mlearn_core::history::Refused> for StorageError {
+    fn from(refused: mlearn_core::history::Refused) -> Self {
+        Self::Invalid(refused.to_string())
+    }
+}

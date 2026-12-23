@@ -461,6 +461,21 @@ impl Event {
         }
     }
 
+    pub fn stamp_mut(&mut self) -> Option<&mut Stamp> {
+        match self {
+            Self::Answer(Answer { origin, .. }) => match origin {
+                Origin::Device(stamp) => Some(stamp),
+                Origin::Import(_) => None,
+            },
+            Self::Met(Met { stamp, .. })
+            | Self::Say(Say { stamp, .. })
+            | Self::Edit(Edit { stamp, .. })
+            | Self::Pick(Pick { stamp, .. })
+            | Self::Sync(Sync { stamp, .. }) => Some(stamp),
+            Self::Def(_) => None,
+        }
+    }
+
     /// Everything it takes a place in the order of.
     #[must_use]
     pub fn places(&self) -> Vec<Place> {
