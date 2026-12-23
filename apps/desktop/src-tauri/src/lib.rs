@@ -1,5 +1,4 @@
 use base64::Engine;
-use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BoundedReadError, Runtime, RuntimeExecutor, catalog::CatalogTrust};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
@@ -492,8 +491,13 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let video = root.path().join("source.mp4");
         std::fs::write(&video, b"media authorization fixture").unwrap();
-        let runtime =
-            Runtime::open(root.path(), CodePolicy::DesktopDownloaded, None, vec![]).unwrap();
+        let runtime = Runtime::open(
+            root.path(),
+            mlearn_language_host::CodePolicy::DesktopDownloaded,
+            None,
+            vec![],
+        )
+        .unwrap();
         let store = ProfileStore::open(&root.path().join("profile.sqlite3")).unwrap();
         store
             .save_source(&SourceRecord {

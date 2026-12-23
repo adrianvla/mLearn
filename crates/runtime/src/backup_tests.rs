@@ -169,6 +169,22 @@ fn an_unreadable_profile_is_kept_and_a_backup_takes_its_place() {
 }
 
 #[test]
+fn a_profile_of_a_newer_version_is_refused_and_left_exactly_as_it_was() {
+    let directory = NativeTestProfile::new();
+    let root = directory.path().join("profile");
+    drop(open(&root));
+    let database = root.join("profile.sqlite3");
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.pragma_update(None, "journal_mode", "DELETE").unwrap();
+    db.pragma_update(None, "user_version", 32).unwrap();
+    drop(db);
+    let before = fs::read(&database).unwrap();
+    assert!(Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]).is_err());
+    assert!(Runtime::profile_is_newer(&root));
+    assert_eq!(fs::read(&database).unwrap(), before);
+}
+
+#[test]
 fn a_stray_file_in_a_staging_folder_does_not_keep_the_profile_closed() {
     let directory = NativeTestProfile::new();
     let root = directory.path().join("profile");

@@ -18,7 +18,8 @@ const refused: Record<string, string> = {
 function summary({ items, answers, words, documents, media }: BackupCounts) {
   const parts: [number, string, string][] = [[items, 'item', 'items'], [answers, 'answer', 'answers'],
     [words, 'marked word', 'marked words'], [documents, 'document', 'documents'], [media, 'media file', 'media files']];
-  return parts.map(([count, one, many]) => `${count.toLocaleString()} ${count === 1 ? one : many}`).join(', ');
+  return parts.filter(([count]) => count > 0)
+    .map(([count, one, many]) => `${count.toLocaleString()} ${count === 1 ? one : many}`).join(', ') || 'Nothing saved yet';
 }
 
 type Work = 'save' | 'restore' | 'undo';
@@ -78,14 +79,18 @@ export function Backup({ client, host, reload }: {
     ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null;
 
   return <Section title="Backup">
-    <SettingRow label="Back up this device" description={<Text variant="detail" muted>
-      Knowledge, Review, Material with its media, books and conversations in one file. Videos in your own folders and
-      language packages are not included.</Text>}>
+    <SettingRow label="Back up this device" description={<>
+      <Text variant="detail" muted>Knowledge, Review, Material with its media, books and conversations in one file. Videos in
+        your own folders and language packages are not included.</Text>
+      {saved ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">{saved}</Text> : null}
+      {errorAt('save')}
+    </>}>
       <Button label="Save backup" variant="secondary" busy={busy === 'save'} disabled={busy !== null} onPress={() => void save()} />
     </SettingRow>
-    {saved ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">{saved}</Text> : null}
-    {errorAt('save')}
-    <SettingRow label="Restore a backup" description={<Text variant="detail" muted>Replaces everything on this device</Text>}>
+    <SettingRow label="Restore a backup" description={<>
+      <Text variant="detail" muted>Replaces everything on this device</Text>
+      {errorAt('restore')}
+    </>}>
       <Dialog title="Restore this backup?"
         description="It replaces everything in mLearn on this device. You can undo this afterwards. Paired devices must be paired again."
         open={picked !== null} onOpenChange={open => { if (!open) cancel(); }}
@@ -94,7 +99,6 @@ export function Backup({ client, host, reload }: {
         <Row><Button label="Restore backup" tone="negative" onPress={() => void restore(picked)} /></Row>
       </Dialog>
     </SettingRow>
-    {errorAt('restore')}
     {previous !== null ? <SettingRow label="Undo the last restore" description={<Text variant="detail" muted>
       {`Puts back what was here before ${new Date(previous).toLocaleString()}`}</Text>}>
       <Dialog title="Undo the last restore?"

@@ -306,9 +306,12 @@ pub(crate) fn append(
 ) -> Result<(), StorageError> {
     let clock = match origin {
         Some((clock, _)) => clock,
+        // Later than everything seen here, including changes that still wait to be applied.
         None => tx.query_row(
-            "SELECT coalesce(max(clock),0)+1 FROM device_journal",
-            [],
+            "SELECT 1+max(coalesce((SELECT max(clock) FROM device_journal),0),
+                coalesce((SELECT max(json_extract(entry,'$.clock')) FROM device_held
+                    WHERE json_extract(entry,'$.clock') BETWEEN 1 AND ?1),0))",
+            [LAST_CLOCK - 1],
             |r| r.get(0),
         )?,
     };

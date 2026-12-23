@@ -757,6 +757,31 @@ fn a_refused_session_stays_apart_after_more_than_a_hundred_refusals_and_a_restar
 }
 
 #[test]
+fn a_tap_made_while_an_older_claim_waits_still_wins_when_that_claim_is_applied() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut b, peer) = paired(&dir, "b");
+    let change = |id: &str, claim| ClaimChange {
+        key: key("meaning"),
+        command_id: id.into(),
+        claim: Some(claim),
+    };
+    let waiting = JournalEntry {
+        kind: EntryKind::Claim,
+        command_id: "a-known".into(),
+        payload: serde_json::to_value(change("a-known", true)).unwrap(),
+        clock: 50,
+    };
+    b.hold_entry(&peer, &waiting, DeviceConflictReason::Unavailable)
+        .unwrap();
+    // The language arrives, and the learner taps before the waiting claim is tried again.
+    b.change_claim(&change("b-unknown", false)).unwrap();
+    let (_, _, entry) = b.held_claims().unwrap().remove(0);
+    b.admit_claim(&entry.claim().unwrap(), Some((entry.clock, &peer)))
+        .unwrap();
+    assert_eq!(state(&b, "meaning").0, Some(false));
+}
+
+#[test]
 fn item_with_a_picture_waits_for_its_file_without_stopping_later_changes() {
     let dir = tempfile::tempdir().unwrap();
     let (mut a, peer) = paired(&dir, "a");

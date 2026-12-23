@@ -158,7 +158,7 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
   `);
   try {
     await page.getByRole('button', { name: 'Save backup', exact: true }).click();
-    await expect(page.getByText('Backup saved: 2 items, 1 answer, 0 marked words, 0 documents, 3 media files. 1 media file was already missing on this device.')).toBeVisible();
+    await expect(page.getByText('Backup saved: 2 items, 1 answer, 3 media files. 1 media file was already missing on this device.')).toBeVisible();
 
     const choose = page.getByRole('button', { name: 'Choose backup', exact: true });
     const confirm = page.getByRole('dialog', { name: 'Restore this backup?' });

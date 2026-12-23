@@ -34,8 +34,14 @@ const LEARNER: [(&str, &str); 9] = [
         "SELECT material_id,probe_id,document FROM review_schedules",
     ),
     ("items", "SELECT id,content,excluded FROM materials"),
-    ("marked words", "SELECT * FROM claims"),
-    ("imported words", "SELECT * FROM knowledge_imports"),
+    (
+        "marked words",
+        "SELECT package_id,target_id,capability,claim FROM claims",
+    ),
+    (
+        "imported words",
+        "SELECT origin,format,language,package_id,word,kind,status,at_ms,seen,capability,payload,imported_at FROM knowledge_imports",
+    ),
     ("media", "SELECT id,document FROM authored_media"),
 ];
 
@@ -112,7 +118,7 @@ fn learner(root: &Path) -> BTreeMap<String, (usize, String)> {
 fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
     let db = Connection::open(root.join("profile.sqlite3")).unwrap();
     let tables: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_current','device_withheld','device_pieces','plugins')")
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_current','device_withheld','device_pieces','device_imports','plugins')")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
@@ -131,11 +137,23 @@ fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
     all
 }
 
+/// Due cards, scheduled by their answers.
 fn study(store: &mut ProfileStore, device: &str, items: &[ReviewAdmission], at: i64) {
+    let limit = items.len() as u32;
+    answer(store, device, items, ReviewMode::Finite { limit }, at);
+}
+
+fn answer(
+    store: &mut ProfileStore,
+    device: &str,
+    items: &[ReviewAdmission],
+    mode: ReviewMode,
+    at: i64,
+) {
     let start = ReviewStart {
         command_id: format!("{device}-start-{at}"),
         session_id: ReviewSessionId(format!("{device}-session-{at}")),
-        mode: practice(items),
+        mode,
     };
     let mut current = store.review_start(&start, items, at).unwrap().session;
     for index in 0..items.len() as i64 {
@@ -151,7 +169,8 @@ fn study(store: &mut ProfileStore, device: &str, items: &[ReviewAdmission], at: 
             encounter_id: current.encounter.as_ref().unwrap().id.clone(),
         };
         current = store.review_apply(&reveal, t + 10).unwrap().session;
-        let quality = if (t / 30) % 4 == 0 {
+        // Struggling with each card now and then keeps it due every ten days.
+        let quality = if ((at - START) / 864_000 + index) % 4 == 0 {
             AttemptQuality::Struggled
         } else {
             AttemptQuality::Fluent
@@ -175,10 +194,67 @@ fn large_practice(store: &mut ProfileStore, device: &str, deck: &[ReviewAdmissio
             item
         })
         .collect();
-    study(store, device, &items, at);
+    answer(store, device, &items, practice(&items), at);
 }
 
-/// Items with a picture and notes, imported from a file.
+/// A typed answer that the language package checked.
+fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i64) {
+    let mut item = card.clone();
+    item.task = Some(TaskContract {
+        revision: 1,
+        response_spec: ResponseSpec::TypedText { max_bytes: 2048 },
+        validator_id: Some("package:finite".into()),
+        answer_supplied: vec![],
+        attribution: "Invented".into(),
+        limitations: "Invented".into(),
+    });
+    let one = std::slice::from_ref(&item);
+    let start = ReviewStart {
+        command_id: format!("{device}-checked-{at}"),
+        session_id: ReviewSessionId(format!("{device}-checked-{at}")),
+        mode: practice(one),
+    };
+    let session = store.review_start(&start, one, at).unwrap().session;
+    let output = ValidationOutput {
+        contract_version: 1,
+        task_id: item.probe.id.clone(),
+        task_revision: 1,
+        validator_id: "package:finite".into(),
+        outcomes: item
+            .probe
+            .targets
+            .iter()
+            .map(|target| ValidationOutcome {
+                target_id: target.id.clone(),
+                result: ValidationResult::Accepted,
+                reason: "finite_match".into(),
+            })
+            .collect(),
+    };
+    let capture = ReviewCommand::CaptureResponse {
+        mutation: mutation(&session, &format!("{device}-capture-{at}")),
+        encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+        response: TaskResponse::TypedText {
+            text: format!("typed on {device}"),
+        },
+    };
+    let session = store.review_capture(&capture, &output).unwrap().session;
+    let reveal = ReviewCommand::Reveal {
+        mutation: mutation(&session, &format!("{device}-reveal-{at}")),
+        encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+    };
+    let session = store.review_apply(&reveal, at + 10).unwrap().session;
+    let mut graded = response(&session, Some(AttemptQuality::Fluent));
+    let capture = session.encounter.as_ref().unwrap().capture.as_ref();
+    graded.capture_id = capture.map(|capture| capture.id.clone());
+    let submit = ReviewCommand::Submit {
+        mutation: mutation(&session, &format!("{device}-submit-{at}")),
+        response: graded,
+    };
+    store.review_apply(&submit, at + 20).unwrap();
+}
+
+/// Items with a picture and notes, and twice as many known words, imported from a file.
 fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
     let file = directory.join(format!("{name}.zip"));
     let mut zip = zip::ZipWriter::new(fs::File::create(&file).unwrap());
@@ -199,10 +275,18 @@ fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
             "origins": [], "reviews": [],
         }));
     }
+    let words: Vec<Value> = (0..count * 2)
+        .map(|index| {
+            json!({"origin": format!("mlearn-v2:word:en:{name}-{index}"), "format": "mlearn_v2", "language": "en",
+                "packageId": ENGLISH, "word": format!("{name}{index}"), "kind": "assertion",
+                "status": if index % 3 == 0 { "unknown" } else { "known" }, "atMs": 1000 + index, "seen": 4,
+                "capability": "meaning", "targets": [format!("{name}-target-{index}")], "payload": {"index": index}})
+        })
+        .collect();
     zip.start_file("mlearn-exchange.json", options).unwrap();
     serde_json::to_writer(
         &mut zip,
-        &json!({"format": "mlearn-exchange", "version": 1, "items": items}),
+        &json!({"format": "mlearn-exchange", "version": 1, "items": items, "knowledge": words}),
     )
     .unwrap();
     zip.finish().unwrap();
@@ -327,7 +411,16 @@ fn main() {
             .collect();
         for n in 0..sessions {
             let from = (n as usize * 25) % 500;
-            study(&mut store, "a", &deck[from..from + 25], START + n * 3600);
+            // Twice a day, so each card comes back after ten days.
+            study(&mut store, "a", &deck[from..from + 25], START + n * 43_200);
+        }
+        for n in 0..20 {
+            checked(
+                &mut store,
+                "a",
+                &deck[n],
+                START + 39_000_000 + n as i64 * 60,
+            );
         }
         deck
     };
@@ -361,6 +454,7 @@ fn main() {
             );
         }
         large_practice(&mut store, device, &deck, START + 41_000_000);
+        checked(&mut store, device, &deck[30], START + 42_000_000);
     }
     mark(&b, directory.path(), "b", false, "A river runs quietly.");
     let since = Instant::now();
@@ -370,15 +464,7 @@ fn main() {
     report("first device after both were used apart", since, &on_a);
     report("second device after both were used apart", since, &on_b);
     for (name, state) in &on_a {
-        if [
-            "schedules",
-            "imported words",
-            "media",
-            "media files",
-            "items",
-        ]
-        .contains(&name.as_str())
-        {
+        if ["schedules", "media", "media files", "items"].contains(&name.as_str()) {
             println!(
                 "compare {name}: first {} second {} same {}",
                 state.0,
@@ -414,7 +500,16 @@ fn main() {
     );
     drop(c);
     drop(open(&third));
-    assert_eq!(everything(&third), before, "the restored profile differs");
+    let differing: Vec<_> = everything(&third)
+        .into_iter()
+        .filter(|(name, state)| before.get(name) != Some(state))
+        .map(|(name, (count, _))| (count, before.get(&name).map(|state| state.0), name))
+        .collect();
+    assert!(
+        differing.is_empty(),
+        "restored, before, table: {differing:?}"
+    );
+    assert_eq!(everything(&third).len(), before.len());
     report("restored on a new device", since, &learner(&third));
     println!(
         "backup {} bytes: {}",
@@ -451,27 +546,50 @@ fn main() {
     let c = open(&third);
     import(&c, directory.path(), "holiday", 130);
     let again = learner(&third);
-    for name in ["items", "media", "media files", "marked words"] {
+    for name in [
+        "items",
+        "media",
+        "media files",
+        "marked words",
+        "imported words",
+    ] {
         assert_eq!(again[name], restored[name], "{name} after importing again");
     }
     sync(&c, &b, &Value::Null);
     let (on_c, on_b) = (learner(&third), learner(&second));
-    for name in ["answers", "observations", "sessions", "marked words"] {
+    for name in [
+        "answers",
+        "observations",
+        "checked answers",
+        "sessions",
+        "marked words",
+        "imported words",
+    ] {
         assert_eq!(on_c[name], on_b[name], "{name} after pairing again");
     }
     assert_eq!(on_c["answers"].0, restored["answers"].0 + 1);
     report("restored device after pairing again", since, &on_c);
 
-    // The pictures reach the second device in the file the learner imports there too.
+    // The pictures reach each device in the file the learner imports there too.
     for (name, count) in [("holiday", 130), ("later-a", 5)] {
         import(&b, directory.path(), name, count);
     }
-    sync(
-        &c,
-        &b,
-        &devices(&c, json!({"kind": "status"}))["peers"][0]["id"],
-    );
-    assert_eq!(learner(&second)["items"].0, on_c["items"].0);
+    import(&c, directory.path(), "later-b", 5);
+    let peer = devices(&c, json!({"kind": "status"}))["peers"][0]["id"].clone();
+    sync(&c, &b, &peer);
+    sync(&b, &c, &peer);
+    let (on_c, on_b) = (learner(&third), learner(&second));
+    for (name, state) in on_c.iter().filter(|(name, _)| *name != "schedules") {
+        assert_eq!(
+            state, &on_b[name],
+            "{name} once both devices have every file"
+        );
+    }
+    for app in [&b, &c] {
+        let waiting = &devices(app, json!({"kind": "status"}))["conflicts"];
+        assert_eq!(waiting, &json!([]), "nothing waits any more");
+    }
+    report("both devices at the end", since, &on_c);
     println!("PASS");
 }
 
