@@ -170,7 +170,7 @@ test('backup: nothing is replaced before a confirmation, a refusal says why, and
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     await page.evaluate(() => Reflect.get(window, 'accept')());
-    await page.getByRole('button', { name: 'Undo restore', exact: true }).click();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('dialog', { name: 'Undo the last restore?' }).getByRole('button', { name: 'Undo restore', exact: true }).click();
     await page.getByRole('dialog', { name: 'Profile restored' }).getByRole('button', { name: 'Continue', exact: true }).click();
     assert.deepEqual((await calls(page)).slice(1), ['restore /mine.zip', 'release', 'restore null', 'reload']);

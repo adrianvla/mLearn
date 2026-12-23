@@ -27,7 +27,7 @@ pub(crate) fn open_profile(path: &Path, trust: Option<&CatalogTrust>) -> Option<
             .set_level(MessageLevel::Error)
             .set_title("mLearn can’t open your profile")
             .set_description(format!(
-                "{reason}\n\nNothing was deleted. Your profile is in:\n{}",
+                "{reason}\n\nNothing was deleted. Your profile is in:\n{}\n\nIf you restore a backup, this profile is kept in a folder beside it.",
                 path.display()
             ))
             .set_buttons(MessageButtons::OkCancelCustom(RESTORE.into(), QUIT.into()))

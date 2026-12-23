@@ -12,8 +12,8 @@ const conflictKind: Record<DeviceConflict['kind'], string> = {
 const conflictReason: Record<DeviceConflict['reason'], string> = {
   superseded: 'Changed on both devices; the newer change was kept',
   diverged: 'Continued on both devices; this device kept its own progress',
-  unavailable: 'Needs a language package or media this device does not have',
-  newer: 'Made by a newer version of mLearn. Kept until you update this device',
+  unavailable: 'Waits for a language package or a media file that isn’t on this device. Nothing is lost',
+  newer: 'Made by a newer version of mLearn. Kept until you update mLearn on this device',
 };
 
 export function Devices({ client }: { client: RuntimeClient }) {

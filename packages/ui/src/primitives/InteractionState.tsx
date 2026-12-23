@@ -39,8 +39,9 @@ export function useInteractionState(disabled = false) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [focused, setFocused] = useState(false);
-  // A press that disables its own control never receives the release.
+  // A press that disables its own control never receives the release, nor the loss of focus.
   if (disabled && pressed) setPressed(false);
+  if (disabled && focused) setFocused(false);
   const forced = useContext(Forced);
   const state: InteractionState = { hovered, pressed, focused, disabled, ...forced };
   return {

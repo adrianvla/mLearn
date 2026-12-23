@@ -27,8 +27,14 @@ test('a backup brings the profile back, a damaged one changes nothing, and the r
   try {
     const first = await save('harbour');
     await page.goto('/settings?section=data');
-    await page.getByRole('button', { name: 'Save backup', exact: true }).click();
+    // Saving disables the button that has the focus; its ring must not stay behind.
+    const saveBackup = page.getByRole('button', { name: 'Save backup', exact: true });
+    await saveBackup.focus();
+    await expect(saveBackup).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('Enter');
     await expect(page.getByText('Backup saved: 1 item.', { exact: true })).toBeVisible();
+    await expect(saveBackup).toBeEnabled();
+    await expect(saveBackup).not.toHaveCSS('outline-style', 'solid');
     expect((await stat(file)).size).toBeGreaterThan(1000);
     await picture('backup-saved');
     const later = await save('lantern');
@@ -53,7 +59,7 @@ test('a backup brings the profile back, a damaged one changes nothing, and the r
     await picture('backup-restored');
     await done.getByRole('button', { name: 'Continue', exact: true }).last().click();
     // The interface starts again, and now offers the way back.
-    const undo = page.getByRole('button', { name: 'Undo restore', exact: true });
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
     await expect(undo).toBeVisible();
     await picture('backup-undo');
     expect((await client.material(first)).content.phrase).toBe('harbour');
