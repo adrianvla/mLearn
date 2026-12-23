@@ -8,9 +8,39 @@ use mlearn_core::{
     MaterialWriteResult, MediaSegment,
 };
 use mlearn_storage::PreparedAuthoredMedia;
-use std::{fs, io::Write, path::PathBuf};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 const IMPORT_BYTES: u64 = 256 * 1024 * 1024;
+
+/// The files one item can take from an import: identical ones once, and only as many as fit the
+/// combined limit. Also returns the names of the files that did not fit.
+pub(super) fn fitting(
+    imports: Vec<MaterialMediaImport>,
+) -> Result<(Vec<MaterialMediaImport>, Vec<String>), Failure> {
+    let mut kept: Vec<MaterialMediaImport> = Vec::new();
+    let mut left_out = Vec::new();
+    let mut total = 0u64;
+    'files: for import in imports {
+        let path = Path::new(&import.path);
+        for held in &kept {
+            if same_bytes(path, Path::new(&held.path))? {
+                continue 'files;
+            }
+        }
+        let bytes = fs::metadata(path).map_err(io_failure)?.len();
+        if bytes > IMPORT_BYTES - total {
+            left_out.push(import.name);
+            continue;
+        }
+        total += bytes;
+        kept.push(import);
+    }
+    Ok((kept, left_out))
+}
 
 pub(super) struct PreparedFiles {
     pub directory: Option<PathBuf>,
@@ -232,4 +262,40 @@ impl Runtime {
 
 pub(super) fn io_failure(error: std::io::Error) -> Failure {
     Failure::Operation(format!("Authored media operation failed: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_past_the_combined_limit_are_left_out_and_a_repeat_takes_no_room() {
+        let directory = tempfile::tempdir().unwrap();
+        // Sparse files have their full length without the bytes being written.
+        let file = |name: &str, first: u8, length: u64| {
+            let path = directory.path().join(name);
+            let mut file = fs::File::create(&path).unwrap();
+            file.write_all(&[first]).unwrap();
+            file.set_len(length).unwrap();
+            MaterialMediaImport {
+                path: path.to_string_lossy().into_owned(),
+                kind: MaterialMediaKind::Image,
+                name: name.into(),
+                segment: None,
+                audio_binding: None,
+            }
+        };
+        let half = IMPORT_BYTES / 2;
+        let (kept, left_out) = fitting(vec![
+            file("small", 1, 16),
+            file("small again", 1, 16),
+            file("half", 2, half),
+            file("too large", 3, half),
+            file("exactly the rest", 4, half - 16),
+            file("one byte more", 5, 1),
+        ])
+        .unwrap();
+        assert_eq!(kept.iter().map(|import| import.name.as_str()).collect::<Vec<_>>(), ["small", "half", "exactly the rest"]);
+        assert_eq!(left_out, ["too large", "one byte more"]);
+    }
 }

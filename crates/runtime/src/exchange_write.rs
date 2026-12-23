@@ -2,6 +2,7 @@ use crate::{
     Runtime,
     exchange_source::{Issues, StagedItem},
     execution::Failure,
+    media_import::fitting,
 };
 use mlearn_core::{
     ExchangeFormat, ExchangeIssueReason, ExchangeTally, ExternalStorageRef, MaterialContent, MaterialMediaImport,
@@ -65,8 +66,9 @@ pub(crate) fn record(item: &StagedItem, format: ExchangeFormat, package_id: &str
 }
 
 impl Runtime {
-    /// Commits one record; media is copied only when the record will actually be written.
-    pub(crate) fn import_exchange_item(&mut self, mut record: ExchangeRecord) -> Result<(ExchangeOutcome, u32), Failure> {
+    /// Commits one record; media is copied only when the record will actually be written. Returns
+    /// the names of files too large for the item beside what happened to it.
+    fn import_exchange_item(&mut self, mut record: ExchangeRecord) -> Result<(ExchangeOutcome, u32, Vec<String>), Failure> {
         let link = self
             .store
             .exchange_link(&record.origin)
@@ -81,11 +83,13 @@ impl Runtime {
         if !writes_content {
             record.media_imports.clear();
         }
+        let (media_imports, too_large) = fitting(record.media_imports)?;
+        record.media_imports = media_imports;
         let prepared = self.prepare_media_files(&record.media_imports)?;
         let result = self
             .store
             .import_exchange_record(&record, &prepared.media)
-            .map(|(outcome, _, reviews)| (outcome, reviews))
+            .map(|(outcome, _, reviews)| (outcome, reviews, too_large))
             .map_err(|e| Failure::Operation(e.to_string()));
         self.finish_media_write(prepared, result)
     }
@@ -113,18 +117,28 @@ pub(crate) fn import_items(
             .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))?
             .import_exchange_item(record);
         match result {
-            Ok((outcome, reviews)) => {
+            Ok((outcome, reviews, too_large)) => {
                 tally.reviews += reviews;
-                match outcome {
-                    ExchangeOutcome::Created => tally.created += 1,
-                    ExchangeOutcome::Reused => tally.reused += 1,
+                let missing = match outcome {
+                    ExchangeOutcome::Created => {
+                        tally.created += 1;
+                        too_large
+                    }
                     ExchangeOutcome::Updated { left_out } => {
                         tally.updated += 1;
-                        for name in left_out {
-                            issues.add(ExchangeIssueReason::MissingMedia, &name);
-                        }
+                        [too_large, left_out].concat()
                     }
-                    ExchangeOutcome::Conflict => issues.add(ExchangeIssueReason::Conflict, &subject),
+                    ExchangeOutcome::Reused => {
+                        tally.reused += 1;
+                        Vec::new()
+                    }
+                    ExchangeOutcome::Conflict => {
+                        issues.add(ExchangeIssueReason::Conflict, &subject);
+                        Vec::new()
+                    }
+                };
+                for name in missing {
+                    issues.add(ExchangeIssueReason::MissingMedia, &name);
                 }
             }
             Err(_) => issues.add(ExchangeIssueReason::Invalid, &subject),
