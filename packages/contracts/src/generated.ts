@@ -260,7 +260,7 @@ export type ExchangeCommand = { "action": "inspect", path: string, } | { "action
 
 export type ExchangeResult = { "kind": "preview", preview: ExchangePreview, } | { "kind": "progress", progress: ExchangeProgress, } | { "kind": "released" } | { "kind": "exported", exported: ExchangeExported, } | { "kind": "origins", origins: Array<MaterialOrigin>, } | { "kind": "anki_settings", settings: AnkiSettings, } | { "kind": "anki_status", status: AnkiStatus, } | { "kind": "anki_sent", sent: AnkiSent, next: MaterialId | null, };
 
-export type BackupCommand = { "kind": "status" } | { "kind": "create", path: string, } | { "kind": "restore", path: string | null, };
+export type BackupCommand = { "kind": "status" } | { "kind": "create", path: string, } | { "kind": "check", path: string, } | { "kind": "restore", path: string | null, };
 
 export type BackupCounts = { items: number, answers: number,
 /**
@@ -276,7 +276,7 @@ previousAtMs: number | null, } | { "kind": "created", counts: BackupCounts,
 /**
  * Media this profile names whose files were already gone.
  */
-missing: number, } | { "kind": "restored", counts: BackupCounts, };
+missing: number, } | { "kind": "checked", counts: BackupCounts, createdAtMs: number, } | { "kind": "restored", counts: BackupCounts, };
 
 export type ConversationTurn = { commandId: string, conversationId: ConversationId, expectedRevision: number, userMessageId: MessageId, assistantMessageId: MessageId, generationId: GenerationId, participantId: ContactId, text: string, replyTo: MessageReference | null, sources: Array<SourceAnchor>, };
 

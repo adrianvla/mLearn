@@ -106,6 +106,14 @@ fn execute(runtime: &Arc<Mutex<Runtime>>, command: BackupCommand) -> Result<Resp
             previous_at_ms: previous(&*lock(runtime)?)?.and_then(|copy| copy.at_ms),
         },
         BackupCommand::Create { path } => create(runtime, &root, &path)?,
+        BackupCommand::Check { path } => {
+            let staging = staging(&root)?;
+            let manifest = unpack(Path::new(&path), staging.path())?;
+            BackupResult::Checked {
+                counts: manifest.counts,
+                created_at_ms: manifest.created_at_ms,
+            }
+        }
         BackupCommand::Restore { path } => BackupResult::Restored {
             counts: match path {
                 Some(path) => restore(runtime, &root, Path::new(&path))?,

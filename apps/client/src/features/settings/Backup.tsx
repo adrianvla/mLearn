@@ -23,7 +23,9 @@ function summary({ items, answers, words, documents, media }: BackupCounts) {
 }
 
 type Work = 'save' | 'choose' | 'restore' | 'undo';
-type Picked = { readonly path: string; readonly release: () => Promise<void> };
+type Picked = { readonly file: { readonly path: string; readonly release: () => Promise<void> }; readonly contents: string };
+
+const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 export function Backup({ client, host, reload }: {
   readonly client: RuntimeClient; readonly host: ExchangeHost; readonly reload: () => Promise<void>;
@@ -34,7 +36,7 @@ export function Backup({ client, host, reload }: {
   const [error, setError] = useState<{ readonly at: Work; readonly failure: Failure } | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [undoing, setUndoing] = useState(false);
-  const [restored, setRestored] = useState<string | null>(null);
+  const [done, setDone] = useState<{ readonly title: string; readonly contents: string } | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -46,7 +48,8 @@ export function Backup({ client, host, reload }: {
   }, [client]);
 
   async function run(work: Work, action: () => Promise<void>, message: string) {
-    setBusy(work); setError(null); setSaved(null);
+    setBusy(work); setError(null);
+    if (work === 'save') setSaved(null);
     try { await action(); } catch (cause) {
       const known = cause instanceof RuntimeError ? refused[cause.code] : undefined;
       if (alive.current) setError({ at: work, failure: failure(cause, known ?? message) });
@@ -63,56 +66,53 @@ export function Backup({ client, host, reload }: {
   }, 'The backup wasn’t saved. Choose another folder or free up some space, then try again.');
   const choose = () => run('choose', async () => {
     const file = await host.pickSource(false);
-    if (file && alive.current) setPicked(file); else await file?.release();
+    if (!file) return;
+    let kept = false;
+    try {
+      const { counts, createdAtMs } = await client.checkBackup(file.path);
+      if (alive.current) { setPicked({ file, contents: `This backup is from ${when(createdAtMs)}: ${summary(counts)}.` }); kept = true; }
+    } finally { if (!kept) await file.release(); }
   }, 'The file couldn’t be opened.');
-  async function restore(file: Picked | null) {
+  async function restore(file: Picked['file'] | null) {
     setPicked(null); setUndoing(false);
     await run(file ? 'restore' : 'undo', async () => {
       try {
         const counts = await client.restoreBackup(file?.path ?? null);
-        if (alive.current) setRestored(summary(counts));
+        if (alive.current) setDone({ title: file ? 'Profile restored' : 'Restore undone', contents: summary(counts) });
       } finally { await file?.release(); }
     }, file ? 'The backup wasn’t restored. Your profile wasn’t changed.' : 'The restore wasn’t undone. Your profile wasn’t changed.');
   }
-  const cancel = () => { void picked?.release(); setPicked(null); };
-  const errorAt = (at: Work) => error?.at === at
-    ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null;
-  const working = (at: Work) => busy === at
-    ? <Text variant="detail" muted accessibilityLiveRegion="polite">{at === 'undo' ? 'Undoing the restore…' : 'Restoring the backup…'}</Text> : null;
+  const cancel = () => { void picked?.file.release(); setPicked(null); };
+  const errorAt = (...at: readonly Work[]) => error && at.includes(error.at)
+    ? <FailureNotice size="row" message={error.failure.message} detail={error.failure.detail} /> : null;
 
   return <Section title="Backup">
-    <SettingRow label="Back up this device" description={<>
-      <Text variant="detail" muted>One file with everything except your own videos and language packages</Text>
-      {saved ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">{saved}</Text> : null}
-      {errorAt('save')}
-    </>}>
-      <Button label="Save backup" variant="secondary" busy={busy === 'save'} disabled={busy !== null} onPress={() => void save()} />
+    <SettingRow label="Back up this device"
+      description={<Text variant="detail" muted>One file with everything except your own videos and language packages</Text>}
+      notice={saved ? <Text variant="detail" tone="success" accessibilityLiveRegion="polite">{saved}</Text> : errorAt('save')}>
+      <Button label={busy === 'save' ? 'Saving' : 'Save backup'} variant="secondary" busy={busy === 'save'} disabled={busy !== null}
+        onPress={() => void save()} />
     </SettingRow>
-    <SettingRow label="Restore a backup" description={<>
-      <Text variant="detail" muted>Replaces everything on this device</Text>
-      {working('restore')}{errorAt('choose')}{errorAt('restore')}
-    </>}>
+    <SettingRow label="Restore a backup" description={<Text variant="detail" muted>Replaces everything on this device</Text>}
+      notice={errorAt('choose', 'restore')}>
       <Dialog title="Restore this backup?"
-        description={`${picked?.path.split(/[\\/]/).pop() ?? 'It'} replaces everything in mLearn on this device. You can undo this afterwards. Paired devices must be paired again.`}
+        description={`${picked ? `${picked.contents} ` : ''}It replaces everything in mLearn on this device. You can undo this afterwards. Paired devices must be paired again.`}
         open={picked !== null} onOpenChange={open => { if (!open) cancel(); }}
-        trigger={<Button label="Choose backup" variant="secondary" busy={busy === 'choose'} disabled={busy !== null}
-          onPress={() => void choose()} />}>
-        <Row><Button label="Restore backup" tone="negative" onPress={() => void restore(picked)} /></Row>
+        trigger={<Button label={busy === 'restore' ? 'Restoring' : 'Choose file'} variant="secondary"
+          busy={busy === 'choose' || busy === 'restore'} disabled={busy !== null} onPress={() => void choose()} />}>
+        <Row><Button label="Restore backup" tone="negative" onPress={() => void restore(picked?.file ?? null)} /></Row>
       </Dialog>
     </SettingRow>
-    {previous !== null ? <SettingRow label="Undo the last restore" description={<>
-      <Text variant="detail" muted>
-        {`Puts back what was here before ${new Date(previous).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}</Text>
-      {working('undo')}{errorAt('undo')}
-    </>}>
+    {previous !== null ? <SettingRow label="Undo the last restore"
+      description={<Text variant="detail" muted>{`Puts back what was here before ${when(previous)}`}</Text>} notice={errorAt('undo')}>
       <Dialog title="Undo the last restore?"
         description="It replaces everything in mLearn on this device by what was here before. Paired devices must be paired again."
         open={undoing} onOpenChange={setUndoing}
-        trigger={<Button label="Undo" variant="secondary" disabled={busy !== null} />}>
+        trigger={<Button label={busy === 'undo' ? 'Undoing' : 'Undo'} variant="secondary" busy={busy === 'undo'} disabled={busy !== null} />}>
         <Row><Button label="Undo restore" tone="negative" onPress={() => void restore(null)} /></Row>
       </Dialog>
     </SettingRow> : errorAt('undo')}
-    <Dialog title="Profile restored" description={restored ?? undefined} closeLabel="Continue" open={restored !== null}
+    <Dialog title={done?.title ?? ''} description={done?.contents} open={done !== null}
       onOpenChange={open => { if (!open) void reload(); }} focusTarget={() => null}>
       <Row><Button label="Continue" onPress={() => void reload()} /></Row>
     </Dialog>

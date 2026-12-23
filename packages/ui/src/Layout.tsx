@@ -93,14 +93,17 @@ export function Section({ title, children }: PropsWithChildren<{ readonly title:
 export function Row({ children, wrap = true, tight = false }: PropsWithChildren<{ readonly wrap?: boolean; readonly tight?: boolean }>) {
   return <View style={styles.row(wrap, tight)}>{children}</View>;
 }
-/** Keep related setting information and actions together as the row wraps. */
-export function SettingRow({ label, description, children }: PropsWithChildren<{
+/** Keep related setting information and actions together as the row wraps. A result or failure is the
+ * `notice`: it takes its own line below, so the control it belongs to stays where it was. */
+export function SettingRow({ label, description, notice, children }: PropsWithChildren<{
   readonly label: string;
   readonly description?: ReactNode;
+  readonly notice?: ReactNode;
 }>) {
   return <View style={styles.setting}>
     <View style={styles.settingLabel}><Text variant="caption">{label}</Text>{description}</View>
     {children}
+    {notice ? <View style={styles.settingNotice}>{notice}</View> : null}
   </View>;
 }
 /** Equal tiles in as many columns as fit, so a set of items scans row by row. */
@@ -180,6 +183,7 @@ const styles = StyleSheet.create((theme) => ({
   row: (wrap: boolean, tight: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: tight ? theme.spacing.tiny * 1.5 : theme.spacing.compact, maxWidth: '100%' }),
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
+  settingNotice: { width: '100%' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
   tile: { flexGrow: 1, flexBasis: 160, minWidth: 0, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: theme.spacing.small, paddingVertical: theme.spacing.small,

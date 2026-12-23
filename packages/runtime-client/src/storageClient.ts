@@ -60,6 +60,7 @@ function backupResult(value: unknown): value is BackupResult {
   switch (value.kind) {
     case 'status': return value.previousAtMs === null || count(value.previousAtMs);
     case 'created': return backupCounts(value.counts) && count(value.missing);
+    case 'checked': return backupCounts(value.counts) && Number.isSafeInteger(value.createdAtMs);
     case 'restored': return backupCounts(value.counts);
     default: return false;
   }
@@ -89,6 +90,11 @@ export function createStorageClient(request: (command: Request, signal?: AbortSi
     async createBackup(path: string) {
       const { counts, missing } = await backup({ kind: 'create', path }, 'created');
       return { counts, missing };
+    },
+    /** Checks a backup completely and says when it was made and what is in it. */
+    async checkBackup(path: string) {
+      const { counts, createdAtMs } = await backup({ kind: 'check', path }, 'checked');
+      return { counts, createdAtMs };
     },
     /** Replaces the profile by a backup, or by the profile from before the last restore. */
     restoreBackup: async (path: string | null) => (await backup({ kind: 'restore', path }, 'restored')).counts,

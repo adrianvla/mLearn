@@ -27,14 +27,14 @@ test('a backup brings the profile back, a damaged one changes nothing, and the r
   try {
     const first = await save('harbour');
     await page.goto('/settings?section=data');
-    // Saving disables the button that has the focus; its ring must not stay behind.
+    // Saving disables the button that has the focus. It has it again afterwards.
     const saveBackup = page.getByRole('button', { name: 'Save backup', exact: true });
     await saveBackup.focus();
     await expect(saveBackup).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Enter');
     await expect(page.getByText('Backup saved: 1 item.', { exact: true })).toBeVisible();
     await expect(saveBackup).toBeEnabled();
-    await expect(saveBackup).not.toHaveCSS('outline-style', 'solid');
+    await expect(saveBackup).toBeFocused();
     expect((await stat(file)).size).toBeGreaterThan(1000);
     await picture('backup-saved');
     const later = await save('lantern');
@@ -42,22 +42,25 @@ test('a backup brings the profile back, a damaged one changes nothing, and the r
     // A backup that was cut short is refused before anything is replaced.
     source = path.join(work, 'cut.zip');
     await writeFile(source, (await readFile(file)).subarray(0, 2000));
-    await page.getByRole('button', { name: 'Choose backup', exact: true }).click();
+    const choose = page.getByRole('button', { name: 'Choose file', exact: true });
+    const place = await choose.boundingBox();
+    await choose.click();
     const confirm = page.getByRole('dialog', { name: 'Restore this backup?' });
-    await expect(confirm).toBeVisible();
-    await picture('backup-confirm');
-    await confirm.getByRole('button', { name: 'Restore backup', exact: true }).click();
     await expect(page.getByText('This backup is incomplete or damaged. Your profile wasn’t changed.', { exact: true })).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+    expect(await choose.boundingBox(), 'the way to try again stays where it was').toEqual(place);
     await picture('backup-damaged');
     expect((await client.material(later)).content.phrase).toBe('lantern');
 
     source = file;
-    await page.getByRole('button', { name: 'Choose backup', exact: true }).click();
+    await choose.click();
+    await expect(confirm).toContainText(/This backup is from .+: 1 item\./);
+    await picture('backup-confirm');
     await confirm.getByRole('button', { name: 'Restore backup', exact: true }).click();
     const done = page.getByRole('dialog', { name: 'Profile restored' });
     await expect(done).toBeVisible();
     await picture('backup-restored');
-    await done.getByRole('button', { name: 'Continue', exact: true }).last().click();
+    await done.getByRole('button', { name: 'Continue', exact: true }).click();
     // The interface starts again, and now offers the way back.
     const undo = page.getByRole('button', { name: 'Undo', exact: true });
     await expect(undo).toBeVisible();
@@ -67,11 +70,12 @@ test('a backup brings the profile back, a damaged one changes nothing, and the r
 
     await undo.click();
     await page.getByRole('dialog', { name: 'Undo the last restore?' }).getByRole('button', { name: 'Undo restore', exact: true }).click();
-    await expect(done).toBeVisible();
+    const undone = page.getByRole('dialog', { name: 'Restore undone' });
+    await expect(undone).toBeVisible();
     expect((await client.material(later)).content.phrase).toBe('lantern');
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await done.getByRole('button', { name: 'Continue', exact: true }).last().click();
+    await undone.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save backup', exact: true })).toBeVisible();
     await picture('backup-phone');
   } finally { await rm(work, { recursive: true, force: true }); }

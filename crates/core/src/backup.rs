@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub enum BackupCommand {
     Status,
     Create { path: String },
+    /// Checks every byte of a backup and says what is in it. Changes nothing.
+    Check { path: String },
     /// Replaces the profile. Without a path, by the profile as it was before the last restore.
     Restore { path: Option<String> },
 }
@@ -36,6 +38,11 @@ pub enum BackupResult {
         counts: BackupCounts,
         /// Media this profile names whose files were already gone.
         missing: u32,
+    },
+    Checked {
+        counts: BackupCounts,
+        #[cfg_attr(feature = "typescript", ts(type = "number"))]
+        created_at_ms: i64,
     },
     Restored { counts: BackupCounts },
 }

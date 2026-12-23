@@ -105,6 +105,10 @@ fn a_backup_brings_back_every_row_and_file_and_the_restore_can_be_taken_back() {
     let before = contents(&root);
     let created = backup(&app, "create", Some(&file));
     assert_eq!(created["result"]["counts"]["items"], 1, "{created}");
+    let checked = backup(&app, "check", Some(&file));
+    assert_eq!(checked["result"]["kind"], "checked", "{checked}");
+    assert_eq!(checked["result"]["counts"], created["result"]["counts"]);
+    assert!(checked["result"]["createdAtMs"].is_number());
     assert_eq!(contents(&root), before, "a backup only reads the profile");
 
     // A new device: nothing there yet.
@@ -303,8 +307,10 @@ fn a_cut_short_damaged_foreign_or_newer_backup_changes_nothing() {
     for (case, bytes, code) in cases {
         let path = directory.path().join("bad.mlearnbackup");
         fs::write(&path, bytes).unwrap();
-        let answer = backup(&app, "restore", Some(&path));
-        assert_eq!(answer["code"], code, "{case}: {answer}");
+        for command in ["check", "restore"] {
+            let answer = backup(&app, command, Some(&path));
+            assert_eq!(answer["code"], code, "{command} {case}: {answer}");
+        }
         assert_eq!(contents(&root), before, "{case} changed the profile");
         assert!(backup(&app, "status", None)["result"]["previousAtMs"].is_null());
     }
