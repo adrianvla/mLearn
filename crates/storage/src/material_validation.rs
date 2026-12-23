@@ -1,4 +1,4 @@
-use crate::StorageError;
+use crate::{StorageError, material_media::ATTACHMENTS};
 use mlearn_core::{MaterialContent, MaterialTarget, SourceAnchor, SourceLocator};
 use std::collections::HashSet;
 
@@ -31,7 +31,7 @@ pub(crate) fn content(value: &MaterialContent) -> Result<String, StorageError> {
             .any(|v| v.len() > 32768)
         || value.examples.len() > 16
         || value.examples.iter().any(|v| v.len() > 4096)
-        || value.attachments.len() > 8
+        || value.attachments.len() > ATTACHMENTS
         || (value.phrase.trim().is_empty() && value.attachments.is_empty())
     {
         return Err(StorageError::Invalid(

@@ -1,11 +1,11 @@
 //! Anki notes as Material: legacy-layout packages (.apkg/.colpkg) and notes from a live peer
 //! share one field mapping. Review log entries stay external history of their note.
 use crate::{
-    exchange_source::{Issues, Source, StagedContent, StagedItem, StagedMedia, io, media_kind, rejected},
+    exchange_source::{Issues, Source, StagedItem, StagedMedia, io, media_kind, rejected},
     execution::Failure,
 };
 use mlearn_core::{EXCHANGE_ITEMS, ExchangeIssueReason};
-use mlearn_storage::{anki_collection::AnkiNote, anki_text};
+use mlearn_storage::{ExchangeText, anki_collection::AnkiNote, anki_text};
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, path::Path};
 
@@ -40,7 +40,7 @@ fn take(fields: &mut Vec<(String, String)>, names: &[String]) -> Option<String> 
     Some(fields.remove(index).1)
 }
 
-/// Maps one note. `media` turns a referenced file name into a staged file, or None when absent.
+/// Maps one note. `media` turns a referenced file name into a staged file, or None when absent or unsupported.
 pub(crate) fn map_note(
     note: AnkiNote,
     mapping: &FieldMapping,
@@ -63,13 +63,12 @@ pub(crate) fn map_note(
         issues.add(ExchangeIssueReason::Invalid, "note without a phrase");
         return Ok(None);
     }
-    let reading = take(&mut fields, &mapping.reading).map(|value| anki_text::plain(&value)).unwrap_or_default();
-    let meaning = take(&mut fields, &mapping.meaning).map(|value| anki_text::plain(&value)).unwrap_or_default();
-    let context = take(&mut fields, &["Context".into()]).map(|value| anki_text::plain(&value)).unwrap_or_default();
-    let notes = take(&mut fields, &["Notes".into()]).map(|value| anki_text::plain(&value)).unwrap_or_default();
-    let examples: Vec<String> = take(&mut fields, &["Examples".into(), "Example".into(), "Sentence".into()])
-        .map(|value| anki_text::plain(&value).lines().map(str::to_owned).collect())
-        .unwrap_or_default();
+    let reading = take(&mut fields, &mapping.reading).map(|value| anki_text::plain(&value));
+    let meaning = take(&mut fields, &mapping.meaning).map(|value| anki_text::plain(&value));
+    let context = take(&mut fields, &["Context".into()]).map(|value| anki_text::plain(&value));
+    let notes = take(&mut fields, &["Notes".into()]).map(|value| anki_text::plain(&value));
+    let examples = take(&mut fields, &["Examples".into(), "Example".into(), "Sentence".into()])
+        .map(|value| anki_text::plain(&value).lines().map(str::to_owned).collect());
     let mut unmapped = Map::new();
     for (name, value) in fields {
         if name.eq_ignore_ascii_case("Media") || value.trim().is_empty() {
@@ -100,7 +99,7 @@ pub(crate) fn map_note(
         language: None,
         package_id: None,
         material_id: None,
-        content: StagedContent { phrase, reading, meaning, context, notes, examples },
+        text: ExchangeText { phrase, reading, meaning, context, notes, examples },
         full: None,
         media: staged,
         payload: serde_json::json!({
@@ -153,9 +152,10 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
             };
             counter += 1;
             let path = directory.join(counter.to_string());
-            Ok(source
-                .extract(entry, &path, MEDIA_BYTES)?
-                .then(|| StagedMedia { path, kind, name: name.to_owned() }))
+            if !source.extract(entry, &path, MEDIA_BYTES)? {
+                return Ok(None);
+            }
+            StagedMedia::supported(path, kind, name.to_owned())
         };
         if let Some(item) = map_note(note, &mapping, issues, &mut resolve)? {
             items.push(item);

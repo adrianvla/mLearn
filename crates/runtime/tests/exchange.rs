@@ -101,29 +101,36 @@ fn copy_tree(from: &Path, to: &Path) {
 }
 
 fn anki_package(path: &Path, modified: i64, meaning: &str) {
+    let review = |id: i64, rating: u8| (id, ImportedReview { answered_at_ms: id, rating, interval_days: 3, duration_ms: 4000 });
+    write_package(path, vec![
+        AnkiNote { id: 1_700_000_000_001, guid: "Gx1&river".into(), note_type: "Basic".into(),
+            fields: vec![("Front".into(), "stream<img src=\"river.png\">".into()), ("Back".into(), meaning.into()), ("Hint".into(), "water".into())],
+            tags: vec!["nature".into()], modified, reviews: vec![review(1_700_000_100_000, 3), review(1_700_000_200_000, 1)] },
+        AnkiNote { id: 1_700_000_000_002, guid: "Gx2&bank".into(), note_type: "Basic".into(),
+            fields: vec![("Front".into(), "<b>bank</b>".into()), ("Back".into(), "the side of a river".into()), ("Hint".into(), String::new())],
+            tags: vec![], modified, reviews: vec![] },
+    ], &[("river.png", PNG)]);
+}
+
+fn write_package(path: &Path, notes: Vec<AnkiNote>, media: &[(&str, &[u8])]) {
     let staging = tempfile::tempdir().unwrap();
     let collection = staging.path().join("collection.anki2");
-    let review = |id: i64, rating: u8| (id, ImportedReview { answered_at_ms: id, rating, interval_days: 3, duration_ms: 4000 });
     write_anki_collection(&collection, &AnkiDeckExport {
         deck: "Vocabulary".into(),
         note_type: "Basic".into(),
         field_names: vec!["Front".into(), "Back".into(), "Hint".into()],
-        notes: vec![
-            AnkiNote { id: 1_700_000_000_001, guid: "Gx1&river".into(), note_type: "Basic".into(),
-                fields: vec![("Front".into(), "stream<img src=\"river.png\">".into()), ("Back".into(), meaning.into()), ("Hint".into(), "water".into())],
-                tags: vec!["nature".into()], modified, reviews: vec![review(1_700_000_100_000, 3), review(1_700_000_200_000, 1)] },
-            AnkiNote { id: 1_700_000_000_002, guid: "Gx2&bank".into(), note_type: "Basic".into(),
-                fields: vec![("Front".into(), "<b>bank</b>".into()), ("Back".into(), "the side of a river".into()), ("Hint".into(), String::new())],
-                tags: vec![], modified, reviews: vec![] },
-        ],
+        notes,
     }, 1_733_000_000_000).unwrap();
     let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
     zip.start_file("collection.anki2", SimpleFileOptions::default()).unwrap();
     zip.write_all(&fs::read(&collection).unwrap()).unwrap();
     zip.start_file("media", SimpleFileOptions::default()).unwrap();
-    zip.write_all(br#"{"0":"river.png"}"#).unwrap();
-    zip.start_file("0", SimpleFileOptions::default()).unwrap();
-    zip.write_all(PNG).unwrap();
+    let names: BTreeMap<String, &str> = media.iter().enumerate().map(|(index, (name, _))| (index.to_string(), *name)).collect();
+    zip.write_all(json!(names).to_string().as_bytes()).unwrap();
+    for (index, (_, bytes)) in media.iter().enumerate() {
+        zip.start_file(index.to_string(), SimpleFileOptions::default()).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
     zip.finish().unwrap();
 }
 
@@ -303,6 +310,84 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
     import_all(&fresh, &restored, Value::Null, ENGLISH);
     assert_eq!(materials(&fresh, "stream")[0]["id"], stream["id"], "the archive keeps Material identity");
     assert_eq!(materials(&fresh, "bank")[0]["content"]["notes"], "edited here");
+}
+
+#[test]
+fn groups_larger_than_one_chunk_import_every_item_and_word() {
+    for (items, words) in [(101, 0), (250, 0), (250, 500), (50, 200)] {
+        // Given a profile copy whose items and words end at different chunk boundaries.
+        let source = tempfile::tempdir().unwrap();
+        let cards: BTreeMap<String, Value> = (0..items)
+            .map(|n| (format!("card-{n:04}"), json!({"content":{"front":format!("phrase {n}"),"back":format!("meaning {n}")},"language":"en"})))
+            .collect();
+        let tracked: BTreeMap<String, Value> = (0..words)
+            .map(|n| (format!("en:{n:04}"), json!({"word":format!("xq{n}"),"language":"en","claim":"known","claimAt":1_733_100_000_000_i64})))
+            .collect();
+        fs::write(source.path().join("flashcards.json"), json!({"flashcards":cards,"wordKnowledge":tracked}).to_string()).unwrap();
+        let profile = tempfile::tempdir().unwrap();
+        let runtime = open(profile.path());
+
+        // When its one group is imported chunk by chunk.
+        let preview = exchange(&runtime, json!({"action":"inspect","path":source.path()}))["preview"].clone();
+        let tally = import_all(&runtime, &preview, json!("en"), ENGLISH);
+
+        // Then every item and word is there once, and after a restart a second import finds all of them.
+        assert_eq!((tally["created"].as_u64(), tally["knowledgeAdded"].as_u64()), (Some(items), Some(words)), "{items} items, {words} words");
+        drop(runtime);
+        let runtime = open(profile.path());
+        assert_eq!(materials(&runtime, &format!("phrase {}", items - 1)).len(), 1, "the last of {items} items");
+        let preview = exchange(&runtime, json!({"action":"inspect","path":source.path()}))["preview"].clone();
+        assert_eq!(preview["groups"][0]["imported"], items);
+        let again = import_all(&runtime, &preview, json!("en"), ENGLISH);
+        assert_eq!((again["reused"].as_u64(), again["knowledgePresent"].as_u64()), (Some(items), Some(words)), "{items} items, {words} words");
+    }
+}
+
+/// Files whose names promise media this app stores but whose bytes are not.
+const UNSUPPORTED: [(&str, &[u8]); 4] =
+    [("empty.mp3", b""), ("song.flac", b"fLaC\0\0\0\x22river"), ("wave.gif", b"GIF89a\x01\0\x01\0river"), ("word.aac", b"\xff\xf1\x50\x80river")];
+
+#[test]
+fn an_anki_note_with_an_unsupported_file_is_kept_and_the_file_is_reported() {
+    let work = tempfile::tempdir().unwrap();
+    let package = work.path().join("Vocabulary.apkg");
+    let notes = UNSUPPORTED.iter().zip(1..).map(|((name, _), id)| AnkiNote {
+        id, guid: format!("guid-{id}"), note_type: "Basic".into(),
+        fields: vec![("Front".into(), format!("phrase {id}<img src=\"river.png\">[sound:{name}]")), ("Back".into(), format!("meaning {id}")), ("Hint".into(), String::new())],
+        tags: vec![], modified: 1_700_000_500, reviews: vec![],
+    }).collect();
+    write_package(&package, notes, &[&[("river.png", PNG)], UNSUPPORTED.as_slice()].concat());
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path());
+
+    let preview = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
+    assert_eq!(issue_pairs(&preview["issues"]), UNSUPPORTED.map(|(name, _)| ("missing_media".into(), name.into())));
+    let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+    assert_eq!((&tally["created"], &tally["issues"]), (&json!(4), &json!([])));
+    for id in 1..=4 {
+        let note = materials(&runtime, &format!("phrase {id}"))[0].clone();
+        assert_eq!(note["content"]["meaning"], format!("meaning {id}"));
+        assert_eq!(note["media"].as_array().unwrap().iter().map(|media| &media["name"]).collect::<Vec<_>>(), ["river.png"]);
+    }
+}
+
+#[test]
+fn a_v2_card_with_unsupported_files_is_kept_and_the_files_are_reported() {
+    let source = tempfile::tempdir().unwrap();
+    for (directory, name) in [("flashcard-images", "wave.gif"), ("flashcard-audio", "song.flac")] {
+        fs::create_dir(source.path().join(directory)).unwrap();
+        fs::write(source.path().join(directory).join(name), UNSUPPORTED.iter().find(|(known, _)| *known == name).unwrap().1).unwrap();
+    }
+    fs::write(source.path().join("flashcards.json"), json!({"flashcards":{"one":{"language":"en","content":{"front":"wave","back":"moving water",
+        "imageUrl":"flashcard-image://wave.gif","audioUrl":"flashcard-audio://song.flac"}}}}).to_string()).unwrap();
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path());
+
+    let preview = exchange(&runtime, json!({"action":"inspect","path":source.path()}))["preview"].clone();
+    assert_eq!(issue_pairs(&preview["issues"]), ["song.flac", "wave.gif"].map(|name| ("missing_media".into(), name.into())));
+    let tally = import_all(&runtime, &preview, json!("en"), ENGLISH);
+    assert_eq!((&tally["created"], &tally["issues"]), (&json!(1), &json!([])));
+    assert_eq!(materials(&runtime, "wave")[0]["content"]["meaning"], "moving water");
 }
 
 #[test]

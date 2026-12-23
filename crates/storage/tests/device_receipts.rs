@@ -2,8 +2,8 @@
 mod support;
 use mlearn_core::*;
 use mlearn_storage::{
-    EntryKind, ExchangeOutcome, ExchangeRecord, JournalEntry, KnowledgeImport, KnowledgeImportKind,
-    ProfileStore, device_messages,
+    EntryKind, ExchangeOutcome, ExchangeRecord, ExchangeText, JournalEntry, KnowledgeImport,
+    KnowledgeImportKind, ProfileStore, device_messages,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -566,6 +566,7 @@ fn import_item(store: &mut ProfileStore, origin: &str) -> (ExchangeOutcome, Mate
                     source: None,
                     attachments: vec![],
                 },
+                text: ExchangeText::default(),
                 media_imports: vec![],
                 payload: json!({}),
                 peer_modified: None,

@@ -59,7 +59,7 @@ mod view_preferences;
 mod watch;
 pub use backup::check_copy;
 pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_message_current, device_messages};
-pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord};
+pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
 pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
