@@ -39,9 +39,12 @@ pub(crate) fn submit(
         params![attempt.0, session.id.0, encounter.id.0, serde_json::to_string(response)?,
             serde_json::to_string(&encounter.conditions)?, previous.as_ref().map(serde_json::to_string).transpose()?, now])?;
     // An older answer that arrives late from another device leaves the later answer's date alone.
-    let superseded = previous
-        .as_ref()
-        .is_some_and(|schedule| schedule.due_at - i64::from(schedule.interval_seconds) > now);
+    // Every device breaks a tie the same way.
+    let superseded = previous.as_ref().is_some_and(|schedule| {
+        let answered = schedule.due_at - i64::from(schedule.interval_seconds);
+        let owner = schedule.owner_attempt.as_ref().map(|owner| owner.0.as_str());
+        (answered, owner) > (now, Some(attempt.0.as_str()))
+    });
     if session.mode.is_scheduled()
         && !superseded
         && let Some((quality, easy)) = review_evidence::quality(response)

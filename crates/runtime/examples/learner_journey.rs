@@ -464,7 +464,7 @@ fn main() {
     report("first device after both were used apart", since, &on_a);
     report("second device after both were used apart", since, &on_b);
     for (name, state) in &on_a {
-        if ["schedules", "media", "media files", "items"].contains(&name.as_str()) {
+        if ["media", "media files", "items"].contains(&name.as_str()) {
             println!(
                 "compare {name}: first {} second {} same {}",
                 state.0,
@@ -579,7 +579,7 @@ fn main() {
     sync(&c, &b, &peer);
     sync(&b, &c, &peer);
     let (on_c, on_b) = (learner(&third), learner(&second));
-    for (name, state) in on_c.iter().filter(|(name, _)| *name != "schedules") {
+    for (name, state) in &on_c {
         assert_eq!(
             state, &on_b[name],
             "{name} once both devices have every file"

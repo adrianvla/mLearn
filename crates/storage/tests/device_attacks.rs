@@ -424,6 +424,21 @@ fn s06_the_later_answer_counts_on_both_devices() {
     );
 }
 
+/// Answered on both devices in the same second, the date is still the same on both.
+#[test]
+fn both_devices_agree_when_a_card_answered_at_the_same_time_is_due() {
+    let (_dir, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "card");
+    both(&mut a, &mut b, &peer);
+    let one = std::slice::from_ref(&item);
+    let sa = start(&mut a, "a", one, ReviewMode::Finite { limit: 1 });
+    let sb = start(&mut b, "b", one, ReviewMode::Finite { limit: 1 });
+    answer(&mut a, &sa, "a", 1_000, AttemptQuality::Fluent);
+    answer(&mut b, &sb, "b", 1_000, AttemptQuality::Struggled);
+    both(&mut a, &mut b, &peer);
+    assert_eq!(schedule(&a, &item), schedule(&b, &item));
+}
+
 /// The same card in scheduled Review: both devices must agree when it is due.
 #[test]
 fn s07_both_devices_agree_when_a_card_is_due() {

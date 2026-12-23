@@ -29,7 +29,7 @@ async function pair(host: Core, guest: Core) {
 
 const has = async (core: Core, id: string) => (await send(core, { type: 'material', id })).type !== 'error';
 
-test('a lost device and full mailboxes never stop the relay for the others @m17', async () => {
+test('a lost device and full mailboxes never stop the relay for the others @settings @m17', async () => {
   test.setTimeout(90_000);
   const root = path.resolve('.mlearn/m01-m11/profiles', `relay-${randomUUID()}`);
   // A mailbox of two messages fills as quickly as a real one does after months.
