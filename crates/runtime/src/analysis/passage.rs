@@ -4,8 +4,9 @@ use mlearn_core::AnalyzedToken;
 
 // Keep calls below the measured 64M fuel budget (~0.35M/byte). Growing
 // the probe for long words can also exceed the host's resource key limit.
-const PASSAGE: u32 = 96;
+const SPAN: u32 = 96;
 const PROBE: usize = 128;
+const PASSAGE: usize = 256;
 
 fn boundary(text: &str, limit: usize) -> usize {
     let mut end = text.len().min(limit);
@@ -73,6 +74,44 @@ impl LanguageWork {
     }
 
     fn passage(&self, remaining: &str) -> Result<Vec<AnalyzedToken>, Failure> {
+        // Group from the last passage edge, never the requested offset. Keep
+        // the full lookahead even when only a few bytes fit in this response.
+        let mut passage = Vec::new();
+        let mut bytes = 0;
+        let limit = boundary(remaining, PASSAGE);
+        'spans: while bytes < limit {
+            let base = u32::try_from(bytes).map_err(|e| Failure::Operation(e.to_string()))?;
+            for mut token in self.verified_span(&remaining[bytes..])? {
+                let end = bytes + token.text.len();
+                if end > PASSAGE && !passage.is_empty() {
+                    break 'spans;
+                }
+                token.start += base;
+                token.end += base;
+                passage.push(token);
+                bytes = end;
+            }
+        }
+        // The client accepts at most one Knowledge batch per reply. Stop
+        // before the first token that would overflow it, never within a token.
+        let mut targets = std::collections::BTreeSet::<&String>::new();
+        if let Some(index) = passage.iter().position(|token| {
+            targets.extend(&token.targets);
+            targets.len() > super::KNOWLEDGE_BATCH
+        }) {
+            bytes = usize::try_from(passage[index].start)
+                .map_err(|e| Failure::Operation(e.to_string()))?;
+            passage.truncate(index);
+        }
+        validate(
+            &[&remaining[..bytes]],
+            std::slice::from_ref(&passage),
+            &self.package.manifest.id,
+        )?;
+        Ok(passage)
+    }
+
+    fn verified_span(&self, remaining: &str) -> Result<Vec<AnalyzedToken>, Failure> {
         let mut from = 0;
         let mut covered = 0;
         loop {
@@ -94,7 +133,7 @@ impl LanguageWork {
                 tokens.pop();
             }
             if from == 0 && !tokens.is_empty() {
-                let count = tokens.partition_point(|token| token.end <= PASSAGE);
+                let count = tokens.partition_point(|token| token.end <= SPAN);
                 tokens.truncate(count.max(1));
                 return Ok(tokens);
             }

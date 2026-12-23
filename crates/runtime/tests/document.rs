@@ -964,7 +964,9 @@ fn every_passage_of_ordinary_prose_is_analysed_within_the_package_and_knowledge_
             }
             // When: the Reader walks the block passage by passage, as it does on screen.
             let mut offset = 0;
+            let mut requests = 0;
             while offset < length {
+                requests += 1;
                 let analysis = call(
                     &mut runtime,
                     json!({ "type": "analyze_document", "sourceId": source["id"], "position": {
@@ -993,6 +995,10 @@ fn every_passage_of_ordinary_prose_is_analysed_within_the_package_and_knowledge_
                 offset = end;
                 analysed += 1;
             }
+            assert!(
+                requests <= length.div_ceil(160),
+                "{length} bytes: {requests} requests"
+            );
         }
         assert!(analysed > 3, "{path:?} has ordinary paragraphs");
     }
@@ -1005,6 +1011,12 @@ fn walk(runtime: &mut Runtime, source: &Value, block: &Value) -> Vec<Vec<Value>>
     let mut offset = 0;
     while offset < length {
         let slices = passage(runtime, source, block, offset);
+        assert_eq!(slices.len(), 1, "guest spans are joined before publication");
+        assert!(
+            slices[0]["text"].as_str().unwrap().len() <= 256
+                || slices[0]["tokens"].as_array().unwrap().len() == 1,
+            "only a single long token can exceed the passage limit"
+        );
         let previous = offset;
         assert_eq!(
             slices[0]["start"], offset,
@@ -1041,6 +1053,7 @@ fn passage(runtime: &mut Runtime, source: &Value, block: &Value, offset: usize) 
             "blockId": block["id"], "offset": offset,
         } }),
     );
+    assert!(response["batch"]["knowledge"].as_array().unwrap().len() <= 256);
     response["batch"]["blocks"].as_array().unwrap().clone()
 }
 /// What the package itself recognises in uncut pieces of the text: (start, end, targets).
@@ -1146,6 +1159,9 @@ fn no_edge_falls_inside_a_word_the_package_recognises_in_the_uncut_text() {
         let (source, block) = open_text(&mut runtime, &path, text, japanese);
         paragraphs.push((japanese, source, block));
     }
+    let path = directory.path().join("combined.txt");
+    let (source, block) = open_text(&mut runtime, &path, &UNSPACED.concat(), japanese);
+    paragraphs.push((japanese, source, block));
 
     // When: the Reader walks each paragraph, beside the package's own reading of whole
     // sentences (unspaced) or of a hundred whole words at a time (spaced).
@@ -1170,6 +1186,12 @@ fn no_edge_falls_inside_a_word_the_package_recognises_in_the_uncut_text() {
                 .collect::<Vec<_>>();
             let words = uncut(&mut runtime, package, &pieces);
             let passages = walk(&mut runtime, source, block);
+            assert!(
+                passages.len() <= text.len().div_ceil(160),
+                "{package}: {} bytes took {} requests",
+                text.len(),
+                passages.len()
+            );
             let (found, inner) = cut_words(text, &passages, &words);
             cut.extend(found);
             edges += inner;
