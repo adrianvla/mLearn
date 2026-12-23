@@ -1,5 +1,5 @@
 //! Immutable raw responses and package results, committed under the Review receipt.
-use crate::devices::{EntryKind, Origin, append};
+use crate::devices::{EntryKind, Origin, append, latest};
 use crate::{ProfileStore, StorageError};
 use crate::{review, review_read, review_receipts};
 use mlearn_core::*;
@@ -216,6 +216,7 @@ impl ProfileStore {
             feedback: encounter.conditions.revealed.then(|| output.clone()),
         });
         review::advance_revision(&mut session)?;
+        let after = latest(&tx, &session.id.0)?;
         let result = review_receipts::commit(&tx, command, &session)?;
         let now: i64 = tx.query_row("SELECT unixepoch()", [], |r| r.get(0))?;
         // Journaled as a Review command, a kind the previous application can still send.
@@ -223,7 +224,7 @@ impl ProfileStore {
             &tx,
             EntryKind::Review,
             &mutation.command_id,
-            &json!({"command": command, "admissions": [], "now": now, "output": output}),
+            &json!({"command": command, "admissions": [], "now": now, "output": output, "after": after}),
             None,
             origin,
         )?;

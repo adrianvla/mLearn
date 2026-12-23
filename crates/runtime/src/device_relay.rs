@@ -18,6 +18,12 @@ use std::time::Duration;
 const LINE_BYTES: u64 = 512 * 1024;
 const ROUNDS: usize = 64;
 const BATCH_ENTRIES: usize = 16;
+const RATE_RETRIES: usize = 5;
+/// An entry in more messages than this does not fit a mailbox. The direct route, which keeps its
+/// own position, carries it.
+const MESSAGES: usize = 200;
+/// The largest number the relay accepts: every message of a mailbox.
+const ALL: u64 = (1 << 53) - 1;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -44,7 +50,7 @@ enum Reply {
     Stored,
     Blobs { items: Vec<Item> },
     Acked,
-    Error {},
+    Error { code: String },
 }
 
 #[derive(Deserialize)]
@@ -76,16 +82,23 @@ impl Relay {
     fn call(&mut self, request: &Request<'_>) -> io::Result<Reply> {
         let mut line = serde_json::to_vec(request)?;
         line.push(b'\n');
-        self.writer.write_all(&line)?;
-        let mut reply = String::new();
-        let read = (&mut self.reader).take(LINE_BYTES).read_line(&mut reply)?;
-        if read == 0 || !reply.ends_with('\n') {
-            return Err(invalid());
+        for _ in 0..RATE_RETRIES {
+            self.writer.write_all(&line)?;
+            let mut reply = String::new();
+            let read = (&mut self.reader).take(LINE_BYTES).read_line(&mut reply)?;
+            if read == 0 || !reply.ends_with('\n') {
+                return Err(invalid());
+            }
+            match serde_json::from_str(&reply)? {
+                // The relay counts requests per second.
+                Reply::Error { code } if code == "rate_limited" => {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                Reply::Error { code } if code != "full" => return Err(invalid()),
+                reply => return Ok(reply),
+            }
         }
-        match serde_json::from_str(&reply)? {
-            Reply::Error {} => Err(invalid()),
-            reply => Ok(reply),
-        }
+        Err(io::ErrorKind::TimedOut.into())
     }
 }
 
@@ -153,74 +166,116 @@ pub(crate) fn sync(runtime: &Profile, address: &str) -> io::Result<()> {
         .device_peers()
         .map_err(io::Error::other)?;
     let mut relay = Relay::connect(address)?;
+    // One device's trouble never keeps the others from syncing.
+    let mut outcome = Ok(());
     for peer in peers {
-        let (secret, joined) = profile(runtime)?
-            .store
-            .device_key(&peer.id)
-            .map_err(io::Error::other)?;
-        let outbox = mailbox(&secret, joined)?;
-        let inbox = mailbox(&secret, !joined)?;
-        for _ in 0..ROUNDS {
-            let (end, batch) = {
-                let store = &profile(runtime)?.store;
-                let current = store.device_current(&peer.id).map_err(io::Error::other)?;
-                store
-                    .device_batch(&peer.id, true, current)
-                    .map_err(io::Error::other)?
-            };
-            if batch.is_empty() {
-                break;
-            }
-            for message in device_messages(&batch).map_err(io::Error::other)? {
-                let blob = outbox.seal(message)?;
-                let Reply::Stored = relay.call(&Request::Put {
-                    mailbox: &outbox.id,
-                    blob,
-                })?
-                else {
-                    return Err(invalid());
-                };
-            }
-            profile(runtime)?
-                .store
-                .acknowledge_device(&peer.id, end, true)
-                .map_err(io::Error::other)?;
+        if let Err(error) = exchange(runtime, &mut relay, &peer.id) {
+            outcome = Err(error);
         }
-        for _ in 0..ROUNDS {
-            let Reply::Blobs { items } = relay.call(&Request::Take { mailbox: &inbox.id })? else {
-                return Err(invalid());
-            };
-            let Some(last) = items.last().map(|item| item.seq) else {
-                break;
-            };
-            if items.len() > BATCH_ENTRIES {
-                return Err(invalid());
-            }
-            for item in &items {
-                let (batch, current) = inbox.open(&item.blob)?;
-                for value in &batch {
-                    receive(runtime, &peer.id, value)?;
-                }
-                profile(runtime)?
-                    .store
-                    .set_device_current(&peer.id, current)
-                    .map_err(io::Error::other)?;
-            }
-            let Reply::Acked = relay.call(&Request::Ack {
-                mailbox: &inbox.id,
-                through: last,
-            })?
-            else {
-                return Err(invalid());
-            };
-        }
-        admit_held_claims(runtime)?;
+    }
+    outcome
+}
+
+/// Reads before it posts, so two full mailboxes empty each other and a peer's version is known.
+fn exchange(runtime: &Profile, relay: &mut Relay, peer: &str) -> io::Result<()> {
+    let (secret, joined) = profile(runtime)?
+        .store
+        .device_key(peer)
+        .map_err(io::Error::other)?;
+    let outbox = mailbox(&secret, joined)?;
+    let inbox = mailbox(&secret, !joined)?;
+    collect(runtime, relay, peer, &inbox)?;
+    admit_held_claims(runtime)?;
+    if post(runtime, relay, peer, &outbox)? {
         profile(runtime)?
             .store
-            .device_synced(&peer.id)
+            .device_synced(peer)
             .map_err(io::Error::other)?;
     }
     Ok(())
+}
+
+fn collect(runtime: &Profile, relay: &mut Relay, peer: &str, inbox: &Mailbox) -> io::Result<()> {
+    for _ in 0..ROUNDS {
+        let Reply::Blobs { items } = relay.call(&Request::Take { mailbox: &inbox.id })? else {
+            return Err(invalid());
+        };
+        let Some(last) = items.last().map(|item| item.seq) else {
+            break;
+        };
+        if items.len() > BATCH_ENTRIES {
+            return Err(invalid());
+        }
+        for item in &items {
+            let (batch, current) = inbox.open(&item.blob)?;
+            for value in &batch {
+                receive(runtime, peer, value)?;
+            }
+            profile(runtime)?
+                .store
+                .set_device_current(peer, current)
+                .map_err(io::Error::other)?;
+        }
+        clear(relay, inbox, last)?;
+    }
+    Ok(())
+}
+
+fn clear(relay: &mut Relay, mailbox: &Mailbox, through: u64) -> io::Result<()> {
+    let Reply::Acked = relay.call(&Request::Ack {
+        mailbox: &mailbox.id,
+        through,
+    })?
+    else {
+        return Err(invalid());
+    };
+    Ok(())
+}
+
+/// False when the mailbox is full: the other device has to read it first.
+fn post(runtime: &Profile, relay: &mut Relay, peer: &str, outbox: &Mailbox) -> io::Result<bool> {
+    let restart = profile(runtime)?
+        .store
+        .relay_restarts(peer)
+        .map_err(io::Error::other)?;
+    if restart {
+        clear(relay, outbox, ALL)?;
+        profile(runtime)?
+            .store
+            .restart_relay(peer)
+            .map_err(io::Error::other)?;
+    }
+    for _ in 0..ROUNDS {
+        let (end, batch) = {
+            let store = &profile(runtime)?.store;
+            let current = store.device_current(peer).map_err(io::Error::other)?;
+            store
+                .device_batch(peer, true, current)
+                .map_err(io::Error::other)?
+        };
+        if batch.is_empty() {
+            break;
+        }
+        let messages = device_messages(&batch).map_err(io::Error::other)?;
+        if messages.len() <= MESSAGES {
+            for message in messages {
+                let blob = outbox.seal(message)?;
+                match relay.call(&Request::Put {
+                    mailbox: &outbox.id,
+                    blob,
+                })? {
+                    Reply::Stored => {}
+                    Reply::Error { .. } => return Ok(false),
+                    _ => return Err(invalid()),
+                }
+            }
+        }
+        profile(runtime)?
+            .store
+            .acknowledge_device(peer, end, true)
+            .map_err(io::Error::other)?;
+    }
+    Ok(true)
 }
 
 #[cfg(test)]

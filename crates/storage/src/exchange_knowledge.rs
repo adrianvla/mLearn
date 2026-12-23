@@ -173,18 +173,9 @@ impl ProfileStore {
     }
 
     /// Records one word's imported knowledge in one transaction. Rerunning the same origin
-    /// changes nothing; an existing claim in this profile is never overwritten.
+    /// changes nothing. Where two imports disagree, the one stated later counts, here and on the
+    /// other device; what the learner said in this application stands above either.
     pub fn import_knowledge(&mut self, record: &KnowledgeImport, now_ms: i64) -> Result<KnowledgeImportOutcome, StorageError> {
-        self.record_knowledge(record, now_ms, false)
-    }
-
-    /// An import made on another device. Where two imports disagree, both devices keep the one
-    /// stated later; what the learner said in this application still stands above either.
-    pub(crate) fn receive_knowledge(&mut self, record: &KnowledgeImport, imported_at: i64) -> Result<KnowledgeImportOutcome, StorageError> {
-        self.record_knowledge(record, imported_at, true)
-    }
-
-    fn record_knowledge(&mut self, record: &KnowledgeImport, now_ms: i64, received: bool) -> Result<KnowledgeImportOutcome, StorageError> {
         let payload = validate(record)?;
         let tx = self.connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let known: bool = tx.query_row(
@@ -221,7 +212,7 @@ impl ProfileStore {
                     )?;
                     claim_revision = Some(revision);
                 }
-                Some(_) if received && states_later(&tx, record, target)? => {
+                Some(_) if states_later(&tx, record, target)? => {
                     tx.execute(
                         "UPDATE claims SET claim=?4,revision=?5 WHERE package_id=?1 AND target_id=?2 AND capability=?3",
                         params![record.package_id, target, record.capability, claim, revision],

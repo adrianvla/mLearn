@@ -96,6 +96,8 @@ fn transfer(db: &Connection, cutoff: i64) -> Result<(), StorageError> {
             WHERE excluded.sequence>history_latest.sequence;
          DELETE FROM review_observations WHERE attempt_id IN
             (SELECT id FROM review_attempts WHERE session_id IN history_batch);
+         DELETE FROM review_order WHERE attempt_id IN
+            (SELECT id FROM review_attempts WHERE session_id IN history_batch);
          DELETE FROM review_attempts WHERE session_id IN history_batch;
          DELETE FROM review_disclosures WHERE encounter_id IN
             (SELECT id FROM review_encounters WHERE session_id IN history_batch);

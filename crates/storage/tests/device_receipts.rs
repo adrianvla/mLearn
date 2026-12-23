@@ -546,12 +546,20 @@ fn a_large_practice_travels_in_pieces_and_waits_for_a_peer_on_the_previous_versi
 }
 
 fn import_item(store: &mut ProfileStore, origin: &str) -> (ExchangeOutcome, MaterialId) {
+    import_as(store, origin, None)
+}
+
+fn import_as(
+    store: &mut ProfileStore,
+    origin: &str,
+    material_id: Option<MaterialId>,
+) -> (ExchangeOutcome, MaterialId) {
     let (outcome, id, _) = store
         .import_exchange_record(
             &ExchangeRecord {
                 origin: origin.into(),
                 format: ExchangeFormat::Anki,
-                material_id: None,
+                material_id,
                 content: MaterialContent {
                     package_id: "package".into(),
                     target_id: None,
@@ -667,7 +675,7 @@ fn imported_items_and_words_reach_the_other_device_as_imported() {
         assert_eq!(store.knowledge_imports(None, 100).unwrap().len(), 4);
     }
 
-    // Removed everywhere, then imported again: a new item, not a clash with the removal.
+    // Removed, then imported again: the learner's removal stands, here as where it was imported.
     let revision = b.material(&after).unwrap().revision;
     b.remove_material(&MaterialRemove {
         command_id: "b-remove-imported".into(),
@@ -675,12 +683,29 @@ fn imported_items_and_words_reach_the_other_device_as_imported() {
         expected_revision: revision,
     })
     .unwrap();
-    let (outcome, again) = import_item(&mut b, "after the update");
-    assert_eq!(outcome, ExchangeOutcome::Created);
-    assert_ne!(again, after);
+    assert_eq!(
+        import_item(&mut b, "after the update").0,
+        ExchangeOutcome::Reused
+    );
     sync(&mut b, &mut a, &peer);
-    assert!(a.material(&after).is_err());
-    assert!(a.material(&again).is_ok());
+    assert!(a.material(&after).is_err() && b.material(&after).is_err());
+
+    // An archive brings back an item made here and removed: a new item, because the removal of
+    // the old one stands on every device.
+    let own = material_id(&admission(&mut a, "own"));
+    let revision = a.material(&own).unwrap().revision;
+    a.remove_material(&MaterialRemove {
+        command_id: "a-remove-own".into(),
+        id: own.clone(),
+        expected_revision: revision,
+    })
+    .unwrap();
+    let (outcome, again) = import_as(&mut a, "archive:own", Some(own.clone()));
+    assert_eq!(outcome, ExchangeOutcome::Created);
+    assert_ne!(again, own);
+    sync(&mut a, &mut b, &peer);
+    assert!(b.material(&own).is_err());
+    assert!(b.material(&again).is_ok());
 }
 
 #[test]

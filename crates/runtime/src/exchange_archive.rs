@@ -103,7 +103,7 @@ pub(crate) fn read(
         let mut media = Vec::new();
         for (position, file) in item.media.into_iter().enumerate() {
             let path = directory.join(format!("{index}-{position}"));
-            let present = safe_file(&file.file) && source.extract(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
+            let present = safe_file(&file.file) && source.media(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
             let name = file.name.chars().take(256).collect();
             match if present { StagedMedia::supported(path, file.kind, name)? } else { None } {
                 Some(supported) => media.push(supported),

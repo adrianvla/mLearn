@@ -2,7 +2,9 @@
 use crate::{Runtime, execution::Failure};
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use mlearn_core::{DeviceCommand, DeviceConflictReason, DeviceStatus, Response};
-use mlearn_storage::{EntryKind, JournalEntry, device_message_current, device_messages};
+use mlearn_storage::{
+    EntryKind, JournalEntry, StorageError, device_message_current, device_messages,
+};
 use ring::{
     aead,
     rand::{SecureRandom, SystemRandom},
@@ -290,10 +292,18 @@ pub(crate) fn receive(runtime: &Profile, peer: &str, value: &Value) -> io::Resul
     if value["kind"] != "piece" {
         return admit(runtime, peer, value);
     }
-    let joined = profile(runtime)?
-        .store
-        .receive_piece(peer, value)
-        .map_err(io::Error::other)?;
+    let received = profile(runtime)?.store.receive_piece(peer, value);
+    let joined = match received {
+        Ok(joined) => joined,
+        // A piece that fits nothing is kept like any other change this device cannot read.
+        Err(StorageError::Invalid(_) | StorageError::Json(_)) => {
+            return profile(runtime)?
+                .store
+                .hold_unknown(peer, value)
+                .map_err(io::Error::other);
+        }
+        Err(error) => return Err(io::Error::other(error)),
+    };
     if let Some((id, entry)) = joined {
         admit(runtime, peer, &entry)?;
         profile(runtime)?

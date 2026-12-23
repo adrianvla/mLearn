@@ -152,7 +152,7 @@ pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> 
             };
             counter += 1;
             let path = directory.join(counter.to_string());
-            if !source.extract(entry, &path, MEDIA_BYTES)? {
+            if !source.media(entry, &path, MEDIA_BYTES)? {
                 return Ok(None);
             }
             StagedMedia::supported(path, kind, name.to_owned())

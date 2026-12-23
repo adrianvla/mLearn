@@ -19,12 +19,13 @@ pub(crate) fn assessed_sql(package: &str, target: &str, capability: &str) -> Str
 fn assessment_sql(field: &str, package: &str, target: &str, capability: &str) -> String {
     format!(
         "(SELECT {field} FROM (
-          SELECT o.assessed,a.id,a.sequence FROM review_observations o JOIN review_attempts a ON a.id=o.attempt_id
+          SELECT o.assessed,a.id,a.sequence,coalesce((SELECT w.clock FROM review_order w WHERE w.attempt_id=a.id),0) AS clock
+          FROM review_observations o JOIN review_attempts a ON a.id=o.attempt_id
           WHERE o.package_id={package} AND o.target_id={target} AND o.capability={capability}
             AND a.active=1 AND o.assessed IS NOT NULL
-          UNION ALL SELECT h.assessed,h.attempt,h.sequence FROM history_latest h
+          UNION ALL SELECT h.assessed,h.attempt,h.sequence,0 FROM history_latest h
           WHERE h.package_id={package} AND h.target_id={target} AND h.capability={capability}
-        ) ORDER BY sequence DESC LIMIT 1)"
+        ) ORDER BY clock DESC,sequence DESC LIMIT 1)"
     )
 }
 

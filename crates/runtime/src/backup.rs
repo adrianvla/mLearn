@@ -3,7 +3,7 @@
 //! current profile changes only in the single transaction that replaces its database.
 use crate::{Runtime, exchange_write::now_ms, execution::Failure, material_media::asset_path};
 use mlearn_core::{BackupCommand, BackupCounts, BackupResult, Response};
-use mlearn_storage::{ProfileStore, StorageError, check_copy};
+use mlearn_storage::{ProfileStore, StorageError, check_copy, complete_copy};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -11,7 +11,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::{Component, Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Mutex, MutexGuard, TryLockError},
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
@@ -20,7 +20,9 @@ const FORMAT: &str = "mlearn-backup";
 const VERSION: u32 = 1;
 const MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
 const DATABASE: &str = "profile.sqlite3";
-const PREVIOUS: &str = "before-restore.sqlite3";
+/// Copies of a replaced profile: `before-restore-<when>.sqlite3`. The profile names the one that
+/// belongs to it, so an interrupted or failed restore never costs the earlier way back.
+const PREVIOUS: &str = "before-restore-";
 const STAGING: &str = "backup-staging";
 /// Everything of the learner's beside the database. Each file is named by its content or by the
 /// revision it holds. Language packages are downloaded again and never come from a backup file.
@@ -87,7 +89,12 @@ impl BackupOwner {
         runtime: &Arc<Mutex<Runtime>>,
         command: BackupCommand,
     ) -> Result<Response, Failure> {
-        let _running = self.0.try_lock().map_err(|_| Failure::Busy)?;
+        // A panic in an earlier run leaves only its staging folder behind, which the next clears.
+        let _running = match self.0.try_lock() {
+            Ok(running) => running,
+            Err(TryLockError::Poisoned(running)) => running.into_inner(),
+            Err(TryLockError::WouldBlock) => return Err(Failure::Busy),
+        };
         execute(runtime, command)
     }
 }
@@ -96,7 +103,7 @@ fn execute(runtime: &Arc<Mutex<Runtime>>, command: BackupCommand) -> Result<Resp
     let root = lock(runtime)?.root.clone();
     let result = match command {
         BackupCommand::Status => BackupResult::Status {
-            previous_at_ms: previous(&root),
+            previous_at_ms: previous(&*lock(runtime)?)?.and_then(|copy| copy.at_ms),
         },
         BackupCommand::Create { path } => create(runtime, &root, &path)?,
         BackupCommand::Restore { path } => BackupResult::Restored {
@@ -109,10 +116,38 @@ fn execute(runtime: &Arc<Mutex<Runtime>>, command: BackupCommand) -> Result<Resp
     Ok(Response::Backup { result })
 }
 
-fn previous(root: &Path) -> Option<i64> {
-    let modified = fs::metadata(root.join(PREVIOUS)).ok()?.modified().ok()?;
-    let age = modified.duration_since(std::time::UNIX_EPOCH).ok()?;
-    i64::try_from(age.as_millis()).ok()
+struct Previous {
+    path: PathBuf,
+    at_ms: Option<i64>,
+}
+
+fn previous(runtime: &Runtime) -> Result<Option<Previous>, Failure> {
+    let Some(name) = runtime.store.replaced_copy().map_err(stored)? else {
+        return Ok(None);
+    };
+    let path = runtime.root.join(format!("{PREVIOUS}{name}.sqlite3"));
+    Ok(path.is_file().then(|| Previous {
+        path,
+        at_ms: name.parse().ok(),
+    }))
+}
+
+/// Removes copies that belong to no profile, and what an interrupted backup or restore left.
+pub(crate) fn tidy(runtime: &Runtime) -> io::Result<()> {
+    let kept = previous(runtime)
+        .map_err(|failure| io::Error::other(failure.to_string()))?
+        .map(|copy| copy.path);
+    for entry in fs::read_dir(&runtime.root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(PREVIOUS) && Some(entry.path()) != kept {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    match fs::remove_dir_all(runtime.root.join(STAGING)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// A folder of its own on the profile's disk, so that finished files move into place at once.
@@ -225,8 +260,15 @@ fn create(runtime: &Arc<Mutex<Runtime>>, root: &Path, path: &str) -> Result<Back
     archive
         .start_file(MANIFEST, SimpleFileOptions::default())
         .map_err(zipped)?;
-    serde_json::to_writer(&mut archive, &manifest)
-        .map_err(|error| Failure::Operation(error.to_string()))?;
+    let text =
+        serde_json::to_vec(&manifest).map_err(|error| Failure::Operation(error.to_string()))?;
+    if text.len() as u64 >= MANIFEST_BYTES {
+        return Err(Failure::Protocol(
+            "backup_failed",
+            "The profile has too many files for one backup".into(),
+        ));
+    }
+    archive.write_all(&text).map_err(disk)?;
     archive.finish().map_err(zipped)?.sync_all().map_err(disk)?;
     temporary
         .persist(destination)
@@ -287,7 +329,7 @@ fn unpack(path: &Path, staging: &Path) -> Result<Manifest, Failure> {
         let mut input = archive
             .by_name(&entry.path)
             .map_err(|_| damaged())?
-            .take(entry.bytes + 1);
+            .take(entry.bytes.saturating_add(1));
         let (bytes, sha256) = match hashed(&mut input, &mut output) {
             // The archive reports its own damage as invalid data; anything else is this disk.
             Err(error)
@@ -308,10 +350,12 @@ fn unpack(path: &Path, staging: &Path) -> Result<Manifest, Failure> {
         output.sync_all().map_err(disk)?;
     }
     match check_copy(&staging.join(DATABASE)) {
-        Ok(counts) if counts == manifest.counts => Ok(manifest),
-        Err(StorageError::Newer) => Err(newer()),
-        _ => Err(damaged()),
+        Ok(counts) if counts == manifest.counts => {}
+        Err(StorageError::Newer) => return Err(newer()),
+        _ => return Err(damaged()),
     }
+    complete_copy(&staging.join(DATABASE)).map_err(|_| damaged())?;
+    Ok(manifest)
 }
 
 fn restore(
@@ -384,7 +428,9 @@ impl Runtime {
 fn put_back(runtime: &Arc<Mutex<Runtime>>, root: &Path) -> Result<BackupCounts, Failure> {
     let staging = staging(root)?;
     let copy = staging.path().join(DATABASE);
-    fs::copy(root.join(PREVIOUS), &copy).map_err(disk)?;
+    let previous = previous(&*lock(runtime)?)?
+        .ok_or_else(|| Failure::Protocol("backup_failed", "There is no restore to undo".into()))?;
+    fs::copy(previous.path, &copy).map_err(disk)?;
     check_copy(&copy).map_err(stored)?;
     replace(&mut *lock(runtime)?, &staging, &copy)
 }
@@ -395,17 +441,23 @@ fn replace(
     staging: &tempfile::TempDir,
     copy: &Path,
 ) -> Result<BackupCounts, Failure> {
-    let current: PathBuf = staging.path().join(PREVIOUS);
+    let name = now_ms().to_string();
+    let current = staging.path().join(&name);
+    let kept = runtime.root.join(format!("{PREVIOUS}{name}.sqlite3"));
     runtime.store.copy_to(&current).map_err(stored)?;
     fs::File::open(&current)
         .and_then(|file| file.sync_all())
         .map_err(disk)?;
-    fs::rename(&current, runtime.root.join(PREVIOUS)).map_err(disk)?;
-    let counts = runtime.store.replace_from(copy).map_err(stored)?;
+    fs::rename(&current, &kept).map_err(disk)?;
+    let counts = runtime.store.replace_from(copy, &name).map_err(stored)?;
     settle(&mut runtime.store).map_err(stored)?;
     runtime.analysis_cache.clear();
     runtime.review_validations.clear();
     runtime.ocr_admission = None;
+    // The restore is done; a copy that could not be cleared now goes at the next start.
+    if let Err(error) = tidy(runtime) {
+        eprintln!("Old restore copies were not cleared: {error}");
+    }
     Ok(counts)
 }
 

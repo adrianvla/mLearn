@@ -118,7 +118,7 @@ fn learner(root: &Path) -> BTreeMap<String, (usize, String)> {
 fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
     let db = Connection::open(root.join("profile.sqlite3")).unwrap();
     let tables: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_current','device_withheld','device_pieces','device_imports','plugins')")
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_current','device_withheld','device_pieces','device_imports','profile_restores','plugins')")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()

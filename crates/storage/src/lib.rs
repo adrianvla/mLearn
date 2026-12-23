@@ -57,7 +57,7 @@ mod storage_usage;
 pub mod v2_journal;
 mod view_preferences;
 mod watch;
-pub use backup::check_copy;
+pub use backup::{check_copy, complete_copy};
 pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_message_current, device_messages};
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
 pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
@@ -210,6 +210,7 @@ impl ProfileStore {
             transaction.pragma_update(None, "user_version", MANAGED_SCHEMA)?;
         }
         devices::prepare(&transaction)?;
+        backup::prepare(&transaction)?;
         // Schema version and initial row become durable together, including first startup.
         transaction.commit()?;
         let mut store = Self { connection };

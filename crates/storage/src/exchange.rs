@@ -210,6 +210,48 @@ fn write_origin(
     Ok(())
 }
 
+/// The origin of an imported item, sent with the item.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReceivedOrigin {
+    origin: String,
+    format: String,
+    peer_modified: Option<i64>,
+    payload: serde_json::Value,
+    imported_at: i64,
+}
+
+/// Adds the origin to the journal entry that carries the item's content.
+fn describe_origin(db: &Connection, command_id: &str, record: &ExchangeRecord) -> Result<(), StorageError> {
+    let origin = ReceivedOrigin {
+        origin: record.origin.clone(),
+        format: format_name(record.format).into(),
+        peer_modified: record.peer_modified,
+        payload: record.payload.clone(),
+        imported_at: record.now_ms,
+    };
+    db.execute(
+        "UPDATE device_journal SET payload=json_set(payload,'$.exchange',json(?2)) WHERE kind='material_put' AND command_id=?1",
+        params![command_id, serde_json::to_string(&origin)?],
+    )?;
+    Ok(())
+}
+
+/// The item now has the content its origin had, so importing the same source here changes nothing
+/// and a newer one updates it.
+pub(crate) fn receive_origin(db: &Connection, origin: &ReceivedOrigin, material_id: &str) -> Result<(), StorageError> {
+    bounded(&origin.origin, 256)?;
+    parse_format(&origin.format)?;
+    db.execute(
+        "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at)
+         SELECT ?1,?2,id,revision,?4,?5,?6 FROM materials WHERE id=?3
+         ON CONFLICT(origin) DO UPDATE SET imported_revision=excluded.imported_revision,
+            peer_modified=excluded.peer_modified,payload=excluded.payload WHERE material_id=excluded.material_id",
+        params![origin.origin, origin.format, material_id, origin.peer_modified, serde_json::to_string(&origin.payload)?, origin.imported_at],
+    )?;
+    Ok(())
+}
+
 fn write_reviews(
     db: &Connection,
     record: &ExchangeRecord,
@@ -305,6 +347,7 @@ fn import(
                 media_imports,
             };
             update_in_transaction(tx, &edit, &added)?;
+            describe_origin(tx, &edit.command_id, record)?;
             write_origin(tx, record, &id)?;
             ExchangeOutcome::Updated { left_out }
         } else if newer {
@@ -353,22 +396,28 @@ fn import(
             known = Some(existing.material_id.0);
         }
     }
+    // The item may already be here by sync from the device that imported it first.
+    let derived = record.material_id.as_ref().map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
+    if known.is_none() && material_exists(tx, &derived)? {
+        known = Some(derived.clone());
+    }
     let (outcome, id) = match known.or(exact) {
         Some(id) => (ExchangeOutcome::Reused, id),
         None => {
-            let mut id = record
-                .material_id
-                .as_ref()
-                .map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
+            let mut id = derived;
             bounded(&id, 512)?;
             // A removal stands on every device; importing the item again makes a new one.
             while tx.query_row("SELECT EXISTS(SELECT 1 FROM material_removals WHERE id=?1)", [&id], |r| r.get(0))? {
                 id = derived_id(&id);
             }
             insert_material(tx, &id, &value, media)?;
-            append(tx, EntryKind::MaterialPut, &format!("exchange:{:x}", Sha256::digest(&id)),
+            // Named by its content: the same file imported on two devices is one change, and a
+            // file edited in between is a second one.
+            let command_id = format!("exchange:{:x}", Sha256::digest(serde_json::to_vec(&(&id, &*value))?));
+            append(tx, EntryKind::MaterialPut, &command_id,
                 &serde_json::json!({"id": id, "content": &*value, "excluded": false}),
                 Some(&format!("material:{id}")), None)?;
+            describe_origin(tx, &command_id, record)?;
             (ExchangeOutcome::Created, id)
         }
     };

@@ -1,6 +1,6 @@
 use crate::{
     ProfileStore, StorageError,
-    devices::{EntryKind, Origin, append},
+    devices::{EntryKind, Origin, append, latest},
     review_admission, review_read,
     review_receipts::{commit, identity, receipt},
     review_state,
@@ -53,6 +53,27 @@ pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), Storag
         .checked_add(1)
         .ok_or_else(|| StorageError::Invalid("Review revision exhausted".into()))?;
     Ok(())
+}
+
+/// The next date of an answered card. A received answer keeps the date its own device chose, unless
+/// a later answer already decided here; so the later answer decides on every device.
+fn answered(
+    db: &Connection,
+    session: &ReviewSession,
+    command: &ReviewCommand,
+    received: Option<&ReviewSchedule>,
+) -> Result<Option<ReviewSchedule>, StorageError> {
+    let ReviewCommand::Submit { response, .. } = command else { return Ok(None) };
+    if !session.mode.is_scheduled() {
+        return Ok(None);
+    }
+    let admission = review_read::admission(db, &response.encounter_id)?;
+    let current = review_read::schedule(db, &admission)?;
+    let Some(received) = received else { return Ok(current) };
+    if current.is_some_and(|schedule| schedule.owner_attempt == received.owner_attempt) {
+        crate::review_evidence::write_schedule(db, &admission, Some(received))?;
+    }
+    Ok(Some(received.clone()))
 }
 
 impl ProfileStore {
@@ -283,6 +304,7 @@ impl ProfileStore {
             admission.map_or(&[], std::slice::from_ref),
             now,
             None,
+            None,
         )
     }
 
@@ -298,6 +320,7 @@ impl ProfileStore {
             },
             admissions,
             now,
+            None,
             None,
         )
     }
@@ -321,7 +344,7 @@ impl ProfileStore {
             | ReviewCommand::Correct { .. }
             | ReviewCommand::Pause { .. }
             | ReviewCommand::Stop { .. }
-            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now, None),
+            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now, None, None),
         }
     }
 
@@ -331,6 +354,7 @@ impl ProfileStore {
         admissions: &[ReviewAdmission],
         now: i64,
         origin: Origin<'_>,
+        received: Option<&ReviewSchedule>,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
@@ -386,9 +410,20 @@ impl ProfileStore {
         if matches!(command, ReviewCommand::Submit { .. } | ReviewCommand::Undo { .. } | ReviewCommand::Correct { .. }) {
             crate::managed::record(&tx, &session, identity(command).0)?;
         }
+        let schedule = answered(&tx, &session, command, received)?;
+        let after = latest(&tx, &session.id.0)?;
         let result = commit(&tx, command, &session)?;
         append(&tx, EntryKind::Review, identity(command).0,
-            &json!({"command": command, "admissions": admissions, "now": now}), None, origin)?;
+            &json!({"command": command, "admissions": admissions, "now": now, "after": after, "schedule": schedule}), None, origin)?;
+        if matches!(command, ReviewCommand::Submit { .. } | ReviewCommand::Correct { .. }) {
+            // The order all devices agree on: the latest answer counts, not the last to arrive.
+            tx.execute(
+                "INSERT OR REPLACE INTO review_order(attempt_id,clock)
+                 SELECT s.last_attempt,j.clock FROM review_sessions s,device_journal j
+                 WHERE s.id=?1 AND s.last_attempt IS NOT NULL AND j.kind='review' AND j.command_id=?2",
+                params![session.id.0, identity(command).0],
+            )?;
+        }
         tx.commit()?;
         Ok(result)
     }

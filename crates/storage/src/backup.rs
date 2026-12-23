@@ -3,11 +3,39 @@
 use crate::{MANAGED_SCHEMA, ProfileStore, StorageError};
 use mlearn_core::{AuthoredMedia, BackupCounts};
 use rusqlite::{
-    Connection, OpenFlags,
+    Connection, OpenFlags, OptionalExtension,
     backup::{Backup, StepResult},
     params,
 };
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
+
+/// Which saved copy the current profile replaced. Written with the replacement itself, so the way
+/// back always belongs to the profile that is really here.
+pub(crate) fn prepare(db: &Connection) -> Result<(), StorageError> {
+    db.execute_batch("CREATE TABLE IF NOT EXISTS profile_restores(copy TEXT NOT NULL);")?;
+    Ok(())
+}
+
+fn columns(db: &Connection) -> Result<BTreeSet<(String, String)>, StorageError> {
+    let mut statement = db.prepare(
+        "SELECT m.name,c.name FROM sqlite_schema m,pragma_table_info(m.name) c
+         WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%'",
+    )?;
+    Ok(statement
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?)
+}
+
+/// Brings an unpacked copy up to date and checks that it is a whole profile. Only for a copy in a
+/// staging folder: it changes the file.
+pub fn complete_copy(path: &Path) -> Result<(), StorageError> {
+    let copy = columns(&ProfileStore::open(path)?.connection)?;
+    let whole = columns(&ProfileStore::open(Path::new(":memory:"))?.connection)?;
+    if !whole.is_subset(&copy) {
+        return Err(StorageError::Invalid("The profile copy is damaged".into()));
+    }
+    Ok(())
+}
 
 /// Copies one database over another as a single transaction of the destination.
 fn copy(from: &Connection, to: &mut Connection) -> Result<(), StorageError> {
@@ -41,6 +69,7 @@ impl ProfileStore {
             "BEGIN;
              DELETE FROM device_peers; DELETE FROM device_pieces; DELETE FROM device_current;
              DELETE FROM device_withheld; DELETE FROM device_imports; DELETE FROM plugins;
+             DELETE FROM profile_restores;
              UPDATE managed_accounts SET token='';
              COMMIT; VACUUM;",
         )?;
@@ -48,8 +77,13 @@ impl ProfileStore {
     }
 
     /// Replaces everything in this profile by a checked copy, or changes nothing. Installed
-    /// languages and the school sign-in belong to this device and stay.
-    pub fn replace_from(&mut self, path: &Path) -> Result<BackupCounts, StorageError> {
+    /// languages and the school sign-in belong to this device and stay. `previous` names the copy
+    /// of the replaced profile.
+    pub fn replace_from(
+        &mut self,
+        path: &Path,
+        previous: &str,
+    ) -> Result<BackupCounts, StorageError> {
         // Opening brings a copy from an earlier version up to date before it replaces anything.
         let mut staged = ProfileStore::open(path)?;
         let plugins = self.plugin_manifests()?;
@@ -74,9 +108,19 @@ impl ProfileStore {
                 params![id, token],
             )?;
         }
+        tx.execute("DELETE FROM profile_restores", [])?;
+        tx.execute("INSERT INTO profile_restores(copy) VALUES(?1)", [previous])?;
         tx.commit()?;
         copy(&staged.connection, &mut self.connection)?;
         counts(&self.connection)
+    }
+
+    /// The copy of the profile that the last restore replaced.
+    pub fn replaced_copy(&self) -> Result<Option<String>, StorageError> {
+        Ok(self
+            .connection
+            .query_row("SELECT copy FROM profile_restores", [], |r| r.get(0))
+            .optional()?)
     }
 }
 

@@ -113,7 +113,7 @@ pub(crate) fn read(
             };
             let staged = media_directory.join(format!("{}-{}", items.len(), media.len()));
             let present = media_kind(&file) == Some(kind)
-                && source.extract(&format!("{directory}/{file}"), &staged, MEDIA_BYTES)?;
+                && source.media(&format!("{directory}/{file}"), &staged, MEDIA_BYTES)?;
             match if present { StagedMedia::supported(staged, kind, file.clone())? } else { None } {
                 Some(supported) => media.push(supported),
                 None => issues.add(ExchangeIssueReason::MissingMedia, &file),

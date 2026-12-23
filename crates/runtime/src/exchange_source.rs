@@ -161,6 +161,27 @@ impl Source {
     /// Copies one named entry to `destination`, enforcing the per-entry, ratio and total bounds
     /// on the bytes actually produced rather than on what the archive header claims.
     pub fn extract(&mut self, name: &str, destination: &Path, limit: u64) -> Result<bool, Failure> {
+        self.copy(name, destination, limit, true)
+    }
+
+    /// Copies a media file; one that is absent or above the limit is false, so it costs its item
+    /// nothing else. Silence and plain pictures compress far beyond the ratio, and the limit
+    /// already bounds what one file can take.
+    pub fn media(&mut self, name: &str, destination: &Path, limit: u64) -> Result<bool, Failure> {
+        let size = match self {
+            Self::Folder(root) => fs::metadata(root.join(name)).map_or(0, |file| file.len()),
+            Self::Archive { archive, .. } => match archive.index_for_name(name) {
+                Some(index) => archive.by_index(index).map_err(|_| rejected("The archive is damaged"))?.size(),
+                None => 0,
+            },
+        };
+        if size > limit {
+            return Ok(false);
+        }
+        self.copy(name, destination, limit, false)
+    }
+
+    fn copy(&mut self, name: &str, destination: &Path, limit: u64, bounded_ratio: bool) -> Result<bool, Failure> {
         let limit = limit.min(EXCHANGE_ENTRY_BYTES);
         let output = |reader: &mut dyn Read, compressed: Option<u64>| -> Result<u64, Failure> {
             let mut file = fs::File::create(destination).map_err(io)?;
@@ -203,8 +224,8 @@ impl Source {
                 if entry.size() > limit {
                     return Err(rejected("A file in the archive exceeds the size limit"));
                 }
-                let compressed = entry.compressed_size();
-                let written = output(&mut entry, Some(compressed))?;
+                let compressed = bounded_ratio.then_some(entry.compressed_size());
+                let written = output(&mut entry, compressed)?;
                 *expanded += written;
                 if *expanded > EXCHANGE_EXPANDED_BYTES {
                     return Err(rejected("The archive expands beyond the import limit"));

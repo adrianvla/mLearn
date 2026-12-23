@@ -62,7 +62,7 @@ fn contents(root: &Path) -> BTreeMap<String, String> {
 fn rows(path: &Path) -> BTreeMap<String, String> {
     let db = rusqlite::Connection::open(path).unwrap();
     let tables: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','plugins')")
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','plugins','profile_restores')")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
