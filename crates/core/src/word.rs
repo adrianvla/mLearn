@@ -1,8 +1,8 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
-    FoundWord,
     history::{Act, Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span},
     package::Item,
+    FoundWord,
 };
 use serde::{Deserialize, Serialize};
 
@@ -147,7 +147,7 @@ pub enum Told {
         /// What the learner typed or chose.
         response: Option<String>,
     },
-    /// The question gave it away, so the answer proves nothing about it.
+    /// It was shown before the answer, so the answer proves nothing about it.
     Given,
 }
 

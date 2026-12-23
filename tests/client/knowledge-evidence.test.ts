@@ -72,7 +72,7 @@ test('the evidence says what happened, who judged it and what the state rests on
         await expect(entry('tap')).toContainText('Undone, doesn’t count');
         await expect(entry('helped')).toContainText('Rated by you · With help');
         await expect(entry('helped').getByTestId('badge')).toHaveText(['Incorrect']);
-        await expect(entry('given')).toContainText('The question gave it away');
+        await expect(entry('given')).toContainText('It was shown before you answered');
         await expect(entry('anki')).toContainText('Imported');
         await expect(entry('anki')).toContainText('From another app · Worked out');
         await expect(page.getByText('The state comes from this')).toHaveCount(1);

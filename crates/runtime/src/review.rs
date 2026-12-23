@@ -541,7 +541,12 @@ impl LanguageWork {
     ) -> Result<mlearn_core::AuthoredPracticePreview, Failure> {
         let revision = self.package.revision()?;
         let questions = self.card_questions(material)?.into_iter();
-        let self_rated = questions.filter(questions::Asked::is_self_rated);
+        // The learner practises what they wrote, not a question the package brings along.
+        let theirs = [&material.content.phrase, &material.content.meaning].map(|text| text.trim());
+        let self_rated = questions.filter(|asked| {
+            let plays_theirs = asked.probe.required_media.is_some();
+            asked.is_self_rated() && (plays_theirs || theirs.contains(&asked.probe.cue.trim()))
+        });
         let probes: Vec<_> = self_rated.map(|asked| asked.probe).collect();
         if probes.is_empty() {
             return Err(Failure::Operation(

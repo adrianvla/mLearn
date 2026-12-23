@@ -88,7 +88,7 @@ function Entry({ item: { id, t, at, imported, what, undone, corrected, now } }: 
     return <View style={styles.entry} testID={`evidence-${id}`}>
         <Text tone="media" muted variant="caption">{new Date(t).toLocaleString()} · {imported ? 'Imported' : placeLabel(at)}</Text>
         {what.kind === 'said' ? <Text tone="media">{said[what.said]}</Text> : null}
-        {what.kind === 'given' ? <Text tone="media">The question gave it away</Text> : null}
+        {what.kind === 'given' ? <Text tone="media">It was shown before you answered</Text> : null}
         {what.kind === 'answered' ? <Row>
             {what.response ? <Text tone="media" selectable>“{what.response}”</Text> : null}
             <Badge variant="label" tone="media" size="compact" {...verdict[what.got]} />
