@@ -258,16 +258,25 @@ fn erase(db: &Connection, of: &EventId) -> Result<(), StorageError> {
 
 impl ProfileStore {
     /// Saves something that just happened here, with its effect on what is shown.
+    /// `meant` says what the links it names meant, so the history can be read without the
+    /// package. Each meaning is saved once, also when two devices write it.
     pub fn record_event(
         &mut self,
         id: &EventId,
         at: Clock,
+        meant: &[Event],
         make: impl FnOnce(Stamp) -> Event,
     ) -> Result<bool, StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let saved = record(&tx, &self.names, id, at, make)?;
+        if saved {
+            for meaning in meant {
+                let text = meaning.to_text()?;
+                insert(&tx, &self.names, &EventId::of("def", &[&text]), &text)?;
+            }
+        }
         tx.commit()?;
         Ok(saved)
     }

@@ -55,8 +55,16 @@ fn everything_that_happened_is_the_same_after_the_profile_is_closed_and_opened()
     let dot = Dot::parse("x:a").expect("a dot");
 
     let mut store = ProfileStore::open(&path).expect("a new profile");
-    assert!(store.record_event(&id("met"), NOON, met).expect("saved"));
-    assert!(store.record_event(&id("known"), NOON, known).expect("saved"));
+    assert!(
+        store
+            .record_event(&id("met"), NOON, &[], met)
+            .expect("saved")
+    );
+    assert!(
+        store
+            .record_event(&id("known"), NOON, &[], known)
+            .expect("saved")
+    );
     let states = store.link_states(&links).expect("states");
     assert_eq!(states, [KnowledgeState::Known, KnowledgeState::Untracked]);
     let meetings = store.dot_meetings(&dot).expect("meetings");
@@ -71,7 +79,11 @@ fn everything_that_happened_is_the_same_after_the_profile_is_closed_and_opened()
     assert_eq!(store.dot_meetings(&dot).expect("meetings"), meetings);
 
     // A command that is tried again after the restart is still the same event.
-    assert!(!store.record_event(&id("known"), NOON, known).expect("known already"));
+    assert!(
+        !store
+            .record_event(&id("known"), NOON, &[], known)
+            .expect("known already")
+    );
     let undo = |stamp| {
         Event::Edit(Edit {
             stamp,
@@ -79,10 +91,61 @@ fn everything_that_happened_is_the_same_after_the_profile_is_closed_and_opened()
             change: Change::Undo,
         })
     };
-    assert!(store.record_event(&id("undo"), NOON, undo).expect("saved"));
+    assert!(
+        store
+            .record_event(&id("undo"), NOON, &[], undo)
+            .expect("saved")
+    );
     assert_eq!(
         store.link_states(&links).expect("states"),
         [KnowledgeState::Untracked; 2]
     );
-    assert_eq!(texts(&path)[..2], before[..], "an undo changes nothing that was saved");
+    assert_eq!(
+        texts(&path)[..2],
+        before[..],
+        "an undo changes nothing that was saved"
+    );
+}
+
+#[test]
+fn a_link_keeps_what_it_meant_and_a_refused_event_leaves_nothing_behind() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("profile.sqlite");
+    let mut store = ProfileStore::open(&path).expect("a new profile");
+    let meaning = json!({"k": "def/1", "pkg": "x", "rel": "1", "link": "x:a", "type": "means", "ends": {
+        "e": {"dot": "x:sense", "shown": [{"ch": "text", "v": "bridge"}]},
+        "f": {"dot": "x:form", "shown": [{"ch": "text", "v": "橋"}]}}});
+    let meant = [Event::parse(&meaning.to_string()).expect("a meaning")];
+
+    let unknown = |stamp| {
+        Event::Edit(Edit {
+            stamp,
+            of: id("nothing"),
+            change: Change::Undo,
+        })
+    };
+    assert!(
+        store
+            .record_event(&id("undo"), NOON, &meant, unknown)
+            .is_err()
+    );
+    assert_eq!(texts(&path), []);
+
+    assert!(
+        store
+            .record_event(&id("one"), NOON, &meant, known)
+            .expect("saved")
+    );
+    assert!(
+        store
+            .record_event(&id("two"), NOON, &meant, known)
+            .expect("saved")
+    );
+    let saved = texts(&path);
+    let meanings: Vec<_> = saved
+        .iter()
+        .filter(|(_, text)| text.contains("def/1"))
+        .collect();
+    assert_eq!((saved.len(), meanings.len()), (3, 1));
+    assert!(meanings[0].1.contains("bridge"));
 }
