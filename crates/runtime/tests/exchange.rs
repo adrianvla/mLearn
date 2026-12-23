@@ -372,6 +372,35 @@ fn an_anki_note_with_an_unsupported_file_is_kept_and_the_file_is_reported() {
 }
 
 #[test]
+fn identical_files_on_a_note_become_one_attachment() {
+    let work = tempfile::tempdir().unwrap();
+    let package = work.path().join("Vocabulary.apkg");
+    let note = |modified: i64, front: &str| vec![AnkiNote {
+        id: 1, guid: "guid-1".into(), note_type: "Basic".into(),
+        fields: vec![("Front".into(), front.into()), ("Back".into(), "a stream".into()), ("Hint".into(), String::new())],
+        tags: vec![], modified, reviews: vec![],
+    }];
+    let other = [PNG, b"other"].concat();
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path());
+    let import = || {
+        let preview = exchange(&runtime, json!({"action":"inspect","path":package}))["preview"].clone();
+        assert_eq!(preview["issues"], json!([]));
+        let tally = import_all(&runtime, &preview, Value::Null, ENGLISH);
+        let names: Vec<Value> = materials(&runtime, "river").iter().flat_map(|item| item["media"].as_array().unwrap().clone()).map(|media| media["name"].clone()).collect();
+        (tally["created"].clone(), tally["updated"].clone(), tally["issues"].clone(), names)
+    };
+
+    write_package(&package, note(100, "river<img src=\"one.png\"><img src=\"two.png\">"), &[("one.png", PNG), ("two.png", PNG)]);
+    assert_eq!(import(), (json!(1), json!(0), json!([]), vec![json!("one.png")]));
+
+    // A newer note that repeats a new file adds it once too.
+    write_package(&package, note(200, "river<img src=\"one.png\"><img src=\"three.png\"><img src=\"four.png\">"),
+        &[("one.png", PNG), ("three.png", &other), ("four.png", &other)]);
+    assert_eq!(import(), (json!(0), json!(1), json!([]), vec![json!("one.png"), json!("three.png")]));
+}
+
+#[test]
 fn a_v2_card_with_unsupported_files_is_kept_and_the_files_are_reported() {
     let source = tempfile::tempdir().unwrap();
     for (directory, name) in [("flashcard-images", "wave.gif"), ("flashcard-audio", "song.flac")] {

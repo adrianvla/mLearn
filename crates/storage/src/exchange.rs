@@ -286,9 +286,7 @@ fn import(
             let mut left_out = Vec::new();
             for (import, asset) in record.media_imports.iter().zip(media) {
                 let id = &asset.media.id;
-                if content.attachments.iter().any(|held| held.media_id == *id)
-                    || added.iter().any(|new| new.media.id == *id)
-                {
+                if content.attachments.iter().any(|held| held.media_id == *id) {
                     continue;
                 }
                 if content.attachments.len() + added.len() == ATTACHMENTS {
