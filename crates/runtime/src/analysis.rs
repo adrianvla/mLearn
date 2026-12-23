@@ -1,12 +1,16 @@
 use crate::{
-    execution::{Cancellation, Failure},
     Runtime,
+    execution::{Cancellation, Failure},
 };
 use mlearn_core::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex},
     time::Instant,
 };
+mod passage;
+#[cfg(test)]
+pub(crate) mod passage_tests;
 
 pub(super) enum AnalysisSource {
     Conversation {
@@ -27,51 +31,24 @@ pub(super) enum AnalysisSource {
     },
     Document {
         source: DocumentRecord,
-        slices: Vec<DocumentSlice>,
+        block: Option<DocumentBlock>,
+        offset: u32,
+        edges: PassageEdges,
     },
 }
-pub(super) struct DocumentSlice {
-    pub block: DocumentBlock,
-    pub start: usize,
-    pub end: usize,
-}
+/// Verified passage ends of one block, ascending and complete from its start. A walk shares
+/// them with Runtime, so what it verified survives cancellation; forgetting a block only
+/// detaches them, so a walk still running cannot bring them back.
+pub(super) type PassageEdges = Arc<Mutex<Vec<u32>>>;
 pub(super) struct AnalysisInput {
     pub source: AnalysisSource,
     pub cache_key: String,
     pub cached: Option<Vec<Vec<AnalyzedToken>>>,
 }
-/// Source bytes in one analysed document passage. A passage of ordinary prose stays
-/// within one Knowledge batch even for analyzers that offer several alternatives per
-/// word (about 0.5 distinct targets per source byte measured on English prose).
-const PASSAGE_BYTES: usize = 256;
-/// Source bytes in one guest call. Every call has its own fuel allowance; the costliest
-/// bundled analyzer measured up to about 0.35M fuel per source byte against 64M.
-const SPAN_BYTES: usize = 96;
 /// Knowledge targets in one store read (the store's own bound).
 const KNOWLEDGE_BATCH: usize = 256;
-
-/// Guest spans of one passage. A span ends after a space or punctuation where the text
-/// offers one, so splitting rarely cuts a word the analyzer would read whole.
-fn spans(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
-    let mut spans = Vec::new();
-    let mut from = start;
-    while end - from > SPAN_BYTES {
-        let mut limit = from + SPAN_BYTES;
-        while !text.is_char_boundary(limit) {
-            limit -= 1;
-        }
-        let cut = text[from..limit]
-            .char_indices()
-            .filter(|(_, c)| c.is_whitespace() || !(c.is_alphanumeric() || c.is_control()))
-            .map(|(index, c)| from + index + c.len_utf8())
-            .last()
-            .unwrap_or(limit);
-        spans.push((from, cut));
-        from = cut;
-    }
-    spans.push((from, end));
-    spans
-}
+/// Blocks whose passage edges are remembered.
+const EDGE_BLOCKS: usize = 32;
 
 impl AnalysisInput {
     pub fn package_id(&self) -> &str {
@@ -99,10 +76,9 @@ impl AnalysisInput {
             AnalysisSource::Video { cues, .. } => {
                 cues.iter().map(|cue| cue.text.as_str()).collect()
             }
-            AnalysisSource::Document { slices, .. } => slices
-                .iter()
-                .map(|slice| &slice.block.text[slice.start..slice.end])
-                .collect(),
+            AnalysisSource::Document { block, .. } => {
+                block.iter().map(|block| block.text.as_str()).collect()
+            }
             AnalysisSource::Ocr { regions, .. } => {
                 regions.iter().map(|region| region.text.as_str()).collect()
             }
@@ -217,7 +193,7 @@ impl Runtime {
         self.analysis_input(AnalysisSource::Video { source, cues }, key)
     }
     pub(super) fn prepare_document_analysis(
-        &self,
+        &mut self,
         id: &str,
         position: Option<&DocumentPosition>,
     ) -> Result<AnalysisInput, Failure> {
@@ -225,45 +201,24 @@ impl Runtime {
             .store
             .document_window(id, position)
             .map_err(|error| Failure::Operation(error.to_string()))?;
-        let position = position.or(window.source.position.as_ref()).cloned();
-        let mut slices = Vec::new();
-        for block in window
+        let position = position.or(window.source.position.as_ref());
+        let block = window
             .blocks
             .into_iter()
-            .filter(|block| block.image.is_none() && !block.text.is_empty())
             // Admission follows the visible source passage. A prefetched block
             // in another language must not reject this passage's valid analysis.
-            .take(1)
-        {
-            let offset = position
-                .as_ref()
-                .filter(|value| value.resource == block.resource && value.block_id == block.id)
-                .map_or(0, |value| value.offset as usize)
-                .min(block.text.len() - 1);
-            // A viewport moves among stable source chunks, not one fresh analysis per pixel.
-            let boundary = |nominal: usize| {
-                let mut byte = nominal.min(block.text.len());
-                while !block.text.is_char_boundary(byte) {
-                    byte -= 1;
-                }
-                byte
-            };
-            let nominal = offset / PASSAGE_BYTES * PASSAGE_BYTES;
-            let mut start = boundary(nominal);
-            let mut end = boundary(nominal + PASSAGE_BYTES);
-            // A scalar crossing the nominal boundary belongs wholly to the next chunk.
-            if offset >= end {
-                start = end;
-                end = boundary(nominal + 2 * PASSAGE_BYTES);
+            .find(|block| block.image.is_none() && !block.text.is_empty());
+        let offset = match (position, &block) {
+            (Some(point), Some(block))
+                if point.resource == block.resource && point.block_id == block.id =>
+            {
+                point.offset.min(
+                    u32::try_from(block.text.len() - 1)
+                        .map_err(|error| Failure::Operation(error.to_string()))?,
+                )
             }
-            for (start, end) in spans(&block.text, start, end) {
-                slices.push(DocumentSlice {
-                    block: block.clone(),
-                    start,
-                    end,
-                });
-            }
-        }
+            _ => 0,
+        };
         let source = window.source;
         let key = format!(
             "{}|{}|{}|{}|{}|{:?}",
@@ -272,17 +227,53 @@ impl Runtime {
             source.parser_revision,
             source.package_id,
             source.package_version,
-            slices
-                .iter()
-                .map(|slice| (
-                    &slice.block.resource,
-                    &slice.block.id,
-                    slice.start,
-                    slice.end
-                ))
-                .collect::<Vec<_>>()
+            block.as_ref().map(|block| (&block.resource, &block.id))
         );
-        self.analysis_input(AnalysisSource::Document { source, slices }, key)
+        let mut input = self.analysis_input(
+            AnalysisSource::Document {
+                source,
+                block,
+                offset,
+                edges: PassageEdges::default(),
+            },
+            key,
+        )?;
+        if let AnalysisSource::Document {
+            block: Some(_),
+            edges,
+            ..
+        } = &mut input.source
+        {
+            *edges = self.block_edges(&input.cache_key);
+        }
+        Ok(input)
+    }
+    /// The remembered edges of one block, now the most recent. The oldest block makes room.
+    fn block_edges(&mut self, key: &str) -> PassageEdges {
+        let known = self
+            .passage_edges
+            .iter()
+            .position(|(known, _)| known == key);
+        let entry = known
+            .and_then(|index| self.passage_edges.remove(index))
+            .unwrap_or_else(|| (key.to_owned(), PassageEdges::default()));
+        if self.passage_edges.len() >= EDGE_BLOCKS {
+            self.passage_edges.pop_front();
+        }
+        let edges = Arc::clone(&entry.1);
+        self.passage_edges.push_back(entry);
+        edges
+    }
+    /// Forgets the analyses of one source: its tokens and its passage edges.
+    pub(super) fn forget_analyses(&mut self, source_id: &str) {
+        self.analysis_cache
+            .retain(|(key, _)| !key.starts_with(source_id));
+        self.passage_edges
+            .retain(|(key, _)| !key.starts_with(source_id));
+    }
+    pub(super) fn clear_analyses(&mut self) {
+        self.analysis_cache.clear();
+        self.passage_edges.clear();
     }
     pub(super) fn analysis_input(
         &self,
@@ -319,7 +310,17 @@ impl Runtime {
         let cached = self
             .analysis_cache
             .iter()
-            .find(|(key, _)| key == &cache_key)
+            .filter(|(key, _)| key == &cache_key)
+            .find(|(_, batches)| {
+                // Document tokens are cached in block coordinates, one passage per entry.
+                if let AnalysisSource::Document { offset, .. } = &source
+                    && let [tokens] = batches.as_slice()
+                    && let (Some(first), Some(last)) = (tokens.first(), tokens.last())
+                {
+                    return first.start <= *offset && *offset < last.end;
+                }
+                true
+            })
             .map(|(_, tokens)| tokens.clone());
         let input = AnalysisInput {
             source,
@@ -422,7 +423,7 @@ impl Runtime {
         let (tokens, description) = output;
         let analyses = match (&input.cached, tokens) {
             (Some(cached), None) => cached.clone(),
-            (None, Some(tokens)) => validate(&input.texts(), tokens, input.package_id())?,
+            (None, Some(tokens)) => tokens.clone(),
             _ => {
                 return Err(Failure::Operation(
                     "Analysis result does not match prepared input".into(),
@@ -629,27 +630,25 @@ impl Runtime {
                     },
                 })
             }
-            AnalysisSource::Document { source, slices } => {
+            AnalysisSource::Document { source, block, .. } => {
                 let mut blocks = Vec::new();
                 let mut annotations = Vec::new();
-                for ((slice, mut tokens), statuses) in slices.iter().zip(analyses).zip(statuses) {
-                    let start = u32::try_from(slice.start)
-                        .map_err(|error| Failure::Operation(error.to_string()))?;
-                    for (token, status) in tokens.iter_mut().zip(statuses) {
-                        token.start += start;
-                        token.end += start;
+                for ((block, tokens), statuses) in block.iter().zip(analyses).zip(statuses) {
+                    let start = tokens[0].start;
+                    let text = tokens.iter().map(|token| token.text.as_str()).collect();
+                    for (token, status) in tokens.iter().zip(statuses) {
                         annotations.push(DocumentOccurrenceKnowledge {
-                            resource: slice.block.resource.clone(),
-                            block_id: slice.block.id.clone(),
+                            resource: block.resource.clone(),
+                            block_id: block.id.clone(),
                             token_start: token.start,
                             status,
                         });
                     }
                     blocks.push(DocumentAnalyzedBlock {
-                        resource: slice.block.resource.clone(),
-                        block_id: slice.block.id.clone(),
+                        resource: block.resource.clone(),
+                        block_id: block.id.clone(),
                         start,
-                        text: slice.block.text[slice.start..slice.end].into(),
+                        text,
                         tokens,
                     });
                 }
@@ -671,11 +670,7 @@ impl Runtime {
     }
 }
 
-fn validate(
-    texts: &[&str],
-    batches: &[Vec<AnalyzedToken>],
-    package: &str,
-) -> Result<Vec<Vec<AnalyzedToken>>, Failure> {
+fn validate(texts: &[&str], batches: &[Vec<AnalyzedToken>], package: &str) -> Result<(), Failure> {
     if serde_json::to_vec(batches)
         .map_err(|error| Failure::Operation(error.to_string()))?
         .len()
@@ -724,5 +719,5 @@ fn validate(
             ));
         }
     }
-    Ok(batches.to_vec())
+    Ok(())
 }

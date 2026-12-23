@@ -471,7 +471,7 @@ fn replace(
     fs::rename(&current, &kept).map_err(disk)?;
     let counts = runtime.store.replace_from(copy, &name).map_err(stored)?;
     settle(&mut runtime.store).map_err(stored)?;
-    runtime.analysis_cache.clear();
+    runtime.clear_analyses();
     runtime.review_validations.clear();
     runtime.ocr_admission = None;
     // The restore is done; a copy that could not be cleared now goes at the next start.

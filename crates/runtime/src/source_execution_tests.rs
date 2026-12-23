@@ -54,6 +54,9 @@ pub(crate) fn observe_guest_result(
 }
 
 fn english_runtime(profile: &std::path::Path) -> (Runtime, String) {
+    package_runtime(profile, "org.mlearn.english")
+}
+pub(crate) fn package_runtime(profile: &std::path::Path, package: &str) -> (Runtime, String) {
     let cdn = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
     let manifests: Vec<Manifest> = serde_json::from_slice(
         &std::fs::read(cdn.join("bundle.json")).expect("Prepare the existing plugin-cdn fixtures"),
@@ -61,7 +64,7 @@ fn english_runtime(profile: &std::path::Path) -> (Runtime, String) {
     .unwrap();
     let manifest = manifests
         .into_iter()
-        .find(|m| m.id == "org.mlearn.english")
+        .find(|m| m.id == package)
         .unwrap();
     let code = std::fs::read(cdn.join(&manifest.code.path)).unwrap();
     let assets = manifest
