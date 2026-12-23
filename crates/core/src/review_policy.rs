@@ -1,5 +1,5 @@
 //! Honest deterministic retention policy, not a predictive learner model.
-use crate::{AttemptQuality, ReviewAttemptId, ReviewDirection, ReviewProbe, ReviewSchedule};
+use crate::{AttemptQuality, ReviewDirection, ReviewProbe, ReviewSchedule};
 use std::collections::BTreeSet;
 
 pub const REVIEW_POLICY_VERSION: u32 = 1;
@@ -61,7 +61,6 @@ pub fn review_schedule(
     quality: AttemptQuality,
     easy: bool,
     now: i64,
-    attempt: &ReviewAttemptId,
 ) -> ReviewSchedule {
     let previous_interval = previous.map_or(0, |schedule| schedule.interval_seconds);
     let interval_seconds = match quality {
@@ -81,7 +80,6 @@ pub fn review_schedule(
         due_at: now.saturating_add(i64::from(interval_seconds)),
         interval_seconds,
         revision: previous.map_or(1, |schedule| schedule.revision.saturating_add(1)),
-        owner_attempt: Some(attempt.clone()),
     }
 }
 
@@ -144,34 +142,30 @@ mod tests {
 
     #[test]
     fn baseline_intervals_are_deterministic_and_easy_is_fluent_preference() {
-        let attempt = ReviewAttemptId("attempt".into());
-        let missed = review_schedule(None, AttemptQuality::Missed, false, 100, &attempt);
-        let struggled = review_schedule(None, AttemptQuality::Struggled, false, 100, &attempt);
-        let fluent = review_schedule(None, AttemptQuality::Fluent, false, 100, &attempt);
-        let easy = review_schedule(None, AttemptQuality::Fluent, true, 100, &attempt);
+        let missed = review_schedule(None, AttemptQuality::Missed, false, 100);
+        let struggled = review_schedule(None, AttemptQuality::Struggled, false, 100);
+        let fluent = review_schedule(None, AttemptQuality::Fluent, false, 100);
+        let easy = review_schedule(None, AttemptQuality::Fluent, true, 100);
         assert_eq!(missed.due_at, 160);
         assert_eq!(struggled.due_at, 700);
         assert_eq!(fluent.due_at, 86_500);
         assert_eq!(easy.due_at, 172_900);
         assert_eq!(
-            review_schedule(None, AttemptQuality::Missed, true, 100, &attempt),
+            review_schedule(None, AttemptQuality::Missed, true, 100),
             missed
         );
     }
 
     #[test]
-    fn advancing_caps_intervals_and_preserves_ownership() {
+    fn advancing_caps_intervals() {
         let previous = ReviewSchedule {
             due_at: 10,
             interval_seconds: 31_536_000,
             revision: 17,
-            owner_attempt: Some(ReviewAttemptId("older".into())),
         };
-        let attempt = ReviewAttemptId("new".into());
-        let next = review_schedule(Some(&previous), AttemptQuality::Fluent, true, 50, &attempt);
+        let next = review_schedule(Some(&previous), AttemptQuality::Fluent, true, 50);
         assert_eq!(next.interval_seconds, 31_536_000);
         assert_eq!(next.revision, 18);
-        assert_eq!(next.owner_attempt, Some(attempt));
         assert_eq!(previous.revision, 17);
     }
 }

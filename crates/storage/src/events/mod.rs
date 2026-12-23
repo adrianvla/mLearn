@@ -1,5 +1,6 @@
 //! The learner's history: one permanent table, and views that can always be made again.
 //! Rules: `mlearn_core::history`. Design: `docs/architecture/learner-history.md`.
+mod answers;
 mod evidence;
 mod views;
 pub(crate) use views::{listed_state_sql, listed_tested_sql};
@@ -22,7 +23,8 @@ const RULES: u32 = 1;
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS event(
-            n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL);
+            n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, body TEXT NOT NULL,
+            came TEXT);
          CREATE TABLE IF NOT EXISTS about(
             key TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(key,n)) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS state(
@@ -39,6 +41,7 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
             one INTEGER PRIMARY KEY CHECK(one=1), name TEXT NOT NULL, next INTEGER NOT NULL,
             rules INTEGER NOT NULL);",
     )?;
+    answers::create(db)?;
     db.execute(
         "INSERT OR IGNORE INTO here VALUES(1,lower(hex(randomblob(8))),1,?1)",
         [RULES],
@@ -130,18 +133,20 @@ pub(crate) fn record(
     if let Some(stamp) = event.stamp_mut() {
         stamp.w = later;
     }
-    let saved = insert(db, names, id, &event.to_text()?)?;
+    let saved = insert(db, names, id, &event.to_text()?, None)?;
     db.execute("UPDATE here SET next=next+1", [])?;
     Ok(saved)
 }
 
-/// Stores the exact text of an event from anywhere and brings the views up to date.
+/// Stores the exact text of an event and brings the views up to date. `came` names the paired
+/// device it arrived from.
 /// `false`: nothing new, or it was erased before.
 pub(crate) fn insert(
     db: &Connection,
     names: &Names,
     id: &EventId,
     raw: &str,
+    came: Option<&str>,
 ) -> Result<bool, StorageError> {
     let event = Event::parse(raw).ok();
     if is_erased(db, id, event.as_ref())? {
@@ -150,26 +155,20 @@ pub(crate) fn insert(
     let mut links = BTreeSet::new();
     let previous = stored(db, id)?;
     let replaced = previous.is_some();
-    let n = match previous {
-        Some((_, old)) if old == raw || Sha256::digest(&old) < Sha256::digest(raw) => {
+    if let Some((n, old)) = previous {
+        if old == raw || Sha256::digest(&old) < Sha256::digest(raw) {
             return Ok(false);
         }
-        Some((n, old)) => {
-            if let Ok(old) = Event::parse(&old) {
-                links = views::touched(db, names, id, &old)?;
-                views::unindex(db, n, &old)?;
-            }
-            db.execute("UPDATE event SET body=?2 WHERE n=?1", params![n, raw])?;
-            n
+        if let Ok(old) = Event::parse(&old) {
+            links = views::touched(db, names, id, &old)?;
+            views::unindex(db, n, &old)?;
         }
-        None => {
-            db.execute(
-                "INSERT INTO event(id,body) VALUES(?1,?2)",
-                params![id.as_str(), raw],
-            )?;
-            db.last_insert_rowid()
-        }
-    };
+        // It gets a new place at the end, so that every other device receives this text too.
+        db.execute("DELETE FROM event WHERE n=?1", [n])?;
+    }
+    db.prepare_cached("INSERT INTO event(id,body,came) VALUES(?1,?2,?3)")?
+        .execute(params![id.as_str(), raw, came])?;
+    let n = db.last_insert_rowid();
     // An event of a newer version is kept and passed on, but not read.
     if let Some(event) = event {
         views::index(db, n, id, &event)?;
@@ -181,6 +180,11 @@ pub(crate) fn insert(
         }) = &event
         {
             erase(db, of)?;
+        }
+        match &event {
+            Event::Answer(_) => answers::refresh(db, names, id)?,
+            Event::Edit(edit) => answers::refresh(db, names, &edit.of)?,
+            Event::Met(_) | Event::Say(_) | Event::Pick(_) | Event::Sync(_) | Event::Def(_) => {}
         }
         let changed = !views::changes(db, id)?.is_empty();
         let record = Record {
@@ -288,7 +292,7 @@ impl ProfileStore {
         if saved {
             for meaning in meant {
                 let text = meaning.to_text()?;
-                insert(&tx, &self.names, &EventId::of("def", &[&text]), &text)?;
+                insert(&tx, &self.names, &EventId::of("def", &[&text]), &text, None)?;
             }
         }
         tx.commit()?;

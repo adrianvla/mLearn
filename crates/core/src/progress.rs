@@ -1,7 +1,4 @@
-use crate::{
-    AttemptQuality, CollectionQuery, MaterialId, ResponseMethod, ReviewAttemptId, ReviewConditions,
-    ReviewDirection, ReviewPurpose,
-};
+use crate::{CollectionQuery, MaterialId, history::Got};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -13,49 +10,27 @@ pub struct ProgressQuery {
     pub after: Option<String>,
 }
 
+/// What one answer said about one ability.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ProgressObservation {
-    pub target_id: String,
-    pub capability: String,
-    pub assessed: Option<bool>,
-    pub quality: Option<AttemptQuality>,
-    pub method: ResponseMethod,
-    pub easy: bool,
-    pub validated: bool,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum HistoryPeriod {
-    Detail {
-        #[serde(rename = "attemptId")]
-        attempt_id: ReviewAttemptId,
-    },
-    Summary {
-        days: u32,
-    },
+    /// The package's name for the ability, if it lists the ability.
+    pub label: Option<String>,
+    pub got: Got,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct HistoryEntry {
+    pub id: String,
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     pub at: i64,
-    pub period: HistoryPeriod,
-    pub package_id: String,
-    pub package_revision: String,
+    /// Where in the app: "review", "practice", "calibration", "assessment".
+    pub place: String,
     pub material_id: Option<MaterialId>,
-    pub direction: ReviewDirection,
-    pub contract: u32,
-    pub probe: String,
-    pub purpose: ReviewPurpose,
-    pub conditions: ReviewConditions,
     pub observations: Vec<ProgressObservation>,
-    pub attempts: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -63,6 +38,7 @@ pub struct HistoryEntry {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ProgressPage {
     pub attempts: u32,
+    /// Results without help, and how many of them were right.
     pub assessed: u32,
     pub fluent: u32,
     pub items: Vec<HistoryEntry>,

@@ -148,8 +148,7 @@ fn with_held_guest<T>(
         Request::OpenDocument { .. } | Request::ImportImageCollection { .. } => "document.parse",
         Request::PrepareSourcePractice { .. } => "ask",
         Request::LookUp { .. } | Request::Tap { .. } => "links",
-        Request::ChangeClaim { .. } | Request::InspectTarget { .. } => "target.inspect.v1",
-        _ => panic!("This fixture holds analysis, inspection or claim completion"),
+        _ => panic!("This fixture holds no such work"),
     };
     let (returned, ready) = mpsc::sync_channel(1);
     let (release, resume) = mpsc::sync_channel(1);

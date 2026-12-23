@@ -1,5 +1,5 @@
 use super::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{cell::RefCell, sync::mpsc, thread, time::Duration};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -150,7 +150,7 @@ fn bounded_read_cancel_waiter_releases_before_unrelated_guest_unlock() {
             .unwrap()
     });
     let before_unlock = receipt.recv_timeout(Duration::from_secs(10));
-    let metadata = decoded(&executor.execute(r#"{"type":"knowledge","keys":[]}"#));
+    let metadata = decoded(&executor.execute(r#"{"type":"plan_goals"}"#));
     let source_survived = source.check();
     drop(admission); // Failure cleanup must not make the before-unlock assertion pass.
     let result = worker.join().unwrap();
@@ -159,7 +159,7 @@ fn bounded_read_cancel_waiter_releases_before_unrelated_guest_unlock() {
     entered.unwrap();
     before_unlock.unwrap().unwrap();
     assert_eq!(result["code"], "cancelled"); // Missing package would fail if preparation ran.
-    assert_eq!(metadata["type"], "knowledge");
+    assert_eq!(metadata["type"], "plan_goals");
     assert!(source_survived.is_ok());
     assert_eq!(executor.admitted.load(Ordering::Relaxed), 0);
     assert!(executor.begin_bounded_read().is_ok());
@@ -363,10 +363,12 @@ fn host_teardown_cancels_both_scopes_without_retiring_claimed_work() {
     // When the host signals its lifetime boundary without a drainage claim.
     let cancelled = operations.cancel_all().unwrap();
     // Then all flags are cancelled, but live work still owns its original slot.
-    assert!(cancelled
-        .iter()
-        .flatten()
-        .all(|lease| lease.cancelled.load(Ordering::Acquire)));
+    assert!(
+        cancelled
+            .iter()
+            .flatten()
+            .all(|lease| lease.cancelled.load(Ordering::Acquire))
+    );
     assert!(matches!(
         claimed.lease.cancellation(Arc::clone(&source)).check(),
         Err(Failure::Cancelled)

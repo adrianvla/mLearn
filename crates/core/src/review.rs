@@ -1,5 +1,8 @@
 //! Native-owned Review admission, exposure and retrospective self-report.
-use crate::{AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor, history::LinkEnd};
+use crate::{
+    AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor,
+    history::LinkEnd,
+};
 use serde::{Deserialize, Serialize};
 
 macro_rules! identity {
@@ -12,7 +15,6 @@ macro_rules! identity {
 }
 identity!(ReviewSessionId);
 identity!(ReviewEncounterId);
-identity!(ReviewAttemptId);
 identity!(ReviewWorkId);
 identity!(ReviewCaptureId);
 
@@ -190,16 +192,6 @@ record!(CalibrationQuery {
     filter: crate::CollectionFilter,
     limit: u32
 });
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ReviewPurpose {
-    Review,
-    Practice,
-    Calibration,
-    Assessment,
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -441,8 +433,7 @@ record!(ReviewSchedule {
     #[cfg_attr(feature = "typescript", ts(type = "number"))]
     due_at: i64,
     interval_seconds: u32,
-    revision: u32,
-    owner_attempt: Option<ReviewAttemptId>
+    revision: u32
 });
 
 record!(ReviewDueMaterial {

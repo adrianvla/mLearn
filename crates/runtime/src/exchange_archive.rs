@@ -1,12 +1,12 @@
 //! The versioned mLearn Material archive: `mlearn-exchange.json` plus `media/<file>` entries.
-//! It keeps Material identities, full content, origins, imported history and imported word
-//! knowledge for a round trip.
+//! It keeps Material identities, full content, origins and imported history for a round trip.
 use crate::{
-    exchange_source::{Issues, Source, StagedItem, StagedKnowledge, StagedMedia, io, rejected},
+    exchange_source::{Issues, Source, StagedItem, StagedMedia, io, rejected},
     execution::Failure,
 };
 use mlearn_core::{
-    EXCHANGE_ITEMS, ExchangeFormat, ExchangeIssueReason, ImportedReview, MaterialContent, MaterialMediaKind,
+    EXCHANGE_ITEMS, ExchangeFormat, ExchangeIssueReason, ImportedReview, MaterialContent,
+    MaterialMediaKind,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -56,8 +56,6 @@ struct Manifest {
     format: String,
     version: u32,
     items: Vec<ArchiveItem>,
-    #[serde(default)]
-    knowledge: Vec<mlearn_storage::KnowledgeImport>,
 }
 
 pub(crate) fn is_archive(source: &mut Source) -> bool {
@@ -67,7 +65,9 @@ pub(crate) fn is_archive(source: &mut Source) -> bool {
 fn safe_file(file: &str) -> bool {
     !file.is_empty()
         && file.len() <= 160
-        && file.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        && file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         && !file.starts_with('.')
 }
 
@@ -75,37 +75,56 @@ pub(crate) fn read(
     source: &mut Source,
     staging: &Path,
     issues: &mut Issues,
-) -> Result<(Vec<StagedItem>, Vec<StagedKnowledge>), Failure> {
+) -> Result<Vec<StagedItem>, Failure> {
     let manifest = source
         .text(MANIFEST, staging, MANIFEST_BYTES)?
         .ok_or_else(|| rejected("This file is not a supported export"))?;
-    let manifest: Manifest = serde_json::from_str(&manifest).map_err(|_| rejected("The archive's contents can't be read"))?;
+    let manifest: Manifest = serde_json::from_str(&manifest)
+        .map_err(|_| rejected("The archive's contents can't be read"))?;
     if manifest.format != FORMAT {
         return Err(rejected("This file is not a supported export"));
     }
     if manifest.version != VERSION {
-        return Err(rejected("This archive was made by a newer version of mLearn"));
+        return Err(rejected(
+            "This archive was made by a newer version of mLearn",
+        ));
     }
-    if manifest.items.len() > EXCHANGE_ITEMS || manifest.knowledge.len() > EXCHANGE_ITEMS {
-        return Err(rejected("The archive holds more items than one import accepts"));
+    if manifest.items.len() > EXCHANGE_ITEMS {
+        return Err(rejected(
+            "The archive holds more items than one import accepts",
+        ));
     }
     let directory = staging.join("media");
     std::fs::create_dir_all(&directory).map_err(io)?;
     let mut items = Vec::new();
     for (index, item) in manifest.items.into_iter().enumerate() {
-        if item.id.is_empty() || item.id.len() > 512 || item.content.phrase.trim().is_empty() || item.media.len() > 8 {
+        if item.id.is_empty()
+            || item.id.len() > 512
+            || item.content.phrase.trim().is_empty()
+            || item.media.len() > 8
+        {
             issues.add(ExchangeIssueReason::Invalid, "item");
             continue;
         }
-        if item.content.attachments.iter().any(|attachment| attachment.segment.is_some()) {
+        if item
+            .content
+            .attachments
+            .iter()
+            .any(|attachment| attachment.segment.is_some())
+        {
             issues.add(ExchangeIssueReason::Unmapped, "media source position");
         }
         let mut media = Vec::new();
         for (position, file) in item.media.into_iter().enumerate() {
             let path = directory.join(format!("{index}-{position}"));
-            let present = safe_file(&file.file) && source.media(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
+            let present = safe_file(&file.file)
+                && source.media(&format!("media/{}", file.file), &path, MEDIA_BYTES)?;
             let name = file.name.chars().take(256).collect();
-            match if present { StagedMedia::supported(path, file.kind, name)? } else { None } {
+            match if present {
+                StagedMedia::supported(path, file.kind, name)?
+            } else {
+                None
+            } {
                 Some(supported) => media.push(supported),
                 None => issues.add(ExchangeIssueReason::MissingMedia, &file.name),
             }
@@ -121,7 +140,10 @@ pub(crate) fn read(
         let reviews = item
             .reviews
             .into_iter()
-            .filter(|review| review.origin == origin || linked.iter().any(|(known, _, _)| *known == review.origin))
+            .filter(|review| {
+                review.origin == origin
+                    || linked.iter().any(|(known, _, _)| *known == review.origin)
+            })
             .map(|review| (review.origin, review.id, review.review))
             .collect();
         let mut full = item.content;
@@ -147,22 +169,5 @@ pub(crate) fn read(
             peer_modified: None,
         });
     }
-    let knowledge = manifest
-        .knowledge
-        .into_iter()
-        .map(|record| StagedKnowledge {
-            origin: record.origin,
-            format: record.format,
-            language: None,
-            package_id: Some(record.package_id),
-            word: record.word,
-            kind: record.kind,
-            status: record.status,
-            at_ms: record.at_ms,
-            seen: record.seen,
-            resolved: Some((record.language, record.capability, record.targets)),
-            payload: record.payload,
-        })
-        .collect();
-    Ok((items, knowledge))
+    Ok(items)
 }

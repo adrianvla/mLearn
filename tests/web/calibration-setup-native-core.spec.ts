@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { test, expect, type Locator } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { mainLink, named } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { openKnowledge } from './inspector-knowledge';
@@ -210,8 +211,10 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     // A single-target item has no Adjust, so its whole-item grade reads "Fluent".
     await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(page.getByTestId('review-cue')).toHaveCount(0);
-    const recorded = await client.knowledgeEvidence({ key: { packageId, targetId, capability }, after: null });
-    expect(recorded.observations.find(item => item.sessionId === original.id)?.purpose).toBe('calibration');
+    const recorded = await client.evidence({ link: mainLink(await client.lookUp(named(packageId, targetId)), capability), after: null });
+    expect(recorded.items).toHaveLength(1);
+    const [answer] = recorded.items;
+    expect(answer).toMatchObject({ now: true, what: { kind: 'answered', got: 'right', judge: 'check', response: 'did not fold' } });
     await page.goto(`/knowledge?packageId=${packageId}`);
     const search = page.getByRole('textbox', { name: 'Search Knowledge', exact: true });
     await search.fill('Past simple negative');
@@ -221,9 +224,11 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await page.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = page.getByTestId('knowledge-evidence');
     await expect(evidence).toBeVisible();
-    const purpose = evidence.getByText(/ · Word Sync/).first();
-    await expect(purpose).toBeVisible();
-    await capture('calibration-evidence', purpose);
+    const listed = evidence.getByTestId(`evidence-${answer.id}`);
+    await expect(listed).toContainText('did not fold');
+    await expect(listed.getByText('Correct', { exact: true })).toBeVisible();
+    await expect(listed).toContainText('The state comes from this');
+    await capture('calibration-evidence', listed);
   } finally {
     releaseRead();
     await backend.close();

@@ -1,3 +1,5 @@
+#[path = "support/links.rs"]
+mod links;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
 use mlearn_storage::{ProfileStore, StorageError};
 
@@ -62,17 +64,12 @@ fn inline_scale_is_durable_idempotent_and_changes_no_learner_or_theme_tables() {
     store
         .save_theme(&ThemeDocument::default(), 0, "theme")
         .unwrap();
-    store
-        .change_claim(&mlearn_core::ClaimChange {
-            key: mlearn_core::KnowledgeKey {
-                package_id: "org.example".into(),
-                target_id: "word".into(),
-                capability: "org.example:meaning".into(),
-            },
-            claim: Some(true),
-            command_id: "known".into(),
-        })
-        .unwrap();
+    links::say(
+        &mut store,
+        "known",
+        links::link("word", "meaning"),
+        Some(true),
+    );
     // Include every existing domain table, including review sessions, schedules,
     // evidence, progress and exclusions, rather than a selected list of owners.
     fn domain_rows(path: &std::path::Path) -> Vec<(String, Vec<String>)> {

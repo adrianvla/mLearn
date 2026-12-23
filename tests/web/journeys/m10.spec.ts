@@ -5,9 +5,10 @@ import { emptyMaterial } from '../../../apps/client/src/features/material/conten
 import { selectionAction } from '../collection-actions';
 import { test, expect, installPackage } from './fixture';
 import { openKnowledge, closeInspector } from '../inspector-knowledge';
+import { colouringAbility } from '../words';
 
 // PLAN M10 Review: use mixed captured/manual/import-fixture material; filter and bulk-edit a large
-// set; inspect status basis and a graph relation; make a change and see source annotations and
+// set; inspect status basis and a related word; make a change and see source annotations and
 // Review agree. Test one missing optional provider without losing saved content.
 test('M10 dense Knowledge and Material management @knowledge @material @collection @inspector @reader @review @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(420_000);
@@ -65,15 +66,13 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   const captured = await client.materials({ after: null, query: 'Children', sourceId: book.source.id, includeExcluded: true });
   expect(captured.items.map(item => item.content.notes)).not.toContain('dense shared note');
 
-  // Status basis and a graph relation of the captured target, then a claim change.
+  // Status basis and the related words of the captured target, then a claim change.
   await page.goto(`/reader?id=${book.source.id}`);
   await document.getByRole('button', { name: /^Children: / }).click();
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
   await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
-  await expect(inspector.getByTestId('graph-relation').first()).toBeVisible();
-  const description = await client.describeLanguage(packageId);
-  const capability = description.capabilities.find(value => value.id === description.annotationCapability);
-  if (!capability) throw new Error('The package names no annotation capability');
+  await expect(inspector.getByTestId('related-item').first()).toBeVisible();
+  const capability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
   await inspector.getByRole('button', { name: capability.label, exact: true }).click();
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
@@ -110,7 +109,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('combobox', { name: /^Condition 2 capability/ }).click();
   await page.getByRole('option', { name: capability.label, exact: true }).click();
   await page.getByRole('combobox', { name: /^Condition 2 Knowledge state/ }).click();
-  await page.getByRole('option', { name: 'Claimed known', exact: true }).click();
+  await page.getByRole('option', { name: 'Known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
   const row = page.getByTestId(`knowledge-target-${targetId}`);
   await expect(row).toContainText('Known');

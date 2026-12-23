@@ -1,10 +1,8 @@
 //! A one-use local invitation. Discovery carries no credential or learner data.
 use crate::{Runtime, execution::Failure};
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
-use mlearn_core::{DeviceCommand, DeviceConflictReason, DeviceStatus, Response};
-use mlearn_storage::{
-    EntryKind, JournalEntry, StorageError, device_message_current, device_messages,
-};
+use mlearn_core::{DeviceCommand, DeviceStatus, Response};
+use mlearn_storage::{JournalEntry, StorageError, device_messages};
 use ring::{
     aead,
     rand::{SecureRandom, SystemRandom},
@@ -228,34 +226,18 @@ async fn transfer(
     id: &str,
     client: bool,
 ) -> io::Result<()> {
-    let mut current = false;
-    turn(runtime, channel, id, client, &mut current).await?;
-    turn(runtime, channel, id, !client, &mut current).await?;
-    // The connecting device spoke before it knew the other's version. Between two current
-    // devices it now sends what it withheld.
-    if current {
-        turn(runtime, channel, id, client, &mut current).await?;
-    }
-    admit_held_claims(runtime)?;
-    let store = &mut profile(runtime)?.store;
-    store
-        .set_device_current(id, current)
-        .map_err(io::Error::other)?;
-    store.device_synced(id).map_err(io::Error::other)
+    turn(runtime, channel, id, client).await?;
+    turn(runtime, channel, id, !client).await?;
+    let synced = profile(runtime)?.store.device_synced(id);
+    synced.map_err(io::Error::other)
 }
 
-async fn turn(
-    runtime: &Profile,
-    channel: &mut Channel,
-    id: &str,
-    sending: bool,
-    current: &mut bool,
-) -> io::Result<()> {
+async fn turn(runtime: &Profile, channel: &mut Channel, id: &str, sending: bool) -> io::Result<()> {
     loop {
         if sending {
             let (end, batch) = profile(runtime)?
                 .store
-                .device_batch(id, false, *current)
+                .device_batch(id, false)
                 .map_err(io::Error::other)?;
             for message in device_messages(&batch).map_err(io::Error::other)? {
                 channel.send(message).await?;
@@ -272,7 +254,6 @@ async fn turn(
                 .map_err(io::Error::other)?;
         } else {
             let message = channel.read().await?;
-            *current = device_message_current(&message);
             let batch: Vec<Value> = serde_json::from_slice(&message)?;
             if batch.len() > 16 {
                 return Err(invalid());
@@ -321,71 +302,10 @@ fn admit(runtime: &Profile, peer: &str, value: &Value) -> io::Result<()> {
             .hold_unknown(peer, value)
             .map_err(io::Error::other);
     };
-    if profile(runtime)?
+    profile(runtime)?
         .store
-        .device_known(entry)
-        .map_err(io::Error::other)?
-    {
-        return Ok(());
-    }
-    if entry.kind != EntryKind::Claim {
-        return profile(runtime)?
-            .store
-            .receive_entry(peer, entry)
-            .map_err(io::Error::other);
-    }
-    match admit_claim(runtime, peer, entry) {
-        Ok(()) => Ok(()),
-        Err(_) => profile(runtime)?
-            .store
-            .hold_entry(peer, entry, DeviceConflictReason::Unavailable)
-            .map_err(io::Error::other),
-    }
-}
-
-/// A received claim names a target its package must still declare, as a local claim does.
-fn admit_claim(runtime: &Profile, peer: &str, entry: &JournalEntry) -> Result<(), Failure> {
-    use crate::guest::{GuestWork, LanguageAction, Prepared};
-    let change = entry
-        .claim()
-        .map_err(|error| Failure::Operation(error.to_string()))?;
-    let gate = Arc::clone(&profile(runtime)?.guest);
-    let _admission = gate.lock().map_err(|_| invalid())?;
-    let Prepared::Work(mut work) =
-        profile(runtime)?.prepare(mlearn_core::Request::ChangeClaim { change }, 0)?
-    else {
-        return Err(Failure::Operation("Claim was not prepared".into()));
-    };
-    if let GuestWork::Language(language) = &mut work
-        && let LanguageAction::Claim(_, origin) = &mut language.action
-    {
-        *origin = Some((entry.clock, peer.to_owned()));
-    }
-    let mut output = work.run()?;
-    profile(runtime)?.complete(&work, &mut output).map(drop)
-}
-
-/// Admits the known words that waited for a language; the others stay kept and listed.
-pub(crate) fn admit_held_claims(runtime: &Profile) -> io::Result<()> {
-    let held = {
-        let runtime = profile(runtime)?;
-        let mut held = runtime.store.held_claims().map_err(io::Error::other)?;
-        held.retain(|(_, _, entry)| {
-            entry
-                .claim()
-                .is_ok_and(|change| runtime.installed.contains_key(&change.key.package_id))
-        });
-        held
-    };
-    for (sequence, peer, entry) in held {
-        if admit_claim(runtime, &peer, &entry).is_ok() {
-            profile(runtime)?
-                .store
-                .release_held(sequence)
-                .map_err(io::Error::other)?;
-        }
-    }
-    Ok(())
+        .receive_entry(peer, entry)
+        .map_err(io::Error::other)
 }
 
 #[derive(Default)]

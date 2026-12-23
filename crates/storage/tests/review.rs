@@ -1,6 +1,6 @@
 #[path = "support/review.rs"]
 pub mod support;
-use mlearn_core::*;
+use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use support::*;
 
@@ -184,10 +184,7 @@ fn receipts_replay_original_revision_with_current_projection_and_atomic_recovery
     assert!(store.review_apply(&command, 102).is_err());
     assert_eq!(store.review_session(&session.id).unwrap(), session);
     assert!(schedule(&store, &item).is_none());
-    assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        None
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
     db.execute_batch("DROP TRIGGER fail_receipt;").unwrap();
     // When the exact command retries and the current session later changes.
     let committed = store.review_apply(&command, 102).unwrap();

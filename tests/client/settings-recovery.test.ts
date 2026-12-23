@@ -206,7 +206,7 @@ test('anki: why the connection failed and what stays usable is visible without h
 test('a failed package install is reported once, in its package row, with one Retry and no second Install', { timeout: 30000 }, async () => {
   const { page, errors, close } = await mount(`
     import { LanguagePackageInstall } from './apps/client/src/features/settings/LanguagePackageInstall';
-    const english = { id: 'english', version: '0.1.13', displayName: 'English', capabilities: ['text.analyze.v1'] };
+    const english = { id: 'english', version: '0.1.13', displayName: 'English', capabilities: ['read'] };
     const command = { commandId: 'c1', pluginId: 'english' };
     const failure = { message: 'This language package wasn’t installed.', detail: 'signature mismatch' };
     const install = {

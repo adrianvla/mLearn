@@ -1,7 +1,7 @@
 //! The links of an entry: from a written form to its sound, from a sound to its melody, and from
 //! each of the first two to a meaning. Every spelling keeps its own links.
 use super::{
-    characters, inspect_entry, presentation, validate_entry, DictionaryEntry, DictionarySense,
+    characters, page, presentation, validate_entry, DictionaryEntry, DictionarySense, Page,
     ATTRIBUTION, PACKAGE,
 };
 use mlearn_core::{
@@ -10,7 +10,7 @@ use mlearn_core::{
         Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, OwnContent, Situation, Unit,
         MAX_LINKS,
     },
-    CollectionLevelMembership, LexicalEntry,
+    CollectionLevelMembership, LexicalSense,
 };
 use mlearn_language_sdk::{
     links::{self as shared, end, shown, SOUND, TEXT},
@@ -372,7 +372,8 @@ fn listed(kind: &str, scope: &str, levels: BTreeSet<u32>) -> Listed {
 }
 
 fn item(
-    entry: LexicalEntry,
+    target: &Dot,
+    page: Page,
     links: Links,
     listed: Listed,
     title: Option<String>,
@@ -389,21 +390,21 @@ fn item(
         all.truncate(MAX_LINKS);
         more = true;
     }
-    let mut title = shown(TEXT, title.as_ref().unwrap_or(&entry.headword));
+    let mut title = shown(TEXT, title.as_ref().unwrap_or(&page.headword));
     let heard = all.iter().find_map(|link| link.ends.get(&sound));
     let heard = heard.and_then(|end| end.shown.first()).cloned();
     let heard = heard.filter(|sound| sound.v != title[0].v);
     title.extend(heard);
     Ok(Item {
-        item: Dot::parse(&entry.target_id).map_err(|error| error.to_string())?,
-        label: entry.part_of_speech,
+        item: target.clone(),
+        label: page.label,
         shown: title,
         links: all,
         main,
         more,
         listed: Some(listed),
-        senses: entry.senses.unwrap_or_default(),
-        presentation: entry.presentation,
+        senses: page.senses,
+        presentation: page.presentation,
         facts: Vec::new(),
         attribution: attribution.into(),
     })
@@ -442,14 +443,24 @@ pub(super) fn inspect(
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Item, String> {
     let plain = |key: &str| lookup(key).map(|value| value.map(|value| value.as_ref().clone()));
-    let parsed = |value: Value| {
-        serde_json::from_value::<LexicalEntry>(value).map_err(|error| error.to_string())
-    };
     if target.as_str().starts_with("kanjidic:") {
-        let (entry, links, facts) = characters::links(target.as_str(), &plain)?;
+        let (character, facts) = characters::links(target.as_str(), &plain)?;
+        let senses = character.meanings.iter().map(|definitions| LexicalSense {
+            heading: String::new(),
+            labels: Vec::new(),
+            definitions: definitions.clone(),
+            notes: Vec::new(),
+        });
+        let page = Page {
+            headword: character.literal.clone(),
+            label: String::new(),
+            senses: senses.collect(),
+            presentation: None,
+        };
         let character = item(
-            parsed(entry)?,
-            links_of_character(links)?,
+            target,
+            page,
+            links_of_character(character)?,
             listed("character", "kanjidic", BTreeSet::new()),
             None,
             characters::ATTRIBUTION,
@@ -462,7 +473,7 @@ pub(super) fn inspect(
         .filter(|seq| !seq.is_empty() && seq.len() <= 10 && seq.bytes().all(|b| b.is_ascii_digit()))
         .ok_or("Unknown Japanese item")?;
     let record = plain(&format!("entry/{sequence}"))?.ok_or("This dictionary has no such entry")?;
-    let entry = validate_entry(target.as_str(), record.clone())?;
+    let entry = validate_entry(target.as_str(), record)?;
     let links = if target.as_str() == super::SOURCE_METADATA_TARGET {
         Links {
             all: Vec::new(),
@@ -477,14 +488,15 @@ pub(super) fn inspect(
         usual.find(|form| !entry.rare.contains(form)).cloned()
     });
     let title = title.flatten();
-    let (shown, levels) = inspect_entry(target.as_str(), record, lookup)?;
+    let (page, levels) = page(entry, lookup)?;
     let kind = if target.as_str() == super::SOURCE_METADATA_TARGET {
         "source-metadata"
     } else {
         "dictionary-entry"
     };
     item(
-        parsed(shown)?,
+        target,
+        page,
         links,
         listed(kind, "jmdict", levels),
         title,

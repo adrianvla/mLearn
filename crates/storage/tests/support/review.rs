@@ -9,6 +9,18 @@ pub fn key(capability: &str) -> KnowledgeKey {
     }
 }
 
+/// What mLearn shows for an ability of the usual entry.
+pub fn state(store: &ProfileStore, ability: &str) -> history::KnowledgeState {
+    store.link_states(&[tested("stable", ability)]).unwrap()[0]
+}
+
+/// Everything that happened with it, the newest first.
+pub fn evidence(store: &ProfileStore, ability: &str) -> Vec<Evidence> {
+    let link = tested("stable", ability);
+    let query = EvidenceQuery { link, after: None };
+    store.evidence(&query).unwrap().items
+}
+
 /// The link behind an ability of an invented entry, as in links.rs.
 pub fn tested(entry: &str, ability: &str) -> history::LinkEnd {
     let ability = ability.rsplit(':').next().unwrap();

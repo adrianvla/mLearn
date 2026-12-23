@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { createRuntimeClient } from '@mlearn/runtime-client';
+import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
 import { test, expect, installPackage } from './fixture';
 import { openKnowledge } from '../inspector-knowledge';
+import { colouringAbility, named, testedLink } from '../words';
 
 // PLAN M11 Review: open a source-filtered practice, suspend it, calibrate a different scope, resume
 // the first task, exercise valid and unsupported grammar tasks, and inspect the difference between
@@ -10,7 +10,7 @@ import { openKnowledge } from '../inspector-knowledge';
 test('M11 source practice, Word Sync on another scope, resume, grammar tasks and evidence kinds @reader @practice @review @knowledge @inspector @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(420_000);
   page.setDefaultTimeout(20_000);
-  const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+  const client = createRuntimeBrowserClient(nativeCore);
   const packageId = 'org.mlearn.english';
   await installPackage(page);
 
@@ -51,7 +51,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const sessions = await client.reviewSessions();
   const calibration = sessions.find(session => session.id !== practice.id);
   if (!calibration?.encounter) throw new Error('Word Sync did not admit its own scope');
-  expect(calibration.encounter.targets.map(target => target.key?.targetId)).not.toContain(cue.targets[0]?.key?.targetId);
+  expect(calibration.encounter.targets.map(target => target.link)).not.toContain(testedLink(cue).link);
   await page.screenshot({ path: info.outputPath('m11-word-sync.png') });
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
 
@@ -64,11 +64,11 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   expect((await client.reviewSession(practice.id)).encounter).toEqual(cue);
 
   // A valid typed grammar task runs the package validator; an undeclared one is refused.
-  const grammar = await client.inspectTarget(packageId, 'org.mlearn.english:grammar/past-simple-negative');
+  const grammar = await client.lookUp(named(packageId, 'org.mlearn.english:grammar/past-simple-negative'));
   const typed = (await client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{
-      packageId, targetId: grammar.entry.targetId, packageRevision: grammar.packageRevision,
-      capabilities: grammar.entry.capabilities.map(capability => capability.id), source: null,
+      packageId, targetId: grammar.item.item, packageRevision: grammar.packageRevision,
+      capabilities: Object.keys(grammar.item.main), source: null,
     }],
   }))).session;
   await page.goto(`/review?sessionId=${typed.id}`);
@@ -77,14 +77,14 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toBeVisible();
   const validated = await client.reviewSession(typed.id);
-  expect(validated.encounter?.capture?.feedback?.outcomes.length).toBeGreaterThan(0);
+  expect(validated.encounter?.capture?.feedback?.parts.length).toBeGreaterThan(0);
   await expect(page.getByText('Feedback', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
   await expect.poll(async () => (await client.reviewSession(typed.id)).completed).toBe(1);
   await expect(client.review(client.prepareReviewStart({
     kind: 'target_practice', items: [{
       packageId, targetId: 'org.mlearn.english:grammar/undeclared-construction', packageRevision: grammar.packageRevision,
-      capabilities: grammar.entry.capabilities.map(capability => capability.id), source: null,
+      capabilities: Object.keys(grammar.item.main), source: null,
     }],
   }))).rejects.toThrow();
 
@@ -92,14 +92,17 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await page.goto(`/reader?id=${book.source.id}`);
   await page.getByTestId('reader-document-ready').getByRole('button', { name: /^Children: / }).click();
   const inspector = page.getByTestId('inspector-panel');
-  const description = await client.describeLanguage(packageId);
-  const capability = description.capabilities.find(value => value.id === description.annotationCapability);
-  if (!capability) throw new Error('The package names no annotation capability');
+  const capability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
   await inspector.getByRole('button', { name: capability.label, exact: true }).click();
   await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
   await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).first().click();
-  await expect(inspector.getByText(/^Explicit claim: known/)).toBeVisible();
-  await expect(inspector.getByText(/^Assessed state: /)).not.toHaveText(/known$/);
+  const listed = inspector.getByTestId('knowledge-evidence').getByTestId(/^evidence-/);
+  await expect(listed).toHaveCount(1);
+  await expect(listed).toContainText('You said Known');
+  await expect(listed).toContainText('The state comes from this');
+  const checked = await client.evidence({ link: testedLink(validated.encounter).link, after: null });
+  expect(checked.state).toBe('inferred_unknown');
+  expect(checked.items).toMatchObject([{ now: true, what: { kind: 'answered', got: 'wrong', judge: 'check', response: 'did not walk' } }]);
   await page.screenshot({ path: info.outputPath('m11-evidence.png') });
 });

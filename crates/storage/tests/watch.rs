@@ -1,4 +1,4 @@
-use mlearn_core::{ClaimChange, KnowledgeKey, SourceRecord};
+use mlearn_core::SourceRecord;
 use mlearn_storage::{ProfileStore, SourceReader};
 fn source() -> SourceRecord {
     SourceRecord {
@@ -21,55 +21,16 @@ fn source() -> SourceRecord {
     }
 }
 #[test]
-fn exact_resume_and_claim_retry_preserve_untracked_semantics() {
+fn a_source_opened_twice_is_one_source_and_keeps_its_position() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("profile.sqlite3");
-    let key = KnowledgeKey {
-        package_id: "org.mlearn.english".into(),
-        target_id: "wn30:dog:n".into(),
-        capability: "org.mlearn.english:meaning".into(),
-    };
     let mut store = ProfileStore::open(&db).unwrap();
     store.save_source(&source()).unwrap();
     store.save_source(&source()).unwrap();
     assert_eq!(store.recents().unwrap().len(), 1);
-    let initial = store.knowledge(std::slice::from_ref(&key)).unwrap();
-    assert_eq!(initial[0].claim, None);
-    assert_eq!(initial[0].assessed, None);
-    let change = ClaimChange {
-        key: key.clone(),
-        claim: Some(true),
-        command_id: "first".into(),
-    };
-    let receipt = store.change_claim(&change).unwrap();
-    assert_eq!(
-        store.change_claim(&change).unwrap().revision,
-        receipt.revision
-    );
-    assert!(
-        store
-            .change_claim(&ClaimChange {
-                claim: Some(false),
-                ..change.clone()
-            })
-            .is_err()
-    );
     drop(store);
-    let mut reopened = ProfileStore::open(&db).unwrap();
+    let reopened = ProfileStore::open(&db).unwrap();
     assert_eq!(reopened.source("content-sha").unwrap().position_ms, 12345);
-    let projected = reopened.knowledge(std::slice::from_ref(&key)).unwrap();
-    assert_eq!(projected[0].claim, Some(true));
-    assert_eq!(projected[0].assessed, None);
-    reopened
-        .change_claim(&ClaimChange {
-            key: key.clone(),
-            claim: None,
-            command_id: "withdraw".into(),
-        })
-        .unwrap();
-    let projected = reopened.knowledge(&[key]).unwrap();
-    assert_eq!(projected[0].claim, None);
-    assert_eq!(projected[0].assessed, None);
 }
 #[test]
 fn overlapping_cues_keep_their_original_spans_in_a_bounded_window() {

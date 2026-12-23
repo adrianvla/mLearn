@@ -55,18 +55,11 @@ fn refused(runtime: &RuntimeExecutor, command: Value) -> Value {
 fn import_all(runtime: &RuntimeExecutor, preview: &Value, language: Value, package: &str) -> Value {
     let (mut offset, mut totals) = (
         0,
-        json!({"created":0,"reused":0,"updated":0,"reviews":0,"knowledgeAdded":0,"knowledgePresent":0,"issues":[]}),
+        json!({"created":0,"reused":0,"updated":0,"reviews":0,"issues":[]}),
     );
     loop {
         let progress = exchange(runtime, json!({"action":"import","source":preview["source"],"language":language,"packageId":package,"offset":offset}))["progress"].clone();
-        for key in [
-            "created",
-            "reused",
-            "updated",
-            "reviews",
-            "knowledgeAdded",
-            "knowledgePresent",
-        ] {
+        for key in ["created", "reused", "updated", "reviews"] {
             totals[key] =
                 json!(totals[key].as_u64().unwrap() + progress["tally"][key].as_u64().unwrap());
         }
@@ -275,10 +268,7 @@ fn anki_packages_round_trip_identity_history_and_resolve_changes_explicitly() {
         json!({"action":"export","path":apkg,"format":"anki_package"}),
     )["exported"]
         .clone();
-    assert_eq!(
-        exported,
-        json!({"items":2,"media":1,"reviews":2,"knowledge":0})
-    );
+    assert_eq!(exported, json!({"items":2,"media":1,"reviews":2}));
     exchange(
         &runtime,
         json!({"action":"export","path":archive,"format":"mlearn_archive"}),

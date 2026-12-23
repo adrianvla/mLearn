@@ -21,27 +21,16 @@ use std::{
 const START: i64 = 1_735_689_600;
 const ENGLISH: &str = "org.mlearn.english";
 /// What a learner made, by content. Device pairings and installed languages belong to one device.
-const LEARNER: [(&str, &str); 9] = [
-    (
-        "answers",
-        "SELECT id,session_id,encounter_id,active,response,conditions,created_at FROM review_attempts",
-    ),
-    ("observations", "SELECT * FROM review_observations"),
-    ("checked answers", "SELECT * FROM review_captures"),
-    ("sessions", "SELECT id,projection FROM review_sessions"),
+const LEARNER: [(&str, &str); 7] = [
+    ("history", "SELECT id,body FROM event"),
+    ("states", "SELECT link,now,tested FROM state"),
+    ("answers", "SELECT id,t,quality,checked FROM answered"),
+    ("results", "SELECT * FROM result"),
     (
         "schedules",
         "SELECT material_id,probe_id,document FROM review_schedules",
     ),
     ("items", "SELECT id,content,excluded FROM materials"),
-    (
-        "marked words",
-        "SELECT package_id,target_id,capability,claim FROM claims",
-    ),
-    (
-        "imported words",
-        "SELECT origin,format,language,package_id,word,kind,status,at_ms,seen,capability,payload,imported_at FROM knowledge_imports",
-    ),
     ("media", "SELECT id,document FROM authored_media"),
 ];
 
@@ -118,7 +107,7 @@ fn learner(root: &Path) -> BTreeMap<String, (usize, String)> {
 fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
     let db = Connection::open(root.join("profile.sqlite3")).unwrap();
     let tables: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_current','device_withheld','device_pieces','device_imports','profile_restores','plugins')")
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','device_positions','device_pieces','profile_restores','plugins','event','here')")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
@@ -249,7 +238,7 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
     store.review_apply(&submit, at + 20).unwrap();
 }
 
-/// Items with a picture and notes, and twice as many known words, imported from a file.
+/// Items with a picture and notes, imported from a file.
 fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
     let file = directory.join(format!("{name}.zip"));
     let mut zip = zip::ZipWriter::new(fs::File::create(&file).unwrap());
@@ -270,18 +259,10 @@ fn import(app: &RuntimeExecutor, directory: &Path, name: &str, count: usize) {
             "origins": [], "reviews": [],
         }));
     }
-    let words: Vec<Value> = (0..count * 2)
-        .map(|index| {
-            json!({"origin": format!("archive:word:en:{name}-{index}"), "format": "mlearn_archive", "language": "en",
-                "packageId": ENGLISH, "word": format!("{name}{index}"), "kind": "assertion",
-                "status": if index % 3 == 0 { "unknown" } else { "known" }, "atMs": 1000 + index, "seen": 4,
-                "capability": "meaning", "targets": [format!("{name}-target-{index}")], "payload": {"index": index}})
-        })
-        .collect();
     zip.start_file("mlearn-exchange.json", options).unwrap();
     serde_json::to_writer(
         &mut zip,
-        &json!({"format": "mlearn-exchange", "version": 1, "items": items, "knowledge": words}),
+        &json!({"format": "mlearn-exchange", "version": 1, "items": items}),
     )
     .unwrap();
     zip.finish().unwrap();
@@ -337,8 +318,20 @@ fn png(index: u32, name: &str) -> Vec<u8> {
     .concat()
 }
 
-/// Marks real English words Known or Unknown through the package that knows them.
-fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, claim: bool, text: &str) {
+/// Every word that was found in a text and stands for a link.
+fn found_words<'a>(value: &'a Value, words: &mut Vec<&'a Value>) {
+    match value {
+        Value::Object(fields) if fields.contains_key("seen") && !value["link"].is_null() => {
+            words.push(value);
+        }
+        Value::Object(fields) => fields.values().for_each(|field| found_words(field, words)),
+        Value::Array(list) => list.iter().for_each(|one| found_words(one, words)),
+        _ => {}
+    }
+}
+
+/// Says Known or Unknown about the real English words of a text.
+fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, said: &str, text: &str) {
     let book = directory.join(format!("{device}.txt"));
     fs::write(&book, text).unwrap();
     let source = send(
@@ -350,13 +343,18 @@ fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, claim: bool, text
         app,
         json!({"type": "analyze_document", "sourceId": id, "position": null}),
     );
-    let mut count = 0;
-    for known in analysis["batch"]["knowledge"].as_array().unwrap() {
-        let change = json!({"key": known["key"], "claim": claim, "commandId": format!("{device}-mark-{count}")});
-        send(app, json!({"type": "change_claim", "change": change}));
-        count += 1;
+    let mut words = Vec::new();
+    found_words(&analysis["batch"], &mut words);
+    assert!(!words.is_empty());
+    for (count, word) in words.iter().enumerate() {
+        let tap = json!({
+            "commandId": format!("{device}-mark-{count}"), "link": word["link"], "said": said,
+            "at": "reader", "cue": [], "aid": [], "minutesEast": 60,
+            "word": {"packageId": ENGLISH, "expectedRevision": null,
+                "item": word["item"], "seen": word["seen"]},
+        });
+        send(app, json!({"type": "tap", "tap": tap}));
     }
-    assert!(count > 0);
 }
 
 fn devices(app: &RuntimeExecutor, command: Value) -> Value {
@@ -421,7 +419,13 @@ fn main() {
     };
     let (a, b) = (open(&first), open(&second));
     import(&a, directory.path(), "holiday", 130);
-    mark(&a, directory.path(), "a", true, "The children walked home.");
+    mark(
+        &a,
+        directory.path(),
+        "a",
+        "known",
+        "The children walked home.",
+    );
     report(
         "first device after Review and import",
         since,
@@ -451,7 +455,13 @@ fn main() {
         large_practice(&mut store, device, &deck, START + 41_000_000);
         checked(&mut store, device, &deck[30], START + 42_000_000);
     }
-    mark(&b, directory.path(), "b", false, "A river runs quietly.");
+    mark(
+        &b,
+        directory.path(),
+        "b",
+        "unknown",
+        "A river runs quietly.",
+    );
     let since = Instant::now();
     sync(&a, &b, &peer);
     sync(&b, &a, &peer);
@@ -518,9 +528,9 @@ fn main() {
     let restored = learner(&third);
     let known = |root: &Path| {
         let store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
-        let key = deck[0].listed_key(&deck[0].probe.targets[0]).unwrap();
-        let state = store.knowledge(&[key]).unwrap().remove(0);
-        (state.claim, state.assessed, state.status)
+        store
+            .link_states(&[deck[0].probe.targets[0].link.clone()])
+            .unwrap()
     };
     let state = known(&third);
     {
@@ -541,28 +551,17 @@ fn main() {
     let c = open(&third);
     import(&c, directory.path(), "holiday", 130);
     let again = learner(&third);
-    for name in [
-        "items",
-        "media",
-        "media files",
-        "marked words",
-        "imported words",
-    ] {
+    for name in ["items", "media", "media files", "history", "states"] {
         assert_eq!(again[name], restored[name], "{name} after importing again");
     }
     sync(&c, &b, &Value::Null);
     let (on_c, on_b) = (learner(&third), learner(&second));
-    for name in [
-        "answers",
-        "observations",
-        "checked answers",
-        "sessions",
-        "marked words",
-        "imported words",
-    ] {
+    for name in ["history", "states", "answers", "results", "schedules"] {
         assert_eq!(on_c[name], on_b[name], "{name} after pairing again");
     }
-    assert_eq!(on_c["answers"].0, restored["answers"].0 + 1);
+    // The answer and its undo stay; the answer counts no more.
+    assert_eq!(on_c["history"].0, restored["history"].0 + 2);
+    assert_eq!(on_c["answers"], restored["answers"]);
     report("restored device after pairing again", since, &on_c);
 
     // The pictures reach each device in the file the learner imports there too.
@@ -592,24 +591,23 @@ fn main() {
 fn planted_losses(root: &Path, before: &BTreeMap<String, (usize, String)>) {
     let database = root.join("profile.sqlite3");
     let whole = fs::read(&database).unwrap();
-    let first = "(SELECT package_id,target_id,capability FROM claims LIMIT 1)";
     for (loss, change) in [
         (
             "one answer",
-            "DELETE FROM review_attempts WHERE sequence=1".to_owned(),
+            "DELETE FROM event WHERE n=(SELECT min(n) FROM event)",
         ),
         (
-            "one marked word",
-            format!("DELETE FROM claims WHERE (package_id,target_id,capability)={first}"),
+            "one state",
+            "DELETE FROM state WHERE link=(SELECT min(link) FROM state)",
         ),
         (
             "one item",
-            "DELETE FROM materials WHERE id=(SELECT min(id) FROM materials)".to_owned(),
+            "DELETE FROM materials WHERE id=(SELECT min(id) FROM materials)",
         ),
     ] {
         let db = Connection::open(&database).unwrap();
         db.pragma_update(None, "foreign_keys", false).unwrap();
-        assert_eq!(db.execute(&change, []).unwrap(), 1);
+        assert_eq!(db.execute(change, []).unwrap(), 1);
         drop(db);
         assert_ne!(&everything(root), before, "{loss} was not noticed");
         for side in ["-wal", "-shm"] {
@@ -630,7 +628,5 @@ fn planted_losses(root: &Path, before: &BTreeMap<String, (usize, String)>) {
     assert_ne!(&everything(root), before, "one media byte was not noticed");
     fs::write(&picture, bytes).unwrap();
     assert_eq!(&everything(root), before);
-    println!(
-        "planted losses: one answer, one marked word, one item and one media byte were all noticed"
-    );
+    println!("planted losses: one answer, one state, one item and one media byte were all noticed");
 }

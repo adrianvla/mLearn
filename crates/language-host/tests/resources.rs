@@ -1,11 +1,11 @@
 use mlearn_language_host::{
     AssetMap, CompiledPlugin, ExecutionPolicy, Resource, ResourceKind, Resources,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
     Arc,
+    atomic::{AtomicU64, Ordering},
 };
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -133,10 +133,11 @@ fn single_slot_reuses_evicts_and_cancellation_prevents_publication() {
     assert_eq!(a.invoke("test", Value::Null).unwrap(), json!(1));
     let cancelled = Arc::new(AtomicU64::new(0));
     cancelled.fetch_add(1, Ordering::Relaxed);
-    assert!(a
-        .invoke_cancellable("test", Value::Null, cancelled, 0)
-        .unwrap_err()
-        .contains("cancelled"));
+    assert!(
+        a.invoke_cancellable("test", Value::Null, cancelled, 0)
+            .unwrap_err()
+            .contains("cancelled")
+    );
     assert_eq!(a.invoke("test", Value::Null).unwrap(), json!(1));
     let fresh = CompiledPlugin::new(&code, AssetMap::new()).unwrap();
     assert_eq!(fresh.invoke("test", Value::Null).unwrap(), json!(1));
@@ -196,10 +197,12 @@ fn real_sdk_rejects_an_authenticated_but_incompatible_dictionary_identity() {
         ExecutionPolicy::PersistentV1,
     )
     .unwrap();
-    assert!(plugin
-        .invoke("language.describe.v1", Value::Null)
-        .unwrap_err()
-        .contains("pinned resources"));
+    assert!(
+        plugin
+            .invoke("describe", Value::Null)
+            .unwrap_err()
+            .contains("pinned resources")
+    );
 
     // Keep the exact size and parseable dictionary structure, but change its
     // timestamp metadata. Size-only admission must not authorize this variant.
@@ -258,10 +261,12 @@ fn real_sdk_rejects_an_authenticated_but_incompatible_dictionary_identity() {
         ExecutionPolicy::PersistentV1,
     )
     .unwrap();
-    assert!(plugin
-        .invoke("language.describe.v1", Value::Null)
-        .unwrap_err()
-        .contains("pinned resources"));
+    assert!(
+        plugin
+            .invoke("describe", Value::Null)
+            .unwrap_err()
+            .contains("pinned resources")
+    );
 }
 
 #[test]

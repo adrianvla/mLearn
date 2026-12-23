@@ -7,6 +7,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector } from './inspector-knowledge';
+import { colouringAbility, mainLink, named } from './words';
 
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
@@ -105,15 +106,13 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const entries = first.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
     expect(entries).toHaveLength(24);
     expect(first.page.next).not.toBeNull();
-    const language = await client.describeLanguage(packageId);
+    const capability = await colouringAbility(client, packageId);
     await expect(page.getByText(`${first.page.count.toLocaleString('en-US')} entries`, { exact: true })).toBeVisible();
     for (const entry of entries) {
-      const status = entry.capabilities.includes(language.annotationCapability) ? 'untracked' : 'unavailable';
+      const status = entry.main[capability.id] ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
         .getByRole('button', { name: `${entry.summary.headword}: ${status}`, exact: true })).toBeAttached();
     }
-    const capability = language.capabilities.find(item => item.id === language.annotationCapability);
-    if (!capability) throw new Error('Package annotation capability has no label');
 
     // Empty activity entry must return to the retained management workspace too.
     for (const width of [1080, 390]) {
@@ -150,12 +149,12 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const next = second.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
     expect(new Set([...entries, ...next].map(entry => entry.summary.targetId)).size).toBe(48);
     for (const entry of next) {
-      const status = entry.capabilities.includes(language.annotationCapability) ? 'untracked' : 'unavailable';
+      const status = entry.main[capability.id] ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
         .getByRole('button', { name: `${entry.summary.headword}: ${status}`, exact: true })).toBeAttached();
     }
     const inspector = page.getByTestId('inspector-panel');
-    const claimed = next.find(entry => entry.capabilities.includes(capability.id));
+    const claimed = next.find(entry => entry.main[capability.id]);
     if (!claimed) throw new Error('Next page has no target supporting the claimed capability');
     await page.getByTestId(`knowledge-target-${claimed.summary.targetId}`).getByRole('button').click();
     await openKnowledge(inspector);
@@ -166,9 +165,11 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.screenshot({ path: info.outputPath('knowledge-claim-controls.png') });
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
-    await expect(evidence.getByText(/^Explicit claim: known/)).toBeVisible();
-    await expect(evidence.getByText('No recorded Review observations for this capability.', { exact: true })).toBeVisible();
-    await expect(evidence.getByText('Prediction: unavailable', { exact: true })).toBeVisible();
+    const events = evidence.getByTestId(/^evidence-/);
+    await expect(evidence.getByText('Now: Known', { exact: true })).toBeVisible();
+    await expect(events).toHaveCount(1);
+    await expect(events).toContainText('You said Known');
+    await expect(events).toContainText('The state comes from this');
     // Only receipt delivery fails or is held. Successful pages still come from
     // the real SQLite owner; one stopped receipt cannot block its replacement.
     let failEvidence = true;
@@ -180,7 +181,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.route(`${backend.url}/invoke`, async route => {
       const request = route.request().postDataJSON();
       if (typeof request.args?.request !== 'string'
-        || JSON.parse(request.args.request).type !== 'knowledge_evidence') {
+        || JSON.parse(request.args.request).type !== 'evidence') {
         await route.continue(); return;
       }
       if (failEvidence) {
@@ -205,18 +206,23 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await admitted;
       await evidence.getByRole('button', { name: 'Stop loading evidence', exact: true }).click();
       await page.screenshot({ path: info.outputPath('knowledge-evidence-stopped.png') });
-      await client.changeClaim(client.prepareClaim({
-        packageId, targetId: claimed.summary.targetId, capability: capability.id,
-      }, false));
+      const word = named(packageId, claimed.summary.targetId);
+      await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), capability.id), 'unknown', []));
       await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-      await expect(evidence.getByText(/^Explicit claim: unknown/)).toBeVisible();
+      await expect(evidence.getByText('Now: Unknown', { exact: true })).toBeVisible();
+      await expect(events).toHaveCount(2);
+      await expect(events.first()).toContainText('You said Unknown');
+      await expect(events.first()).toContainText('The state comes from this');
+      await expect(events.last()).toContainText('You said Known');
+      await expect(events.last()).not.toContainText('The state comes from this');
       const delivered = page.waitForResponse(response => response.url() === `${backend.url}/invoke`
         && typeof response.request().postDataJSON().args?.request === 'string'
-        && JSON.parse(response.request().postDataJSON().args.request).type === 'knowledge_evidence');
+        && JSON.parse(response.request().postDataJSON().args.request).type === 'evidence');
       release();
       await (await delivered).finished();
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      await expect(evidence.getByText(/^Explicit claim: unknown/)).toBeVisible();
+      await expect(evidence.getByText('Now: Unknown', { exact: true })).toBeVisible();
+      await expect(events).toHaveCount(2);
     } finally {
       release();
       await page.unroute(`${backend.url}/invoke`);
@@ -229,7 +235,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await closeInspector(page);
     await expect(page.getByRole('heading', { name: 'Knowledge', exact: true })).toBeFocused();
     await expect(page.getByRole('button', { name: 'First page', exact: true })).toBeDisabled();
-    const target = entries.find(entry => entry.capabilities.includes(capability.id));
+    const target = entries.find(entry => entry.main[capability.id]);
     if (!target) throw new Error('First page has no target supporting the captured capability');
     const word = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
       .getByRole('button', { name: `${target.summary.headword}: untracked`, exact: true });
@@ -277,7 +283,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         await page.route(`${backend.url}/invoke`, async route => {
           const payload = route.request().postDataJSON();
           const request = typeof payload.args?.request === 'string' ? JSON.parse(payload.args.request) : null;
-          if (request?.type === 'inspect_target') await lookup;
+          if (request?.type === 'look_up') await lookup;
           await route.continue();
         });
       }
@@ -460,7 +466,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.setViewportSize({ width: 1080, height: 900 });
     await page.goto('/knowledge');
     const known = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
-      .getByRole('button', { name: `${target.summary.headword}: claimed known`, exact: true });
+      .getByRole('button', { name: `${target.summary.headword}: known`, exact: true });
     await expect(known).toBeVisible();
     await page.screenshot({ path: info.outputPath('knowledge-desktop.png') });
     await page.setViewportSize({ width: 390, height: 844 });

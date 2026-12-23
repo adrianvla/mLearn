@@ -64,7 +64,7 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   const pull = () => act('pull', async () => {
     let offset: number | null = 0;
     let tally: ExchangeTally = {
-      created: 0, reused: 0, updated: 0, reviews: 0, knowledgeAdded: 0, knowledgePresent: 0, issues: [],
+      created: 0, reused: 0, updated: 0, reviews: 0, issues: [],
     };
     while (offset !== null) {
       const progress = await client.pullAnki(packageId, offset);

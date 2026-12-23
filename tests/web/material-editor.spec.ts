@@ -22,7 +22,7 @@ const sourceWindow: SourceWindow = {
   source: { id: 'source', title: 'Source', mediaPath: 'fixture.mp4', mediaRevision: 'media',
     subtitlePath: 'fixture.srt', subtitleRevision: 'subtitles', packageId: 'package', packageVersion: '1',
     positionMs: 1000, durationMs: 10_000, subtitleOffsetMs: 0, subtitleOffsetRevision: 0,
-    playbackRate: 1, inspectionTrigger: 'click', subtitleLimitations: [] },
+    playbackRate: 1, inspectionTrigger: 'click', subtitleLimitations: [], audioTrack: null },
   cues: [], totalCues: 0,
 };
 declare global {
@@ -103,7 +103,7 @@ async function start(page: Page, selected = '', failOpen = false, withMedia = fa
           switch (request.type) {
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: {
               protocolVersion: 1, revision: 1, theme, installedPlugins: [
-                { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['text.analyze.v1'] },
+                { id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] },
               ], availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true,
             } });
             case 'collection':

@@ -269,7 +269,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'conversation', result: { kind: 'provider_settings',
                 settings: { revision: 0, endpoint: '', model: '', sessionCredentialReady: false } } });
             case 'snapshot': return JSON.stringify({ type: 'snapshot', snapshot: { protocolVersion: 1, revision: 1, theme,
-              installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['text.analyze.v1'] }],
+              installedPlugins: [{ id: 'package', version: '1', displayName: 'Fixture language', capabilities: ['describe', 'links', 'read', 'ask', 'check'] }],
               availablePlugins: [], codePolicy: 'desktop', catalogConfigured: true } });
             case 'recent_sources': return JSON.stringify({ type: 'sources', sources: [] });
             case 'recent_documents': return JSON.stringify({ type: 'documents', sources: [source.source] });
@@ -308,7 +308,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               sourceId: source.source.id, contentRevision: source.source.contentRevision,
               parserRevision: source.source.parserRevision, packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
               blocks: source.blocks.map(block => ({ resource: block.resource, blockId: block.id, start: 0, text: block.text, tokens: [] })),
-              knowledge: [], annotations: [],
+              annotations: [],
             } }); }
             case 'document_contents': return JSON.stringify({ type: 'document_contents', page: {
               sourceId: source.source.id, parserRevision: source.source.parserRevision, nextOffset: null,
@@ -376,28 +376,35 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               if (!original) throw new Error('Missing immutable recognition');
               const ids = request.regionIds;
               if (!Array.isArray(ids)) throw new Error('Missing bounded original regions');
+              const found = (item: string) => ({ item, seen: [], link: `${item}/reading>sound` });
               const selected = original.regions.filter(region => ids.includes(region.id));
               const regions = selected.map(region => ({ regionId: region.id, text: region.text,
                 tokens: orientation && region.id === 'line-0' ? [
-                  { start: 0, end: 9, text: '日本語', targets: ['first-word'] },
-                  { start: 9, end: 12, text: 'を', targets: [] },
-                  { start: 12, end: 18, text: '読む', targets: ['last-word'] },
-                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, targets: [region.id] }] }));
+                  { start: 0, end: 9, text: '日本語', words: [found('first-word')] },
+                  { start: 9, end: 12, text: 'を', words: [] },
+                  { start: 12, end: 18, text: '読む', words: [found('last-word')] },
+                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, words: [found(region.id)] }] }));
               return JSON.stringify({ type: 'ocr_analysis', batch: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
                 resourceId: original.resourceId, ocrRevision: original.ocrRevision, packageId: 'package', packageVersion: '1',
-                packageRevision: 'a'.repeat(64), regions, knowledge: [],
-                annotations: regions.flatMap(region => region.tokens.filter(token => token.targets.length)
+                packageRevision: 'a'.repeat(64), regions,
+                annotations: regions.flatMap(region => region.tokens.filter(token => token.words.length)
                   .map(token => ({ regionId: region.regionId, tokenStart: token.start, status }))) } });
             }
-            case 'inspect_target': return JSON.stringify({ type: 'entry', packageVersion: '1', packageRevision: 'a'.repeat(64),
-              entry: { targetId: 'line-0', headword: '東京', reading: 'とうきょう', partOfSpeech: 'noun', definition: 'Tokyo',
-                summary: 'Tokyo', senses: withSenses === 'one' ? [
+            case 'describe_language': return JSON.stringify({ type: 'language', description: {
+              language: 'fixture', label: 'Fixture language', attribution: 'Fixture dictionary',
+              channels: [{ id: 'text', label: 'Text', unit: 'text' }], situations: [],
+              kinds: [{ id: 'spoken', label: 'Reading', ends: [{ end: 'form', label: 'Form' }, { end: 'sound', label: 'Sound' }] }],
+              abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
+            case 'look_up': return JSON.stringify({ type: 'word', word: {
+              packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [],
+              item: { item: 'line-0', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
+                links: [{ link: 'line-0/reading', kind: 'spoken', ends: {} }], main: { reading: 'line-0/reading>sound' },
+                senses: withSenses === 'one' ? [
                   { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
                 ] : withSenses ? [
                   { heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] },
                   { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
-                ] : null, attribution: 'Fixture dictionary', capabilities: [{ id: 'reading', label: 'Reading' }] },
-              knowledge: { projections: [], claim: 'untracked' } });
+                ] : [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
                 summary: { targetId, headword: '東京', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
@@ -441,8 +448,8 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   probeContractVersion: 1, direction: 'written', cue: '東京', answer: null, source: start.mode.items[0].source,
                   requiredMedia: null, supplied: [], correction: false,
                   targets: [{ id: 'meaning', label: 'Meaning', mnemonic: null,
-                    key: { packageId: 'package', targetId: start.mode.items[0].targetId, capability: 'package:meaning' } }],
-                  task: { revision: 1, responseSpec: { kind: 'self_report' },
+                    link: `${start.mode.items[0].targetId}/meaning>sense`, ability: 'package:meaning' }],
+                  task: { responseSpec: { kind: 'self_report' },
                     attribution: 'Fixture package', limitations: 'Recall only' },
                   conditions: { revealed: false, exposureCount: 1, assistance: ['source'], delivery: 'not_required' },
                 } };
@@ -575,12 +582,12 @@ test(`Reader chrome preserves the dark reference materials at ${width}px @reader
 }
 
 for (const width of [1080, 390]) {
-for (const status of ['claimed_known', 'claimed_unknown']) {
+for (const [status, spoken] of [['known', 'known'], ['unknown', 'unknown'], ['inferred_known', 'known?'], ['inferred_unknown', 'unknown?']] as const) {
 test(`original image hit areas preserve publisher pixels for ${status} at ${width} @reader`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page, false, null, false, false, initialTheme, status);
   const word = page.locator('[data-ocr-region="line-0"]').getByRole('button');
-  await expect(word).toHaveAccessibleName(`東京: ${status.replaceAll('_', ' ')}`);
+  await expect(word).toHaveAccessibleName(`東京: ${spoken}`);
   await page.screenshot({ path: testInfo.outputPath('original-image-annotation.png') });
   // Transparent descendants alone do not suppress a button's own underline.
   await expect(word).toHaveCSS('color', 'rgba(0, 0, 0, 0)');

@@ -1,9 +1,9 @@
 //! Optional relay route for paired devices: a mailbox per direction holding sealed journal
 //! batches. The relay (tools/sync-relay.mjs) sees mailbox identifiers and opaque blobs only;
 //! the mailbox identifier and key both derive from the pairing secret it never learns.
-use crate::devices::{Profile, admit_held_claims, invalid, profile, receive};
+use crate::devices::{Profile, invalid, profile, receive};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mlearn_storage::{device_message_current, device_messages};
+use mlearn_storage::device_messages;
 use ring::{
     aead,
     rand::{SecureRandom, SystemRandom},
@@ -22,8 +22,6 @@ const RATE_RETRIES: usize = 5;
 /// An entry in more messages than this does not fit a mailbox. The direct route, which keeps its
 /// own position, carries it.
 const MESSAGES: usize = 200;
-/// The largest number the relay accepts: every message of a mailbox.
-const ALL: u64 = (1 << 53) - 1;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -141,7 +139,7 @@ impl Mailbox {
         Ok(STANDARD.encode([nonce.as_slice(), bytes.as_slice()].concat()))
     }
 
-    fn open(&self, blob: &str) -> io::Result<(Vec<Value>, bool)> {
+    fn open(&self, blob: &str) -> io::Result<Vec<Value>> {
         let mut bytes = STANDARD.decode(blob).map_err(|_| invalid())?;
         if bytes.len() < 12 + aead::CHACHA20_POLY1305.tag_len() {
             return Err(invalid());
@@ -156,7 +154,7 @@ impl Mailbox {
         if batch.len() > BATCH_ENTRIES {
             return Err(invalid());
         }
-        Ok((batch, device_message_current(plain)))
+        Ok(batch)
     }
 }
 
@@ -176,7 +174,7 @@ pub(crate) fn sync(runtime: &Profile, address: &str) -> io::Result<()> {
     outcome
 }
 
-/// Reads before it posts, so two full mailboxes empty each other and a peer's version is known.
+/// Reads before it posts, so two full mailboxes empty each other.
 fn exchange(runtime: &Profile, relay: &mut Relay, peer: &str) -> io::Result<()> {
     let (secret, joined) = profile(runtime)?
         .store
@@ -185,7 +183,6 @@ fn exchange(runtime: &Profile, relay: &mut Relay, peer: &str) -> io::Result<()> 
     let outbox = mailbox(&secret, joined)?;
     let inbox = mailbox(&secret, !joined)?;
     collect(runtime, relay, peer, &inbox)?;
-    admit_held_claims(runtime)?;
     if post(runtime, relay, peer, &outbox)? {
         profile(runtime)?
             .store
@@ -209,17 +206,13 @@ fn collect(runtime: &Profile, relay: &mut Relay, peer: &str, inbox: &Mailbox) ->
         for item in &items {
             // One that cannot be read now never can be. The direct route has its own position and
             // brings what was in it.
-            let Ok((batch, current)) = inbox.open(&item.blob) else {
+            let Ok(batch) = inbox.open(&item.blob) else {
                 eprintln!("An unreadable relay message was skipped");
                 continue;
             };
             for value in &batch {
                 receive(runtime, peer, value)?;
             }
-            profile(runtime)?
-                .store
-                .set_device_current(peer, current)
-                .map_err(io::Error::other)?;
         }
         clear(relay, inbox, last)?;
     }
@@ -239,24 +232,10 @@ fn clear(relay: &mut Relay, mailbox: &Mailbox, through: u64) -> io::Result<()> {
 
 /// False when the mailbox is full: the other device has to read it first.
 fn post(runtime: &Profile, relay: &mut Relay, peer: &str, outbox: &Mailbox) -> io::Result<bool> {
-    let restart = profile(runtime)?
-        .store
-        .relay_restarts(peer)
-        .map_err(io::Error::other)?;
-    if restart {
-        clear(relay, outbox, ALL)?;
-        profile(runtime)?
-            .store
-            .restart_relay(peer)
-            .map_err(io::Error::other)?;
-    }
     for _ in 0..ROUNDS {
         let (end, batch) = {
             let store = &profile(runtime)?.store;
-            let current = store.device_current(peer).map_err(io::Error::other)?;
-            store
-                .device_batch(peer, true, current)
-                .map_err(io::Error::other)?
+            store.device_batch(peer, true).map_err(io::Error::other)?
         };
         if batch.is_empty() {
             break;
@@ -303,7 +282,7 @@ mod tests {
         let blob = outbox.seal(serde_json::to_vec(&[&entry]).unwrap()).unwrap();
         assert_eq!(
             mailbox(&secret, true).unwrap().open(&blob).unwrap(),
-            (vec![serde_json::to_value(entry).unwrap()], false)
+            vec![serde_json::to_value(entry).unwrap()]
         );
         assert!(inbox.open(&blob).is_err(), "opened in the other direction");
         assert!(

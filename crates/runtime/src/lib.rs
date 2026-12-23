@@ -23,7 +23,6 @@ mod exchange;
 mod exchange_anki;
 mod exchange_archive;
 mod exchange_export;
-mod exchange_knowledge;
 mod exchange_source;
 mod exchange_write;
 mod execution;

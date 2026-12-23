@@ -46,9 +46,7 @@ function OptionEvidence({ option, dailyMinutes }: {
     { label: 'Skill', value: `${option.capabilityLabel} · ${option.direction} cue` },
     { label: 'Evidence', value: `${prediction.measurements} independent ${prediction.measurements === 1 ? 'response' : 'responses'}` },
     { label: 'Fluent estimate', testID: 'decision-estimate',
-      value: `${percent(prediction.chance)} · plausible range ${percent(prediction.lower)}–${percent(prediction.upper)}` },
-    { label: 'History', value: prediction.history === 'recent_only' ? 'Recent responses only; older ones couldn’t be replayed'
-      : prediction.history === 'compatible_checkpoint' ? 'Continued from the saved estimate' : 'Rebuilt from retained responses' });
+      value: `${percent(prediction.chance)} · plausible range ${percent(prediction.lower)}–${percent(prediction.upper)}` });
   else if (option.action.kind === 'diagnose') facts.push(
     ...option.capabilityLabel ? [{ label: 'Skill', value: option.capabilityLabel }] : [],
     { label: 'Evidence', value: 'No independent response yet' });

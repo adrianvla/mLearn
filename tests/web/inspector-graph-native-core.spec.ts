@@ -5,8 +5,9 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector } from './inspector-knowledge';
+import { colouringAbility, mainLink, named, stateOf } from './words';
 
-test('Inspector graph refreshes native claims without transferring Knowledge or losing its source @inspector @knowledge @material @reader', async ({ page }, info) => {
+test('Inspector related words refresh native states without transferring Knowledge or losing its source @inspector @knowledge @material @reader', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({
     profile: info.outputPath('native-profile'),
@@ -15,7 +16,7 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
   const packageId = 'org.mlearn.english';
   try {
     // Given an actual package analysis, source-selected Inspector and saved
-    // Material, not a fabricated graph or a renderer-owned Knowledge fixture.
+    // Material, not fabricated relations or a renderer-owned Knowledge fixture.
     await attachRuntimeBrowserQa(page, backend.url);
     await page.goto('/');
     await page.getByRole('button', { name: 'Get language packages', exact: true }).click();
@@ -35,37 +36,37 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     expect(materials.items).toHaveLength(1);
     const targetId = materials.items[0].content.targetId;
     if (!targetId) throw new Error('Native capture did not retain its inspected target');
-    const description = await client.describeLanguage(packageId);
-    const capability = description.capabilities.find(value => value.id === description.annotationCapability);
-    if (!capability) throw new Error('Native package has no annotation capability label');
-    const root = await client.inspectTarget(packageId, targetId, null);
-    const first = await client.graphNeighborhood({
-      packageId, targetId, expectedRevision: root.packageRevision, after: null,
-    });
-    expect(first.connections).toHaveLength(16);
+    expect(targetId).toBe('wordnet:run');
+    const capability = await colouringAbility(client, packageId);
+    const word = named(packageId, targetId);
+    const root = await client.lookUp(word);
+    const link = mainLink(root, capability.id);
+    const first = await client.related({ word, after: null });
     expect(first.next).not.toBeNull();
-    const related = first.connections.find(value => value.entity.targetId !== null
-      && value.entity.targetId !== targetId);
-    if (!related?.entity.targetId) throw new Error('Native graph has no distinct inspectable target');
+    const bridge = first.bridges[0];
+    const near = first.related.find(({ item }) => item.links.some(value => bridge.to.startsWith(`${value.link}>`)));
+    const other = first.related.find(({ item }) => item.item !== near?.item.item);
+    if (!near || !other) throw new Error('The first page needs two related words');
+    const nearWord = named(packageId, near.item.item);
+    const reasons = first.bridges.filter(value => value.to === bridge.to).length;
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
     await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
-    const graph = inspector.getByTestId('graph-details');
-    await expect(graph.getByTestId('graph-relation')).toHaveCount(first.connections.length);
+    const graph = inspector.getByTestId('related-details');
+    await expect(graph.getByTestId('related-item')).toHaveCount(first.bridges.length);
+    await expect(graph.getByTestId('related-reason').first()).toContainText(bridge.label);
+    await expect(graph.getByText('Known', { exact: true })).toHaveCount(0);
 
-    // When the same Inspector commits a real claim, its already-open graph
-    // must refresh automatically, rather than keeping its earlier native page.
+    // When the same Inspector saves a tap, its already-open related words are
+    // read again, so what was said about one of them elsewhere shows as well.
+    await client.tap(client.prepareTap(nearWord, bridge.to, 'known', []));
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
-    const changed = await client.graphNeighborhood({
-      packageId, targetId, expectedRevision: root.packageRevision, after: null,
-    });
-    expect(changed.knowledge.find(value => value.key.targetId === targetId
-      && value.key.capability === capability.id)?.claim).toBe(true);
-    expect(changed.knowledge.filter(value => value.key.targetId !== targetId)
-      .every(value => value.claim === null)).toBe(true);
+    await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
+    const changed = await client.related({ word, after: null });
+    expect(changed.word.states).toEqual([{ link, state: 'known' }]);
+    expect(changed.related.flatMap(({ states }) => states)).toEqual([{ link: bridge.to, state: 'known' }]);
     await openKnowledge(inspector);
 
     // Delay only a real native receipt. Stop must cancel that exact handle,
@@ -80,10 +81,10 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     await page.route(`${backend.url}/invoke`, async route => {
       const invocation = route.request().postDataJSON();
       if (!holdGraph || invocation.command !== 'execute_bounded_read'
-        || JSON.parse(invocation.args.request).type !== 'graph_neighborhood') {
+        || JSON.parse(invocation.args.request).type !== 'related') {
         await route.continue(); return;
       }
-      if (typeof invocation.args.id !== 'string') throw new Error('Graph read has no native handle');
+      if (typeof invocation.args.id !== 'string') throw new Error('Related read has no native handle');
       holdGraph = false; heldId = invocation.args.id;
       const response = await route.fetch();
       entered(); await held; await route.fulfill({ response });
@@ -101,27 +102,23 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
       await graph.getByRole('button', { name: 'Stop loading relations', exact: true }).click();
       expect((await cancelled).ok()).toBe(true);
       await expect(graph.getByText('Related-entity loading stopped.', { exact: true })).toBeVisible();
-      await expect(graph.getByTestId('graph-relation')).toHaveCount(first.connections.length);
+      await expect(graph.getByTestId('related-item')).toHaveCount(first.bridges.length);
       expect(new URL(page.url()).searchParams.get('id')).toBe(document.source.id);
       expect((await client.resumeDocument(document.source.id)).source.id).toBe(document.source.id);
       await page.screenshot({ path: info.outputPath('graph-native-stopped-1080.png') });
       await page.setViewportSize({ width: 390, height: 900 });
       await page.screenshot({ path: info.outputPath('graph-native-stopped-390.png') });
       await page.setViewportSize({ width: 1080, height: 900 });
-      await client.changeClaim(client.prepareClaim({
-        packageId, targetId, capability: capability.id,
-      }, false));
+      await client.tap(client.prepareTap(nearWord, bridge.to, 'unknown', []));
       await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
       await expect(graph.getByRole('button', { name: 'Stop loading relations', exact: true })).toHaveCount(0);
-      await expect(graph.getByText(`${capability.label}: Unknown`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText('Unknown', { exact: true })).toHaveCount(reasons);
       release();
       await completion;
-      await expect(graph.getByText(`${capability.label}: Unknown`, { exact: true })).toHaveCount(1);
-      await client.changeClaim(client.prepareClaim({
-        packageId, targetId, capability: capability.id,
-      }, true));
+      await expect(graph.getByText('Unknown', { exact: true })).toHaveCount(reasons);
+      await client.tap(client.prepareTap(nearWord, bridge.to, 'known', []));
       await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
-      await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     } finally {
       release();
       await completion;
@@ -129,23 +126,22 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     }
 
     // Then deeper inspection and Return preserve the source/active target
-    // distinction, and restarting the native host retains only the root claim.
+    // distinction, and restarting the native host retains only what was said.
     await graph.getByRole('button', {
-      name: `Inspect ${related.entity.label} target ${related.entity.targetId}`, exact: true,
+      name: `Inspect ${other.item.shown[0].v}`, exact: true,
     }).first().click();
     await expect(inspector.getByRole('button', { name: 'Return to source entry', exact: true })).toBeFocused();
     await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
     await expect(inspector.getByText('Source selection: run', { exact: true })).toBeVisible();
     await inspector.getByRole('button', { name: 'Return to source entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
-    await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
+    await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     await closeInspector(page);
     await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^run:/ })).toBeFocused();
     await backend.crashRestart();
-    const reopened = await client.inspectTarget(packageId, targetId, root.packageRevision);
-    expect(reopened.knowledge.projections.find(value => value.key.capability === capability.id)?.claim).toBe(true);
-    const sibling = await client.inspectTarget(packageId, related.entity.targetId, root.packageRevision);
-    expect(sibling.knowledge.projections.every(value => value.claim === null)).toBe(true);
+    expect(stateOf(await client.lookUp(word), link)).toBe('known');
+    expect((await client.lookUp(nearWord)).states).toEqual([{ link: bridge.to, state: 'known' }]);
+    expect((await client.lookUp(named(packageId, other.item.item))).states).toEqual([]);
     expect((await client.materials({
       after: null, query: '', sourceId: document.source.id, includeExcluded: true,
     })).items[0].content).toMatchObject({
@@ -154,18 +150,18 @@ test('Inspector graph refreshes native claims without transferring Knowledge or 
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto(`/reader?id=${document.source.id}`);
-      await page.getByTestId('reader-document-ready').getByRole('button', { name: `run: ${reopened.knowledge.claim}`, exact: true }).click();
+      await page.getByTestId('reader-document-ready').getByRole('button', { name: 'run: known', exact: true }).click();
       await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
       await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
-      await expect(graph.getByText(`${capability.label}: Known`, { exact: true })).toHaveCount(1);
+      await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await graph.evaluate(element => element.scrollIntoView({ block: 'start' }));
         await expect(graph.getByRole('button', { name: 'Graph sources', exact: true })).toBeInViewport();
-        await expect(graph.getByText(`Entity: ${first.entity.id}`, { exact: false })).toHaveCount(0);
+        await expect(graph.getByText(root.item.attribution, { exact: true })).toHaveCount(0);
         await page.screenshot({ path: info.outputPath(`graph-${theme.id}-${width}-top.png`) });
         await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
-        const identity = graph.getByText(`Entity: ${first.entity.id}`, { exact: false });
+        const identity = graph.getByText(root.item.attribution, { exact: true }).first();
         await identity.scrollIntoViewIfNeeded();
         await expect(identity).toBeVisible();
         await page.screenshot({ path: info.outputPath(`graph-${theme.id}-${width}-sources.png`) });
@@ -233,11 +229,9 @@ test('packaged characters retain their identity from Knowledge through Material 
       body: JSON.stringify({ packageId, preparationMs: performance.now() - preparationStarted }),
       contentType: 'application/json',
     });
-    const bridge = await client.inspectTarget(packageId, targetId, null);
-    const nativeGraph = await client.graphNeighborhood({
-      packageId, targetId: bridge.entry.targetId, expectedRevision: bridge.packageRevision, after: null,
-    });
-    expect(nativeGraph.connections.length).toBeGreaterThan(0);
+    const character = await client.lookUp(named(packageId, targetId));
+    const near = await client.related({ word: named(packageId, targetId), after: null });
+    expect(near.bridges.length).toBeGreaterThan(0);
 
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
@@ -259,16 +253,15 @@ test('packaged characters retain their identity from Knowledge through Material 
         const inspector = page.getByTestId('inspector-panel');
         await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
         await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
-        const graph = inspector.getByTestId('graph-details');
-        await expect(graph.getByTestId('graph-relation')).toHaveCount(nativeGraph.connections.length);
-        await expect(graph.getByRole('button', { name: /^Inspect / })).toHaveCount(
-          nativeGraph.connections.filter(value => value.entity.targetId !== null).length,
-        );
-        await graph.getByTestId('graph-relation').first().scrollIntoViewIfNeeded();
+        const graph = inspector.getByTestId('related-details');
+        await expect(graph.getByTestId('related-item')).toHaveCount(near.bridges.length);
+        await expect(graph.getByText('Strokes: 16', { exact: true }).first()).toBeVisible();
+        await expect(graph.getByRole('button', { name: /^Inspect / })).toHaveCount(near.bridges.length);
+        await graph.getByTestId('related-item').first().scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-graph.png`) });
         await graph.evaluate(element => element.scrollIntoView({ block: 'start' }));
         await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
-        await expect(graph.getByText(`Entity: ${nativeGraph.entity.id}`, { exact: false })).toBeVisible();
+        await expect(graph.getByText(character.item.attribution, { exact: true }).first()).toBeVisible();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-sources.png`) });
         await closeInspector(page);
         await expect(trigger).toBeFocused();
@@ -315,7 +308,8 @@ test('packaged characters retain their identity from Knowledge through Material 
     expect(session.encounter.materialId).toBe(material.id);
     expect(session.encounter.packageId).toBe(packageId);
     expect(session.encounter.source).toBeNull();
-    expect(session.encounter.targets.some(value => value.key?.targetId === targetId)).toBe(true);
+    expect(session.encounter.targets.some(value => value.ability !== null
+      && character.item.links.some(({ link }) => value.link.startsWith(`${link}>`)))).toBe(true);
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     await expect(page.getByTestId('review-cue')).toContainText('橋');
@@ -332,8 +326,7 @@ test('packaged characters retain their identity from Knowledge through Material 
       throw new Error('Resumed character Review did not retain its Material encounter');
     expect(resumed.encounter.id).toBe(session.encounter.id);
     expect(resumed.encounter.materialId).toBe(material.id);
-    expect((await client.inspectTarget(packageId, targetId, null)).knowledge.projections
-      .every(value => value.claim === null)).toBe(true);
+    expect((await client.lookUp(named(packageId, targetId))).states).toEqual([]);
     expect(backend.metadata().providerRequests).toBe(0);
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByText('Review paused', { exact: true })).toBeVisible();

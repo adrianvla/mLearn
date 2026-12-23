@@ -49,7 +49,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
   const [checking, setChecking] = useState(false);
   const checkingRef = useRef(false);
   const status = install.status;
-  const installedLanguages = snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1'));
+  const installedLanguages = snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
   const active = status?.phase === 'downloading' || status?.phase === 'validating';
   const retryable = status?.phase === 'failed' || status?.phase === 'cancelled';
   const packageName = catalog.find(plugin => plugin.id === install.command?.pluginId)?.displayName
@@ -61,7 +61,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
     checkingRef.current = true;
     setChecking(true);
     try {
-      setCatalog((await client.availablePackages()).filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
+      setCatalog((await client.availablePackages()).filter(plugin => plugin.capabilities.includes('read')));
       setCatalogError(null);
     } catch (cause: unknown) {
       setCatalogError(failure(cause, 'Available language packages couldn’t be checked.'));

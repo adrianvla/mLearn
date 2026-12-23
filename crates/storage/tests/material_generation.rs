@@ -134,12 +134,8 @@ fn partial_generation_collects_only_literal_utf8_occurrences_and_retry_keeps_ori
         0
     );
     assert_eq!(
-        db.query_row::<u32, _, _>(
-            "SELECT revision FROM knowledge_revision WHERE id=1",
-            [],
-            |row| row.get(0)
-        )
-        .unwrap(),
+        db.query_row::<u32, _, _>("SELECT count(*) FROM event", [], |row| row.get(0))
+            .unwrap(),
         0
     );
     assert_eq!(

@@ -356,28 +356,6 @@ impl Runtime {
             }
             Request::LookUp { word } => self.prepare_look_up(&word, cancellation),
             Request::Tap { tap } => self.prepare_tap(tap),
-            Request::InspectTarget {
-                package_id,
-                target_id,
-                expected_revision,
-            } => {
-                let package = self
-                    .installed
-                    .get(&package_id)
-                    .ok_or_else(|| Failure::Operation("Language package unavailable".into()))?;
-                if let Some(revision) = expected_revision
-                    && package.revision()? != revision
-                {
-                    return Err(Failure::Operation(
-                        "Language package changed; inspect the current source again".into(),
-                    ));
-                }
-                self.language_work(
-                    &package_id,
-                    LanguageAction::Inspect { target_id },
-                    cancellation,
-                )
-            }
             Request::PrepareSourcePractice {
                 package_id,
                 package_revision,
@@ -496,14 +474,6 @@ impl Runtime {
                     cancellation,
                 )
             }
-            Request::ChangeClaim { change } => {
-                let package_id = change.key.package_id.clone();
-                self.language_work(
-                    &package_id,
-                    LanguageAction::Claim(change, None),
-                    Cancellation::durable(),
-                )
-            }
             Request::InvokePlugin {
                 plugin_id,
                 capability,
@@ -599,7 +569,6 @@ impl Runtime {
             | Request::SetAudioTrack { .. }
             | Request::SetInspectionTrigger { .. }
             | Request::SavePosition { .. }
-            | Request::Knowledge { .. }
             | Request::Evidence { .. }
             | Request::SaveTheme { .. }
             | Request::SaveInlineLevelScale { .. }

@@ -1,6 +1,9 @@
 #[path = "support/review.rs"]
 mod support;
-use mlearn_core::*;
+use mlearn_core::{
+    history::{Got, Judge, KnowledgeState},
+    *,
+};
 use mlearn_storage::ProfileStore;
 use support::*;
 
@@ -109,14 +112,8 @@ fn capture_resumes_private_raw_input_and_retry_without_creating_an_attempt() {
     );
     assert_eq!(saved.feedback, None);
     assert!(!saved.conditions.revealed);
-    let evidence = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("meaning"),
-            after: None,
-        })
-        .unwrap();
-    assert!(evidence.observations.is_empty());
-    assert_eq!(evidence.projection.assessed, None);
+    assert!(evidence(&store, "meaning").is_empty());
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
     assert!(
         store
             .review_capture_admission(&ReviewCommand::CaptureResponse {
@@ -188,21 +185,17 @@ fn validated_rows_not_retrospective_grades_own_assessment_and_correction() {
         )
         .unwrap();
     // Then the same immutable validation still owns each single active observation.
-    for (capability, assessed) in [("meaning", true), ("reading", false)] {
-        let evidence = store
-            .knowledge_evidence(&KnowledgeEvidenceQuery {
-                key: key(capability),
-                after: None,
-            })
-            .unwrap();
-        assert_eq!(evidence.projection.assessed, Some(assessed));
-        assert_eq!(evidence.observations.len(), 1);
-        assert!(evidence.observations[0].active);
-        assert_eq!(
-            evidence.observations[0].grade.quality,
-            Some(AttemptQuality::Missed)
+    for (ability, checked, shown) in [
+        ("meaning", Got::Right, KnowledgeState::InferredKnown),
+        ("reading", Got::Wrong, KnowledgeState::InferredUnknown),
+    ] {
+        assert_eq!(state(&store, ability), shown);
+        let found = evidence(&store, ability);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].corrected && !found[0].undone);
+        assert!(
+            matches!(&found[0].what, Told::Answered { got, judge: Judge::Check, .. } if *got == checked)
         );
-        assert!(evidence.observations[0].capture.is_some());
     }
     assert!(
         store
@@ -256,19 +249,10 @@ fn revealing_before_capture_keeps_accepted_answers_unassessed() {
         )
         .unwrap();
     // Then the accepted result is inspectable but cannot become cold success.
-    let evidence = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("meaning"),
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(evidence.projection.assessed, None);
-    let capture = evidence.observations[0].capture.as_ref().unwrap();
-    assert!(capture.conditions.revealed);
-    assert_eq!(
-        capture.feedback.as_ref().unwrap().parts[0].got,
-        history::Got::Right
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
+    let found = evidence(&store, "meaning");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].what, Told::Given);
 }
 
 #[test]
@@ -295,13 +279,7 @@ fn captured_unrated_response_closes_unanswered_disclosure_between_sessions() {
             120,
         )
         .unwrap();
-    let evidence = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("meaning"),
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(evidence.projection.assessed, Some(true));
+    assert_eq!(state(&store, "meaning"), KnowledgeState::InferredKnown);
     // When another session admits the same Material after that answered encounter.
     let next = start(
         &mut store,
@@ -357,14 +335,8 @@ fn an_unanswered_cue_taints_related_keys_on_another_material() {
     );
     let session = support::reveal(&mut store, &session, "second-reveal");
     submit(&mut store, &session, "second-submit");
-    let evidence = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("meaning"),
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(evidence.projection.assessed, None);
-    assert_eq!(evidence.observations.len(), 1);
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
+    assert_eq!(evidence(&store, "meaning").len(), 1);
 }
 
 #[test]
@@ -415,14 +387,9 @@ fn assistance_worked_out_and_unlisted_results_remain_unassessed() {
             )
             .unwrap();
         // Then raw validation survives without creating a qualified measurement.
-        let evidence = store
-            .knowledge_evidence(&KnowledgeEvidenceQuery {
-                key: key("meaning"),
-                after: None,
-            })
-            .unwrap();
-        assert_eq!(evidence.projection.assessed, None, "{case}");
-        assert_eq!(evidence.observations.len(), 1, "{case}");
-        assert!(evidence.observations[0].capture.is_some(), "{case}");
+        let shown = state(&store, "meaning");
+        assert_eq!(shown, KnowledgeState::Untracked, "{case}");
+        let found = evidence(&store, "meaning").len();
+        assert_eq!(found, usize::from(case != "unlisted"), "{case}");
     }
 }

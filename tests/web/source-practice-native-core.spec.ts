@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { testedLink } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { englishCatalog } from './native-profiles';
@@ -55,8 +56,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     expect(session.mode.items.every(item => item.capabilities.length > 0 && item.source?.sourceId === opened.source.id)).toBe(true);
     expect(session.encounter.conditions.assistance).toContain('source');
     expect(session.encounter).not.toHaveProperty('materialId');
-    const key = session.encounter.targets[0]?.key;
-    if (!key) throw new Error('Canonical source Practice must retain a Knowledge key');
+    const { link } = testedLink(session.encounter);
     // Suspending source work and calibrating another scope must not replace its queue.
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
@@ -92,10 +92,10 @@ test('visible unsaved source words use canonical Practice and retain their exact
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await page.getByRole('button', { name: 'Fluent', exact: true }).click();
     await expect(page.getByTestId('review-cue')).toBeVisible();
-    const evidence = await client.knowledgeEvidence({ key, after: null });
-    expect(evidence.observations).toHaveLength(1);
-    expect(evidence.observations[0].conditions.assistance).toContain('source');
-    expect(evidence.projection.assessed).toBeNull();
+    const evidence = await client.evidence({ link, after: null });
+    expect(evidence.state).toBe('untracked');
+    expect(evidence.items).toHaveLength(1);
+    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
     expect((await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true })).items).toHaveLength(0);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {

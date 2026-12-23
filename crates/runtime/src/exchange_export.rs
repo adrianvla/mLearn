@@ -2,7 +2,9 @@
 //! time; the destination appears only once the whole file has been written.
 use crate::{
     Runtime,
-    exchange_archive::{ArchiveItem, ArchiveMedia, ArchiveOrigin, ArchiveReview, FORMAT, MANIFEST, VERSION},
+    exchange_archive::{
+        ArchiveItem, ArchiveMedia, ArchiveOrigin, ArchiveReview, FORMAT, MANIFEST, VERSION,
+    },
     exchange_source::io,
     execution::Failure,
     material_media::asset_path,
@@ -65,31 +67,63 @@ fn media_file(kind: MaterialMediaKind, id: &str, name: &str) -> String {
             MaterialMediaKind::Audio => "audio",
             MaterialMediaKind::Video => "video",
         });
-    let stem: String = id.chars().filter(char::is_ascii_alphanumeric).take(40).collect();
+    let stem: String = id
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(40)
+        .collect();
     format!("{stem}.{extension}")
 }
 
 fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeExported, Failure> {
     let mut zip = zip::ZipWriter::new(output);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).large_file(true);
+    let deflated = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .large_file(true);
     zip.start_file(MANIFEST, deflated).map_err(zipped)?;
-    write!(zip, "{{\"format\":\"{FORMAT}\",\"version\":{VERSION},\"items\":[").map_err(io)?;
+    write!(
+        zip,
+        "{{\"format\":\"{FORMAT}\",\"version\":{VERSION},\"items\":["
+    )
+    .map_err(io)?;
     let mut media: BTreeMap<String, PathBuf> = BTreeMap::new();
-    let mut counts = ExchangeExported { items: 0, media: 0, reviews: 0, knowledge: 0 };
+    let mut counts = ExchangeExported {
+        items: 0,
+        media: 0,
+        reviews: 0,
+    };
     pages(runtime, |entry, guard| {
         let mut files = Vec::new();
         for asset in &entry.material.media {
             let file = media_file(asset.kind, &asset.id.0, &asset.name);
-            media.entry(file.clone()).or_insert(asset_path(&guard.root, asset)?);
-            files.push(ArchiveMedia { file, kind: asset.kind, name: asset.name.clone() });
+            media
+                .entry(file.clone())
+                .or_insert(asset_path(&guard.root, asset)?);
+            files.push(ArchiveMedia {
+                file,
+                kind: asset.kind,
+                name: asset.name.clone(),
+            });
         }
         counts.reviews += entry.reviews.len() as u32;
         let item = ArchiveItem {
             id: entry.material.id.0,
             content: entry.material.content,
             media: files,
-            origins: entry.origins.into_iter().map(|(origin, format, payload)| ArchiveOrigin { origin, format, payload }).collect(),
-            reviews: entry.reviews.into_iter().map(|(origin, id, review)| ArchiveReview { origin, id, review }).collect(),
+            origins: entry
+                .origins
+                .into_iter()
+                .map(|(origin, format, payload)| ArchiveOrigin {
+                    origin,
+                    format,
+                    payload,
+                })
+                .collect(),
+            reviews: entry
+                .reviews
+                .into_iter()
+                .map(|(origin, id, review)| ArchiveReview { origin, id, review })
+                .collect(),
         };
         if counts.items > 0 {
             zip.write_all(b",").map_err(io)?;
@@ -98,27 +132,13 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
         counts.items += 1;
         Ok(())
     })?;
-    zip.write_all(b"],\"knowledge\":[").map_err(io)?;
-    let mut after: Option<String> = None;
-    loop {
-        let page = lock(runtime)?
-            .store
-            .knowledge_imports(after.as_deref(), PAGE)
-            .map_err(|e| Failure::Operation(e.to_string()))?;
-        let Some(last) = page.last() else { break };
-        after = Some(last.origin.clone());
-        for record in &page {
-            if counts.knowledge > 0 {
-                zip.write_all(b",").map_err(io)?;
-            }
-            serde_json::to_writer(&mut zip, record).map_err(|e| Failure::Operation(e.to_string()))?;
-            counts.knowledge += 1;
-        }
-    }
     zip.write_all(b"]}").map_err(io)?;
-    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(true);
+    let stored = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .large_file(true);
     for (file, path) in media {
-        zip.start_file(format!("media/{file}"), stored).map_err(zipped)?;
+        zip.start_file(format!("media/{file}"), stored)
+            .map_err(zipped)?;
         std::io::copy(&mut fs::File::open(path).map_err(io)?, &mut zip).map_err(io)?;
         counts.media += 1;
     }
@@ -127,20 +147,41 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('\n', "<br>")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('\n', "<br>")
 }
 
-fn anki_note(entry: ExchangeEntry, media: &mut BTreeMap<String, PathBuf>, root: &Path, now: i64) -> Result<AnkiNote, Failure> {
-    let anki = entry.origins.iter().find(|(_, format, _)| *format == ExchangeFormat::Anki);
+fn anki_note(
+    entry: ExchangeEntry,
+    media: &mut BTreeMap<String, PathBuf>,
+    root: &Path,
+    now: i64,
+) -> Result<AnkiNote, Failure> {
+    let anki = entry
+        .origins
+        .iter()
+        .find(|(_, format, _)| *format == ExchangeFormat::Anki);
     let digest = Sha256::digest(entry.material.id.0.as_bytes());
     let id = anki
         .and_then(|(origin, _, _)| origin.strip_prefix("anki:note:")?.parse().ok())
-        .unwrap_or_else(|| 1_000_000_000_000 + i64::from_be_bytes(digest[..8].try_into().unwrap_or_default()).rem_euclid(1_000_000_000_000));
+        .unwrap_or_else(|| {
+            1_000_000_000_000
+                + i64::from_be_bytes(digest[..8].try_into().unwrap_or_default())
+                    .rem_euclid(1_000_000_000_000)
+        });
     let guid = anki
         .and_then(|(_, _, payload)| payload["guid"].as_str().map(str::to_owned))
         .unwrap_or_else(|| format!("{digest:x}")[..10].to_owned());
     let tags = anki
-        .and_then(|(_, _, payload)| payload["tags"].as_array().map(|tags| tags.iter().filter_map(|t| t.as_str().map(str::to_owned)).collect()))
+        .and_then(|(_, _, payload)| {
+            payload["tags"].as_array().map(|tags| {
+                tags.iter()
+                    .filter_map(|t| t.as_str().map(str::to_owned))
+                    .collect()
+            })
+        })
         .unwrap_or_else(|| vec!["mlearn".to_owned()]);
     let mut references = String::new();
     for asset in &entry.material.media {
@@ -159,7 +200,10 @@ fn anki_note(entry: ExchangeEntry, media: &mut BTreeMap<String, PathBuf>, root: 
         .reviews
         .into_iter()
         .map(|(_, review_id, review)| {
-            let id = review_id.strip_prefix("anki:revlog:").and_then(|id| id.parse().ok()).unwrap_or(review.answered_at_ms);
+            let id = review_id
+                .strip_prefix("anki:revlog:")
+                .and_then(|id| id.parse().ok())
+                .unwrap_or(review.answered_at_ms);
             (id, review)
         })
         .collect();
@@ -173,7 +217,15 @@ fn anki_note(entry: ExchangeEntry, media: &mut BTreeMap<String, PathBuf>, root: 
             ("Meaning".into(), escape(&content.meaning)),
             ("Context".into(), escape(&content.context)),
             ("Notes".into(), escape(&content.notes)),
-            ("Examples".into(), content.examples.iter().map(|e| escape(e)).collect::<Vec<_>>().join("<br>")),
+            (
+                "Examples".into(),
+                content
+                    .examples
+                    .iter()
+                    .map(|e| escape(e))
+                    .collect::<Vec<_>>()
+                    .join("<br>"),
+            ),
             ("Media".into(), references),
         ],
         tags,
@@ -182,7 +234,11 @@ fn anki_note(entry: ExchangeEntry, media: &mut BTreeMap<String, PathBuf>, root: 
     })
 }
 
-fn anki(runtime: &Arc<Mutex<Runtime>>, output: fs::File, now: i64) -> Result<ExchangeExported, Failure> {
+fn anki(
+    runtime: &Arc<Mutex<Runtime>>,
+    output: fs::File,
+    now: i64,
+) -> Result<ExchangeExported, Failure> {
     let mut notes = Vec::new();
     let mut media = BTreeMap::new();
     pages(runtime, |entry, guard| {
@@ -194,27 +250,43 @@ fn anki(runtime: &Arc<Mutex<Runtime>>, output: fs::File, now: i64) -> Result<Exc
     let deck = AnkiDeckExport {
         deck: "mLearn".into(),
         note_type: "mLearn".into(),
-        field_names: ["Phrase", "Reading", "Meaning", "Context", "Notes", "Examples", "Media"].map(str::to_owned).to_vec(),
+        field_names: [
+            "Phrase", "Reading", "Meaning", "Context", "Notes", "Examples", "Media",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         notes,
     };
-    write_anki_collection(&collection, &deck, now).map_err(|e| Failure::Operation(e.to_string()))?;
+    write_anki_collection(&collection, &deck, now)
+        .map_err(|e| Failure::Operation(e.to_string()))?;
     let mut zip = zip::ZipWriter::new(output);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).large_file(true);
-    zip.start_file("collection.anki2", deflated).map_err(zipped)?;
+    let deflated = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .large_file(true);
+    zip.start_file("collection.anki2", deflated)
+        .map_err(zipped)?;
     std::io::copy(&mut fs::File::open(&collection).map_err(io)?, &mut zip).map_err(io)?;
-    let names: BTreeMap<String, String> = media.iter().enumerate().map(|(index, (name, _))| (index.to_string(), name.clone())).collect();
+    let names: BTreeMap<String, String> = media
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _))| (index.to_string(), name.clone()))
+        .collect();
     zip.start_file("media", deflated).map_err(zipped)?;
     serde_json::to_writer(&mut zip, &names).map_err(|e| Failure::Operation(e.to_string()))?;
     for (index, (_, path)) in media.iter().enumerate() {
-        zip.start_file(index.to_string(), deflated).map_err(zipped)?;
+        zip.start_file(index.to_string(), deflated)
+            .map_err(zipped)?;
         std::io::copy(&mut fs::File::open(path).map_err(io)?, &mut zip).map_err(io)?;
     }
     zip.finish().map_err(zipped)?.sync_all().map_err(io)?;
     Ok(ExchangeExported {
         items: deck.notes.len() as u32,
         media: media.len() as u32,
-        reviews: deck.notes.iter().map(|note| note.reviews.len() as u32).sum(),
-        knowledge: 0,
+        reviews: deck
+            .notes
+            .iter()
+            .map(|note| note.reviews.len() as u32)
+            .sum(),
     })
 }
 
@@ -228,13 +300,22 @@ pub(crate) fn export(
     let parent = destination
         .parent()
         .filter(|parent| !path.is_empty() && path.len() <= 4096 && parent.is_dir())
-        .ok_or_else(|| Failure::Protocol("exchange_rejected", "Choose a folder to save the export in".into()))?;
+        .ok_or_else(|| {
+            Failure::Protocol(
+                "exchange_rejected",
+                "Choose a folder to save the export in".into(),
+            )
+        })?;
     let temporary = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
     let output = temporary.reopen().map_err(io)?;
     let exported = match format {
         ExchangeExportFormat::MlearnArchive => archive(runtime, output)?,
-        ExchangeExportFormat::AnkiPackage | ExchangeExportFormat::AnkiCollection => anki(runtime, output, now)?,
+        ExchangeExportFormat::AnkiPackage | ExchangeExportFormat::AnkiCollection => {
+            anki(runtime, output, now)?
+        }
     };
-    temporary.persist(destination).map_err(|error| io(error.error))?;
+    temporary
+        .persist(destination)
+        .map_err(|error| io(error.error))?;
     Ok(exported)
 }

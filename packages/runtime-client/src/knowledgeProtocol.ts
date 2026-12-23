@@ -1,4 +1,4 @@
-import type { EvidencePage } from '@mlearn/contracts';
+import type { EvidencePage, Got } from '@mlearn/contracts';
 import { isKnowledgeState } from './watchProtocol';
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -6,11 +6,12 @@ const object = (value: unknown): value is Record<string, unknown> =>
 const text = (value: unknown, max = 512): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max;
 const one = (value: unknown, of: readonly string[]) => typeof value === 'string' && of.includes(value);
+export const isGot = (value: unknown): value is Got => one(value, ['wrong', 'part', 'shaky', 'right', 'skip', 'unjudged']);
 function told(value: unknown): boolean {
   if (!object(value)) return false;
   switch (value.kind) {
     case 'said': return one(value.said, ['known', 'unknown', 'withdraw', 'wrong']);
-    case 'answered': return one(value.got, ['wrong', 'part', 'shaky', 'right', 'skip', 'unjudged'])
+    case 'answered': return isGot(value.got)
       && one(value.judge, ['check', 'self', 'outside']) && typeof value.helped === 'boolean' && typeof value.worked === 'boolean'
       && (value.response === null || typeof value.response === 'string');
     case 'given': return true;

@@ -1,5 +1,5 @@
 use super::*;
-use mlearn_core::{LexicalEntry, ResponseSpec, package::Question};
+use mlearn_core::{ResponseSpec, package::Question};
 
 #[test]
 fn the_grammar_unit_judges_what_it_can_and_nothing_else() {
@@ -95,11 +95,8 @@ fn dispatch(capability: &str, input: Value) -> Result<Value, String> {
 }
 
 #[test]
-fn registered_grammar_target_resolves_through_description_and_inspection() {
-    let query = json!({"targetId":grammar::TARGET});
-    let description = dispatch("language.describe.v1", json!({})).unwrap();
-    let entry: LexicalEntry = input(dispatch("target.inspect.v1", query).unwrap()).unwrap();
-    let catalog: CollectionDescription = input(description["catalog"].clone()).unwrap();
+fn the_grammar_unit_belongs_to_a_described_kind() {
+    let catalog = crate::catalog::description();
     catalog.validate(crate::PACKAGE).unwrap();
     assert!(
         catalog
@@ -113,20 +110,16 @@ fn registered_grammar_target_resolves_through_description_and_inspection() {
             .unwrap()
             .contains(&"org.mlearn.english:meaning".into())
     );
-    let declared: Vec<Capability> = input(description["capabilities"].clone()).unwrap();
-    assert_eq!(entry.target_id, grammar::TARGET);
-    assert_eq!(entry.capabilities, grammar::capabilities());
+    let declared = catalog.capabilities;
     assert!(
-        entry
-            .capabilities
+        grammar::capabilities()
             .iter()
-            .all(|capability| declared.contains(capability))
+            .all(|one| declared.contains(one))
     );
 }
 
 #[test]
 fn an_unknown_grammar_unit_is_an_error() {
-    let unknown = json!({"targetId":"org.mlearn.english:grammar/affirmative-past","after":null});
-    assert!(dispatch("ask", json!({"item":unknown["targetId"],"links":[]})).is_err());
-    assert!(dispatch("target.inspect.v1", unknown).is_err());
+    let unknown = "org.mlearn.english:grammar/affirmative-past";
+    assert!(dispatch("ask", json!({"item":unknown,"links":[]})).is_err());
 }

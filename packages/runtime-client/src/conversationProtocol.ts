@@ -1,6 +1,6 @@
 import type { Contact, Conversation, ConversationDraft, ConversationWorld, ConversationGeneration, ConversationMessage, ConversationResult, Response } from '@mlearn/contracts';
 import { isSourceAnchor } from './sourceProtocol';
-import { isAnalyzedToken, isKnowledgeProjection } from './watchProtocol';
+import { isAnalyzedToken } from './watchProtocol';
 
 const encoder = new TextEncoder();
 const encodedBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).length;

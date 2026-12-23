@@ -3,10 +3,7 @@ use crate::{
     CaptureExclusion, MaterialCaptureBatch, MaterialCreate, MaterialEdit, MaterialId,
     MaterialQuery, MaterialTarget,
 };
-use crate::{
-    ClaimChange, InspectionTrigger, KnowledgeKey, PackageInstallCommand, SubtitleDirection,
-    ThemeDocument,
-};
+use crate::{InspectionTrigger, PackageInstallCommand, SubtitleDirection, ThemeDocument};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -390,14 +387,6 @@ pub enum Request {
     Related {
         query: crate::RelatedQuery,
     },
-    InspectTarget {
-        #[serde(rename = "packageId")]
-        package_id: String,
-        #[serde(rename = "targetId")]
-        target_id: String,
-        #[serde(rename = "expectedRevision")]
-        expected_revision: Option<String>,
-    },
     PrepareSourcePractice {
         #[serde(rename = "packageId")]
         package_id: String,
@@ -469,14 +458,8 @@ pub enum Request {
         #[serde(rename = "targetIds")]
         target_ids: Vec<String>,
     },
-    Knowledge {
-        keys: Vec<KnowledgeKey>,
-    },
     Evidence {
         query: crate::EvidenceQuery,
-    },
-    ChangeClaim {
-        change: ClaimChange,
     },
     SaveTheme {
         document: ThemeDocument,

@@ -1,10 +1,10 @@
 //! Management work reuses the host's blocking worker, guest admission and
 //! Material transaction owners. Status/cancel calls never wait behind its guest.
 use crate::{
-    guest_gate::GuestGate,
     Runtime,
     execution::{Cancellation, Failure},
     guest::{GuestOutput, LanguageAction, Prepared},
+    guest_gate::GuestGate,
 };
 use mlearn_core::*;
 use std::sync::{
@@ -268,15 +268,15 @@ impl Transfer<'_> {
                 "Bulk add requires a selected target".into(),
             ));
         };
+        let item = mlearn_core::history::Dot::parse(target_id)
+            .map_err(|error| Failure::Operation(error.to_string()))?;
         let prepared = {
             let runtime = self.runtime.lock().map_err(|_| poisoned())?;
             self.cancellation().check()?;
             Self::current_package(&runtime, selected)?;
             runtime.language_work(
                 &selected.package_id,
-                LanguageAction::Inspect {
-                    target_id: target_id.clone(),
-                },
+                LanguageAction::LookUp(crate::words::Met { item, seen: vec![] }),
                 self.cancellation(),
             )?
         };
@@ -291,34 +291,26 @@ impl Transfer<'_> {
             work.run()?
         };
         self.cancellation().check()?;
-        let GuestOutput::Entry(entry) = output else {
+        let GuestOutput::Word(item) = output else {
             return Err(Failure::Operation(
                 "Expected a package-produced dictionary entry".into(),
             ));
         };
-        if &entry.target_id != target_id {
-            return Err(Failure::Operation(
-                "Package returned a different target".into(),
-            ));
-        }
         // This is a default dictionary-sense snapshot, not generated content or
         // fabricated source provenance. Ambiguous existing Material stays explicit.
-        let sense = entry
-            .senses
+        let sense = item.senses.first().cloned();
+        let meaning = sense
             .as_ref()
-            .and_then(|senses| senses.first())
-            .cloned();
-        let meaning = match &sense {
-            Some(sense) => sense.definitions.join("\n"),
-            None => entry.definition,
-        };
+            .map_or_else(String::new, |sense| sense.definitions.join("\n"));
+        let mut shown = item.shown.iter().map(|shown| shown.v.clone());
+        let phrase = shown.next().unwrap_or_default();
         Ok(Some(MaterialContent {
             package_id: selected.package_id.clone(),
             target_id: Some(target_id.clone()),
             package_revision: selected.package_revision.clone(),
             sense,
-            phrase: entry.headword,
-            reading: entry.reading.unwrap_or_default(),
+            phrase,
+            reading: shown.next().unwrap_or_default(),
             meaning,
             context: String::new(),
             notes: String::new(),

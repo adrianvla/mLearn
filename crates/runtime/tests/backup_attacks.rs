@@ -432,7 +432,7 @@ fn archive(path: &Path, name: &str, count: usize) {
     zip.start_file("mlearn-exchange.json", SimpleFileOptions::default())
         .unwrap();
     zip.write_all(
-        json!({"format": "mlearn-exchange", "version": 1, "items": items, "knowledge": []})
+        json!({"format": "mlearn-exchange", "version": 1, "items": items})
             .to_string()
             .as_bytes(),
     )

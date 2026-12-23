@@ -1,8 +1,9 @@
 //! The quick way, a rebuild and the plain rules over every event must agree, on every device.
 use super::{Clock, Names, create, insert, open, record, views};
 use mlearn_core::history::{
-    Answer, Change, Correction, Edit, Event, EventId, Got, Judge, KnowledgeState, Lineage, LinkEnd,
-    Need, Origin, Part, Record, Releases, Said, Say, Shown, Stamp, Standing, statements,
+    Answer, Change, Correction, Edit, Event, EventId, Got, ItemQuestion, Judge, KnowledgeState,
+    Lineage, LinkEnd, Need, Origin, Part, Record, Releases, Said, Say, Shown, Stamp, Standing,
+    statements,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -115,7 +116,10 @@ fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
         ms: None,
         away: None,
         parts,
-        item: None,
+        item: Some(ItemQuestion {
+            item: dice.pick(&["card", "other"]).into(),
+            question: "q".into(),
+        }),
         pick: None,
     })
 }
@@ -242,8 +246,8 @@ fn send(dice: &mut Dice, from: &Device, to: &Device) {
     while !events.is_empty() {
         let (id, body) = events.swap_remove(dice.below(events.len()));
         let id = EventId::parse(&id).expect("an id");
-        insert(&to.db, &to.names, &id, &body).expect("received");
-        assert!(!insert(&to.db, &to.names, &id, &body).expect("received again"));
+        insert(&to.db, &to.names, &id, &body, None).expect("received");
+        assert!(!insert(&to.db, &to.names, &id, &body, None).expect("received again"));
     }
 }
 
@@ -258,8 +262,13 @@ const STATE: &str =
 const ABOUT: &str =
     "SELECT json_array(key,(SELECT id FROM event e WHERE e.n=a.n)) FROM about a ORDER BY 1";
 
+const ANSWERS: &str = "SELECT json_array(a.id,t,at,quality,link,got,right,document)
+     FROM answered a LEFT JOIN result r ON r.id=a.id
+     LEFT JOIN review_schedules s ON s.material_id=a.item AND s.probe_id=a.question ORDER BY a.id,link";
+
 fn check(device: &Device, seed: u64) -> Vec<String> {
-    let quick = dump(&device.db, STATE);
+    let mut quick = dump(&device.db, STATE);
+    let answers = dump(&device.db, ANSWERS);
     let index = dump(&device.db, ABOUT);
     let records = all(&device.db);
     for name in ["x:a>e", "x:b>e", "x:old>e", "x:new>e"] {
@@ -278,10 +287,16 @@ fn check(device: &Device, seed: u64) -> Vec<String> {
         "seed {seed}: a rebuild gives other states"
     );
     assert_eq!(
+        answers,
+        dump(&device.db, ANSWERS),
+        "seed {seed}: a rebuild gives other answers or dates"
+    );
+    assert_eq!(
         index,
         dump(&device.db, ABOUT),
         "seed {seed}: a rebuild gives another index"
     );
+    quick.extend(answers);
     quick
 }
 
@@ -367,7 +382,7 @@ fn an_event_of_a_newer_version_is_kept_and_passed_on_but_not_read() {
     let device = device(0);
     let id = EventId::of("test", &["newer"]);
     let raw = r#"{"k":"answer/2","anything":true}"#;
-    assert!(insert(&device.db, &device.names, &id, raw).expect("stored"));
+    assert!(insert(&device.db, &device.names, &id, raw, None).expect("stored"));
     say_known(&device, "after", START);
     assert_eq!(
         texts(&device.db)
@@ -392,7 +407,7 @@ fn two_texts_under_one_id_give_the_same_one_on_both_devices() {
     let (one, other) = (device(0), device(0));
     for (device, first, second) in [(&one, "x:a>e", "x:b>e"), (&other, "x:b>e", "x:a>e")] {
         for on in [first, second] {
-            insert(&device.db, &device.names, &id, &text(on)).expect("stored");
+            insert(&device.db, &device.names, &id, &text(on), None).expect("stored");
         }
     }
     assert_eq!(texts(&one.db), texts(&other.db));

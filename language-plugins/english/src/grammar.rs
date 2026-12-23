@@ -3,7 +3,7 @@
 use super::PACKAGE;
 use super::links;
 use mlearn_core::{
-    Capability, ChoiceOption, LexicalEntry, LexicalSense, LinguisticLabel, ResponseSpec,
+    Capability, ChoiceOption, LexicalSense, LinguisticLabel, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
@@ -40,23 +40,6 @@ pub(super) fn kind() -> LinguisticLabel {
         label: "Grammar".into(),
         color: None,
         attribution: ATTRIBUTION.into(),
-    }
-}
-
-pub(super) fn entry() -> LexicalEntry {
-    LexicalEntry {
-        target_id: TARGET.into(),
-        headword: "Past simple negative".into(),
-        reading: None,
-        presentation: None,
-        part_of_speech: "grammar construction".into(),
-        definition: format!(
-            "{DETAIL}\nFormation: {FORMATION}\nExamples: Mira did not fold the map yesterday. We didn't move the desk on Monday."
-        ),
-        summary: Some(DETAIL.into()),
-        senses: None,
-        attribution: ATTRIBUTION.into(),
-        capabilities: capabilities(),
     }
 }
 

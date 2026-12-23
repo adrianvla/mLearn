@@ -1,6 +1,6 @@
 #[path = "support/review.rs"]
 mod support;
-use mlearn_core::*;
+use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::ProfileStore;
 use support::*;
 
@@ -204,10 +204,7 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
     submit(&mut store, &session, "submit");
     // Then the schedule changes, but replay never establishes independent assessment.
     assert!(schedule(&store, &item).is_some());
-    assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        None
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
 }
 
 #[test]
@@ -253,13 +250,8 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
     // Then completion is honest about delivery and no untested capability is assessed.
     assert_eq!(session.state, ReviewSessionState::Complete);
     assert_eq!(
-        store
-            .knowledge(&[key("meaning"), key("reading")])
-            .unwrap()
-            .iter()
-            .map(|p| p.assessed)
-            .collect::<Vec<_>>(),
-        vec![None, None]
+        ["meaning", "reading"].map(|ability| state(&store, ability)),
+        [KnowledgeState::Untracked; 2]
     );
     assert!(schedule(&store, &item).is_some());
 }

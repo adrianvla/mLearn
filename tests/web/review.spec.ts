@@ -12,9 +12,9 @@ const encounter = {
   probeId: 'written', probeContractVersion: 1, direction: 'written', cue: '勇気',
   answer: null, source: null, requiredMedia: null, supplied: [], correction: false,
   targets: [
-    { id: 'reading', label: 'Reading', mnemonic: 'r', key: null },
-    { id: 'meaning', label: 'Meaning', mnemonic: 'm', key: null },
-    { id: 'pitch', label: 'Pitch', mnemonic: 'p', key: null },
+    { id: 'reading', label: 'Reading', mnemonic: 'r', link: 'courage/reading>sound', ability: null },
+    { id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: null },
+    { id: 'pitch', label: 'Pitch', mnemonic: 'p', link: 'courage/pitch>pitch', ability: null },
   ],
   conditions: { revealed: false, exposureCount: 1, assistance: [], delivery: 'not_required' },
 } satisfies ReviewEncounter;
@@ -446,12 +446,11 @@ test('Practice chosen from Knowledge says why it is assisted without claiming a 
   // Knowledge Practice draws target-based items, which the runtime admits as chosen with their answer in view.
   // JSON drops the undefined Material identity, leaving a target subject.
   const item = { ...encounter, materialId: undefined, materialRevision: undefined };
-  const key = (capability: string) => ({ packageId: 'package', targetId: 'courage', capability });
   await page.addInitScript(selected => sessionStorage.setItem('review-fixture', JSON.stringify(selected)), {
     id: 'selected-practice', revision: 1, mode: { kind: 'collection_practice', selectionId: 'selection-1', capabilities: ['package:meaning'] },
     state: 'active', completed: 0, total: null, canUndo: false, message: null,
-    encounter: { ...item, targetId: 'courage', targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', key: key('package:meaning') }],
-      task: { revision: 1, responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
+    encounter: { ...item, targetId: 'courage', targets: [{ id: 'meaning', label: 'Meaning', mnemonic: 'm', link: 'courage/meaning>sense', ability: 'package:meaning' }],
+      task: { responseSpec: { kind: 'self_report' }, attribution: 'Package content', limitations: 'Recall only' },
       conditions: { ...item.conditions, assistance: ['source'] } },
   });
   await start(page, info.project.name.endsWith('dark'), false, false, true);

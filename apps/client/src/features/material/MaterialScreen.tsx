@@ -150,7 +150,7 @@ export function MaterialScreen() {
       host.client.snapshot(),
     ]).then(([value, snapshot]) => {
       if (!active) return;
-      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('text.analyze.v1'));
+      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
       setPackageId(previous => languages.some(item => item.id === previous) ? previous : languages[0]?.id || '');
     }).catch((cause: unknown) => {

@@ -170,14 +170,6 @@ impl Runtime {
                     (LanguageAction::Tap(tap, _), GuestOutput::Word(item)) => Response::Word {
                         word: Box::new(self.complete_tap(tap, &work.package, item)?),
                     },
-                    (LanguageAction::Inspect { .. }, GuestOutput::Entry(entry)) => {
-                        Response::Entry {
-                            entry: entry.clone(),
-                            package_version: work.package.manifest.version.clone(),
-                            package_revision: work.package.revision()?,
-                            knowledge: self.target_knowledge(&work.package.manifest.id, entry)?,
-                        }
-                    }
                     (LanguageAction::Related(..), GuestOutput::Related(near)) => {
                         Response::Related {
                             page: Box::new(self.complete_related(&work.package, near)?),
@@ -241,17 +233,6 @@ impl Runtime {
                             items: items.clone(),
                         },
                     },
-                    (LanguageAction::Claim(change, clock), GuestOutput::Entry(_)) => {
-                        Response::ClaimChanged {
-                            projection: self
-                                .store
-                                .admit_claim(
-                                    change,
-                                    clock.as_ref().map(|(at, peer)| (*at, peer.as_str())),
-                                )
-                                .map_err(|e| Failure::Operation(e.to_string()))?,
-                        }
-                    }
                     (LanguageAction::Analyze(input), GuestOutput::Analysis(tokens)) => {
                         self.complete_analysis(input, tokens, &work.cancellation)?
                     }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
 import { openKnowledge, closeInspector } from '../inspector-knowledge';
+import { colouringAbility } from '../words';
 
 // PLAN M05 Review: inspect and capture from a book; change typography/orientation; revisit the
 // exact passage; review the capture and Return. Demonstrate the same target's claim change in
@@ -79,16 +80,14 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await writeFile(path.join(directory, 'Walk.srt'), '1\n00:00:00,000 --> 00:00:30,000\nChildren walked home.\n');
     const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId: 'org.mlearn.english' });
     await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: path.join(directory, 'Walk.srt') });
-    const language = await client.describeLanguage('org.mlearn.english');
-    const annotated = language.capabilities.find(item => item.id === language.annotationCapability);
-    if (!annotated) throw new Error('The package names no annotation capability');
+    const annotated = await colouringAbility(client, 'org.mlearn.english');
     // Both surfaces are analyzed before the claim; the claim updates Knowledge without analyzing text again.
     await page.goto('/');
     await page.getByRole('button', { name: `Continue ${opened.window.source.title}`, exact: true }).click();
     await expect(page.getByTestId('subtitle-window').getByRole('button', { name: /^Children: / })).toBeVisible();
     await page.goto(`/reader?id=${book.source.id}`);
     await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();
-    const analyses = () => nativeCore.pluginCalls()['text.analyze.v1'] ?? 0;
+    const analyses = () => nativeCore.pluginCalls()['read'] ?? 0;
     const warm = analyses();
     expect(warm).toBeGreaterThan(0);
     await page.getByRole('button', { name: /^Children: / }).first().click();

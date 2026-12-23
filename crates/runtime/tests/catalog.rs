@@ -722,7 +722,7 @@ mod readiness {
         )]);
         let mut description = manifest.clone();
         description.version = "unusable-description".into();
-        description.capabilities.push("language.describe.v1".into());
+        description.capabilities.push("describe".into());
         let candidates = [
             (missing_manifest, missing_call, assets.clone()),
             (initialize, code.clone(), BTreeMap::new()),
@@ -1013,11 +1013,11 @@ fn unknown_resource_compatibility_and_unbounded_manifest_are_rejected() {
 }
 
 #[test]
-fn abi1_defaults_keep_legacy_asset_count_digest_case_and_small_budgets() {
-    use mlearn_language_host::ExecutionPolicy;
+fn a_plain_manifest_gets_a_fresh_host_and_small_budgets() {
+    use mlearn_language_host::{ExecutionPolicy, ResourceKind};
     use mlearn_runtime::catalog::{Manifest, copy_artifact};
-    let bytes = b"legacy";
-    let artifact = serde_json::json!({"path":"objects/legacy.bin","sha256":format!("{:X}",Sha256::digest(bytes)),"byteLength":bytes.len()});
+    let bytes = b"small";
+    let artifact = serde_json::json!({"path":"objects/small.bin","sha256":format!("{:X}",Sha256::digest(bytes)),"byteLength":bytes.len()});
     let assets = (0..32)
         .map(|i| (format!("asset-{i}.json"), artifact.clone()))
         .collect::<serde_json::Map<_, _>>();
@@ -1044,6 +1044,9 @@ fn abi1_defaults_keep_legacy_asset_count_digest_case_and_small_budgets() {
     indexed
         .assets
         .insert("lexicon.sqlite".into(), index.clone());
+    assert!(indexed.validate().is_err(), "its kind is not declared");
+    let table = ResourceKind::KeyValueSqliteV1;
+    indexed.resources = [("lexicon.sqlite".to_owned(), table)].into();
     indexed.validate().unwrap();
     indexed
         .assets
@@ -1056,6 +1059,9 @@ fn abi1_defaults_keep_legacy_asset_count_digest_case_and_small_budgets() {
     index.byte_length = 20 * 1024 * 1024;
     indexed.assets.insert("one.sqlite".into(), index.clone());
     indexed.assets.insert("two.sqlite".into(), index);
+    indexed.resources = ["one.sqlite", "two.sqlite"]
+        .map(|name| (name.to_owned(), table))
+        .into();
     indexed.validate().unwrap();
     indexed
         .assets

@@ -165,12 +165,7 @@ fn requested_word_ends_are_asked_separately_without_giving_away_the_answer() {
         assert_eq!(q.gives[&LinkEnd::parse(given).unwrap()], Share::All);
         assert_eq!(q.reveals[&LinkEnd::parse(answer).unwrap()], Share::All);
         assert_eq!(q.response, mlearn_core::ResponseSpec::SelfReport);
-        assert_eq!(
-            q.attribution,
-            crate::inspect("wn30:n:0002:walk", &lookup)
-                .unwrap()
-                .attribution
-        );
+        assert_eq!(q.attribution, "Princeton WordNet 3.0");
         assert_eq!(
             page.left_out,
             unavailable.map(|id| LinkEnd::parse(id).unwrap())

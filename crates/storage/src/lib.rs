@@ -17,10 +17,8 @@ mod document_search;
 mod document_validation;
 mod events;
 mod exchange;
-mod exchange_knowledge;
 mod exchange_read;
 mod exchange_settings;
-mod knowledge;
 pub mod managed;
 mod material;
 mod material_bulk;
@@ -40,13 +38,11 @@ mod prediction;
 mod progress;
 mod review;
 mod review_admission;
-mod review_answers;
 mod review_attempt;
 mod review_calibration;
 mod review_capture;
 mod review_collection_practice;
 mod review_event;
-mod review_evidence;
 mod review_read;
 mod review_receipts;
 mod review_state;
@@ -56,10 +52,9 @@ mod storage_usage;
 mod view_preferences;
 mod watch;
 pub use backup::{check_copy, complete_copy};
-pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_message_current, device_messages};
+pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
 pub use events::Clock;
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
-pub use exchange_knowledge::{KnowledgeImport, KnowledgeImportKind, KnowledgeImportOutcome};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -68,7 +63,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 41;
+const SCHEMA: u32 = 42;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -119,8 +114,8 @@ impl ProfileStore {
         let version: u32 =
             transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version == 0 {
-            transaction.execute_batch(include_str!("schema.sql"))?;
             events::create(&transaction)?;
+            transaction.execute_batch(include_str!("schema.sql"))?;
             transaction.execute(
                 "INSERT INTO preferences VALUES (1, 0, ?1)",
                 [serde_json::to_string(&ThemeDocument::default())?],

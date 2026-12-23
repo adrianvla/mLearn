@@ -42,5 +42,9 @@ fn usage_accounts_for_each_live_page_once_and_separates_installed_bytes() {
     let category = |key| usage.iter().find(|row| row.category == key).unwrap();
     assert_eq!(category(StorageCategory::Catalogs).bytes, catalogs);
     assert!(!category(StorageCategory::Packages).over_budget);
-    assert!(category(StorageCategory::ReviewLog).budget_bytes.is_some());
+    assert_eq!(
+        category(StorageCategory::Learner).budget_bytes,
+        None,
+        "the history is never too long"
+    );
 }

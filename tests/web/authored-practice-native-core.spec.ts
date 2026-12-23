@@ -1,12 +1,9 @@
 /// <reference types="node" />
 import { test, expect } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { named } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
-
-function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 test('expert authoring validates saved inputs and executes only its frozen package probes @material @practice @review @settings', async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -31,16 +28,10 @@ test('expert authoring validates saved inputs and executes only its frozen packa
   try {
     await client.availablePackages();
     await client.installPackage(client.prepareInstall(packageId));
-    const catalog = await client.invokePlugin(packageId, 'collection.targets.v1', { after: null, limit: 2 });
-    if (!object(catalog) || !Array.isArray(catalog.items)) throw new Error('Expected real package targets');
-    const candidate = catalog.items.find(item => object(item) && object(item.summary)
-      && typeof item.summary.targetId === 'string' && !item.summary.targetId.includes(':grammar/'));
-    if (!object(candidate) || !object(candidate.summary) || typeof candidate.summary.targetId !== 'string')
-      throw new Error('Expected a real lexical target');
-    const inspected = await client.inspectTarget(packageId, candidate.summary.targetId);
+    const inspected = await client.lookUp(named(packageId, 'wordnet:run'));
     const saved = await client.createMaterial(client.prepareMaterial({
-      packageId, packageRevision: inspected.packageRevision, targetId: inspected.entry.targetId, sense: null,
-      phrase: inspected.entry.headword, reading: '', meaning: 'First authored answer', context: '', notes: '',
+      packageId, packageRevision: inspected.packageRevision, targetId: inspected.item.item, sense: null,
+      phrase: inspected.item.shown[0].v, reading: '', meaning: 'First authored answer', context: '', notes: '',
       examples: [], source: null, attachments: [],
     }, true));
     if (saved.status !== 'saved') throw new Error('Expected saved authoring input');
@@ -102,8 +93,8 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     }
     const preview = await client.authoredPracticePreview(edited.id, edited.revision);
     expect(preview.probes.some(probe => probe.answer === 'Revised authored answer')).toBe(true);
-    const key = preview.probes.flatMap(probe => probe.targets.flatMap(target => target.key ? [target.key] : []))[0];
-    if (!key) throw new Error('Expected accountable package targets');
+    const link = preview.probes.flatMap(probe => probe.targets).find(target => target.ability)?.link;
+    if (!link) throw new Error('Expected accountable package targets');
     await expect(client.review(client.prepareReviewStart({
       kind: 'authored_practice', materialId: preview.materialId, materialRevision: preview.materialRevision,
       packageRevision: preview.packageRevision, fingerprint: '0'.repeat(64),
@@ -156,15 +147,15 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     const restored = await client.reviewSession(session.id);
     expect(restored.mode).toEqual(paused.mode);
     expect(restored.encounter?.id).toBe(paused.encounter?.id);
-    const evidence = await client.knowledgeEvidence({ key, after: null });
-    expect(evidence.projection.assessed).toBeNull();
-    expect(evidence.observations).toHaveLength(1);
-    expect(evidence.observations[0]?.purpose).toBe('practice');
-    expect(evidence.observations[0]?.conditions.assistance).toContain('source');
-    const grammar = await client.inspectTarget(packageId, `${packageId}:grammar/past-simple-negative`);
+    // An answer given with the source in view is listed and sets no state.
+    const evidence = await client.evidence({ link, after: null });
+    expect(evidence.state).toBe('untracked');
+    expect(evidence.items).toHaveLength(1);
+    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
+    const grammar = await client.lookUp(named(packageId, `${packageId}:grammar/past-simple-negative`));
     const unsupported = await client.createMaterial(client.prepareMaterial({
-      packageId, packageRevision: grammar.packageRevision, targetId: grammar.entry.targetId, sense: null,
-      phrase: grammar.entry.headword, reading: '', meaning: 'Authored answer must not become a fixed grammar task',
+      packageId, packageRevision: grammar.packageRevision, targetId: grammar.item.item, sense: null,
+      phrase: grammar.item.shown[0].v, reading: '', meaning: 'Authored answer must not become a fixed grammar task',
       context: '', notes: '', examples: [], source: null, attachments: [],
     }, true));
     if (unsupported.status !== 'saved') throw new Error('Expected saved unsupported authoring input');

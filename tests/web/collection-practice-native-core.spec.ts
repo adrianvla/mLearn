@@ -2,6 +2,7 @@
 import { test, expect } from '@playwright/test';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { mainLink, named } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { selectionAction } from './collection-actions';
@@ -49,10 +50,10 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     const [first, second] = window.items;
     if (!first || !second || first.item.kind !== 'target' || second.item.kind !== 'target')
       throw new Error('Actual frozen Knowledge scope must contain canonical targets');
-    const firstKey = { packageId, targetId: first.item.targetId, capability };
-    const previousAttempts = new Set((await client.knowledgeEvidence({ key: firstKey, after: null }))
-      .observations.map(value => value.attemptId));
-    await client.changeClaim(client.prepareClaim({ packageId, targetId: second.item.targetId, capability }, true));
+    const link = mainLink(await client.lookUp(named(packageId, first.item.targetId)), capability);
+    const previous = new Set((await client.evidence({ link, after: null })).items.map(item => item.id));
+    const secondWord = named(packageId, second.item.targetId);
+    await client.tap(client.prepareTap(secondWord, mainLink(await client.lookUp(secondWord), capability), 'known', []));
     const changed = await client.collection(query);
     if (changed.state !== 'ready') throw new Error('Actual live collection must remain readable');
     expect(changed.page.count).toBe(selection.targetCount - 1);
@@ -138,11 +139,11 @@ test('frozen collection Practice survives live filter changes, lost receipts, re
     expect(next.completed).toBe(1);
     expect(next.encounter).toMatchObject({ targetId: second.item.targetId });
     expect(next.mode).toEqual(session.mode);
-    const evidence = await client.knowledgeEvidence({ key: firstKey, after: null });
-    const observations = evidence.observations.filter(value => !previousAttempts.has(value.attemptId));
-    expect(observations).toHaveLength(1);
-    expect(evidence.projection.assessed).toBeNull();
-    expect(observations[0].conditions.assistance).toContain('source');
+    const evidence = await client.evidence({ link, after: null });
+    const added = evidence.items.filter(item => !previous.has(item.id));
+    expect(added).toHaveLength(1);
+    expect(evidence.state).toBe('untracked');
+    expect(added[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
     let lostNext = false;
     await page.route(`${backend.url}/invoke`, async route => {
       const invocation = route.request().postDataJSON();

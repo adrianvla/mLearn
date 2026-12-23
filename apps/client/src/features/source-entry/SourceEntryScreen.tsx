@@ -43,7 +43,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     setError(null);
     host.client.snapshot().then(value => {
       if (!active) return;
-      const available = value.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1'));
+      const available = value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'));
       setSnapshot(value);
       setSelected(current => available.find(plugin => plugin.id === current)?.id
         ?? (preferredPackage ? '' : available[0]?.id ?? ''));
@@ -52,7 +52,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
     }).finally(() => { if (active) setPending(false); });
     return () => { active = false; };
   }, [host, preferredPackage, reload]));
-  const languages = snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')) ?? [];
+  const languages = snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')) ?? [];
   const chooseLanguage = !preferredPackage || !languages.some(plugin => plugin.id === preferredPackage);
   const disabled = !host.available || !snapshot || pending || !selected || sourceImport.busy;
   const cancelLabel = sourceImport.opening === 'images' || sourceImport.opening === 'folder'

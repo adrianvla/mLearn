@@ -127,25 +127,14 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             .map(|word| word.item.to_string())
             .next()
             .expect("The real package must resolve its canonical sample");
-        let keys = [KnowledgeKey {
-            package_id: package_id.into(),
-            target_id: target.clone(),
-            capability: format!("{package_id}:meaning"),
-        }];
+        let ability = format!("{package_id}:meaning");
         let tasks = work
-            .item_questions(
-                &target,
-                Some(std::slice::from_ref(&keys[0].capability)),
-                None,
-            )
+            .item_questions(&target, Some(std::slice::from_ref(&ability)), None)
             .unwrap();
         // Then the real native owner receives exact, honest recall without hidden saves.
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].probe.targets.len(), 1);
-        assert_eq!(
-            tasks[0].probe.targets[0].ability.as_ref(),
-            Some(&keys[0].capability)
-        );
+        assert_eq!(tasks[0].probe.targets[0].ability.as_ref(), Some(&ability));
         let tested = &tasks[0].probe.targets[0].link;
         assert!(!tasks[0].probe.supplied.contains(tested));
         assert!(tasks[0].task.answer_supplied.contains(tested));
@@ -160,7 +149,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                         package_id: package_id.into(),
                         package_revision: revision,
                         target_id: target.clone(),
-                        capabilities: vec![keys[0].capability.clone()],
+                        capabilities: vec![ability.clone()],
                         source: None,
                     }],
                 },
@@ -174,10 +163,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                 target_id: target.clone()
             }
         );
-        assert_eq!(
-            current.targets[0].ability.as_ref(),
-            Some(&keys[0].capability)
-        );
+        assert_eq!(current.targets[0].ability.as_ref(), Some(&ability));
         assert_eq!(
             current.task.as_ref().unwrap().response_spec,
             ResponseSpec::SelfReport
@@ -231,17 +217,13 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             },
         );
         assert_eq!(completed.state, ReviewSessionState::Complete);
-        let query = KnowledgeEvidenceQuery {
-            key: keys[0].clone(),
+        let query = EvidenceQuery {
+            link: tested.clone(),
             after: None,
         };
-        let evidence = runtime.store.knowledge_evidence(&query).unwrap();
-        assert_eq!(evidence.projection.assessed, Some(true));
-        assert!(evidence.observations[0].practice);
-        assert!(matches!(
-            evidence.observations[0].subject,
-            ReviewSubject::Target { .. }
-        ));
+        let evidence = runtime.store.evidence(&query).unwrap();
+        assert_eq!(evidence.state, history::KnowledgeState::Known);
+        assert_eq!(evidence.items.len(), 1);
         let undone = execute(
             &mut runtime,
             &ReviewCommand::Undo {
@@ -257,13 +239,10 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                 response: corrected,
             },
         );
-        let corrected = runtime.store.knowledge_evidence(&query).unwrap();
-        assert_eq!(corrected.projection.assessed, Some(false));
-        assert_eq!(corrected.observations.len(), 1);
-        assert_eq!(
-            corrected.observations[0].attempt_id,
-            evidence.observations[0].attempt_id
-        );
+        let corrected = runtime.store.evidence(&query).unwrap();
+        assert_eq!(corrected.state, history::KnowledgeState::Unknown);
+        assert_eq!(corrected.items.len(), 1);
+        assert_eq!(corrected.items[0].id, evidence.items[0].id);
         assert!(
             runtime
                 .store
@@ -744,26 +723,24 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
             }],
         },
     };
+    let link = encounter.targets[0].link.clone();
     let completed = execute(&mut runtime, &submit);
     assert_eq!(execute(&mut runtime, &submit), completed);
     // Then actual finite validation, not the contradictory self-report, owns one observation.
-    let evidence = runtime
-        .store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: KnowledgeKey {
-                package_id: PACKAGE.into(),
-                target_id: TARGET.into(),
-                capability: format!("{PACKAGE}:grammar-form"),
-            },
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(evidence.projection.assessed, Some(true));
-    assert_eq!(evidence.observations.len(), 1);
-    assert_eq!(
-        evidence.observations[0].grade.quality,
-        Some(AttemptQuality::Missed)
-    );
+    let query = EvidenceQuery { link, after: None };
+    let evidence = runtime.store.evidence(&query).unwrap();
+    assert_eq!(evidence.state, history::KnowledgeState::InferredKnown);
+    let [answer] = evidence.items.as_slice() else {
+        panic!("one answer")
+    };
+    assert!(matches!(
+        answer.what,
+        Told::Answered {
+            got: history::Got::Right,
+            judge: history::Judge::Check,
+            ..
+        }
+    ));
     assert!(
         runtime
             .store
@@ -805,6 +782,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
         let ability = format!("{PACKAGE}:{capability}");
         assert_eq!(encounter.targets[0].ability.as_ref(), Some(&ability));
         let part = encounter.targets[0].id.clone();
+        let link = encounter.targets[0].link.clone();
         if let Some(raw) = raw {
             if matches!(&raw, TaskResponse::ChoiceId { .. }) {
                 let invalid = ReviewCommand::CaptureResponse {
@@ -879,25 +857,12 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             },
         );
         // Then unlisted input, exposed contrast and self-report remain distinct, not cold success.
-        let evidence = runtime
-            .store
-            .knowledge_evidence(&KnowledgeEvidenceQuery {
-                key: KnowledgeKey {
-                    package_id: PACKAGE.into(),
-                    target_id: TARGET.into(),
-                    capability: format!("{PACKAGE}:{capability}"),
-                },
-                after: None,
-            })
-            .unwrap();
-        assert_eq!(evidence.projection.assessed, None);
-        // The form was asked twice, typed and from memory.
-        let times = if suffix == "recall" { 2 } else { 1 };
-        assert_eq!(evidence.observations.len(), times);
-        assert_eq!(
-            evidence.observations[0].capture.is_some(),
-            expected.is_some()
-        );
+        let query = EvidenceQuery { link, after: None };
+        let evidence = runtime.store.evidence(&query).unwrap();
+        assert_eq!(evidence.state, history::KnowledgeState::Untracked);
+        // Nobody could judge the typed answer, so it says nothing.
+        let told = usize::from(suffix != "typed");
+        assert_eq!(evidence.items.len(), told, "{suffix}");
         if index < 2 {
             session = execute(
                 &mut runtime,

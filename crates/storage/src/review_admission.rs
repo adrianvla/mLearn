@@ -187,7 +187,7 @@ pub(crate) fn next(
         };
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM review_attempts a WHERE a.encounter_id=e.id AND a.active=1 AND (json_extract(a.response,'$.captureId') IS NOT NULL OR EXISTS(SELECT 1 FROM json_each(a.response,'$.grades') g WHERE json_extract(g.value,'$.quality') IS NOT NULL)))) AND json_extract(w.admission,'$.materialId')=?2 AND json_extract(e.projection,'$.conditions.revealed')=1)",
+            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND json_extract(w.admission,'$.materialId')=?2 AND json_extract(e.projection,'$.conditions.revealed')=1)",
                 params![session.id.0, material_id.0], |r| r.get(0),
             )?,
             None => false,
@@ -199,10 +199,8 @@ pub(crate) fn next(
                 JOIN review_encounters e ON e.id=d.encounter_id
                 JOIN json_each(?2) k ON d.link=k.value
                 WHERE e.session_id=?1 OR NOT EXISTS(
-                    SELECT 1 FROM review_attempts a WHERE a.encounter_id=e.id AND a.active=1
-                    AND (json_extract(a.response,'$.captureId') IS NOT NULL OR EXISTS(
-                        SELECT 1 FROM json_each(a.response,'$.grades') g
-                        WHERE json_extract(g.value,'$.quality') IS NOT NULL))))",
+                    SELECT 1 FROM answered a WHERE a.id=e.answer
+                    AND (a.checked OR a.quality IS NOT NULL)))",
             params![session.id.0, serde_json::to_string(&tested)?],
             |row| row.get(0),
         )?;
@@ -237,7 +235,7 @@ pub(crate) fn next(
             capture: None,
         };
         db.execute(
-            "INSERT INTO review_encounters VALUES(?1,?2,?3,?4)",
+            "INSERT INTO review_encounters(id,session_id,work_id,projection) VALUES(?1,?2,?3,?4)",
             params![
                 id.0,
                 session.id.0,

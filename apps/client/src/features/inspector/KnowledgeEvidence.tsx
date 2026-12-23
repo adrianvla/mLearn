@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { Evidence, EvidencePage, Got, Judge, TapKind } from '@mlearn/contracts';
+import type { Evidence, EvidencePage, Judge, TapKind } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { Badge, type BadgeState } from '@mlearn/ui/badge';
+import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { placeLabel, verdict } from '../results';
 import { divider } from '@mlearn/ui/surface';
 import { knowledgeState } from './knowledgeState';
 
@@ -85,7 +86,7 @@ function Entry({ item: { id, t, at, imported, what, undone, corrected, now } }: 
         undone ? 'Undone, doesn’t count' : now ? 'The state comes from this' : null,
     ].filter(Boolean);
     return <View style={styles.entry} testID={`evidence-${id}`}>
-        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString()} · {imported ? 'Imported' : places[at] ?? at}</Text>
+        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString()} · {imported ? 'Imported' : placeLabel(at)}</Text>
         {what.kind === 'said' ? <Text tone="media">{said[what.said]}</Text> : null}
         {what.kind === 'given' ? <Text tone="media">The question gave it away</Text> : null}
         {what.kind === 'answered' ? <Row>
@@ -103,19 +104,6 @@ const said: Record<TapKind, string> = {
     wrong: 'You said the shown state was wrong',
 };
 const judges: Record<Judge, string> = { check: 'Checked', self: 'Rated by you', outside: 'From another app' };
-const places: Record<string, string> = {
-    review: 'Review', practice: 'Practice', assessment: 'Assessment', inspector: 'Inspector',
-    reader: 'Reader', watch: 'Watch', messenger: 'Messenger',
-};
-// Worded as Review words it when an answer is checked.
-const verdict: Record<Got, { readonly label: string; readonly state: BadgeState }> = {
-    right: { label: 'Correct', state: 'positive' },
-    shaky: { label: 'Almost', state: 'warning' },
-    part: { label: 'Partly correct', state: 'warning' },
-    wrong: { label: 'Incorrect', state: 'negative' },
-    skip: { label: 'Not checked', state: 'neutral' },
-    unjudged: { label: 'Not checked', state: 'neutral' },
-};
 
 const styles = StyleSheet.create(theme => ({
     stack: { gap: theme.spacing.small, minWidth: 0 },

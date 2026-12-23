@@ -122,7 +122,7 @@ export function useReader(client: RuntimeClient, id: string, materialId?: string
         }).finally(() => { if (scope.current === active) setPending(false); });
         void client.snapshot().then(snapshot => {
             if (scope.current === active)
-                setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
+                setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
         }).catch((cause: unknown) => { if (scope.current === active) setError(message(cause)); });
         return () => {
             background.remove();

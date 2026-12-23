@@ -145,7 +145,7 @@ fn edited_and_rejected_proposals_survive_restart_without_authoring_or_evidence()
     assert_eq!(replay.proposal.state, MaterialProposalState::Rejected);
     assert_eq!(replay.proposal.content.notes, "my note");
     let db = Connection::open(&path).unwrap();
-    for table in ["materials", "claims"] {
+    for table in ["materials", "event"] {
         let count: u32 = db
             .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
                 row.get(0)
@@ -153,15 +153,6 @@ fn edited_and_rejected_proposals_survive_restart_without_authoring_or_evidence()
             .unwrap();
         assert_eq!(count, 0);
     }
-    assert_eq!(
-        db.query_row::<u32, _, _>(
-            "SELECT revision FROM knowledge_revision WHERE id=1",
-            [],
-            |row| row.get(0)
-        )
-        .unwrap(),
-        0
-    );
     assert!(
         matches!(store.review_material_proposal(&edit), Ok(receipt) if receipt.committed_revision == 2)
     );

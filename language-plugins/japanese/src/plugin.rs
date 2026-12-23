@@ -1,5 +1,5 @@
 use crate::{JapaneseEngine, Token, DICTIONARY_BYTES};
-use mlearn_core::Capability;
+use mlearn_core::{Capability, LexicalSense, LinguisticPresentation};
 use mlearn_language_sdk::{
     serde_json::{self, json, Value},
     Call,
@@ -79,14 +79,6 @@ fn capabilities() -> Vec<Capability> {
     })
     .collect()
 }
-fn dictionary_capabilities(target: &str) -> Vec<Capability> {
-    if target == SOURCE_METADATA_TARGET {
-        Vec::new()
-    } else {
-        capabilities()
-    }
-}
-
 fn read_record(key: &str) -> Result<Option<Value>, String> {
     mlearn_language_sdk::resource_get("lexicon.sqlite", key)?
         .map(|bytes| {
@@ -229,53 +221,24 @@ struct DictionarySense {
     origin: Vec<(String, String)>,
 }
 
-fn inspect_entry(
-    target: &str,
-    value: Value,
+/// What an item shows besides its links.
+struct Page {
+    headword: String,
+    label: String,
+    senses: Vec<LexicalSense>,
+    presentation: Option<LinguisticPresentation>,
+}
+
+fn page(
+    entry: DictionaryEntry,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<(Value, BTreeSet<u32>), String> {
-    let entry = validate_entry(target, value)?;
-    let (presentation, levels) = if target == SOURCE_METADATA_TARGET {
+) -> Result<(Page, BTreeSet<u32>), String> {
+    let about_the_file = entry.target_id == SOURCE_METADATA_TARGET;
+    let (presentation, levels) = if about_the_file {
         (None, BTreeSet::new())
     } else {
         presentation::entry(&entry.headword, &entry.variants, lookup)?
     };
-    let readings = entry
-        .variants
-        .iter()
-        .filter(|variant| variant.written == entry.headword)
-        .map(|variant| variant.reading.as_str())
-        .collect::<BTreeSet<_>>();
-    let reading =
-        (!readings.is_empty()).then(|| readings.into_iter().collect::<Vec<_>>().join(" / "));
-    let summary = entry.senses[0]
-        .glosses
-        .iter()
-        .take(3)
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join("; ");
-    // Preserve the complete target.inspect.v1 field for existing consumers.
-    // The short nearby meaning is an additive field, not lost dictionary data.
-    let definition = entry
-        .senses
-        .iter()
-        .map(|sense| {
-            let restrictions = sense
-                .forms
-                .iter()
-                .chain(&sense.readings)
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            let glosses = sense.glosses.join("; ");
-            if restrictions.is_empty() {
-                glosses
-            } else {
-                format!("[{}] {glosses}", restrictions.join(", "))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
     let mut parts = Vec::new();
     let senses = entry
         .senses
@@ -311,19 +274,26 @@ fn inspect_entry(
             notes.extend(sense.notes);
             let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
             notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
-            json!({"heading":heading,"labels":sense.pos,"definitions":sense.glosses,"notes":notes})
+            LexicalSense {
+                heading,
+                labels: sense.pos,
+                definitions: sense.glosses,
+                notes,
+            }
         })
         .collect::<Vec<_>>();
-    let supported = dictionary_capabilities(target);
-    Ok((
-        json!({
-            "targetId":entry.target_id,"headword":entry.headword,"reading":reading,"presentation":presentation,
-            "partOfSpeech":if target == SOURCE_METADATA_TARGET { String::new() } else { parts.join("; ") },
-            "definition":definition,"summary":summary,"senses":senses,
-            "attribution":ATTRIBUTION,"capabilities":supported
-        }),
-        levels,
-    ))
+    let presentation = presentation.map(serde_json::from_value).transpose();
+    let page = Page {
+        headword: entry.headword,
+        label: if about_the_file {
+            String::new()
+        } else {
+            parts.join("; ")
+        },
+        senses,
+        presentation: presentation.map_err(|error| error.to_string())?,
+    };
+    Ok((page, levels))
 }
 
 fn validate_entry(target: &str, value: Value) -> Result<DictionaryEntry, String> {
@@ -384,30 +354,6 @@ fn handle(call: Call) -> Result<Value, String> {
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
-        "language.describe.v1" => Ok(
-            json!({"language":"ja","label":"Japanese","capabilities":capabilities(),"annotationCapability":format!("{PACKAGE}:meaning"),"attribution":format!("{ATTRIBUTION}\n{}\n{}", characters::ATTRIBUTION, characters::COMPONENT_ATTRIBUTION),
-                "levelScales":level_scales(),"textColoring":text_coloring(),
-                "catalog":catalog::description()}),
-        ),
-        "target.inspect.v1" => {
-            let target = call
-                .input
-                .get("targetId")
-                .and_then(Value::as_str)
-                .ok_or("Expected targetId")?;
-            if target.starts_with("kanjidic:") {
-                return characters::inspect(target, &read_record);
-            }
-            let seq = target
-                .strip_prefix("jmdict:")
-                .filter(|s| !s.is_empty() && s.len() <= 10 && s.bytes().all(|b| b.is_ascii_digit()))
-                .ok_or("Unknown Japanese target identity")?;
-            let entry = read_record(&format!("entry/{seq}"))?.ok_or("JMdict entry not found")?;
-            inspect_entry(target, entry, &|key| {
-                read_record(key).map(|value| value.map(Rc::new))
-            })
-            .map(|(entry, _)| entry)
-        }
         _ => Err("Unsupported Japanese capability".into()),
     }
 }
@@ -460,15 +406,14 @@ mod tests {
         });
 
         // When the existing Inspector projects its actual source entry.
-        let (entry, levels) = inspect_entry(target, source, &|_| Ok(None)).unwrap();
+        let entry = validate_entry(target, source).unwrap();
+        let (page, levels) = page(entry, &|_| Ok(None)).unwrap();
 
         // Then metadata is retained without manufacturing lexical knowledge or levels.
-        assert_eq!(entry["targetId"], target);
-        assert_eq!(entry["capabilities"], json!([]));
-        assert_eq!(entry["presentation"], Value::Null);
-        assert_eq!(entry["partOfSpeech"], "");
+        assert_eq!(page.presentation, None);
+        assert_eq!(page.label, "");
         assert!(levels.is_empty());
-        assert!(!entry["definition"].as_str().unwrap().is_empty());
+        assert_eq!(page.senses[0].definitions, ["Dictionary creation metadata"]);
     }
 
     #[test]
@@ -487,14 +432,11 @@ mod tests {
     #[test]
     fn native_calls_do_not_fake_host_resources() {
         assert!(initialize().is_err());
-        assert_eq!(
-            handle(Call {
-                capability: "language.describe.v1".into(),
-                input: Value::Null
-            })
-            .unwrap()["language"],
-            "ja"
-        );
+        assert!(handle(Call {
+            capability: "describe".into(),
+            input: json!({})
+        })
+        .is_ok());
     }
     #[test]
     fn dictionary_projection_preserves_gloss_boundaries_and_restrictions() {
@@ -507,32 +449,19 @@ mod tests {
                  "glosses":["a separate sense"]}
             ]
         });
-        let (entry, levels) = inspect_entry("jmdict:1", source.clone(), &|_| Ok(None)).unwrap();
+        let entry = validate_entry("jmdict:1", source.clone()).unwrap();
+        let (page, levels) = page(entry, &|_| Ok(None)).unwrap();
         assert!(levels.is_empty());
         assert_eq!(
-            entry["senses"][0]["definitions"],
-            source["senses"][0]["glosses"]
+            page.senses[0].definitions,
+            ["a gloss; including punctuation", "another gloss"]
         );
-        assert_eq!(
-            entry["senses"][1]["definitions"],
-            source["senses"][1]["glosses"]
-        );
-        assert!(
-            entry["definition"]
-                .as_str()
-                .unwrap()
-                .contains("a separate sense"),
-            "ABI-v1 consumers must still receive the complete definition"
-        );
-        assert!(!entry["summary"]
-            .as_str()
-            .unwrap()
-            .contains("a separate sense"));
-        assert_eq!(entry["senses"][0]["labels"], source["senses"][0]["pos"]);
-        assert_eq!(entry["senses"][0]["heading"], "noun");
-        assert!(!entry["senses"][0]["notes"].as_array().unwrap().is_empty());
-        assert!(!entry["senses"][1]["notes"].as_array().unwrap().is_empty());
-        assert!(inspect_entry("jmdict:2", source, &|_| Ok(None)).is_err());
+        assert_eq!(page.senses[1].definitions, ["a separate sense"]);
+        assert_eq!(page.senses[0].labels, ["noun (common) (futsuumeishi)"]);
+        assert_eq!(page.senses[0].heading, "noun");
+        assert_eq!(page.senses[0].notes, ["Written forms: 語"]);
+        assert_eq!(page.senses[1].notes, ["Readings: ご"]);
+        assert!(validate_entry("jmdict:2", source).is_err());
     }
     fn token() -> Token {
         Token {

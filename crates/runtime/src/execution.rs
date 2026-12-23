@@ -366,7 +366,7 @@ impl RuntimeExecutor {
             }
             Request::Backup { command } => return self.backup.execute(&self.runtime, command),
             Request::Exchange { command } => {
-                return self.exchange.execute(&self.runtime, &self.guest, command);
+                return self.exchange.execute(&self.runtime, command);
             }
             Request::Conversation { command } => match command {
                 command @ (mlearn_core::ConversationCommand::AnalyzeVisibleMessages { .. }
@@ -495,9 +495,6 @@ impl RuntimeExecutor {
                     .lock()
                     .map_err(|_| Failure::Operation("Native runtime lock poisoned".into()))
                     .and_then(|mut runtime| runtime.finish_work(&work, result));
-                if matches!(work, GuestWork::Install { .. }) && result.is_ok() {
-                    crate::devices::admit_held_claims(&self.runtime)?;
-                }
                 if let Some(completion_started) = completion_started {
                     // Includes authoritative Knowledge projection and durable completion.
                     eprintln!(
@@ -558,13 +555,11 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::DescribeLanguage { .. }
         | Request::LookUp { .. }
         | Request::Tap { .. }
-        | Request::InspectTarget { .. }
         | Request::PrepareSourcePractice { .. }
         | Request::PreviewAuthoredPractice { .. }
         | Request::Related { .. }
         | Request::InspectTargets { .. }
         | Request::TargetSummaries { .. }
-        | Request::ChangeClaim { .. }
         | Request::InvokePlugin { .. }
         | Request::InstallPlugin { .. }
         | Request::InstallPackage { .. } => true,
@@ -645,7 +640,6 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SourceTracks { .. }
         | Request::SetAudioTrack { .. }
         | Request::SetInspectionTrigger { .. }
-        | Request::Knowledge { .. }
         | Request::Evidence { .. }
         | Request::SaveTheme { .. }
         | Request::SaveInlineLevelScale { .. }

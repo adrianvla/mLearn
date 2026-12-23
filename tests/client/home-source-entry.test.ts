@@ -45,7 +45,7 @@ function bundleHomeScreen() {
               `; break;
             case '../../bootstrap/RuntimeProvider':
               contents = `
-                const english = { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['text.analyze.v1'] };
+                const english = { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['read'] };
                 const client = {
                   snapshot: async () => ({ installedPlugins: window.installed ? [english] : [], packageIssues: [] }),
                   recentSources: async () => [], recentDocuments: async () => [],

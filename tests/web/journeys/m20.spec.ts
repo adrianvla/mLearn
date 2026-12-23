@@ -71,7 +71,7 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
     for (const event of delivered) {
       expect(Object.keys(event).every(key => allowed.has(key))).toBe(true);
       expect(event.assignment).toBe('animals');
-      if (event.performance) expect(event.performance.key.targetId).toBe('wn30:n:02121620:cat');
+      if (event.performance) expect(event.performance.key.targetId).toBe('wordnet:cat');
     }
     expect(JSON.stringify(delivered)).not.toContain('my private note');
 

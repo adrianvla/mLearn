@@ -50,7 +50,7 @@ export function HomeScreen() {
     setSnapshot(value);
     setSources(recentSources);
     setDocuments(recentDocuments);
-    setSelected(current => current || value.installedPlugins.find(plugin => plugin.capabilities.includes('text.analyze.v1'))?.id || '');
+    setSelected(current => current || value.installedPlugins.find(plugin => plugin.capabilities.includes('read'))?.id || '');
   }
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -64,7 +64,7 @@ export function HomeScreen() {
       setSnapshot(value);
       setSources(recentSources);
       setDocuments(recentDocuments);
-      setSelected(current => current || value.installedPlugins.find(plugin => plugin.capabilities.includes('text.analyze.v1'))?.id || '');
+      setSelected(current => current || value.installedPlugins.find(plugin => plugin.capabilities.includes('read'))?.id || '');
       setError(null);
     })().catch((cause: unknown) => {
       if (active) setError(failure(cause, 'Your recent sources couldn’t be loaded.'));
@@ -90,7 +90,7 @@ export function HomeScreen() {
     return () => { active = false; };
   }, [host, conversationReload]));
 
-  const languages = snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')) ?? [];
+  const languages = snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')) ?? [];
   function resume(source: SourceRecord) {
     if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
       console.info(`annotation-ui phase=resume_action timestamp_ms=${Date.now()}`);

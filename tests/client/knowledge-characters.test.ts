@@ -90,7 +90,7 @@ function bundleKnowledgeScreen() {
                   }
                   const client = {
                     snapshot: async () => ({ installedPlugins: [
-                      { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['text.analyze.v1'] },
+                      { id: 'fixture.pkg', displayName: 'Fixture', capabilities: ['read'] },
                     ] }),
                     currentCollectionPreparation: async () => null,
                     describeLanguage: async () => description,

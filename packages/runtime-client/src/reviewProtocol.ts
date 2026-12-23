@@ -1,4 +1,5 @@
 import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult } from '@mlearn/contracts';
+import { isGot } from './knowledgeProtocol';
 import { encodedBytes, isSourceAnchor } from './materialProtocol';
 import { isCollectionFilter } from './collectionProtocol';
 
@@ -141,7 +142,7 @@ function checked(value: unknown): value is CheckResult {
   return record(value, ['parts'])
     && list(value.parts, 32, (part): part is CheckResult['parts'][number] =>
       record(part, ['id', 'got', 'reason']) && text(part.id, 512)
-      && member(part.got, ['wrong', 'part', 'shaky', 'right', 'skip', 'unjudged'])
+      && isGot(part.got)
       && typeof part.reason === 'string' && encoder.encode(part.reason).length <= 256)
     && value.parts.length > 0
     && new Set(value.parts.map(part => part.id)).size === value.parts.length;

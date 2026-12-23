@@ -4,6 +4,7 @@ import type { RuntimeClient } from '@mlearn/runtime-client';
 import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
 import { closeInspector } from '../inspector-knowledge';
 import { expect, installPackage, test } from './fixture';
+import { testedLink } from '../words';
 
 const packageId = 'org.mlearn.english';
 const practice = (client: RuntimeClient, materialId: MaterialId) =>
@@ -65,16 +66,16 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
   await expect(page.getByTestId('review-cue')).toBeVisible();
   const admitted = (await client.reviewSessions()).find(session => session.state === 'active');
   if (!admitted?.encounter) throw new Error('The recommendation did not admit its actual exercise');
-  const key = admitted.encounter.targets.find(target => target.key)?.key;
-  if (!key) throw new Error('Captured exercise lacks a measured capability');
-  const before = await client.knowledgeEvidence({ key, after: null });
-  expect(before.projection.assessed).toBe(false);
-  expect(before.observations).toHaveLength(3);
+  const { link } = testedLink(admitted.encounter);
+  const before = await client.evidence({ link, after: null });
+  expect(before.state).toBe('unknown');
+  expect(before.items).toHaveLength(3);
+  expect(before.items.map(item => item.now)).toEqual([true, false, false]);
 
   await page.getByRole('button', { name: 'Back to Plan', exact: true }).click();
   await expect(panel.getByText('Resume learning session', { exact: true })).toBeVisible();
   expect(await client.reviewSession(admitted.id)).toEqual(admitted);
-  expect(await client.knowledgeEvidence({ key, after: null })).toEqual(before);
+  expect(await client.evidence({ link, after: null })).toEqual(before);
   // The learner finishes the admitted exercise; it ends like any single-item Practice.
   await record(client, admitted, 'fluent');
   for (const grade of ['fluent', 'fluent', 'fluent', 'fluent', 'fluent', 'fluent'] as const)

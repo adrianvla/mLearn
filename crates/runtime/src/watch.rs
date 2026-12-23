@@ -171,7 +171,12 @@ impl Runtime {
         Ok(dest)
     }
     /// Attaches a subtitle document from a validated local path: a picked file or an extracted track.
-    fn attach_subtitle_file(&mut self, source_id: &str, path: &Path, epoch: u64) -> Result<Response, String> {
+    fn attach_subtitle_file(
+        &mut self,
+        source_id: &str,
+        path: &Path,
+        epoch: u64,
+    ) -> Result<Response, String> {
         if fs::metadata(path).map_err(|e| e.to_string())?.len() > 2 * 1024 * 1024 {
             return Err("Subtitle file exceeds 2 MiB".into());
         }
@@ -285,7 +290,8 @@ impl Runtime {
                     .suffix(&format!(".{}", format.extension()))
                     .tempfile_in(&self.root)
                     .map_err(|e| e.to_string())?;
-                std::io::Write::write_all(&mut extracted, document.as_bytes()).map_err(|e| e.to_string())?;
+                std::io::Write::write_all(&mut extracted, document.as_bytes())
+                    .map_err(|e| e.to_string())?;
                 self.attach_subtitle_file(&source_id, extracted.path(), epoch)
             }
             Request::SourceTracks { source_id } => {
@@ -477,20 +483,6 @@ impl Runtime {
                 source.duration_ms = duration_ms;
                 self.store.save_source(&source).map_err(|e| e.to_string())?;
                 Ok(Response::PositionSaved)
-            }
-            Request::Knowledge { keys } => {
-                if keys.len() > 256
-                    || keys.iter().any(|k| {
-                        k.target_id.len() > 512
-                            || k.package_id.len() > 128
-                            || k.capability.len() > 256
-                    })
-                {
-                    return Err("Knowledge batch exceeds limits".into());
-                }
-                Ok(Response::Knowledge {
-                    projections: self.store.knowledge(&keys).map_err(|e| e.to_string())?,
-                })
             }
             Request::Evidence { query } => Ok(Response::Evidence {
                 page: self.store.evidence(&query).map_err(|e| e.to_string())?,

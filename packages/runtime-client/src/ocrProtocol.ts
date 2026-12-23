@@ -1,6 +1,6 @@
 import type { ImageReaderSettings, OcrPage, OcrProvider, OcrRect, Response } from '@mlearn/contracts';
 import { isDocumentPosition } from './documentProtocol';
-import { isAnalyzedToken, isKnowledgeProjection } from './watchProtocol';
+import { isAnalyzedToken } from './watchProtocol';
 
 const encoder = new TextEncoder();
 const object = (value: unknown): value is Record<string, unknown> =>

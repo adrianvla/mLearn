@@ -1,5 +1,5 @@
 import type { DocumentAppearance, DocumentPosition, DocumentRecord, DocumentSearchPage, DocumentWindow, Response } from '@mlearn/contracts';
-import { isAnalyzedToken, isKnowledgeProjection } from './watchProtocol';
+import { isAnalyzedToken } from './watchProtocol';
 import { isSourceAnchor } from './sourceProtocol';
 
 /** Mirrors the native storage admission bound for one document (a published book). */

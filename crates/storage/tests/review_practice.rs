@@ -1,6 +1,6 @@
 #[path = "support/review.rs"]
 mod support;
-use mlearn_core::*;
+use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use support::*;
 
@@ -89,8 +89,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
     };
     let submitted = store.review_apply(&command, 102).unwrap();
     assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        Some(true)
+        state(&store, "meaning"), KnowledgeState::Known
     );
     let undone = store
         .review_apply(
@@ -102,8 +101,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
         .unwrap()
         .session;
     assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        None
+        state(&store, "meaning"), KnowledgeState::Untracked
     );
     drop(store);
     let mut store = ProfileStore::open(&path).unwrap();
@@ -120,8 +118,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
     assert_eq!(replay, corrected);
     assert_eq!(corrected.session.completed, 1);
     assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        Some(false)
+        state(&store, "meaning"), KnowledgeState::Unknown
     );
     assert!(schedule(&store, &item).is_none());
     assert_eq!(
@@ -135,12 +132,10 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
         item.source
     );
     let db = rusqlite::Connection::open(&path).unwrap();
-    let attempts: u32 = db
-        .query_row("SELECT COUNT(*) FROM review_attempts", [], |r| r.get(0))
+    let answers: String = db
+        .query_row("SELECT group_concat(place) FROM answered", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(attempts, 1);
-    let purpose: String = db.query_row("SELECT json_extract(s.projection,'$.mode.kind') FROM review_attempts a JOIN review_sessions s ON s.id=a.session_id", [], |r| r.get(0)).unwrap();
-    assert_eq!(purpose, "practice");
+    assert_eq!(answers, "practice");
     assert_eq!(
         store.review_apply(&command, 1001).unwrap().session,
         corrected.session

@@ -658,21 +658,21 @@ mod tests {
         };
         let page = first_page(&executor, package_id);
         let target = page.items[0].clone();
-        let Response::Entry {
-            entry,
-            package_revision,
-            ..
-        } = call(
+        let entry = target.summary.clone();
+        let Response::Word { word } = call(
             &executor,
-            Request::InspectTarget {
-                package_id: package_id.into(),
-                target_id: target.summary.target_id.clone(),
-                expected_revision: None,
+            Request::LookUp {
+                word: WordQuery {
+                    package_id: package_id.into(),
+                    expected_revision: None,
+                    item: history::Dot::parse(&entry.target_id).unwrap(),
+                    seen: vec![],
+                },
             },
-        )
-        else {
+        ) else {
             panic!("Expected actual target");
         };
+        let package_revision = word.package_revision.clone();
         {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
@@ -699,24 +699,14 @@ mod tests {
                 )
                 .unwrap();
         }
-        let key = KnowledgeKey {
-            package_id: package_id.into(),
-            target_id: entry.target_id.clone(),
-            capability: target.main.keys().next().unwrap().clone(),
-        };
-        assert!(matches!(
-            call(
-                &executor,
-                Request::ChangeClaim {
-                    change: ClaimChange {
-                        command_id: "catalog-replacement-claim".into(),
-                        key: key.clone(),
-                        claim: Some(true),
-                    },
-                },
-            ),
-            Response::ClaimChanged { .. }
-        ));
+        let link = target.main.values().next().unwrap().clone();
+        let tap = serde_json::json!({"type": "tap", "tap": {
+            "commandId": "known-before", "link": link, "said": "known", "at": "inspector",
+            "cue": [], "aid": [], "minutesEast": 0,
+            "word": {"packageId": package_id, "expectedRevision": null, "item": entry.target_id, "seen": []},
+        }});
+        let tapped = call(&executor, serde_json::from_value(tap).unwrap());
+        assert!(matches!(tapped, Response::Word { .. }));
         let Response::MaterialWritten {
             outcome: MaterialWriteResult::Saved { material, .. },
         } = call(
@@ -733,7 +723,7 @@ mod tests {
                         sense: None,
                         phrase: entry.headword,
                         reading: entry.reading.unwrap_or_default(),
-                        meaning: entry.definition,
+                        meaning: entry.summary,
                         context: String::new(),
                         notes: "Authored content survives metadata eviction".into(),
                         examples: vec![],
@@ -783,10 +773,9 @@ mod tests {
         assert_eq!(reopened, &material);
         assert!(target.is_none());
         assert!(knowledge.is_empty());
-        assert!(matches!(
-            call(&executor, Request::Knowledge { keys: vec![key] }),
-            Response::Knowledge { projections } if projections[0].claim == Some(true)
-        ));
+        let runtime = executor.runtime.lock().unwrap();
+        let states = runtime.store.link_states(&[link]).unwrap();
+        assert_eq!(states, [history::KnowledgeState::Known]);
     }
 
     #[test]
@@ -808,21 +797,21 @@ mod tests {
         };
         let page = first_page(&executor, package_id);
         let target = page.items[0].clone();
-        let Response::Entry {
-            entry,
-            package_revision,
-            ..
-        } = call(
+        let entry = target.summary.clone();
+        let Response::Word { word } = call(
             &executor,
-            Request::InspectTarget {
-                package_id: package_id.into(),
-                target_id: target.summary.target_id.clone(),
-                expected_revision: None,
+            Request::LookUp {
+                word: WordQuery {
+                    package_id: package_id.into(),
+                    expected_revision: None,
+                    item: history::Dot::parse(&entry.target_id).unwrap(),
+                    seen: vec![],
+                },
             },
-        )
-        else {
+        ) else {
             panic!("Expected actual dictionary content");
         };
+        let package_revision = word.package_revision.clone();
         {
             let mut runtime = executor.runtime.lock().unwrap();
             runtime
@@ -1003,14 +992,7 @@ mod tests {
             Some(entry.target_id.as_str())
         );
         assert_eq!(material.content.phrase, entry.headword);
-        assert_eq!(
-            material.content.sense,
-            entry
-                .senses
-                .as_ref()
-                .and_then(|senses| senses.first())
-                .cloned()
-        );
+        assert_eq!(material.content.sense, word.item.senses.first().cloned());
         assert!(material.content.source.is_none());
         assert!(material.content.attachments.is_empty());
     }

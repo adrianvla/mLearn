@@ -1,11 +1,16 @@
+#[path = "support/links.rs"]
+mod links;
 #[path = "support/review.rs"]
 mod support;
-use mlearn_core::*;
+use mlearn_core::{
+    history::{Got, Judge, KnowledgeState},
+    *,
+};
 use mlearn_storage::ProfileStore;
 use support::*;
 
 #[test]
-fn undo_and_correction_preserve_suspended_next_work_and_peer_schedules() {
+fn undo_and_correction_keep_the_next_card_and_work_the_date_out_again() {
     // Given a completed response followed by an independently revealed next cue.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -40,7 +45,8 @@ fn undo_and_correction_preserve_suspended_next_work_and_peer_schedules() {
         .session;
     let peer = reveal(&mut store, &peer, "reveal-peer");
     submit(&mut store, &peer, "submit-peer");
-    let peer_schedule = schedule(&store, &one);
+    let twice_right = schedule(&store, &one).unwrap();
+    assert_eq!(twice_right.interval_seconds, 2 * 86_400);
     // When Undo/correction replace only the original physical response.
     let undone = store
         .review_apply(
@@ -67,14 +73,16 @@ fn undo_and_correction_preserve_suspended_next_work_and_peer_schedules() {
         )
         .unwrap()
         .session;
-    // Then the peer schedule and exact suspended exposure remain intact.
-    assert_eq!(schedule(&store, &one), peer_schedule);
+    // Then the later answer is one day old, not two: the first one was a miss.
+    let once_right = schedule(&store, &one).unwrap();
+    assert_eq!(once_right.interval_seconds, 86_400);
+    assert_eq!(once_right.due_at - 86_400, twice_right.due_at - 2 * 86_400);
     assert_eq!(corrected.encounter, suspended);
     assert_eq!(corrected.completed, 1);
 }
 
 #[test]
-fn correction_uses_original_conditions_and_claims_remain_separate() {
+fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
     // Given an ordinary revealed retrieval with one unresolved capability.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -98,22 +106,8 @@ fn correction_uses_original_conditions_and_claims_remain_separate() {
         )
         .unwrap()
         .session;
-    assert_eq!(
-        store
-            .knowledge(&[key("meaning"), key("reading")])
-            .unwrap()
-            .iter()
-            .map(|p| p.assessed)
-            .collect::<Vec<_>>(),
-        vec![Some(true), None]
-    );
-    let claimed = store
-        .change_claim(&ClaimChange {
-            command_id: "claim".into(),
-            key: key("meaning"),
-            claim: Some(true),
-        })
-        .unwrap();
+    let states = ["meaning", "reading"].map(|ability| state(&store, ability));
+    assert_eq!(states, [KnowledgeState::Known, KnowledgeState::Untracked]);
     let undone = store
         .review_apply(
             &ReviewCommand::Undo {
@@ -124,17 +118,10 @@ fn correction_uses_original_conditions_and_claims_remain_separate() {
         .unwrap()
         .session;
     assert!(schedule(&store, &item).is_none());
-    let inactive = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("meaning"),
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(inactive.projection.claim, Some(true));
-    assert_eq!(inactive.projection.assessed, None);
-    assert_eq!(inactive.assessed_attempt, None);
-    assert_eq!(inactive.observations.len(), 1);
-    assert!(!inactive.observations[0].active);
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
+    let undone_answer = evidence(&store, "meaning");
+    assert_eq!(undone_answer.len(), 1);
+    assert!(undone_answer[0].undone);
     // When correction replaces rather than adds evidence under original conditions.
     store
         .review_apply(
@@ -145,46 +132,27 @@ fn correction_uses_original_conditions_and_claims_remain_separate() {
             999,
         )
         .unwrap();
-    let projection = &store.knowledge(&[key("meaning")]).unwrap()[0];
-    // Then claim takes precedence while the assessment honestly records the correction.
-    assert_eq!(projection.claim, claimed.claim);
-    assert_eq!(projection.status, "claimed_known");
-    assert_eq!(projection.assessed, Some(false));
-    let evidence = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("meaning"),
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(&evidence.projection, projection);
-    assert_eq!(evidence.projection.prediction, None);
-    assert_eq!(evidence.claim_revision, Some(claimed.revision));
-    assert_eq!(evidence.observations.len(), 1);
-    let observation = &evidence.observations[0];
-    assert_eq!(observation.attempt_id, inactive.observations[0].attempt_id);
+    // Then the same answer counts again, at the moment it was given.
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
+    let found = evidence(&store, "meaning");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, undone_answer[0].id);
+    assert_eq!(found[0].t, 102_000);
+    assert!(found[0].corrected && !found[0].undone && found[0].now);
     assert_eq!(
-        evidence.assessed_attempt.as_ref(),
-        Some(&observation.attempt_id)
+        found[0].what,
+        Told::Answered {
+            got: Got::Wrong,
+            judge: Judge::Learner,
+            helped: false,
+            worked: false,
+            response: None,
+        }
     );
-    assert!(observation.active);
-    assert_eq!(observation.created_at, 102);
-    assert_eq!(observation.conditions, inactive.observations[0].conditions);
-    assert_eq!(observation.grade.quality, Some(AttemptQuality::Missed));
-    assert_eq!(observation.grade.method, ResponseMethod::Remembered);
-    assert_eq!(observation.assessed, Some(false));
-    assert_eq!(observation.subject, item.subject);
-    assert_eq!(observation.package_version, item.package_version);
-    assert_eq!(observation.package_revision, item.package_revision);
-    assert_eq!(observation.source, item.source);
-    assert!(!observation.practice);
     assert_eq!(schedule(&store, &item).unwrap().due_at, 162);
-    let withdrawn = store
-        .change_claim(&ClaimChange {
-            command_id: "withdraw".into(),
-            key: key("meaning"),
-            claim: None,
-        })
-        .unwrap();
-    assert_eq!(withdrawn.status, "assessed_unknown");
-    assert_eq!(withdrawn.assessed, Some(false));
+    let link = tested("stable", "meaning");
+    links::say(&mut store, "known", link.clone(), Some(true));
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
+    links::say(&mut store, "withdraw", link, None);
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage } from './fixture';
+import { named } from '../words';
 
 // PLAN M12 Review: choose a scope with overlap and an unavailable subgroup, inspect coverage,
 // complete a supported assessment, open the relevant practice and return, and see explicitly what
@@ -120,10 +121,10 @@ test('M12 Plan scope with overlap and an unavailable group, timed assessment, pr
     const active = (await client.reviewSessions()).find(session => session.mode.kind === 'assessment' && session.state === 'active');
     const encounter = active?.encounter;
     const spec = encounter?.task?.responseSpec;
-    const targetId = encounter?.targets[0]?.key?.targetId;
+    const targetId = encounter && 'targetId' in encounter ? encounter.targetId : null;
     if (!encounter || spec?.kind !== 'choice_id' || !targetId) throw new Error('The checked form did not admit a choice task');
-    const { entry } = await client.inspectTarget(packageId, targetId);
-    const option = spec.options.find(value => (value.label === entry.headword) === (pick === 'right'));
+    const { item } = await client.lookUp(named(packageId, targetId));
+    const option = spec.options.find(value => (value.label === item.shown[0].v) === (pick === 'right'));
     if (!option) throw new Error('The choice lacks the answer or an alternative');
     await page.getByRole('button', { name: option.label, exact: true }).click();
     await page.getByRole('button', { name: 'Check response', exact: true }).click();

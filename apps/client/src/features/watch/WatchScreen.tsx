@@ -224,7 +224,7 @@ function WatchWorkspace() {
         if (!host.available || !playbackOpen && !analysisError) return;
         let active = true;
         void host.client.snapshot().then(snapshot => {
-            if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
+            if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
         }).catch((cause: unknown) => {
             if (active) setPlaybackError(failure(cause, 'Playback settings couldn’t be loaded.'));
         });

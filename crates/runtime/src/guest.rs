@@ -4,9 +4,7 @@ use crate::{
     catalog::CatalogClient,
     execution::{Cancellation, Failure},
 };
-use mlearn_core::{
-    AnalyzedToken, ClaimChange, DictionaryResult, LexicalEntry, Response, SourceRecord,
-};
+use mlearn_core::{AnalyzedToken, DictionaryResult, Response, SourceRecord};
 use serde_json::Value;
 use std::{path::PathBuf, sync::Arc};
 
@@ -61,9 +59,6 @@ pub(super) enum LanguageAction {
     Describe,
     LookUp(crate::words::Met),
     Tap(Box<mlearn_core::Tap>, crate::words::Met),
-    Inspect {
-        target_id: String,
-    },
     SourcePractice(Vec<mlearn_core::SourcePracticeTarget>),
     AuthoredPreview(Box<mlearn_core::Material>),
     Related(crate::words::Met, Option<String>),
@@ -73,7 +68,6 @@ pub(super) enum LanguageAction {
         source: Option<SourceRecord>,
         targets: Vec<String>,
     },
-    Claim(ClaimChange, Option<(i64, String)>),
     PostprocessOcr(mlearn_core::OcrPage),
     Analyze(AnalysisInput),
     Invoke {
@@ -89,7 +83,6 @@ pub(super) enum GuestOutput {
     Document(Box<crate::document_import::PreparedDocument>),
     Description(Arc<mlearn_core::package::Description>),
     Word(Arc<mlearn_core::package::Item>),
-    Entry(LexicalEntry),
     SourcePractice(Vec<mlearn_core::TargetPracticeItem>),
     AuthoredPreview(Box<mlearn_core::AuthoredPracticePreview>),
     Related(Box<crate::lookup::Near>),
@@ -111,7 +104,7 @@ impl GuestWork {
                         GuestOutput::Validation(work.validate_review_response(command, admission)?)
                     }
                     LanguageAction::OpenImageCollection { root, paths, title } => {
-                        work.description()?;
+                        work.language()?;
                         GuestOutput::Document(Box::new(crate::document_import::prepare_images(
                             root,
                             paths,
@@ -129,7 +122,7 @@ impl GuestWork {
                         .map_err(|error| Failure::Operation(error.to_string()))?,
                     ),
                     LanguageAction::OpenDocument { root, path } => {
-                        work.description()?;
+                        work.language()?;
                         GuestOutput::Document(Box::new(crate::document_import::prepare(
                             root,
                             path,
@@ -158,15 +151,12 @@ impl GuestWork {
                     LanguageAction::Open { .. }
                     | LanguageAction::SelectSourceLanguage { .. }
                     | LanguageAction::SelectDocumentLanguage { .. } => {
-                        work.description()?;
+                        work.language()?;
                         GuestOutput::Open
                     }
                     LanguageAction::Describe => GuestOutput::Description(work.language()?),
                     LanguageAction::LookUp(met) | LanguageAction::Tap(_, met) => {
                         GuestOutput::Word(work.words(std::slice::from_ref(met))?.remove(0))
-                    }
-                    LanguageAction::Inspect { target_id } => {
-                        GuestOutput::Entry(work.entry(target_id)?)
                     }
                     LanguageAction::SourcePractice(targets) => {
                         GuestOutput::SourcePractice(work.source_practice(targets)?)
@@ -193,19 +183,6 @@ impl GuestWork {
                             });
                         }
                         GuestOutput::Dictionary(items)
-                    }
-                    LanguageAction::Claim(change, _) => {
-                        let entry = work.entry(&change.key.target_id)?;
-                        if !entry
-                            .capabilities
-                            .iter()
-                            .any(|c| c.id == change.key.capability)
-                        {
-                            return Err(Failure::Operation(
-                                "This target does not declare the selected capability".into(),
-                            ));
-                        }
-                        GuestOutput::Entry(entry)
                     }
                     LanguageAction::Analyze(input) => GuestOutput::Analysis(input.analyze(work)?),
                     LanguageAction::Invoke { capability, input } => {
@@ -245,14 +222,13 @@ impl GuestWork {
                 | LanguageAction::EditMaterial(_)
                 | LanguageAction::Capture { .. }
                 | LanguageAction::Summaries { .. } => "links",
-                LanguageAction::Inspect { .. } | LanguageAction::Claim(..) => "target.inspect.v1",
                 LanguageAction::OpenDocument { .. }
                 | LanguageAction::OpenImageCollection { .. } => "document.parse",
                 LanguageAction::PostprocessOcr(_) => "image.ocr.postprocess.v1",
                 LanguageAction::Open { .. }
                 | LanguageAction::SelectSourceLanguage { .. }
                 | LanguageAction::SelectDocumentLanguage { .. }
-                | LanguageAction::Describe => "language.describe.v1",
+                | LanguageAction::Describe => "describe",
                 LanguageAction::Invoke { capability, .. } => capability,
             },
             Self::Install { .. } => "package.install",

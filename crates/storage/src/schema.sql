@@ -5,9 +5,6 @@ CREATE TABLE receipts (sequence INTEGER PRIMARY KEY AUTOINCREMENT, command_id TE
 CREATE TABLE plugins (id TEXT PRIMARY KEY, manifest TEXT NOT NULL);
 CREATE TABLE cues(source_id TEXT NOT NULL,cue_index INTEGER NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(source_id,cue_index));
 CREATE TABLE sources(id TEXT PRIMARY KEY,document TEXT NOT NULL,touched REAL NOT NULL);
-CREATE TABLE knowledge_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
-CREATE TABLE claims(package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,claim INTEGER,revision INTEGER NOT NULL,PRIMARY KEY(package_id,target_id,capability));
-CREATE TABLE claim_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,projection TEXT NOT NULL);
 CREATE TABLE install_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT,command_id TEXT NOT NULL UNIQUE,digest BLOB NOT NULL,outcome TEXT NOT NULL);
 CREATE TABLE materials(
             id TEXT PRIMARY KEY,revision INTEGER NOT NULL,excluded INTEGER NOT NULL,
@@ -26,30 +23,18 @@ CREATE TABLE material_receipts(
             revision INTEGER,reused INTEGER NOT NULL,duplicate_ids TEXT NOT NULL);
 CREATE TABLE review_sessions(
             id TEXT PRIMARY KEY,projection TEXT NOT NULL,touched INTEGER NOT NULL,
-            last_attempt TEXT,suspended TEXT);
+            last_encounter TEXT,suspended TEXT);
 CREATE TABLE review_work(
             session_id TEXT NOT NULL REFERENCES review_sessions(id),work_id TEXT NOT NULL,
             position INTEGER NOT NULL,admission TEXT NOT NULL,admitted INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(session_id,work_id),UNIQUE(session_id,position));
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
-            work_id TEXT NOT NULL,projection TEXT NOT NULL);
+            work_id TEXT NOT NULL,projection TEXT NOT NULL,
+            answer TEXT,conditions TEXT);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
             revision INTEGER NOT NULL);
-CREATE TABLE review_schedules(
-            material_id TEXT NOT NULL,probe_id TEXT NOT NULL,document TEXT NOT NULL,
-            PRIMARY KEY(material_id,probe_id));
-CREATE TABLE review_attempts(
-            sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,
-            session_id TEXT NOT NULL,encounter_id TEXT NOT NULL,active INTEGER NOT NULL,
-            response TEXT NOT NULL,conditions TEXT NOT NULL,previous_schedule TEXT,
-            restored INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
-CREATE TABLE review_observations(
-            attempt_id TEXT NOT NULL REFERENCES review_attempts(id),row_id TEXT NOT NULL,
-            package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,
-            grade TEXT NOT NULL,assessed INTEGER,
-            PRIMARY KEY(attempt_id,row_id));
 CREATE TABLE documents(
             id TEXT PRIMARY KEY,record TEXT NOT NULL,digest BLOB NOT NULL,touched REAL NOT NULL);
 CREATE TABLE document_resources(
@@ -181,17 +166,6 @@ CREATE TABLE external_memberships(
 CREATE TABLE anki_settings(id INTEGER PRIMARY KEY CHECK(id=1),
             data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
 CREATE TABLE exchange_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
-CREATE TABLE knowledge_imports(
-            origin TEXT PRIMARY KEY,format TEXT NOT NULL,language TEXT NOT NULL,package_id TEXT NOT NULL,
-            word TEXT,kind TEXT NOT NULL CHECK(kind IN('assertion','inference','exclusion')),
-            status TEXT CHECK(status IN('known','learning','unknown')),at_ms INTEGER,seen INTEGER,
-            capability TEXT NOT NULL,claim_revision INTEGER,
-            outcome TEXT NOT NULL CHECK(outcome IN('created','present','conflict')),
-            payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
-CREATE TABLE knowledge_import_targets(
-            origin TEXT NOT NULL REFERENCES knowledge_imports(origin),package_id TEXT NOT NULL,
-            target_id TEXT NOT NULL,capability TEXT NOT NULL,exact INTEGER NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability,origin));
 CREATE TABLE plan_goals(
             package_id TEXT NOT NULL,outcome_id TEXT NOT NULL,document TEXT NOT NULL,
             PRIMARY KEY(package_id,outcome_id));
@@ -202,16 +176,9 @@ CREATE TABLE assessment_runs(
 CREATE TABLE assessment_pauses(
             session_id TEXT NOT NULL REFERENCES assessment_runs(session_id),
             paused_at INTEGER NOT NULL,resumed_at INTEGER,PRIMARY KEY(session_id,paused_at));
-CREATE TABLE retrieval_checkpoints(
-            package_id TEXT NOT NULL, target_id TEXT NOT NULL, capability TEXT NOT NULL,
-            revision TEXT NOT NULL, direction TEXT NOT NULL, contract INTEGER NOT NULL,
-            document TEXT NOT NULL,
-            PRIMARY KEY(package_id,target_id,capability,revision,direction,contract)
-        );
 CREATE TABLE device_peers(
             id TEXT PRIMARY KEY, secret BLOB NOT NULL CHECK(length(secret)=32),
-            joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER,
-            sent INTEGER NOT NULL DEFAULT 0, relayed INTEGER NOT NULL DEFAULT 0);
+            joined INTEGER NOT NULL CHECK(joined IN (0,1)), last_sync INTEGER);
 CREATE TABLE device_relay(id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL);
 CREATE TABLE device_journal(
             sequence INTEGER PRIMARY KEY, kind TEXT NOT NULL, command_id TEXT NOT NULL,
@@ -233,27 +200,14 @@ CREATE TABLE managed_outbox(
           sequence INTEGER PRIMARY KEY AUTOINCREMENT,command TEXT UNIQUE NOT NULL,
           material TEXT NOT NULL REFERENCES managed_assignments(material) ON DELETE CASCADE,
           summary TEXT NOT NULL,detail TEXT);
-CREATE TABLE review_answers(
-            answer TEXT PRIMARY KEY, clock INTEGER NOT NULL, at INTEGER NOT NULL,
-            material_id TEXT, probe_id TEXT, schedule TEXT, active INTEGER);
-CREATE TABLE review_elsewhere(
-            answer TEXT NOT NULL, package_id TEXT NOT NULL, target_id TEXT NOT NULL,
-            capability TEXT NOT NULL, assessed INTEGER NOT NULL,
-            PRIMARY KEY(package_id, target_id, capability, answer));
-CREATE TABLE review_answers_seen(sequence INTEGER NOT NULL);
 CREATE TABLE device_held(
             sequence INTEGER PRIMARY KEY, peer TEXT NOT NULL, kind TEXT NOT NULL, command_id TEXT NOT NULL,
-            entry TEXT NOT NULL, session_id TEXT, reason TEXT NOT NULL, at INTEGER NOT NULL,
+            entry TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL,
             UNIQUE(kind, command_id));
-CREATE TABLE device_parted(session_id TEXT PRIMARY KEY);
 CREATE TABLE device_pieces(
             peer TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL,
             PRIMARY KEY(peer, id, position));
-CREATE TABLE device_current(peer TEXT PRIMARY KEY);
-CREATE TABLE device_withheld(
-            peer TEXT NOT NULL, relay INTEGER NOT NULL, sequence INTEGER NOT NULL, subject TEXT,
-            PRIMARY KEY(peer, relay, sequence));
-CREATE TABLE device_imports(
+CREATE TABLE device_positions(
             peer TEXT NOT NULL, relay INTEGER NOT NULL, source TEXT NOT NULL, sequence INTEGER NOT NULL,
             PRIMARY KEY(peer, relay, source));
 CREATE TABLE profile_restores(copy TEXT NOT NULL);
@@ -263,11 +217,8 @@ CREATE INDEX materials_exact ON materials(exact_identity,id);
 CREATE INDEX materials_capture ON materials(capture_identity,id);
 CREATE INDEX materials_source ON materials(source_id,id);
 CREATE INDEX material_assets_media ON material_assets(media_id,material_id);
-CREATE UNIQUE INDEX review_active_encounter ON review_attempts(encounter_id) WHERE active=1;
-CREATE INDEX review_attempt_session ON review_attempts(session_id,sequence);
 CREATE INDEX review_encounter_work ON review_encounters(session_id,work_id);
 CREATE INDEX review_work_material ON review_work(json_extract(admission,'$.materialId'),session_id);
-CREATE INDEX review_observation_target ON review_observations(package_id,target_id,capability,attempt_id);
 CREATE INDEX documents_recent ON documents(touched DESC,id);
 CREATE UNIQUE INDEX ocr_single_admission ON ocr_jobs(state) WHERE state='pending';
 CREATE INDEX document_pages_resource ON document_pages(source_id,resource_id);
@@ -287,20 +238,15 @@ CREATE INDEX review_collection_selection
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
 CREATE INDEX exchange_reviews_material ON exchange_reviews(material_id,answered_at);
 CREATE UNIQUE INDEX external_memberships_remote ON external_memberships(provider_id,remote_id);
-CREATE INDEX knowledge_import_targets_origin ON knowledge_import_targets(origin);
-CREATE INDEX decision_active_attempts ON review_attempts(sequence) WHERE active=1;
 CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
             WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable');
-CREATE INDEX review_attempt_time ON review_attempts(created_at);
 CREATE INDEX device_journal_target ON device_journal(target, clock, command_id) WHERE target IS NOT NULL;
 CREATE INDEX device_journal_clock ON device_journal(clock);
 CREATE INDEX managed_scope ON managed_attempts(material);
 CREATE INDEX managed_queue ON managed_outbox(material);
-CREATE INDEX review_answers_card ON review_answers(material_id, probe_id, at)
-            WHERE schedule IS NOT NULL;
-CREATE INDEX review_elsewhere_answer ON review_elsewhere(answer);
+CREATE INDEX review_encounter_answer ON review_encounters(answer);
+CREATE INDEX collection_capability_link ON collection_capabilities(link);
 CREATE INDEX review_receipts_session ON review_receipts(session_id, revision);
-CREATE INDEX device_held_session ON device_held(session_id, sequence) WHERE session_id IS NOT NULL;
 CREATE TRIGGER collection_material_insert AFTER INSERT ON materials
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER collection_material_update AFTER UPDATE ON materials
@@ -325,24 +271,6 @@ CREATE TRIGGER collection_catalog_update AFTER UPDATE ON collection_catalogs
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER collection_catalog_delete AFTER DELETE ON collection_catalogs
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE VIEW history_live AS
-            SELECT a.sequence,a.created_at,a.id,a.session_id,a.active,
-                json_extract(w.admission,'$.packageId') AS package_id,
-                json_extract(w.admission,'$.packageRevision') AS revision,
-                coalesce(json_extract(w.admission,'$.materialId'),'') AS material,
-                json_extract(w.admission,'$.probe.direction') AS direction,
-                json_extract(w.admission,'$.probe.contractVersion') AS contract,
-                json_extract(w.admission,'$.probe.id') AS probe,
-                json_extract(s.projection,'$.mode.kind') AS purpose,a.conditions,
-                (SELECT json_group_array(json_array(o.target_id,o.capability,o.assessed,
-                    json_extract(o.grade,'$.quality'),json_extract(o.grade,'$.method'),
-                    json_extract(o.grade,'$.easy'),coalesce(json_type(a.response,'$.captureId')='text',0))
-                    ORDER BY o.row_id) FROM review_observations o
-                    WHERE o.attempt_id=a.id) AS outcomes
-            FROM review_attempts a JOIN review_sessions s ON s.id=a.session_id
-            JOIN review_encounters e ON e.id=a.encounter_id
-            JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id;
-INSERT INTO knowledge_revision VALUES(1,0);
 INSERT INTO conversation_provider VALUES(1,'{"revision":0,"endpoint":"","model":"","sessionCredentialReady":false}');
 INSERT INTO view_preferences VALUES(1,0,NULL,'auto',0);
 INSERT INTO collection_revision VALUES(1,0);

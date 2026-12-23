@@ -57,8 +57,6 @@ export function tallyText(tally: ExchangeTally): string {
   const parts = [`${tally.created} added`, `${tally.reused} already here`];
   if (tally.updated) parts.push(`${tally.updated} updated`);
   if (tally.reviews) parts.push(`${tally.reviews} past reviews kept`);
-  if (tally.knowledgeAdded) parts.push(`${words(tally.knowledgeAdded)} recorded`);
-  if (tally.knowledgePresent) parts.push(`${words(tally.knowledgePresent)} already recorded`);
   return parts.join(' · ');
 }
 
@@ -70,7 +68,7 @@ function languageName(code: string): string | null {
 export type PackageOption = { readonly value: string; readonly label: string };
 
 export function packageOptions(plugins: readonly PluginSummary[]): PackageOption[] {
-  return plugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1'))
+  return plugins.filter(plugin => plugin.capabilities.includes('read'))
     .map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Language package' }));
 }
 
@@ -91,4 +89,3 @@ export function defaultPackage(group: ExchangeGroup, packages: readonly PackageO
 }
 
 export const items = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
-export const words = (count: number) => `${count} ${count === 1 ? 'word' : 'words'}`;

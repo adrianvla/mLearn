@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { testedLink } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes, initialTheme } from '../../packages/theme/src/theme';
 import { openKnowledge } from './inspector-knowledge';
@@ -79,10 +80,9 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     expect(session.encounter?.conditions.assistance).toEqual(['inspector']);
     expect(session.encounter?.source?.sourceId).toBe(document.source.id);
     expect(session.encounter).not.toHaveProperty('materialId');
-    const key = session.encounter?.targets[0]?.key;
-    if (!key) throw new Error('Canonical Practice must retain its tested Knowledge key');
+    const { link, ability } = testedLink(session.encounter);
     expect(session.encounter?.targets).toHaveLength(1);
-    expect(key.capability).toBe('org.mlearn.english:meaning');
+    expect(ability).toBe('org.mlearn.english:meaning');
     expect((await client.materials({ query: '', after: null, sourceId: null, includeExcluded: true })).items).toHaveLength(0);
     await backend.crashRestart();
     await page.reload();
@@ -95,11 +95,10 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await page.getByRole('button', { name: 'Fluent', exact: true }).click();
     await expect(page.getByTestId('review-rating')).toHaveCount(0);
-    const evidence = await client.knowledgeEvidence({ key, after: null });
-    expect(evidence.projection.assessed).toBeNull();
-    expect(evidence.observations).toHaveLength(1);
-    expect(evidence.observations[0].conditions.assistance).toContain('inspector');
-    expect(evidence.observations[0].conditions.assistance).toContain('source');
+    const evidence = await client.evidence({ link, after: null });
+    expect(evidence.state).toBe('untracked');
+    expect(evidence.items).toHaveLength(1);
+    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {
     release();

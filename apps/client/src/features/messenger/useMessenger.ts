@@ -56,7 +56,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   useEffect(() => {
     let active = true;
     client.snapshot().then(value => {
-      if (active) setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')));
+      if (active) setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
     }).catch(cause => { if (active) { setOrigin('rail'); setError(failure(cause, 'Your languages couldn’t be loaded.')); } });
     return () => { active = false; };
   }, [client]);

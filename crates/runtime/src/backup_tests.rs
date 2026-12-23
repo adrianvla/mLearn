@@ -62,7 +62,7 @@ fn contents(root: &Path) -> BTreeMap<String, String> {
 fn rows(path: &Path) -> BTreeMap<String, String> {
     let db = rusqlite::Connection::open(path).unwrap();
     let tables: Vec<String> = db
-        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','plugins','profile_restores')")
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT IN ('device_peers','plugins','profile_restores','here')")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
@@ -180,7 +180,7 @@ fn a_profile_of_a_newer_version_is_refused_and_left_exactly_as_it_was() {
     let database = root.join("profile.sqlite3");
     let db = rusqlite::Connection::open(&database).unwrap();
     db.pragma_update(None, "journal_mode", "DELETE").unwrap();
-    db.pragma_update(None, "user_version", 42).unwrap();
+    db.pragma_update(None, "user_version", 43).unwrap();
     drop(db);
     let before = fs::read(&database).unwrap();
     assert!(Runtime::open(&root, CodePolicy::MobileBundled, None, vec![]).is_err());

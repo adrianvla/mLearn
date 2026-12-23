@@ -1,9 +1,9 @@
 //! English package: UAX #29 spans, WordNet 3.0 exceptions and Morphy suffix rules.
 //! Candidates are lexical senses, not a claim of contextual disambiguation.
-use mlearn_core::{Capability, LexicalEntry};
+use mlearn_core::Capability;
 use mlearn_language_sdk::{
     Call,
-    serde_json::{self, Value, json},
+    serde_json::{self, Value},
 };
 mod calls;
 mod catalog;
@@ -47,70 +47,14 @@ fn handle(call: Call) -> Result<Value, String> {
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
-        "language.describe.v1" => Ok(
-            json!({"language":"en","label":"English — WordNet 3.0","capabilities":capabilities().into_iter().chain(grammar::capabilities()).collect::<Vec<_>>(),"annotationCapability":"org.mlearn.english:meaning","attribution":format!("Princeton WordNet 3.0. All senses are alternatives; no contextual sense disambiguation. {}",grammar::ATTRIBUTION),"catalog":catalog::description()}),
-        ),
-        "target.inspect.v1" => {
-            let id = call
-                .input
-                .get("targetId")
-                .and_then(Value::as_str)
-                .ok_or("Expected targetId")?;
-            serde_json::to_value(inspect(id, &read)?).map_err(|error| error.to_string())
-        }
         _ => Err("Unsupported English capability".into()),
     }
-}
-fn inspect(
-    id: &str,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<LexicalEntry, String> {
-    if id == grammar::TARGET {
-        return Ok(grammar::entry());
-    }
-    let sense = validate_target(id, lookup)?;
-    let headword = id.splitn(4, ':').nth(3).ok_or("Target lemma missing")?;
-    let headword = headword.replace('_', " ");
-    let definition = sense["definition"].as_str().ok_or("Invalid definition")?;
-    Ok(LexicalEntry {
-        target_id: id.into(),
-        headword,
-        reading: None,
-        presentation: None,
-        part_of_speech: sense["pos"].as_str().ok_or("Invalid sense")?.into(),
-        definition: definition.into(),
-        summary: None,
-        senses: None,
-        attribution: "Princeton WordNet 3.0".into(),
-        capabilities: capabilities(),
-    })
-}
-fn validate_target(
-    id: &str,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Value, String> {
-    let parts: Vec<_> = id.splitn(4, ':').collect();
-    if parts.len() != 4 || parts[0] != "wn30" {
-        return Err("Unknown English target identity".into());
-    }
-    let known =
-        lookup(&format!("lemma/{}", parts[3].to_lowercase()))?.ok_or("Target lemma missing")?;
-    if !known
-        .as_array()
-        .is_some_and(|values| values.iter().any(|value| value.as_str() == Some(id)))
-    {
-        return Err("Target is not a declared lexical sense".into());
-    }
-    let sense = lookup(&format!("sense/{}:{}", parts[1], parts[2]))?.ok_or("Sense missing")?;
-    if !sense["pos"].is_string() || !sense["definition"].is_string() {
-        return Err("Invalid lexical sense".into());
-    }
-    Ok(sense)
 }
 mlearn_language_sdk::export_plugin!(handle);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mlearn_language_sdk::serde_json::json;
     use morphology::candidates;
     use unicode_segmentation::UnicodeSegmentation;
     #[test]

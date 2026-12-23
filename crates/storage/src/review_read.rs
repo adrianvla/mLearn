@@ -47,41 +47,15 @@ pub(crate) fn work_untested(
     session: &ReviewSessionId,
     work: &ReviewWorkId,
 ) -> Result<bool, StorageError> {
-    let json: Option<String> = db.query_row(
-        "SELECT a.response FROM review_attempts a JOIN review_encounters e ON e.id=a.encounter_id WHERE a.session_id=?1 AND e.work_id=?2 AND a.active=1 ORDER BY a.sequence DESC LIMIT 1",
-        params![session.0, work.0], |r| r.get(0),
-    ).optional()?;
-    json.map(|json| {
-        let response: ReviewResponse = serde_json::from_str(&json)?;
-        Ok(crate::review_evidence::quality(&response).is_none())
-    })
-    .transpose()
-    .map(|value| value.unwrap_or(false))
-}
-
-pub(crate) fn projection(
-    db: &Connection,
-    key: &KnowledgeKey,
-) -> Result<KnowledgeProjection, StorageError> {
-    let sql = format!(
-        "SELECT {},{},{},(SELECT revision FROM knowledge_revision WHERE id=1)",
-        crate::knowledge::claim_sql("?1", "?2", "?3"),
-        crate::knowledge::assessed_sql("?1", "?2", "?3"),
-        crate::knowledge::state_sql("?1", "?2", "?3"),
-    );
-    let (claim, assessed, status, revision) = db.prepare_cached(&sql)?.query_row(
-        params![key.package_id, key.target_id, key.capability],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?, r.get(3)?)),
-    )?;
-    Ok(KnowledgeProjection {
-        key: key.clone(),
-        claim,
-        assessed,
-        prediction: None,
-        revision,
-        status,
-        imported: crate::exchange_knowledge::imported(db, key)?,
-    })
+    let untested = db
+        .query_row(
+            "SELECT a.quality IS NULL FROM review_encounters e JOIN answered a ON a.id=e.answer
+             WHERE e.session_id=?1 AND e.work_id=?2 ORDER BY a.at DESC LIMIT 1",
+            params![session.0, work.0],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(untested.unwrap_or(false))
 }
 
 impl ProfileStore {

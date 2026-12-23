@@ -15,7 +15,10 @@ pub use event::*;
 pub use lineage::Lineage;
 pub use names::{Dot, End, EventId, Link, LinkEnd, LinkUse, Place};
 pub use need::{All, Any, Need};
-pub use reader::{Meetings, Outcome, Record, Statement, Told, meetings, statements};
+pub use reader::{
+    LinkResult, Meetings, Outcome, PartNow, Record, Settled, Statement, Told, meetings, settled,
+    statements,
+};
 pub use standing::{KnowledgeState, Mark, Standing};
 
 /// One event, as text.

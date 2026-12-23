@@ -15,14 +15,13 @@ test('transcript admission stays bounded and retains untouched source coordinate
  assert.equal(isWatchResponse({type:'transcript',page:{...page,cues:Array(17).fill(cue)}}),false);
  assert.equal(isWatchResponse({type:'transcript',page:{...page,nextIndex:-1}}),false);
 });
-test('structured dictionary senses remain bounded typed values at transport admission',()=>{
- const entry={targetId:'target',headword:'form',reading:null,partOfSpeech:'noun',definition:'complete definition',summary:'nearby meaning',
-  attribution:'dictionary',capabilities:[],senses:[{heading:'noun',labels:['source taxonomy'],definitions:['one; intact gloss','second gloss'],notes:[]}]};
- const response={type:'entry',entry,packageVersion:'1',packageRevision:'a'.repeat(64),knowledge:{projections:[],claim:'unavailable'}};
- assert.equal(isWatchResponse(response),true);
- assert.equal(isWatchResponse({...response,entry:{...entry,senses:null}}),true);
- assert.equal(isWatchResponse({...response,entry:{...entry,senses:[{...entry.senses[0],definitions:'flattened'}]}}),false);
- assert.equal(isWatchResponse({...response,entry:{...entry,senses:new Array(129).fill(entry.senses[0])}}),false);
+test('meanings of a word remain bounded typed values at transport admission',()=>{
+ const sense={heading:'noun',labels:['source taxonomy'],definitions:['one; intact gloss','second gloss'],notes:[]};
+ const reply=(senses:unknown)=>isWatchResponse({type:'word',word:{...word,item:{...word.item,senses}}});
+ assert.equal(reply([sense]),true);
+ assert.equal(reply([]),true);
+ assert.equal(reply([{...sense,definitions:'flattened'}]),false);
+ assert.equal(reply(new Array(129).fill(sense)),false);
 });
 test('retry keeps the admitted tap identity and exact payload',async()=>{
  const requests:string[]=[];let attempt=0;

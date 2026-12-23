@@ -234,7 +234,7 @@ export function SettingsScreen() {
           {snapshot?.packageIssues?.map(issue => <SettingRow key={issue.packageId} label="Package unavailable" description={
               <FailureNotice message="This language package can’t be used." detail={developerMode
                 ? `${issue.packageId}: ${issue.message}` : issue.message} />} />)}
-          {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('text.analyze.v1')).map(plugin =>
+          {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')).map(plugin =>
             <SettingRow key={plugin.id} label={plugin.displayName ?? 'Language package'} description={
                 <Text variant="detail" muted>Version {releaseVersion(plugin.version)}</Text>
             }>

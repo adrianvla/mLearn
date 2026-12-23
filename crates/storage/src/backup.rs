@@ -67,8 +67,8 @@ impl ProfileStore {
         target.pragma_update(None, "journal_mode", "DELETE")?;
         target.execute_batch(
             "BEGIN;
-             DELETE FROM device_peers; DELETE FROM device_pieces; DELETE FROM device_current;
-             DELETE FROM device_withheld; DELETE FROM device_imports; DELETE FROM plugins;
+             DELETE FROM device_peers; DELETE FROM device_pieces; DELETE FROM device_positions;
+             UPDATE event SET came=NULL; DELETE FROM plugins;
              DELETE FROM profile_restores;
              UPDATE managed_accounts SET token='';
              COMMIT; VACUUM;",
@@ -84,7 +84,7 @@ impl ProfileStore {
         path: &Path,
         previous: &str,
     ) -> Result<BackupCounts, StorageError> {
-        // Opening brings a copy from an earlier version up to date before it replaces anything.
+        // Opening checks its version before it replaces anything.
         let mut staged = ProfileStore::open(path)?;
         let plugins = self.plugin_manifests()?;
         let mut statement = self
@@ -108,6 +108,9 @@ impl ProfileStore {
                 params![id, token],
             )?;
         }
+        // This device goes back in time. What it does from here on is another history than the one
+        // it already gave to other devices, so it takes another name.
+        tx.execute("UPDATE here SET name=lower(hex(randomblob(8))),next=1", [])?;
         tx.execute("DELETE FROM profile_restores", [])?;
         tx.execute("INSERT INTO profile_restores(copy) VALUES(?1)", [previous])?;
         tx.commit()?;
@@ -124,8 +127,7 @@ impl ProfileStore {
     }
 }
 
-/// Checks a copy without changing it: made by this version or an earlier one, undamaged, and a
-/// profile at all.
+/// Checks a copy without changing it: made by this version, undamaged, and a profile at all.
 pub fn check_copy(path: &Path) -> Result<BackupCounts, StorageError> {
     let db = Connection::open_with_flags(
         path,
@@ -134,7 +136,9 @@ pub fn check_copy(path: &Path) -> Result<BackupCounts, StorageError> {
     let version: u32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
     check_version(&db, version)?;
     // A trigger or view that mLearn does not make could change what is read or written later.
-    if !programs(&db)?.is_subset(&programs(&ProfileStore::open(Path::new(":memory:"))?.connection)?) {
+    if !programs(&db)?.is_subset(&programs(
+        &ProfileStore::open(Path::new(":memory:"))?.connection,
+    )?) {
         return Err(StorageError::Invalid("The profile copy is damaged".into()));
     }
     let sound: String = db.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
@@ -155,8 +159,8 @@ fn counts(db: &Connection) -> Result<BackupCounts, StorageError> {
     };
     Ok(BackupCounts {
         items: count("materials")?,
-        answers: count("review_attempts")?,
-        words: count("claims")?,
+        answers: count("answered")?,
+        words: count("state WHERE now<>'untracked'")?,
         documents: count("documents")?,
         media: count("authored_media")?,
     })

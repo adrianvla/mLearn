@@ -56,6 +56,31 @@ pub struct Meetings {
     pub replayed: usize,
 }
 
+/// One part of an answer as it counts now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartNow {
+    pub got: Got,
+    pub judge: Judge,
+    pub raw: Option<serde_json::Value>,
+}
+
+/// What an answer says about one link.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LinkResult {
+    /// The weakest result, with or without help.
+    pub got: Got,
+    /// Whether it was right without help. `None`: it proves neither.
+    pub right: Option<bool>,
+}
+
+/// An answer after every change to it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settled {
+    pub parts: Vec<PartNow>,
+    /// Under the first name of each link.
+    pub links: BTreeMap<LinkEnd, LinkResult>,
+}
+
 type Order<'a> = (i64, &'a str, u64, &'a EventId);
 
 fn order<'a>(record: &'a Record, is: impl Fn(&Place) -> bool) -> Order<'a> {
@@ -128,6 +153,52 @@ pub fn statements(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) 
     found.into_iter().map(statement).collect()
 }
 
+/// The answer `id` as it counts now. `records` must hold it and every change to it.
+/// `None`: it is not there, or it was taken back.
+#[must_use]
+pub fn settled(id: &EventId, names: &Lineage<LinkEnd>, records: &[Record]) -> Option<Settled> {
+    let answer = records.iter().find_map(|record| match &record.event {
+        Event::Answer(answer) if record.id == *id => Some(answer),
+        _ => None,
+    })?;
+    let changes = changes(records);
+    let edits = changes.get(id).map_or(&[][..], Vec::as_slice);
+    if is_gone(edits) {
+        return None;
+    }
+    let parts = counted(answer, edits);
+    let mut links: BTreeMap<LinkEnd, LinkResult> = BTreeMap::new();
+    for part in &parts {
+        for link in part.need.uses() {
+            let link = names.same(&link.of);
+            let result = links.entry(link.clone()).or_insert_with(|| LinkResult {
+                got: part.got,
+                right: right(&statements(link, names, records)),
+            });
+            let known = |got| !matches!(got, Got::Skip | Got::Unjudged);
+            if known(part.got) && (!known(result.got) || part.got < result.got) {
+                result.got = part.got;
+            }
+        }
+    }
+    let part = |part: &Counted<'_>| PartNow {
+        got: part.got,
+        judge: part.judge,
+        raw: part.raw.cloned(),
+    };
+    Some(Settled {
+        parts: parts.iter().map(part).collect(),
+        links,
+    })
+}
+
+fn right(told: &[Statement]) -> Option<bool> {
+    told.iter().find_map(|statement| match &statement.told {
+        Told::Result { clear, .. } => clear.map(|(_, got)| got == Got::Right),
+        _ => None,
+    })
+}
+
 fn is_gone(changes: &[&Change]) -> bool {
     changes.iter().any(|change| matches!(change, Change::Erase))
         || changes
@@ -149,6 +220,7 @@ struct Counted<'a> {
     how: Option<&'a How>,
     free: bool,
     ms: Option<u32>,
+    raw: Option<&'a serde_json::Value>,
     /// Set on a corrected part: what the original part needed, if there was one.
     corrected: Option<Option<&'a Need>>,
 }
@@ -173,6 +245,7 @@ fn counted<'a>(answer: &'a Answer, changes: &[&'a Change]) -> Vec<Counted<'a>> {
             how: part.how.as_ref(),
             free: part.free,
             ms: part.ms.or(whole),
+            raw: part.raw.as_ref(),
             corrected: None,
         };
         return answer.parts.iter().map(part).collect();
@@ -188,6 +261,7 @@ fn counted<'a>(answer: &'a Answer, changes: &[&'a Change]) -> Vec<Counted<'a>> {
                 how: part.how.as_ref(),
                 free: part.free,
                 ms: was.and_then(|was| was.ms.or(whole)),
+                raw: part.raw.as_ref(),
                 corrected: Some(was.map(|was| &was.need)),
             }
         })

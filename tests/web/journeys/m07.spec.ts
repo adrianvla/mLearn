@@ -127,7 +127,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   await page.route(`${nativeCore.url}/invoke`, async route => {
     const request = route.request().postDataJSON();
     if (request.command === 'runtime_execute' && typeof request.args?.request === 'string'
-      && JSON.parse(request.args.request).type === 'inspect_target') {
+      && JSON.parse(request.args.request).type === 'look_up') {
       const response = await route.fetch();
       await releaseLookup.promise;
       await route.fulfill({ response });

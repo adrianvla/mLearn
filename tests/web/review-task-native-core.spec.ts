@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { test, expect } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { named } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 
@@ -10,19 +11,19 @@ async function startGrammarPractice(
 ) {
   await client.availablePackages();
   await client.installPackage(client.prepareInstall('org.mlearn.english'));
-  const inspected = await client.inspectTarget('org.mlearn.english', 'org.mlearn.english:grammar/past-simple-negative');
+  const inspected = await client.lookUp(named('org.mlearn.english', 'org.mlearn.english:grammar/past-simple-negative'));
   if (subject === 'target') {
     return (await client.review(client.prepareReviewStart({
       kind: 'target_practice', items: [{
-        packageId: 'org.mlearn.english', targetId: inspected.entry.targetId,
+        packageId: 'org.mlearn.english', targetId: inspected.item.item,
         packageRevision: inspected.packageRevision,
-        capabilities: inspected.entry.capabilities.map(capability => capability.id),
+        capabilities: Object.keys(inspected.item.main),
         source: null,
       }],
     }))).session;
   }
   const saved = await client.createMaterial(client.prepareMaterial({
-    packageId: 'org.mlearn.english', targetId: inspected.entry.targetId,
+    packageId: 'org.mlearn.english', targetId: inspected.item.item,
     packageRevision: inspected.packageRevision, sense: null,
     phrase: 'Past simple negative', reading: '', meaning: '', context: '', notes: '',
     examples: [], source: null, attachments: [],
@@ -93,7 +94,7 @@ test('typed Practice preserves the actual package-validated response through res
     await expect(page.getByTestId('review-answer')).toBeVisible();
     const revealed = await client.reviewSession(started.id);
     expect(revealed.encounter?.capture?.id).toBe(captured.encounter?.capture?.id);
-    expect(revealed.encounter?.capture?.feedback?.outcomes.map(value => value.result)).toEqual(['accepted']);
+    expect(revealed.encounter?.capture?.feedback?.parts.map(part => part.got)).toEqual(['right']);
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.reload();
@@ -214,7 +215,7 @@ test('declared contrast choices and retrospective recall keep their actual respo
     session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
     const contrast = session.encounter;
     if (contrast?.task?.responseSpec.kind !== 'choice_id') throw new Error('The actual contrast task was not admitted');
-    const negative = contrast.task.responseSpec.options.find(option => option.id === 'negative');
+    const negative = contrast.task.responseSpec.options.find(option => option.label.includes('did not fold'));
     if (!negative) throw new Error('The package contrast has no declared negative option');
     await page.goto(`/review?sessionId=${session.id}`);
     const check = page.getByRole('button', { name: 'Check response', exact: true });
@@ -231,15 +232,15 @@ test('declared contrast choices and retrospective recall keep their actual respo
     await check.click();
     await expect(check).toHaveCount(0);
     const chosen = await client.reviewSession(session.id);
-    expect(chosen.encounter?.capture?.response).toEqual({ kind: 'choice_id', id: 'negative' });
+    expect(chosen.encounter?.capture?.response).toEqual({ kind: 'choice_id', id: negative.id });
     expect(chosen.encounter?.capture?.feedback).toBeNull();
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     const revealed = await client.reviewSession(session.id);
-    expect(revealed.encounter?.capture?.feedback?.outcomes.map(value => value.result)).toEqual(['accepted']);
+    expect(revealed.encounter?.capture?.feedback?.parts.map(part => part.got)).toEqual(['right']);
     await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
 
-    // Then the next self-report task has no invented input or validator outcome.
+    // Then the next self-report task has no invented input or feedback.
     await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
     const recall = await client.reviewSession(session.id);
     expect(recall.completed).toBe(2);

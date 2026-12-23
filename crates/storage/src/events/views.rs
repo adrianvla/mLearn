@@ -1,10 +1,10 @@
 //! What is worked out from the events. Nothing here is a fact that could be lost.
-use super::{read, Names};
+use super::{Names, read};
 use crate::StorageError;
 use mlearn_core::history::{
-    statements, Change, Dot, Edit, Event, EventId, LinkEnd, Mark, Place, Record, Said, Standing,
+    Change, Dot, Edit, Event, EventId, LinkEnd, Mark, Place, Record, Said, Standing, statements,
 };
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A link with more events than this is worked out right after the save, not during it.
@@ -226,17 +226,19 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
         ))
     })
     .optional()?
-    .map(|(word, word_at, answer, answer_at, last_at, stale, tested)| {
-        Ok(Row {
-            standing: Standing {
-                word: mark(word, word_at)?,
-                answer: mark(answer, answer_at)?,
-                tested,
-            },
-            last_at,
-            stale,
-        })
-    })
+    .map(
+        |(word, word_at, answer, answer_at, last_at, stale, tested)| {
+            Ok(Row {
+                standing: Standing {
+                    word: mark(word, word_at)?,
+                    answer: mark(answer, answer_at)?,
+                    tested,
+                },
+                last_at,
+                stale,
+            })
+        },
+    )
     .transpose()
 }
 
@@ -425,7 +427,10 @@ pub(crate) fn listed_state_sql(package: &str, target: &str, ability: &str) -> St
 
 /// 1 if it was ever answered without help. What the learner only said is not an answer.
 pub(crate) fn listed_tested_sql(package: &str, target: &str, ability: &str) -> String {
-    format!("coalesce({},0)", listed("s.tested", package, target, ability))
+    format!(
+        "coalesce({},0)",
+        listed("s.tested", package, target, ability)
+    )
 }
 
 pub(super) fn settle_one(db: &Connection, names: &Names) -> Result<bool, StorageError> {
@@ -445,6 +450,7 @@ pub(super) fn settle_one(db: &Connection, names: &Names) -> Result<bool, Storage
 pub(super) fn rebuild(db: &Connection, names: &Names) -> Result<(), StorageError> {
     db.execute_batch("DELETE FROM about; DELETE FROM state; DELETE FROM last;")?;
     let mut found = BTreeSet::new();
+    let mut answers = Vec::new();
     let mut statement = db.prepare("SELECT n,id,body FROM event ORDER BY n")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
@@ -456,10 +462,13 @@ pub(super) fn rebuild(db: &Connection, names: &Names) -> Result<(), StorageError
                     .into_iter()
                     .map(|link| names.links.same(link).clone()),
             );
+            if matches!(event, Event::Answer(_)) {
+                answers.push(id);
+            }
         }
     }
     for link in found {
         work_out(db, names, &link)?;
     }
-    Ok(())
+    super::answers::rebuild(db, names, &answers)
 }

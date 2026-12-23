@@ -1,3 +1,5 @@
+#[path = "support/links.rs"]
+mod links;
 use mlearn_core::*;
 use mlearn_storage::{ProfileStore, StorageError};
 
@@ -652,18 +654,8 @@ fn removal_preserves_receipts_and_claims_without_recreating_authored_material() 
     let mut change = edit(&original, "edit-before-removal");
     change.content.notes = "retained until removal".into();
     let current = saved(store.update_material(&change).unwrap());
-    let key = KnowledgeKey {
-        package_id: create.content.package_id.clone(),
-        target_id: create.content.target_id.clone().unwrap(),
-        capability: "example.language:meaning".into(),
-    };
-    let claim = store
-        .change_claim(&ClaimChange {
-            command_id: "claim-before-removal".into(),
-            key: key.clone(),
-            claim: Some(true),
-        })
-        .unwrap();
+    let known = links::link("target", "meaning");
+    links::say(&mut store, "known", known.clone(), Some(true));
     let selected = store
         .create_collection_selection(&CollectionSelectionCreate {
             command_id: "select-before-removal".into(),
@@ -706,7 +698,8 @@ fn removal_preserves_receipts_and_claims_without_recreating_authored_material() 
     assert_eq!(removed.committed_revision, current.revision + 1);
     assert_eq!(store.remove_material(&command).unwrap(), removed);
     assert!(store.material(&current.id).is_err());
-    assert_eq!(store.knowledge(&[key]).unwrap(), vec![claim]);
+    let state = store.link_states(&[known]).unwrap();
+    assert_eq!(state, [history::KnowledgeState::Known]);
     assert!(store.create_material(&create).is_err());
     assert!(store.update_material(&change).is_err());
     assert_eq!(
@@ -816,19 +809,8 @@ fn exclusion_replay_preserves_newer_policy_and_never_changes_knowledge() {
         package_id: "example.language".into(),
         target_id: "target-one".into(),
     };
-    let key = KnowledgeKey {
-        package_id: target.package_id.clone(),
-        target_id: target.target_id.clone(),
-        capability: "meaning".into(),
-    };
-    store
-        .change_claim(&ClaimChange {
-            key: key.clone(),
-            claim: Some(true),
-            command_id: "claim".into(),
-        })
-        .unwrap();
-    let knowledge = store.knowledge(std::slice::from_ref(&key)).unwrap();
+    let known = links::link("target-one", "meaning");
+    links::say(&mut store, "known", known.clone(), Some(true));
     assert!(matches!(
         store
             .capture_eligibility(std::slice::from_ref(&target))
@@ -868,5 +850,6 @@ fn exclusion_replay_preserves_newer_policy_and_never_changes_knowledge() {
     assert!(
         matches!(result.availability, CaptureAvailability::Existing { material_id, excluded: false } if material_id == item.id)
     );
-    assert_eq!(store.knowledge(&[key]).unwrap(), knowledge);
+    let state = store.link_states(&[known]).unwrap();
+    assert_eq!(state, [history::KnowledgeState::Known]);
 }

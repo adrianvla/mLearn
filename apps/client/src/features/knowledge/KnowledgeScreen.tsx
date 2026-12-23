@@ -96,7 +96,7 @@ export function KnowledgeScreen() {
     owner.current = scope;
     void Promise.all([host.client.snapshot(), host.client.currentCollectionPreparation()]).then(([snapshot, status]) => {
       if (owner.current !== scope) return;
-      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('text.analyze.v1'));
+      const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
       setPackages(languages); setLanguagesLoaded(true);
       // An explicit unavailable scope stays selected until the user replaces it.
       setPackageId(previous => previous || languages[0]?.id || '');

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
 import { openKnowledge, closeInspector } from '../inspector-knowledge';
+import { colouringAbility } from '../words';
 
 const corpusVideo = path.join(homedir(), 'mlearn-test-corpus', 'HERO_-_Blender_Open_Movie-full_movie.webm');
 const subtitles = `1
@@ -69,9 +70,7 @@ test('M01 Watch to Inspector to Knowledge with exact resume and recoverable fail
     const inspector = page.getByTestId('inspector-panel');
     await expect(inspector).toBeVisible();
     const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
-    const language = await client.describeLanguage('org.mlearn.english');
-    const annotated = language.capabilities.find(item => item.id === language.annotationCapability);
-    if (!annotated) throw new Error('The package names no annotation capability');
+    const annotated = await colouringAbility(client, 'org.mlearn.english');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: annotated.label, exact: true }).click();
     await inspector.getByRole('button', { name: `Claim ${annotated.label} known`, exact: true }).click();

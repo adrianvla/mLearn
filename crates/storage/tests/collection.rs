@@ -75,7 +75,11 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     };
     let found = store.progress(&input).unwrap();
     assert_eq!((found.attempts, found.assessed), (1, 1));
-    assert_eq!(found.items[0].observations[0].target_id, "entry-000");
+    let [answer] = found.items.as_slice() else {
+        panic!("one answer")
+    };
+    assert_eq!(answer.place, "review");
+    assert_eq!(answer.observations[0].label.as_deref(), Some("Meaning"));
 }
 
 #[test]
@@ -1921,7 +1925,6 @@ fn due_sort_preserves_numeric_and_missing_membership_across_pages() {
             due_at: i64::from(index) * 1000,
             interval_seconds: 60,
             revision: 1,
-            owner_attempt: None,
         };
         db.execute(
             "INSERT INTO review_schedules VALUES(?1,'written',?2)",

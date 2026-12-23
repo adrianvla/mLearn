@@ -1,4 +1,4 @@
-import type { AnalyzedToken, CollectionDescription, KnowledgeProjection, LexicalSummary, KnowledgeState, LinkState, Word, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
+import type { AnalyzedToken, CollectionDescription, LexicalSummary, KnowledgeState, LinkState, Word, RelatedPage, PackageInstallStatus, Response } from '@mlearn/contracts';
 type RecordValue = Record<string, unknown>;
 function object(v: unknown): v is RecordValue { return !!v && typeof v === 'object' && !Array.isArray(v); }
 const string = (v: unknown): v is string => typeof v === 'string' && v.length <= 32768;
@@ -43,8 +43,6 @@ function levelScale(v: unknown): boolean {
   &&string(v.label)&&v.label.length>0&&v.label.length<=128
   &&string(v.attribution)&&v.attribution.length>0&&v.attribution.length<=2048;
 }
-function key(v: unknown): boolean { return object(v) && string(v.packageId) && string(v.targetId) && string(v.capability); }
-function projection(v: unknown): v is KnowledgeProjection { return object(v) && key(v.key) && optionalBoolean(v.claim) && optionalBoolean(v.assessed) && (v.prediction===null || typeof v.prediction==='number' && Number.isFinite(v.prediction)) && integer(v.revision) && string(v.status); }
 function plugin(v: unknown): boolean { return object(v) && string(v.id) && string(v.version) && list(v.capabilities,64,string); }
 export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v is PackageInstallStatus {
  const bytes = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximumBytes;
@@ -60,13 +58,8 @@ export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v 
 }
 function foundWord(v: unknown): boolean { return object(v) && string(v.item) && list(v.seen,16,string) && optionalString(v.link); }
 function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.words,128,foundWord) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)); }
-export { projection as isKnowledgeProjection };
 export function isAnalyzedToken(value: unknown): value is AnalyzedToken {
  return token(value)&&object(value)&&typeof value.text==='string'&&presentation(value.presentation,value.text);
-}
-function sense(v: unknown): boolean {
- return object(v) && string(v.heading) && list(v.labels,32,string) && list(v.notes,32,string)
-  && list(v.definitions,128,string) && Array.isArray(v.definitions) && v.definitions.length>0;
 }
 function presentation(v: unknown, text: string): boolean {
  if(v===undefined||v===null)return true;
@@ -93,24 +86,19 @@ export function isLexicalSummary(v: unknown): v is LexicalSummary {
  return object(v)&&string(v.targetId)&&string(v.headword)&&optionalString(v.reading)
   &&string(v.summary)&&Array.from(v.summary).length<=512&&presentation(v.presentation,v.headword);
 }
-function entry(v:unknown):boolean {
- if (!(object(v)&&['targetId','headword','partOfSpeech','definition','attribution'].every(k=>string(v[k]))
-  &&typeof v.headword==='string'&&presentation(v.presentation,v.headword)&&optionalString(v.reading)&&optionalString(v.summary)
-  &&(v.senses===null||list(v.senses,128,sense)&&Array.isArray(v.senses)&&v.senses.length>0)&&list(v.capabilities,8,capability))) return false;
- return true;
-}
-function targetKnowledge(v:unknown):boolean {
- return object(v)&&list(v.projections,8,projection)&&typeof v.claim==='string'
-  &&['unavailable','untracked','claimed_known','claimed_unknown','mixed'].includes(v.claim);
-}
 const knowledgeStates=['untracked','known','unknown','inferred_known','inferred_unknown'];
 export const isKnowledgeState=(v:unknown):v is KnowledgeState=>typeof v==='string'&&knowledgeStates.includes(v);
 export function isLinkState(v:unknown):v is LinkState{return object(v)&&string(v.link)&&isKnowledgeState(v.state);}
 function shown(v:unknown):boolean{return object(v)&&string(v.ch)&&string(v.v);}
+function sense(v: unknown): boolean {
+ return object(v) && string(v.heading) && list(v.labels,32,string) && list(v.notes,32,string)
+  && list(v.definitions,128,string) && Array.isArray(v.definitions) && v.definitions.length>0;
+}
 function word(v:unknown):boolean{
  return object(v)&&string(v.packageId)&&string(v.packageVersion)&&revision(v.packageRevision)&&object(v.item)&&string(v.item.item)&&string(v.item.label)
   &&Array.isArray(v.item.shown)&&v.item.shown.length>0&&list(v.item.shown,8,shown)&&list(v.item.links,256,link=>object(link)&&string(link.link)&&string(link.kind)&&object(link.ends))
   &&object(v.item.main)&&Object.values(v.item.main).every(string)&&string(v.item.attribution)
+  &&(v.item.senses===undefined||list(v.item.senses,128,sense))&&presentation(v.item.presentation,String((v.item.shown[0] as RecordValue).v))
   &&list(v.states,1024,isLinkState);
 }
 function fact(v:unknown):boolean{return object(v)&&string(v.label)&&string(v.attribution)&&list(v.values,256,string);}
@@ -140,7 +128,6 @@ export function isWatchResponse(v: unknown): v is Response {
  case 'language':return object(v.description) && string(v.description.language) && string(v.description.label) && string(v.description.attribution) && Array.isArray(v.description.abilities) && v.description.abilities.length>0 && list(v.description.abilities,64,ability)
   &&(v.description.levelScales===undefined||v.description.levelScales===null||list(v.description.levelScales,16,levelScale))
   &&(v.description.catalog===undefined||v.description.catalog===null||isCollectionDescription(v.description.catalog));
- case 'entry':return entry(v.entry)&&string(v.packageVersion)&&revision(v.packageRevision)&&targetKnowledge(v.knowledge);
  case 'dictionary':return object(v.batch)&&['sourceId','subtitleRevision','packageId','packageVersion'].every(k=>string((v.batch as RecordValue)[k]))
   &&revision(v.batch.packageRevision)&&list(v.batch.items,6,dictionaryItem);
  case 'target_summaries':return string(v.packageId)&&revision(v.packageRevision)&&list(v.items,6,dictionaryItem);

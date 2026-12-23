@@ -1,10 +1,10 @@
 import type { BackupCommand, BackupCounts, BackupResult, HistoryEntry, ProgressObservation, ProgressPage, ProgressQuery, Request, StorageCategory, StorageUsage } from '@mlearn/contracts';
 import { isCollectionFilter } from './collectionProtocol';
-import { isReviewConditions } from './reviewProtocol';
+import { isGot } from './knowledgeProtocol';
 import { RuntimeError } from './errors';
 
 const categories = new Set<StorageCategory>([
-  'review_log', 'presentation', 'traces', 'learner',
+  'presentation', 'traces', 'learner',
   'material', 'documents', 'conversations', 'catalogs', 'packages', 'other',
 ]);
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -15,34 +15,19 @@ const text = (value: unknown, max = 512): value is string =>
   typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= max;
 
 function observation(value: unknown): value is ProgressObservation {
-  return object(value) && text(value.targetId) && text(value.capability)
-    && (value.assessed === null || typeof value.assessed === 'boolean')
-    && (value.quality === null || value.quality === 'missed' || value.quality === 'struggled' || value.quality === 'fluent')
-    && (value.method === 'remembered' || value.method === 'worked_out')
-    && typeof value.easy === 'boolean' && typeof value.validated === 'boolean';
+  return object(value) && (value.label === null || text(value.label)) && isGot(value.got);
 }
 
 function entry(value: unknown): value is HistoryEntry {
-  return object(value) && count(value.at) && count(value.attempts) && value.attempts > 0
-    && object(value.period) && (
-      (value.period.kind === 'detail' && value.attempts === 1 && text(value.period.attemptId))
-      || (value.period.kind === 'summary' && !Object.hasOwn(value.period, 'attemptId')
-        && (value.period.days === 1 || value.period.days === 7)))
-    && text(value.packageId) && text(value.packageRevision) && (value.materialId === null || text(value.materialId))
-    && (value.direction === 'written' || value.direction === 'focused' || value.direction === 'audio')
-    && count(value.contract) && value.contract > 0 && text(value.probe, 256)
-    && (value.purpose === 'review' || value.purpose === 'practice' || value.purpose === 'calibration' || value.purpose === 'assessment')
-    && isReviewConditions(value.conditions) && Array.isArray(value.observations)
-    && value.observations.length <= 32 && value.observations.every(observation);
+  return object(value) && text(value.id) && Number.isSafeInteger(value.at) && text(value.place)
+    && (value.materialId === null || text(value.materialId))
+    && Array.isArray(value.observations) && value.observations.length <= 32 && value.observations.every(observation);
 }
 
 function progressPage(value: unknown, query: ProgressQuery): value is ProgressPage {
   return object(value) && count(value.attempts) && count(value.assessed)
     && count(value.fluent) && value.fluent <= value.assessed
     && Array.isArray(value.items) && value.items.length <= 16 && value.items.every(entry)
-    && value.items.every(item => (!query.scope?.packageId || item.packageId === query.scope.packageId)
-      && (query.capability === null || (item.observations.length > 0
-        && item.observations.every(row => row.capability === query.capability))))
     && (value.next === null || (value.items.length > 0 && text(value.next, 256) && value.next !== query.after));
 }
 

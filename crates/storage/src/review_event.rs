@@ -5,8 +5,8 @@ use crate::{
     events::{Clock, Names, record},
 };
 use mlearn_core::history::{
-    Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge,
-    LinkUse, Need, Origin, Part, Releases, Response, Share, Shown, Way, WaySource,
+    Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
+    Need, Origin, Part, Releases, Response, Share, Shown, Way, WaySource,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -20,8 +20,8 @@ pub(crate) struct Writing<'a> {
     pub now: i64,
 }
 
-fn answer_id(attempt: &ReviewAttemptId) -> EventId {
-    EventId::of("review", &[&attempt.0])
+fn answer_id(session: &ReviewSessionId, encounter: &ReviewEncounterId) -> EventId {
+    EventId::of("review", &[&session.0, &encounter.0])
 }
 
 fn text(value: &str) -> Shown {
@@ -185,12 +185,11 @@ impl Writing<'_> {
 
     pub fn answer(
         &self,
-        attempt: &ReviewAttemptId,
         session: &ReviewSession,
         encounter: &ReviewEncounter,
         response: &ReviewResponse,
         admission: &ReviewAdmission,
-    ) -> Result<(), StorageError> {
+    ) -> Result<EventId, StorageError> {
         let parts = judged(encounter, response)?.into_iter().map(|part| Part {
             need: part.need,
             got: part.got,
@@ -208,8 +207,8 @@ impl Writing<'_> {
             ReviewMode::Practice { .. }
             | ReviewMode::TargetPractice { .. }
             | ReviewMode::CollectionPractice { .. }
-            | ReviewMode::Calibration { .. }
             | ReviewMode::AuthoredPractice { .. } => "practice",
+            ReviewMode::Calibration { .. } => "calibration",
         };
         let cue = match &encounter.required_media {
             Some(media) => Shown {
@@ -242,32 +241,30 @@ impl Writing<'_> {
                 pick: None,
             })
         };
-        record(
-            self.db,
-            self.names,
-            &answer_id(attempt),
-            self.clock()?,
-            make,
-        )?;
-        Ok(())
+        let id = answer_id(&session.id, &encounter.id);
+        record(self.db, self.names, &id, self.clock()?, make)?;
+        Ok(id)
     }
 
-    fn change(&self, attempt: &ReviewAttemptId, change: Change) -> Result<(), StorageError> {
+    fn change(&self, of: EventId, change: Change) -> Result<(), StorageError> {
         let id = EventId::of("command", &[self.command_id]);
-        let of = answer_id(attempt);
         let make = |stamp| Event::Edit(Edit { stamp, of, change });
         record(self.db, self.names, &id, self.clock()?, make)?;
         Ok(())
     }
 
-    pub fn undo(&self, attempt: &ReviewAttemptId) -> Result<(), StorageError> {
-        self.change(attempt, Change::Undo)
+    pub fn undo(
+        &self,
+        session: &ReviewSessionId,
+        encounter: &ReviewEncounterId,
+    ) -> Result<(), StorageError> {
+        self.change(answer_id(session, encounter), Change::Undo)
     }
 
     /// `original` holds the help that was there when the answer was given.
     pub fn correct(
         &self,
-        attempt: &ReviewAttemptId,
+        session: &ReviewSessionId,
         original: &ReviewEncounter,
         response: &ReviewResponse,
         admission: &ReviewAdmission,
@@ -286,6 +283,6 @@ impl Writing<'_> {
             rel: releases(admission),
             parts: parts.collect(),
         };
-        self.change(attempt, change)
+        self.change(answer_id(session, &original.id), change)
     }
 }

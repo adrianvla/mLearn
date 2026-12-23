@@ -1,11 +1,11 @@
 use super::*;
-use mlearn_core::{ClaimChange, KnowledgeKey, Tap};
+use mlearn_core::Tap;
 
 #[test]
-fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
-    let (directory, a, _) = fixture();
+fn a_pin_guards_the_history_and_a_reconnect_sends_only_what_is_new() {
+    let (directory, a, source) = fixture();
+    let (_, tap) = tap_on_first_word(&a, &source);
     let b = RuntimeExecutor::new(english_runtime(&directory.path().join("peer")).0);
-    let mut change = old_claim();
     let send = |executor: &RuntimeExecutor, request: Value| -> Value {
         serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
     };
@@ -39,29 +39,26 @@ fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
         }
         result
     };
-    assert_eq!(
-        send(&a, json!({"type":"change_claim","change":change}))["type"],
-        "claim_changed"
-    );
+    let mut tap = json!({"type":"tap","tap":tap});
+    assert_eq!(send(&a, tap.clone())["type"], "word");
     assert_eq!(connect(Value::Null, false)["type"], "error");
-    let key = change.key.clone();
+    let link = tap["tap"]["link"].clone();
     let read = |e: &RuntimeExecutor| {
-        send(e, json!({"type":"knowledge","keys":[key]}))["projections"][0].clone()
+        let query = json!({"link":link,"after":null});
+        send(e, json!({"type":"evidence","query":query}))["page"].clone()
     };
-    assert_eq!(read(&b)["status"], "untracked");
+    assert_eq!(read(&b)["state"], "untracked");
     let first = connect(Value::Null, true);
     assert_eq!(first["type"], "devices", "{first}");
-    assert_eq!(read(&b)["claim"], true);
+    assert_eq!(read(&b)["state"], "known");
     let peer = first["status"]["peers"][0]["id"].clone();
-    change.command_id = "second".into();
-    change.claim = Some(false);
-    assert_eq!(
-        send(&b, json!({"type":"change_claim","change":change}))["type"],
-        "claim_changed"
-    );
+    tap["tap"]["commandId"] = "second".into();
+    tap["tap"]["said"] = "unknown".into();
+    assert_eq!(send(&b, tap)["type"], "word");
     assert_eq!(connect(peer.clone(), true)["type"], "devices");
     let after = read(&a);
-    assert_eq!(after["claim"], false);
+    assert_eq!(after["state"], "unknown");
+    assert_eq!(after["items"].as_array().unwrap().len(), 2);
     assert_eq!(connect(peer.clone(), true)["type"], "devices");
     assert_eq!(read(&a), after);
     assert_eq!(
@@ -71,13 +68,13 @@ fn device_pin_guards_claims_and_reconnect_replays_only_new_receipts() {
 }
 
 #[test]
-fn known_word_waits_on_a_device_without_its_language_and_applies_once_it_arrives() {
-    let (directory, a, _) = fixture();
+fn a_tap_counts_on_a_device_that_does_not_have_the_language_yet() {
+    let (directory, a, source) = fixture();
+    let (_, tap) = tap_on_first_word(&a, &source);
     let profile = directory.path().join("peer");
     let b = RuntimeExecutor::new(
         Runtime::open(&profile, CodePolicy::MobileBundled, None, vec![]).unwrap(),
     );
-    let change = old_claim();
     let send = |executor: &RuntimeExecutor, request: Value| -> Value {
         serde_json::from_str(&executor.execute(&request.to_string())).unwrap()
     };
@@ -94,35 +91,18 @@ fn known_word_waits_on_a_device_without_its_language_and_applies_once_it_arrives
         assert_eq!(result["type"], "devices", "{result}");
         result["status"].clone()
     };
-    assert_eq!(
-        send(&a, json!({"type":"change_claim","change":change}))["type"],
-        "claim_changed"
-    );
+    let link = tap.link.clone();
+    assert_eq!(send(&a, json!({"type":"tap","tap":tap}))["type"], "word");
     let status = connect(&b, Value::Null);
-    assert_eq!(status["conflicts"][0]["kind"], "knowledge");
-    assert_eq!(status["conflicts"][0]["reason"], "unavailable");
-    let peer = status["peers"][0]["id"].clone();
+    assert_eq!(status["conflicts"], json!([]));
+    let query = json!({"link":link,"after":null});
+    let read = json!({"type":"evidence","query":query});
+    assert_eq!(send(&b, read.clone())["page"]["state"], "known");
     drop(b);
 
-    // An app update brings the language; the next sync applies the word that waited.
+    // An app update brings the language; nothing has to be sent again.
     let b = RuntimeExecutor::new(english_runtime(&profile).0);
-    let status = connect(&b, peer);
-    assert_eq!(status["conflicts"], json!([]));
-    let known = send(&b, json!({"type":"knowledge","keys":[change.key]}));
-    assert_eq!(known["projections"][0]["claim"], true);
-}
-
-/// What an older device sends about "child". It goes when devices exchange events.
-fn old_claim() -> ClaimChange {
-    ClaimChange {
-        key: KnowledgeKey {
-            package_id: "org.mlearn.english".into(),
-            target_id: "wn30:n:09917593:child".into(),
-            capability: "org.mlearn.english:meaning".into(),
-        },
-        claim: Some(true),
-        command_id: "first".into(),
-    }
+    assert_eq!(send(&b, read)["page"]["state"], "known");
 }
 
 fn send(executor: &RuntimeExecutor, request: &Request) -> Value {
@@ -211,7 +191,7 @@ fn guest_admission_is_nonwaiting_before_runtime_lock_and_metadata_bypasses_it() 
             json!({"type":"save_position","sourceId":source.id,"positionMs":1234,"durationMs":40_000}),
             "position_saved",
         ),
-        (json!({"type":"knowledge","keys":[]}), "knowledge"),
+        (json!({"type":"plan_goals"}), "plan_goals"),
         (json!({"type":"recent_sources"}), "sources"),
         (json!({"type":"snapshot"}), "snapshot"),
     ] {

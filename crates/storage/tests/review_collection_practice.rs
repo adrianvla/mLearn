@@ -9,6 +9,12 @@ use std::collections::BTreeMap;
 use support::{mutation, reveal, submit};
 
 const PACKAGE: &str = "example.language";
+
+/// Everything that happened with a link, the newest first.
+fn evidence(store: &ProfileStore, link: mlearn_core::history::LinkEnd) -> Vec<Evidence> {
+    let query = EvidenceQuery { link, after: None };
+    store.evidence(&query).unwrap().items
+}
 const REVISION: &str = "revision-one";
 
 fn capability(name: &str) -> String {
@@ -255,7 +261,12 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
     );
     let mut session = started.session;
     let changed = link("entry-002", "meaning");
-    links::say(&mut store, "change-live-membership", changed.clone(), Some(true));
+    links::say(
+        &mut store,
+        "change-live-membership",
+        changed.clone(),
+        Some(true),
+    );
 
     // When each frozen target is prepared and queued separately.
     for index in 0..129 {
@@ -269,14 +280,13 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         assert_eq!(encounter.package_id, PACKAGE);
         assert_eq!(encounter.package_revision, REVISION);
         assert_eq!(encounter.source, None);
-        assert_eq!(
-            encounter.targets[0].ability.as_ref(),
-            capabilities.first()
+        assert_eq!(encounter.targets[0].ability.as_ref(), capabilities.first());
+        assert!(
+            encounter
+                .conditions
+                .assistance
+                .contains(&ReviewAssistance::Source)
         );
-        assert!(encounter
-            .conditions
-            .assistance
-            .contains(&ReviewAssistance::Source));
         if index < 128 {
             assert_eq!(session.total, None);
         }
@@ -305,7 +315,10 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
     assert_eq!(ended.total, Some(129));
     assert_eq!(ended.state, ReviewSessionState::Complete);
     // Practice with help never replaces what the learner said.
-    assert_eq!(store.link_states(&[changed]).unwrap(), [KnowledgeState::Known]);
+    assert_eq!(
+        store.link_states(&[changed]).unwrap(),
+        [KnowledgeState::Known]
+    );
     assert!(support::schedule(&store, &unrelated).is_none());
     store.release_collection_selection(&selection.id).unwrap();
     assert_eq!(store.review_collection_candidate(&ended.id).unwrap(), None);
@@ -341,9 +354,11 @@ fn queued_tasks_keep_order_pause_restart_and_release_after_last_target_is_queued
         .review_collection_candidate(&session.id)
         .unwrap()
         .unwrap();
-    assert!(store
-        .review_collection_next(&mutation(&session, "premature"), &admissions(&next), 101)
-        .is_err());
+    assert!(
+        store
+            .review_collection_next(&mutation(&session, "premature"), &admissions(&next), 101)
+            .is_err()
+    );
     let paused = store
         .review_apply(
             &ReviewCommand::Pause {
@@ -436,9 +451,11 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
             .map(|index| capability(&index.to_string()))
             .collect(),
     ] {
-        assert!(store
-            .review_collection_first(&selection.id, &capabilities)
-            .is_err());
+        assert!(
+            store
+                .review_collection_first(&selection.id, &capabilities)
+                .is_err()
+        );
     }
     let capabilities = vec![capability("meaning"), capability("reading")];
     let first = store
@@ -481,12 +498,14 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
             Err(StorageError::Invalid(_))
         ));
         assert!(store.review_session(&start.session_id).is_err());
-        assert!(store
-            .review_receipt(&ReviewCommand::Start {
-                start: start.clone()
-            })
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .review_receipt(&ReviewCommand::Start {
+                    start: start.clone()
+                })
+                .unwrap()
+                .is_none()
+        );
     }
     let session = store.review_start(&start, &valid, 100).unwrap().session;
     let done = finish(&mut store, &session, "first-meaning");
@@ -521,12 +540,14 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
             store.review_collection_candidate(&done.id).unwrap(),
             Some(next.clone())
         );
-        assert!(store
-            .review_receipt(&ReviewCommand::Next {
-                mutation: command.clone()
-            })
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .review_receipt(&ReviewCommand::Next {
+                    mutation: command.clone()
+                })
+                .unwrap()
+                .is_none()
+        );
     }
 
     // Then valid retry commits the original command once, with no skipped target.
@@ -541,14 +562,9 @@ fn malformed_start_and_append_roll_back_without_consuming_command_or_frozen_curs
     );
     assert_eq!(
         store
-            .knowledge(&[KnowledgeKey {
-                package_id: PACKAGE.into(),
-                target_id: first.target_id.clone(),
-                capability: capability("meaning"),
-            }])
-            .unwrap()[0]
-            .assessed,
-        None
+            .link_states(&[link(&first.target_id, "meaning")])
+            .unwrap(),
+        [KnowledgeState::Untracked]
     );
 }
 
@@ -603,26 +619,17 @@ fn stop_releases_unfinished_selection_without_erasing_attempts_or_admitting_rema
     assert_eq!(stopped.session.total, None);
     assert_eq!(stopped.session.encounter, None);
     assert!(!stopped.session.can_undo);
-    assert!(store
-        .review_collection_next(&mutation(&stopped.session, "after-stop"), &[], 103)
-        .is_err());
-    let evidence = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: KnowledgeKey {
-                package_id: PACKAGE.into(),
-                target_id: first.target_id.clone(),
-                capability: capability("meaning"),
-            },
-            after: None,
-        })
-        .unwrap();
-    assert_eq!(evidence.observations.len(), 1);
-    assert_eq!(evidence.projection.assessed, None);
-    assert!(evidence.observations[0].practice);
-    assert_eq!(
-        evidence.observations[0].purpose,
-        Some(ReviewPurpose::Practice)
+    assert!(
+        store
+            .review_collection_next(&mutation(&stopped.session, "after-stop"), &[], 103)
+            .is_err()
     );
+    let answered = link(&first.target_id, "meaning");
+    let found = evidence(&store, answered.clone());
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].at, "practice");
+    let shown = store.link_states(&[answered]).unwrap();
+    assert_eq!(shown, [KnowledgeState::Untracked]);
 }
 
 #[test]
@@ -632,11 +639,6 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let path = directory.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
     catalog(&mut store, 6);
-    let key = |target: &str| KnowledgeKey {
-        package_id: PACKAGE.into(),
-        target_id: target.into(),
-        capability: capability("meaning"),
-    };
     for (target, known) in [("entry-000", true), ("entry-002", false)] {
         links::say(&mut store, target, link(target, "meaning"), Some(known));
     }
@@ -679,14 +681,16 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     let committed = store.review_start(&start, &plan, 100).unwrap();
     assert!(!committed.session.mode.is_scheduled());
     assert_eq!(committed.session.total, Some(2));
-    assert!(committed
-        .session
-        .encounter
-        .as_ref()
-        .unwrap()
-        .conditions
-        .assistance
-        .is_empty());
+    assert!(
+        committed
+            .session
+            .encounter
+            .as_ref()
+            .unwrap()
+            .conditions
+            .assistance
+            .is_empty()
+    );
     let done = finish(&mut store, &committed.session, "calibration-first");
     let next = store
         .review_next(&mutation(&done, "calibration-next"), None, 103)
@@ -721,24 +725,14 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
             ..committed
         }
     );
-    let measured = store
-        .knowledge_evidence(&KnowledgeEvidenceQuery {
-            key: key("entry-000"),
-            after: None,
-        })
-        .unwrap();
     let said = link("entry-000", "meaning");
-    assert_eq!(store.link_states(&[said]).unwrap(), [KnowledgeState::Known]);
-    assert_eq!(measured.projection.assessed, Some(true));
-    assert_eq!(measured.observations.len(), 1);
-    assert_eq!(
-        measured.observations[0].purpose,
-        Some(ReviewPurpose::Calibration)
-    );
-    assert_eq!(
-        measured.observations[0].grade.method,
-        ResponseMethod::Remembered
-    );
+    let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
+    assert_eq!(shown, [KnowledgeState::Known]);
+    let places: Vec<_> = evidence(&store, said)
+        .into_iter()
+        .map(|one| one.at)
+        .collect();
+    assert_eq!(places, ["calibration", "inspector"]);
     assert_eq!(
         store
             .calibration_candidates(&query)
@@ -748,16 +742,18 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
             .collect::<Vec<_>>(),
         ["entry-002"]
     );
-    assert!(store
-        .materials(&MaterialQuery {
-            after: None,
-            query: String::new(),
-            source_id: None,
-            include_excluded: true,
-        })
-        .unwrap()
-        .items
-        .is_empty());
+    assert!(
+        store
+            .materials(&MaterialQuery {
+                after: None,
+                query: String::new(),
+                source_id: None,
+                include_excluded: true,
+            })
+            .unwrap()
+            .items
+            .is_empty()
+    );
 }
 
 #[test]
@@ -775,19 +771,23 @@ fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durabl
     let items = store.calibration_candidates(&query).unwrap();
     assert_eq!(items.len(), 32);
     for limit in [0, 33] {
-        assert!(store
+        assert!(
+            store
+                .calibration_candidates(&CalibrationQuery {
+                    limit,
+                    ..query.clone()
+                })
+                .is_err()
+        );
+    }
+    assert!(
+        store
             .calibration_candidates(&CalibrationQuery {
-                limit,
+                capability: capability("unavailable"),
                 ..query.clone()
             })
-            .is_err());
-    }
-    assert!(store
-        .calibration_candidates(&CalibrationQuery {
-            capability: capability("unavailable"),
-            ..query.clone()
-        })
-        .is_err());
+            .is_err()
+    );
     let mut stale = items.clone();
     stale[0].package_revision = "stale".into();
     let mut broadened = items.clone();
@@ -808,10 +808,12 @@ fn calibration_bounds_and_rechecks_the_native_unmeasured_scope_before_any_durabl
         assert!(store.review_start(&start, &plan, 100).is_err());
         // Then failed admission commits neither a session nor a command receipt.
         assert!(store.review_session(&start.session_id).is_err());
-        assert!(store
-            .review_receipt(&ReviewCommand::Start { start })
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .review_receipt(&ReviewCommand::Start { start })
+                .unwrap()
+                .is_none()
+        );
     }
 }
 
@@ -822,12 +824,12 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         let directory = tempfile::tempdir().unwrap();
         let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
         catalog(&mut store, 1);
-        let key = KnowledgeKey {
-            package_id: PACKAGE.into(),
-            target_id: "entry-000".into(),
-            capability: capability("meaning"),
-        };
-        links::say(&mut store, "claim", link("entry-000", "meaning"), Some(true));
+        links::say(
+            &mut store,
+            "claim",
+            link("entry-000", "meaning"),
+            Some(true),
+        );
         let query = CalibrationQuery {
             package_id: PACKAGE.into(),
             capability: capability("meaning"),
@@ -867,10 +869,6 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         // When recall is reported, only the independent attempt measures this key.
         let done = finish(&mut store, &session, "recall");
         assert_eq!(
-            store.knowledge(&[key.clone()]).unwrap()[0].assessed,
-            if assisted { None } else { Some(true) }
-        );
-        assert_eq!(
             store.calibration_candidates(&query).unwrap(),
             if assisted { items.clone() } else { vec![] }
         );
@@ -886,21 +884,13 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         // Then Undo restores eligibility, not an independent second attempt.
         assert!(undone.encounter.as_ref().unwrap().conditions.revealed);
         assert_eq!(store.calibration_candidates(&query).unwrap(), items);
-        let evidence = store
-            .knowledge_evidence(&KnowledgeEvidenceQuery { key, after: None })
-            .unwrap();
         // The answer is gone; what the learner said before it stays.
         let said = link("entry-000", "meaning");
-        assert_eq!(store.link_states(&[said]).unwrap(), [KnowledgeState::Known]);
-        assert_eq!(evidence.projection.assessed, None);
-        assert_eq!(evidence.observations.len(), 1);
-        assert!(!evidence.observations[0].active);
-        assert_eq!(
-            evidence.observations[0]
-                .conditions
-                .assistance
-                .contains(&ReviewAssistance::Source),
-            assisted
-        );
+        let shown = store.link_states(std::slice::from_ref(&said)).unwrap();
+        assert_eq!(shown, [KnowledgeState::Known]);
+        let found = evidence(&store, said);
+        let answer = found.iter().find(|one| one.at == "calibration").unwrap();
+        assert!(answer.undone);
+        assert!(matches!(answer.what, Told::Answered { helped, .. } if helped == assisted));
     }
 }

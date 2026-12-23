@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { test, expect } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { mainLink, named, stateOf } from './words';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { englishCatalog } from './native-profiles';
@@ -12,7 +13,6 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
   const packageId = 'org.mlearn.english';
   const targetId = `${packageId}:grammar/past-simple-negative`;
   const capability = `${packageId}:grammar-form`;
-  const key = { packageId, targetId, capability };
   const query = {
     packageId, capability,
     filter: { kind: 'text' as const, text: 'Past simple negative' },
@@ -23,7 +23,9 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await client.availablePackages();
     await client.installPackage(client.prepareInstall(packageId));
     expect((await client.prepareCollectionCatalog(client.prepareCollection(packageId))).phase).toBe('succeeded');
-    await client.changeClaim(client.prepareClaim(key, true));
+    const word = named(packageId, targetId);
+    const link = mainLink(await client.lookUp(word), capability);
+    expect(stateOf(await client.tap(client.prepareTap(word, link, 'known', [])), link)).toBe('known');
     const items = await client.calibrationCandidates(query);
     expect(items.map(item => item.targetId)).toEqual([targetId]);
     expect(items[0]?.capabilities).toEqual([capability]);
@@ -77,29 +79,37 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     const revealed = await client.reviewSession(started.id);
-    expect(revealed.encounter?.capture?.feedback?.outcomes.map(outcome => outcome.result)).toEqual(['accepted']);
+    expect(revealed.encounter?.capture?.feedback?.parts.map(part => part.got)).toEqual(['right']);
     expect(revealed.encounter?.capture?.id).toBe(captured.encounter?.capture?.id);
     await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(page.getByTestId('review-cue')).toHaveCount(0);
 
-    // Then measured state, purpose and Undo come from the same native evidence owner.
+    // Then state, evidence and Undo come from the same native history.
     expect((await client.reviewSession(started.id)).state).toBe('complete');
-    const evidence = await client.knowledgeEvidence({ key, after: null });
-    expect(evidence.projection.claim).toBe(true);
-    expect(evidence.projection.assessed).toBe(true);
-    expect(evidence.observations).toHaveLength(1);
-    expect(evidence.observations[0]?.purpose).toBe('calibration');
-    expect(evidence.observations[0]?.active).toBe(true);
+    const evidence = await client.evidence({ link, after: null });
+    expect(evidence.state).toBe('inferred_known');
+    const [answer, said] = evidence.items;
+    if (!answer || !said) throw new Error('The tap and the answer must both be listed');
+    expect(evidence.items).toHaveLength(2);
+    expect(answer).toMatchObject({ undone: false, now: true,
+      what: { kind: 'answered', got: 'right', judge: 'check', helped: false, response: ' DID NOT FOLD ' } });
+    expect(said).toMatchObject({ undone: false, now: false, what: { kind: 'said', said: 'known' } });
+    const after = async () => {
+      const page = await client.evidence({ link, after: null });
+      // An undo or a correction changes the answer that is listed and never adds or hides one.
+      expect(page.items.map(item => item.id).sort()).toEqual([answer.id, said.id].sort());
+      const find = (id: string) => page.items.find(item => item.id === id);
+      return { state: page.state, answer: find(answer.id), said: find(said.id) };
+    };
     expect(await client.calibrationCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
     expect((await client.reviewSession(started.id)).encounter?.correction).toBe(true);
     expect((await client.calibrationCandidates(query)).map(item => item.targetId)).toEqual([targetId]);
-    const undone = await client.knowledgeEvidence({ key, after: null });
-    expect(undone.projection.claim).toBe(true);
-    expect(undone.projection.assessed).toBeNull();
-    expect(undone.observations).toHaveLength(1);
-    expect(undone.observations[0]?.active).toBe(false);
+    const undone = await after();
+    expect(undone.state).toBe('known');
+    expect(undone.answer).toMatchObject({ undone: true, now: false });
+    expect(undone.said?.now).toBe(true);
     const correctionCommitted = () => page.waitForResponse(response => response.url() === `${backend.url}/invoke`
       && response.request().method() === 'POST'
       && response.request().postDataJSON().command === 'runtime_execute'
@@ -108,14 +118,11 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await page.getByRole('button', { name: /^(All )?Missed$/ }).click();
     await firstCorrection;
     await expect(page.getByTestId('review-answer')).toHaveCount(0);
-    const corrected = await client.knowledgeEvidence({ key, after: null });
-    expect(corrected.projection.claim).toBe(true);
-    // The actual accepted capture remains positive; subjective quality is separate.
-    expect(corrected.projection.assessed).toBe(true);
-    expect(corrected.observations).toHaveLength(1);
-    expect(corrected.observations[0]?.attemptId).toBe(undone.observations[0]?.attemptId);
-    expect(corrected.observations[0]?.active).toBe(true);
-    expect(corrected.observations[0]?.grade.quality).toBe('missed');
+    const corrected = await after();
+    // The answer that was checked stays right; how the learner rated it is separate.
+    expect(corrected.state).toBe('inferred_known');
+    expect(corrected.answer).toMatchObject({ undone: false, corrected: true, now: true,
+      what: { kind: 'answered', got: 'right', judge: 'check', worked: false } });
     expect(await client.calibrationCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
@@ -124,12 +131,11 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await page.getByRole('button', { name: /^(All )?Missed$/ }).click();
     await workedOutCorrection;
     await expect(page.getByTestId('review-answer')).toHaveCount(0);
-    const assisted = await client.knowledgeEvidence({ key, after: null });
-    expect(assisted.observations).toHaveLength(1);
-    expect(assisted.observations[0]?.attemptId).toBe(undone.observations[0]?.attemptId);
-    expect(assisted.observations[0]?.grade.method).toBe('worked_out');
-    expect(assisted.projection.assessed).toBeNull();
-    expect(assisted.projection.claim).toBe(true);
+    // An answer that was worked out is no clear evidence, so the state rests on the learner's word again.
+    const workedOut = await after();
+    expect(workedOut.state).toBe('known');
+    expect(workedOut.answer).toMatchObject({ undone: false, corrected: true, now: false, what: { worked: true } });
+    expect(workedOut.said?.now).toBe(true);
     expect((await client.calibrationCandidates(query)).map(item => item.targetId)).toEqual([targetId]);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {

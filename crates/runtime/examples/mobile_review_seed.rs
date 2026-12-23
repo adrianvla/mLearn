@@ -65,8 +65,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let entry = execute(
         &mut runtime,
         json!({
-            "type":"inspect_target", "packageId":"org.mlearn.english",
-            "targetId":"org.mlearn.english:grammar/past-simple-negative"
+            "type":"look_up", "word":{"packageId":"org.mlearn.english", "expectedRevision":null,
+                "item":"org.mlearn.english:grammar/past-simple-negative", "seen":[]}
         }),
     )?;
     let saved = execute(
@@ -75,7 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "type":"create_material", "command":{
                 "commandId":"m11-native-material", "distinct":true, "content":{
                     "packageId":"org.mlearn.english",
-                    "packageRevision":entry["packageRevision"],
+                    "packageRevision":entry["word"]["packageRevision"],
                     "targetId":"org.mlearn.english:grammar/past-simple-negative",
                     "sense":null, "phrase":"Past simple negative",
                     "reading":"", "meaning":"", "context":"", "notes":"",

@@ -70,8 +70,6 @@ pub struct ExchangeGroup {
     pub package_id: Option<String>,
     pub items: u32,
     pub imported: u32,
-    /// Word knowledge the source recorded for this language (statuses and tracked words).
-    pub knowledge: u32,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -96,10 +94,6 @@ pub struct ExchangeTally {
     pub reused: u32,
     pub updated: u32,
     pub reviews: u32,
-    /// Word knowledge recorded by this import.
-    pub knowledge_added: u32,
-    /// Word knowledge an earlier import already recorded, or that this profile already states.
-    pub knowledge_present: u32,
     pub issues: Vec<ExchangeIssue>,
 }
 
@@ -121,44 +115,6 @@ pub struct ExchangeExported {
     pub items: u32,
     pub media: u32,
     pub reviews: u32,
-    pub knowledge: u32,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ImportedKnowledgeKind {
-    /// The learner stated it in the source. It becomes a v3 claim only when it names one target
-    /// and does not contradict a claim this profile already holds.
-    Assertion,
-    /// The source derived it from exposure or scheduling; never a claim.
-    Inference,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub enum ImportedKnowledgeStatus {
-    Known,
-    Learning,
-    Unknown,
-}
-
-/// The basis an imported source gives for one Knowledge target, shown beside the v3 state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-pub struct ImportedKnowledge {
-    pub format: ExchangeFormat,
-    pub kind: ImportedKnowledgeKind,
-    /// Absent when the source tracked the word without reducing it to a status.
-    pub status: Option<ImportedKnowledgeStatus>,
-    /// False when the source spoke of the word and this target is one of several it may mean.
-    pub exact: bool,
-    #[cfg_attr(feature = "typescript", ts(type = "number | null"))]
-    pub at_ms: Option<i64>,
-    /// How often the source saw the word, when it counted.
-    pub seen: Option<u32>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

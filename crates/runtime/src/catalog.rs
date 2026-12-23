@@ -42,12 +42,7 @@ pub struct Manifest {
 }
 impl Manifest {
     pub fn resource_kind(&self, key: &str) -> Option<ResourceKind> {
-        // Compatibility at the manifest boundary for already installed ABI-v1
-        // English packages. New resources declare their interpretation explicitly.
-        self.resources.get(key).copied().or_else(|| {
-            key.ends_with(".sqlite")
-                .then_some(ResourceKind::KeyValueSqliteV1)
-        })
+        self.resources.get(key).copied()
     }
     pub fn validate(&self) -> Result<(), String> {
         if self.id.is_empty()

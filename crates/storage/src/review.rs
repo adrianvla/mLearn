@@ -1,14 +1,11 @@
 use crate::review_event::Writing;
 use crate::{
-    ProfileStore, StorageError,
-    devices::{EntryKind, Origin, append, latest},
-    review_admission, review_answers, review_read,
+    ProfileStore, StorageError, review_admission, review_read,
     review_receipts::{commit, identity, receipt},
     review_state,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, params};
-use serde_json::json;
+use rusqlite::params;
 
 pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), StorageError> {
     session.revision = session
@@ -16,32 +13,6 @@ pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), Storag
         .checked_add(1)
         .ok_or_else(|| StorageError::Invalid("Review revision exhausted".into()))?;
     Ok(())
-}
-
-/// What the answering device decided, for a command received from it.
-#[derive(Default)]
-pub(crate) struct Received {
-    pub schedule: Option<ReviewSchedule>,
-    /// The conditions the learner answered under there, not what was seen here since.
-    pub conditions: Option<serde_json::Value>,
-    pub exhausted: Option<bool>,
-}
-
-impl Received {
-    pub(crate) fn condition(&self, session: &mut ReviewSession) -> Result<(), StorageError> {
-        if let (Some(conditions), Some(encounter)) = (&self.conditions, session.encounter.as_mut())
-        {
-            encounter.conditions = serde_json::from_value(conditions.clone())?;
-        }
-        Ok(())
-    }
-}
-
-/// Whether a collection Practice has admitted its last item; other sessions do not say.
-fn exhausted(db: &Connection, session: &ReviewSession) -> Result<Option<bool>, StorageError> {
-    matches!(session.mode, ReviewMode::CollectionPractice { .. })
-        .then(|| crate::review_collection_practice::exhausted(db, &session.id))
-        .transpose()
 }
 
 impl ProfileStore {
@@ -57,17 +28,6 @@ impl ProfileStore {
         start: &ReviewStart,
         admissions: &[ReviewAdmission],
         now: i64,
-    ) -> Result<ReviewCommit, StorageError> {
-        self.review_start_from(start, admissions, now, None, false)
-    }
-
-    pub(crate) fn review_start_from(
-        &mut self,
-        start: &ReviewStart,
-        admissions: &[ReviewAdmission],
-        now: i64,
-        origin: Origin<'_>,
-        last: bool,
     ) -> Result<ReviewCommit, StorageError> {
         let command = ReviewCommand::Start {
             start: start.clone(),
@@ -86,10 +46,6 @@ impl ProfileStore {
                     "Finite Review limit must be 1..128".into(),
                 ));
             }
-            // The device that made the session admitted its scope; the answers in it are facts,
-            // whatever this device's own items, draw or exclusions are now.
-            _ if origin.is_some() => u32::try_from(admissions.len())
-                .map_err(|error| StorageError::Invalid(error.to_string()))?,
             ReviewMode::AuthoredPractice {
                 material_id,
                 material_revision,
@@ -211,14 +167,10 @@ impl ProfileStore {
         )?;
         match &session.mode {
             ReviewMode::CollectionPractice { .. } => {
-                crate::review_collection_practice::start(
-                    &tx,
-                    &session,
-                    origin.map(|_| (admissions, last)),
-                )?;
+                crate::review_collection_practice::start(&tx, &session)?;
             }
             ReviewMode::Assessment { query, sections } => {
-                crate::assessment::start(&tx, &session.id, query, sections, now, origin.is_some())?;
+                crate::assessment::start(&tx, &session.id, query, sections, now)?;
             }
             _ => {}
         }
@@ -233,7 +185,7 @@ impl ProfileStore {
                     "Package response tasks require deliberate Word Practice".into(),
                 ));
             }
-            if start.mode.is_scheduled() && origin.is_none() {
+            if start.mode.is_scheduled() {
                 review_admission::due(&tx, admission, now)?;
             }
             let inserted = tx.execute("INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
@@ -256,14 +208,6 @@ impl ProfileStore {
         };
         review_admission::next(&tx, &mut session, None)?;
         let result = commit(&tx, &command, &session)?;
-        append(
-            &tx,
-            EntryKind::ReviewStart,
-            &start.command_id,
-            &json!({"start": start, "admissions": admissions, "now": now, "exhausted": exhausted(&tx, &session)?}),
-            None,
-            origin,
-        )?;
         tx.commit()?;
         Ok(result)
     }
@@ -280,8 +224,6 @@ impl ProfileStore {
             },
             admission.map_or(&[], std::slice::from_ref),
             now,
-            None,
-            None,
         )
     }
 
@@ -297,8 +239,6 @@ impl ProfileStore {
             },
             admissions,
             now,
-            None,
-            None,
         )
     }
 
@@ -321,17 +261,15 @@ impl ProfileStore {
             | ReviewCommand::Correct { .. }
             | ReviewCommand::Pause { .. }
             | ReviewCommand::Stop { .. }
-            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now, None, None),
+            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now),
         }
     }
 
-    pub(crate) fn review_mutate(
+    fn review_mutate(
         &mut self,
         command: &ReviewCommand,
         admissions: &[ReviewAdmission],
         now: i64,
-        origin: Origin<'_>,
-        received: Option<&Received>,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
             .connection
@@ -363,9 +301,7 @@ impl ProfileStore {
         if matches!(session.mode, ReviewMode::CollectionPractice { .. })
             && matches!(command, ReviewCommand::Next { .. })
         {
-            let received =
-                origin.map(|_| received.and_then(|value| value.exhausted).unwrap_or(false));
-            crate::review_collection_practice::append(&tx, &session, admissions, received)?;
+            crate::review_collection_practice::append(&tx, &session, admissions)?;
         } else if admissions.len() > 1 {
             return Err(StorageError::Invalid(
                 "Unexpected Review admission batch".into(),
@@ -373,7 +309,6 @@ impl ProfileStore {
         }
         let admission = admissions.first();
         if matches!(session.mode, ReviewMode::Continuous)
-            && origin.is_none()
             && let Some(value) = admission
         {
             review_admission::due(&tx, value, now)?;
@@ -383,13 +318,6 @@ impl ProfileStore {
                 ));
             }
         }
-        if let Some(received) = received {
-            received.condition(&mut session)?;
-        }
-        let conditions = session
-            .encounter
-            .as_ref()
-            .map(|value| value.conditions.clone());
         advance_revision(&mut session)?;
         let writing = Writing {
             db: &tx,
@@ -406,28 +334,7 @@ impl ProfileStore {
         ) {
             crate::managed::record(&tx, &session, identity(command).0)?;
         }
-        let decided = review_answers::decide(
-            &tx,
-            &session,
-            command,
-            received.and_then(|value| value.schedule.as_ref()),
-        )?;
-        let after = latest(&tx, &session.id.0)?;
         let result = commit(&tx, command, &session)?;
-        append(
-            &tx,
-            EntryKind::Review,
-            identity(command).0,
-            &json!({"command": command, "admissions": admissions, "now": now, "after": after, "conditions": conditions,
-                "schedule": decided.as_ref().and_then(|value| value.schedule.as_ref()),
-                "answer": decided.as_ref().map(|value| &value.answer),
-                "exhausted": exhausted(&tx, &session)?}),
-            None,
-            origin,
-        )?;
-        if let Some(decided) = &decided {
-            review_answers::record(&tx, command, identity(command).0, now, decided)?;
-        }
         tx.commit()?;
         Ok(result)
     }

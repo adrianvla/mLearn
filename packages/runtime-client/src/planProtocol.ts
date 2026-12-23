@@ -39,11 +39,10 @@ function action(value: unknown): value is LearningAction {
 }
 
 function prediction(value: unknown): value is RetrievalPrediction {
-  return record(value, ['chance', 'lower', 'upper', 'measurements', 'history'])
+  return record(value, ['chance', 'lower', 'upper', 'measurements'])
     && probability(value.chance) && probability(value.lower) && probability(value.upper)
     && value.lower <= value.chance && value.chance <= value.upper
-    && uint(value.measurements) && value.measurements > 0
-    && member(value.history, ['retained_replay', 'compatible_checkpoint', 'recent_only']);
+    && uint(value.measurements) && value.measurements > 0;
 }
 
 function option(value: unknown): value is LearningOption {

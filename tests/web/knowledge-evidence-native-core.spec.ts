@@ -3,10 +3,11 @@ import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
-import type { KnowledgeKey, ReviewMode, ReviewSession } from '@mlearn/contracts';
+import type { ReviewMode, ReviewSession } from '@mlearn/contracts';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector } from './inspector-knowledge';
+import { testedLink } from './words';
 
 test('active native Review survives management roundtrips without replacing its encounter @review @home @knowledge @material @reader @inspector', async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -93,7 +94,7 @@ test('active native Review survives management roundtrips without replacing its 
   }
 });
 
-test('Inspector evidence preserves actual claims, physical attempts and source context through paging and restart @inspector @knowledge @reader @material @review', async ({ page }, info) => {
+test('Inspector evidence lists every answer and word of the learner through Undo, paging and restart @inspector @knowledge @reader @material @review', async ({ page }, info) => {
   test.setTimeout(180_000);
   const backend = await startRuntimeBrowserQa({
     profile: `${process.env.RUN_TMP ?? '.mlearn/m10'}/knowledge-evidence-${randomUUID()}`,
@@ -119,7 +120,7 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     const material = materials.items[0];
     expect(material.content.source?.sourceId).toBe(document.source.id);
     await closeInspector(page);
-    let key: KnowledgeKey | null = null;
+    let tested: ReturnType<typeof testedLink> | null = null;
     let latest: ReviewSession | null = null;
     for (let index = 0; index < 17; index++) {
       let mode: ReviewMode = {
@@ -128,19 +129,18 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
       // Mix genuine canonical evidence with the existing authored attempts.
       if (index === 16) {
         const { packageId, packageRevision, targetId, source } = material.content;
-        if (!key || !packageRevision || !targetId || !source)
+        if (!tested || !packageRevision || !targetId || !source)
           throw new Error('The real captured word must retain its canonical source identity');
         mode = { kind: 'target_practice', items: [{
-          packageId, packageRevision, targetId, capabilities: [key.capability], source,
+          packageId, packageRevision, targetId, capabilities: [tested.ability], source,
         }] };
       }
       let session: ReviewSession = (await client.review(client.prepareReviewStart(mode))).session;
       const encounter = session.encounter;
       if (!encounter) throw new Error('Actual package did not admit the captured Material');
-      const targetKey = encounter.targets.find(target => target.key)?.key;
-      if (!targetKey) throw new Error('Actual probe has no Knowledge target');
-      key ??= targetKey;
-      expect(targetKey).toEqual(key);
+      const asked = testedLink(encounter);
+      tested ??= asked;
+      expect(asked).toEqual(tested);
       session = (await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }))).session;
       latest = (await client.review(client.prepareReviewMutation(session, {
         kind: 'submit', response: { encounterId: encounter.id, grades: encounter.targets.map(target => ({
@@ -150,30 +150,37 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
       if (index < 16 && latest.state === 'active')
         await client.review(client.prepareReviewMutation(latest, { kind: 'pause' }));
     }
-    if (!key || !latest) throw new Error('Physical Review attempts were not recorded');
-    const initial = await client.knowledgeEvidence({ key, after: null });
-    expect(initial.observations).toHaveLength(16);
-    expect(initial.projection.assessed).toBe(false);
-    const physical = initial.observations[0];
+    if (!tested || !latest) throw new Error('Physical Review attempts were not recorded');
+    const query = { link: tested.link, after: null };
+    const initial = await client.evidence(query);
+    expect(initial.items).toHaveLength(16);
+    expect(initial.state).toBe('unknown');
+    const slip = initial.items[0];
+    expect(slip).toMatchObject({ what: { kind: 'answered', got: 'wrong', judge: 'self' }, undone: false, now: true });
     const undone = (await client.review(client.prepareReviewMutation(latest, { kind: 'undo' }))).session;
     const correction = undone.encounter;
     if (!correction) throw new Error('Undo did not restore the physical encounter');
+    // An undone answer stays listed; the state rests on the one before it.
+    const withdrawn = await client.evidence(query);
+    expect(withdrawn.state).toBe('known');
+    expect(withdrawn.items[0]).toEqual({ ...slip, undone: true, now: false });
+    expect(withdrawn.items[1]?.now).toBe(true);
     await client.review(client.prepareReviewMutation(undone, {
       kind: 'correct', response: { encounterId: correction.id, grades: correction.targets.map(target => ({
         targetId: target.id, quality: 'struggled', method: 'worked_out', easy: false,
       })) },
     }));
-    const corrected = await client.knowledgeEvidence({ key, after: null });
-    expect(corrected.observations[0]).toMatchObject({
-      attemptId: physical.attemptId, createdAt: physical.createdAt, conditions: physical.conditions, assessed: null,
+    const corrected = await client.evidence(query);
+    expect(corrected.state).toBe('known');
+    expect(corrected.items[0]).toMatchObject({
+      id: slip.id, t: slip.t, what: { kind: 'answered', got: 'shaky', worked: true }, corrected: true, undone: false, now: false,
     });
-    expect(corrected.projection.assessed).toBe(true);
-    const description = await client.describeLanguage(key.packageId);
-    const capability = description.capabilities.find(value => value.id === key.capability);
+    const description = await client.describeLanguage(material.content.packageId);
+    const capability = description.abilities.find(value => value.id === tested?.ability);
     if (!capability) throw new Error('Actual evidence capability has no package label');
 
-    // When: the same Inspector opens the bounded native evidence, including
-    // a conflicting explicit claim and the corrected physical attempt.
+    // When: the same Inspector opens the bounded native evidence, after the
+    // learner says the opposite of what the answers gave.
     await word.click();
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: capability.label, exact: true }).click();
@@ -181,73 +188,54 @@ test('Inspector evidence preserves actual claims, physical attempts and source c
     await expect(inspector.getByRole('button', { name: `Claim ${capability.label} unknown`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
-    await expect(evidence.getByText('Explicit claim: unknown', { exact: false })).toBeVisible();
-    await expect(evidence.getByText('Assessed state: known', { exact: true })).toBeVisible();
-    await expect(evidence.getByRole('button', { name: /^Attempt \d+ details$/ })).toHaveCount(16);
-    const observation = evidence.getByRole('button', { name: `Attempt ${physical.sequence} details`, exact: true });
-    await observation.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: info.outputPath('evidence-disclosure-placement.png') });
-    const observationLabel = await observation.getByText(/· (Remembered|Worked out) ·/).boundingBox();
-    const observationChevron = await observation.locator('svg').boundingBox();
-    if (!observationLabel || !observationChevron) throw new Error('Evidence disclosure has no visible label or chevron');
-    expect(observationChevron.x).toBeGreaterThanOrEqual(observationLabel.x + observationLabel.width);
-    await observation.click();
-    await expect(evidence.getByText(`Target: ${key.targetId}`, { exact: true })).toBeVisible();
-    await expect(evidence.getByText(/^Source: document/)).toContainText(document.source.id);
-    await page.screenshot({ path: info.outputPath('evidence-expanded-source-desktop.png') });
-    await evidence.getByRole('button', { name: 'Older observations', exact: true }).click();
-    await expect(evidence.getByRole('button', { name: /^Attempt \d+ details$/ })).toHaveCount(1);
-    await expect(evidence.getByRole('button', { name: 'Older observations', exact: true })).toHaveCount(0);
+    const events = evidence.getByTestId(/^evidence-/);
+    const entry = evidence.getByTestId(`evidence-${slip.id}`);
+    await expect(evidence.getByText('Now: Unknown', { exact: true })).toBeVisible();
+    await expect(events).toHaveCount(16);
+    await expect(events.first()).toContainText('You said Unknown');
+    await expect(evidence.getByText(/The state comes from this/)).toHaveCount(1);
+    await expect(events.first()).toContainText('The state comes from this');
+    await expect(entry).toContainText('Almost');
+    await expect(entry).toContainText('Rated by you · Worked out · Corrected');
+    await entry.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('evidence-corrected-desktop.png') });
+    await evidence.getByRole('button', { name: 'Older evidence', exact: true }).click();
+    await expect(events).toHaveCount(2);
+    await expect(events.last()).toContainText('Correct');
+    await expect(evidence.getByRole('button', { name: 'Older evidence', exact: true })).toHaveCount(0);
     await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-    await expect(evidence.getByRole('button', { name: /^Attempt \d+ details$/ })).toHaveCount(16);
+    await expect(events).toHaveCount(16);
     await evidence.getByRole('button', { name: 'Back to entry', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'Inspect evidence', exact: true })).toBeFocused();
     await openKnowledge(inspector);
     await closeInspector(page);
 
-    // Then: restart and either theme retain the same projection and source;
+    // Then: restart and either theme retain the same events and state;
     // only the bounded Inspector body scrolls and its dismissal returns focus.
+    const said = await client.evidence(query);
+    expect(said.state).toBe('unknown');
+    expect(said.items[0]).toMatchObject({ what: { kind: 'said', said: 'unknown' }, at: 'inspector', now: true });
     await backend.crashRestart();
-    const reopened = await client.knowledgeEvidence({ key, after: null });
-    expect(reopened.projection).toMatchObject({ claim: false, assessed: true, prediction: null, status: 'claimed_unknown' });
-    expect(reopened.observations[0].attemptId).toBe(physical.attemptId);
-    const summary = await client.inspectTarget(key.packageId, key.targetId, null);
-    expect(summary.knowledge.claim).toBe('mixed');
+    expect(await client.evidence(query)).toEqual(said);
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto(`/reader?id=${document.source.id}`);
-      const current = page.getByTestId('reader-document-ready').getByRole('button', { name: `Children: ${summary.knowledge.claim}`, exact: true });
+      const current = page.getByTestId('reader-document-ready').getByRole('button', { name: 'Children: unknown', exact: true });
       await current.click();
       await openKnowledge(inspector);
       await inspector.getByRole('button', { name: capability.label, exact: true }).click();
       await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
-      await expect(evidence.getByRole('button', { name: /^Attempt \d+ details$/ })).toHaveCount(16);
+      await expect(events).toHaveCount(16);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await evidence.getByRole('button', { name: 'Back to entry', exact: true }).scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`evidence-${theme.id}-${width}-top.png`) });
-        const details = evidence.getByRole('button', { name: `Attempt ${physical.sequence} details`, exact: true });
-        await details.click();
-        const targetIdentity = evidence.getByText(`Target: ${key.targetId}`, { exact: true });
-        await targetIdentity.scrollIntoViewIfNeeded();
-        await expect(targetIdentity).toBeInViewport();
-        await page.screenshot({ path: info.outputPath(`evidence-${theme.id}-${width}-target.png`) });
-        const source = evidence.getByText(/^Source: document/);
-        await source.scrollIntoViewIfNeeded();
-        await page.screenshot({ path: info.outputPath(`evidence-${theme.id}-${width}-provenance.png`) });
-        await details.click();
-        const authored = initial.observations[1];
-        if (!authored || !('materialId' in authored)) throw new Error('Expected retained authored evidence');
-        const authoredDetails = evidence.getByRole('button', { name: `Attempt ${authored.sequence} details`, exact: true });
-        await authoredDetails.scrollIntoViewIfNeeded();
-        await authoredDetails.click();
-        const identity = evidence.getByText(`Material: ${material.id} · revision 1`, { exact: true });
-        await identity.scrollIntoViewIfNeeded();
-        await expect(identity).toBeInViewport();
-        await page.screenshot({ path: info.outputPath(`evidence-${theme.id}-${width}-material.png`) });
-        await authoredDetails.click();
-        await evidence.getByRole('button', { name: 'Older observations', exact: true }).scrollIntoViewIfNeeded();
-        await expect(evidence.getByRole('button', { name: 'Older observations', exact: true })).toBeInViewport();
+        await entry.scrollIntoViewIfNeeded();
+        await expect(entry).toBeInViewport();
+        await page.screenshot({ path: info.outputPath(`evidence-${theme.id}-${width}-corrected.png`) });
+        const older = evidence.getByRole('button', { name: 'Older evidence', exact: true });
+        await older.scrollIntoViewIfNeeded();
+        await expect(older).toBeInViewport();
         const bounds = await inspector.boundingBox();
         if (!bounds) throw new Error('Inspector has no rendered bounds');
         expect(bounds.x).toBeGreaterThanOrEqual(0);

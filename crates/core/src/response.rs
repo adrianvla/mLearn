@@ -1,7 +1,6 @@
 use crate::{
-    AnalysisBatch, CuePosition, DictionaryBatch, DictionaryResult, KnowledgeProjection,
-    LexicalEntry, PackageInstallStatus, PluginSummary, Snapshot, SourceRecord, SourceWindow,
-    TargetKnowledge, TranscriptPage,
+    AnalysisBatch, CuePosition, DictionaryBatch, DictionaryResult, PackageInstallStatus,
+    PluginSummary, Snapshot, SourceRecord, SourceWindow, TranscriptPage,
 };
 use crate::{
     Material, MaterialCaptureResult, MaterialEligibility, MaterialPage, MaterialWriteResult,
@@ -221,14 +220,6 @@ pub enum Response {
     Word {
         word: Box<crate::Word>,
     },
-    Entry {
-        entry: LexicalEntry,
-        #[serde(rename = "packageVersion")]
-        package_version: String,
-        #[serde(rename = "packageRevision")]
-        package_revision: String,
-        knowledge: TargetKnowledge,
-    },
     Dictionary {
         batch: DictionaryBatch,
     },
@@ -275,14 +266,8 @@ pub enum Response {
     AuthoredPracticePreview {
         preview: crate::AuthoredPracticePreview,
     },
-    Knowledge {
-        projections: Vec<KnowledgeProjection>,
-    },
     Evidence {
         page: crate::EvidencePage,
-    },
-    ClaimChanged {
-        projection: KnowledgeProjection,
     },
     Saved {
         revision: u32,

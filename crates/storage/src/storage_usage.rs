@@ -5,12 +5,11 @@ use std::collections::BTreeMap;
 fn category(table: &str) -> StorageCategory {
     use StorageCategory::*;
     match table {
-        "event" | "about" | "state" | "last" | "alias" | "here" => Learner,
-        "review_attempts" | "review_observations" => ReviewLog,
+        "event" | "about" | "state" | "last" | "alias" | "here" | "answered" | "result"
+        | "review_schedules" => Learner,
         "review_work" | "review_encounters" | "review_sessions" | "review_disclosures"
         | "review_receipts" | "review_captures" => Presentation,
         "conversation_traces" => Traces,
-        "claims" | "retrieval_checkpoints" | "review_schedules" | "knowledge_revision" => Learner,
         "collection_catalogs"
         | "collection_targets"
         | "collection_levels"
@@ -31,12 +30,8 @@ impl ProfileStore {
     /// WAL, source containers and original files outside the profile.
     pub fn storage_usage(&self, installed_bytes: u64) -> Result<Vec<StorageUsage>, StorageError> {
         use StorageCategory::*;
-        let mut totals = BTreeMap::from([
-            (Packages, installed_bytes),
-            (ReviewLog, 0),
-            (Presentation, 0),
-            (Traces, 0),
-        ]);
+        let mut totals =
+            BTreeMap::from([(Packages, installed_bytes), (Presentation, 0), (Traces, 0)]);
         let mut stmt = self.connection.prepare(
             "SELECT coalesce(s.tbl_name,d.name),d.pgsize FROM dbstat d
              LEFT JOIN sqlite_schema s ON s.name=d.name WHERE d.aggregate=TRUE
@@ -57,11 +52,10 @@ impl ProfileStore {
             .into_iter()
             .map(|(category, bytes)| {
                 let budget_bytes = match category {
-                    ReviewLog => Some(64 << 20),
                     Presentation => Some(128 << 20),
                     Traces => Some(4 << 20),
-                    Packages | Catalogs | Material | Documents | Learner
-                    | Conversations | Other => None,
+                    Packages | Catalogs | Material | Documents | Learner | Conversations
+                    | Other => None,
                 };
                 StorageUsage {
                     category,

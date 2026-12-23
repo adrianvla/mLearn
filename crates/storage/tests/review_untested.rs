@@ -1,6 +1,6 @@
 #[path = "support/review.rs"]
 mod support;
-use mlearn_core::*;
+use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::ProfileStore;
 use support::*;
 
@@ -47,10 +47,7 @@ fn untested_correction_skips_same_work_without_inventing_evidence_or_schedule() 
             .unwrap()
     );
     assert!(schedule(&store, &item).is_none());
-    assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        None
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
     // When the stale continuous candidate is retried.
     let mutation = mutation(&session, "next");
     assert!(store.review_next(&mutation, Some(&item), 105).is_err());
@@ -162,8 +159,5 @@ fn wholly_untested_response_can_be_corrected_without_becoming_a_second_attempt()
             .unwrap()
     );
     assert_eq!(schedule(&store, &item).unwrap().due_at, 162);
-    assert_eq!(
-        store.knowledge(&[key("meaning")]).unwrap()[0].assessed,
-        Some(false)
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
 }

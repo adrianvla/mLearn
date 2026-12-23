@@ -1,6 +1,6 @@
-use super::{capabilities, links::CharacterFacts, PACKAGE};
+use super::links::CharacterFacts;
 use mlearn_core::package::Fact;
-use mlearn_language_sdk::serde_json::{self, json, Value};
+use mlearn_language_sdk::serde_json::{self, Value};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -127,11 +127,11 @@ fn load(
     Ok(character)
 }
 
-/// The entry to show, with the facts its links are made from.
+/// What the links of a character are made from, and the facts to show.
 pub(super) fn links(
     target: &str,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<(Value, CharacterFacts, Vec<Fact>), String> {
+) -> Result<(CharacterFacts, Vec<Fact>), String> {
     let character = load(target, lookup)?;
     let told = facts(&character);
     let facts = CharacterFacts {
@@ -146,7 +146,7 @@ pub(super) fn links(
         literal: character.literal,
         codepoint: character.codepoint,
     };
-    Ok((inspect(target, lookup)?, facts, told))
+    Ok((facts, told))
 }
 
 fn readings(character: &Character) -> Vec<&str> {
@@ -190,65 +190,10 @@ fn meanings(character: &Character) -> Vec<Vec<&str>> {
         .collect()
 }
 
-pub(super) fn inspect(
-    target: &str,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<Value, String> {
-    let character = load(target, lookup)?;
-    let readings = readings(&character);
-    let meanings = meanings(&character);
-    let has_reading = !readings.is_empty();
-    let has_meaning = !meanings.is_empty();
-    let supported = capabilities()
-        .into_iter()
-        .filter(|capability| {
-            capability.id == format!("{PACKAGE}:spelling") && (has_reading || has_meaning)
-                || capability.id == format!("{PACKAGE}:meaning") && has_meaning
-                || capability.id == format!("{PACKAGE}:reading") && has_reading
-        })
-        .collect::<Vec<_>>();
-    let definition = meanings
-        .iter()
-        .map(|group| group.join("; "))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let summary = has_meaning.then(|| {
-        meanings
-            .iter()
-            .flatten()
-            .take(3)
-            .copied()
-            .collect::<Vec<_>>()
-            .join("; ")
-            .chars()
-            .take(512)
-            .collect::<String>()
-    });
-    let senses = has_meaning.then(|| {
-        meanings
-            .iter()
-            .map(|definitions| {
-                json!({"heading":"","labels":[],"definitions":definitions,"notes":[]})
-            })
-            .collect::<Vec<_>>()
-    });
-    let reading = has_reading.then(|| readings.join(" / "));
-    Ok(json!({
-        "targetId":target,
-        "headword":character.literal,
-        "reading":reading,
-        "partOfSpeech":"",
-        "definition":definition,
-        "summary":summary,
-        "senses":senses,
-        "attribution":ATTRIBUTION,
-        "capabilities":supported,
-    }))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mlearn_language_sdk::serde_json::json;
 
     fn source() -> Value {
         json!({
@@ -273,20 +218,11 @@ mod tests {
         // Given source-owned Japanese associations and separately tagged foreign facts.
         let lookup = |key: &str| Ok((key == "character/6a4b").then(source));
         // When inspecting the canonical character rather than a dictionary word.
-        let entry = inspect("kanjidic:6a4b", &lookup).unwrap();
+        let (facts, _) = links("kanjidic:6a4b", &lookup).unwrap();
         // Then only attested Japanese associations create learning entry points.
-        assert_eq!(entry["targetId"], "kanjidic:6a4b");
-        assert_eq!(entry["headword"], "橋");
-        assert_eq!(entry["reading"], "キョウ / はし / はせ");
-        assert_eq!(entry["senses"][0]["definitions"], json!(["bridge"]));
-        assert_eq!(
-            entry["capabilities"],
-            json!([
-                {"id":format!("{PACKAGE}:spelling"),"label":"Written recognition"},
-                {"id":format!("{PACKAGE}:meaning"),"label":"Meaning"},
-                {"id":format!("{PACKAGE}:reading"),"label":"Reading"}
-            ])
-        );
+        assert_eq!(facts.literal, "橋");
+        assert_eq!(facts.readings, ["キョウ", "はし", "はせ"]);
+        assert_eq!(facts.meanings, [["bridge"]]);
     }
 
     #[test]
@@ -297,13 +233,10 @@ mod tests {
             "strokeCounts":[2],"components":null
         });
         // When the Inspector opens its separate canonical source identity.
-        let entry = inspect("kanjidic:20000", &|_| Ok(Some(source.clone()))).unwrap();
+        let (facts, _) = links("kanjidic:20000", &|_| Ok(Some(source.clone()))).unwrap();
         // Then absence stays unavailable, not an invented reading or word capability.
-        assert_eq!(entry["headword"], "𠀀");
-        assert_eq!(entry["capabilities"], json!([]));
-        assert_eq!(entry["reading"], Value::Null);
-        assert_eq!(entry["summary"], Value::Null);
-        assert_eq!(entry["senses"], Value::Null);
+        assert_eq!(facts.literal, "𠀀");
+        assert!(facts.readings.is_empty() && facts.meanings.is_empty());
     }
 
     #[test]
@@ -317,7 +250,7 @@ mod tests {
             "kanjidic:06a4b",
             "kanjidic:6a4c",
         ]
-        .map(|target| inspect(target, &lookup));
+        .map(|target| links(target, &lookup));
         // Then aliases never bind the character's learner state.
         assert!(results.into_iter().all(|result| result.is_err()));
     }

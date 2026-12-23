@@ -58,32 +58,12 @@ pub(crate) struct StagedItem {
     pub peer_modified: Option<i64>,
 }
 
-/// One word's knowledge as the source recorded it. `resolved` is set only when the source already
-/// carried the package's capability and targets (an mLearn archive); otherwise the package resolves
-/// the word when it is imported.
-pub(crate) struct StagedKnowledge {
-    pub origin: String,
-    /// The store that first recorded it; an archive keeps the original.
-    pub format: ExchangeFormat,
-    pub language: Option<String>,
-    pub package_id: Option<String>,
-    pub word: Option<String>,
-    pub kind: mlearn_storage::KnowledgeImportKind,
-    pub status: Option<mlearn_core::ImportedKnowledgeStatus>,
-    pub at_ms: Option<i64>,
-    pub seen: Option<u32>,
-    /// Original source language, capability and targets from a versioned export.
-    pub resolved: Option<(String, String, Vec<String>)>,
-    pub payload: serde_json::Value,
-}
-
 pub(crate) struct Staged {
     pub id: String,
     pub format: ExchangeFormat,
     /// Owns the staged media; dropping the staged source removes them.
     pub _directory: tempfile::TempDir,
     pub items: Vec<StagedItem>,
-    pub knowledge: Vec<StagedKnowledge>,
 }
 
 pub(crate) fn rejected(message: &str) -> Failure {
