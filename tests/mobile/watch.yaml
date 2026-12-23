@@ -67,26 +67,39 @@ name: Watch Inspector Knowledge and native source resume
           from:
             id: inspector-body
           direction: UP
-- tapOn: 'Knowledge(,.*)?'
+# Claims open from the Inspector's More actions; the claimed state is the selected claim (c25b6d0e).
+- tapOn: More actions
+- tapOn: Adjust knowledge
 - tapOn: Meaning
 - scrollUntilVisible:
     element: 'Claim Meaning unknown'
     direction: DOWN
 - tapOn: 'Claim Meaning unknown'
 - extendedWaitUntil:
-    visible: 'Meaning · claimed unknown'
+    visible:
+      text: 'Claim Meaning unknown'
+      selected: true
     timeout: 15000
 - tapOn: 'Claim Meaning known'
 - extendedWaitUntil:
-    visible: 'Meaning · claimed known'
+    visible:
+      text: 'Claim Meaning known'
+      selected: true
     timeout: 15000
 - tapOn: 'Withdraw Meaning claim'
 - extendedWaitUntil:
-    visible: 'Meaning · untracked'
+    visible:
+      text: 'Claim Meaning known'
+      selected: false
     timeout: 15000
+- assertVisible:
+    text: 'Claim Meaning unknown'
+    selected: false
 - tapOn: 'Claim Meaning known'
 - extendedWaitUntil:
-    visible: 'Meaning · claimed known'
+    visible:
+      text: 'Claim Meaning known'
+      selected: true
     timeout: 15000
 - takeScreenshot: claimed-meaning
 - tapOn: Close Inspector

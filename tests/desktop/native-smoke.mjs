@@ -910,9 +910,10 @@ try {
   await click('Children: mixed');await closeInspector();await click('Home');
   await rename(fixture,fixture+'.missing');
   // The notice is a plain sentence; the native cause stays behind Details.
-  try {await resumeWatch();await click('Details');await text('reselect');await click('Reselect from Home');}
+  // Reselect video leads to the video entry, whose Home returns to the recent source.
+  try {await resumeWatch();await click('Details');await text('reselect');await click('Reselect video');await text('Open a video');}
   finally {await rename(fixture+'.missing',fixture);}
-  await resumeWatch();
+  await click('Home');await resumeWatch();
   await until(()=>script('const v=document.querySelector("video");return v&&Math.abs(v.currentTime-20)<0.5'),'Missing-source recovery keeps progress');
   await screenshot('watch-restarted-source');
   await click('Home');

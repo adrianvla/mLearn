@@ -18,15 +18,9 @@ name: Reader imports real PDF text and retains original empty-page identity
       id: home-open-read
       enabled: true
     timeout: 60000
+# Home's Open document opens the native picker in one press (e50d4b64).
 - tapOn:
     id: home-open-read
-- extendedWaitUntil:
-    visible:
-      id: reader-open-document
-      enabled: true
-    timeout: 15000
-- tapOn:
-    id: reader-open-document
 - extendedWaitUntil:
     visible: Show roots
     timeout: 15000

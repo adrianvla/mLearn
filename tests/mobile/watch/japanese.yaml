@@ -126,18 +126,29 @@ appId: net.kikan.mlearn.v3dev
 - tapOn: More
 - tapOn:
     id: menu-action-playback
+# The offset field opens on the saved offset; the separate Current offset line was removed (e4b8106b).
 - scrollUntilVisible:
-    element: 'Current offset: 15000 ms'
+    element:
+      id: subtitle-offset-input
     direction: DOWN
     centerElement: true
-- assertVisible: 'Current offset: 15000 ms'
+- assertVisible:
+    id: subtitle-offset-input
+    text: '15000'
 - scrollUntilVisible:
     element: Reset synchronization
     direction: DOWN
     centerElement: false
 - tapOn: Reset synchronization
 - extendedWaitUntil:
-    visible: 'Current offset: 0 ms'
+    visible:
+      id: subtitle-offset-input
+      text: '0'
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: Apply subtitle offset
+      enabled: true
     timeout: 15000
 - tapOn: Close
 - extendedWaitUntil:

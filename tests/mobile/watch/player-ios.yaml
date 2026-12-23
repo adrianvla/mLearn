@@ -64,6 +64,10 @@ appId: net.kikan.mlearn.v3dev
       - tapOn:
           text: Local video player
           point: 50%, 38%
+# Inspection keeps the actual native player playing (e4b8106b); pausing stays the learner's own action.
+- assertVisible: Pause
+- tapOn:
+    id: Play/Pause
 - assertVisible: Play
 - takeScreenshot: native-played-frame
 # AVKit uses ten-second skips. Reset then seek to an exact paused checkpoint.

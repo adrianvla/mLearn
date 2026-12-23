@@ -14,16 +14,9 @@ name: Reader opens local EPUB and preserves authored source readings
     direction: UP
     timeout: 60000
     centerElement: false
+# Home's Open document opens the native picker in one press (e50d4b64).
 - tapOn:
     id: home-open-read
-- extendedWaitUntil:
-    visible:
-      id: reader-open-document
-      enabled: true
-    timeout: 15000
-- takeScreenshot: reader-document-entry
-- tapOn:
-    id: reader-open-document
 - tapOn: Browse
 - runFlow:
     when:
