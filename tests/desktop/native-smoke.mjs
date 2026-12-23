@@ -180,9 +180,11 @@ async function assertPluginFeedbackNearAction(expected) {
   const geometry = await script(`
     const heading = Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"],[role="header"]'))
       .find(node => node.textContent === 'SDK example');
-    const panel = heading?.parentElement;
     const message = document.querySelector('[data-testid="runtime-message"]');
     const button = document.querySelector('[aria-label="Run hello"]');
+    // The panel is the section that holds both its heading and its action.
+    let panel = heading?.parentElement;
+    while (panel && button && !panel.contains(button)) panel = panel.parentElement;
     const msgBox = message?.getBoundingClientRect();
     const buttonBox = button?.getBoundingClientRect();
     return {
