@@ -28,7 +28,10 @@ declare global {
       due: boolean;
       answer: string;
       release?: () => void;
+      /** With `__holdLookup` set before load, a spoken-form lookup asked for after Reveal waits until the test settles it. */
+      settleLookup?: () => void;
     };
+    __holdLookup?: boolean;
   }
 }
 let server: Server;
@@ -106,6 +109,12 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           if (request.type === 'recent_sources') return JSON.stringify({ type: 'sources', sources: [] });
           if (request.type === 'recent_documents') return JSON.stringify({ type: 'documents', sources: [] });
           if (request.type === 'review_session') return JSON.stringify({ type: 'review_session', session: state.session });
+          // This fixture holds no Material, so the item's spoken form is unavailable and its lookup fails.
+          if (request.type === 'material') {
+            if (window.__holdLookup && state.commands.some(command => command.kind === 'reveal'))
+              await new Promise<void>(resolve => { state.settleLookup = resolve; });
+            return failure('Material unavailable');
+          }
           if (request.type !== 'review') return failure(`Unexpected Review request: ${request.type}`);
           const command: ReviewCommand = request.command;
           state.commands.push(command);
@@ -377,6 +386,31 @@ test('Close Adjust retains explicit Missed and Untested when rating from the col
     { targetId: 'pitch', quality: null, method: 'remembered', easy: false },
   ]);
 });
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`a rating stays where it was offered while the revealed card settles, so a quick press is never lost at ${viewport.width}x${viewport.height} @review`, async ({ page }, info) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => { window.__holdLookup = true; });
+    await start(page, info.project.name.endsWith('dark'));
+    // A definition with several senses fills the card at every width, so anything the pronunciation adds grows it.
+    await page.evaluate(() => { window.__reviewTest.answer = ['a quality of spirit that enables you to face danger or pain without showing fear; "he showed great courage in the face of the storm"',
+      'the strength to do something that frightens one', 'bravery; valour; nerve', 'resolution in the face of opposition', 'heart; spirit; mettle'].join('\n'); });
+    await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+    // The learner aims at the rating as soon as it is offered; a pronunciation still being prepared is held here.
+    const fluent = page.getByRole('button', { name: 'Fluent', exact: true });
+    await expect(fluent).toBeEnabled();
+    await fluent.scrollIntoViewIfNeeded();
+    const offered = await fluent.boundingBox();
+    if (!offered) throw new Error('The rating has no box');
+    await page.evaluate(() => window.__reviewTest.settleLookup?.());
+    await expect(page.getByText('The pronunciation couldn’t be prepared.', { exact: true })).toBeVisible();
+    // Whatever the card settles to, the rating stays where it was offered, so the press lands on it.
+    expect(await fluent.boundingBox()).toEqual(offered);
+    await page.screenshot({ path: info.outputPath(`settled-rating-${viewport.width}.png`) });
+    await page.mouse.click(offered.x + offered.width / 2, offered.y + offered.height / 2);
+    await expect.poll(() => submitCount(page)).toBe(1);
+  });
+}
 
 test('nothing due finishes without a failure and leaves Start Review as the way in @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'), false, false, false, false, false);
