@@ -406,9 +406,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     await expect(page.getByText('The pronunciation couldn’t be prepared.', { exact: true })).toBeVisible();
     // Whatever the card settles to, the rating stays where it was offered, so the press lands on it.
     expect(await fluent.boundingBox()).toEqual(offered);
+    await page.screenshot({ path: info.outputPath(`settled-rating-${viewport.width}.png`) });
     await page.mouse.click(offered.x + offered.width / 2, offered.y + offered.height / 2);
     await expect.poll(() => submitCount(page)).toBe(1);
-    await page.screenshot({ path: info.outputPath(`settled-rating-${viewport.width}.png`) });
   });
 }
 
