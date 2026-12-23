@@ -997,3 +997,292 @@ fn every_passage_of_ordinary_prose_is_analysed_within_the_package_and_knowledge_
         assert!(analysed > 3, "{path:?} has ordinary paragraphs");
     }
 }
+
+/// Every passage of a block as the Reader requests them: each from where the last one ended.
+fn walk(runtime: &mut Runtime, source: &Value, block: &Value) -> Vec<Vec<Value>> {
+    let length = block["text"].as_str().unwrap().len();
+    let mut passages = Vec::new();
+    let mut offset = 0;
+    while offset < length {
+        let slices = passage(runtime, source, block, offset);
+        let previous = offset;
+        assert_eq!(
+            slices[0]["start"], offset,
+            "a passage starts where the last ended"
+        );
+        offset = slices.iter().fold(offset, |at, slice| {
+            assert_eq!(slice["start"], at, "spans are contiguous");
+            let mut token_at = at;
+            for token in slice["tokens"].as_array().unwrap() {
+                assert_eq!(token["start"], token_at, "tokens are contiguous");
+                token_at += token["text"].as_str().unwrap().len();
+                assert_eq!(token["end"], token_at);
+            }
+            let end = at + slice["text"].as_str().unwrap().len();
+            assert_eq!(token_at, end, "tokens cover the entire slice");
+            end
+        });
+        assert!(offset > previous, "every passage advances the Reader");
+        passages.push(slices);
+    }
+    let read = passages
+        .iter()
+        .flatten()
+        .map(|slice| slice["text"].as_str().unwrap())
+        .collect::<String>();
+    assert_eq!(read, block["text"], "no text is lost or repeated");
+    passages
+}
+fn passage(runtime: &mut Runtime, source: &Value, block: &Value, offset: usize) -> Vec<Value> {
+    let response = call(
+        runtime,
+        json!({ "type": "analyze_document", "sourceId": source["id"], "position": {
+            "parserRevision": source["parserRevision"], "resource": block["resource"],
+            "blockId": block["id"], "offset": offset,
+        } }),
+    );
+    response["batch"]["blocks"].as_array().unwrap().clone()
+}
+/// What the package itself recognises in uncut pieces of the text: (start, end, targets).
+fn uncut(runtime: &mut Runtime, package: &str, pieces: &[&str]) -> Vec<(u64, u64, Value)> {
+    let mut words = Vec::new();
+    let mut base = 0;
+    for piece in pieces {
+        let response = call(
+            runtime,
+            json!({ "type": "invoke_plugin", "pluginId": package,
+                "capability": "text.analyze.v1", "input": { "texts": [piece] } }),
+        );
+        words.extend(
+            response["output"][0]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|token| {
+                    (
+                        base + token["start"].as_u64().unwrap(),
+                        base + token["end"].as_u64().unwrap(),
+                        token["targets"].clone(),
+                    )
+                }),
+        );
+        base += piece.len() as u64;
+    }
+    words
+}
+/// Edges of the passages and their spans that fall inside a recognised word, and all inner edges.
+fn cut_words(
+    text: &str,
+    passages: &[Vec<Value>],
+    words: &[(u64, u64, Value)],
+) -> (Vec<String>, usize) {
+    let edges = passages
+        .iter()
+        .flatten()
+        .skip(1)
+        .map(|slice| slice["start"].as_u64().unwrap())
+        .collect::<Vec<_>>();
+    let cut = edges
+        .iter()
+        .filter_map(|edge| {
+            let (start, end, _) = words.iter().find(|(start, end, targets)| {
+                start < edge && edge < end && targets != &json!([])
+            })?;
+            let (start, edge, end) = (*start as usize, *edge as usize, *end as usize);
+            Some(format!("{}|{}", &text[start..edge], &text[edge..end]))
+        })
+        .collect();
+    (cut, edges.len())
+}
+fn open_text(runtime: &mut Runtime, path: &Path, text: &str, package: &str) -> (Value, Value) {
+    std::fs::write(path, text).unwrap();
+    let document = call(
+        runtime,
+        json!({ "type": "open_document", "path": path, "packageId": package }),
+    );
+    let block = document["window"]["blocks"][0].clone();
+    assert_eq!(block["text"], text);
+    (document["window"]["source"].clone(), block)
+}
+/// Invented prose without spaces: every sentence runs past 32 characters without punctuation.
+const UNSPACED: [&str; 2] = [
+    "昨日の夕方に駅前の小さな本屋で見つけた古い旅行記を読みながら祖母が淹れてくれた温かいお茶をゆっくり飲んでいました。長い冬が終わって山の雪が溶け始めると村の人たちは畑へ出かけて新しい種を蒔く準備を急がなければなりませんでした。子供たちは川の近くで遊びたがっていたのに先生に止められてしまったので仕方なく教室へ戻って静かに絵を描き続けていたそうです。",
+    "彼女が最後に送ってくれた手紙には引っ越したばかりの町で働き始めた工場の様子が細かく書かれていたので何度も読み返さずにはいられませんでした。電車が遅れていたせいで約束の時間に間に合わなかった友人は息を切らして走ってくると申し訳なさそうに頭を下げて謝りました。忘れられない景色を写真に撮っておけばよかったと後悔しながら私たちは暗くなりかけた坂道を黙って歩き続けました。",
+];
+
+#[test]
+fn no_edge_falls_inside_a_word_the_package_recognises_in_the_uncut_text() {
+    // Given: long paragraphs of a real spaced book and of unspaced prose with inflected verbs.
+    let directory = tempfile::tempdir().unwrap();
+    let (english, japanese) = ("org.mlearn.english", "org.mlearn.japanese");
+    let mut runtime = open_packages(&directory.path().join("profile"), &[english, japanese]);
+    let book = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/reader/war-and-peace-pg2600.epub");
+    let mut document = call(
+        &mut runtime,
+        json!({ "type": "open_document", "path": book, "packageId": english }),
+    );
+    let mut paragraphs = Vec::new();
+    while paragraphs.len() < 12 {
+        let source = document["window"]["source"].clone();
+        let blocks = document["window"]["blocks"].as_array().unwrap().clone();
+        let last = blocks.last().unwrap();
+        paragraphs.extend(
+            blocks
+                .iter()
+                .filter(|block| block["text"].as_str().unwrap().len() > 512)
+                .map(|block| (english, source.clone(), block.clone())),
+        );
+        document = call(
+            &mut runtime,
+            json!({ "type": "document_window", "sourceId": source["id"], "position": {
+                "parserRevision": source["parserRevision"], "resource": last["resource"],
+                "blockId": last["id"], "offset": 0,
+            } }),
+        );
+    }
+    for (index, text) in UNSPACED.iter().enumerate() {
+        let path = directory.path().join(format!("unspaced-{index}.txt"));
+        let (source, block) = open_text(&mut runtime, &path, text, japanese);
+        paragraphs.push((japanese, source, block));
+    }
+
+    // When: the Reader walks each paragraph, beside the package's own reading of whole
+    // sentences (unspaced) or of a hundred whole words at a time (spaced).
+    let mut failures = Vec::new();
+    for package in [english, japanese] {
+        let (mut cut, mut edges) = (Vec::new(), 0);
+        for (_, source, block) in paragraphs.iter().filter(|(owner, ..)| *owner == package) {
+            let text = block["text"].as_str().unwrap();
+            let spaces = text.match_indices(' ').map(|(at, _)| at + 1);
+            let stops = text.match_indices('。').map(|(at, stop)| at + stop.len());
+            let mut ends = spaces
+                .skip(99)
+                .step_by(100)
+                .chain(stops)
+                .collect::<Vec<_>>();
+            ends.push(text.len());
+            ends.dedup();
+            let mut from = 0;
+            let pieces = ends
+                .iter()
+                .map(|end| &text[std::mem::replace(&mut from, *end)..*end])
+                .collect::<Vec<_>>();
+            let words = uncut(&mut runtime, package, &pieces);
+            let passages = walk(&mut runtime, source, block);
+            let (found, inner) = cut_words(text, &passages, &words);
+            cut.extend(found);
+            edges += inner;
+        }
+        println!(
+            "{package}: {} of {edges} edges cut a word: {cut:?}",
+            cut.len()
+        );
+        assert!(edges > 6, "{package}: the paragraphs have inner edges");
+        failures.extend(cut);
+    }
+
+    // Then: no edge falls inside a recognised word.
+    assert_eq!(failures, Vec::<String>::new());
+}
+
+#[test]
+fn a_passage_is_the_same_from_any_offset_and_after_a_restart() {
+    // Given: a paragraph read from its start.
+    let directory = tempfile::tempdir().unwrap();
+    let (profile, package) = (directory.path().join("profile"), "org.mlearn.japanese");
+    let mut runtime = open_packages(&profile, &[package]);
+    let (text, path) = (UNSPACED[0], directory.path().join("unspaced.txt"));
+    let (source, block) = open_text(&mut runtime, &path, text, package);
+    let passages = walk(&mut runtime, &source, &block);
+    assert!(passages.len() > 1);
+    let holding = |offset: usize| {
+        passages
+            .iter()
+            .rfind(|slices| slices[0]["start"].as_u64().unwrap() as usize <= offset)
+            .unwrap()
+    };
+
+    // When/Then: every character offset, served from the analysis cache, opens the same passage.
+    for (offset, _) in text.char_indices() {
+        assert_eq!(
+            &passage(&mut runtime, &source, &block, offset),
+            holding(offset)
+        );
+    }
+    // And so does a jump into the text after a restart, with nothing analysed before it.
+    for slices in &passages {
+        let start = slices[0]["start"].as_u64().unwrap() as usize;
+        let last = slices.last().unwrap();
+        let end = last["start"].as_u64().unwrap() as usize + last["text"].as_str().unwrap().len();
+        let final_character = text[..end].char_indices().last().unwrap().0;
+        // A byte midpoint need not be a legal UTF-8 document position.
+        let mut middle = (start + end) / 2;
+        while !text.is_char_boundary(middle) {
+            middle -= 1;
+        }
+        for offset in [start, middle, final_character] {
+            drop(runtime);
+            runtime = open_packages(&profile, &[package]);
+            assert_eq!(&passage(&mut runtime, &source, &block, offset), slices);
+        }
+    }
+    let rejected: Value = serde_json::from_str(
+        &runtime.execute(
+            &json!({
+                "type": "analyze_document", "sourceId": source["id"], "position": {
+                    "parserRevision": source["parserRevision"], "resource": block["resource"],
+                    "blockId": block["id"], "offset": 127,
+                }
+            })
+            .to_string(),
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        rejected["type"], "error",
+        "a jump inside a scalar is invalid"
+    );
+}
+
+#[test]
+fn text_without_a_usable_edge_is_read_whole_and_never_repeated() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut runtime = open(&directory.path().join("profile"));
+    let prose = "Children walked home through the quiet old village. ".repeat(8);
+    for (index, text) in [
+        prose[..96].to_owned(),
+        prose[..256].to_owned(),
+        "a".repeat(96),
+        "a".repeat(256),
+        "a".repeat(1000),
+        "a".repeat(4097),
+        format!("{}walked home", "a".repeat(256)),
+        format!("before {} after", "a".repeat(300)),
+        "e\u{301}\u{323}".repeat(200),
+        "👩‍👩‍👧‍👦".repeat(40),
+        format!("a {}", "…".repeat(300)),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let path = directory.path().join(format!("{index}.txt"));
+        let (source, block) = open_text(&mut runtime, &path, text, "org.mlearn.english");
+        // The walk itself proves that it ends, covers the text once and joins up.
+        let passages = walk(&mut runtime, &source, &block);
+        assert!(!passages.is_empty());
+        if text.chars().all(|c| c == 'a') {
+            assert_eq!(passages.len(), 1, "one uninterrupted word");
+        }
+        if text.ends_with("walked home") {
+            let first = &passages[0][0]["tokens"][0];
+            assert_eq!(first["text"], text.split_once(' ').unwrap().0);
+            assert_eq!(first["targets"], json!([]), "no lookup for a suffix");
+            assert!(passages.iter().flatten().any(|slice| {
+                slice["tokens"].as_array().unwrap().iter().any(|token| {
+                    token["text"] == "home" && !token["targets"].as_array().unwrap().is_empty()
+                })
+            }));
+        }
+    }
+}
