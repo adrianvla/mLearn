@@ -67,6 +67,10 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // The raise is a transform on the screens. A measurement taken while it is applied can lag the committed tree,
     // which would feed the raise back into its own input, so a new layout lowers the screens and is read at rest.
     useLayoutEffect(() => { setLift(0); }, [anchor, width, height, theme.textScale, theme.spacing.medium, setLift]);
+    // Subscribing marks the word as the one that is looked up, so it lasts as long as the panel shows that word,
+    // also while the screens are raised and nothing is measured.
+    const moved = useRef<(() => void) | null>(null);
+    useLayoutEffect(() => anchor.subscribe?.(() => moved.current?.()), [anchor]);
     useLayoutEffect(() => {
         if (lift !== 0) return;
         let active = true;
@@ -79,9 +83,9 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         previous.width === measured.width && previous.height === measured.height ? previous : measured);
             });
         };
-        const stop = anchor.subscribe?.(measure);
+        moved.current = measure;
         measure();
-        return () => { active = false; stop?.(); };
+        return () => { active = false; moved.current = null; };
     }, [anchor, width, height, theme.textScale, theme.spacing.medium, lift]);
     const desktop = !drawer && Platform.OS === 'web' && width >= 720;
     // A region applies only to the anchored desktop panel; compact layouts use the full width.
@@ -188,7 +192,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
                                         setBodyExtent({ viewport: layoutMeasurement.height, content: contentSize.height, offset: contentOffset.y });
                                     }}>
-                                    {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
+                                    {/* Beside the word, or under the raised screens, the source is in view and is not said again. */}
+                                    {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
                                 {moreBelow ? <BackdropLayer testID="inspector-more-below" style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}

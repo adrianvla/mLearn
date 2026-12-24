@@ -258,6 +258,30 @@ test.describe('Watch recovery and real-time inspection', () => {
         await expectReason(page, name);
       }
     });
+
+    // faults.md, Weaknesses: the word lost its mark as soon as the page was raised for the drawer.
+    test('the looked-up word stays marked while the page is raised for the drawer @watch @inspector', async ({ page, nativeCore }) => {
+      test.setTimeout(120_000);
+      page.setDefaultTimeout(20_000);
+      const { sourceId } = await watched(page, nativeCore, directory);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+      const word = page.getByTestId('subtitle-window').locator('button', { hasText: /^cat$/ });
+      await expect(word).toBeVisible();
+      const fill = async () => {
+        await word.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)));
+        return word.evaluate(node => getComputedStyle(node).backgroundColor);
+      };
+      const rest = await fill();
+      const before = await word.boundingBox();
+      if (!before) throw new Error('The word is not laid out');
+      await word.tap();
+      await expect(page.getByTestId('inspector-panel').getByRole('button', { name: 'Known', exact: true })).toBeEnabled();
+      await expect.poll(async () => (await word.boundingBox())?.y ?? before.y, 'the page is raised').toBeLessThan(before.y - 5);
+      expect.soft(await fill(), 'the mark on the raised page').not.toBe(rest);
+      // The subtitle itself is in view above the drawer, so the drawer does not say it again.
+      await expect(page.getByTestId('inspector-panel').getByText('cat dog book house', { exact: true })).toHaveCount(0);
+    });
   });
 });
 
