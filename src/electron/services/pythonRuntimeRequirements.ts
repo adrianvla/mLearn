@@ -7,6 +7,7 @@ import {
 } from '../../shared/languageFeatures';
 import { getLogger } from '../../shared/utils/logger';
 import { getPipCommandCandidates, type PipCommand } from './pythonRuntimePaths';
+import { buildPipGroups, describePipFailures, installPipGroups, loadPipRequirementsConfig } from './pythonPackages';
 import { isWindows } from '../utils/platform';
 
 const log = getLogger('electron.pythonRuntimeRequirements');
@@ -17,38 +18,6 @@ interface LanguagePythonRequirementInstallCallbacks {
 
 function emitStatus(callbacks: LanguagePythonRequirementInstallCallbacks | undefined, message: string): void {
   callbacks?.onStatus?.(message);
-}
-
-function installRequirements(
-  command: PipCommand,
-  requirements: string[],
-  callbacks?: LanguagePythonRequirementInstallCallbacks,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    emitStatus(callbacks, `Installing language Python packages: ${requirements.join(', ')}`);
-    const pipProcess = spawn(command.command, [...command.argsPrefix, 'install', ...requirements], {
-      cwd: command.cwd,
-    });
-
-    pipProcess.stdout?.on('data', (data) => {
-      const message = data.toString().trim();
-      log.info(`pip: ${message}`);
-      if (message) emitStatus(callbacks, message);
-    });
-    pipProcess.stderr?.on('data', (data) => {
-      const message = data.toString().trim();
-      log.warn(`pip: ${message}`);
-      if (message) emitStatus(callbacks, message);
-    });
-    pipProcess.on('error', reject);
-    pipProcess.on('close', (code) => {
-      if (code === 0 || code === null) {
-        resolve();
-        return;
-      }
-      reject(new Error(`pip exited with code ${code}`));
-    });
-  });
 }
 
 function getPythonCommandForRuntime(command: PipCommand): { command: string; argsPrefix: string[] } {
@@ -118,8 +87,9 @@ export async function ensureLanguagePythonRequirementsInstalled(
   const data = langData[language];
   if (!data) return;
 
-  const requirements = getLanguagePythonRequirementsForInstall({ [language]: data }, options);
-  const importChecks = getLanguagePythonImportChecksForInstall({ [language]: data }, options);
+  const languageOnly = { [language]: data };
+  const requirements = getLanguagePythonRequirementsForInstall(languageOnly, options);
+  const importChecks = getLanguagePythonImportChecksForInstall(languageOnly, options);
   if (requirements.length === 0 && importChecks.length === 0) return;
 
   const [pipCommand] = getPipCommandCandidates();
@@ -127,8 +97,29 @@ export async function ensureLanguagePythonRequirementsInstalled(
     throw new Error(`Cannot install Python requirements for ${language}; the local Python runtime is not installed.`);
   }
 
+  const noModules: InstallOptions = { includeLLM: false, includeOCR: false, includeVoice: false };
+  const coreImportChecks = getLanguagePythonImportChecksForInstall(languageOnly, noModules);
+  const reportMissingModule = (message: string): void => {
+    log.error(message);
+    emitStatus(callbacks, `ERROR: ${message}`);
+  };
+
   if (requirements.length > 0) {
-    await installRequirements(pipCommand, requirements, callbacks);
+    emitStatus(callbacks, `Installing language Python packages: ${requirements.join(', ')}`);
+    const { core } = loadPipRequirementsConfig();
+    const groups = buildPipGroups(options, languageOnly, { core, ocr: [], llm: [] });
+    const failures = await installPipGroups(pipCommand, groups, {
+      onOutput: (text) => { if (text.trim()) emitStatus(callbacks, text.trim()); },
+    });
+    const required = failures.filter(({ module }) => module === 'core' || module === 'language');
+    if (required.length > 0) throw new Error(describePipFailures(required));
+    if (failures.length > 0) reportMissingModule(describePipFailures(failures));
   }
-  await verifyImportChecks(pipCommand, importChecks, callbacks);
+
+  await verifyImportChecks(pipCommand, coreImportChecks, callbacks);
+  try {
+    await verifyImportChecks(pipCommand, importChecks.filter((check) => !coreImportChecks.includes(check)), callbacks);
+  } catch (error) {
+    reportMissingModule(error instanceof Error ? error.message : String(error));
+  }
 }

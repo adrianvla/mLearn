@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  getAppPath,
+  getBundledDistElectronPath,
   getPipExecutablePath,
   getPythonExecutablePath,
   getResourcePath,
@@ -97,4 +99,40 @@ export function getPipCommandCandidates(): PipCommand[] {
         cwd: getRuntimeRootFromExecutable(candidate),
       };
     });
+}
+
+function resolveResourceFilePath(...segments: string[]): string {
+  const candidatePaths = [
+    path.join(getResourcePath(), 'root-of-app', ...segments),
+    path.join(getResourcePath(), ...segments),
+    path.join(getAppPath(), ...segments),
+    getBundledDistElectronPath(...segments),
+    path.join(getResourcePath(), '..', 'src', 'root-of-app', ...segments),
+  ];
+  for (const candidate of candidatePaths) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidatePaths[0];
+}
+
+export function readResourceFile(...segments: string[]): string {
+  const candidatePaths = [
+    resolveResourceFilePath(...segments),
+    getBundledDistElectronPath(...segments),
+    path.join(getResourcePath(), 'root-of-app', ...segments),
+    path.join(getResourcePath(), ...segments),
+    path.join(getResourcePath(), '..', 'src', 'root-of-app', ...segments),
+  ];
+
+  for (const candidatePath of candidatePaths) {
+    try {
+      return fs.readFileSync(candidatePath, 'utf-8');
+    } catch {
+      // Try the next packaged/development fallback.
+    }
+  }
+
+  return fs.readFileSync(candidatePaths[0], 'utf-8');
 }

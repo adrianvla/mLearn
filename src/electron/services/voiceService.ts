@@ -32,7 +32,8 @@ import {
   isWindows,
 } from '../utils/platform';
 import { loadLangData } from './settings';
-import { getQuitToken, onQuitTokenAvailable, readResourceFile } from './pythonBackend';
+import { getQuitToken, onQuitTokenAvailable } from './pythonBackend';
+import { readResourceFile } from './pythonRuntimePaths';
 import WebSocket from 'ws';
 import { getLogger } from '../../shared/utils/logger';
 

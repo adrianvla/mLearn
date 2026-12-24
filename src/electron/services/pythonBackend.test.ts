@@ -100,11 +100,6 @@ vi.mock('./languageDataService', () => ({
   getLanguageDataRoot: mockGetLanguageDataRoot,
 }));
 
-const mockEnsureLanguagePythonRequirementsInstalled = vi.fn(async () => {});
-vi.mock('./pythonRuntimeRequirements', () => ({
-  ensureLanguagePythonRequirementsInstalled: mockEnsureLanguagePythonRequirementsInstalled,
-}));
-
 type MockReqCallbacks = Record<string, ((...args: unknown[]) => void)[]>;
 
 interface MockHttpReq {
@@ -282,7 +277,6 @@ describe('pythonBackend', () => {
         killed: false,
       };
     });
-    mockEnsureLanguagePythonRequirementsInstalled.mockResolvedValue(undefined);
 
     mod = await import('./pythonBackend');
   });
@@ -327,8 +321,13 @@ describe('pythonBackend', () => {
   });
 
   describe('pip requirements', () => {
+    let readResourceFile: typeof import('./pythonRuntimePaths').readResourceFile;
+    beforeEach(async () => {
+      ({ readResourceFile } = await import('./pythonRuntimePaths'));
+    });
+
     it('keeps core backend requirements free of language-specific tokenizer packages', () => {
-      const requirements = JSON.parse(mod.readResourceFile('pip_requirements.json')) as {
+      const requirements = JSON.parse(readResourceFile('pip_requirements.json')) as {
         core: string[];
       };
 
@@ -341,7 +340,7 @@ describe('pythonBackend', () => {
     });
 
     it('keeps base OCR requirements free of concrete language OCR engines', () => {
-      const requirements = JSON.parse(mod.readResourceFile('pip_requirements.json')) as {
+      const requirements = JSON.parse(readResourceFile('pip_requirements.json')) as {
         ocr: string[];
       };
 
@@ -394,7 +393,9 @@ describe('pythonBackend', () => {
       mockSpawn.mockReturnValue({
         stdout: { on: vi.fn() },
         stderr: { on: vi.fn() },
-        on: vi.fn(),
+        on: vi.fn((event: string, handler: (code: number) => void) => {
+          if (event === 'close') handler(0);
+        }),
         kill: vi.fn(),
         killed: false,
       });
@@ -402,9 +403,9 @@ describe('pythonBackend', () => {
       await mod.startPythonInstall({ includeLLM: false, includeOCR: true, includeVoice: false });
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      const pipInstallCall = mockSpawn.mock.calls.find((call) => (
+      const pipInstallCall = mockSpawn.mock.calls.filter((call) => (
         Array.isArray(call[1]) && call[1][0] === 'install'
-      ));
+      )).at(-1);
       expect(pipInstallCall?.[1]).toEqual(expect.arrayContaining([
         'ja-ocr-engine',
         'ja-ocr-runtime',
@@ -990,6 +991,12 @@ describe('pythonBackend', () => {
     });
 
     it('does nothing when install is already in progress', async () => {
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
       const mockWebContents = { send: vi.fn() };
       mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
 
@@ -1079,7 +1086,9 @@ describe('pythonBackend', () => {
       mockSpawn.mockReturnValue({
         stdout: { on: vi.fn() },
         stderr: { on: vi.fn() },
-        on: vi.fn(),
+        on: vi.fn((event: string, handler: (code: number) => void) => {
+          if (event === 'close') handler(0);
+        }),
         kill: vi.fn(),
         killed: false,
       });
@@ -1087,9 +1096,9 @@ describe('pythonBackend', () => {
       await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: true });
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      const pipInstallCall = mockSpawn.mock.calls.find((call) => (
+      const pipInstallCall = mockSpawn.mock.calls.filter((call) => (
         Array.isArray(call[1]) && call[1][0] === 'install'
-      ));
+      )).at(-1);
       expect(pipInstallCall?.[1]).toEqual(expect.arrayContaining([
         // kokoro is version-pinned in pip_requirements.json — match the name, not the pin
         expect.stringMatching(/^kokoro(==|$)/),

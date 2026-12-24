@@ -119,13 +119,10 @@ vi.mock('./pythonBackend', () => ({
       }
     };
   },
-  readResourceFile: (...segments: string[]) => {
-    const path = segments.join('/');
-    if (path.includes('pip_requirements')) {
-      return JSON.stringify(mockPipRequirements);
-    }
-    return '';
-  },
+}));
+vi.mock('./pythonRuntimePaths', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./pythonRuntimePaths')>(),
+  readResourceFile: () => JSON.stringify(mockPipRequirements),
 }));
 
 type SpawnEventCallback = (...args: unknown[]) => void;
@@ -157,12 +154,14 @@ vi.mock('child_process', () => ({
 vi.mock('../utils/platform', () => ({
   getAppPath: vi.fn(() => '/app'),
   getResourcePath: vi.fn(() => '/resources'),
+  getUserDataPath: vi.fn(() => '/user-data'),
   getPipExecutablePath: vi.fn(() => '/env/bin/pip'),
   getPythonExecutablePath: vi.fn(() => '/env/bin/python'),
   getBundledDistElectronPath: vi.fn((...segments: string[]) => ['/dist-electron', ...segments].join('/')),
   isLinux: false,
   isMac: false,
   isWindows: false,
+  isPackaged: true,
 }));
 
 const loadSettingsFn = vi.fn();

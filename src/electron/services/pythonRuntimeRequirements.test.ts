@@ -19,6 +19,11 @@ vi.mock('../utils/platform', () => ({
   isWindows: false,
 }));
 
+vi.mock('./pythonRuntimePaths', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./pythonRuntimePaths')>(),
+  readResourceFile: () => JSON.stringify({ core: ['app-core'], ocr: [], llm: ['app-llm'] }),
+}));
+
 function makeProcess(exitCode: number) {
   return {
     stdout: { on: vi.fn() },
@@ -82,9 +87,15 @@ describe('pythonRuntimeRequirements', () => {
       includeVoice: true,
     });
 
+    expect(mockSpawn.mock.calls.map((call) => call[1])).toEqual([
+      ['install', 'app-core'],
+      ['install', 'app-core', 'aa-core'],
+      ['install', 'app-core', 'aa-core', 'aa-ocr'],
+      ['install', 'app-core', 'aa-core', 'aa-ocr', 'aa-voice'],
+    ]);
     expect(mockSpawn).toHaveBeenCalledWith(
       path.join(envBin, 'pip3'),
-      ['install', 'aa-core', 'aa-ocr', 'aa-voice'],
+      ['install', 'app-core'],
       { cwd: path.join(tempDir.tmpDir, 'env') },
     );
   });
@@ -121,14 +132,16 @@ describe('pythonRuntimeRequirements', () => {
 
     expect(mockSpawn).toHaveBeenCalledWith(
       path.join(envBin, 'pip3'),
-      ['install', 'aa-ocr'],
+      ['install', 'app-core', 'aa-ocr'],
       { cwd: path.join(tempDir.tmpDir, 'env') },
     );
-    expect(mockSpawn).toHaveBeenCalledWith(
-      path.join(envBin, 'python3'),
-      expect.arrayContaining(['-c', expect.any(String), JSON.stringify(['aa_core', 'aa_ocr'])]),
-      { cwd: path.join(tempDir.tmpDir, 'env') },
-    );
+    for (const moduleName of ['aa_core', 'aa_ocr']) {
+      expect(mockSpawn).toHaveBeenCalledWith(
+        path.join(envBin, 'python3'),
+        expect.arrayContaining(['-c', expect.any(String), JSON.stringify([moduleName])]),
+        { cwd: path.join(tempDir.tmpDir, 'env') },
+      );
+    }
   });
 
   it('rejects when selected language Python import checks fail', async () => {
@@ -136,9 +149,7 @@ describe('pythonRuntimeRequirements', () => {
     fs.mkdirSync(envBin, { recursive: true });
     fs.writeFileSync(path.join(envBin, 'pip3'), '');
     fs.writeFileSync(path.join(envBin, 'python3'), '');
-    mockSpawn
-      .mockReturnValueOnce(makeProcess(0))
-      .mockReturnValueOnce(makeProcess(1));
+    mockSpawn.mockImplementation((_command: string, args: string[]) => makeProcess(args[0] === 'install' ? 0 : 1));
 
     const mod = await import('./pythonRuntimeRequirements');
     await expect(mod.ensureLanguagePythonRequirementsInstalled('aa', {
@@ -147,10 +158,10 @@ describe('pythonRuntimeRequirements', () => {
         runtime: {
           python: {
             packagesByComponent: {
-              ocr: ['aa-ocr'],
+              core: ['aa-core'],
             },
             importChecksByComponent: {
-              ocr: ['aa_ocr'],
+              core: ['aa_core'],
             },
           },
         },
@@ -160,6 +171,24 @@ describe('pythonRuntimeRequirements', () => {
       includeOCR: true,
       includeVoice: false,
     })).rejects.toThrow('Python requirement import checks failed');
+  });
+
+  it('keeps the language usable and names the module when only an optional module fails', async () => {
+    const envBin = path.join(tempDir.tmpDir, 'env', 'bin');
+    fs.mkdirSync(envBin, { recursive: true });
+    fs.writeFileSync(path.join(envBin, 'pip3'), '');
+    mockSpawn.mockImplementation((_command: string, args: string[]) => makeProcess(args.includes('aa-voice') ? 1 : 0));
+    const onStatus = vi.fn();
+
+    const mod = await import('./pythonRuntimeRequirements');
+    await mod.ensureLanguagePythonRequirementsInstalled('aa', {
+      aa: {
+        name: 'Alpha',
+        runtime: { python: { packagesByComponent: { core: ['aa-core'], voice: ['aa-voice'] } } },
+      },
+    }, { includeLLM: false, includeOCR: false, includeVoice: true }, { onStatus });
+
+    expect(onStatus).toHaveBeenCalledWith('ERROR: Voice & TTS support could not be installed: pip exited with code 1');
   });
 
   it('rejects package installation when required language packages need a missing Python runtime', async () => {
@@ -230,7 +259,7 @@ describe('pythonRuntimeRequirements', () => {
 
     expect(mockSpawn).toHaveBeenCalledWith(
       path.join(envBin, 'pip3'),
-      ['install', 'aa-core'],
+      ['install', 'app-core', 'aa-core'],
       { cwd: path.join(tempDir.tmpDir, 'dist-electron', 'env') },
     );
   });
