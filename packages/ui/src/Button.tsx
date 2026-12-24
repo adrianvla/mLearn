@@ -1,10 +1,11 @@
 import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
-import styles, { buttonForeground, extendsHit, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
+import styles, { buttonForeground, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { BulletList } from './BulletList';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
+import { BackdropLayer } from './primitives/BackdropLayer';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { chainHandlers, tooltipContent } from './primitives/Capability';
@@ -79,6 +80,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
         joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, extendsHit(variant, size, touchLayout), hovered, held, focused, blocked)]}>
+      {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop} /> : null}
       {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {leading}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}

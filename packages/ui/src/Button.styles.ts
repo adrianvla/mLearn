@@ -48,6 +48,11 @@ const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant =
 export const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
   pointerLayout(touchLayout) && size !== 'row' && !ownsHeight(variant);
 
+/** A blurred surface that extends its hit box draws the blur on a layer of its own: a backdrop filter fills the whole
+ * border box, so on the element itself it would show in the transparent hit padding. */
+export const layersBackdrop = (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, iconOnly: boolean, touchLayout: boolean) =>
+  (variant === 'media' || variant === 'mediaFloating') && !iconOnly && !toned(variant, tone) && extendsHit(variant, size, touchLayout);
+
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
     const transparent = variant === 'capsule' || variant === 'navigation' || variant === 'segment' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
@@ -82,7 +87,7 @@ export default StyleSheet.create(theme => ({
       : variant === 'dictionary' ? roleSurface(theme, 'overlay', { outline: false, flat: true })
       : variant === 'quiet' || variant === 'link' ? roleSurface(theme, 'quiet', { flat: true })
       : transparent ? roleSurface(theme, 'bare', { outline: borderless ? false : 'reserved' })
-      : roleSurface(theme, 'popover', { flat: true });
+      : roleSurface(theme, 'popover', { flat: true, ...(layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? { layer: 'container' } : {}) });
     const borderColor = 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
     return {
       minHeight: size === 'row' ? 64 : 44,
@@ -132,6 +137,8 @@ export default StyleSheet.create(theme => ({
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),
+  // Dense, because a label on it must read over bright video and white paper. It covers the button's outline, so it draws that too.
+  backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, ...roleSurface(theme, 'popover', { flat: true, fill: 'dense' }), ...shape(theme, 'control') },
   // The surface reaches past the list on both sides, so the list itself starts where the text above it does.
   outdent: { marginHorizontal: -theme.spacing.compact },
   items: { flex: 1, minWidth: 0 },
