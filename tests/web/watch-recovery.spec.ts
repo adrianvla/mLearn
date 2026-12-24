@@ -101,11 +101,13 @@ test.describe('Watch recovery and real-time inspection', () => {
     const notice = page.getByTestId('watch-package-missing');
     await expect(notice.getByText('This video’s language package isn’t installed.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retry analysis', exact: true })).toHaveCount(0);
-    // The notice sits above the picture, not over it.
-    const [box, video] = await Promise.all([notice.boundingBox(),
-      page.getByLabel('Local video player', { exact: true }).boundingBox()]);
-    if (!box || !video) throw new Error('The notice or the player is not laid out');
-    expect(box.y + box.height).toBeLessThanOrEqual(video.y + 1);
+    // The notice sits above the picture, not over it: the player makes room in the frame after the notice is drawn.
+    await expect.poll(async () => {
+      const [box, video] = await Promise.all([notice.boundingBox(),
+        page.getByLabel('Local video player', { exact: true }).boundingBox()]);
+      if (!box || !video) throw new Error('The notice or the player is not laid out');
+      return box.y + box.height - video.y;
+    }).toBeLessThanOrEqual(1);
     await notice.getByRole('button', { name: 'Get language packages', exact: true }).click();
     await expect(page).toHaveURL(/\/settings\?section=languages$/);
   });
