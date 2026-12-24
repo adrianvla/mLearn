@@ -883,6 +883,35 @@ describe('pythonBackend', () => {
       expect(webContents.send).toHaveBeenCalledWith('server-load', 'Python server running');
     });
 
+    it('closes the progress window and starts the backend when a module cannot be installed at start', async () => {
+      const envBin = '/tmp/test-userdata/env/bin';
+      fs.mkdirSync(envBin, { recursive: true });
+      fs.writeFileSync(path.join(envBin, 'python3'), '');
+      fs.writeFileSync(path.join(envBin, 'pip3'), '');
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockSpawn.mockImplementation((cmd: string, args: string[]) => ({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number) => void) => {
+          if (event === 'close' && cmd !== '/bin/sh') handler(args.some((arg) => arg.startsWith('kokoro')) ? 1 : 0);
+        }),
+        kill: vi.fn(),
+        killed: false,
+      }));
+
+      await mod.findPython();
+
+      const channels = mockWebContents.send.mock.calls.map((call) => call[0]);
+      expect(channels).toContain('install-started');
+      expect(mockWebContents.send).toHaveBeenCalledWith('installer-network-error', {
+        message: 'Voice & TTS support could not be installed: pip exited with code 1',
+        detail: null,
+      });
+      expect(channels.lastIndexOf('successful-install')).toBeGreaterThan(channels.indexOf('install-started'));
+      expect(mockSpawn.mock.calls.some((call) => call[0] === '/bin/sh')).toBe(true);
+    });
+
     it('sends INSTALLER_AWAITING_CHOICE when python not found', async () => {
       vi.spyOn(process, 'cwd').mockReturnValue(path.join(tempDir.tmpDir, 'repo-without-runtime'));
       const mockWebContents = { send: vi.fn() };

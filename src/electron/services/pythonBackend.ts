@@ -994,19 +994,23 @@ async function reconcileComponentPackages(): Promise<void> {
   broadcastInstallEvent(IPC_CHANNELS.INSTALL_STARTED, options);
   sendStatusUpdate('Installing component packages...');
 
-  const failures = await installPipGroups(pipCommand, groups, {
-    onOutput: (text, isError) => {
-      if (!isError && text.trim()) sendStatusUpdate(text.trim());
-    },
-  });
-  if (failures.length > 0) {
-    throw new Error(describePipFailures(failures));
+  try {
+    const failures = await installPipGroups(pipCommand, groups, {
+      onOutput: (text, isError) => {
+        if (!isError && text.trim()) sendStatusUpdate(text.trim());
+      },
+    });
+    if (failures.length > 0) {
+      const message = describePipFailures(failures);
+      log.warn(message);
+      broadcastInstallEvent(IPC_CHANNELS.INSTALLER_NETWORK_ERROR, { message, detail: null });
+    }
+  } finally {
+    sendStatusUpdate('Starting Python backend...');
+    // The backend starts whether or not every module could be installed, so the
+    // install progress modal has to be dismissed in both cases.
+    broadcastInstallEvent(IPC_CHANNELS.SUCCESSFUL_INSTALL, true);
   }
-
-  log.info('Component package reconciliation complete');
-  sendStatusUpdate('Starting Python backend...');
-  // Signal completion so the install progress modal dismisses
-  broadcastInstallEvent(IPC_CHANNELS.SUCCESSFUL_INSTALL, true);
 }
 
 export async function findPython(): Promise<boolean> {
