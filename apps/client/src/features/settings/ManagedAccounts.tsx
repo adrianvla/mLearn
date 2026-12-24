@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ManagedAccount, ManagedAction } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { Facts, Row, Section, SettingRow } from '@mlearn/ui/layout';
+import { Facts, Section, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { Switch } from '@mlearn/ui/switch';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
@@ -62,7 +62,7 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
         <Switch label="Share attempt details" value={account.detail} disabled={!!busy}
           onValueChange={detail => void apply({ kind: 'consent', id: account.id, detail }, account.id)} />
       </SettingRow> : null}
-      <Row>
+      <SettingActions>
         <Button label="Sync now" variant="secondary" busy={busy === 'sync'} disabled={!!busy} onPress={() => void apply({ kind: 'sync', id: account.id }, account.id)} />
         <Dialog title={`Disconnect ${account.institution}?`}
           description="It stops receiving your completion and results. Your own Material, conversations and Knowledge stay on this device."
@@ -71,7 +71,7 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
           <Button label="Disconnect" tone="negative" busy={busy === 'disconnect'} disabled={!!busy}
             onPress={() => void apply({ kind: 'disconnect', id: account.id }, account.id)} />
         </Dialog>
-      </Row>
+      </SettingActions>
       {errorAt(account.id)}
     </Section>)}
     <Section title="Connect an institution">
@@ -79,9 +79,9 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
         maxLength={1024} placeholder="https://school.example" />
       <SettingField label="Access token" value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={4096}
         help="Connecting installs the institution’s language packages and shares assignment completion and summary results." />
-      <Row><Button label="Connect" busy={busy === 'connect'} disabled={!issuer.trim() || !token.trim() || !!busy}
+      <SettingActions><Button label="Connect" busy={busy === 'connect'} disabled={!issuer.trim() || !token.trim() || !!busy}
         accessibilityHint={!issuer.trim() || !token.trim() ? 'Enter the address and access token first.' : undefined}
-        onPress={connect} /></Row>
+        onPress={connect} /></SettingActions>
       {errorAt('connect')}
     </Section>
   </>;

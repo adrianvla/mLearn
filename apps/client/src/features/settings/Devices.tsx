@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DeviceCommand, DeviceConflict, DeviceStatus } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
-import { Row, Section, SettingRow } from '@mlearn/ui/layout';
+import { Row, Section, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { SettingField } from '@mlearn/ui/text-field';
 import type { RuntimeClient } from '@mlearn/runtime-client';
@@ -90,7 +90,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
         <SettingRow label={state.address} description={<Text muted variant="detail">Open for two minutes</Text>}>
           {state.pin ? <Text testID="device-pin" variant="heading">{state.pin}</Text> : <Text>Waiting for the paired device</Text>}
         </SettingRow>
-        <Row><Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></Row>
+        <SettingActions><Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></SettingActions>
       </> : state ? <>
         <SettingRow label={state.name} description={<Text muted variant="detail">Knowledge, Material and Review</Text>}>
           <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
@@ -102,11 +102,11 @@ export function Devices({ client }: { client: RuntimeClient }) {
         {state.nearby.map(a => <Button key={a} label={a} variant="secondary" onPress={() => setAddress(a)} />)}
         <SettingField label="Address and port" value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
         {!peer ? <SettingField label="Pairing PIN" value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
-        <Row>
+        <SettingActions>
           {address && (peer || pin.length === 8) ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy !== null}
             onPress={() => void run({ kind: 'connect', address: address.trim(), peer, pin: peer ? null : pin })} /> : null}
           {peer ? <Button label="Pair a different device" variant="secondary" onPress={() => setPeer(null)} /> : null}
-        </Row>
+        </SettingActions>
       </> : null}
     </Section>
     {state?.peers.length ? <Section title="Paired devices">
@@ -127,12 +127,12 @@ export function Devices({ client }: { client: RuntimeClient }) {
       <SettingField label="Relay address" value={relay ?? state.relay ?? ''} onChangeText={setRelay} maxLength={256}
         autoCorrect={false} autoCapitalize="none" placeholder="host:port"
         help="Optional. A relay you run; it stores encrypted changes for your paired devices." />
-      <Row>
+      <SettingActions>
         {relay !== null && relay.trim() !== (state.relay ?? '') ? <Button label="Save relay" disabled={busy !== null}
           onPress={() => void run({ kind: 'set_relay', address: relay.trim() || null })} /> : null}
         {state.relay && relay === null ? <Button label="Sync through relay" variant="secondary" disabled={busy !== null || !state.peers.length}
           onPress={() => void run({ kind: 'relay_sync' })} /> : null}
-      </Row>
+      </SettingActions>
       {state.relay && relay === null && !state.peers.length ? <Text muted variant="detail">Pair a device first.</Text> : null}
     </Section> : null}
     {state?.conflicts.length ? <Section title="Changes not used">

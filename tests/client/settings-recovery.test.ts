@@ -58,6 +58,7 @@ async function mount(contents: string) {
             export const Section = ({ title, children }) => <section aria-label={title}><h2>{title}</h2>{children}</section>;
             export const SettingRow = ({ label, description, notice, children }) => <div data-row={label}><span>{label}</span>{description}{children}{notice}</div>;
             export const Row = ({ children }) => <div>{children}</div>;
+            export const SettingActions = Row;
             export const Stack = ({ children }) => <div>{children}</div>;
             export const Facts = ({ facts }) => <dl>{facts.map(fact => <dd key={fact.label}>{fact.value}</dd>)}</dl>;
           `,

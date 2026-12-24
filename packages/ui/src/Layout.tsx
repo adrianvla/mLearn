@@ -106,6 +106,10 @@ export function SettingRow({ label, description, notice, children }: PropsWithCh
     {notice ? <View style={styles.settingNotice}>{notice}</View> : null}
   </View>;
 }
+/** The actions that belong to the setting rows above them, clear of the last row's line. */
+export function SettingActions({ children }: PropsWithChildren) {
+  return Children.toArray(children).length ? <View style={styles.settingActions}><Row>{children}</Row></View> : null;
+}
 /** Equal tiles in as many columns as fit, so a set of items scans row by row. */
 export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?: string }>) {
   return <View style={styles.grid} testID={testID}>
@@ -186,6 +190,7 @@ const styles = StyleSheet.create((theme) => ({
   setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.medium, ...divider(theme, 'bottom') },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
   settingNotice: { width: '100%' },
+  settingActions: { paddingTop: theme.spacing.compact },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },
   tile: { flexGrow: 1, flexBasis: 160, minWidth: 0, maxWidth: '100%', flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', gap: theme.spacing.small, paddingVertical: theme.spacing.small,
