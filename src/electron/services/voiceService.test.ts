@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import path from 'path';
 import { createTempDir } from '../../../test/helpers/tempDir';
 import type { TempDir } from '../../../test/helpers/tempDir';
 import type { VoiceModelStatus } from '../../shared/types';
@@ -79,6 +80,7 @@ vi.mock('https', () => ({
   request: (...args: unknown[]) => httpsRequestFn(...args),
 }));
 
+const PIP_PATH = path.join('/user-data', 'env', 'bin', 'pip3');
 const existsSyncFn = vi.fn();
 const readFileSyncFn = vi.fn();
 const writeFileSyncFn = vi.fn();
@@ -992,7 +994,7 @@ describe('VOICE_MODEL_DOWNLOAD handler', () => {
     });
     existsSyncFn.mockReturnValue(true);
 
-    existsSyncFn.mockImplementation((candidate: string) => candidate === '/user-data/env/bin/pip3');
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1078,7 +1080,7 @@ describe('VOICE_MODEL_DOWNLOAD handler', () => {
     });
     existsSyncFn.mockReturnValue(true);
 
-    existsSyncFn.mockImplementation((candidate: string) => candidate === '/user-data/env/bin/pip3');
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1088,7 +1090,7 @@ describe('VOICE_MODEL_DOWNLOAD handler', () => {
     await handlerPromise;
 
     expect(spawnFn).toHaveBeenCalledWith(
-      '/user-data/env/bin/pip3',
+      PIP_PATH,
       expect.arrayContaining(['install', 'faster-whisper', 'qwen3-tts-package']),
       expect.any(Object),
     );
@@ -1390,7 +1392,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
       },
     }));
 
-    existsSyncFn.mockImplementation((candidate: string) => candidate === '/user-data/env/bin/pip3');
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1400,7 +1402,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
     mockChildProcess._emit('close', 1);
     await handlerPromise;
 
-    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === '/user-data/env/bin/pip3');
+    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === PIP_PATH);
     expect(spawnCall).toBeTruthy();
     const spawnArgs = spawnCall?.[1] as string[];
 
@@ -1425,7 +1427,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
       },
     }));
 
-    existsSyncFn.mockImplementation((candidate: string) => candidate === '/user-data/env/bin/pip3');
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1434,7 +1436,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
     mockChildProcess._emit('close', 1);
     await handlerPromise;
 
-    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === '/user-data/env/bin/pip3');
+    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === PIP_PATH);
     expect(spawnCall).toBeTruthy();
     const spawnArgs = spawnCall?.[1] as string[];
     expect(spawnArgs).not.toContain('sentencepiece>=0.2.0');
@@ -1457,7 +1459,7 @@ describe('installVoicePackages — includeMlxStt flag controls mlx-stt inclusion
       },
     }));
 
-    existsSyncFn.mockImplementation((candidate: string) => candidate === '/user-data/env/bin/pip3');
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1466,7 +1468,7 @@ describe('installVoicePackages — includeMlxStt flag controls mlx-stt inclusion
     mockChildProcess._emit('close', 1);
     await handlerPromise;
 
-    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === '/user-data/env/bin/pip3');
+    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === PIP_PATH);
     expect(spawnCall).toBeTruthy();
     const spawnArgs = spawnCall?.[1] as string[];
 
