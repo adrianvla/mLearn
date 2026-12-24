@@ -87,7 +87,8 @@ export default StyleSheet.create(theme => ({
       : variant === 'dictionary' ? roleSurface(theme, 'overlay', { outline: false, flat: true })
       : variant === 'quiet' || variant === 'link' ? roleSurface(theme, 'quiet', { flat: true })
       : transparent ? roleSurface(theme, 'bare', { outline: borderless ? false : 'reserved' })
-      : roleSurface(theme, 'popover', { flat: true, ...(layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? { layer: 'container' } : {}) });
+      // Dense, because a label on it must read over bright video and white paper.
+      : roleSurface(theme, 'popover', { flat: true, fill: 'dense', ...(layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? { layer: 'container' } : {}) });
     const borderColor = 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
     return {
       minHeight: size === 'row' ? 64 : 44,
@@ -137,7 +138,7 @@ export default StyleSheet.create(theme => ({
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),
-  // Dense, because a label on it must read over bright video and white paper. It covers the button's outline, so it draws that too.
+  // The same surface as the button's own; it covers the button's outline, so it draws that too.
   backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, ...roleSurface(theme, 'popover', { flat: true, fill: 'dense' }), ...shape(theme, 'control') },
   // The surface reaches past the list on both sides, so the list itself starts where the text above it does.
   outdent: { marginHorizontal: -theme.spacing.compact },
