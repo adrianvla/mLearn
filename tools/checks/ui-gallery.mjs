@@ -80,7 +80,8 @@ function emptyStages(root) {
       && !transparent(style[`border${side}Color`]))) return true;
     if (element.tagName === 'IMG' || element.tagName === 'CANVAS') return true;
     if ([...element.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()) && !transparent(style.color)) return true;
-    return element.childElementCount === 0 && !transparent(style.backgroundColor);
+    // React Native Web paints an Image as the background of an empty box.
+    return element.childElementCount === 0 && (!transparent(style.backgroundColor) || style.backgroundImage.includes('url('));
   };
   return [...root.querySelectorAll('[data-testid^="gallery-ok:"]')].flatMap(card => {
     const stage = card.querySelector('[data-testid^="gallery-stage"]');
@@ -96,6 +97,7 @@ try {
     <svg width="20" height="20" fill="none"><path d="M0 0L20 20" stroke="Color"/></svg><span style="color:transparent">hidden</span><div></div></div></div>
     <div data-testid="gallery-ok:Drawn"><span>label</span><div data-testid="gallery-stage"><svg width="20" height="20" fill="none"><path d="M0 10L20 10" stroke="#888"/></svg></div></div>
     <div data-testid="gallery-ok:Bar"><span>label</span><div data-testid="gallery-stage"><div style="width:40px;height:4px;background:#888"></div></div></div>
+    <div data-testid="gallery-ok:Picture"><span>label</span><div data-testid="gallery-stage"><div style="width:40px;height:40px;background-image:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)"></div></div></div>
     <div data-testid="gallery-ok:Outside"><span>label</span><div data-testid="gallery-stage" style="position:relative;height:40px;overflow:hidden"><p style="position:absolute;top:-200px">Text</p></div></div>
     <div data-testid="gallery-ok:Native"><span>label</span><div data-testid="gallery-stage-empty"></div></div>`;
   await page.setContent(empty);

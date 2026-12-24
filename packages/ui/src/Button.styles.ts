@@ -8,6 +8,8 @@ import { compose, interactionFeedback, pressMotion } from './primitives/Capabili
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** One choice in a list of alternatives: left-aligned, transparent until selected. */
   | 'option'
+  /** A small underlined text action beside metadata, such as a message's time. */
+  | 'link'
   /** Flush status-bar item: no outline or fill until hovered. */
   | 'status'
   /** Action inside the touch control capsule: bare on its dark surface, filled only while selected. */
@@ -40,7 +42,7 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
 }
 
 /** Variants whose pointer height is not the shared control height keep their own and get no hit padding. */
-const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant === 'pill' || variant === 'dictionary' || variant === 'mediaSync' || variant === 'mediaClose';
+const ownsHeight = (variant: ButtonVariant) => variant === 'status' || variant === 'link' || variant === 'pill' || variant === 'dictionary' || variant === 'mediaSync' || variant === 'mediaClose';
 
 /** Pointer buttons at the shared control height are shorter than a hit target, so the element itself grows past its surface. */
 export const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout: boolean) =>
@@ -50,7 +52,7 @@ export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
     const transparent = variant === 'capsule' || variant === 'navigation' || variant === 'segment' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status';
-    const borderless = variant === 'capsule' || variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
+    const borderless = variant === 'capsule' || variant === 'segment' || variant === 'navigation' && size === 'row' || variant === 'dictionary' || variant === 'pill' || variant === 'quiet' || variant === 'link' || variant === 'option' || variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'mediaClose'
       || variant === 'status' || variant === 'media' && iconOnly;
     // Icon-only buttons are square: their width is their height.
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
@@ -62,7 +64,7 @@ export default StyleSheet.create(theme => ({
     const radius = variant === 'preview' ? height / 2 : theme.radius;
     // Segments share one track, so their labels keep only a small inset to fit side by side.
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : iconOnly || variant === 'segment' ? theme.spacing.small
-        : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
+        : variant === 'link' ? theme.spacing.tiny : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
     // Quiet icons (the Inspector's More menu, header actions, a dialog's close) have no fill at rest;
     // their hover and press surface still apply.
@@ -78,12 +80,12 @@ export default StyleSheet.create(theme => ({
       : variant === 'select' || variant === 'secondary' || variant === 'disclosure' ? roleSurface(theme, 'control', { flat: true, media })
       : variant === 'primary' ? roleSurface(theme, 'accent', { flat: true })
       : variant === 'dictionary' ? roleSurface(theme, 'overlay', { outline: false, flat: true })
-      : variant === 'quiet' ? roleSurface(theme, 'quiet', { flat: true })
+      : variant === 'quiet' || variant === 'link' ? roleSurface(theme, 'quiet', { flat: true })
       : transparent ? roleSurface(theme, 'bare', { outline: borderless ? false : 'reserved' })
       : roleSurface(theme, 'popover', { flat: true });
     const borderColor = 'borderColor' in material && material.borderColor ? material.borderColor : theme.surfaceRoles.control.border;
     return {
-      minHeight: size === 'row' ? 72 : 44,
+      minHeight: size === 'row' ? 64 : 44,
       alignSelf: variant === 'mediaFloating' ? 'flex-start' : variant === 'disclosure' || variant === 'option' ? 'stretch' : undefined,
       width: variant === 'dictionary' ? 300 : undefined,
       minWidth: variant === 'mediaSelect' ? 56 : variant === 'select' && size !== 'compact' ? 166 : iconOnly || !pointerLayout(touchLayout) ? 44 : undefined,
@@ -93,7 +95,7 @@ export default StyleSheet.create(theme => ({
       justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'option' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center',
-      flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
+      flexDirection: 'row', gap: size === 'row' ? theme.spacing.compact : variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
       maxWidth: variant === 'option' ? undefined : '100%',
       ...material,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
@@ -103,7 +105,7 @@ export default StyleSheet.create(theme => ({
         ...material._web,
         // The themed ring is the only focus indicator; the browser's own outline never draws.
         outlineStyle: 'none',
-        ...(variant === 'status' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
+        ...(variant === 'status' || variant === 'link' ? { minHeight: touchLayout ? theme.controls.height.touch : 24, paddingVertical: 0, ...side(touchLayout ? theme.controls.height.touch : 24) }
           : size !== 'row' ? { minHeight: height + 2 * pad, paddingVertical: theme.spacing.tiny, ...side(height) } : {}),
         ...(pad ? { ...extendedHit(pad, radius, borderless ? undefined : borderColor),
           paddingHorizontal: paddingHorizontal + (borderless ? 0 : 1) } : {}),
@@ -123,9 +125,10 @@ export default StyleSheet.create(theme => ({
     ...theme.typography[variant === 'mediaSync' ? 'subtitleOffset' : variant === 'dictionary' ? 'dictionaryMeaning'
       : variant === 'option' && surface === 'media' ? 'inspectionBody'
       : variant === 'disclosure' || variant === 'option' ? size === 'compact' ? 'compactAction' : 'action'
-      : variant === 'navigation' ? 'navigation' : variant === 'select' ? 'caption' : variant === 'status' ? 'detail'
+      : variant === 'navigation' ? 'navigation' : variant === 'select' ? 'caption' : variant === 'status' || variant === 'link' ? 'detail'
       : variant === 'pill' ? size === 'compact' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
       : size === 'default' ? 'action' : 'compactAction'],
+    ...(variant === 'link' ? { textDecorationLine: 'underline' as const } : {}),
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),
@@ -133,10 +136,10 @@ export default StyleSheet.create(theme => ({
   outdent: { marginHorizontal: -theme.spacing.compact },
   items: { flex: 1, minWidth: 0 },
   detail: { ...theme.typography.dictionaryReading, flexShrink: 1, maxWidth: '40%', color: theme.media.muted },
-  rowCopy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
-  rowHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
-  rowTitle: { ...theme.typography.listTitle, color: theme.colors.text, flex: 1, minWidth: 0 },
-  rowMeta: { ...theme.typography.detail, color: theme.colors.muted, flexShrink: 0 },
+  rowCopy: { flex: 1, minWidth: 0 },
+  rowTitle: { ...theme.typography.listTitle, color: theme.colors.text },
+  // Beside the title, on its line.
+  rowMeta: { ...theme.typography.detail, lineHeight: theme.typography.listTitle.lineHeight, color: theme.colors.muted, flexShrink: 0, alignSelf: 'flex-start' },
   rowDetail: { ...theme.typography.caption, color: theme.colors.muted },
   // Neighbours overlap by one border so a joined row draws a single divider.
   joined: (position: 'start' | 'middle' | 'end') => ({
@@ -150,7 +153,7 @@ export default StyleSheet.create(theme => ({
     // A dictionary card is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
     const surfaceState = variant === 'dictionary' ? { ...state, hovered: hovered || focused } : state;
     return compose(
-      surfaceInteraction(theme, surfaceState, variant === 'quiet' && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
+      surfaceInteraction(theme, surfaceState, (variant === 'quiet' || variant === 'link') && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
         : iconOnly ? { role: 'control', media }
         : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
         : variant === 'dictionary' ? { role: 'overlay', media }

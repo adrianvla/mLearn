@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, extendsHit, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
@@ -26,6 +26,8 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   tone?: ButtonTone;
   surface?: ButtonSurface;
   icon?: IconName;
+  /** What a `row` shows in place of an icon, such as the avatar of a person. */
+  leading?: ReactNode;
   iconOnly?: boolean;
   iconPosition?: 'leading' | 'trailing';
   /** Hover hint. Icon-only buttons show their name without one. */
@@ -36,7 +38,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon: ownIcon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
@@ -78,13 +80,16 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
         joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, extendsHit(variant, size, touchLayout), hovered, held, focused, blocked)]}>
       {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}
+      {leading}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
-      {row ? <View style={styles.rowCopy}>
-        <View style={styles.rowHeading}><Text numberOfLines={1} style={styles.rowTitle}>{label}</Text>
-          {meta ? <Text numberOfLines={1} style={styles.rowMeta}>{meta}</Text> : null}</View>
-        {description ? <Text numberOfLines={1} style={styles.rowDetail}>{description}</Text> : null}
-        {detail ? <Text numberOfLines={1} style={styles.rowDetail}>{detail}</Text> : null}
-      </View> : <>
+      {row ? <>
+        <View style={styles.rowCopy}>
+          <Text numberOfLines={1} style={styles.rowTitle}>{label}</Text>
+          {description ? <Text numberOfLines={1} style={styles.rowDetail}>{description}</Text> : null}
+          {detail ? <Text numberOfLines={1} style={styles.rowDetail}>{detail}</Text> : null}
+        </View>
+        {meta ? <Text numberOfLines={1} style={styles.rowMeta}>{meta}</Text> : null}
+      </> : <>
         {items ? <><View style={styles.items}><BulletList items={items} color={foreground} selectable={false}
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
