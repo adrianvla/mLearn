@@ -475,14 +475,16 @@ fn import(
         .material_id
         .as_ref()
         .map_or_else(|| derived_id(&record.origin), |id| id.0.clone());
-    let mut current = true;
     if known.is_none() && material_exists(tx, &derived)? {
+        known = Some(derived.clone());
+    }
+    let mut current = true;
+    if let Some(id) = known.as_ref().filter(|id| exact.as_ref() != Some(id)) {
         // What the learner changed since stays; a newer file does not overwrite it.
-        let held = read_material(tx, &MaterialId(derived.clone()))?.content;
+        let held = read_material(tx, &MaterialId(id.clone()))?.content;
         let mut supplied = held.clone();
         record.text.apply(&mut supplied);
-        current = supplied == held || exact.as_ref() == Some(&derived);
-        known = Some(derived.clone());
+        current = supplied == held;
     }
     let (outcome, id) = match known.or(exact) {
         Some(id) => (ExchangeOutcome::Reused, id),

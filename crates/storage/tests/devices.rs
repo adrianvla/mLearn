@@ -1564,3 +1564,23 @@ fn a_newer_deck_with_the_same_card_changes_nothing() {
     assert_eq!(outcome, ExchangeOutcome::Reused);
     assert_eq!(meaning(&store, &id).as_deref(), Some("stream"));
 }
+
+/// The item was here first and Anki only learned of it, so nothing says it came from there.
+#[test]
+fn an_edit_of_an_item_that_was_sent_to_anki_outlives_the_next_change_there() {
+    let (_dir, mut a, mut b, peer) = two();
+    let id = material_id(&admission(&mut a, "river"));
+    both(&mut a, &mut b, &peer);
+    edit(&mut a, &id, "mine", |value| {
+        value.meaning = "my own words".into()
+    });
+    let mut pull = |modified| {
+        let sent = Some(id.clone());
+        import_for(&mut a, "anki:note:7", sent, "river", "answer", modified)
+    };
+    assert_eq!(pull(100).unwrap().0, ExchangeOutcome::Reused);
+    assert_eq!(pull(200).unwrap().0, ExchangeOutcome::Conflict);
+    both(&mut a, &mut b, &peer);
+    let mine = Some("my own words".to_owned());
+    assert_eq!([meaning(&a, &id), meaning(&b, &id)], [mine.clone(), mine]);
+}
