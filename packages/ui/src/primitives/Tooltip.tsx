@@ -57,6 +57,7 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
   const [surroundings, setSurroundings] = useState<Surroundings | null>(null);
   const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inside = useRef(false);
   const hide = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -65,7 +66,6 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => { if (!title) hide(); }, [title]);
-  if (!title) return { handlers: {}, tooltip: null };
   const show = () => {
     closeShown();
     closeShown = hide;
@@ -78,17 +78,32 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
         kept: boxes.flatMap((box, index) => box && box.width && box.height ? [{ ...box, free: entries[index].free }] : []) });
     });
   };
+  const showSoon = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      show();
+    }, hoverDelay);
+  };
+  // A control may switch off under a resting pointer, which then never enters it: the reason comes all the same.
+  useEffect(() => { if (detail && inside.current) showSoon(); }, [detail]);
+  const resting = {
+    onPointerEnter: (event: PointerEvent) => {
+      if (event.nativeEvent.pointerType !== 'mouse') return;
+      inside.current = true;
+      if (title) showSoon();
+    },
+    onPointerLeave: (event: PointerEvent) => {
+      if (event.nativeEvent.pointerType !== 'mouse') return;
+      inside.current = false;
+      hide();
+    },
+  };
+  // Without a hint the press stays with the control: a select opens through its own pointer handler.
+  if (!title) return { handlers: resting, tooltip: null };
   return {
     handlers: {
-      onPointerEnter: (event: PointerEvent) => {
-        if (event.nativeEvent.pointerType !== 'mouse') return;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-          timer.current = null;
-          show();
-        }, hoverDelay);
-      },
-      onPointerLeave: (event: PointerEvent) => { if (event.nativeEvent.pointerType === 'mouse') hide(); },
+      ...resting,
       onPointerDown: hide,
       onTouchStart: () => {
         if (!detail) return;

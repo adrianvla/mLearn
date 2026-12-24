@@ -562,27 +562,38 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   expect(corrections.map(command => command.response.encounterId)).toEqual(['encounter-1']);
 });
 
-test('Undo goes back through the whole session and Keep this answer returns to the open item @review', async ({ page }, info) => {
+test('Undo that switches off under a resting pointer says why @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'));
-  for (let index = 0; index < 2; index++) {
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+  await page.getByRole('button', { name: 'Fluent', exact: true }).click();
+  await expect(page.getByText('1 reviewed', { exact: true })).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await expect(page.getByTestId('tooltip')).toContainText('This is the first answer of the session.');
+});
+
+test('Undo goes back through the whole session and Keep, which names the answer, returns to the open item @review', async ({ page }, info) => {
+  await start(page, info.project.name.endsWith('dark'));
+  for (const [index, grade] of ['Struggled', 'Easy'].entries()) {
     await page.getByRole('button', { name: 'Reveal', exact: true }).click();
-    await page.getByRole('button', { name: 'Fluent', exact: true }).click();
+    await page.getByRole('button', { name: grade, exact: true }).click();
     await expect(page.getByText(`${index + 1} reviewed`, { exact: true })).toBeVisible();
   }
   await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
   const open = await page.evaluate(() => window.__reviewTest.session?.encounter?.id);
   const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await undo.click();
-  await expect(page.getByText('Correcting an earlier answer', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep Easy', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__reviewTest.session?.encounter?.id)).toBe('encounter-2');
   await undo.click();
   // The first answer of the session is as far back as Undo goes.
   await expect(undo).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Keep this answer', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Keep Struggled', exact: true })).toBeEnabled();
   expect(await page.evaluate(() => window.__reviewTest.session?.encounter?.id)).toBe('encounter-1');
   await expect(page.getByText('2 reviewed', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Keep this answer', exact: true }).click();
-  await expect(page.getByText('Correcting an earlier answer', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Keep Struggled', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Keep / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
   await expect(page.getByText('2 reviewed', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__reviewTest.session?.encounter?.id)).toBe(open);
