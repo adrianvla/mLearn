@@ -22,6 +22,11 @@ fn capability(name: &str) -> String {
 }
 
 fn catalog(store: &mut ProfileStore, count: u32) {
+    catalog_with(store, count, &[]);
+}
+
+/// `unasked`: entries whose meaning cannot be asked.
+fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
     let description = CollectionDescription {
         calibration_capabilities: Some(vec![capability("meaning"), capability("reading")]),
         capabilities: ["meaning", "reading"]
@@ -62,6 +67,11 @@ fn catalog(store: &mut ProfileStore, count: u32) {
                 &CollectionCatalogPage {
                     items: (offset..end)
                         .map(|index| CollectionTarget {
+                            unasked: if unasked.contains(&index) {
+                                vec![capability("meaning")]
+                            } else {
+                                vec![]
+                            },
                             summary: ItemSummary {
                                 target_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),
@@ -884,4 +894,56 @@ fn calibration_assistance_and_undo_preserve_unmeasured_eligibility() {
         assert!(answer.undone);
         assert!(matches!(answer.what, Told::Answered { helped, .. } if helped == assisted));
     }
+}
+
+#[test]
+fn a_word_that_cannot_be_asked_is_never_selected_and_stops_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
+    catalog_with(&mut store, 5, &[0, 2, 4]);
+    let query = |name: &str, limit| CalibrationQuery {
+        package_id: PACKAGE.into(),
+        filter: CollectionFilter::All { filters: vec![] },
+        capability: capability(name),
+        limit,
+    };
+    let ids = |items: Vec<TargetPracticeItem>| -> Vec<String> {
+        items.into_iter().map(|item| item.target_id).collect()
+    };
+    // Word Sync takes the next words instead, and only for that ability.
+    let meaning = store.calibration_candidates(&query("meaning", 2)).unwrap();
+    assert_eq!(ids(meaning), ["entry-001", "entry-003"]);
+    let reading = store.calibration_candidates(&query("reading", 8)).unwrap();
+    assert_eq!(reading.len(), 5);
+    // Practising a list goes past them, and ends after the last one that can be asked.
+    let selection = all(&mut store, "list");
+    let chosen = [capability("meaning")];
+    let first = store
+        .review_collection_first(&selection.id, &chosen)
+        .unwrap();
+    assert_eq!(first.target_id, "entry-001");
+    let session = store
+        .review_start(
+            &start_command(&selection, &chosen),
+            &admissions(&first),
+            100,
+        )
+        .unwrap()
+        .session;
+    let session = finish(&mut store, &session, "first");
+    let second = store
+        .review_collection_candidate(&session.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(second.target_id, "entry-003");
+    let session = store
+        .review_collection_next(&mutation(&session, "next"), &admissions(&second), 103)
+        .unwrap()
+        .session;
+    assert!(
+        store
+            .review_collection_candidate(&session.id)
+            .unwrap()
+            .is_none()
+    );
 }

@@ -274,12 +274,13 @@ fn build(
         .iter()
         .map(|meaning| meaning.group.as_str())
         .collect();
-    let main = shared::main_links(&links, &abilities()?);
+    let main = shared::main_links(&links, &abilities()?).into_iter().collect();
+    let unasked = shared::unasked(&links, &main, &[], &super::calls::visible);
     Ok(Item {
         item: item.clone(),
         label: groups.iter().copied().collect::<Vec<_>>().join(", "),
         shown: shown(TEXT, &first.form),
-        main: main.into_iter().collect(),
+        main,
         links,
         more: more || told.len() < meanings.len(),
         listed: Some(Listed {
@@ -289,6 +290,7 @@ fn build(
                 .map(|group| catalog::scope_id(group))
                 .collect(),
             levels: Vec::new(),
+            unasked,
         }),
         senses: told
             .iter()

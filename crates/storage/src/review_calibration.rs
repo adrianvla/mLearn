@@ -1,10 +1,10 @@
 //! Bounded unmeasured keys, independent of claims and scheduled retention work.
 use crate::{
-    ProfileStore, StorageError, collection::compile_collection, events::listed_tested_sql,
-    material_validation::bounded, review_target_practice,
+    collection::compile_collection, events::listed_tested_sql, material_validation::bounded,
+    review_target_practice, ProfileStore, StorageError,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
+use rusqlite::{params_from_iter, types::Value, Connection, OptionalExtension};
 
 pub(crate) fn candidates(
     db: &Connection,
@@ -58,7 +58,7 @@ pub(crate) fn candidates(
     let mut statement = db.prepare(&format!(
         "SELECT t.target_id {} AND {assessed}=0
          AND EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=t.package_id
-             AND f.target_id=t.target_id AND f.capability={capability})
+             AND f.target_id=t.target_id AND f.capability={capability} AND f.asked=1)
          AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=t.package_id
              AND e.target_id=t.target_id AND e.excluded=1)
          ORDER BY t.target_id LIMIT {}",

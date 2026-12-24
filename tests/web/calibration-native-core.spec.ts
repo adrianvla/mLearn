@@ -118,10 +118,10 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await firstCorrection;
     await expect(page.getByTestId('review-answer')).toHaveCount(0);
     const corrected = await after();
-    // The answer that was checked stays right; how the learner rated it is separate.
-    expect(corrected.state).toBe('inferred_known');
+    // Correcting it is the learner's own word, and beats what the package said about it.
+    expect(corrected.state).toBe('unknown');
     expect(corrected.answer).toMatchObject({ undone: false, corrected: true, now: true,
-      what: { kind: 'answered', got: 'right', judge: 'check', worked: false } });
+      what: { kind: 'answered', got: 'wrong', judge: 'self', worked: false } });
     expect(await client.calibrationCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();

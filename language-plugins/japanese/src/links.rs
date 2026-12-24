@@ -385,6 +385,7 @@ fn listed(kind: &str, scope: &str, levels: BTreeSet<u32>) -> Listed {
         kind: format!("{PACKAGE}:{kind}"),
         scopes: vec![format!("{PACKAGE}:{scope}")],
         levels: levels.collect(),
+        unasked: Vec::new(),
     }
 }
 
@@ -392,7 +393,7 @@ fn item(
     target: &Dot,
     page: Page,
     links: Links,
-    listed: Listed,
+    mut listed: Listed,
     attribution: &str,
 ) -> Result<Item, String> {
     let Links { mut all, mut more } = links;
@@ -406,6 +407,7 @@ fn item(
         all.truncate(MAX_LINKS);
         more = true;
     }
+    listed.unasked = shared::unasked(&all, &main, &super::ask::UNASKED, &super::ask::visible);
     let mut title = shown(TEXT, &page.headword);
     let heard = all.iter().find_map(|link| link.ends.get(&sound));
     let heard = heard.and_then(|end| end.shown.first()).cloned();

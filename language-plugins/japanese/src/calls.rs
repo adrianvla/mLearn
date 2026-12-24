@@ -21,10 +21,10 @@ use std::{collections::BTreeSet, rc::Rc};
 /// keeps it inside the host's budget.
 const PAGE: usize = 8;
 const PAGE_LINKS: usize = 32;
-/// A page of the whole list holds more, because it shows little of each item. Twice as many
-/// ordinary words would use up what the host allows for one call.
-const LIST: usize = 16;
-const LIST_LINKS: usize = 96;
+/// A page of the whole list holds more, because it shows little of each item. With 16 words, some
+/// pages use up what the host allows for one call.
+const LIST: usize = 10;
+const LIST_LINKS: usize = 64;
 const WORDS: &str = "entry/";
 const CHARACTERS: &str = "character/";
 

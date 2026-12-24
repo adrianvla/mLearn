@@ -549,6 +549,7 @@ fn bulk_add_preserves_package_identity_and_reports_duplicates_before_distinct_ad
             None,
             &CollectionCatalogPage {
                 items: vec![CollectionTarget {
+                    unasked: vec![],
                     summary: ItemSummary {
                         target_id: "target-one".into(),
                         title: "語".into(),

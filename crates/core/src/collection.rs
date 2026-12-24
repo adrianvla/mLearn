@@ -1,8 +1,8 @@
 //! Bounded management selections. Package catalogs describe targets; they do
 //! not contain learner state. Filters and frozen membership are native-owned.
 use crate::{
-    Capability, InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
     history::{KnowledgeState, LinkEnd},
+    Capability, InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -120,6 +120,9 @@ pub struct CollectionTarget {
     pub kind: String,
     /// The link that stands for each ability the item has.
     pub main: BTreeMap<String, LinkEnd>,
+    /// Those of them that cannot be asked.
+    #[serde(default)]
+    pub unasked: Vec<String>,
     pub scopes: Vec<String>,
     /// Full source memberships, separate from the selected inline display level.
     pub levels: Vec<CollectionLevelMembership>,

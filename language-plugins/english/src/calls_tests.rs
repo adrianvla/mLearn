@@ -9,6 +9,10 @@ fn lookup(key: &str) -> Result<Option<Value>, String> {
     Ok(match key {
         "metadata" => Some(json!({"schemaVersion": 1, "entries": 5, "lemmas": 3})),
         "lemma/walk" => Some(json!(["wn30:n:0002:walk", "wn30:v:0001:walk"])),
+        "lemma/step" => Some(json!(["wn30:n:0005:step"])),
+        "sense/n:0005" => Some(
+            json!({"pos": "noun", "definition": "the act of taking a step", "words": ["step"]}),
+        ),
         "lemma/may" => Some(json!(["wn30:n:0003:May", "wn30:n:0004:may"])),
         "lemma/stroll" => Some(json!(["wn30:n:0002:stroll"])),
         "sense/n:0002" => Some(
@@ -127,13 +131,15 @@ fn the_whole_list_and_the_neighbours_are_reached() {
         [catalog::scope_id("noun"), catalog::scope_id("verb")]
     );
     assert_eq!(walk.senses[0].definitions, ["the act of going on foot"]);
-    assert!(handle(
-        "links",
-        json!({"of":"page","after":"other/1","limit":2}),
-        &lookup,
-        &keys
-    )
-    .is_err());
+    assert!(
+        handle(
+            "links",
+            json!({"of":"page","after":"other/1","limit":2}),
+            &lookup,
+            &keys
+        )
+        .is_err()
+    );
     let near = found(json!({"of": "around", "item": "wordnet:walk", "after": null}));
     assert_eq!(near.items[0].item.as_str(), "wordnet:stroll");
     assert_eq!(
@@ -187,9 +193,11 @@ fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
     assert_eq!(page.left_out, [LinkEnd::parse(spelling).unwrap()]);
     let own = json!({"id":"m1","form":"cat","sound":"","meaning":"a cat is a feline"});
     let local = asked(json!({"own":own,"links":[]}));
-    assert!(local
-        .left_out
-        .contains(&LinkEnd::parse("en:own/m1/written>form").unwrap()));
+    assert!(
+        local
+            .left_out
+            .contains(&LinkEnd::parse("en:own/m1/written>form").unwrap())
+    );
 }
 
 #[test]
@@ -276,4 +284,30 @@ fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
     let (brief, full) = (&list.items[0], &full.items[0]);
     assert_eq!(kept(brief), kept(full));
     assert!(brief.links.len() < full.links.len() && brief.more);
+}
+
+/// Otherwise one word that cannot be asked would stop a whole Word Sync.
+#[test]
+fn a_list_names_exactly_what_would_not_be_asked() {
+    for (item, some) in [("wordnet:walk", false), ("wordnet:step", true)] {
+        let page = found(json!({"of": "items", "items": [item], "seen": []}));
+        let item_page = &page.items[0];
+        let unasked = &item_page.listed.as_ref().unwrap().unasked;
+        let named: std::collections::BTreeSet<_> = unasked
+            .iter()
+            .map(|ability| item_page.main[ability].to_string())
+            .collect();
+        let asked: AskPage = call(
+            "ask",
+            json!({"item": item, "own": null, "links": [], "options": null}),
+        );
+        let left: std::collections::BTreeSet<_> =
+            asked.left_out.iter().map(ToString::to_string).collect();
+        assert_eq!(named, left, "{item}");
+        assert_eq!(
+            unasked.iter().any(|ability| ability.ends_with(":spelling")),
+            some,
+            "{item}"
+        );
+    }
 }

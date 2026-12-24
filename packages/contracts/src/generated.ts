@@ -789,7 +789,11 @@ export type CollectionTarget = { summary: ItemSummary, kind: string,
 /**
  * The link that stands for each ability the item has.
  */
-main: { [key in string]?: LinkEnd }, scopes: Array<string>,
+main: { [key in string]?: LinkEnd },
+/**
+ * Those of them that cannot be asked.
+ */
+unasked: Array<string>, scopes: Array<string>,
 /**
  * Full source memberships, separate from the selected inline display level.
  */
@@ -909,7 +913,11 @@ export type Description = { language: string, label: string, attribution: string
  */
 abilities: Array<Ability>, situations: Array<Situation>, bridges?: Array<BridgeKind>, levelScales?: Array<LevelScale> | null, textColoring?: TextColoring | null, catalog?: CollectionDescription | null, };
 
-export type Listed = { kind: string, scopes: Array<string>, levels: Array<CollectionLevelMembership>, };
+export type Listed = { kind: string, scopes: Array<string>, levels: Array<CollectionLevelMembership>,
+/**
+ * Abilities it has that can never be asked fairly, such as a word that stands in its meaning.
+ */
+unasked?: Array<string>, };
 
 export type ItemLink = { link: Link, kind: string, ends: { [key in End]?: EndMeaning },
 /**

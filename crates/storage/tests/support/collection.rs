@@ -51,6 +51,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                 &CollectionCatalogPage {
                     items: (offset..end)
                         .map(|index| CollectionTarget {
+                            unasked: vec![],
                             summary: ItemSummary {
                                 target_id: format!("entry-{index:03}"),
                                 title: format!("word {index}"),

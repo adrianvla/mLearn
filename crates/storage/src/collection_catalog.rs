@@ -215,8 +215,14 @@ impl ProfileStore {
             for (capability, link) in &entry.main {
                 let link = self.names.links.same(link);
                 tx.execute(
-                    "INSERT INTO collection_capabilities VALUES(?1,?2,?3,?4)",
-                    params![package_id, entry.summary.target_id, capability, link.to_string()],
+                    "INSERT INTO collection_capabilities VALUES(?1,?2,?3,?4,?5)",
+                    params![
+                        package_id,
+                        entry.summary.target_id,
+                        capability,
+                        link.to_string(),
+                        !entry.unasked.contains(capability)
+                    ],
                 )?;
             }
             for scope in &entry.scopes {

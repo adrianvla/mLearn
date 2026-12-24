@@ -1,14 +1,14 @@
 //! Collection preparation uses the host's existing blocking call and admission.
 //! Only one command is active; each page releases guest and Runtime ownership.
-use crate::{Installed, Runtime};
 use crate::{
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
 };
+use crate::{Installed, Runtime};
 use mlearn_core::{
-    CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
-    CollectionPreparationStatus, CollectionTarget, Response, package::LinksRequest,
+    package::LinksRequest, CollectionCatalogPage, CollectionPreparationCommand,
+    CollectionPreparationPhase, CollectionPreparationStatus, CollectionTarget, Response,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -456,6 +456,7 @@ fn catalog_page(
             summary: item.into(),
             kind: listed.kind,
             main: item.main.clone(),
+            unasked: listed.unasked,
             scopes: listed.scopes,
             levels: listed.levels,
             extensions: std::collections::BTreeMap::new(),
@@ -607,13 +608,11 @@ mod tests {
                 .begin_collection_catalog(package_id, "stale", &metadata, 0)
                 .unwrap();
             // Storage selection is genuinely empty, not an item-level conflict.
-            assert!(
-                runtime
-                    .store
-                    .calibration_candidates(&query)
-                    .unwrap()
-                    .is_empty()
-            );
+            assert!(runtime
+                .store
+                .calibration_candidates(&query)
+                .unwrap()
+                .is_empty());
             revision
         };
         // When preparation checks the package identity, zero items cannot hide staleness.

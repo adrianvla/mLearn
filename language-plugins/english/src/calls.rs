@@ -309,7 +309,7 @@ fn found_items(
     Ok(items)
 }
 
-fn visible(answer: &str, cue: &str) -> bool {
+pub(super) fn visible(answer: &str, cue: &str) -> bool {
     let answer = answer.trim().to_lowercase();
     !answer.is_empty() && cue.to_lowercase().contains(&answer)
 }

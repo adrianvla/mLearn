@@ -1,8 +1,8 @@
 //! Fixed package assessments: a deterministic held-out-first draw, closed-book
 //! admission through the shared learning session and its recorded pauses.
-use crate::{ProfileStore, StorageError, events::listed_tested_sql, plan, review_target_practice};
+use crate::{events::listed_tested_sql, plan, review_target_practice, ProfileStore, StorageError};
 use mlearn_core::*;
-use rusqlite::{Connection, params, params_from_iter, types::Value};
+use rusqlite::{params, params_from_iter, types::Value, Connection};
 use std::collections::BTreeSet;
 
 struct Pool {
@@ -31,7 +31,7 @@ fn pool(
         from: format!(
             "FROM ({members}) m JOIN collection_targets t ON t.package_id=?1 AND t.target_id=m.target_id
              WHERE EXISTS(SELECT 1 FROM collection_capabilities f WHERE f.package_id=?1
-               AND f.target_id=t.target_id AND f.capability={capability})
+               AND f.target_id=t.target_id AND f.capability={capability} AND f.asked=1)
              AND NOT EXISTS(SELECT 1 FROM capture_exclusions e WHERE e.package_id=?1
                AND e.target_id=t.target_id AND e.excluded=1)"
         ),

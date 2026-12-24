@@ -122,6 +122,7 @@ pub fn catalog(store: &mut ProfileStore) {
         .unwrap();
     let items = (0..20_u32)
         .map(|index| CollectionTarget {
+            unasked: vec![],
             summary: ItemSummary {
                 target_id: format!("entry-{index:03}"),
                 title: format!("word {index}"),

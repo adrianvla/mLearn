@@ -257,3 +257,30 @@ fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
     }
     assert_eq!(seen, 5);
 }
+
+/// Otherwise one word that cannot be asked would stop a whole Word Sync.
+#[test]
+fn a_list_names_exactly_what_would_not_be_asked() {
+    for (item, some) in [("jmdict:1", true), ("jmdict:3", false)] {
+        let page = links(json!({"of": "items", "items": [item], "seen": []}));
+        let item_page = &page.items[0];
+        let unasked = &item_page.listed.as_ref().unwrap().unasked;
+        let named: std::collections::BTreeSet<_> = unasked
+            .iter()
+            .map(|ability| item_page.main[ability].to_string())
+            .collect();
+        let asked: mlearn_core::package::AskPage = input(call(
+            "ask",
+            json!({"item": item, "own": null, "links": [], "options": null}),
+        ))
+        .unwrap();
+        let left: std::collections::BTreeSet<_> =
+            asked.left_out.iter().map(ToString::to_string).collect();
+        assert_eq!(named, left, "{item}");
+        assert_eq!(
+            unasked.iter().any(|ability| ability.ends_with(":spelling")),
+            some,
+            "{item}"
+        );
+    }
+}

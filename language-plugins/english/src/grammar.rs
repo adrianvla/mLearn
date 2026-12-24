@@ -72,6 +72,7 @@ pub(super) fn item() -> Result<Item, String> {
             kind: kind().id,
             scopes: Vec::new(),
             levels: Vec::new(),
+            unasked: Vec::new(),
         }),
         senses: vec![Meaning {
             heading: "Grammar".into(),

@@ -12,9 +12,11 @@ use mlearn_language_sdk::{
 use std::{collections::BTreeSet, rc::Rc};
 
 const OWN_CARD: &str = "Your own card";
+/// How to test a melody is not decided yet.
+pub(super) const UNASKED: [&str; 1] = ["melody"];
 
 /// Whether the answer can be read off the cue, also when one is in hiragana and one in katakana.
-fn visible(answer: &str, cue: &str) -> bool {
+pub(super) fn visible(answer: &str, cue: &str) -> bool {
     let answer = hiragana(answer);
     !answer.trim().is_empty() && hiragana(cue).contains(answer.trim())
 }
@@ -101,8 +103,7 @@ pub(super) fn ask(
         main: &main,
         abilities: &links::abilities()?,
         attribution: &attribution,
-        // How to test a melody is not decided yet.
-        unasked: &["melody"],
+        unasked: &UNASKED,
         visible: &visible,
     };
     shared::ask(request, &subject, &|other| {

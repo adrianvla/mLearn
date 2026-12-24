@@ -1,11 +1,11 @@
 //! Lazy canonical Practice over immutable Knowledge selection membership.
 //! Writes participate in the caller's Review transaction and receipt.
 use crate::{
-    ProfileStore, StorageError, collection_selection, material_validation::bounded,
-    review_admission, review_read, review_target_practice,
+    collection_selection, material_validation::bounded, review_admission, review_read,
+    review_target_practice, ProfileStore, StorageError,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeSet;
 
 fn mode(mode: &ReviewMode) -> Result<(&CollectionSelectionId, &[String]), StorageError> {
@@ -44,6 +44,11 @@ fn selection(
     Ok(selected)
 }
 
+/// Leaves out a word if the package says that one of the chosen abilities (?3) cannot be asked.
+const ASKED: &str = "NOT EXISTS(SELECT 1 FROM collection_capabilities f
+    JOIN json_each(?3) chosen ON f.capability=chosen.value
+    WHERE f.package_id=e.package_id AND f.target_id=e.item_id AND f.asked=0)";
+
 fn read_target(
     db: &Connection,
     selected: &CollectionSelection,
@@ -62,25 +67,23 @@ fn read_target(
     }
     // Keep continuation an indexed seek, rather than scanning the admitted
     // prefix through a nullable-cursor OR on every operation.
-    let sql = match after {
-        Some(_) => {
-            "SELECT item_id,package_id,package_revision,material_revision
-             FROM collection_selection_entries
-             WHERE selection_id=?1 AND item_id>?2 ORDER BY item_id LIMIT 1"
-        }
-        None => {
-            "SELECT item_id,package_id,package_revision,material_revision
-             FROM collection_selection_entries
-             WHERE selection_id=?1 AND ?2 IS NULL ORDER BY item_id LIMIT 1"
-        }
+    let from = match after {
+        Some(_) => "item_id>?2",
+        None => "?2 IS NULL",
     };
     let row: Option<(String, String, Option<String>, Option<u32>)> = db
-        .query_row(sql, params![selected.id.0, after], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-        })
+        .query_row(
+            &format!(
+                "SELECT item_id,package_id,package_revision,material_revision
+                 FROM collection_selection_entries e
+                 WHERE selection_id=?1 AND {from} AND {ASKED} ORDER BY item_id LIMIT 1"
+            ),
+            params![selected.id.0, after, serde_json::to_string(capabilities)?],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
         .optional()?;
     let (target_id, package_id, package_revision, material_revision) = row.ok_or_else(|| {
-        StorageError::Invalid("Frozen collection Practice target is missing".into())
+        StorageError::Invalid("None of the selected words can be asked this way".into())
     })?;
     if material_revision.is_some()
         || Some(&package_id) != selected.package_id.as_ref()
@@ -184,11 +187,14 @@ fn has_later(
     db: &Connection,
     selection_id: &CollectionSelectionId,
     after: &str,
+    capabilities: &[String],
 ) -> Result<bool, StorageError> {
     Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM collection_selection_entries
-         WHERE selection_id=?1 AND item_id>?2)",
-        params![selection_id.0, after],
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM collection_selection_entries e
+             WHERE selection_id=?1 AND item_id>?2 AND {ASKED})"
+        ),
+        params![selection_id.0, after, serde_json::to_string(capabilities)?],
         |row| row.get(0),
     )?)
 }
@@ -197,7 +203,7 @@ fn has_later(
 pub(crate) fn start(db: &Connection, session: &ReviewSession) -> Result<(), StorageError> {
     let (selection_id, capabilities) = mode(&session.mode)?;
     let item = first(db, selection_id, capabilities)?;
-    let exhausted = !has_later(db, selection_id, &item.target_id)?;
+    let exhausted = !has_later(db, selection_id, &item.target_id, capabilities)?;
     db.execute(
         "INSERT INTO review_collection_scopes(session_id,selection_id,after_id,exhausted)
          VALUES(?1,?2,?3,?4)",
@@ -219,7 +225,7 @@ pub(crate) fn append(
     session: &ReviewSession,
     admissions: &[ReviewAdmission],
 ) -> Result<(), StorageError> {
-    let (selection_id, _) = mode(&session.mode)?;
+    let (selection_id, capabilities) = mode(&session.mode)?;
     let (_, exhausted) = scope(db, session)?;
     if pending(db, &session.id)? || exhausted {
         if !admissions.is_empty() {
@@ -270,7 +276,7 @@ pub(crate) fn append(
             ],
         )?;
     }
-    let exhausted = !has_later(db, selection_id, &item.target_id)?;
+    let exhausted = !has_later(db, selection_id, &item.target_id, capabilities)?;
     db.execute(
         "UPDATE review_collection_scopes SET after_id=?2,exhausted=?3 WHERE session_id=?1",
         params![session.id.0, item.target_id, exhausted],

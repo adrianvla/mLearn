@@ -11,11 +11,11 @@
 //!
 //! Every output has a `check` that the host runs before anything else sees it.
 use crate::{
-    CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
-    ResponseSpec, TextColoring,
     history::{
         Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
     },
+    CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
+    ResponseSpec, TextColoring,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -222,6 +222,9 @@ record!(
     kind: String,
     scopes: Vec<String>,
     levels: Vec<CollectionLevelMembership>,
+    /// Abilities it has that can never be asked fairly, such as a word that stands in its meaning.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unasked: Vec<String>,
 });
 record!(
     /// Something the package tells about an item that nobody is tested on.

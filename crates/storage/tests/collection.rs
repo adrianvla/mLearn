@@ -727,6 +727,7 @@ fn target(index: u32) -> CollectionTarget {
         scopes.push(format!("{PACKAGE}:third"));
     }
     CollectionTarget {
+        unasked: vec![],
         summary: ItemSummary {
             target_id: format!("entry-{index:03}"),
             title: format!("Élément {:02}", index / 2),

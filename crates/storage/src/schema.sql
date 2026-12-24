@@ -100,6 +100,7 @@ CREATE TABLE collection_targets(
             FOREIGN KEY(package_id) REFERENCES collection_catalogs(package_id) ON DELETE CASCADE);
 CREATE TABLE collection_capabilities(
             package_id TEXT NOT NULL,target_id TEXT NOT NULL,capability TEXT NOT NULL,link TEXT NOT NULL,
+            asked INTEGER NOT NULL,
             PRIMARY KEY(package_id,target_id,capability),
             FOREIGN KEY(package_id,target_id) REFERENCES collection_targets(package_id,target_id) ON DELETE CASCADE);
 CREATE TABLE collection_scopes(

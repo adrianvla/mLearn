@@ -1,12 +1,13 @@
 //! Names, links and questions that work the same in every language. A package says what its links
 //! are; this shows one end, asks for the other, and works out what that gives away.
 use mlearn_core::{
-    ChoiceOption, ResponseSpec, choice_mix,
+    choice_mix,
     history::{Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Share, Shown},
     package::{
         Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink,
         Options, OwnContent, Question,
     },
+    ChoiceOption, ResponseSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -177,6 +178,33 @@ fn split<'a>(links: &'a [ItemLink], wanted: &LinkEnd) -> Option<Asked<'a>> {
     })
 }
 
+fn fair<'a>(
+    links: &'a [ItemLink],
+    wanted: &LinkEnd,
+    unasked: &[&str],
+    visible: &dyn Fn(&str, &str) -> bool,
+    recorded: bool,
+) -> Option<Asked<'a>> {
+    split(links, wanted).filter(|asked| {
+        !unasked.contains(&asked.kind)
+            && (recorded || !is_heard(&asked.cue.shown))
+            && !visible(&text(&asked.answer.shown), &text(&asked.cue.shown))
+    })
+}
+
+/// The abilities of an item that `ask` would leave out, so that a list can say so.
+pub fn unasked(
+    links: &[ItemLink],
+    main: &BTreeMap<String, LinkEnd>,
+    kinds: &[&str],
+    visible: &dyn Fn(&str, &str) -> bool,
+) -> Vec<String> {
+    main.iter()
+        .filter(|(_, link)| fair(links, link, kinds, visible, false).is_none())
+        .map(|(ability, _)| ability.clone())
+        .collect()
+}
+
 /// One question for each cue. What cannot be asked fairly is named as left out: a kind the
 /// language does not ask, a sound without a recording, an answer that stands in the cue.
 /// `other` gives the links of another item, for options.
@@ -194,11 +222,13 @@ pub fn ask(
     let mut left_out = Vec::new();
     let mut together: Vec<Vec<Asked<'_>>> = Vec::new();
     for link in wanted {
-        let fair = split(subject.links, link).filter(|asked| {
-            !subject.unasked.contains(&asked.kind)
-                && (recorded || !is_heard(&asked.cue.shown))
-                && !(subject.visible)(&text(&asked.answer.shown), &text(&asked.cue.shown))
-        });
+        let fair = fair(
+            subject.links,
+            link,
+            subject.unasked,
+            subject.visible,
+            recorded,
+        );
         let Some(asked) = fair else {
             left_out.push(link.clone());
             continue;
