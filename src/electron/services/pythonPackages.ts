@@ -38,6 +38,13 @@ interface PipCallbacks {
   isCancelled?: () => boolean;
 }
 
+// Published language packages name these packages, but they have no ready-made build
+// for any system. The replacement provides the same Python module.
+const READY_MADE_BUILDS: Readonly<Record<string, string>> = {
+  // pyopenjtalk-prebuilt is built for numpy 1 and does not load with the numpy this app uses.
+  pyopenjtalk: 'pyopenjtalk-plus',
+};
+
 const MODULE_NAMES: Readonly<Record<PythonModule, string>> = {
   core: 'Python backend',
   language: 'Language support',
@@ -111,7 +118,12 @@ export function buildPipGroups(
       ],
     });
   }
-  return groups.filter((group) => group.requirements.length > 0);
+  return groups
+    .map(({ module, requirements }) => ({
+      module,
+      requirements: requirements.map((requirement) => READY_MADE_BUILDS[requirement] ?? requirement),
+    }))
+    .filter((group) => group.requirements.length > 0);
 }
 
 function getSitePackagesDir(runtimeRoot: string): string | null {

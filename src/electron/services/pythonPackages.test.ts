@@ -80,6 +80,16 @@ describe('pythonPackages', () => {
     expect(voice?.requirements).toContain('kokoro==0.9.4');
   });
 
+  it('installs the ready-made build of a package that otherwise needs a compiler', () => {
+    const japanese: LanguageDataMap = {
+      ja: { name: 'Japanese', runtime: { python: { packagesByComponent: { voice: ['misaki', 'pyopenjtalk'] } } } },
+    };
+
+    const voice = mod.buildPipGroups(ALL_MODULES, japanese, CONFIG).find((group) => group.module === 'voice');
+
+    expect(voice?.requirements).toEqual(['voice-one', 'misaki', 'pyopenjtalk-plus']);
+  });
+
   it('installs the remaining modules when one fails, and gives the reason pip printed', async () => {
     mockSpawn.mockImplementation((_command: string, args: string[]) => (
       args.includes('aa-ocr')
