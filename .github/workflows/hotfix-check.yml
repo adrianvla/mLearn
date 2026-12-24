@@ -1,0 +1,116 @@
+name: Hotfix check
+
+on:
+  push:
+    branches:
+      - 'hotfix/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hotfix-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Types
+        run: npm run typecheck
+
+      # Some tests already fail in v2.9.11 because of time zones and timing.
+      # They stay visible; only a test that passed there may not fail here.
+      - name: Tests
+        run: |
+          git checkout --quiet --detach v2.9.11
+          npx vitest run --retry=2 --reporter=json --outputFile.json="$RUNNER_TEMP/before.json" || true
+          git checkout --quiet "$GITHUB_SHA"
+          npx vitest run --retry=2 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/after.json" || true
+          node scripts/hotfix-check.cjs compare-tests "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json"
+
+      - name: Build
+        run: npm run build
+
+      - name: Build Extension (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir -p extension/dist/popup extension/dist/icons
+          npx esbuild extension/src/content-script.ts --bundle --platform=browser --outfile=extension/dist/content-script.js --format=iife
+          npx esbuild extension/src/background.ts --bundle --platform=browser --outfile=extension/dist/background.js --format=iife
+          npx esbuild extension/src/popup/popup.ts --platform=browser --outfile=extension/dist/popup/popup.js --format=esm
+          cp extension/manifest.json extension/dist/manifest.json
+          cp extension/src/popup/popup.html extension/src/popup/popup.css extension/dist/popup/
+          cp extension/icons/*.png extension/dist/icons/
+
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win --publish=never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Keep Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mLearn-Windows-x64-installer
+          path: release/mLearn.Setup.*-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  python:
+    name: Python ${{ matrix.scenario }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
+        scenario: [ja-all, ja-no-voice, es]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Compile the main process
+        run: npx tsc -p src/electron/tsconfig.json
+
+      - name: Make room for the Python packages (Linux)
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - name: Install, start, start offline
+        run: node scripts/hotfix-check.cjs run ${{ matrix.scenario }} "$HOME/mlearn-hotfix-check"

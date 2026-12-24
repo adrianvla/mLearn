@@ -3,7 +3,8 @@ import { resolve } from 'path';
 import solidPlugin from 'vite-plugin-solid';
 
 export default defineConfig({
-  plugins: [solidPlugin()],
+  // Hot reload is useless in tests, and its virtual file breaks every window test on Windows.
+  plugins: [solidPlugin({ hot: false })],
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

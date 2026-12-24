@@ -8,6 +8,7 @@
 import { createContext, useContext, ParentComponent, onMount, onCleanup, createSignal } from 'solid-js';
 import { getBridge } from '../../shared/bridges';
 import { isElectron } from '../../shared/platform';
+import { showToast } from '../components/common/Feedback/Toast';
 
 interface InstallProgressContextValue {
   isInstalling: () => boolean;
@@ -90,7 +91,12 @@ export const InstallProgressProvider: ParentComponent = (props) => {
     }));
 
     ipcCleanups.push(bridge.installer.onInstallerNetworkError((payload: { message: string; detail?: string | null }) => {
-      setInstallError(payload.detail ? `${payload.message}: ${payload.detail}` : payload.message);
+      const message = payload.detail ? `${payload.message}: ${payload.detail}` : payload.message;
+      setInstallError(message);
+      // The welcome window shows the reason itself.
+      if (!window.location.pathname.endsWith('/welcome.html')) {
+        showToast({ message, variant: 'error', duration: 15000 });
+      }
     }));
   });
 

@@ -896,6 +896,7 @@ function checkFlashcards(fc_to_check: any): FlashcardStore {
 
   if (!isValidFlashcardStore(fc_to_check)) {
     log.warn('[flashcardStorage] Loaded store has unexpected structure — using defaults');
+    keepUnreadableFile();
     return { ...DEFAULT_FLASHCARD_STORE };
   }
 
@@ -925,6 +926,22 @@ function checkFlashcards(fc_to_check: any): FlashcardStore {
   return finalizeStore(result);
 }
 
+/**
+ * The app goes on with an empty store when the file cannot be understood, and the
+ * next save replaces the file. Keep a copy so that the cards can still be rescued.
+ */
+function keepUnreadableFile(): void {
+  try {
+    const filePath = getFlashcardsPath();
+    const modifiedAt = Math.round(fs.statSync(filePath).mtimeMs);
+    const copyPath = filePath.replace('.json', `-unreadable-${modifiedAt}.json`);
+    if (!fs.existsSync(copyPath)) fs.copyFileSync(filePath, copyPath);
+    log.warn(`[flashcardStorage] Kept a copy of the unreadable flashcards at ${copyPath}`);
+  } catch (error) {
+    log.error('[flashcardStorage] Failed to keep a copy of the unreadable flashcards:', error);
+  }
+}
+
 export async function loadFlashcards(): Promise<FlashcardStore> {
   try {
     const filePath = getFlashcardsPath();
@@ -940,6 +957,7 @@ export async function loadFlashcards(): Promise<FlashcardStore> {
 
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       log.warn('[flashcardStorage] Loaded JSON is not a plain object — using defaults');
+      keepUnreadableFile();
       return { ...DEFAULT_FLASHCARD_STORE };
     }
 
@@ -957,6 +975,7 @@ export async function loadFlashcards(): Promise<FlashcardStore> {
     return store;
   } catch (error) {
     log.error('Failed to load flashcards:', error);
+    keepUnreadableFile();
   }
   return { ...DEFAULT_FLASHCARD_STORE };
 }

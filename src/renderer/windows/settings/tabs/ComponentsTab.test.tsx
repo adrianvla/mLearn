@@ -10,6 +10,7 @@ const startInstallMock = vi.fn();
 const installLanguageDataMock = vi.fn();
 let languageDataInstallErrorMock: { language: string; dictionaryTargetLanguage?: string; error: string } | null = null;
 let managedSettingKey: string | null = null;
+let voiceUnavailable = false;
 
 const testSettings = {
   uiLanguage: 'en',
@@ -180,6 +181,11 @@ vi.mock('../../../../shared/bridges', () => ({
   getBridge: () => ({
     installer: {
       startInstall: startInstallMock,
+      requestInstallerState: vi.fn(),
+      onInstallerState: (callback: (state: { voiceUnavailable: boolean }) => void) => {
+        callback({ voiceUnavailable });
+        return () => undefined;
+      },
     },
   }),
 }));
@@ -218,6 +224,7 @@ describe('ComponentsTab', () => {
     testSettings.llmEnabled = true;
     testSettings.ocrEnabled = true;
     testSettings.voiceEnabled = false;
+    voiceUnavailable = false;
     testLangData = {
       ja: {
         name: 'Japanese',
@@ -466,6 +473,21 @@ describe('ComponentsTab', () => {
     expect(toggles[0]?.disabled).toBe(true);
     expect(container.textContent).toContain('Managed by German');
 
+    dispose();
+  });
+
+  it('switches voice off and says why where it cannot be installed', async () => {
+    managedSettingKey = null;
+    voiceUnavailable = true;
+    testSettings.voiceEnabled = true;
+    const { ComponentsTab } = await import('./ComponentsTab');
+    const dispose = render(() => <ComponentsTab />, container);
+
+    const voiceToggle = Array.from(container.querySelectorAll('input[type="checkbox"]'))
+      .find((toggle) => toggle.getAttribute('aria-label')?.startsWith('Voice components:')) as HTMLInputElement;
+    expect(voiceToggle?.disabled).toBe(true);
+    expect(voiceToggle?.checked).toBe(false);
+    expect(container.textContent).toContain('mlearn.Installer.Components.Voice.UnavailableOnIntelMac');
     dispose();
   });
 

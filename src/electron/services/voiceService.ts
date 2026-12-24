@@ -11,7 +11,7 @@ import { ipcMain, app } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as http from 'http';
-import { execFile, spawn, type ChildProcess } from 'child_process';
+import { execFile, type ChildProcess } from 'child_process';
 import { IPC_CHANNELS, API_ENDPOINTS } from '../../shared/constants';
 import { limitConsecutiveDots, stripBracketedTtsAnnotations } from '../../shared/utils/textUtils';
 import type {
@@ -21,18 +21,16 @@ import type {
   VoiceMode,
   VoiceSample,
   VoiceTtsAudio,
-  PipRequirementsConfig,
 } from '../../shared/types';
 import {
-  getResourcePath,
-  getPipExecutablePath,
-  getPythonExecutablePath,
   isLinux,
   isMac,
   isWindows,
 } from '../utils/platform';
 import { loadLangData } from './settings';
-import { getQuitToken, onQuitTokenAvailable, readResourceFile } from './pythonBackend';
+import { getQuitToken, onQuitTokenAvailable } from './pythonBackend';
+import { getPipCommandCandidates } from './pythonRuntimePaths';
+import { buildPipGroups, describePipFailures, installPipGroups } from './pythonPackages';
 import WebSocket from 'ws';
 import { getLogger } from '../../shared/utils/logger';
 
@@ -239,130 +237,64 @@ function postJson(
 // Voice Package Installation
 // ============================================================================
 
-function loadVoicePackages(): string[] {
-  try {
-    const data = readResourceFile('pip_requirements.json');
-    const config: PipRequirementsConfig = JSON.parse(data);
-    return config.voice ?? [];
-  } catch {
-    log.error('Failed to load voice package config from any known path');
-    return [];
+async function installVoicePackages(onProgress: (status: VoiceModelStatus) => void): Promise<boolean> {
+  const [pipCommand] = getPipCommandCandidates();
+  if (!pipCommand) {
+    log.error('[VoiceService] Cannot install voice packages: the Python runtime is not installed');
+    return false;
   }
-}
+  const groups = buildPipGroups({ includeLLM: false, includeOCR: false, includeVoice: true }, loadLangData());
+  const packageCount = groups.reduce((count, group) => count + group.requirements.length, 0);
 
-function loadQwen3Packages(): string[] {
-  try {
-    const data = readResourceFile('pip_requirements.json');
-    const config = JSON.parse(data) as Record<string, string[]>;
-    return config['qwen3-tts'] ?? [];
-  } catch {
-    log.error('Failed to load Qwen3 package config from any known path');
-    return [];
-  }
-}
+  const seenPackages = new Set<string>();
 
-function loadMlxSttPackages(): string[] {
-  try {
-    const data = readResourceFile('pip_requirements.json');
-    const config = JSON.parse(data) as Record<string, string[]>;
-    return config['mlx-stt'] ?? [];
-  } catch {
-    log.error('Failed to load mlx-stt package config from any known path');
-    return [];
-  }
-}
+  const processLine = (line: string): void => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
 
-function installVoicePackages(
-  onProgress: (status: VoiceModelStatus) => void,
-  includeQwen3 = false,
-  includeMlxStt = false,
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    const packages = [
-      ...loadVoicePackages(),
-      ...(includeQwen3 ? loadQwen3Packages() : []),
-      ...(includeMlxStt ? loadMlxSttPackages() : []),
-    ];
-    if (packages.length === 0) {
-      resolve(true);
-      return;
+    // Track progress via "Collecting" lines
+    const collectingMatch = trimmed.match(/^Collecting\s+(\S+)/i);
+    if (collectingMatch) {
+      const pkgName = collectingMatch[1].replace(/[>=<!].*$/, '');
+      seenPackages.add(pkgName.toLowerCase());
     }
 
-    const pipExecutable = getPipExecutablePath();
-    const pipArgs = isWindows
-      ? ['-m', 'pip', 'install', ...packages]
-      : ['install', ...packages];
-    const executable = isWindows ? getPythonExecutablePath() : pipExecutable;
-    const envPath = path.join(getResourcePath(), 'env');
+    const satisfiedMatch = trimmed.match(/^Requirement already satisfied:\s+(\S+)/i);
+    if (satisfiedMatch) {
+      const pkgName = satisfiedMatch[1].replace(/[>=<!].*$/, '');
+      seenPackages.add(pkgName.toLowerCase());
+    }
 
-    log.info('[VoiceService] Installing voice packages:', packages.join(', '));
+    // Emit progress — pip install is 0-50% of total
+    const pipProgress = Math.min(seenPackages.size / Math.max(packageCount, 1), 1);
+    onProgress({
+      sttDownloaded: false,
+      ttsDownloaded: false,
+      vadDownloaded: true,
+      downloading: true,
+      progress: pipProgress * 0.5,
+      statusMessage: trimmed,
+      sttModelName: DEFAULT_STT_MODEL_NAME,
+      ttsModelName: 'Kokoro-82M',
+    });
+  };
 
-    const pipProcess = spawn(executable, pipArgs, { cwd: envPath });
-
-    const seenPackages = new Set<string>();
-
-    const processLine = (line: string): void => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
-
-      // Track progress via "Collecting" lines
-      const collectingMatch = trimmed.match(/^Collecting\s+(\S+)/i);
-      if (collectingMatch) {
-        const pkgName = collectingMatch[1].replace(/[>=<!].*$/, '');
-        seenPackages.add(pkgName.toLowerCase());
-      }
-
-      const satisfiedMatch = trimmed.match(/^Requirement already satisfied:\s+(\S+)/i);
-      if (satisfiedMatch) {
-        const pkgName = satisfiedMatch[1].replace(/[>=<!].*$/, '');
-        seenPackages.add(pkgName.toLowerCase());
-      }
-
-      // Emit progress — pip install is 0-50% of total
-      const pipProgress = Math.min(seenPackages.size / Math.max(packages.length, 1), 1);
-      onProgress({
-        sttDownloaded: false,
-        ttsDownloaded: false,
-        vadDownloaded: true,
-        downloading: true,
-        progress: pipProgress * 0.5,
-        statusMessage: trimmed,
-        sttModelName: DEFAULT_STT_MODEL_NAME,
-        ttsModelName: 'Kokoro-82M',
-      });
-    };
-
-    let outputBuffer = '';
-
-    pipProcess.stdout.on('data', (data: Buffer) => {
-      const text = data.toString('utf8');
-      log.info('[VoiceService] pip:', text);
+  let outputBuffer = '';
+  const failures = await installPipGroups(pipCommand, groups, {
+    onOutput: (text, isError) => {
+      if (isError) return;
       outputBuffer += text;
       const lines = outputBuffer.split(/\r?\n/);
       outputBuffer = lines.pop() || '';
       for (const line of lines) processLine(line);
-    });
-
-    pipProcess.stderr.on('data', (data: Buffer) => {
-      log.error('[VoiceService] pip error:', data.toString());
-    });
-
-    pipProcess.on('close', (code) => {
-      if (outputBuffer.trim()) processLine(outputBuffer);
-      if (code === 0 || code === null) {
-        log.info('[VoiceService] Voice packages installed successfully');
-        resolve(true);
-      } else {
-        log.error('[VoiceService] pip install failed with code:', code);
-        resolve(false);
-      }
-    });
-
-    pipProcess.on('error', (err) => {
-      log.error('[VoiceService] Failed to spawn pip:', err);
-      resolve(false);
-    });
+    },
   });
+  if (failures.length > 0) {
+    log.error('[VoiceService] Voice packages failed:', describePipFailures(failures));
+    return false;
+  }
+  log.info('[VoiceService] Voice packages installed successfully');
+  return true;
 }
 
 // ============================================================================
@@ -440,17 +372,6 @@ async function checkModelStatus(language: string): Promise<VoiceModelStatus> {
   }
 
   return status;
-}
-
-async function isQwen3TtsEngine(language: string): Promise<boolean> {
-  try {
-    const ttsStatus = await fetchJson(withQuery(API_ENDPOINTS.voiceTtsStatus, { language }));
-    const modelName = String(ttsStatus.modelName ?? '');
-    return modelName.toLowerCase().includes('qwen3');
-  } catch (err) {
-    log.error("error", err);
-    return false;
-  }
 }
 
 function wait(ms: number): Promise<void> {
@@ -1072,12 +993,10 @@ export function setupVoiceIPC(): void {
       // Step 1: Check if voice packages are installed
       const initialStatus = await checkModelStatus(language);
       const needsPackageInstall = !initialStatus.sttDownloaded || !initialStatus.ttsDownloaded;
-      const includeQwen3 = !initialStatus.ttsDownloaded && await isQwen3TtsEngine(language);
-      const includeMlxStt = isAppleSilicon;
 
       if (needsPackageInstall) {
         // Install voice pip packages first
-        const pipSuccess = await installVoicePackages(emitProgress, includeQwen3, includeMlxStt);
+        const pipSuccess = await installVoicePackages(emitProgress);
         if (!pipSuccess) {
           emitProgress({
             sttDownloaded: false,

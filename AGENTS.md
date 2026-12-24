@@ -88,7 +88,7 @@ npm run build:extension  # ⚠️ macOS-only (uses sed -i '')
 
 ## NOTES
 - Single `package.json` for all targets — no monorepo. Vite multi-mode handles Electron vs Capacitor.
-- `package-lock.json` is gitignored; repo relies on npm without a tracked lockfile.
+- `package-lock.json` is tracked; install with `npm ci`. Regenerate it with npm 11 (`npx -y npm@11 install --package-lock-only`), npm 10 fails on this dependency tree.
 - Python backend bundled via `electron-builder` `extraResources` to `resources/root-of-app/`.
 - Python environment in dev is at `./dist-electron/env/`.
 - Python deps are declared in `src/root-of-app/pip_requirements.json` (grouped: core, ocr, llm, voice, qwen3-tts), not a standard `requirements.txt`.

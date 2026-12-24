@@ -12,12 +12,10 @@ import { spawn, exec, execSync, ChildProcess } from 'child_process';
 import { ipcMain, app, BrowserWindow } from 'electron';
 import * as tar from 'tar';
 import { IPC_CHANNELS, PYTHON_BACKEND_PORT, DEFAULT_RUNTIME_CATALOG_URL, LOG_PATTERN_PREFIX, LOG_PATTERN_VERSION } from '../../shared/constants';
-import type { InstallOptions, InstallerState, PipRequirementsConfig, PipProgress, RuntimeCatalog, RuntimeCatalogEntry } from '../../shared/types';
+import type { InstallOptions, InstallerState, PipProgress, RuntimeCatalog, RuntimeCatalogEntry } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/types';
 import {
   getResourcePath,
-  getAppPath,
-  getBundledDistElectronPath,
   getUserDataPath,
   getPythonExecutablePath,
   getPipExecutablePath,
@@ -28,9 +26,8 @@ import { hasSettingsFile, loadLangData, loadSettings } from './settings';
 import { getLanguageDataRoot } from './languageDataService';
 import { getCurrentWindow, getMainWindow } from './windowManager';
 import { getLogger, type LogLevel } from '../../shared/utils/logger';
-import { getLanguagePythonRequirementsForInstall } from '../../shared/languageFeatures';
-import { getPythonExecutableCandidates } from './pythonRuntimePaths';
-import { ensureLanguagePythonRequirementsInstalled } from './pythonRuntimeRequirements';
+import { getPythonExecutableCandidates, getRuntimeRootFromExecutable, type PipCommand } from './pythonRuntimePaths';
+import { buildPipGroups, describePipFailures, installPipGroups, isTorchAvailable, type PipGroup, type PythonModule } from './pythonPackages';
 import { probeMirrorCatalog } from './catalogMirrors';
 import { downloadFileWithProgress } from '../utils/downloadManager';
 
@@ -134,12 +131,11 @@ const quitTokenListeners = new Set<(token: string) => void>();
 let pendingCriticalError: string | null = null;
 let pendingStartupStatusMessage: string | null = null;
 let activePipProcess: ChildProcess | null = null;
+// Changes when an installation starts or is cancelled; older runs stop at their next step.
+let installRun = 0;
 let selectedPythonExecutablePath: string | null = null;
 const plannedBackendShutdowns = new WeakSet<ChildProcess>();
 let backendRestartAfterExit: ChildProcess | null = null;
-
-// Apple Silicon detection (local to avoid cross-service coupling)
-const isAppleSilicon = process.platform === 'darwin' && process.arch === 'arm64';
 
 const PACKAGE_SIZE_ESTIMATES_BYTES: Readonly<Record<string, number>> = {
   core: 500 * 1024 * 1024,
@@ -259,43 +255,6 @@ function setInstalledPythonVersion(version: string): void {
   }
 }
 
-function resolveResourceFilePath(...segments: string[]): string {
-  const appPath = getAppPath();
-  const candidatePaths = [
-    path.join(resPath, 'root-of-app', ...segments),
-    path.join(resPath, ...segments),
-    path.join(appPath, ...segments),
-    getBundledDistElectronPath(...segments),
-    path.join(resPath, '..', 'src', 'root-of-app', ...segments),
-  ];
-  for (const candidate of candidatePaths) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return candidatePaths[0];
-}
-
-export function readResourceFile(...segments: string[]): string {
-  const candidatePaths = [
-    resolveResourceFilePath(...segments),
-    getBundledDistElectronPath(...segments),
-    path.join(resPath, 'root-of-app', ...segments),
-    path.join(resPath, ...segments),
-    path.join(resPath, '..', 'src', 'root-of-app', ...segments),
-  ];
-
-  for (const candidatePath of candidatePaths) {
-    try {
-      return fs.readFileSync(candidatePath, 'utf-8');
-    } catch {
-      // Try the next packaged/development fallback.
-    }
-  }
-
-  return fs.readFileSync(candidatePaths[0], 'utf-8');
-}
-
 function resolveExternalResourceFilePath(...segments: string[]): string {
   const developmentCandidatePaths = app.isPackaged ? [] : [
     path.join(resPath, '..', 'src', 'root-of-app', ...segments),
@@ -330,15 +289,17 @@ function resolvePythonExecutablePath(): string {
   return getPythonExecutablePath();
 }
 
-function resolvePipExecutablePath(): string {
-  if (isWindows) {
-    const userDataExe = path.join(userDataPath, 'env', 'python.exe');
-    if (fs.existsSync(userDataExe)) return userDataExe;
-  } else {
-    const userDataPip = path.join(userDataPath, 'env', 'bin', 'pip3');
-    if (fs.existsSync(userDataPip)) return userDataPip;
-  }
-  return getPipExecutablePath();
+function getPipCommand(): PipCommand | null {
+  const userDataPip = isWindows
+    ? path.join(userDataPath, 'env', 'python.exe')
+    : path.join(userDataPath, 'env', 'bin', 'pip3');
+  const pipExecutable = fs.existsSync(userDataPip) ? userDataPip : getPipExecutablePath();
+  if (!fs.existsSync(pipExecutable)) return null;
+  return {
+    command: pipExecutable,
+    argsPrefix: isWindows ? ['-m', 'pip'] : [],
+    cwd: getRuntimeRootFromExecutable(pipExecutable),
+  };
 }
 
 // Getters
@@ -542,61 +503,6 @@ function handleInstallerFailure(message: string, options?: { detail?: string; em
   }
 }
 
-// Load pip requirements config
-function loadPipRequirementsConfig(): PipRequirementsConfig {
-  try {
-    const data = readResourceFile('pip_requirements.json');
-    return JSON.parse(data);
-  } catch (e) {
-    log.error('Failed to load pip requirements config:', e);
-    return {
-      core: [
-        'pip',
-        'uvicorn==0.41.0',
-        'fastapi==0.129.2',
-        'pydantic==2.12.5',
-        'beautifulsoup4==4.14.3',
-        'pillow==12.1.1',
-        'numpy==2.4.2',
-        'python-multipart==0.0.22',
-        'setuptools',
-        'wheel',
-        'websockets==16.0',
-      ],
-      ocr: [],
-      llm: ['torch==2.10.0', 'transformers==5.12.1', 'sentencepiece==0.2.1'],
-      voice: ['torch==2.10.0', 'torchaudio==2.10.0', 'faster_whisper==1.2.1', 'kokoro==0.9.4', 'soundfile==0.13.1', 'silero-vad', 'onnxruntime==1.24.2'],
-      'qwen3-tts': ['mlx==0.31.1', 'mlx-metal==0.31.1', 'mlx-lm==0.31.2', 'mlx-audio==0.4.4', 'transformers==5.12.1', 'tokenizers==0.22.1', 'huggingface-hub==1.21.0', 'soundfile==0.13.1'],
-      'mlx-stt': ['sentencepiece==0.2.1'],
-    };
-  }
-}
-
-// Build pip requirement list based on options
-function buildPipRequirementList(options: InstallOptions): string[] {
-  const config = loadPipRequirementsConfig();
-  const packages = [...config.core];
-  
-  if (options.includeOCR) {
-    packages.push(...config.ocr);
-  }
-  if (options.includeLLM) {
-    packages.push(...config.llm);
-  }
-  if (options.includeVoice && config.voice) {
-    packages.push(...config.voice);
-    if (config['qwen3-tts']) {
-      packages.push(...config['qwen3-tts']);
-    }
-    if (config['mlx-stt'] && isAppleSilicon) {
-      packages.push(...config['mlx-stt']);
-    }
-  }
-  packages.push(...getLanguagePythonRequirementsForInstall(loadLangData(), options));
-  
-  return packages;
-}
-
 function estimateRequiredBytes(options: InstallOptions): number {
   let total = PACKAGE_SIZE_ESTIMATES_BYTES.python + PACKAGE_SIZE_ESTIMATES_BYTES.core;
   if (options.includeOCR) total += PACKAGE_SIZE_ESTIMATES_BYTES.ocr;
@@ -630,10 +536,9 @@ async function checkDiskSpace(targetPath: string): Promise<number> {
   return Number.MAX_SAFE_INTEGER;
 }
 
-async function verifyPythonInstallation(options: InstallOptions): Promise<boolean> {
+/** Returns why the modules cannot be loaded, or null when they can. */
+async function findImportFailure(imports: string[]): Promise<string | null> {
   const pythonPath = resolvePythonExecutablePath();
-  const imports = ['fastapi', 'uvicorn'];
-  if (options.includeLLM) imports.push('torch', 'transformers');
 
   const script = imports.map(mod => `try:\n    import ${mod}\nexcept Exception as e:\n    print(f"FAIL:${mod}:{e}")`).join('\n');
 
@@ -645,9 +550,9 @@ async function verifyPythonInstallation(options: InstallOptions): Promise<boolea
     verifyProcess.on('close', (code) => {
       if (code !== 0 || output.includes('FAIL:')) {
         log.error('Installation verification failed:', output);
-        resolve(false);
+        resolve(output.match(/FAIL:(.*)/)?.[1].trim() || output.trim() || `exit ${code}`);
       } else {
-        resolve(true);
+        resolve(null);
       }
     });
   });
@@ -1071,8 +976,8 @@ function verifyPythonExecutable(pythonPath: string): Promise<boolean> {
  * run on every startup and only installs what's actually missing.
  */
 async function reconcileComponentPackages(): Promise<void> {
-  const pipExecutable = resolvePipExecutablePath();
-  if (!fs.existsSync(pipExecutable)) return;
+  const pipCommand = getPipCommand();
+  if (!pipCommand) return;
 
   const settings = loadSettings();
   const options: InstallOptions = {
@@ -1081,59 +986,29 @@ async function reconcileComponentPackages(): Promise<void> {
     includeVoice: settings.voiceEnabled ?? DEFAULT_SETTINGS.voiceEnabled,
   };
 
-  const packages = buildPipRequirementList(options);
-  if (packages.length === 0) return;
+  const groups = buildPipGroups(options, loadLangData());
 
-  log.info(`Reconciling ${packages.length} component packages...`);
+  log.info(`Reconciling component packages: ${groups.map((group) => group.module).join(', ')}`);
   // Emit INSTALL_STARTED so the install progress modal appears
   broadcastInstallEvent(IPC_CHANNELS.INSTALL_STARTED, options);
-  sendStatusUpdate(`Installing ${packages.length} component packages...`);
+  sendStatusUpdate('Installing component packages...');
 
-  const pipArgs = isWindows
-    ? ['-m', 'pip', 'install', ...packages]
-    : ['install', ...packages];
-
-  await new Promise<void>((resolve, reject) => {
-    const pipProcess = spawn(
-      isWindows ? resolvePythonExecutablePath() : pipExecutable,
-      pipArgs,
-      { cwd: envPath },
-    );
-    pipProcess.stdout.on('data', (data) => {
-      const line = data.toString().trim();
-      if (line) {
-        log.info(`reconcile pip: ${line}`);
-        sendStatusUpdate(line);
-      }
+  try {
+    const failures = await installPipGroups(pipCommand, groups, {
+      onOutput: (text, isError) => {
+        if (!isError && text.trim()) sendStatusUpdate(text.trim());
+      },
     });
-    pipProcess.stderr.on('data', (data) => {
-      const line = data.toString().trim();
-      if (line) {
-        log.warn(`reconcile pip: ${line}`);
-      }
-    });
-    pipProcess.on('error', reject);
-    pipProcess.on('close', (code) => {
-      if (code === 0 || code === null) {
-        log.info('Component package reconciliation complete');
-        sendStatusUpdate('Starting Python backend...');
-        // Signal completion so the install progress modal dismisses
-        broadcastInstallEvent(IPC_CHANNELS.SUCCESSFUL_INSTALL, true);
-        resolve();
-      } else {
-        reject(new Error(`Component reconciliation pip install exited ${code}`));
-      }
-    });
-  });
-
-  // Also reconcile language-level requirements for the active language
-  const language = settings.language;
-  if (language) {
-    try {
-      await ensureLanguagePythonRequirementsInstalled(language, loadLangData(), options);
-    } catch (e) {
-      log.warn(`Language requirement reconciliation failed for ${language}:`, e);
+    if (failures.length > 0) {
+      const message = describePipFailures(failures);
+      log.warn(message);
+      broadcastInstallEvent(IPC_CHANNELS.INSTALLER_NETWORK_ERROR, { message, detail: null });
     }
+  } finally {
+    sendStatusUpdate('Starting Python backend...');
+    // The backend starts whether or not every module could be installed, so the
+    // install progress modal has to be dismissed in both cases.
+    broadcastInstallEvent(IPC_CHANNELS.SUCCESSFUL_INSTALL, true);
   }
 }
 
@@ -1206,6 +1081,92 @@ export async function findPython(): Promise<boolean> {
   return false;
 }
 
+async function installPackages(
+  run: number,
+  groups: PipGroup[],
+  catalogEntry: RuntimeCatalogEntry,
+  catalogVersion: string,
+): Promise<void> {
+  const pipCommand = getPipCommand();
+  if (!pipCommand) throw new Error('The installed Python runtime does not contain pip');
+
+  const seenPackages = new Set<string>();
+  let pipOutputBuffer = '';
+
+  const processPipLines = (raw: string, isError: boolean): void => {
+    const cleaned = stripAnsi(raw);
+    // Buffer partial lines — pip can chunk output mid-line
+    pipOutputBuffer += cleaned;
+    const lines = pipOutputBuffer.split(/\r?\n/);
+    // Keep last element as buffer (may be incomplete)
+    pipOutputBuffer = lines.pop() || '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      // Skip pure progress bar lines (━, █, etc.)
+      if (/^[━╺╸█░▓▒─\s]+$/.test(trimmed)) continue;
+      // pip recommends its own update on stderr; that is not an error
+      if (trimmed.startsWith('[notice]')) continue;
+
+      if (isError) {
+        // Filter out pip's non-error stderr (e.g. deprecation warnings, "already satisfied" notices)
+        const lower = trimmed.toLowerCase();
+        if (lower.includes('warning') && !lower.includes('error')) {
+          sendStatusUpdate(trimmed);
+          continue;
+        }
+        sendStatusUpdate(`ERROR: ${trimmed}`);
+      } else {
+        sendStatusUpdate(trimmed);
+      }
+
+      const progress = parsePipLine(trimmed, seenPackages);
+      if (progress) {
+        sendPipProgress(progress);
+      }
+    }
+  };
+
+  const failures = await installPipGroups(pipCommand, groups, {
+    onOutput: processPipLines,
+    onProcess: (pipProcess) => { activePipProcess = pipProcess; },
+    isCancelled: () => run !== installRun,
+  });
+  if (run !== installRun) return;
+
+  const hasFailed = (module: PythonModule): boolean => failures.some((failure) => failure.module === module);
+  const verify = async (module: PythonModule, imports: string[]): Promise<void> => {
+    if (hasFailed(module) || !groups.some((group) => group.module === module)) return;
+    const reason = await findImportFailure(imports);
+    if (reason !== null) failures.push({ module, reason });
+  };
+  sendStatusUpdate('Verifying installation...');
+  await verify('core', ['fastapi', 'uvicorn']);
+  await verify('llm', ['torch', 'transformers']);
+  if (run !== installRun) return;
+  installInProgress = false;
+
+  if (hasFailed('core')) {
+    const reason = describePipFailures(failures);
+    log.error(reason);
+    handleInstallerFailure(reason, { emitNetworkError: true });
+    return;
+  }
+
+  log.info('Installation complete');
+  pythonSuccessInstall = true;
+  writeRuntimeReceipt(catalogEntry, catalogVersion);
+  setInstalledPythonVersion(app.getVersion());
+  sendStatusUpdate('Installation complete');
+  if (failures.length > 0) {
+    log.error(describePipFailures(failures));
+    broadcastInstallEvent(IPC_CHANNELS.INSTALLER_NETWORK_ERROR, { message: describePipFailures(failures), detail: null });
+  }
+  await pythonFound();
+}
+
 // Start Python installation
 export async function startPythonInstall(options: InstallOptions): Promise<void> {
   if (installInProgress) {
@@ -1224,6 +1185,7 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
     return;
   }
 
+  const run = ++installRun;
   pendingInstallOptions = options;
   waitingForInstallChoice = false;
   isFirstTimeSetup = false;
@@ -1245,8 +1207,8 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
 
   sendStatusUpdate('Resolving Python runtime...');
 
-  const pipRequirements = buildPipRequirementList(options);
-  log.info('Pip packages:', pipRequirements.join(', '));
+  const pipGroups = buildPipGroups(options, loadLangData());
+  log.info('Pip packages:', pipGroups.map((group) => `${group.module}: ${group.requirements.join(', ')}`).join('; '));
 
   // Fetch runtime catalog and resolve the target-specific archive entry
   let catalogEntry: RuntimeCatalogEntry;
@@ -1302,8 +1264,9 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
         const percent = progress.expectedBytes > 0
           ? Math.round(progress.progress * 100)
           : 0;
-        sendStatusUpdate(`Downloading Python... ${percent}%`);
+        if (run === installRun) sendStatusUpdate(`Downloading Python... ${percent}%`);
       });
+      if (run !== installRun) return;
 
       // Verify sha256 integrity
       const actualSha = computeSha256(downloadPath);
@@ -1323,106 +1286,27 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
     try {
       fs.mkdirSync(extractPath, { recursive: true });
       await extractFile(downloadPath, extractPath);
+      if (run !== installRun) return;
       selectedPythonExecutablePath = getUserDataPythonExecutablePath();
       sendStatusUpdate('Extraction complete, installing libraries...');
 
-      if (pipRequirements.length === 0) {
-        writeRuntimeReceipt(catalogEntry, catalogVersion);
-        installInProgress = false;
-        pythonSuccessInstall = true;
-        await pythonFound();
-        return;
-      }
-
-      const pipExecutable = resolvePipExecutablePath();
-      const pipArgs = isWindows ? ['-m', 'pip', 'install', ...pipRequirements] : ['install', ...pipRequirements];
-
-      const pipProcess = spawn(isWindows ? resolvePythonExecutablePath() : pipExecutable, pipArgs, {
-        cwd: envPath,
-      });
-      activePipProcess = pipProcess;
-
-      const seenPackages = new Set<string>();
-      let pipOutputBuffer = '';
-
-      const processPipLines = (raw: string, isError: boolean): void => {
-        const cleaned = stripAnsi(raw);
-        // Buffer partial lines — pip can chunk output mid-line
-        pipOutputBuffer += cleaned;
-        const lines = pipOutputBuffer.split(/\r?\n/);
-        // Keep last element as buffer (may be incomplete)
-        pipOutputBuffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-
-          // Skip pure progress bar lines (━, █, etc.)
-          if (/^[━╺╸█░▓▒─\s]+$/.test(trimmed)) continue;
-
-          if (isError) {
-            // Filter out pip's non-error stderr (e.g. deprecation warnings, "already satisfied" notices)
-            const lower = trimmed.toLowerCase();
-            if (lower.includes('warning') && !lower.includes('error')) {
-              sendStatusUpdate(trimmed);
-              continue;
-            }
-            sendStatusUpdate(`ERROR: ${trimmed}`);
-          } else {
-            sendStatusUpdate(trimmed);
-          }
-
-          const progress = parsePipLine(trimmed, seenPackages);
-          if (progress) {
-            sendPipProgress(progress);
-          }
-        }
-      };
-
-      pipProcess.stdout.on('data', (data) => {
-        log.info('pip:', data.toString());
-        processPipLines(data.toString(), false);
-      });
-
-      pipProcess.stderr.on('data', (data) => {
-        log.error('pip error:', data.toString());
-        processPipLines(data.toString(), true);
-      });
-
-      pipProcess.on('close', async (code) => {
-        activePipProcess = null;
-        installInProgress = false;
-        if (code === 0 || code === null) {
-          sendStatusUpdate('Verifying installation...');
-          const verified = await verifyPythonInstallation(options);
-          if (verified) {
-            log.info('Installation complete');
-            pythonSuccessInstall = true;
-            writeRuntimeReceipt(catalogEntry, catalogVersion);
-            setInstalledPythonVersion(app.getVersion());
-            sendStatusUpdate('Installation complete');
-            await pythonFound();
-          } else {
-            log.error('Installation verification failed');
-            waitingForInstallChoice = true;
-            sendStatusUpdate('ERROR: Installation verification failed');
-            getCurrentWindow()?.webContents.send(IPC_CHANNELS.INSTALLER_AWAITING_CHOICE);
-          }
-        } else {
-          log.error('pip install failed with code:', code);
-          waitingForInstallChoice = true;
-          sendStatusUpdate(`ERROR: pip exited with code ${code}`);
-          getCurrentWindow()?.webContents.send(IPC_CHANNELS.INSTALLER_AWAITING_CHOICE);
-        }
+      void installPackages(run, pipGroups, catalogEntry, catalogVersion).catch((error) => {
+        log.error('Package installation failed:', error);
+        handleInstallerFailure('Installation failed', {
+          detail: error instanceof Error ? error.message : 'Unknown error',
+          emitNetworkError: true,
+        });
       });
     } catch (error) {
       log.error('Extraction/installation failed:', error);
       handleInstallerFailure('Installation failed', {
         detail: error instanceof Error ? error.message : 'Unknown error',
+        emitNetworkError: true,
       });
     }
   } catch (error) {
     log.error('Download failed:', error);
+    if (run !== installRun) return;
     handleInstallerFailure('Download failed', {
       detail: error instanceof Error ? error.message : 'Unknown error',
       emitNetworkError: true,
@@ -1435,6 +1319,17 @@ export function terminatePythonBackend(): void {
   if (!pythonChildProcess) return;
   const processToTerminate = pythonChildProcess;
   plannedBackendShutdowns.add(processToTerminate);
+
+  if (isWindows) {
+    // The process is the command prompt that runs Python. Ending only that leaves
+    // Python running, and a restart would wait forever for it to close.
+    try {
+      execSync(`taskkill /PID ${processToTerminate.pid} /T /F`, { windowsHide: true });
+    } catch (e) {
+      log.warn('Failed to stop python:', e);
+    }
+    return;
+  }
 
   // Try graceful shutdown
   try {
@@ -1531,6 +1426,7 @@ export function setupPythonBackendIPC(): void {
   });
 
   ipcMain.on(IPC_CHANNELS.CANCEL_INSTALL, () => {
+    installRun += 1;
     if (activePipProcess) {
       activePipProcess.kill('SIGTERM');
       activePipProcess = null;
@@ -1551,6 +1447,7 @@ export function setupPythonBackendIPC(): void {
       inProgress: installInProgress,
       success: pythonSuccessInstall,
       options: pendingInstallOptions,
+      voiceUnavailable: !isTorchAvailable,
     } as InstallerState);
   });
 

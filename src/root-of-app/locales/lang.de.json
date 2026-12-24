@@ -1153,10 +1153,12 @@
           "Title": "mLearn Explain KI-Modul installieren"
         },
         "Reader": {
+          "LimitedOnIntelMac": "Auf Macs mit Intel-Prozessor kann Text in Bildern nicht für jede Sprache erkannt werden, weil ein Teil der Software dafür nicht mehr angeboten wird.",
           "Description": "Installiert OCR zum Lesen von Manga/Bildern. Deaktivieren, um ~2 GB Abhängigkeiten zu überspringen.",
           "Title": "mLearn Reader-Modul installieren"
         },
         "Voice": {
+          "UnavailableOnIntelMac": "Auf Macs mit Intel-Prozessor nicht verfügbar, weil die dafür nötige Sprachsoftware für sie nicht mehr angeboten wird.",
           "Description": "Installiert Spracherkennung, Text-to-Speech und Stimmklonen. Deaktivieren, um ~4 GB Abhängigkeiten zu überspringen.",
           "Title": "Sprach- und TTS-Modul installieren"
         }

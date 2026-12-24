@@ -5,6 +5,11 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 
+// Voice is left out on Intel Macs; these tests are about the computers that have it.
+vi.hoisted(() => {
+  if (process.platform === 'darwin') Object.defineProperty(process, 'arch', { value: 'arm64' });
+});
+
 const mockIpcListeners = new Map<string, ((...args: unknown[]) => void)[]>();
 
 vi.mock('electron', () => ({
@@ -36,6 +41,7 @@ const mockPlatformPaths = vi.hoisted(() => ({
   appPath: '/tmp/test-resources',
   pythonExecutablePath: '/tmp/test-resources/env/bin/python3',
   pipExecutablePath: '/tmp/test-resources/env/bin/pip',
+  isWindows: false,
 }));
 
 vi.mock('child_process', () => ({
@@ -59,7 +65,7 @@ vi.mock('../utils/platform', () => ({
   getRuntimeTarget: vi.fn(() => 'darwin-arm64'),
   getBundledDistElectronPath: vi.fn((...segments: string[]) => path.join(process.cwd(), 'src/root-of-app', ...segments)),
   isPackaged: false,
-  isWindows: false,
+  get isWindows() { return mockPlatformPaths.isWindows; },
 }));
 
 const mockGetCurrentWindow = vi.fn();
@@ -98,11 +104,6 @@ const mockGetLanguageDataRoot = vi.fn(() => '/tmp/test-userdata/language-data');
 
 vi.mock('./languageDataService', () => ({
   getLanguageDataRoot: mockGetLanguageDataRoot,
-}));
-
-const mockEnsureLanguagePythonRequirementsInstalled = vi.fn(async () => {});
-vi.mock('./pythonRuntimeRequirements', () => ({
-  ensureLanguagePythonRequirementsInstalled: mockEnsureLanguagePythonRequirementsInstalled,
 }));
 
 type MockReqCallbacks = Record<string, ((...args: unknown[]) => void)[]>;
@@ -242,6 +243,7 @@ describe('pythonBackend', () => {
       ocrEnabled: true,
       catalogMirrorDomain: 'cdn.kikan.net',
     });
+    mockPlatformPaths.isWindows = false;
     mockPlatformPaths.resourcePath = '/tmp/test-resources';
     mockPlatformPaths.appPath = '/tmp/test-resources';
     mockPlatformPaths.pythonExecutablePath = '/tmp/test-resources/env/bin/python3';
@@ -282,7 +284,6 @@ describe('pythonBackend', () => {
         killed: false,
       };
     });
-    mockEnsureLanguagePythonRequirementsInstalled.mockResolvedValue(undefined);
 
     mod = await import('./pythonBackend');
   });
@@ -327,8 +328,13 @@ describe('pythonBackend', () => {
   });
 
   describe('pip requirements', () => {
+    let readResourceFile: typeof import('./pythonRuntimePaths').readResourceFile;
+    beforeEach(async () => {
+      ({ readResourceFile } = await import('./pythonRuntimePaths'));
+    });
+
     it('keeps core backend requirements free of language-specific tokenizer packages', () => {
-      const requirements = JSON.parse(mod.readResourceFile('pip_requirements.json')) as {
+      const requirements = JSON.parse(readResourceFile('pip_requirements.json')) as {
         core: string[];
       };
 
@@ -341,7 +347,7 @@ describe('pythonBackend', () => {
     });
 
     it('keeps base OCR requirements free of concrete language OCR engines', () => {
-      const requirements = JSON.parse(mod.readResourceFile('pip_requirements.json')) as {
+      const requirements = JSON.parse(readResourceFile('pip_requirements.json')) as {
         ocr: string[];
       };
 
@@ -394,7 +400,9 @@ describe('pythonBackend', () => {
       mockSpawn.mockReturnValue({
         stdout: { on: vi.fn() },
         stderr: { on: vi.fn() },
-        on: vi.fn(),
+        on: vi.fn((event: string, handler: (code: number) => void) => {
+          if (event === 'close') handler(0);
+        }),
         kill: vi.fn(),
         killed: false,
       });
@@ -402,9 +410,9 @@ describe('pythonBackend', () => {
       await mod.startPythonInstall({ includeLLM: false, includeOCR: true, includeVoice: false });
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      const pipInstallCall = mockSpawn.mock.calls.find((call) => (
+      const pipInstallCall = mockSpawn.mock.calls.filter((call) => (
         Array.isArray(call[1]) && call[1][0] === 'install'
-      ));
+      )).at(-1);
       expect(pipInstallCall?.[1]).toEqual(expect.arrayContaining([
         'ja-ocr-engine',
         'ja-ocr-runtime',
@@ -882,6 +890,35 @@ describe('pythonBackend', () => {
       expect(webContents.send).toHaveBeenCalledWith('server-load', 'Python server running');
     });
 
+    it('closes the progress window and starts the backend when a module cannot be installed at start', async () => {
+      const envBin = '/tmp/test-userdata/env/bin';
+      fs.mkdirSync(envBin, { recursive: true });
+      fs.writeFileSync(path.join(envBin, 'python3'), '');
+      fs.writeFileSync(path.join(envBin, 'pip3'), '');
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockSpawn.mockImplementation((cmd: string, args: string[]) => ({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number) => void) => {
+          if (event === 'close' && cmd !== '/bin/sh') handler(args.some((arg) => arg.startsWith('kokoro')) ? 1 : 0);
+        }),
+        kill: vi.fn(),
+        killed: false,
+      }));
+
+      await mod.findPython();
+
+      const channels = mockWebContents.send.mock.calls.map((call) => call[0]);
+      expect(channels).toContain('install-started');
+      expect(mockWebContents.send).toHaveBeenCalledWith('installer-network-error', {
+        message: 'Voice & TTS support could not be installed: pip exited with code 1',
+        detail: null,
+      });
+      expect(channels.lastIndexOf('successful-install')).toBeGreaterThan(channels.indexOf('install-started'));
+      expect(mockSpawn.mock.calls.some((call) => call[0] === '/bin/sh')).toBe(true);
+    });
+
     it('sends INSTALLER_AWAITING_CHOICE when python not found', async () => {
       vi.spyOn(process, 'cwd').mockReturnValue(path.join(tempDir.tmpDir, 'repo-without-runtime'));
       const mockWebContents = { send: vi.fn() };
@@ -990,6 +1027,12 @@ describe('pythonBackend', () => {
     });
 
     it('does nothing when install is already in progress', async () => {
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
       const mockWebContents = { send: vi.fn() };
       mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
 
@@ -1079,7 +1122,9 @@ describe('pythonBackend', () => {
       mockSpawn.mockReturnValue({
         stdout: { on: vi.fn() },
         stderr: { on: vi.fn() },
-        on: vi.fn(),
+        on: vi.fn((event: string, handler: (code: number) => void) => {
+          if (event === 'close') handler(0);
+        }),
         kill: vi.fn(),
         killed: false,
       });
@@ -1087,9 +1132,9 @@ describe('pythonBackend', () => {
       await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: true });
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      const pipInstallCall = mockSpawn.mock.calls.find((call) => (
+      const pipInstallCall = mockSpawn.mock.calls.filter((call) => (
         Array.isArray(call[1]) && call[1][0] === 'install'
-      ));
+      )).at(-1);
       expect(pipInstallCall?.[1]).toEqual(expect.arrayContaining([
         // kokoro is version-pinned in pip_requirements.json — match the name, not the pin
         expect.stringMatching(/^kokoro(==|$)/),
@@ -1151,6 +1196,108 @@ describe('pythonBackend', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(mockSpawn.mock.calls.some((call) => call[0] === '/bin/sh')).toBe(true);
+    });
+
+    it('sends the reason before returning to the module choice when the installation fails', async () => {
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
+      mockSpawn.mockReturnValue({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn((_event: string, handler: (data: Buffer) => void) => handler(Buffer.from('[notice] A new release of pip is available\nERROR: No matching distribution found for fastapi\n'))) },
+        on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close') handler(1); }),
+        kill: vi.fn(),
+        killed: false,
+      });
+
+      await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: false });
+
+      await vi.waitFor(() => {
+        const channels = mockWebContents.send.mock.calls.map((call) => call[0]);
+        expect(channels.indexOf('installer-network-error')).toBeGreaterThan(-1);
+        expect(channels.indexOf('installer-awaiting-choice')).toBeGreaterThan(channels.indexOf('installer-network-error'));
+      });
+      expect(mockWebContents.send).toHaveBeenCalledWith('installer-network-error', {
+        message: 'Python backend could not be installed: No matching distribution found for fastapi',
+        detail: null,
+      });
+      expect(mockWebContents.send).not.toHaveBeenCalledWith('server-status-update', expect.stringContaining('[notice]'));
+    });
+
+    it('goes on without the AI module when its packages are installed but cannot be loaded', async () => {
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
+      mockSpawn.mockImplementation((cmd: string, args: string[]) => ({
+        stdout: { on: vi.fn((_event: string, handler: (data: Buffer) => void) => {
+          if (args[0] === '-c' && args[1].includes('import torch')) handler(Buffer.from('FAIL:torch:[WinError 126] c10.dll\n'));
+        }) },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close' && cmd !== '/bin/sh') handler(0); }),
+        kill: vi.fn(),
+        killed: false,
+      }));
+
+      await mod.startPythonInstall({ includeLLM: true, includeOCR: false, includeVoice: false });
+
+      await vi.waitFor(() => expect(mockSpawn.mock.calls.some((call) => call[0] === '/bin/sh')).toBe(true));
+      expect(mockWebContents.send).toHaveBeenCalledWith('installer-network-error', {
+        message: 'Local language model support could not be installed: torch:[WinError 126] c10.dll',
+        detail: null,
+      });
+      expect(mockWebContents.send).not.toHaveBeenCalledWith('installer-awaiting-choice');
+    });
+
+    it('does not report a cancelled installation as a failed one', async () => {
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
+      let pipClose: ((code: number | null) => void) | undefined;
+      mockSpawn.mockReturnValue({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number | null) => void) => { if (event === 'close') pipClose = handler; }),
+        kill: vi.fn(),
+        killed: false,
+      });
+      mod.setupPythonBackendIPC();
+      await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: false });
+
+      mockIpcListeners.get('cancel-install')?.at(-1)?.({});
+      pipClose?.(null);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockSpawn).toHaveBeenCalledOnce();
+      expect(mockWebContents.send.mock.calls.map((call) => call[0])).not.toContain('installer-network-error');
+    });
+
+    it('does not go on with the installation when it was cancelled during the download', async () => {
+      mod.setupPythonBackendIPC();
+      const download = mockDownloadFileWithProgress.getMockImplementation()!;
+      mockDownloadFileWithProgress.mockImplementationOnce(async (...args) => {
+        await download(...args);
+        mockIpcListeners.get('cancel-install')?.at(-1)?.({});
+      });
+
+      await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: false });
+
+      expect(mockTarExtract).not.toHaveBeenCalled();
+      expect(mockSpawn).not.toHaveBeenCalled();
     });
 
     it('verifies a freshly installed per-user runtime instead of a previously selected dev runtime', async () => {
@@ -1375,6 +1522,31 @@ describe('pythonBackend', () => {
   });
 
   describe('terminatePythonBackend', () => {
+    it('stops Python itself on Windows, not only the command prompt it runs in', async () => {
+      mockPlatformPaths.isWindows = true;
+      vi.resetModules();
+      mod = await import('./pythonBackend');
+      const pythonPath = path.join('/tmp/test-userdata', 'env', 'python.exe');
+      fs.mkdirSync(path.dirname(pythonPath), { recursive: true });
+      fs.writeFileSync(pythonPath, '');
+      mockSpawn.mockReturnValue({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close') handler(0); }),
+        kill: vi.fn(),
+        killed: false,
+      });
+      const commandPrompt = { pid: 4242, exitCode: null, stdout: { on: vi.fn() }, stderr: { on: vi.fn() }, on: vi.fn(), kill: vi.fn(), killed: false };
+      mockExec.mockReturnValue(commandPrompt);
+      mockHttpRequest.mockReturnValue(createMockHttpReq());
+      await mod.findPython();
+
+      mod.terminatePythonBackend();
+
+      expect(mockExecSync).toHaveBeenCalledWith('taskkill /PID 4242 /T /F', { windowsHide: true });
+      expect(commandPrompt.kill).not.toHaveBeenCalled();
+    });
+
     it('does nothing when no process running', () => {
       expect(() => mod.terminatePythonBackend()).not.toThrow();
     });

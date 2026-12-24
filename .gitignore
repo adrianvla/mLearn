@@ -18,7 +18,6 @@ scripts/language-data/source/root-of-app/dictionaries/
 .worktrees/
 __pycache__
 scripts/scrapeGrammar.js
-package-lock.json
 website/.env.local
 website
 

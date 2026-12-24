@@ -765,6 +765,11 @@ describe('languageDataService', () => {
         },
         assets: [
           {
+            id: 'linguistic-graph',
+            path: 'languages/zz.graph.json',
+            required: false,
+          },
+          {
             id: 'language-metadata',
             path: 'languages/zz.json',
             required: true,

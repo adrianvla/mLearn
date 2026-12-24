@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import path from 'path';
 import { createTempDir } from '../../../test/helpers/tempDir';
 import type { TempDir } from '../../../test/helpers/tempDir';
 import type { VoiceModelStatus } from '../../shared/types';
+
+// Voice is left out on Intel Macs; these tests are about the computers that have it.
+vi.hoisted(() => {
+  if (process.platform === 'darwin') Object.defineProperty(process, 'arch', { value: 'arm64' });
+});
 
 const handleHandlers = new Map<string, (...args: unknown[]) => unknown>();
 const onHandlers = new Map<string, (...args: unknown[]) => void>();
@@ -79,6 +85,7 @@ vi.mock('https', () => ({
   request: (...args: unknown[]) => httpsRequestFn(...args),
 }));
 
+const PIP_PATH = path.join('/user-data', 'env', 'bin', 'pip3');
 const existsSyncFn = vi.fn();
 const readFileSyncFn = vi.fn();
 const writeFileSyncFn = vi.fn();
@@ -88,9 +95,11 @@ const unlinkSyncFn = vi.fn();
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
+  const existsSync = (...args: unknown[]) => existsSyncFn(...args);
   return {
     ...actual,
-    existsSync: (...args: unknown[]) => existsSyncFn(...args),
+    default: { ...actual, existsSync },
+    existsSync,
     readFileSync: (...args: unknown[]) => readFileSyncFn(...args),
     writeFileSync: (...args: unknown[]) => writeFileSyncFn(...args),
     mkdirSync: (...args: unknown[]) => mkdirSyncFn(...args),
@@ -119,13 +128,10 @@ vi.mock('./pythonBackend', () => ({
       }
     };
   },
-  readResourceFile: (...segments: string[]) => {
-    const path = segments.join('/');
-    if (path.includes('pip_requirements')) {
-      return JSON.stringify(mockPipRequirements);
-    }
-    return '';
-  },
+}));
+vi.mock('./pythonRuntimePaths', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./pythonRuntimePaths')>(),
+  readResourceFile: () => JSON.stringify({ core: [], ocr: [], llm: [], ...mockPipRequirements }),
 }));
 
 type SpawnEventCallback = (...args: unknown[]) => void;
@@ -157,12 +163,14 @@ vi.mock('child_process', () => ({
 vi.mock('../utils/platform', () => ({
   getAppPath: vi.fn(() => '/app'),
   getResourcePath: vi.fn(() => '/resources'),
+  getUserDataPath: vi.fn(() => '/user-data'),
   getPipExecutablePath: vi.fn(() => '/env/bin/pip'),
   getPythonExecutablePath: vi.fn(() => '/env/bin/python'),
   getBundledDistElectronPath: vi.fn((...segments: string[]) => ['/dist-electron', ...segments].join('/')),
   isLinux: false,
   isMac: false,
   isWindows: false,
+  isPackaged: true,
 }));
 
 const loadSettingsFn = vi.fn();
@@ -991,6 +999,7 @@ describe('VOICE_MODEL_DOWNLOAD handler', () => {
     });
     existsSyncFn.mockReturnValue(true);
 
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1076,6 +1085,7 @@ describe('VOICE_MODEL_DOWNLOAD handler', () => {
     });
     existsSyncFn.mockReturnValue(true);
 
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1085,7 +1095,7 @@ describe('VOICE_MODEL_DOWNLOAD handler', () => {
     await handlerPromise;
 
     expect(spawnFn).toHaveBeenCalledWith(
-      '/env/bin/pip',
+      PIP_PATH,
       expect.arrayContaining(['install', 'faster-whisper', 'qwen3-tts-package']),
       expect.any(Object),
     );
@@ -1387,6 +1397,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
       },
     }));
 
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1396,7 +1407,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
     mockChildProcess._emit('close', 1);
     await handlerPromise;
 
-    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === '/env/bin/pip');
+    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === PIP_PATH);
     expect(spawnCall).toBeTruthy();
     const spawnArgs = spawnCall?.[1] as string[];
 
@@ -1421,6 +1432,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
       },
     }));
 
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1429,7 +1441,7 @@ describe('MLX STT conditional install — loadMlxSttPackages via VOICE_MODEL_DOW
     mockChildProcess._emit('close', 1);
     await handlerPromise;
 
-    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === '/env/bin/pip');
+    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === PIP_PATH);
     expect(spawnCall).toBeTruthy();
     const spawnArgs = spawnCall?.[1] as string[];
     expect(spawnArgs).not.toContain('sentencepiece>=0.2.0');
@@ -1452,6 +1464,7 @@ describe('installVoicePackages — includeMlxStt flag controls mlx-stt inclusion
       },
     }));
 
+    existsSyncFn.mockImplementation((candidate: string) => candidate === PIP_PATH);
     const mockChildProcess = new MockChildProcess();
     spawnFn.mockReturnValue(mockChildProcess);
 
@@ -1460,7 +1473,7 @@ describe('installVoicePackages — includeMlxStt flag controls mlx-stt inclusion
     mockChildProcess._emit('close', 1);
     await handlerPromise;
 
-    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === '/env/bin/pip');
+    const spawnCall = spawnFn.mock.calls.find((c) => (c[0] as string) === PIP_PATH);
     expect(spawnCall).toBeTruthy();
     const spawnArgs = spawnCall?.[1] as string[];
 
