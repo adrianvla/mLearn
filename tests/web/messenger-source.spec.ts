@@ -79,7 +79,7 @@ test('Home releases Messenger status polling without cancelling the native gener
 });
 
 for (const loss of ['admission', 'owner validation', 'history validation'] as const) {
-for (const action of ['Stop', 'Close', 'Close pending', 'source replacement', 'reopen'] as const) {
+for (const action of ['Stop', 'Close', 'Close pending', 'source replacement', 'reopen', 'late reopen'] as const) {
 test(`${action} after a lost explanation ${loss} receipt cancels the same native request @messenger @inspector`, async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
@@ -96,6 +96,11 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
   let lost = false;
   const attempts: unknown[] = [];
   const lossEvents = new EventEmitter();
+  // A late reopen asks for the settings before the stop is known and gets them after it.
+  let reopening = false;
+  let settingsAsked = () => {}, stopSeen = () => {};
+  const asked = new Promise<void>(resolve => { settingsAsked = resolve; });
+  const stopped = new Promise<void>(resolve => { stopSeen = resolve; });
   async function loseReceipt(route: Route) {
     if (action === 'Close pending') {
       const released = once(lossEvents, 'released', { signal: AbortSignal.timeout(5000) });
@@ -124,6 +129,15 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
         && command.conversationId === explanationOwner)) {
       await route.fetch();
       await loseReceipt(route);
+    } else if (reopening && command?.action === 'read_provider_settings') {
+      settingsAsked();
+      await stopped;
+      await route.continue();
+    } else if (action === 'late reopen' && command?.action === 'cancel_generation') {
+      const response = await route.fetch();
+      await asked;
+      await route.fulfill({ response });
+      stopSeen();
     } else await route.continue();
   });
   const started = nativeCore.nextProviderStart();
@@ -146,7 +160,8 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
     await explanation.getByRole('button', { name: 'Provider settings', exact: true }).click();
   } else {
     await explanation.getByRole('button', { name: 'Close', exact: true }).click();
-    if (action === 'reopen')
+    reopening = action === 'late reopen';
+    if (action === 'reopen' || action === 'late reopen')
       await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
   }
   await closed;
@@ -156,7 +171,7 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
   expect(saved).toMatchObject({ type: 'conversation', result: { kind: 'generation', generation: { status: 'cancelled' } } });
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
-  if (action === 'Stop' || action === 'reopen')
+  if (action === 'Stop' || action === 'reopen' || action === 'late reopen')
     await expect(explanation.getByText(/^This explanation was stopped\./)).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(2);
 });

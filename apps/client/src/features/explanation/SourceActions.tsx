@@ -268,7 +268,8 @@ export function SourceActions({ client, source, tone = 'content', explanationDis
   function changeOpen(value: boolean) {
     setOpen(value);
     if (value) {
-      if (!generation && !active.current) {
+      // The settings were read before this, and the explanation may have stopped meanwhile.
+      if (!generation && !displayed.current?.generation && !active.current) {
         const flight = uncertain.current;
         if (flight?.sourceIdentity === sourceIdentity) {
           if (flight.cancelled) {
