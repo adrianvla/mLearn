@@ -57,6 +57,15 @@ test('the Progress bar divides every answer its percentage counts, whichever pag
   expect(await results.innerText()).toBe(shown);
 });
 
+test('Progress without an answer leads to Review @knowledge @review', async ({ page, nativeCore }) => {
+  void nativeCore;
+  await page.goto('/knowledge');
+  await page.getByRole('button', { name: 'Progress', exact: true }).click();
+  await expect(page.getByText('No answers yet.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Start Review', exact: true }).click();
+  await expect(page).toHaveURL(/\/review/);
+});
+
 test('Storage lists budgeted categories and never offers to shorten the history @settings', async ({ page, nativeCore }) => {
   await nativeCore.invoke('seed_review_history', {});
   await page.goto('/settings?section=storage');

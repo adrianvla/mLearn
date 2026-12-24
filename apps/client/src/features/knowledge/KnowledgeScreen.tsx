@@ -42,6 +42,7 @@ export function KnowledgeScreen() {
   const [languagesLoaded, setLanguagesLoaded] = useState(false);
   const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
   const appliedRoutePackage = useRef(params.packageId);
+  const openReview = () => router.push({ pathname: '/review', params: packageId ? { packageId } : {} });
   // Progress may cover every language; Words always shows one.
   const [everyLanguage, setEveryLanguage] = useState(false);
   const [search, setSearch] = useState('');
@@ -329,8 +330,8 @@ export function KnowledgeScreen() {
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : progress ? <>{bodyControls}
-      {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} />
-        : page && description ? <ProgressView client={host.client} compact={compact}
+      {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} />
+        : page && description ? <ProgressView client={host.client} compact={compact} onReview={openReview}
           language={{ query: collectionQuery, narrowed, capabilities: description.abilities }} />
         : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>Loading progress…</Text></View> : null)}
           {preparationNotice}</>}

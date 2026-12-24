@@ -50,8 +50,10 @@ function Stat({ value, label }: { readonly value: string; readonly label: string
   </View>;
 }
 
-export function ProgressView({ client, language, compact }: {
+export function ProgressView({ client, language, compact, onReview }: {
   readonly client: RuntimeClient;
+  /** Where answers come from, offered while there are none. */
+  readonly onReview: () => void;
   readonly language: ProgressLanguage | null;
   readonly compact: boolean;
 }) {
@@ -108,7 +110,10 @@ export function ProgressView({ client, language, compact }: {
         </View>
       </View>)}
       {!page.items.length ? <View style={styles.notice}>
-        <Text>{language && (language.narrowed || capability) ? 'No answers match this view.' : 'No answers yet.'}</Text>
+        {language && (language.narrowed || capability) ? <Text>No answers match this view.</Text> : <Row>
+          <Text>No answers yet.</Text>
+          <Button label="Start Review" size="compact" variant="secondary" onPress={onReview} />
+        </Row>}
       </View> : null}
       {after !== null || page.next !== null ? <View style={styles.notice}><Row>
         <Button label="First page" size="compact" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
