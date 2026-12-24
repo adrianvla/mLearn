@@ -79,7 +79,7 @@
     "concurrently": "^9.2.3",
     "cross-env": "^7.0.3",
     "electron": "^42.3.0",
-    "electron-builder": "^26.8.1",
+    "electron-builder": "^26.16.1",
     "esbuild-plugin-solid": "^0.6.0",
     "fake-indexeddb": "^6.2.5",
     "happy-dom": "^20.9.0",
