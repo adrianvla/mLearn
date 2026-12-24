@@ -20,8 +20,8 @@ mod events;
 mod exchange;
 mod exchange_read;
 mod exchange_settings;
-pub mod managed;
 mod imported;
+pub mod managed;
 mod material;
 mod material_bulk;
 mod material_generation;
@@ -53,20 +53,20 @@ mod speech;
 mod storage_usage;
 mod view_preferences;
 mod watch;
-pub use imported::{OUTSIDE, review_key};
 pub use backup::{check_copy, complete_copy};
-pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
+pub use devices::{device_messages, DeviceCursor, EntryKind, JournalEntry};
 pub use events::Clock;
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
+pub use imported::{review_key, OUTSIDE};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 45;
+const SCHEMA: u32 = 46;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

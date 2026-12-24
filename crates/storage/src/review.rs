@@ -206,7 +206,7 @@ impl ProfileStore {
             | ReviewMode::AuthoredPractice { .. } => Some(count),
             ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
         };
-        review_admission::next(&tx, &mut session, None)?;
+        review_admission::next(&tx, &mut session, None, now)?;
         let result = commit(&tx, &command, &session)?;
         tx.commit()?;
         Ok(result)

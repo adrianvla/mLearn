@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import type { ReviewEncounter, ReviewEncounterId, Timing } from '@mlearn/contracts';
 
 interface Watch { readonly id: ReviewEncounterId; readonly shown: number | null; readonly answered: number | null }
 
-/** How long the open card has been on screen, and when its answer was shown. Nothing after a pause, for an earlier
- * answer or for a card that was open before: that time is not known. */
+/** How long the open card has been on screen, and when its answer was shown. Nothing after a pause or a moment away,
+ * for an earlier answer or for a card that was open before: that time is not known. */
 export function useAnswerTime(encounter: ReviewEncounter | null, active: boolean) {
   const watch = useRef<Watch | null>(null);
   const id = encounter?.id ?? null;
@@ -18,6 +19,12 @@ export function useAnswerTime(encounter: ReviewEncounter | null, active: boolean
     else if (!running) watch.current = { id, shown: answered ? null : now, answered: null };
     else if (answered && running.answered === null) watch.current = { ...running, answered: now };
   }, [id, answered, known]);
+  useEffect(() => {
+    const away = AppState.addEventListener('change', state => {
+      if (state !== 'active' && watch.current) watch.current = { ...watch.current, shown: null };
+    });
+    return () => away.remove();
+  }, []);
   return useCallback((of: ReviewEncounterId): Timing | null => {
     const { id: open, shown, answered: at } = watch.current ?? {};
     if (open !== of || shown == null || at == null) return null;

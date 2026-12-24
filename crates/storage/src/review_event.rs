@@ -1,8 +1,8 @@
 //! Review answers in the learner's history. The first answer stays; taking it back and
 //! correcting it are events of their own.
 use crate::{
-    events::{record, Clock, Names},
     StorageError,
+    events::{Clock, Names, record},
 };
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
@@ -20,8 +20,37 @@ pub(crate) struct Writing<'a> {
     pub now: i64,
 }
 
-fn answer_id(session: &ReviewSessionId, encounter: &ReviewEncounterId) -> EventId {
-    EventId::of("review", &[&session.0, &encounter.0])
+/// The answer to a card. The name of the installation is part of it: a restored device can open
+/// the same card again, and its answer is another one.
+fn new_answer_id(
+    db: &Connection,
+    session: &ReviewSessionId,
+    encounter: &ReviewEncounterId,
+) -> Result<EventId, StorageError> {
+    let here: String = db.query_row("SELECT name FROM here", [], |r| r.get(0))?;
+    Ok(EventId::of("review", &[&here, &session.0, &encounter.0]))
+}
+
+fn answer_id(db: &Connection, encounter: &ReviewEncounterId) -> Result<EventId, StorageError> {
+    let id: String = db.query_row(
+        "SELECT answer FROM review_encounters WHERE id=?1 AND answer IS NOT NULL",
+        [&encounter.0],
+        |r| r.get(0),
+    )?;
+    Ok(EventId::parse(&id)?)
+}
+
+/// What the card was like when its answer was shown.
+fn before(db: &Connection, encounter: &ReviewEncounter) -> Result<ReviewConditions, StorageError> {
+    let kept: Option<String> = db.query_row(
+        "SELECT before FROM review_encounters WHERE id=?1",
+        [&encounter.id.0],
+        |r| r.get(0),
+    )?;
+    Ok(match kept {
+        Some(kept) => serde_json::from_str(&kept)?,
+        None => encounter.conditions.clone(),
+    })
 }
 
 fn text(value: &str) -> Shown {
@@ -41,21 +70,26 @@ fn releases(admission: &ReviewAdmission) -> Releases {
 }
 
 /// What each part of an answer is worth: the package's verdict if it checked the answer, and
-/// otherwise the learner's own rating.
+/// otherwise the learner's own rating. Who corrects a slip, such as a typing mistake, knows better.
 fn verdict(
     encounter: &ReviewEncounter,
     target: &ReviewTarget,
     grade: &ReviewGrade,
+    correcting: bool,
 ) -> Result<(Got, Judge), StorageError> {
-    let Some(capture) = &encounter.capture else {
-        let got = match grade.quality {
-            Some(AttemptQuality::Fluent) => Got::Right,
-            Some(AttemptQuality::Struggled) => Got::Shaky,
-            Some(AttemptQuality::Missed) => Got::Wrong,
-            None => Got::Skip,
-        };
-        return Ok((got, Judge::Learner));
+    let own = match grade.quality {
+        Some(AttemptQuality::Fluent) => Got::Right,
+        Some(AttemptQuality::Struggled) => Got::Shaky,
+        Some(AttemptQuality::Missed) => Got::Wrong,
+        None => Got::Skip,
     };
+    let own = (own, Judge::Learner);
+    let Some(capture) = &encounter.capture else {
+        return Ok(own);
+    };
+    if correcting && grade.quality.is_some() {
+        return Ok(own);
+    }
     let parts = capture.feedback.iter().flat_map(|result| &result.parts);
     let part = parts
         .filter(|part| part.id == target.id)
@@ -103,6 +137,7 @@ struct Judged {
 fn judged(
     encounter: &ReviewEncounter,
     response: &ReviewResponse,
+    correcting: bool,
 ) -> Result<Vec<Judged>, StorageError> {
     let targets = encounter.targets.iter();
     targets
@@ -111,7 +146,7 @@ fn judged(
             let grade = grades
                 .find(|grade| grade.target_id == target.id)
                 .ok_or_else(|| StorageError::Invalid("Missing Review target grade".into()))?;
-            let (got, judge) = verdict(encounter, target, grade)?;
+            let (got, judge) = verdict(encounter, target, grade, correcting)?;
             Ok(Judged {
                 need: need(target),
                 got,
@@ -124,10 +159,10 @@ fn judged(
 }
 
 /// The help that was there before the answer, and how much of the answer it gave away.
-fn aid(encounter: &ReviewEncounter) -> Vec<Aid> {
+fn aid(encounter: &ReviewEncounter, before: &ReviewConditions) -> Vec<Aid> {
     let conditions = match &encounter.capture {
         Some(capture) => &capture.conditions,
-        None => &encounter.conditions,
+        None => before,
     };
     let mut help: Vec<_> = conditions
         .assistance
@@ -190,16 +225,18 @@ impl Writing<'_> {
         response: &ReviewResponse,
         admission: &ReviewAdmission,
     ) -> Result<EventId, StorageError> {
-        let parts = judged(encounter, response)?.into_iter().map(|part| Part {
-            need: part.need,
-            got: part.got,
-            judge: part.judge,
-            how: Some(part.how),
-            free: false,
-            ms: None,
-            resp: None,
-            raw: Some(part.raw),
-        });
+        let parts = judged(encounter, response, false)?
+            .into_iter()
+            .map(|part| Part {
+                need: part.need,
+                got: part.got,
+                judge: part.judge,
+                how: Some(part.how),
+                free: false,
+                ms: None,
+                resp: None,
+                raw: Some(part.raw),
+            });
         let parts: Vec<_> = parts.collect();
         let at = match session.mode {
             ReviewMode::Continuous | ReviewMode::Finite { .. } => "review",
@@ -224,6 +261,7 @@ impl Writing<'_> {
                 item: material.0.clone(),
                 question: admission.probe.id.clone(),
             });
+        let help = aid(encounter, &before(self.db, encounter)?);
         let make = |stamp| {
             Event::Answer(Answer {
                 origin: Origin::Device(stamp),
@@ -232,7 +270,7 @@ impl Writing<'_> {
                 task: Some(admission.probe.id.clone()),
                 session: Some(session.id.0.clone()),
                 cue: vec![cue],
-                aid: Some(aid(encounter)),
+                aid: Some(help),
                 resp: given(encounter),
                 ms: response.ms.clone(),
                 away: None,
@@ -241,7 +279,7 @@ impl Writing<'_> {
                 pick: None,
             })
         };
-        let id = answer_id(&session.id, &encounter.id);
+        let id = new_answer_id(self.db, &session.id, &encounter.id)?;
         // An answer begins when its question appeared.
         let since = response.ms.as_ref().and_then(|ms| ms.submitted);
         let mut clock = self.clock()?;
@@ -257,22 +295,17 @@ impl Writing<'_> {
         Ok(())
     }
 
-    pub fn undo(
-        &self,
-        session: &ReviewSessionId,
-        encounter: &ReviewEncounterId,
-    ) -> Result<(), StorageError> {
-        self.change(answer_id(session, encounter), Change::Undo)
+    pub fn undo(&self, encounter: &ReviewEncounterId) -> Result<(), StorageError> {
+        self.change(answer_id(self.db, encounter)?, Change::Undo)
     }
 
     pub fn correct(
         &self,
-        session: &ReviewSessionId,
         encounter: &ReviewEncounter,
         response: &ReviewResponse,
         admission: &ReviewAdmission,
     ) -> Result<(), StorageError> {
-        let parts = judged(encounter, response)?;
+        let parts = judged(encounter, response, true)?;
         let parts = parts.into_iter().enumerate().map(|(at, part)| Correction {
             was: at + 1,
             need: part.need,
@@ -286,6 +319,6 @@ impl Writing<'_> {
             rel: releases(admission),
             parts: parts.collect(),
         };
-        self.change(answer_id(session, &encounter.id), change)
+        self.change(answer_id(self.db, &encounter.id)?, change)
     }
 }

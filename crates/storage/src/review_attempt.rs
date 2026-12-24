@@ -148,10 +148,10 @@ pub(crate) fn correct(
         .ok_or_else(|| StorageError::Invalid("No Review response under correction".into()))?;
     validate(response, encounter)?;
     if response.grades.iter().all(|grade| grade.quality.is_none()) && encounter.capture.is_none() {
-        writing.undo(&session.id, &encounter.id)?;
+        writing.undo(&encounter.id)?;
     } else {
         let admission = review_read::admission(db, &encounter.id)?;
-        writing.correct(&session.id, encounter, response, &admission)?;
+        writing.correct(encounter, response, &admission)?;
     }
     resume(db, session)
 }

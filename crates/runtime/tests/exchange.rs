@@ -258,6 +258,9 @@ fn a_copied_review_counts_for_what_the_front_of_its_card_really_showed() {
         // The answer was there.
         ("{{Front}}<br>{{Back}}", 3, [open, open]),
         ("{{cloze:Front}}", 3, [open, open]),
+        // The word stood in a sentence, so nobody knows whether it was read or heard.
+        ("They crossed the {{Front}}. {{Hint}}", 3, [open, open]),
+        ("Listen: {{Hint}}", 3, [open, open]),
     ] {
         assert_eq!(
             after_one_review(front, rating),

@@ -106,10 +106,14 @@ pub(crate) fn due(db: &Connection, value: &ReviewAdmission, now: i64) -> Result<
     Ok(())
 }
 
+/// How long, in seconds, an answer that was shown still helps with the same thing.
+const FRESH: i64 = 3_600;
+
 pub(crate) fn next(
     db: &Connection,
     session: &mut ReviewSession,
     candidate: Option<&ReviewAdmission>,
+    now: i64,
 ) -> Result<(), StorageError> {
     if session.encounter.is_some() {
         return Err(StorageError::Invalid(
@@ -187,8 +191,8 @@ pub(crate) fn next(
         };
         let disclosed: bool = match value.subject.material() {
             Some((material_id, _)) => db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND json_extract(w.admission,'$.materialId')=?2 AND json_extract(e.projection,'$.conditions.revealed')=1)",
-                params![session.id.0, material_id.0], |r| r.get(0),
+            "SELECT EXISTS(SELECT 1 FROM review_encounters e JOIN review_work w ON w.session_id=e.session_id AND w.work_id=e.work_id WHERE (e.session_id=?1 OR NOT EXISTS(SELECT 1 FROM answered a WHERE a.id=e.answer AND (a.checked OR a.quality IS NOT NULL))) AND json_extract(w.admission,'$.materialId')=?2 AND e.revealed_at>?3)",
+                params![session.id.0, material_id.0, now - FRESH], |r| r.get(0),
             )?,
             None => false,
         };
@@ -198,10 +202,10 @@ pub(crate) fn next(
                 SELECT 1 FROM review_disclosures d
                 JOIN review_encounters e ON e.id=d.encounter_id
                 JOIN json_each(?2) k ON d.link=k.value
-                WHERE e.session_id=?1 OR NOT EXISTS(
+                WHERE d.at>?3 AND (e.session_id=?1 OR NOT EXISTS(
                     SELECT 1 FROM answered a WHERE a.id=e.answer
-                    AND (a.checked OR a.quality IS NOT NULL)))",
-            params![session.id.0, serde_json::to_string(&tested)?],
+                    AND (a.checked OR a.quality IS NOT NULL))))",
+            params![session.id.0, serde_json::to_string(&tested)?, now - FRESH],
             |row| row.get(0),
         )?;
         if disclosed || key_disclosed {
@@ -247,7 +251,7 @@ pub(crate) fn next(
             "UPDATE review_work SET admitted=1 WHERE session_id=?1 AND work_id=?2",
             params![session.id.0, value.work_id.0],
         )?;
-        crate::review_capture::disclose(db, &id, &value.probe.supplied, "cue")?;
+        crate::review_capture::disclose(db, &id, &value.probe.supplied, "cue", now)?;
         session.encounter = Some(encounter);
         session.state = ReviewSessionState::Active;
     } else {

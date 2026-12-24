@@ -3,13 +3,13 @@
 use super::questions::Asked;
 use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::{
-    ImportedReview, Material, ReviewDirection,
     history::{
         Aid, Answer, Any, Got, Import, ItemQuestion, Judge, LinkEnd, LinkUse, Need, Origin, Part,
         Share, Shown, Timing,
     },
+    ImportedReview, Material, ReviewDirection,
 };
-use mlearn_storage::{OUTSIDE, review_key};
+use mlearn_storage::{review_key, OUTSIDE};
 
 /// Stands for the recording of a card in a question. It names no file.
 const RECORDING: &str = "front";
@@ -59,6 +59,14 @@ fn tested<'a>(
     };
     let (phrase, meant) = (shows(&material.content.phrase), shows(meaning));
     let sounds = front.is_some_and(|front| front.iter().any(|shown| shown.ch == "sound"));
+    // Any other text on the front, such as a sentence with the word in it, may have been read.
+    let only = |text: &str| {
+        let mut lines = front
+            .into_iter()
+            .flatten()
+            .filter(|shown| shown.ch == "text");
+        lines.all(|shown| text.lines().any(|line| line.trim() == shown.v))
+    };
     let known = |question: &'a Asked, need| {
         let aid = Some(Vec::new());
         Some(Tested {
@@ -89,8 +97,8 @@ fn tested<'a>(
             known(question, Need::Any(Any { any }))
         }
         (true, false, _) => known(written?, one(link(written?)?)),
-        (false, true, _) if found.is_some() => known(found?, one(link(found?)?)),
-        (false, false, true) if heard.is_some() => known(heard?, one(link(heard?)?)),
+        (false, true, _) if found.is_some() && only(meaning) => known(found?, one(link(found?)?)),
+        (false, false, true) if heard.is_some() && only("") => known(heard?, one(link(heard?)?)),
         // Nobody knows what was asked, so it says something about all of them and about none alone.
         _ => {
             let all = [written, heard, found].into_iter().flatten();

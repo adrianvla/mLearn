@@ -1,11 +1,10 @@
 //! A complete copy of the profile database, and its replacement by such a copy. The runtime adds
 //! the media files and owns the backup file around both.
-use crate::{ProfileStore, StorageError, check_version};
+use crate::{check_version, ProfileStore, StorageError};
 use mlearn_core::{AuthoredMedia, BackupCounts};
 use rusqlite::{
-    Connection, OpenFlags, OptionalExtension,
     backup::{Backup, StepResult},
-    params,
+    params, Connection, OpenFlags, OptionalExtension,
 };
 use std::{collections::BTreeSet, path::Path};
 
@@ -115,6 +114,7 @@ impl ProfileStore {
         tx.execute("INSERT INTO profile_restores(copy) VALUES(?1)", [previous])?;
         tx.commit()?;
         copy(&staged.connection, &mut self.connection)?;
+        self.names = crate::events::open(&self.connection)?;
         counts(&self.connection)
     }
 

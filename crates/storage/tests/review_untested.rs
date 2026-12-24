@@ -93,15 +93,11 @@ fn tested_work_can_recur_when_due_in_a_continuous_session() {
         .review_next(&mutation(&session, "next"), Some(&item), due)
         .unwrap()
         .session;
-    // Then recurrence is an explicit new encounter with prior-disclosure conditions.
+    // Then it is a new encounter, and its answer counts: the last one was shown long ago.
+    assert!(due - 102 > 3_600);
     let encounter = session.encounter.unwrap();
     assert_eq!(encounter.work_id, item.work_id);
-    assert!(
-        encounter
-            .conditions
-            .assistance
-            .contains(&ReviewAssistance::PriorDisclosure)
-    );
+    assert_eq!(encounter.conditions.assistance, []);
     assert_eq!(encounter.answer, None);
 }
 

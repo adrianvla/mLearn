@@ -47,7 +47,7 @@ pub(crate) fn apply(
             StorageError::Invalid("Use the Review admission/capture entry point".into()),
         ),
         ReviewCommand::Next { .. } if corrects(session) => review_attempt::resume(db, session),
-        ReviewCommand::Next { .. } => next(db, session, candidate),
+        ReviewCommand::Next { .. } => next(db, session, candidate, writing.now),
         ReviewCommand::Stop { .. } => {
             if !assessment && !matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
                 return Err(StorageError::Invalid(
@@ -108,6 +108,16 @@ pub(crate) fn apply(
         }
         ReviewCommand::Reveal { encounter_id, .. } => {
             let encounter = current(session, encounter_id)?;
+            // Only what was there before the answer was shown is help.
+            db.execute(
+                "UPDATE review_encounters SET revealed_at=?2,before=?3
+                 WHERE id=?1 AND revealed_at IS NULL",
+                rusqlite::params![
+                    encounter_id.0,
+                    writing.now,
+                    serde_json::to_string(&encounter.conditions)?
+                ],
+            )?;
             let admission = review_read::admission(db, encounter_id)?;
             encounter.answer = Some(admission.probe.answer);
             encounter.conditions.revealed = true;
@@ -123,7 +133,7 @@ pub(crate) fn apply(
                 },
                 |task| task.answer_supplied,
             );
-            crate::review_capture::disclose(db, encounter_id, &keys, "answer")?;
+            crate::review_capture::disclose(db, encounter_id, &keys, "answer", writing.now)?;
             Ok(())
         }
         ReviewCommand::Assistance {

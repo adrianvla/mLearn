@@ -30,7 +30,8 @@ CREATE TABLE review_work(
             PRIMARY KEY(session_id,work_id),UNIQUE(session_id,position));
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
-            work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT);
+            work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT,
+            revealed_at INTEGER,before TEXT);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
             revision INTEGER NOT NULL);
@@ -143,7 +144,7 @@ CREATE TABLE review_captures(
             response TEXT NOT NULL,outcome TEXT NOT NULL,conditions TEXT NOT NULL);
 CREATE TABLE review_disclosures(
             encounter_id TEXT NOT NULL REFERENCES review_encounters(id),
-            link TEXT NOT NULL,kind TEXT NOT NULL,
+            link TEXT NOT NULL,kind TEXT NOT NULL,at INTEGER NOT NULL,
             PRIMARY KEY(encounter_id,link,kind));
 CREATE TABLE review_collection_scopes(
             session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),

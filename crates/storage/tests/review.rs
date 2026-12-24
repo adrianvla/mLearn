@@ -259,3 +259,68 @@ fn an_answer_keeps_how_long_it_took_and_begins_when_its_question_appeared() {
         .unwrap();
     assert_eq!(kept, (2_500, 4_000, 98_000));
 }
+
+/// Starts a session with one card at a moment, and says whether it was marked as seen before.
+fn one_card(
+    store: &mut ProfileStore,
+    item: &ReviewAdmission,
+    id: &str,
+    now: i64,
+) -> (ReviewSession, bool) {
+    let start = ReviewStart {
+        command_id: format!("{id}-start"),
+        session_id: ReviewSessionId(id.into()),
+        mode: ReviewMode::Finite { limit: 1 },
+    };
+    let session = store
+        .review_start(&start, std::slice::from_ref(item), now)
+        .unwrap()
+        .session;
+    let help = &session.encounter.as_ref().unwrap().conditions.assistance;
+    let seen = help.contains(&ReviewAssistance::PriorDisclosure);
+    (session, seen)
+}
+
+#[test]
+fn an_answer_that_was_shown_helps_for_an_hour_and_not_forever() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let item = admission(&mut store, "left");
+    // The answer is shown, and the card is left without a rating.
+    let (session, seen) = one_card(&mut store, &item, "left", 100);
+    assert!(!seen);
+    reveal(&mut store, &session, "left-reveal");
+    assert!(one_card(&mut store, &item, "soon", 101 + 3_599).1);
+    let (session, seen) = one_card(&mut store, &item, "later", 101 + 3_600);
+    assert!(!seen);
+    let shown = reveal(&mut store, &session, "later-reveal");
+    submit(&mut store, &shown, "later-submit");
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
+}
+
+#[test]
+fn what_is_opened_after_the_answer_was_shown_is_no_help() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    for (id, before) in [("before", true), ("after", false)] {
+        let item = admission_for(&mut store, id, id);
+        let (mut session, _) = one_card(&mut store, &item, id, 100);
+        for reveals in [before, !before] {
+            session = if reveals {
+                reveal(&mut store, &session, &format!("{id}-reveal"))
+            } else {
+                let opened = ReviewCommand::Assistance {
+                    mutation: mutation(&session, &format!("{id}-source")),
+                    encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+                    assistance: ReviewAssistance::Source,
+                };
+                store.review_apply(&opened, 101).unwrap().session
+            };
+        }
+        submit(&mut store, &session, &format!("{id}-submit"));
+    }
+    let known = |entry| store.link_states(&[tested(entry, "meaning")]).unwrap()[0];
+    // "before": the answer was shown before the source was opened.
+    assert_eq!(known("before"), KnowledgeState::Known);
+    assert_eq!(known("after"), KnowledgeState::Untracked);
+}

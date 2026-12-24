@@ -1,6 +1,6 @@
 //! Immutable raw responses and package results, committed under the Review receipt.
-use crate::{ProfileStore, StorageError};
 use crate::{review, review_read, review_receipts};
+use crate::{ProfileStore, StorageError};
 use mlearn_core::*;
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
@@ -11,11 +11,12 @@ pub(crate) fn disclose(
     encounter: &ReviewEncounterId,
     links: &[history::LinkEnd],
     kind: &str,
+    now: i64,
 ) -> Result<(), StorageError> {
     let mut statement =
-        db.prepare_cached("INSERT OR IGNORE INTO review_disclosures VALUES(?1,?2,?3)")?;
+        db.prepare_cached("INSERT OR IGNORE INTO review_disclosures VALUES(?1,?2,?3,?4)")?;
     for link in links {
-        statement.execute(params![encounter.0, link.to_string(), kind])?;
+        statement.execute(params![encounter.0, link.to_string(), kind, now])?;
     }
     Ok(())
 }

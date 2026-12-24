@@ -387,9 +387,12 @@ fn review(
 ) -> (ReviewSession, EventId) {
     let mode = ReviewMode::Finite { limit: 1 };
     let session = begin(store, id, std::slice::from_ref(item), mode, now);
-    let encounter = session.encounter.as_ref().unwrap().id.0.clone();
+    let link = item.probe.targets[0].link.clone();
     let done = answer(store, &session, id, now, quality);
-    (done, EventId::of("review", &[id, &encounter]))
+    let newest = store
+        .evidence(&EvidenceQuery { link, after: None })
+        .unwrap();
+    (done, EventId::parse(&newest.items[0].id).unwrap())
 }
 
 // ------------------------------------------------------------ the history
@@ -1527,4 +1530,26 @@ fn random_use_of_three_devices_ends_the_same_everywhere() {
             );
         }
     }
+}
+
+/// A restored device goes on with the session that was open in the backup.
+#[test]
+fn the_same_card_answered_before_and_after_a_restore_gives_two_answers() {
+    let (dir, mut a, mut b, peer) = two();
+    let item = admission(&mut a, "river");
+    both(&mut a, &mut b, &peer);
+    // Both hold the same open card, as a device and what it was before its restore do.
+    let (_, before) = review(&mut a, &item, "open", NOW, AttemptQuality::Fluent);
+    let (_, after) = review(&mut b, &item, "open", NOW + 60, AttemptQuality::Missed);
+    assert_ne!(before, after);
+    both(&mut a, &mut b, &peer);
+    let link = item.probe.targets[0].link.clone();
+    for store in [&a, &b] {
+        let query = EvidenceQuery {
+            link: link.clone(),
+            after: None,
+        };
+        assert_eq!(store.evidence(&query).unwrap().items.len(), 2);
+    }
+    drop(dir);
 }

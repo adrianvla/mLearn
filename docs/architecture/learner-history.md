@@ -41,7 +41,9 @@ or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
 - **An answer names its links, what was shown, what help was there, what the learner
   really answered, how long it took and who judged it.** A judged part needs one link,
   several together (`all`) or alternatives (`any`). A link used twice has numbered uses.
-- **Help** says which links it gave away, wholly or in part, and when.
+- **Help** says which links it gave away, wholly or in part, and when. In Review only what was
+  there before the answer was shown is help. An answer that was shown helps with the same card
+  for an hour.
 - **A meeting** lists what was there with its places. Several places are scattered, a
   place with no length is invisible, and entries can be built from other entries.
 - **Places** in text count UTF-8 bytes, places in time milliseconds.
@@ -148,9 +150,10 @@ needed.
 ## Two devices
 
 Devices exchange events and nothing else about the learner. Each sends what the other has
-not received, by its own arrival number, and both then compare one hash over all events. An
-event is usable as soon as it arrives. If the target of a change is missing, only the change
-waits.
+not received, by its own arrival number. The direct route and the relay count separately, so
+what the relay lost, for example after 14 days, comes with the next direct sync. Nothing
+compares the two whole histories yet. An event is usable as soon as it arrives. If the target of
+a change is missing, only the change waits.
 
 A restored or copied profile takes a new installation name before it saves anything, so two
 installations never share numbers.

@@ -23,8 +23,8 @@ export function useMeetings(client: RuntimeClient | null): MeetingRecorder {
                 for (const meeting of [...waiting]) {
                     // The command names the meeting, so one that did arrive is not counted twice.
                     const saved = await active.meet(meeting).then(() => true, () => false);
-                    if (!saved) return;
-                    waiting = waiting.filter(value => value !== meeting);
+                    // One that is refused, such as after its language was removed, does not hold up the others.
+                    if (saved) waiting = waiting.filter(value => value !== meeting);
                 }
             });
         }, Date.now);

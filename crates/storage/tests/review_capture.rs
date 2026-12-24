@@ -129,7 +129,7 @@ fn capture_resumes_private_raw_input_and_retry_without_creating_an_attempt() {
 }
 
 #[test]
-fn validated_rows_not_retrospective_grades_own_assessment_and_correction() {
+fn the_package_judges_a_typed_answer_until_the_learner_corrects_it() {
     // Given a captured result accepting one row and rejecting another.
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
@@ -151,7 +151,7 @@ fn validated_rows_not_retrospective_grades_own_assessment_and_correction() {
         Some(output())
     );
     let response = captured_response(&session);
-    // When Fluent self-reports are submitted, undone and corrected to Missed.
+    // When Fluent self-reports are submitted, the package's verdict counts.
     let submitted = store
         .review_apply(
             &ReviewCommand::Submit {
@@ -162,6 +162,13 @@ fn validated_rows_not_retrospective_grades_own_assessment_and_correction() {
         )
         .unwrap()
         .session;
+    for (ability, shown) in [
+        ("meaning", KnowledgeState::InferredKnown),
+        ("reading", KnowledgeState::InferredUnknown),
+    ] {
+        assert_eq!(state(&store, ability), shown);
+    }
+    // Going back and correcting it is the learner's own word.
     let undone = store
         .review_apply(
             &ReviewCommand::Undo {
@@ -184,18 +191,19 @@ fn validated_rows_not_retrospective_grades_own_assessment_and_correction() {
             122,
         )
         .unwrap();
-    // Then the same immutable validation still owns each single active observation.
-    for (ability, checked, shown) in [
-        ("meaning", Got::Right, KnowledgeState::InferredKnown),
-        ("reading", Got::Wrong, KnowledgeState::InferredUnknown),
-    ] {
-        assert_eq!(state(&store, ability), shown);
+    for ability in ["meaning", "reading"] {
+        assert_eq!(state(&store, ability), KnowledgeState::Unknown);
         let found = evidence(&store, ability);
         assert_eq!(found.len(), 1);
         assert!(found[0].corrected && !found[0].undone);
-        assert!(
-            matches!(&found[0].what, Told::Answered { got, judge: Judge::Check, .. } if *got == checked)
-        );
+        assert!(matches!(
+            &found[0].what,
+            Told::Answered {
+                got: Got::Wrong,
+                judge: Judge::Learner,
+                ..
+            }
+        ));
     }
     assert!(
         store

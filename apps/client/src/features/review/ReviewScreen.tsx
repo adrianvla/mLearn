@@ -404,7 +404,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const blocked = pending || failed !== null || loading || returning;
   const actionable = focused && session?.state === 'active' && !!encounter && !blocked;
   const answered = encounter?.conditions.revealed === true && encounter.answer !== null;
-  const answerTime = useAnswerTime(encounter ?? null, session?.state === 'active');
+  const answerTime = useAnswerTime(encounter ?? null, focused && session?.state === 'active');
   const canRate = actionable && answered && cardSettled && !audioPlaying;
   const responseSpec = encounter?.task?.responseSpec;
   const requiresCapture = responseSpec !== undefined && responseSpec.kind !== 'self_report';
