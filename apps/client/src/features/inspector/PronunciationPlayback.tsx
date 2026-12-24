@@ -18,7 +18,7 @@ type State =
 
 const pronunciation = { play: 'Play pronunciation', stop: 'Stop pronunciation', preparing: 'Preparing pronunciation…' };
 
-export function PronunciationPlayback({ client, speech, text, disabled = false, labels = pronunciation, tone = 'media', onOpenVoiceSettings }: {
+export function PronunciationPlayback({ client, speech, text, disabled = false, labels = pronunciation, tone = 'media', recessive = false, onOpenVoiceSettings }: {
     readonly client: RuntimeClient;
     /** The surface it sits on: the Inspector's media panel, or a content page such as Review or a message. */
     readonly tone?: 'content' | 'media';
@@ -26,6 +26,8 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
     readonly speech: SpeechHost | undefined;
     readonly text: string;
     readonly disabled?: boolean;
+    /** Muted until the pointer reaches it, where other actions lead. */
+    readonly recessive?: boolean;
     readonly onOpenVoiceSettings: () => void;
 }) {
     const [state, setState] = useState<State>({ kind: 'idle' });
@@ -70,7 +72,7 @@ export function PronunciationPlayback({ client, speech, text, disabled = false, 
     const action = tone === 'media' ? 'media' : 'secondary';
     return <>
         <Button label={playing ? labels.stop : labels.play} icon={playing ? 'volumeOff' : 'volume'}
-            iconOnly size="compact" variant={tone === 'media' ? 'mediaSelect' : 'quiet'} busy={state.kind === 'preparing'}
+            iconOnly size="compact" variant={tone === 'media' ? 'mediaSelect' : 'quiet'} busy={state.kind === 'preparing'} recessive={recessive}
             disabled={disabled || state.kind === 'preparing'}
             onPress={() => playing ? stop() : void play()} />
         {state.kind === 'preparing' ? <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">{labels.preparing}</Text> : null}
