@@ -10,9 +10,9 @@ use mlearn_core::history::{
 use mlearn_core::*;
 use mlearn_storage::*;
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use support::*;
 use tempfile::TempDir;
 
@@ -110,21 +110,17 @@ fn tap(store: &mut ProfileStore, entry: &str, id: &str, t: i64, said: fn(LinkEnd
             said: said(on),
         })
     };
-    assert!(
-        store
-            .record_event(&id, Clock { t, z: 0 }, &[], make)
-            .unwrap()
-    );
+    assert!(store
+        .record_event(&id, Clock { t, z: 0 }, &[], make)
+        .unwrap());
 }
 fn change(store: &mut ProfileStore, id: &str, of: &EventId, t: i64, change: Change) {
     let id = EventId::of("command", &[id]);
     let of = of.clone();
     let make = |stamp| Event::Edit(Edit { stamp, of, change });
-    assert!(
-        store
-            .record_event(&id, Clock { t, z: 0 }, &[], make)
-            .unwrap()
-    );
+    assert!(store
+        .record_event(&id, Clock { t, z: 0 }, &[], make)
+        .unwrap());
 }
 /// Every part of a card answered again.
 fn replaced(entry: &str, got: Got) -> Change {
@@ -1313,7 +1309,6 @@ fn an_old_backup_restored_then_synced_gets_everything_back() {
     assert_eq!(history(&dir, "a"), history(&dir, "b"));
 }
 
-#[test]
 /// No entry of a paired but broken device may stop sync, crash this one, or keep its profile closed.
 #[test]
 fn no_received_entry_stops_sync_or_closes_the_profile() {
@@ -1552,4 +1547,20 @@ fn the_same_card_answered_before_and_after_a_restore_gives_two_answers() {
         assert_eq!(store.evidence(&query).unwrap().items.len(), 2);
     }
     drop(dir);
+}
+
+/// An exported deck gets the date of today, also where nothing in it changed.
+#[test]
+fn a_newer_deck_with_the_same_card_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(&dir, "a");
+    let (_, id) = import(&mut store, "anki:note:1", "river", "stream", 100).unwrap();
+    let before = store.material(&id).unwrap();
+    let (outcome, _) = import(&mut store, "anki:note:1", "river", "stream", 200).unwrap();
+    assert_eq!(outcome, ExchangeOutcome::Reused);
+    assert_eq!(store.material(&id).unwrap(), before);
+    // The date is known now, so a deck from in between is still an older one.
+    let (outcome, _) = import(&mut store, "anki:note:1", "river", "older", 150).unwrap();
+    assert_eq!(outcome, ExchangeOutcome::Reused);
+    assert_eq!(meaning(&store, &id).as_deref(), Some("stream"));
 }

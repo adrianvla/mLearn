@@ -1,8 +1,8 @@
 use crate::{
-    BundledPlugin, Runtime, RuntimeExecutor,
     anki_connect::{Peer, PeerError},
     catalog::Manifest,
     native_test_profile::NativeTestProfile,
+    BundledPlugin, Runtime, RuntimeExecutor,
 };
 use base64::Engine;
 use mlearn_core::{
@@ -10,7 +10,7 @@ use mlearn_core::{
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::PreparedAuthoredMedia;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -333,7 +333,11 @@ fn a_changed_note_updates_only_the_fields_it_supplies_on_an_item_captured_here()
     let mut expected = item(&runtime)["content"].clone();
 
     // A new tag changes nothing the item holds.
-    assert_eq!(pull(&runtime)["updated"], 1);
+    let tally = pull(&runtime);
+    assert_eq!(
+        (&tally["updated"], &tally["reused"]),
+        (&json!(0), &json!(1))
+    );
     assert_eq!(item(&runtime)["content"], expected);
 
     // A new meaning and a new recording arrive; the picture the item already has is not added again.

@@ -390,7 +390,7 @@ fn import(
             ExchangeOutcome::Reused
         } else if newer && existing.current {
             let current = read_material(tx, &existing.material_id)?;
-            let mut content = current.content;
+            let mut content = current.content.clone();
             record.text.apply(&mut content);
             let mut media_imports = Vec::new();
             let mut added: Vec<PreparedAuthoredMedia> = Vec::new();
@@ -406,6 +406,12 @@ fn import(
                 }
                 media_imports.push(import.clone());
                 added.push(asset.clone());
+            }
+            if content == current.content && added.is_empty() && left_out.is_empty() {
+                // Only the date of the file is newer.
+                write_origin(tx, record, &id, true)?;
+                write_membership(tx, record, &id)?;
+                return Ok((ExchangeOutcome::Reused, existing.material_id));
             }
             let edit = MaterialEdit {
                 command_id: format!(

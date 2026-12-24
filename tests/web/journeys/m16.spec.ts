@@ -47,14 +47,15 @@ async function ankiPackage(work: string, file: string) {
   const collection = path.join(work, 'collection.anki2');
   const db = new DatabaseSync(collection);
   db.exec(`CREATE TABLE col(models TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER, tags TEXT, flds TEXT);
-    CREATE TABLE cards(id INTEGER, nid INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);
+    CREATE TABLE cards(id INTEGER, nid INTEGER, ord INTEGER); CREATE TABLE revlog(id INTEGER, cid INTEGER, ease INTEGER, ivl INTEGER, time INTEGER)`);
   db.prepare('INSERT INTO col VALUES(?)').run(JSON.stringify({ 1: { name: 'Basic',
-    flds: ['Front', 'Back', 'Hint'].map((name, ord) => ({ name, ord })) } }));
+    flds: ['Front', 'Back', 'Hint'].map((name, ord) => ({ name, ord })),
+    tmpls: [{ name: 'Card 1', ord: 0, qfmt: '{{Front}}', afmt: '{{FrontSide}}<hr id=answer>{{Back}}' }] } }));
   const note = db.prepare('INSERT INTO notes VALUES(?,?,1,1700000500,?,?)');
   note.run(1700000000001, 'Gx1&river', ' nature ', ['river<img src="river.png"><img src="missing.png">[sound:walk.wav]',
     'a large natural stream of water', 'water'].join('\u001f'));
   note.run(1700000000002, 'Gx2&walk', '', ['walk home', 'go home on foot', ''].join('\u001f'));
-  db.exec(`INSERT INTO cards VALUES(11,1700000000001),(12,1700000000002);
+  db.exec(`INSERT INTO cards VALUES(11,1700000000001,0),(12,1700000000002,0);
     INSERT INTO revlog VALUES(1700000100000,11,3,3,4000),(1700000200000,11,1,1,4000)`);
   db.close();
   await writeFile(file, zip({ 'collection.anki2': await readFile(collection),
