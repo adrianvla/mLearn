@@ -48,7 +48,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     let from = (await playback(page)).seconds;
     await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
     await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Open saved cat: revision 1', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     from = (await playback(page)).seconds;
     await expect.poll(() => advancing(from), { timeout: 15_000 }).toBe(true);
     await closeInspector(page);

@@ -47,7 +47,7 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
   await page.getByRole('button', { name: /^Children: / }).first().click();
   const word = page.getByTestId('inspector-panel');
   await word.getByRole('button', { name: 'Capture Children', exact: true }).click();
-  await expect(word.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+  await expect(word.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
   await closeInspector(page);
   const { items: [card] } = await client.materials({ after: null, query: '', sourceId: book.source.id, includeExcluded: false });
   if (!card) throw new Error('No Material was captured from the open book');

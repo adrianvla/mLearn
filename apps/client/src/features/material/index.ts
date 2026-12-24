@@ -4,6 +4,7 @@ export { MaterialProposalReview } from './MaterialProposalReview';
 export { AttachmentPlayer } from './AttachmentPlayer';
 export type { MaterialMediaHost } from './media';
 export { CaptureList, UnavailableFlashcard, type CaptureCandidate } from './CaptureList';
+export { CardPanel, sameCard, type SavedCard } from './CardPanel';
 export { SourceCapture } from './SourceCapture';
 export { useSourcePractice } from './useSourcePractice';
 export { cueAnchor, displayedText, emptyMaterial } from './content';

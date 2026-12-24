@@ -12,9 +12,9 @@ import { Badge } from '@mlearn/ui/badge';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { Inspector, firstSense, knowledgeState, type Inspection } from '../inspector';
+import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { lookUpScene, useMeetings } from '../meeting';
-import { LinguisticWord, TextColoringScope } from '../linguistic';
+import { LinguisticWord, TextColoringScope, meaningLine } from '../linguistic';
 import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
   useCollectionBulkActions, useCollectionSelection,
@@ -382,7 +382,7 @@ export function KnowledgeScreen() {
                   ? <Text variant="caption" muted>{target.summary.sound}</Text> : null}
               </View>
               {layout === 'list' ? <>
-                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary === null ? null : firstSense(target.summary.summary)}</Text></View>
+                <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary === null ? null : meaningLine(target.summary.summary)}</Text></View>
                 {showLevels ? <View style={styles.level(compact)}><Text variant="caption">{target.levels.map(level => level.level).join(' · ') || '—'}</Text></View> : null}
               </> : null}
               {layout === 'list' || selection.enabled ? <View style={layout === 'grid' ? styles.gridSelection : styles.knowledge(compact)}>

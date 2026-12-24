@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useRef } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, extendsHit, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
+import { BulletList } from './BulletList';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { useTooltip } from './primitives/Tooltip';
@@ -11,6 +12,9 @@ import { useFormFactor } from './primitives/FormFactor';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
+  /** An `option` that stands for several short lines shows them as a list that lines up with the text around it;
+   * the label still names it. */
+  items?: readonly string[];
   detail?: string;
   /** Keyboard key that triggers this action, shown as a keycap. */
   shortcut?: string;
@@ -32,7 +36,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon: ownIcon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon: ownIcon, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
@@ -72,8 +76,8 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
       aria-selected={Platform.OS === 'web' && accessibilityRole === 'button' ? undefined : props['aria-selected'] ?? state.selected}
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
-        joined && styles.joined(joined), styles.interaction(variant, tone, surface, iconOnly, selected, extendsHit(variant, size, touchLayout), hovered, held, focused, blocked)]}>
-      {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}
+        joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, extendsHit(variant, size, touchLayout), hovered, held, focused, blocked)]}>
+      {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <View style={styles.rowCopy}>
         <View style={styles.rowHeading}><Text numberOfLines={1} style={styles.rowTitle}>{label}</Text>
@@ -81,7 +85,10 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, det
         {description ? <Text numberOfLines={1} style={styles.rowDetail}>{description}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.rowDetail}>{detail}</Text> : null}
       </View> : <>
-        {!iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
+        {items ? <><View style={styles.items}><BulletList items={items} color={foreground} selectable={false}
+          variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
+          {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
+          : !iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
         {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}

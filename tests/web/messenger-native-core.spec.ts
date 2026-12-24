@@ -234,7 +234,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     // One entry holds every meaning of the word, so there are senses to choose from and no other entries.
     await expect(inspector.getByRole('button', { name: /^Sense 1: a young person/ })).toBeVisible();
     await expect(inspector.getByRole('button', { name: /^Sense 2: / })).toBeVisible();
-    await expect(inspector.getByRole('button', { name: /^Dictionary entries \(/ })).toHaveCount(0);
+    await expect(inspector.getByRole('button', { name: /^Dictionary alternatives \(/ })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('messenger-desktop-inspector.png') });
     // Message inspection must retain readable lexical copy over bright content. The message itself stays
     // in view above the Inspector, so the caption measured is the source form.

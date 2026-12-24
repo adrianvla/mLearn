@@ -30,7 +30,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     // Inspect and capture from the book.
     await page.getByRole('button', { name: /^Children: / }).first().click();
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await closeInspector(page);
 
     // Typography and orientation are reader settings that persist with the passage.

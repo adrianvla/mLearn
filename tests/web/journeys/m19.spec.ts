@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage } from './fixture';
+import { openSavedCard } from '../inspector-knowledge';
 
 test('M19 a denied region admits no source; copied text can be inspected, saved and revisited @m19 @reader @inspector @material', async ({ page, nativeCore }, info) => {
   test.setTimeout(180_000);
@@ -42,8 +43,7 @@ test('M19 a denied region admits no source; copied text can be inspected, saved 
     await word.click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
-    const saved = inspector.getByRole('button', { name: 'Open saved children: revision 1', exact: true });
-    await expect(saved).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('m19-inspected-and-saved.png') });
 
     const material = (await client.materials({ after: null, query: 'children', sourceId: null, includeExcluded: false })).items;
@@ -53,7 +53,7 @@ test('M19 a denied region admits no source; copied text can be inspected, saved 
         locator: expect.objectContaining({ kind: 'document', selectionStart: 9, selectionEnd: 17 }),
       }),
     ]);
-    await saved.click();
+    await openSavedCard(inspector);
     await page.getByRole('dialog').getByRole('button', { name: 'Return to source', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${new URL(originalUrl).searchParams.get('id')}`));
     await expect(word).toBeVisible();

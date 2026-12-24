@@ -1048,7 +1048,7 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   // A further context for an existing card is a rarer action in the More menu.
   await chooseMoreAction(page, 'Recapture');
   const footer = page.getByTestId('inspector-footer');
-  await expect(footer.getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(footer.getByRole('button', { name: 'mLearn card', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(footer.getByRole('button', { name: 'Explain', exact: true })).toBeInViewport({ ratio: 1 });
   const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
   expect(captures).toHaveLength(1);
@@ -1068,12 +1068,12 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   const inspector = page.getByTestId('inspector-panel');
   // Then there is no choice to make, and a capture keeps that whole sense rather than the summary.
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  // The one-line gloss above is the same meaning; the whole sense sits under its heading.
+  // The line under the title is that meaning, and it is said once.
   await expect(inspector.getByText('place', { exact: true })).toBeVisible();
-  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true }).last()).toBeVisible();
+  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toHaveCount(1);
   await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
   await chooseMoreAction(page, 'Recapture');
-  await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeVisible();
+  await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
   const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
   expect(captures).toHaveLength(1);
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
@@ -1089,14 +1089,14 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   const inspector = page.getByTestId('inspector-panel');
   const details = inspector.getByRole('button', { name: 'Inspect', exact: true });
   await expect(details).toHaveAttribute('aria-expanded', 'false');
-  await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
+  await expect(inspector.getByRole('button', { name: 'Related', exact: true })).toHaveCount(0);
   await expect(inspector.getByRole('button', { name: 'Known', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`inspector-default-${width}.png`) });
   await details.click();
   await expect(details).toHaveAttribute('aria-expanded', 'true');
-  await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeVisible();
-  const relationships = inspector.getByRole('button', { name: 'Linguistic relationships', exact: true });
-  const labelBounds = await relationships.getByText('Linguistic relationships', { exact: true }).boundingBox();
+  await expect(inspector.getByRole('button', { name: 'Related', exact: true })).toBeVisible();
+  const relationships = inspector.getByRole('button', { name: 'Related', exact: true });
+  const labelBounds = await relationships.getByText('Related', { exact: true }).boundingBox();
   const disclosureBounds = await relationships.locator('svg').boundingBox();
   if (!labelBounds || !disclosureBounds) throw new Error('Disclosure label or control has no visible bounds');
   expect(disclosureBounds.x).toBeGreaterThanOrEqual(labelBounds.x + labelBounds.width);
@@ -1107,10 +1107,9 @@ test(`Inspector footer keeps primary actions visible and secondary actions reach
   // only the green Known action beside the saved card and Explain.
   await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
   await expect(footer.getByRole('button', { name: 'Known', exact: true })).toHaveText('Known');
-  const card = footer.getByRole('button', { name: 'Open saved 東京', exact: true });
-  await expect(card).toHaveText('Flashcard');
+  const card = footer.getByRole('button', { name: 'mLearn card', exact: true });
   await expect(card).toBeInViewport();
-  // Known, Flashcard and Explain are labelled actions in one row with the More menu, at every width.
+  // Known, the card and Explain are labelled actions in one row with the More menu, at every width.
   const more = footer.getByRole('button', { name: 'More actions', exact: true });
   const actions = footer.getByRole('button');
   await expect(actions).toHaveCount(4);
@@ -1307,7 +1306,7 @@ test(`a failed capture keeps the Inspector footer in place and retries beside it
   expect(await layout()).toEqual(before);
   await page.evaluate(() => Reflect.set(window, '__captureFails', false));
   await footer.getByRole('button', { name: 'Retry capture 東京', exact: true }).click();
-  await expect(footer.getByRole('button', { name: /^Open saved 東京/ })).toHaveText('Flashcard');
+  await expect(footer.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
   await expect(notice).toHaveCount(0);
 });
 

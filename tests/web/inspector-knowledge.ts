@@ -39,6 +39,12 @@ export async function openKnowledge(scope: Page | Locator): Promise<Locator> {
   return more;
 }
 
+/** Opens the Material of an inspected word that has a card: the pill shows the card, the card leads to the Material. */
+export async function openSavedCard(inspector: Locator) {
+  await inspector.getByRole('button', { name: 'mLearn card', exact: true }).click();
+  await inspector.getByRole('button', { name: /^Open saved / }).click();
+}
+
 /** Chooses one of the Inspector's rarer actions from its More menu. */
 export async function chooseMoreAction(page: Page, name: string) {
   await page.getByTestId('inspector-panel').getByRole('button', { name: 'More actions', exact: true }).click();

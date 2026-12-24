@@ -76,7 +76,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     for (const word of ['cat', 'dog', 'book', 'house', 'river']) {
       await page.getByTestId('subtitle-window').getByText(word, { exact: true }).click();
       await inspector.getByRole('button', { name: `Capture ${word}`, exact: true }).click();
-      await expect(inspector.getByRole('button', { name: `Open saved ${word}: revision 1`, exact: true })).toBeVisible();
+      await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
       await closeInspector(page);
     }
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();

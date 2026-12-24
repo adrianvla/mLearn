@@ -155,6 +155,7 @@ function bundleKnowledgeScreen() {
               case '../linguistic':
                 contents = `${common}
                   export const TextColoringScope = ({ children }) => <>{children}</>;
+                  export { meaningLine } from './apps/client/src/features/linguistic/meaning';
                   export const LinguisticWord = ({ text, activation }) =>
                     <button data-status={activation.status} onClick={event => {
                       const target = event.currentTarget;
@@ -165,7 +166,6 @@ function bundleKnowledgeScreen() {
               case '../inspector':
                 contents = `${common}
                   export { knowledgeState } from './apps/client/src/features/inspector/knowledgeState';
-                  export { firstSense } from './apps/client/src/features/inspector/gloss';
                   export const Inspector = ({ inspection, packageId, onClose }) =>
                     <section data-testid="inspector" data-package={packageId}
                       data-target={inspection.words[0].item} data-revision={inspection.packageRevision}

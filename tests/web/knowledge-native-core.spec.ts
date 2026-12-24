@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { CollectionQuery } from '@mlearn/contracts';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSavedCard } from './inspector-knowledge';
 import { colouringAbility, mainLink, named } from './words';
 
 async function savePosition(page: Page) {
@@ -248,7 +248,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
     await inspector.getByRole('button', { name: `Capture ${target.summary.title}`, exact: true }).click();
-    await inspector.getByRole('button', { name: `Open saved ${target.summary.title}: revision 1`, exact: true }).click();
+    await openSavedCard(inspector);
 
     // Then: the original Material editor owns the saved entry; its actual
     // receipt has no invented source, and the native claim survives restart.
@@ -302,7 +302,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         return request.type === 'collection' && request.query.surface === 'material';
       });
       const [materialReentryReceipt] = await Promise.all([
-        materialReentry, inspector.getByRole('button', { name: `Open saved ${target.summary.title}`, exact: true }).click(),
+        materialReentry, openSavedCard(inspector),
       ]);
       await materialReentryReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Material', exact: true, includeHidden: true })).toBeAttached();
@@ -428,7 +428,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       await expect(inspector).toBeVisible();
       if (width === 1080) {
         await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-        await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+        await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
       }
       const entered = page.waitForResponse(response => {
         if (response.url() !== `${backend.url}/invoke` || response.request().method() !== 'POST') return false;
@@ -437,9 +437,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         const request = JSON.parse(payload.args.request);
         return request.type === 'collection' && request.query.surface === 'material';
       });
-      const [sourceReceipt] = await Promise.all([entered, width === 1080
-        ? inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true }).click()
-        : inspector.getByRole('button', { name: 'Open saved Children', exact: true }).click()]);
+      const [sourceReceipt] = await Promise.all([entered, openSavedCard(inspector)]);
       await sourceReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue('Children');

@@ -93,7 +93,8 @@ export default StyleSheet.create(theme => ({
       justifyContent: iconOnly ? 'center' : variant === 'navigation' || variant === 'option' || variant === 'disclosure' && iconPosition === 'leading' ? 'flex-start'
         : variant === 'select' || variant === 'dictionary' || variant === 'disclosure' ? 'space-between' : 'center',
       alignItems: 'center',
-      flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small, maxWidth: '100%',
+      flexDirection: 'row', gap: variant === 'status' ? theme.spacing.tiny : variant === 'pill' && size === 'compact' ? theme.spacing.tiny * 1.5 : theme.spacing.small,
+      maxWidth: variant === 'option' ? undefined : '100%',
       ...material,
       ...(variant === 'preview' ? {} : shape(theme, variant === 'status' ? 'popover' : 'control')),
       ...(variant === 'capsule' ? shape(theme, 'control', { capsule: true }) : {}),
@@ -128,6 +129,9 @@ export default StyleSheet.create(theme => ({
     flexShrink: 1, ...(variant === 'dictionary' ? { flex: 1, minWidth: 0 } : {}),
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),
+  // The surface reaches past the list on both sides, so the list itself starts where the text above it does.
+  outdent: { marginHorizontal: -theme.spacing.compact },
+  items: { flex: 1, minWidth: 0 },
   detail: { ...theme.typography.dictionaryReading, flexShrink: 1, maxWidth: '40%', color: theme.media.muted },
   rowCopy: { flex: 1, minWidth: 0, gap: theme.spacing.tiny },
   rowHeading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, execute } from './fixture';
-import { chooseMoreAction, closeInspector } from '../inspector-knowledge';
+import { chooseMoreAction, closeInspector, openSavedCard } from '../inspector-knowledge';
 
 // PLAN M03 Review: capture a word/context and segment, edit it, repeat the capture without
 // accidental duplication, inspect the saved source and reopen it. Fail one bulk item and retry
@@ -30,13 +30,13 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
     // Capture a word with its context from the Inspector.
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Open saved children: revision 1', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await closeInspector(page);
 
     // Repeating the word capture offers the saved item instead of a second one.
     await subtitles.getByRole('button', { name: /^children: / }).click();
     await expect(inspector.getByRole('button', { name: 'Capture children', exact: true })).toHaveCount(0);
-    await expect(inspector.getByRole('button', { name: 'Open saved children', exact: true })).toHaveText('Flashcard');
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await inspector.getByRole('button', { name: 'More actions', exact: true }).click();
     await expect(page.getByRole('menuitem', { name: 'Recapture', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -62,7 +62,7 @@ test('M03 capture to Material and back to the exact source @watch @inspector @ma
 
     // Edit the captured word, then return to the exact source occurrence.
     await subtitles.getByRole('button', { name: /^children: / }).click();
-    await inspector.getByRole('button', { name: 'Open saved children', exact: true }).click();
+    await openSavedCard(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByTestId('material-notes').fill('Plural of child.');
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();

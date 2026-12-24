@@ -110,6 +110,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
     plugins: [{
       name: 'inspector-presentation',
       setup(builder) {
+        const inspectorFile = /\/inspector\/\w+\.tsx$/;
         builder.onResolve({ filter: /^\.\/RelatedDetails$/ }, args =>
           args.importer.endsWith('/inspector/Inspector.tsx')
             ? { path: args.path, namespace: 'graph' } : undefined);
@@ -127,14 +128,15 @@ test('Inspector graph navigation keeps source identity separate from active targ
           `,
         }));
         builder.onResolve({ filter: /^(\.\.\/(material|linguistic|explanation)|\.\/KnowledgeEvidence|\.\.\/\.\.\/bootstrap\/RuntimeProvider)$/ }, args =>
-          args.importer.endsWith('/inspector/Inspector.tsx')
+          inspectorFile.test(args.importer)
             ? { path: args.path, namespace: 'features' } : undefined);
         builder.onLoad({ filter: /.*/, namespace: 'features' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             export { emptyMaterial } from './apps/client/src/features/material/content';
             export const useRuntime = () => ({ available: false });
             export const Pronunciation = () => null;
-            export const MaterialEditor = () => null, UnavailableFlashcard = () => null;
+            export const MaterialEditor = () => null, UnavailableFlashcard = () => null, CardPanel = () => null, sameCard = () => false;
+            export * from './apps/client/src/features/linguistic/meaning';
             export const CaptureList = ({ candidates, renderMenu, leading }) =>
               <><output data-testid="capture-content">{JSON.stringify(candidates[0].content)}</output>{leading}{renderMenu?.([])}</>;
             export const SourceActions = ({ source, menuActions = [] }) => <>
@@ -159,6 +161,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             ${failureNoticeStub}
             export const Text = ({ children, accessibilityRole }) => <span role={accessibilityRole}>{children}</span>;
             export const Badge = ({ label }) => <span>{label}</span>;
+            export const BulletList = ({ items }) => <ul>{items.map(item => <li key={item}>{item}</li>)}</ul>;
             export const Button = React.forwardRef(({ label, accessibilityLabel, accessibilityState, disabled, onPress }, ref) =>
               <button ref={ref} aria-label={accessibilityLabel ?? label}
                 aria-expanded={accessibilityState?.expanded} disabled={disabled} onClick={onPress}>{label}</button>);
@@ -199,7 +202,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
             await expect(page.getByText('adverb', { exact: true })).toBeVisible();
             await expect(page.getByRole('button', { name: 'Sense 2: in other words', exact: true })).toBeVisible();
-            await expect(page.getByRole('button', { name: 'Linguistic relationships', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Related', exact: true })).toHaveCount(0);
           }
           if (scenario === 'failedClaim') {
             // When the footer's Known claim fails while the claim controls are closed,
@@ -215,7 +218,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             return;
           }
           await page.getByRole('button', { name: 'Inspect', exact: true }).click();
-          await page.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
+          await page.getByRole('button', { name: 'Related', exact: true }).click();
 
           if (scenario === 'knowledge') {
             // When a tap is saved, the related words are read again without a manual refresh.
@@ -295,20 +298,22 @@ test('Inspector graph navigation keeps source identity separate from active targ
             assert.deepEqual(JSON.parse(await page.getByTestId('source-actions').innerText()), content.source);
             await expect(page.getByTestId('panel')).toHaveAttribute('data-original-anchor', 'true');
             await expect(page.getByTestId('context')).toHaveText('original context');
-            await page.getByRole('button', { name: 'Return to source entry', exact: true }).click();
+            await page.getByRole('button', { name: 'Back to original phrase', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
-            await expect(page.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
+            await expect(page.getByRole('button', { name: 'Related', exact: true })).toBeFocused();
             const root = JSON.parse(await page.getByTestId('capture-content').innerText());
             assert.equal(root.targetId, 'alternative');
             assert.equal(root.phrase, 'original phrase');
-            // The disclosure and its stepper count the same entries (QA f1: "alternatives (16)" beside "Entry 1 of 17").
-            await page.getByRole('button', { name: 'Dictionary entries (2)', exact: true }).click();
-            await expect(page.getByText('Entry 2 of 2', { exact: true })).toBeVisible();
-            await expect(page.getByRole('button', { name: 'Next sense', exact: true })).toBeDisabled();
+            // The other entry is listed under its own name, and opens in place.
+            await page.getByRole('button', { name: 'Dictionary alternatives (1)', exact: true }).click();
+            await page.getByRole('button', { name: 'headword root · meaning root', exact: true }).click();
+            await expect(page.getByRole('heading')).toHaveText('headword root');
+            await expect(page.getByRole('button', { name: 'Dictionary alternatives (1)', exact: true })).toBeFocused();
+            assert.equal(JSON.parse(await page.getByTestId('capture-content').innerText()).targetId, 'root');
           } else if (scenario === 'stale') {
             // When: Return abandons a pending lookup, then that lookup completes.
             await page.getByRole('button', { name: 'Graph: slow', exact: true }).click();
-            await page.getByRole('button', { name: 'Return to source entry', exact: true }).click();
+            await page.getByRole('button', { name: 'Back to original phrase', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             await page.evaluate(() => Reflect.get(window, 'releaseSlow')());
             // Then: stale completion cannot replace the root or its Material.
@@ -327,13 +332,13 @@ test('Inspector graph navigation keeps source identity separate from active targ
               await expect(page.getByRole('heading')).toHaveText('headword ' + target);
             }
             for (let index = 0; index < 15; index++) {
-              await page.getByRole('button', { name: 'Previous graph target', exact: true }).click();
+              await page.getByRole('button', { name: 'Back', exact: true }).click();
               target = target.slice(0, -5);
               await expect(page.getByRole('heading')).toHaveText('headword ' + target);
             }
             // Then: only sixteen deep targets remain, but root Return survives.
-            await expect(page.getByRole('button', { name: 'Previous graph target', exact: true })).toHaveCount(0);
-            await page.getByRole('button', { name: 'Return to source entry', exact: true }).click();
+            await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
+            await page.getByRole('button', { name: 'Back to original phrase', exact: true }).click();
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
           } else {
             // When: the original source changes while a deep lookup is pending.
@@ -343,7 +348,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(page.getByRole('heading')).toHaveText('headword alternative');
             await page.evaluate(() => Reflect.get(window, 'releaseSlow')());
             // Then: source lifetime reset drops history and late publication.
-            await expect(page.getByRole('button', { name: 'Return to source entry', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Back to original phrase', exact: true })).toHaveCount(0);
             const content = JSON.parse(await page.getByTestId('capture-content').innerText());
             assert.equal(content.targetId, 'alternative');
             assert.equal(content.phrase, 'replacement phrase');

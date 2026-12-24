@@ -110,15 +110,14 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     // Ambiguity and a long entry stay inside the Inspector: "left" is a word of its own and a form of "leave".
     await subtitles.getByRole('button', { name: /^left: / }).click();
     const inspector = page.getByTestId('inspector-panel');
-    await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    const alternatives = inspector.getByRole('button', { name: /^Dictionary entries \(\d+\)/ });
-    const alternativeLabel = await alternatives.getByText(/^Dictionary entries \(/).boundingBox();
+    const alternatives = inspector.getByRole('button', { name: /^Dictionary alternatives \(\d+\)$/ });
+    const alternativeLabel = await alternatives.getByText(/^Dictionary alternatives \(/).boundingBox();
     const alternativeIcon = await alternatives.locator('svg').boundingBox();
     if (!alternativeLabel || !alternativeIcon) throw new Error('Dictionary alternative disclosure is not visible');
     expect(alternativeIcon.x + alternativeIcon.width).toBeLessThanOrEqual(alternativeLabel.x);
     expect(alternativeLabel.x - alternativeIcon.x - alternativeIcon.width).toBeLessThan(alternativeLabel.width / 4);
     await alternatives.click();
-    await expect(inspector.getByText(/^Entry 1 of \d+$/)).toBeVisible();
+    await expect(inspector.getByTestId('inspector-alternatives').getByRole('button', { name: /^leave · / })).toBeVisible();
     const viewport = page.viewportSize();
     const bounds = await inspector.boundingBox();
     expect(bounds && viewport && bounds.y + bounds.height <= viewport.height + 1).toBe(true);

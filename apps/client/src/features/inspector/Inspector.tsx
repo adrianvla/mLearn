@@ -7,19 +7,19 @@ import { Text } from '@mlearn/ui/text';
 import { Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Badge } from '@mlearn/ui/badge';
+import { BulletList } from '@mlearn/ui/bullet-list';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Menu } from '@mlearn/ui/menu';
 import { useRouter } from 'expo-router';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { Pronunciation } from '../linguistic';
-import { CaptureList, MaterialEditor, UnavailableFlashcard, emptyMaterial } from '../material';
+import { Pronunciation, meaningLine, readable, shortMeanings } from '../linguistic';
+import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { SourceActions } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
-import { meaning, sound, title } from './word';
-import { shortPartOfSpeech } from './partOfSpeech';
-import { firstSense, readable } from './gloss';
+import { meaning, metItem, sound, title } from './word';
+import { Alternatives } from './Alternatives';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
 import { RelatedDetails } from './RelatedDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
@@ -69,13 +69,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const linked = history.at(-1);
     const met: Pick<MetItem, 'item' | 'seen' | 'hints'> = linked ? { item: linked, seen: [] } : inspection.words[index];
     const targetId = met.item;
-    const query: MetItem = { packageId, expectedRevision: inspection.packageRevision ?? null, item: met.item, seen: [...met.seen],
-        ...met.hints && { hints: [...met.hints] } };
+    const query = metItem(packageId, inspection.packageRevision, met);
     const [showRelated, setShowRelated] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
     const relatedTrigger = useRef<View>(null);
     const returnTrigger = useRef<View>(null);
-    const navigationFocus = useRef(false);
+    const alternativesTrigger = useRef<View>(null);
+    // The control that opened another entry keeps the focus once that entry is there.
+    const navigationFocus = useRef<'related' | 'alternatives' | null>(null);
     const [result, setResult] = useState<KnownItem | null>(null);
     const entry = result?.item ?? null;
     const scope = useRef<object | null>(null);
@@ -105,10 +106,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [showSource, setShowSource] = useState(false);
     const [showAlternatives, setShowAlternatives] = useState(false);
     const [showPronunciation, setShowPronunciation] = useState(false);
+    const [card, setCard] = useState<SavedCard | null>(null);
+    const cardOpener = useRef<View | null>(null);
     useLayoutEffect(() => {
         if (!entry || !navigationFocus.current) return;
-        navigationFocus.current = false;
-        if (history.length) returnTrigger.current?.focus();
+        const from = navigationFocus.current;
+        navigationFocus.current = null;
+        if (from === 'alternatives') alternativesTrigger.current?.focus();
+        else if (history.length) returnTrigger.current?.focus();
         else relatedTrigger.current?.focus();
     }, [entry, history.length]);
     useLayoutEffect(() => {
@@ -135,6 +140,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setShowPronunciation(false);
         setSelectedSense(null);
         setCaptureOpen(false);
+        setCard(null);
         client.lookUp(query).then(value => {
             if (active && scope.current === owner)
                 setResult(value);
@@ -157,7 +163,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setEvidenceCapability(null);
         setSelectedSense(null);
         setCaptureOpen(false);
-        navigationFocus.current = true;
+        setCard(null);
+        navigationFocus.current = 'related';
         setHistory(targets);
     }
     function close() {
@@ -284,6 +291,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const claimsOpener = useRef<View | null>(null);
     const openClaims = (opener: View | null) => {
         claimsOpener.current = opener;
+        setCard(null);
         setEvidenceCapability(null);
         setExpandedCapability(value => value ?? practiceRetry?.capability
             ?? abilities[0]?.id ?? null);
@@ -291,6 +299,18 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const closeClaims = () => {
         setExpandedCapability(null);
         (claimsOpener.current ?? knowledgeTrigger.current)?.focus();
+    };
+    // One panel rises from the footer at a time: the claims, or a card of the word.
+    const closeCard = () => { setCard(null); cardOpener.current?.focus(); };
+    const toggleCard = (next: SavedCard, opener: View | null) => {
+        cardOpener.current = opener;
+        setExpandedCapability(null);
+        setCard(shown => sameCard(shown, next) ? null : next);
+    };
+    const chooseAlternative = (next: number) => {
+        navigationFocus.current = 'alternatives';
+        setShowAlternatives(false);
+        setIndex(next);
     };
     const narrow = useWindowDimensions().width < 720;
     // Flashcard is the one primary action; every rarer action shares this menu, and dialogs it opens return focus to it.
@@ -327,8 +347,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
-            onPopoverClose={closeClaims}
-            popover={entry && activeCapability && activeLink ? <View style={styles.adjustment}>
+            onPopoverClose={card ? closeCard : closeClaims}
+            popover={card ? <CardPanel client={client} card={card} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeCapability && activeLink ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
                         <Text tone="media">{`Practice ${activeCapability.label}`}</Text>
                         <Text tone="media" variant="caption" accessibilityLiveRegion="polite">Starting Word Practice…</Text>
@@ -382,7 +402,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </View> : null}
             footer={<>
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
-                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl}
+                    client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl} shownCard={card} onShowCard={toggleCard}
                     candidates={[{ key: entry.item, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} />
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
@@ -397,9 +417,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 </FailureNotice> : null}
             </>}>
             {history.length ? <Row>
-                <Button ref={returnTrigger} label="Return to source entry" size="compact" variant="media"
+                <Button ref={returnTrigger} label={`Back to ${inspection.sourceForm}`} size="compact" variant="media"
                     disabled={busy} onPress={() => navigate([])} />
-                {history.length > 1 ? <Button label="Previous graph target" size="compact" variant="media"
+                {history.length > 1 ? <Button label="Back" size="compact" variant="media"
                     disabled={busy} onPress={() => navigate(history.slice(0, -1))} /> : null}
             </Row> : null}
             {entry && evidenceCapability && entry.main[evidenceCapability] ? <KnowledgeEvidence
@@ -409,12 +429,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
                 }} /> : entry ? <>
-                {/* The gloss sits directly under the title as one line. */}
-                <Text selectable variant="inspectionBody" tone="media" numberOfLines={1}>
-                    {firstSense(meaning(entry))}</Text>
-                {history.length || inspection.sourceForm !== title(entry) ? (
-                    <Text tone="media" muted variant="caption" selectable>{history.length ? 'Source selection' : 'In text'}: {inspection.sourceForm}</Text>
-                ) : null}
+                {inspection.sourceForm !== title(entry)
+                    ? <Text tone="media" muted variant="caption" selectable>In text: {inspection.sourceForm}</Text> : null}
+                {meaning(entry) ? <Text selectable variant="inspectionBody" tone="media">{meaningLine(meaning(entry))}</Text> : null}
                 <Row>
                 <Pronunciation presentation={entry.presentation} reading={sound(entry)} title={title(entry)} expanded={showPronunciation} />
                 <StateLabel state={wordState} />
@@ -424,40 +441,34 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 <PronunciationPlayback key={entry.item} client={client} speech={host.available ? host.speech : undefined}
                     text={sound(entry) ?? title(entry)} disabled={busy} onOpenVoiceSettings={() => void openVoiceSettings()} />
                 </Row>
-                {showDetails && !history.length && inspection.words.length > 1 ? <>
-                <Button size="compact" label={`Dictionary entries (${inspection.words.length})`} variant="disclosure" surface="media" iconPosition="leading"
+                {!history.length && inspection.words.length > 1 ? <>
+                <Button ref={alternativesTrigger} size="compact" label={`Dictionary alternatives (${inspection.words.length - 1})`} variant="disclosure" surface="media" iconPosition="leading"
                     icon={showAlternatives ? 'chevronDown' : 'chevronRight'}
                     accessibilityState={{ expanded: showAlternatives }} onPress={() => setShowAlternatives(v => !v)} />
-                {showAlternatives ? <View style={styles.alternatives}>
-                    <Button size="compact" label="‹" accessibilityLabel="Previous sense" variant="media"
-                        disabled={index === 0 || busy} onPress={() => setIndex(i => i - 1)} />
-                    <Text tone="media" variant="caption">Entry {index + 1} of {inspection.words.length}</Text>
-                    <Button size="compact" label="›" accessibilityLabel="Next sense" variant="media"
-                        disabled={index + 1 >= inspection.words.length || busy} onPress={() => setIndex(i => i + 1)} />
-                </View> : null}
-                {showAlternatives ? <Text tone="media" muted variant="caption">Dictionary order · not context-ranked</Text> : null}
+                {showAlternatives ? <Alternatives client={client} packageId={packageId} packageRevision={inspection.packageRevision}
+                    words={inspection.words} current={index} disabled={busy} onChoose={chooseAlternative} /> : null}
                 </> : null}
                 {/* Senses and their parts of speech come first, at rest; Inspect adds relationships and provenance. */}
                 {entry.senses?.length ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
-                        const categories = (sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [])
-                            .map(shortPartOfSpeech);
-                        const choosable = (entry.senses?.length ?? 0) > 1;
-                        const meaning = readable(sense.definitions.join('; '));
+                        const tags = sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [];
+                        const meanings = sense.definitions.flatMap(shortMeanings);
+                        const line = meanings.join(', ');
                         return <View key={senseIndex} style={styles.sense}>
-                            {categories.length ? <Row>{categories.map(category => <Badge key={category} label={category} tone="media" selectable />)}</Row> : null}
-                            {choosable ? <Button variant="option" surface="media" label={meaning}
-                                accessibilityLabel={`Sense ${senseIndex + 1}: ${meaning}`}
+                            {tags.length ? <Row tight>{tags.map(tag => <Badge key={tag} label={tag} tone="media" selectable
+                                color={entry.presentation?.properties?.find(property => property.label === tag)?.color} />)}</Row> : null}
+                            {/* A word with one single meaning has said it on top already. */}
+                            {(entry.senses?.length ?? 0) > 1 ? <Button variant="option" size="compact" surface="media" label={line} items={meanings}
+                                accessibilityLabel={`Sense ${senseIndex + 1}: ${line}`}
                                 accessibilityState={{ selected: selectedSense === sense }}
                                 onPress={() => setSelectedSense(sense)} />
-                                : sense.definitions.map((definition, definitionIndex) => (
-                                    <Text key={definitionIndex} selectable variant="inspectionBody" tone="media">{readable(definition)}</Text>))}
+                                : meanings.length > 1 ? <BulletList items={meanings} variant="inspectionBody" tone="media" /> : null}
                             {sense.notes.map((note, noteIndex) => <Text key={noteIndex} tone="media" muted variant="caption" selectable>{readable(note)}</Text>)}
                         </View>;
                     })}
-                </View> : entry.label ? <Row><Badge label={shortPartOfSpeech(entry.label)} tone="media" selectable /></Row> : null}
+                </View> : entry.label ? <Row><Badge label={entry.label} tone="media" selectable /></Row> : null}
                     {showDetails ? <>
-                    <Button ref={relatedTrigger} size="compact" label="Linguistic relationships" variant="disclosure" surface="media"
+                    <Button ref={relatedTrigger} size="compact" label="Related" variant="disclosure" surface="media"
                         icon={showRelated ? 'chevronDown' : 'chevronRight'}
                         accessibilityState={{ expanded: showRelated }} onPress={() => setShowRelated(value => !value)} />
                     {showRelated && result ? <RelatedDetails
@@ -466,10 +477,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         client={client} packageId={packageId} targetId={entry.item}
                         packageRevision={result.packageRevision} onInspectTarget={inspectRelated} /> : null}
                     </> : null}
-                    {showSource ? <>
-                        <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text>
-                        {entry.senses?.map((sense, senseIndex) => <Text key={senseIndex} tone="media" muted variant="caption" selectable>{sense.labels.join(' · ')}</Text>)}
-                    </> : null}
+                    {showSource ? <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text> : null}
                 {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture Material"
                     focusTarget={() => moreTrigger.current}>
                     <MaterialEditor key={JSON.stringify([inspection.sourceAnchor, entry.item, selectedSense])} client={client} authoredMedia={host.available ? host.authoredMedia : null} initial={materialContent}
@@ -487,9 +495,7 @@ const styles = StyleSheet.create(theme => ({
     dictionary: {
         ...divider(theme, 'top', 'media'), paddingTop: theme.spacing.compact, gap: theme.spacing.small
     }, sense: {
-        gap: 0
-    }, alternatives: {
-        flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small
+        gap: theme.spacing.tiny
     }, pills: {
         flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small
     }, adjustment: {

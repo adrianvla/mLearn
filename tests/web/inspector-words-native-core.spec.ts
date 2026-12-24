@@ -1,0 +1,151 @@
+/// <reference types="node" />
+import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import type { Page, TestInfo } from '@playwright/test';
+import { createRuntimeClient } from '@mlearn/runtime-client';
+import { test, expect, installPackage, type NativeCore } from './journeys/fixture';
+import { fakeAnki } from './journeys/anki';
+import { closeInspector } from './inspector-knowledge';
+
+const english = 'org.mlearn.english';
+const japanese = 'org.mlearn.japanese';
+const clientOf = (native: NativeCore) =>
+  createRuntimeClient({ commandId: randomUUID, execute: request => native.invoke('runtime_execute', { request }) });
+
+async function read(page: Page, native: NativeCore, info: TestInfo, packageId: string, text: string) {
+  const file = info.outputPath(`${randomUUID()}.txt`);
+  await writeFile(file, text);
+  const { source } = await clientOf(native).openDocument(file, packageId);
+  await page.goto(`/reader?id=${source.id}`);
+  return page.getByTestId('reader-document-ready');
+}
+
+test('the form in the text names the word, and its first sense is told whole @inspector @reader @knowledge', async ({ page, nativeCore }, info) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = clientOf(nativeCore);
+  const inspector = page.getByTestId('inspector-panel');
+  const shows = (text: string) => inspector.getByText(text, { exact: true });
+  await installPackage(page, 'Japanese');
+
+  const text = await read(page, nativeCore, info, japanese, 'つまり明日は学校です。庭に犬がゐる。橋を見る。\n');
+  await text.getByRole('button', { name: /^つまり: / }).click();
+  await expect(page.getByRole('dialog', { name: 'つまり', exact: true })).toHaveCount(1);
+  await expect.soft(shows('that is to say, that is, in other words, I mean, that (this, it) means').first()).toBeVisible();
+  await expect.soft(inspector.getByText(/^In text/)).toHaveCount(0);
+  // The package knows which melody is meant, so there is one pill.
+  await expect.soft(inspector.getByTestId('pronunciation-reading')).toHaveCount(1);
+  // Each short meaning stands on a line of its own, under tags in the colours the package gives them.
+  for (const meaning of ['that is to say', 'that is', 'in other words', 'I mean', 'that (this, it) means'])
+    await expect.soft(shows(meaning)).toHaveCount(1);
+  const ink = (label: string) => shows(label).first().evaluate(node => getComputedStyle(node).color);
+  expect.soft(await ink('kana')).not.toBe(await ink('adverb'));
+  await closeInspector(page);
+
+  await text.getByRole('button', { name: /^ゐる: / }).click();
+  await expect(page.getByRole('dialog', { name: 'ゐる', exact: true })).toHaveCount(1);
+  await expect.soft(shows('to be (of animate objects), to exist').first()).toBeVisible();
+  await expect.soft(inspector.getByText(/^In text/)).toHaveCount(0);
+  await closeInspector(page);
+
+  // A word with one single meaning says it once.
+  await text.getByRole('button', { name: /^橋: / }).click();
+  await expect(page.getByRole('dialog', { name: '橋', exact: true })).toHaveCount(1);
+  await expect.soft(shows('noun')).toBeVisible();
+  await expect.soft(shows('bridge')).toHaveCount(1);
+  await closeInspector(page);
+
+  await installPackage(page, 'English');
+  const walk = await read(page, nativeCore, info, english, 'She walked home.\n');
+  await walk.getByRole('button', { name: 'walked: untracked', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'walk', exact: true })).toHaveCount(1);
+  await expect.soft(shows('In text: walked')).toBeVisible();
+  await expect.soft(shows('use one\'s feet to advance, advance by steps').first()).toBeVisible();
+  await expect.soft(shows('verb').first()).toBeVisible();
+  // Known is said about exactly the meaning on top.
+  await inspector.getByRole('button', { name: 'Known', exact: true }).click();
+  await expect(inspector.getByTestId('knowledge-state')).toHaveText('Known');
+  const word = { packageId: english, item: 'wordnet:walk', expectedRevision: null, seen: [], hints: ['class/walk/v'] };
+  expect((await client.lookUp(word)).states).toContainEqual({ link: 'en:written/walk/v01904930>sense', state: 'known' });
+});
+
+test('the other entries of a word are listed at rest and open in place @inspector @reader', async ({ page, nativeCore }, info) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  await installPackage(page, 'English');
+  const inspector = page.getByTestId('inspector-panel');
+  // "left" is a word of its own and a form of "leave".
+  const text = await read(page, nativeCore, info, english, 'She left the house.\n');
+  await text.getByRole('button', { name: /^left: / }).click();
+  await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  const alternatives = inspector.getByRole('button', { name: /^Dictionary alternatives \(\d+\)$/ });
+  await expect(alternatives).toHaveAttribute('aria-expanded', 'false');
+  const count = Number((await alternatives.innerText()).match(/\d+/)?.[0]);
+  await alternatives.focus();
+  await page.keyboard.press('Enter');
+  const others = inspector.getByTestId('inspector-alternatives').getByRole('button');
+  await expect(others).toHaveCount(count);
+  await others.filter({ hasText: /^leave/ }).first().click();
+  // The entry opens with the way back to the first one in the same list, and the keyboard stays there.
+  await expect(page.getByRole('dialog', { name: 'leave', exact: true })).toHaveCount(1);
+  await expect(inspector.getByText('In text: left', { exact: true })).toBeVisible();
+  await expect(alternatives).toBeFocused();
+  await alternatives.click();
+  await others.filter({ hasText: /^left/ }).first().click();
+  await expect(page.getByRole('dialog', { name: 'left', exact: true })).toHaveCount(1);
+  await expect(alternatives).toHaveText(`Dictionary alternatives (${count})`);
+});
+
+test('a saved word shows its card, and the store that holds it, from the footer @inspector @material @reader @m16', async ({ page, nativeCore }, info) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(30_000);
+  const anki = await fakeAnki();
+  try {
+    const client = clientOf(nativeCore);
+    await installPackage(page, 'English');
+    const inspector = page.getByTestId('inspector-panel');
+    const footer = page.getByTestId('inspector-footer');
+    const card = footer.getByRole('button', { name: 'mLearn card', exact: true });
+    const stored = footer.getByRole('button', { name: 'In Anki', exact: true });
+    const panel = inspector.getByTestId('inspector-card');
+    const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
+    await text.getByRole('button', { name: /^bridge: / }).click();
+    await footer.getByRole('button', { name: 'Capture bridge', exact: true }).click();
+
+    // The card takes the place of Flashcard. Nobody was asked yet, so it is due now and has no interval.
+    await expect(card).toBeVisible();
+    await expect(footer.getByText('Flashcard', { exact: true })).toHaveCount(0);
+    await expect(stored).toHaveCount(0);
+    await card.focus();
+    await page.keyboard.press('Enter');
+    await expect(card).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByTestId('card-word')).toHaveText('bridge');
+    await expect(panel.getByTestId('card-meaning')).toContainText('a structure');
+    await expect(panel.getByTestId('card-due')).toHaveText('now');
+    await expect(panel.getByTestId('card-interval')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(card).toBeFocused();
+    await expect(inspector).toBeVisible();
+    await closeInspector(page);
+
+    // After it was sent to a connected store, that store has its own pill, by its own name.
+    const settings = await client.ankiSettings();
+    const { revision: _, ...form } = settings;
+    await client.saveAnkiSettings(settings, { ...form, endpoint: anki.url, deck: 'Vocabulary', noteType: 'Basic' });
+    expect((await client.sendToAnki(null)).sent.sent).toBe(1);
+    await text.getByRole('button', { name: /^bridge: / }).click();
+    await expect(card).toBeVisible();
+    await stored.click();
+    await expect(panel.getByTestId('card-word')).toHaveText('bridge');
+    // mLearn never asked Anki when this card is due, so it does not claim to know.
+    await expect(panel.getByTestId('card-due')).toHaveCount(0);
+    // One panel shows at a time; the other pill replaces it.
+    await card.click();
+    await expect(panel).toHaveCount(1);
+    await expect(stored).toHaveAttribute('aria-expanded', 'false');
+    await panel.getByRole('button', { name: 'Open saved bridge', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
+  } finally { await anki.close(); }
+});

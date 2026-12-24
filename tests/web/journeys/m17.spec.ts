@@ -69,7 +69,7 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     const inspector = page.getByTestId('inspector-panel');
     await page.getByTestId('reader-document-ready').getByRole('button', { name: /^Children: / }).first().click();
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await closeInspector(page);
     await page.goto('/');
     await page.getByTestId('home-open-review').click();

@@ -113,13 +113,15 @@ export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?:
   </View>;
 }
 export interface Fact { readonly label: string; readonly value: ReactNode; readonly testID?: string }
-/** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. */
-export function Facts({ facts, testID }: { readonly facts: readonly Fact[]; readonly testID?: string }) {
-  return <View style={styles.facts} testID={testID}>
-    {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={[styles.fact, index ? styles.factDivided : null]}>
-      <View style={styles.factLabel}><Text variant="caption" muted>{fact.label}</Text></View>
-      <View style={styles.factValue}>{typeof fact.value === 'string'
-        ? <Text variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
+/** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. In a panel on
+ * media, which is a surface of its own, they are bare rows. */
+export function Facts({ facts, testID, tone = 'content' }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
+  const bare = tone === 'media';
+  return <View style={bare ? styles.bareFacts : styles.facts} testID={testID}>
+    {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>
+      <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text tone={tone} variant="caption" muted>{fact.label}</Text></View>
+      <View style={bare ? styles.bareFactValue : styles.factValue}>{typeof fact.value === 'string'
+        ? <Text tone={tone} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
     </View>)}
   </View>;
 }
@@ -192,6 +194,10 @@ const styles = StyleSheet.create((theme) => ({
   fact: { flexDirection: 'row', flexWrap: 'wrap', columnGap: theme.spacing.medium, rowGap: theme.spacing.tiny,
     paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact },
   factDivided: divider(theme, 'top'),
+  bareFacts: { gap: theme.spacing.tiny },
+  bareFact: { flexDirection: 'row', gap: theme.spacing.small },
+  bareFactLabel: { flexShrink: 0 },
+  bareFactValue: { flexShrink: 1, minWidth: 0 },
   factLabel: { flexBasis: 150, flexGrow: 0, flexShrink: 0 },
   factValue: { flexBasis: 200, flexGrow: 1, flexShrink: 1, minWidth: 0 },
 }));

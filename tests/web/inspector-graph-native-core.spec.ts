@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { openKnowledge, closeInspector } from './inspector-knowledge';
+import { openKnowledge, closeInspector, openSavedCard } from './inspector-knowledge';
 import { colouringAbility, mainLink, named, stateOf } from './words';
 
 test('Inspector related words refresh native states without transferring Knowledge or losing its source @inspector @knowledge @material @reader', async ({ page }, info) => {
@@ -29,7 +29,7 @@ test('Inspector related words refresh native states without transferring Knowled
     await trigger.click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Capture run', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Open saved run: revision 1', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     const materials = await client.materials({
       after: null, query: '', sourceId: document.source.id, includeExcluded: true,
     });
@@ -50,7 +50,7 @@ test('Inspector related words refresh native states without transferring Knowled
     const nearWord = named(packageId, near.item.item);
     const reasons = first.bridges.filter(value => value.to === bridge.to).length;
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Related', exact: true }).click();
     const graph = inspector.getByTestId('related-details');
     await expect(graph.getByTestId('related-item')).toHaveCount(first.bridges.length);
     await expect(graph.getByTestId('related-reason').first()).toContainText(bridge.label);
@@ -90,7 +90,7 @@ test('Inspector related words refresh native states without transferring Knowled
       entered(); await held; await route.fulfill({ response });
     });
     try {
-      await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
+      await graph.getByRole('button', { name: 'Refresh', exact: true }).click();
       await admitted;
       completion = page.waitForResponse(response => response.url() === `${backend.url}/invoke`
         && response.request().postDataJSON().command === 'execute_bounded_read'
@@ -99,9 +99,9 @@ test('Inspector related words refresh native states without transferring Knowled
       const cancelled = page.waitForResponse(response => response.url() === `${backend.url}/invoke`
         && response.request().postDataJSON().command === 'cancel_bounded_read'
         && response.request().postDataJSON().args.id === heldId);
-      await graph.getByRole('button', { name: 'Stop loading relations', exact: true }).click();
+      await graph.getByRole('button', { name: 'Stop', exact: true }).click();
       expect((await cancelled).ok()).toBe(true);
-      await expect(graph.getByText('Related-entity loading stopped.', { exact: true })).toBeVisible();
+      await expect(graph.getByText('Stopped.', { exact: true })).toBeVisible();
       await expect(graph.getByTestId('related-item')).toHaveCount(first.bridges.length);
       expect(new URL(page.url()).searchParams.get('id')).toBe(document.source.id);
       expect((await client.resumeDocument(document.source.id)).source.id).toBe(document.source.id);
@@ -110,14 +110,14 @@ test('Inspector related words refresh native states without transferring Knowled
       await page.screenshot({ path: info.outputPath('graph-native-stopped-390.png') });
       await page.setViewportSize({ width: 1080, height: 900 });
       await client.tap(client.prepareTap(nearWord, bridge.to, 'unknown', []));
-      await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
-      await expect(graph.getByRole('button', { name: 'Stop loading relations', exact: true })).toHaveCount(0);
+      await graph.getByRole('button', { name: 'Refresh', exact: true }).click();
+      await expect(graph.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
       await expect(graph.getByText('Unknown', { exact: true })).toHaveCount(reasons);
       release();
       await completion;
       await expect(graph.getByText('Unknown', { exact: true })).toHaveCount(reasons);
       await client.tap(client.prepareTap(nearWord, bridge.to, 'known', []));
-      await graph.getByRole('button', { name: 'Refresh relations', exact: true }).click();
+      await graph.getByRole('button', { name: 'Refresh', exact: true }).click();
       await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     } finally {
       release();
@@ -130,11 +130,11 @@ test('Inspector related words refresh native states without transferring Knowled
     await graph.getByRole('button', {
       name: `Inspect ${other.item.shown[0].v}`, exact: true,
     }).first().click();
-    await expect(inspector.getByRole('button', { name: 'Return to source entry', exact: true })).toBeFocused();
+    await expect(inspector.getByRole('button', { name: 'Back to run', exact: true })).toBeFocused();
     await expect(inspector.getByTestId('knowledge-state')).toHaveCount(0);
-    await expect(inspector.getByText('Source selection: run', { exact: true })).toBeVisible();
-    await inspector.getByRole('button', { name: 'Return to source entry', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Linguistic relationships', exact: true })).toBeFocused();
+    await expect(inspector.getByText('In text: run', { exact: true })).toBeVisible();
+    await inspector.getByRole('button', { name: 'Back to run', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'Related', exact: true })).toBeFocused();
     await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
     await closeInspector(page);
     await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^run:/ })).toBeFocused();
@@ -152,22 +152,22 @@ test('Inspector related words refresh native states without transferring Knowled
       await page.goto(`/reader?id=${document.source.id}`);
       await page.getByTestId('reader-document-ready').getByRole('button', { name: 'run: known', exact: true }).click();
       await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-      await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Related', exact: true }).click();
       await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
       for (const width of [1080, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await graph.evaluate(element => element.scrollIntoView({ block: 'start' }));
-        await expect(graph.getByRole('button', { name: 'Graph sources', exact: true })).toBeInViewport();
+        await expect(graph.getByRole('button', { name: 'Sources', exact: true })).toBeInViewport();
         await expect(graph.getByText(root.item.attribution, { exact: true })).toHaveCount(0);
         await page.screenshot({ path: info.outputPath(`graph-${theme.id}-${width}-top.png`) });
-        await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
+        await graph.getByRole('button', { name: 'Sources', exact: true }).click();
         const identity = graph.getByText(root.item.attribution, { exact: true }).first();
         await identity.scrollIntoViewIfNeeded();
         await expect(identity).toBeVisible();
         await page.screenshot({ path: info.outputPath(`graph-${theme.id}-${width}-sources.png`) });
-        await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
-        await graph.getByRole('button', { name: 'Next relations', exact: true }).scrollIntoViewIfNeeded();
-        await expect(graph.getByRole('button', { name: 'Next relations', exact: true })).toBeInViewport();
+        await graph.getByRole('button', { name: 'Sources', exact: true }).click();
+        await graph.getByRole('button', { name: 'More', exact: true }).scrollIntoViewIfNeeded();
+        await expect(graph.getByRole('button', { name: 'More', exact: true })).toBeInViewport();
         const bounds = await inspector.boundingBox();
         if (!bounds) throw new Error('Inspector has no rendered bounds');
         expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -255,14 +255,14 @@ test('packaged characters retain their identity from Knowledge through Material 
         await trigger.click();
         const inspector = page.getByTestId('inspector-panel');
         await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-        await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
+        await inspector.getByRole('button', { name: 'Related', exact: true }).click();
         const graph = inspector.getByTestId('related-details');
         await expect(graph.getByTestId('related-item')).toHaveCount(0);
         await expect(graph.getByText('Strokes: 16', { exact: true }).first()).toBeVisible();
         await graph.getByText('Strokes: 16', { exact: true }).first().scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-graph.png`) });
         await graph.evaluate(element => element.scrollIntoView({ block: 'start' }));
-        await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();
+        await graph.getByRole('button', { name: 'Sources', exact: true }).click();
         await expect(graph.getByText(character.item.attribution, { exact: true }).first()).toBeVisible();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-sources.png`) });
         await closeInspector(page);
@@ -277,14 +277,13 @@ test('packaged characters retain their identity from Knowledge through Material 
     await page.getByRole('button', { name: /^橋:/ }).click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Capture 橋', exact: true }).click();
-    const saved = inspector.getByRole('button', { name: /^Open saved 橋/ });
-    await expect(saved).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     const materials = await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true });
     expect(materials.items).toHaveLength(1);
     const material = materials.items[0];
     if (!material) throw new Error('Character capture did not retain its Material');
     expect(material.content).toMatchObject({ packageId, targetId, phrase: '橋', source: null });
-    await saved.click();
+    await openSavedCard(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close editor', exact: true }).click();
     await page.getByRole('button', { name: 'Home', exact: true }).click();

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from './messenger-native-fixture';
-import { chooseMoreAction, closeInspector } from './inspector-knowledge';
+import { chooseMoreAction, closeInspector, openSavedCard } from './inspector-knowledge';
 
 for (const action of ['Home'] as const) {
 for (const width of [1080, 390]) {
@@ -42,7 +42,7 @@ test(`Watch ${action} returns to retained Home without resetting its Material so
     await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
-    await inspector.getByRole('button', { name: 'Open saved cat: revision 1', exact: true }).click();
+    await openSavedCard(inspector);
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await expect(page.getByRole('textbox', {
       name: 'Search Material', exact: true, includeHidden: true,

@@ -81,6 +81,7 @@ test('related items show why they are there, their own state, and recover', { ti
             setup(builder) {
                 builder.onResolve({ filter: /^(react-native|react-native-unistyles|@mlearn\/ui\/(badge|button|failure-notice|layout|text))$/ },
                     args => ({ path: args.path, namespace: 'presentation' }));
+                builder.onResolve({ filter: /^\.\.\/linguistic$/ }, () => ({ path: resolve('apps/client/src/features/linguistic/meaning.ts') }));
                 builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
                     loader: 'tsx', resolveDir: resolve('.'), contents: `
                         import React from 'react';
@@ -125,17 +126,17 @@ test('related items show why they are there, their own state, and recover', { ti
                     } else if (mode === 'stopped') {
                         // When stopping and explicitly refreshing a held read,
                         // its old transport receipt must not restore the old page.
-                        await page.getByRole('button', { name: 'Stop loading relations', exact: true }).click();
+                        await page.getByRole('button', { name: 'Stop', exact: true }).click();
                         assert.equal(await page.evaluate(() => Reflect.get(window, 'related').cancelled.length), 1);
-                        await page.getByRole('button', { name: 'Refresh relations', exact: true }).click();
+                        await page.getByRole('button', { name: 'Refresh', exact: true }).click();
                         await expect(page.getByTestId('related-item')).toHaveCount(0);
-                        await expect(page.getByRole('button', { name: 'Stop loading relations', exact: true })).toHaveCount(0);
+                        await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
                         await page.evaluate(() => Reflect.get(window, 'related').release());
                         await expect(page.getByTestId('related-item')).toHaveCount(0);
                     } else {
                         if (mode === 'retry') {
                             await expectFailure(page, 'Related words couldn’t be loaded.', 'Temporary failure');
-                            await page.getByRole('button', { name: 'Retry relations', exact: true }).click();
+                            await page.getByRole('button', { name: 'Retry related words', exact: true }).click();
                         }
                         await expect(page.getByTestId('related-item')).toHaveCount(3);
                         if (mode === 'semantics') {
@@ -143,10 +144,10 @@ test('related items show why they are there, their own state, and recover', { ti
                             await expect(related).toContainText('Strokes: 16, 17');
                             await expect(related).not.toContainText('Fact source');
                             await expect(page.getByText('Bound/meaning', { exact: false })).toHaveCount(0);
-                            await page.getByRole('button', { name: 'Graph sources', exact: true }).click();
+                            await page.getByRole('button', { name: 'Sources', exact: true }).click();
                             await expect(related).toContainText('Fact source');
                             await expect(related).toContainText('Item source');
-                            await page.getByRole('button', { name: 'Graph sources', exact: true }).click();
+                            await page.getByRole('button', { name: 'Sources', exact: true }).click();
                             await expect(related).not.toContainText('Item source');
                             // One item is near in two ways; its state belongs to the way it was heard.
                             const reasons = page.getByTestId('related-reason');
@@ -160,14 +161,14 @@ test('related items show why they are there, their own state, and recover', { ti
                             assert.deepEqual(await page.evaluate(() => Reflect.get(window, 'related').inspected), ['item:Bound']);
                         }
                         // When continuing, the next native page replaces this page.
-                        await page.getByRole('button', { name: 'Next relations', exact: true }).click();
+                        await page.getByRole('button', { name: 'More', exact: true }).click();
                         if (mode === 'continuation') {
                             await expectFailure(page, 'Related words couldn’t be loaded.', 'Temporary failure');
                             await expect(page.getByTestId('related-item')).toHaveCount(3);
-                            await page.getByRole('button', { name: 'Retry relations', exact: true }).click();
+                            await page.getByRole('button', { name: 'Retry related words', exact: true }).click();
                         }
                         await expect(page.getByTestId('related-item')).toHaveCount(0);
-                        await expect(page.getByRole('button', { name: 'Next relations', exact: true })).toHaveCount(0);
+                        await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
                         const queries = await page.evaluate(() => Reflect.get(window, 'related').queries);
                         assert.deepEqual(queries.at(-1), {
                             met: { packageId, item: root.item.item, expectedRevision: revision, seen: [] }, after: first.next,

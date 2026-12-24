@@ -31,7 +31,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   await history.getByRole('button', { name: /^Children: / }).last().click();
   const inspector = page.getByTestId('inspector-panel');
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-  await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
   await closeInspector(page);
 
   // Stop a held generation, then retry it explicitly.

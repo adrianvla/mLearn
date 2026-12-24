@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AnalyzedToken, CaptureExclusion, ExternalStorageRef, MaterialContent, MaterialCreate, MaterialCaptureResult, MaterialEligibility } from '@mlearn/contracts';
+import type { AnalyzedToken, CaptureExclusion, MaterialContent, MaterialCreate, MaterialCaptureResult, MaterialEligibility } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
@@ -10,7 +10,8 @@ import { Badge } from '@mlearn/ui/badge';
 import { Menu } from '@mlearn/ui/menu';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import { InlineWord, type TextAnchor } from '@mlearn/ui/inline-word';
-import { LinguisticWord, Pronunciation } from '../linguistic';
+import { LinguisticWord, Pronunciation, meaningLine } from '../linguistic';
+import { sameCard, type SavedCard } from './CardPanel';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider, surface } from '@mlearn/ui/surface';
@@ -34,10 +35,21 @@ function existingChoice(phrase: string, ids: readonly string[], index: number, c
   return `Use existing: ${phrase}${context ? ` · ${context}` : ''}${ids.length > 1 && (!context || repeated) ? ` (${index + 1})` : ''}`;
 }
 
-/** The capture state: "In" and the names of the connected destinations holding the item; nothing when none do. */
-function ExternalStorage({ refs, tone }: { readonly refs: readonly ExternalStorageRef[]; readonly tone: 'content' | 'media' }) {
-  if (!refs.length) return null;
-  return <Text tone={tone} variant="caption">In {refs.map(ref => ref.label).join(', ')}</Text>;
+/** A place that holds a card of the word, under its own name. It opens the card: in place where the caller shows
+ * one, and otherwise as Material. */
+function CardPill({ card, size, tone, disabled, shown, name, onPress }: {
+  readonly card: SavedCard;
+  readonly size: 'default' | 'compact';
+  readonly tone: 'content' | 'media';
+  readonly disabled: boolean;
+  readonly shown?: boolean;
+  readonly name?: string;
+  readonly onPress: (card: SavedCard, opener: View | null) => void;
+}) {
+  const pill = useRef<View>(null);
+  return <Button ref={pill} label={card.storage ? `In ${card.storage.label}` : 'mLearn card'} accessibilityLabel={name}
+    icon={card.storage ? 'cards' : 'mlearn'} variant="pill" surface={tone} size={size} disabled={disabled}
+    accessibilityState={shown === undefined ? undefined : { expanded: shown }} onPress={() => onPress(card, pill.current)} />;
 }
 
 /** The footer's Flashcard action while it cannot run: it keeps its place and says why on hover or touch. */
@@ -48,7 +60,7 @@ export function UnavailableFlashcard({ reason, tone }: { readonly reason: string
 }
 
 /** One bounded availability read and one capture owner for every source surface. */
-export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, leading, captureAllLabel = 'Save all for review' }: {
+export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, leading, shownCard, onShowCard, captureAllLabel = 'Save all for review' }: {
   readonly client: RuntimeClient;
   readonly candidates: readonly CaptureCandidate[];
   readonly onOpenMaterial?: (id: string) => void;
@@ -62,6 +74,9 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   readonly renderMenu?: (actions: ComponentProps<typeof Menu>['actions']) => ReactNode;
   /** Actions the caller owns, shown ahead of the capture action in the `actions` presentation. */
   readonly leading?: ReactNode;
+  /** The card the caller shows beside the actions, and how a pill asks for one. */
+  readonly shownCard?: SavedCard | null;
+  readonly onShowCard?: (card: SavedCard, opener: View | null) => void;
   readonly captureAllLabel?: string;
 }) {
   const { width } = useWindowDimensions();
@@ -216,13 +231,17 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       const item = entries.find(entry => entry.candidate.key === candidate.key);
       const result = item?.result;
       const status = available(candidate);
+      const savedId = result?.state === 'saved' ? result.materialId : status?.state === 'existing' ? status.materialId : null;
+      const known = eligibility(candidate);
+      const places: readonly SavedCard[] = savedId === null || !compact ? [] : [{ materialId: savedId, schedule: known?.schedule, storage: null },
+        ...(known?.externalStorage ?? []).map(storage => ({ materialId: savedId, storage }))];
       const excluded = status?.state === 'excluded' || status?.state === 'existing' && status.excluded;
       const menuActions: ComponentProps<typeof Menu>['actions'] = [
         ...(status?.state === 'existing' && result?.state !== 'saved' ? [{
           id: 'open-saved-material', label: `Open saved ${candidate.content.phrase}`,
           disabled: disabled || pending, onPress: () => onOpenMaterial?.(status.materialId),
         }] : []),
-        // A further context for a saved word: the primary Flashcard action already names the saved card.
+        // A further context for a saved word: its card already has a pill.
         ...(actions && !item && status?.state === 'existing' && !excluded ? [{
           id: 'recapture', label: 'Recapture', disabled: disabled || pending, onPress: () => void begin([candidate]),
         }] : []),
@@ -252,7 +271,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           : onInspect ? <InlineWord text={candidate.content.phrase} status={candidate.knowledgeStatus ?? 'pending'}
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />
           : <Text tone={tone} selectable>{candidate.content.phrase}</Text>}
-        {cards ? <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{candidate.content.meaning}</Text></View> : null}
+        {cards ? <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{meaningLine(candidate.content.meaning)}</Text></View> : null}
         {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'}
           state={excluded ? 'warning' : status.state === 'existing' ? 'info' : 'neutral'} /> : null}
         {!cards ? checking : null}</View> : null}
@@ -270,21 +289,17 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : secondary}
             tone={compact ? 'info' : 'neutral'} surface={tone} icon={compact ? 'plusCircle' : undefined}
             size={actionSize} disabled={disabled || pending} onPress={() => item ? void capture([item]) : begin([candidate])} /> : null}
-          {/* A saved card keeps the Flashcard name; its checked style says it exists. */}
-          {status?.state === 'existing' && result?.state !== 'saved' && (compact || !actions) ? <Button label={compact ? 'Flashcard' : `Open saved ${candidate.content.phrase}`}
-            accessibilityLabel={`Open saved ${candidate.content.phrase}`} variant={compact ? 'pill' : secondary} surface={tone} size={actionSize}
-            accessibilityState={compact ? { selected: true } : undefined}
-            disabled={disabled}
-            onPress={() => onOpenMaterial?.(status.materialId)} /> : null}
-          <ExternalStorage refs={eligibility(candidate)?.externalStorage ?? []} tone={tone} />
+          {!compact && status?.state === 'existing' && result?.state !== 'saved' ? <Button label={`Open saved ${candidate.content.phrase}`}
+            variant={secondary} surface={tone} size={actionSize} disabled={disabled} onPress={() => onOpenMaterial?.(status.materialId)} /> : null}
+          {/* A saved word shows where its cards are, in place of the action that would make one. */}
+          {places.map(place => <CardPill key={place.storage?.providerId ?? ''} card={place} size={actionSize} tone={tone} disabled={disabled}
+            shown={onShowCard ? sameCard(shownCard ?? null, place) : undefined}
+            name={onShowCard || place.storage ? undefined : `Open saved ${candidate.content.phrase}`}
+            onPress={onShowCard ?? (card => onOpenMaterial?.(card.materialId))} />)}
           {!item && status?.state === 'existing' && !excluded && !actions ? <Button label={compact ? 'Recapture context' : `Capture this context: ${candidate.content.phrase}`}
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
             icon={compact ? 'plusCircle' : undefined} tone={compact ? 'info' : undefined} surface={tone}
             size={actionSize} variant={compact ? 'pill' : secondary} disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}
-          {actions && result?.state === 'saved' ? <Button label="Flashcard" accessibilityState={{ selected: true }}
-            accessibilityLabel={`Open saved ${candidate.content.phrase}`}
-            accessibilityValue={{ text: `revision ${result.committedRevision}` }} accessibilityLiveRegion="polite"
-            variant="pill" size={actionSize} surface={tone} disabled={disabled || pending} onPress={() => onOpenMaterial?.(result.materialId)} /> : null}
           {actions ? renderMenu ? renderMenu(menuActions.filter(action => action.id !== 'open-saved-material'))
             : status ? <Menu label="Capture options" icon="more" disabled={disabled || pending} actions={menuActions} /> : null : null}
           {!compact ? exclusion : null}

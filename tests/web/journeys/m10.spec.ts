@@ -4,7 +4,7 @@ import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { selectionAction } from '../collection-actions';
 import { test, expect, installPackage } from './fixture';
-import { openKnowledge, closeInspector } from '../inspector-knowledge';
+import { openKnowledge, closeInspector, openSavedCard } from '../inspector-knowledge';
 import { colouringAbility } from '../words';
 
 // PLAN M10 Review: use mixed captured/manual/import-fixture material; filter and bulk-edit a large
@@ -24,7 +24,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   const inspector = page.getByTestId('inspector-panel');
   await document.getByRole('button', { name: /^Children: / }).click();
   await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
-  await expect(inspector.getByRole('button', { name: 'Open saved Children: revision 1', exact: true })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
   await closeInspector(page);
   const total = 40;
   for (let index = 0; index < total; index++) {
@@ -70,7 +70,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.goto(`/reader?id=${book.source.id}`);
   await document.getByRole('button', { name: /^Children: / }).click();
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Related', exact: true }).click();
   await expect(inspector.getByTestId('related-item').first()).toBeVisible();
   const capability = await colouringAbility(client, packageId);
   await openKnowledge(inspector);
@@ -152,7 +152,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.goto(`/reader?id=${book.source.id}`);
   await document.getByRole('button', { name: /^Children: / }).click();
   // From the source, the word opens its saved Material with the change.
-  await inspector.getByRole('button', { name: 'Open saved Children', exact: true }).click();
+  await openSavedCard(inspector);
   await expect(page.getByRole('textbox', { name: 'Meaning', exact: true })).toHaveValue(meaning);
   await page.goto('/');
   await page.getByTestId('home-open-review').click();

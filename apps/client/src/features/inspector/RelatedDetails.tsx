@@ -11,6 +11,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { divider } from '@mlearn/ui/surface';
 import { knowledgeState } from './knowledgeState';
+import { meaningLine } from '../linguistic';
 import { meaning, title } from './word';
 
 type Props = {
@@ -69,22 +70,21 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
     }, [client, packageId, targetId, packageRevision]);
     return <View style={styles.stack} testID="related-details">
         <Row>
-            <Text tone="media" variant="inspectionBody" accessibilityRole="header">Related entities</Text>
-            <Button label="Graph sources" variant="disclosure" surface="media" size="compact"
+            <Button label="Sources" variant="disclosure" surface="media" size="compact"
                 icon={showSources ? 'chevronDown' : 'chevronRight'}
                 accessibilityState={{ expanded: showSources }}
                 onPress={() => setShowSources(value => !value)} />
         </Row>
         {page ? <>
             <Facts word={page.center} showSources={showSources} />
-            {!page.related.length ? <Text tone="media">No relations on this page.</Text> : null}
+            {!page.related.length ? <Text tone="media">No related words.</Text> : null}
             {reasons(page).map(([label, members]) => <View key={label} style={styles.stack} testID="related-reason">
                 <Text tone="media" variant="inspectionBody" accessibilityRole="header">{label}</Text>
                 {members.map(({ word, bridge }) => {
                     const state = knowledgeState(word.states.find(({ link }) => link === bridge.to)?.state);
                     return <View key={`${bridge.from} ${bridge.to}`} style={styles.relation} testID="related-item">
                         <Text tone="media" selectable>{title(word.item)}</Text>
-                        <Text tone="media" muted variant="caption" selectable>{meaning(word.item) || word.item.label}</Text>
+                        <Text tone="media" muted variant="caption" selectable>{meaningLine(meaning(word.item)) || word.item.label}</Text>
                         {state ? <Row><Badge label={state.label} state={state.tone} variant="label" tone="media" size="compact" /></Row> : null}
                         <Facts word={word} showSources={showSources} />
                         <Button label={`Inspect ${title(word.item)}`} variant="media" size="compact"
@@ -93,21 +93,21 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
                 })}
             </View>)}
         </> : null}
-        {pending ? <Text tone="media" accessibilityLiveRegion="polite">Loading related entities…</Text> : null}
-        {stopped ? <Text tone="media" accessibilityLiveRegion="polite">Related-entity loading stopped.</Text> : null}
+        {pending ? <Text tone="media" accessibilityLiveRegion="polite">Loading…</Text> : null}
+        {stopped ? <Text tone="media" accessibilityLiveRegion="polite">Stopped.</Text> : null}
         {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-            <Button label="Retry" accessibilityLabel="Retry relations" variant="media" size="compact" disabled={pending}
+            <Button label="Retry" accessibilityLabel="Retry related words" variant="media" size="compact" disabled={pending}
                 onPress={() => void load(retry.current)} />
         </FailureNotice> : null}
         <Row>
-            {pending ? <Button label="Stop loading relations" variant="media" size="compact" onPress={() => {
+            {pending ? <Button label="Stop" variant="media" size="compact" onPress={() => {
                 // Cancel only this read, not unrelated Inspector/source work.
                 operation.current?.abort();
                 operation.current = null; setPending(false); setStopped(true);
             }} /> : null}
-            <Button label="Refresh relations" variant="media" size="compact" disabled={pending}
+            <Button label="Refresh" variant="media" size="compact" disabled={pending}
                 onPress={() => void load(null)} />
-            {page?.next ? <Button label="Next relations" variant="media" size="compact" disabled={pending || !!error}
+            {page?.next ? <Button label="More" variant="media" size="compact" disabled={pending || !!error}
                 onPress={() => void load(page.next)} /> : null}
         </Row>
     </View>;

@@ -135,7 +135,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
     await expect.poll(async () => (await playback(peer)).seconds, { timeout: 15_000 }).toBeGreaterThan(before + 1);
     await expect.poll(inSync, { timeout: 15_000 }).toBe(true);
     await inspector.getByRole('button', { name: 'Capture cat', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: 'Open saved cat: revision 1', exact: true })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await peer.screenshot({ path: info.outputPath('m18-guest-capture.png') });
 
     // Explain from the same Inspector opens the existing explanation conversation, anchored to the

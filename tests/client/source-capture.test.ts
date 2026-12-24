@@ -501,6 +501,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
                 measure: publish => publish(node.getBoundingClientRect()), restoreFocus: () => node.focus() });
             }}>{children ?? text}</button>;
             export const Badge = ({ label }) => <span>{label}</span>;
+            export const Facts = ({ facts }) => <dl>{facts.map(fact => <dd key={fact.label}>{fact.value}</dd>)}</dl>;
             ${failureNoticeStub}
             export const StyleSheet = { create: definition => typeof definition === 'function'
               ? definition(resolveTheme(initialTheme)) : definition };

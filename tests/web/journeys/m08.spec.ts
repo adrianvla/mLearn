@@ -61,7 +61,7 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
 
       // Review voices the same item through the same speech provider, only once it is revealed.
       await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
-      await expect(inspector.getByRole('button', { name: 'Open saved children: revision 1', exact: true })).toBeVisible();
+      await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
       await page.goto('/');
       await page.getByTestId('home-open-review').click();
       await page.getByRole('button', { name: 'Session size', exact: true }).click();
