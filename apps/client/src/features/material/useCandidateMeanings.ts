@@ -54,8 +54,10 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
     retry: () => setReload(value => value + 1),
     resolve(candidate: CaptureCandidate): CaptureCandidate | null {
       const entry = items.find(item => item.state === 'available' && item.summary.targetId === candidate.key);
-      return entry?.state === 'available' ? { ...candidate, content: { ...candidate.content,
-        sound: entry.summary.sound ?? '', meaning: entry.summary.summary } } : null;
+      if (entry?.state !== 'available') return null;
+      const { title, presentation, sound, summary } = entry.summary;
+      return { ...candidate, content: { ...candidate.content, sound: sound ?? '', meaning: summary },
+        ...(title && title !== candidate.content.phrase ? { headword: { text: title, presentation } } : {}) };
     },
   };
 }

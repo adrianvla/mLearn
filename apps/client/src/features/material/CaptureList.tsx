@@ -24,6 +24,8 @@ export type CaptureCandidate = {
   readonly presentation?: AnalyzedToken['presentation'];
   /** The exact source slice the presentation's reading offsets index; its readings carry the shown base. */
   readonly surface?: string;
+  /** The dictionary form, where the text has another one. */
+  readonly headword?: { readonly text: string; readonly presentation: AnalyzedToken['presentation'] | null };
 };
 type Entry = { readonly candidate: CaptureCandidate; readonly command: MaterialCreate; readonly result?: MaterialCaptureResult };
 
@@ -220,8 +222,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
   const actions = presentation === 'actions';
   const compact = cards || actions;
   const batchActions = <Row><Button label={cards ? captureAllLabel : 'Capture all eligible in this view'} accessibilityLabel="Capture all eligible in this view"
-      variant={cards ? 'pill' : secondary} tone={cards ? 'info' : undefined} icon={cards ? 'plusCircle' : undefined}
-      size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} />
+      variant={secondary} size="compact" disabled={disabled || pending || !eligible.length} onPress={() => begin(eligible)} />
       {failed.length ? <Button label={`Retry failed captures (${failed.length})`} variant={primary} size="compact" disabled={disabled || pending} onPress={() => void capture(failed)} /> : null}</Row>;
   return <View style={[styles.list, actions && styles.actionsList]}>
     {cards ? <View style={styles.cardHeader(Platform.OS === 'web' && width >= dialogSidebarBreakpoint)}>
@@ -257,16 +258,17 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       ];
       const actionSize = actions && width >= 720 ? 'default' : 'compact';
       const checking = !status ? <Text tone={tone} muted variant="caption">Checking capture availability…</Text> : null;
-      const exclusion = status && candidate.content.targetId ? <Button label={cards ? excluded ? 'Include' : 'Exclude'
+      const exclusion = status && candidate.content.targetId ? <Button label={cards ? excluded ? 'Include in study' : 'Exclude from study'
         : excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`}
         accessibilityLabel={excluded ? `Allow capture ${candidate.content.phrase}` : `Exclude capture ${candidate.content.phrase}`}
-        variant={cards ? 'pill' : quiet} surface={tone} size="compact" icon={cards ? excluded ? 'checkCircle' : 'closeCircle' : undefined}
+        variant={cards ? 'pill' : quiet} surface={tone} size="compact"
         disabled={disabled || pending} onPress={() => {
           if (candidate.content.targetId) void exclude(client.prepareCaptureExclusion({ packageId: candidate.content.packageId, targetId: candidate.content.targetId }, !excluded));
         }} /> : null;
       const content = <View style={actions ? styles.action : cards ? styles.card : styles.item(tone === 'media')}>
         {!actions ? <View style={styles.wordHeading(cards)}>
-        {onInspect && cards ? <LinguisticWord text={candidate.surface ?? candidate.content.phrase} presentation={candidate.presentation} variant="listTitle" labelled
+        {onInspect && cards ? <LinguisticWord text={candidate.headword?.text ?? candidate.surface ?? candidate.content.phrase}
+          presentation={candidate.headword ? candidate.headword.presentation : candidate.presentation} variant="listTitle" labelled
           activation={{ status: candidate.knowledgeStatus ?? 'pending', onActivate: anchor => onInspect(candidate, anchor) }} />
           : onInspect ? <InlineWord text={candidate.content.phrase} status={candidate.knowledgeStatus ?? 'pending'}
           variant="body" onActivate={anchor => onInspect(candidate, anchor)} />
@@ -275,8 +277,9 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'}
           state={excluded ? 'warning' : status.state === 'existing' ? 'info' : 'neutral'} /> : null}
         {!cards ? checking : null}</View> : null}
+        {cards && candidate.headword ? <Text variant="caption" muted>Encountered as {candidate.content.phrase}</Text> : null}
         {cards ? checking : null}
-        {cards ? <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" labelsOnly /> : null}
+        {cards ? <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" tone={tone} labelsOnly /> : null}
         <Row tight={actions}>
           {actions ? leading : null}
           {onLocate && !cards ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" variant={quiet} size="compact"
@@ -296,7 +299,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
             shown={onShowCard ? sameCard(shownCard ?? null, place) : undefined}
             name={onShowCard || place.storage ? undefined : `Open saved ${candidate.content.phrase}`}
             onPress={onShowCard ?? (card => onOpenMaterial?.(card.materialId))} />)}
-          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label={compact ? 'Recapture context' : `Capture this context: ${candidate.content.phrase}`}
+          {!item && status?.state === 'existing' && !excluded && !actions ? <Button label={compact ? 'Flashcard' : `Capture this context: ${candidate.content.phrase}`}
             accessibilityLabel={`Capture this context: ${candidate.content.phrase}`}
             icon={compact ? 'plusCircle' : undefined} tone={compact ? 'info' : undefined} surface={tone}
             size={actionSize} variant={compact ? 'pill' : secondary} disabled={disabled || pending} onPress={() => void begin([candidate])} /> : null}

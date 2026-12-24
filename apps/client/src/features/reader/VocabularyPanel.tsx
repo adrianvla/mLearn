@@ -126,7 +126,7 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
             <Button ref={close} label="Close vocabulary" icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
         </View>
         <Row wrap={false}>
-            <Button label={practice.retry ? 'Retry Practise' : 'Practise'} variant="secondary" tone="warning" size="compact"
+            <Button label={practice.retry ? 'Retry Practise' : 'Practise'} variant="primary" size="compact"
                 busy={practice.pending} disabled={!visible.length && !practice.retry} onPress={() => void practice.start()} />
         </Row>
         {practice.error ? <Text variant="caption" accessibilityRole="alert">Practice couldn’t start.</Text> : null}
@@ -136,11 +136,12 @@ export function VocabularyPanel({ client, source, words, ready, hovered, status,
         <View style={styles.order}><Select label="Word order" size="compact" value={order}
             options={[{ value: 'reading', label: 'Reading order' }, { value: 'unknown', label: 'Unknown first' }]}
             onValueChange={value => { setOrder(value === 'unknown' ? 'unknown' : 'reading'); setOffset(0); }} /></View>
-        <Row>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Words shown"><Row>
             {([['all', 'All'], ['dictionary', 'Dictionary only'], ['hovered', 'Hovered words']] as const).map(([value, label]) =>
                 <Button key={value} label={label} variant="pill" tone={filter === value ? 'info' : 'neutral'} size="compact"
-                    accessibilityState={{ selected: filter === value }} onPress={() => { setFilter(value); setOffset(0); }} />)}
-        </Row>
+                    accessibilityRole="radio" accessibilityState={{ checked: filter === value }}
+                    onPress={() => { setFilter(value); setOffset(0); }} />)}
+        </Row></View>
         {more.map(item => <Button key={item.descriptor.resourceId} label={`More text on page ${item.descriptor.pageIndex + 1}`}
             variant="quiet" size="compact" disabled={item.analyzing} onPress={() => {
                 const next = item.page ? imageAnalysisWindow(item.page, item.analysisOffset).next : null;
