@@ -56,22 +56,24 @@ export function CardPanel({ client, card, disabled, onOpen }: {
       <Button label="Retry" accessibilityLabel="Retry card" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
     </FailureNotice> : null}
     {shown ? <>
-      <Facts tone="media" facts={[
+      <View style={styles.word}><View style={styles.facts}><Facts tone="media" facts={[
         { label: 'Word', value: shown.content.phrase, testID: 'card-word' },
         ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: 'Reading', value: shown.content.sound, testID: 'card-reading' }] : [],
         ...shown.content.meaning ? [{ label: 'Meaning', value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
-      ]} />
+      ]} /></View>
+      {card.storage ? null : <Button label="Open" accessibilityLabel={`Open saved ${shown.content.phrase}`} size="compact" variant="media"
+        disabled={disabled} onPress={() => onOpen(card.materialId)} />}</View>
       {shown.facts.length ? <View style={styles.scheduling}>
         <Text tone="media" muted variant="detail">Card scheduling</Text>
         <Facts tone="media" facts={shown.facts} />
       </View> : null}
-      {card.storage ? null : <Button label="Open" accessibilityLabel={`Open saved ${shown.content.phrase}`} size="compact" variant="media"
-        disabled={disabled} onPress={() => onOpen(card.materialId)} />}
     </> : null}
   </View>;
 }
 
 const styles = StyleSheet.create(theme => ({
-  panel: { gap: theme.spacing.small, alignItems: 'flex-start' },
-  scheduling: { alignSelf: 'stretch', gap: theme.spacing.tiny, paddingTop: theme.spacing.small, ...divider(theme, 'top', 'media') },
+  panel: { gap: theme.spacing.small },
+  word: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.small },
+  facts: { flex: 1, minWidth: 0 },
+  scheduling: { gap: theme.spacing.tiny, paddingTop: theme.spacing.small, ...divider(theme, 'top', 'media') },
 }));
