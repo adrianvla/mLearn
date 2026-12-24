@@ -13,7 +13,7 @@ type Option = { readonly value: string; readonly label: string; readonly testID?
 
 /** One option: the list moves focus to the option under the pointer or the arrow keys, and that option
  * shows the control role's hover surface in place of the browser's own outline. */
-function SelectItem({ option, chosen }: { readonly option: Option; readonly chosen: boolean }) {
+function SelectItem({ option, chosen, media }: { readonly option: Option; readonly chosen: boolean; readonly media: boolean }) {
   const { theme } = useUnistyles();
   const interaction = useInteractionState();
   // Radix moves focus to the option under the pointer or the arrow keys, so focus marks the highlighted option.
@@ -21,10 +21,10 @@ function SelectItem({ option, chosen }: { readonly option: Option; readonly chos
   // solid outline replaces the browser's `auto` ring, which ignores its width.
   return <Primitive.Item value={option.value} label={option.label} aria-label={option.label}
     onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
-    <View testID={option.testID} style={[styles.item, chosen && styles.selected, interaction.state.hovered && !chosen && styles.highlighted]}>
-      <Text variant="caption">{option.label}</Text>
+    <View testID={option.testID} style={[styles.item, chosen && styles.selected(media), interaction.state.hovered && !chosen && styles.highlighted(media)]}>
+      <Text variant="caption" tone={media ? 'media' : undefined}>{option.label}</Text>
       <Primitive.ItemIndicator><View style={styles.indicator}>
-        <Icon name="check" size={16} color={theme.colors.text} />
+        <Icon name="check" size={16} color={media ? theme.media.text : theme.colors.text} />
       </View></Primitive.ItemIndicator>
     </View>
   </Primitive.Item>;
@@ -48,7 +48,9 @@ export function Select({ label, value, options, onValueChange, disabled = false,
   const { height, width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
-  const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} />);
+  // The list of a control over media opens over the same media, so it is dark in both themes.
+  const media = variant === 'media';
+  const items = options.map(option => <SelectItem key={option.value} option={option} chosen={option.value === value} media={media} />);
   return <Primitive.Root value={selected} onOpenChange={setOpen} onValueChange={option => {
     if (option) onValueChange(option.value);
   }}>
@@ -56,7 +58,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
       <Button testID={testID} label={selected?.label ?? placeholder} accessibilityLabel={label}
         role="combobox" accessibilityRole="combobox"
         accessibilityValue={{ text: selected?.label ?? placeholder }} accessibilityState={{ expanded: open }}
-        variant={variant === 'media' ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={variant === 'media' ? 'compact' : size}
+        variant={media ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={media ? 'compact' : size}
         icon="chevronDown" iconPosition="trailing"
         disabled={disabled || !options.length} />
     </Primitive.Trigger>
@@ -65,7 +67,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
     <Primitive.Portal container={portal ?? undefined}>
       <Primitive.Overlay style={styles.overlay}>
         <Primitive.Content sideOffset={4} asChild>
-          <View style={[styles.content, inlineSurface(theme, 'raised'), {
+          <View testID="select-surface" style={[styles.content(media), inlineSurface(theme, 'raised', { media }), {
           maxHeight: Math.min(320, height - 40), maxWidth: width - 24,
         }]}>
           {Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
@@ -81,12 +83,12 @@ export function Select({ label, value, options, onValueChange, disabled = false,
 const styles = StyleSheet.create(theme => ({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     ...(Platform.OS === 'web' ? { _web: { position: 'fixed', zIndex: 1100 } } : {}) },
-  content: { ...surface(theme, 'raised'), padding: theme.spacing.tiny, minWidth: 180 },
+  content: (media: boolean) => ({ ...surface(theme, 'raised', { media }), padding: theme.spacing.tiny, minWidth: media ? 120 : 180 }),
   item: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.medium,
     justifyContent: 'space-between', paddingHorizontal: theme.spacing.compact,
     paddingVertical: theme.spacing.small, ...shape(theme, 'popover'),
     _web: { minHeight: 32, paddingVertical: theme.spacing.tiny, cursor: 'pointer' } },
-  selected: { ...surface(theme, 'control', { state: 'selected', outline: false }), ...shape(theme, 'popover') },
-  highlighted: { ...surfaceState(theme, 'control', 'hover'), ...shape(theme, 'popover') },
+  selected: (media: boolean) => ({ ...surface(theme, 'control', { state: 'selected', outline: false, media }), ...shape(theme, 'popover') }),
+  highlighted: (media: boolean) => ({ ...surfaceState(theme, 'control', 'hover', media), ...shape(theme, 'popover') }),
   indicator: { width: 16, height: 16 },
 }));

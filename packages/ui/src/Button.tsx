@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, type ReactNode } from 'react';
+import { forwardRef, useContext, useImperativeHandle, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
@@ -6,6 +6,7 @@ import { BulletList } from './BulletList';
 import { Icon, type IconName } from './Icon';
 import { Key } from './Key';
 import { BackdropLayer } from './primitives/BackdropLayer';
+import { ControlGround } from './primitives/ControlGround';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { chainHandlers, tooltipContent } from './primitives/Capability';
@@ -39,8 +40,10 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface = 'content', icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
+  const ground = useContext(ControlGround);
+  const surface = ownSurface ?? ground;
   const target = useRef<View>(null);
   useImperativeHandle(ref, () => target.current as View);
   // A touch device keeps the 44 px target at any width; only a pointer window gets the denser controls.
@@ -60,9 +63,9 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
-  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered;
+  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered && !selected;
   const foreground = buttonForeground(theme, variant, tone, { selected, surface, muted });
-  const checked = selected && !icon && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
+  const checked = selected && !icon && variant !== 'mediaSelect' && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const tip = tooltipContent(interaction.state, { name, tooltip, iconOnly, hint: props.accessibilityHint });
   const hint = useTooltip(target, tip.title, tip.detail);
   const handlers = chainHandlers(interaction.handlers, { onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur });

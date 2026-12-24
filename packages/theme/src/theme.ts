@@ -250,7 +250,9 @@ function surfaceRoles(theme: BaseTheme) {
     /** A quiet grouping inside a card or pane: tiles, fact lists, previews, notices. */
     inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius },
     /** Floats above its trigger on the content theme: menus, selects, dialogs. */
-    raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating },
+    raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating,
+      // Opened from a control over video: opaque and dark in both themes.
+      media: { background: theme.media.panel, border: theme.media.border, radius: theme.radius, shadow: floating } },
     /** A keyboard shortcut glyph: a small cap with a thicker bottom edge. */
     keycap: { background: theme.controls.field, border: theme.colors.border, radius: 4, bottomWidth: 2 },
     ...documentSurfaces,

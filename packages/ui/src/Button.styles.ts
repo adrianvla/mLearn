@@ -71,11 +71,11 @@ export default StyleSheet.create(theme => ({
     const paddingHorizontal = variant === 'dictionary' ? theme.spacing.comfortable : iconOnly || variant === 'segment' ? theme.spacing.small
         : variant === 'link' ? theme.spacing.tiny : variant === 'status' ? theme.spacing.small * 0.75 : size === 'compact' || variant === 'pill' ? theme.spacing.compact : theme.spacing.medium;
     // Every button draws a role's material at the control's shape; the role, not the button, owns fill and outline.
-    // Quiet icons (the Inspector's More menu, header actions, a dialog's close) have no fill at rest;
-    // their hover and press surface still apply.
+    // Quiet icons (the Inspector's More menu, the player bar, the subtitle arrows, header actions, a dialog's close)
+    // have no fill at rest; their hover and press surface still apply. One that is on is brighter, not filled.
     const material = iconOnly ? roleSurface(theme, 'control', { flat: true, media,
-      state: selected ? 'selected' : undefined, ...(borderless ? { outline: false } : {}),
-      ...(variant === 'mediaSelect' || variant === 'quiet' ? { rest: 'quiet' } : {}) })
+      state: selected && variant !== 'mediaSelect' ? 'selected' : undefined, ...(borderless ? { outline: false } : {}),
+      ...(variant === 'mediaSelect' || variant === 'mediaSync' || variant === 'quiet' ? { rest: 'quiet' } : {}) })
       : tinted || variant === 'pill' || selected && variant === 'option' ? pill(theme, { tone, palette: surface })
       : selected && variant === 'secondary' ? roleSurface(theme, 'accent', { state: 'selected', flat: true })
       : selectedSurface || selected && variant === 'navigation' && size === 'row'
@@ -129,7 +129,7 @@ export default StyleSheet.create(theme => ({
   },
   label: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, surface: ButtonSurface) => ({
     ...theme.typography[variant === 'mediaSync' ? 'subtitleOffset' : variant === 'dictionary' ? 'dictionaryMeaning'
-      : variant === 'option' && surface === 'media' ? 'inspectionBody'
+      : variant === 'option' && surface === 'media' && size !== 'compact' ? 'inspectionBody'
       : variant === 'disclosure' || variant === 'option' ? size === 'compact' ? 'compactAction' : 'action'
       : variant === 'navigation' ? 'navigation' : variant === 'select' ? 'caption' : variant === 'status' || variant === 'link' ? 'detail'
       : variant === 'pill' ? size === 'compact' ? 'compactPill' : size === 'large' ? 'gradeAction' : 'knowledgeAction' : variant === 'media' || variant === 'mediaFloating' || variant === 'mediaSelect' ? 'mediaAction'
@@ -139,7 +139,8 @@ export default StyleSheet.create(theme => ({
     color: buttonForeground(theme, variant, tone, { selected, surface }),
   }),
   // The same surface as the button's own; it covers the button's outline, so it draws that too.
-  backdrop: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, ...roleSurface(theme, 'popover', { flat: true, fill: 'dense' }), ...shape(theme, 'control') },
+  // Behind the icon too: an SVG is not positioned, so a positioned layer would otherwise be painted over it.
+  backdrop: { position: 'absolute', zIndex: -1, top: 0, bottom: 0, left: 0, right: 0, ...roleSurface(theme, 'popover', { flat: true, fill: 'dense' }), ...shape(theme, 'control') },
   // The surface reaches past the list on both sides, so the list itself starts where the text above it does.
   outdent: { marginHorizontal: -theme.spacing.compact },
   items: { flex: 1, minWidth: 0 },

@@ -6,6 +6,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Button } from './Button';
 import type { IconName } from './Icon';
 import { DialogPortalContext } from './Dialog';
+import { ControlGround } from './primitives/ControlGround';
 import { inlineSurface, surface } from './primitives/Surface';
 
 type Action = {
@@ -26,7 +27,9 @@ export const Menu = forwardRef<View, {
   readonly variant?: 'media' | 'mediaSelect' | 'quiet' | 'capsule';
   /** Muted until hovered; a menu that holds the only route to common actions turns this off. */
   readonly recessive?: boolean;
-}>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media' }, ref) {
+  /** Something the menu opened is showing. */
+  readonly selected?: boolean;
+}>(function Menu({ label, icon, actions, disabled = false, variant = 'media', recessive = variant === 'media', selected }, ref) {
   const { theme } = useUnistyles();
   const { width, height } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
@@ -39,6 +42,8 @@ export const Menu = forwardRef<View, {
   // The popper keeps content inside these insets; the content may use all the height between them.
   const insets = { top: safeArea.top + 12, right: safeArea.right + 12, bottom: safeArea.bottom + 12, left: safeArea.left + 12 };
   const web = Platform.OS === 'web';
+  // A menu of a control over media opens over the same media, so it is dark in both themes.
+  const ground = variant === 'media' || variant === 'mediaSelect' ? 'media' : 'content';
   const triggerRef = useCallback((node: Primitive.TriggerRef | null) => {
     trigger.current = node;
     if (typeof ref === 'function') ref(node);
@@ -61,6 +66,7 @@ export const Menu = forwardRef<View, {
   }}>
     <Primitive.Trigger ref={triggerRef} asChild disabled={blocked}>
       <Button label={label} icon={icon} iconOnly variant={variant} recessive={recessive} size="compact" disabled={blocked}
+        accessibilityState={selected === undefined ? undefined : { selected }}
         // Use the same click path for pointer and AT activation on web.
         // Suppress Radix's pointer-down toggle, not its menu keyboard handling.
         onPointerDown={web ? event => { if (event.nativeEvent.button === 0) event.preventDefault(); } : undefined}
@@ -75,9 +81,9 @@ export const Menu = forwardRef<View, {
         <Primitive.Content asChild side="top" align="end" sideOffset={4}
           {...(Platform.OS === 'web' ? { onCloseAutoFocus: publishChoice } : {})}
           insets={insets}>
-          <View testID="menu-surface" style={[styles.content, inlineSurface(theme, 'raised'), {
+          <View testID="menu-surface" style={[styles.content(ground), inlineSurface(theme, 'raised', { media: ground === 'media' }), {
             maxWidth: width - insets.left - insets.right, maxHeight: height - insets.top - insets.bottom }]}>
-            <ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
+            <ControlGround.Provider value={ground}><ScrollView style={styles.scroll} contentContainerStyle={styles.actions} keyboardShouldPersistTaps="handled">
               {actions.map(action => <Primitive.Item key={action.id} asChild textValue={action.label}
                 disabled={action.disabled} onPress={() => {
                   if (chosen.current) return;
@@ -89,7 +95,7 @@ export const Menu = forwardRef<View, {
                   accessibilityRole="menuitem" icon={action.current ? 'check' : undefined}
                   variant="option" size="compact" disabled={action.disabled} />
               </Primitive.Item>)}
-            </ScrollView>
+            </ScrollView></ControlGround.Provider>
           </View>
         </Primitive.Content>
       </Primitive.Overlay>
@@ -100,7 +106,7 @@ const styles = StyleSheet.create(theme => ({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     // Native actions must win hit testing over absolute source chrome too.
     zIndex: 1100, _web: { position: 'fixed' } },
-  content: { minWidth: 180, ...surface(theme, 'raised') },
+  content: (ground: 'content' | 'media') => ({ minWidth: 180, ...surface(theme, 'raised', { media: ground === 'media' }) }),
   scroll: { flexShrink: 1 },
   actions: { padding: theme.spacing.tiny, gap: theme.spacing.tiny },
 }));

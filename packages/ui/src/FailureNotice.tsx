@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { View, type Text as NativeText } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
+import { ControlGround } from './primitives/ControlGround';
 import { Text } from './primitives/Text';
 import { useKeptFromHints } from './primitives/Tooltip';
 
@@ -24,16 +25,16 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
   const recovery = useRef<View>(null);
   useKeptFromHints(sentence, 'sentence');
   useKeptFromHints(recovery, 'always');
-  return <View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
+  return <ControlGround.Provider value={tone}><View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
     <Text ref={sentence} tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
     {children || detail ? <View ref={recovery} style={styles.actions}>
       {children}
-      {detail ? <Button label="Details" variant="disclosure" size="compact" surface={tone} iconPosition="leading"
+      {detail ? <Button label="Details" variant="disclosure" size="compact" iconPosition="leading"
         icon={open ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: open }}
         onPress={() => setOpen(value => !value)} /> : null}
     </View> : null}
     {open && detail ? <Text tone={tone} variant="detail" muted selectable>{detail}</Text> : null}
-  </View>;
+  </View></ControlGround.Provider>;
 }
 
 const styles = StyleSheet.create(theme => ({
