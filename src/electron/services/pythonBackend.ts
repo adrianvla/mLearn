@@ -27,7 +27,7 @@ import { getLanguageDataRoot } from './languageDataService';
 import { getCurrentWindow, getMainWindow } from './windowManager';
 import { getLogger, type LogLevel } from '../../shared/utils/logger';
 import { getPythonExecutableCandidates, getRuntimeRootFromExecutable, type PipCommand } from './pythonRuntimePaths';
-import { buildPipGroups, describePipFailures, installPipGroups, isTorchAvailable, type PipGroup } from './pythonPackages';
+import { buildPipGroups, describePipFailures, installPipGroups, isTorchAvailable, type PipGroup, type PythonModule } from './pythonPackages';
 import { probeMirrorCatalog } from './catalogMirrors';
 import { downloadFileWithProgress } from '../utils/downloadManager';
 
@@ -536,10 +536,9 @@ async function checkDiskSpace(targetPath: string): Promise<number> {
   return Number.MAX_SAFE_INTEGER;
 }
 
-async function verifyPythonInstallation(includeLLM: boolean): Promise<boolean> {
+/** Returns why the modules cannot be loaded, or null when they can. */
+async function findImportFailure(imports: string[]): Promise<string | null> {
   const pythonPath = resolvePythonExecutablePath();
-  const imports = ['fastapi', 'uvicorn'];
-  if (includeLLM) imports.push('torch', 'transformers');
 
   const script = imports.map(mod => `try:\n    import ${mod}\nexcept Exception as e:\n    print(f"FAIL:${mod}:{e}")`).join('\n');
 
@@ -551,9 +550,9 @@ async function verifyPythonInstallation(includeLLM: boolean): Promise<boolean> {
     verifyProcess.on('close', (code) => {
       if (code !== 0 || output.includes('FAIL:')) {
         log.error('Installation verification failed:', output);
-        resolve(false);
+        resolve(output.match(/FAIL:(.*)/)?.[1].trim() || output.trim() || `exit ${code}`);
       } else {
-        resolve(true);
+        resolve(null);
       }
     });
   });
@@ -1137,17 +1136,20 @@ async function installPackages(
   });
   if (run !== installRun) return;
 
-  const failedModules = failures.map((failure) => failure.module);
-  let installed = !failedModules.includes('core');
-  if (installed) {
-    sendStatusUpdate('Verifying installation...');
-    installed = await verifyPythonInstallation(groups.some(({ module }) => module === 'llm') && !failedModules.includes('llm'));
-    if (run !== installRun) return;
-  }
+  const hasFailed = (module: PythonModule): boolean => failures.some((failure) => failure.module === module);
+  const verify = async (module: PythonModule, imports: string[]): Promise<void> => {
+    if (hasFailed(module) || !groups.some((group) => group.module === module)) return;
+    const reason = await findImportFailure(imports);
+    if (reason !== null) failures.push({ module, reason });
+  };
+  sendStatusUpdate('Verifying installation...');
+  await verify('core', ['fastapi', 'uvicorn']);
+  await verify('llm', ['torch', 'transformers']);
+  if (run !== installRun) return;
   installInProgress = false;
 
-  if (!installed) {
-    const reason = describePipFailures(failures) || 'Installation verification failed';
+  if (hasFailed('core')) {
+    const reason = describePipFailures(failures);
     log.error(reason);
     handleInstallerFailure(reason, { emitNetworkError: true });
     return;

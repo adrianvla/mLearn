@@ -1227,6 +1227,35 @@ describe('pythonBackend', () => {
       expect(mockWebContents.send).not.toHaveBeenCalledWith('server-status-update', expect.stringContaining('[notice]'));
     });
 
+    it('goes on without the AI module when its packages are installed but cannot be loaded', async () => {
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
+      mockSpawn.mockImplementation((cmd: string, args: string[]) => ({
+        stdout: { on: vi.fn((_event: string, handler: (data: Buffer) => void) => {
+          if (args[0] === '-c' && args[1].includes('import torch')) handler(Buffer.from('FAIL:torch:[WinError 126] c10.dll\n'));
+        }) },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close' && cmd !== '/bin/sh') handler(0); }),
+        kill: vi.fn(),
+        killed: false,
+      }));
+
+      await mod.startPythonInstall({ includeLLM: true, includeOCR: false, includeVoice: false });
+
+      await vi.waitFor(() => expect(mockSpawn.mock.calls.some((call) => call[0] === '/bin/sh')).toBe(true));
+      expect(mockWebContents.send).toHaveBeenCalledWith('installer-network-error', {
+        message: 'Local language model support could not be installed: torch:[WinError 126] c10.dll',
+        detail: null,
+      });
+      expect(mockWebContents.send).not.toHaveBeenCalledWith('installer-awaiting-choice');
+    });
+
     it('does not report a cancelled installation as a failed one', async () => {
       const mockWebContents = { send: vi.fn() };
       mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
