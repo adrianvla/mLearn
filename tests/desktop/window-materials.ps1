@@ -234,11 +234,11 @@ public static class NativeMaterialQa {
   }
 
   static void Settings(AutomationElement window) {
-    Wait("Developer mode setting", window, delegate { return Find(window, "On", TogglePattern.Pattern); },
+    Wait("Developer mode setting", window, delegate { return Find(window, "Developer Mode", TogglePattern.Pattern); },
       delegate { Invoke(window, "Settings"); });
     if (Find(window, "Developer", TogglePattern.Pattern) == null)
       Wait("Developer settings tab", window, delegate { return Find(window, "Developer", TogglePattern.Pattern); },
-        delegate { Invoke(window, "On"); });
+        delegate { Invoke(window, "Developer Mode"); });
     OpenDeveloperSettings(window);
   }
 
