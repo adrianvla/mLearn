@@ -183,7 +183,7 @@ const styles = StyleSheet.create((theme) => ({
   sectionMarker: { height: theme.typography.groupTitle.fontSize, ...divider(theme, 'left', 'strong') },
   // A row nested in another wrapping row stays within it, so its own children wrap instead of overflowing.
   row: (wrap: boolean, tight: boolean) => ({ flexDirection: 'row', flexWrap: wrap ? 'wrap' : 'nowrap', alignItems: 'center', gap: tight ? theme.spacing.tiny * 1.5 : theme.spacing.compact, maxWidth: '100%' }),
-  setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') },
+  setting: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.medium, paddingVertical: theme.spacing.medium, ...divider(theme, 'bottom') },
   settingLabel: { flex: 1, minWidth: 0, flexBasis: 180, gap: theme.spacing.tiny / 2 },
   settingNotice: { width: '100%' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.small },

@@ -13,6 +13,7 @@
     "./brand": "./src/brand.ts",
     "./select": "./src/Select.tsx",
     "./menu": "./src/Menu.tsx",
+    "./switch": "./src/Switch.tsx",
     "./segmented-control": "./src/SegmentedControl.tsx",
     "./text": "./src/primitives/Text.tsx",
     "./avatar": "./src/Avatar.tsx",

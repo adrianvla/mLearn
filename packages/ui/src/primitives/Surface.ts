@@ -97,7 +97,9 @@ export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly bo
 /** `selected` takes the role's selected hover where it defines one, so hover on the selection never falls below it.
  * `padded`: the control's border is transparent hit padding (`extendedHit`), so a state edge is drawn only inset. */
 type InteractionMaterial = { readonly role: SurfaceRole; readonly media?: boolean; readonly selected?: boolean; readonly padded?: boolean }
-  | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } };
+  | { readonly pill: { readonly tone: PillTone; readonly palette?: 'content' | 'media' } }
+  /** A control whose fill is a data colour, such as a switch that is on: hover brightens the fill it has. */
+  | { readonly filled: true };
 
 /** The surface capability of a control: while it shows hover, its role's hover change, or a tinted pill's;
  * while pressed, the same surface (a touch press has no hover) set in by the theme's pressed look; while
@@ -107,7 +109,7 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   material: InteractionMaterial): Capability<SurfaceStateStyle & SurfaceLayer>;
 export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState,
   material: InteractionMaterial): Capability<SurfaceStateStyle> {
-  const hovered: SurfaceStateStyle = 'role' in material ? surfaceState(theme, material.role,
+  const hovered: SurfaceStateStyle = 'filled' in material ? { _web: { filter: 'brightness(1.12)' } } : 'role' in material ? surfaceState(theme, material.role,
       material.selected && materialFor(theme, material.role, material.media).selectedHover ? 'selectedHover' : 'hover', material.media)
     : pill(theme, { ...material.pill, hovered: true });
   return { style: byFlag<SurfaceStateStyle>(state, {
@@ -194,9 +196,11 @@ export function shape(theme: ResolvedTheme, role: SurfaceRole, options: { readon
   return options.capsule ? { borderRadius: 999 } : material.radius === undefined ? {} : { borderRadius: material.radius };
 }
 
-/** A data fill rather than a surface: progress and level bars, an unseen-item dot. */
-export function indicator(theme: ResolvedTheme, tone: 'accent' | 'info' = 'accent', options: { readonly round?: boolean } = {}) {
-  return { backgroundColor: tone === 'info' ? theme.pills.info.text : theme.colors.accent, ...(options.round ? { borderRadius: 999 } : {}) };
+export type IndicatorTone = 'accent' | 'info' | 'positive' | 'warning' | 'negative';
+/** A data fill rather than a surface: progress and result bars, an unseen-item dot, a switch that is on. */
+export function indicator(theme: ResolvedTheme, tone: IndicatorTone = 'accent', options: { readonly round?: boolean } = {}) {
+  const fill = tone === 'accent' ? theme.colors.accent : tone === 'positive' ? theme.feedback.success : theme.pills[tone].text;
+  return { backgroundColor: fill, ...(options.round ? { borderRadius: 999 } : {}) };
 }
 
 /** A rule between regions of one surface. `strong` is the 2 px muted marker that leads a section heading. */

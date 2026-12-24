@@ -5,6 +5,7 @@ import type {} from '@mlearn/theme/runtime';
 import { surface, surfaceInteraction } from './primitives/Surface';
 import { compose, interactionFeedback } from './primitives/Capability';
 import { Text } from './primitives/Text';
+import { SettingRow } from './Layout';
 import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
 import { useTooltip } from './primitives/Tooltip';
@@ -13,7 +14,7 @@ import { pointerLayout } from './primitives/PointerLayout';
 import { useFormFactor } from './primitives/FormFactor';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
-  label: string; variant?: 'default' | 'search' | 'composer'; trailing?: ReactNode;
+  label: string; variant?: 'default' | 'search' | 'composer' | 'setting'; trailing?: ReactNode;
   multilineSize?: 'default' | 'compact';
   /** What to enter, shown on hovering the mark beside the label and read with the field. */
   help?: string;
@@ -25,6 +26,13 @@ function Help({ text }: { readonly text: string }) {
   const hint = useTooltip(target, text);
   return <><View ref={target} {...hint.handlers} aria-hidden style={styles.help}>
     <Icon name="info" size={14} color={theme.colors.muted} /></View>{hint.tooltip}</>;
+}
+
+/** A setting that is typed: its row carries the name and what to enter, and the field sits where other settings have their control. */
+export function SettingField({ help, ...props }: Omit<Props, 'variant' | 'multiline' | 'multilineSize' | 'trailing'>) {
+  return <SettingRow label={props.label} description={help ? <Text variant="detail" muted>{help}</Text> : null}>
+    <TextField {...props} variant="setting" accessibilityHint={props.accessibilityHint ?? help} />
+  </SettingRow>;
 }
 
 export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, ...props }: Props) {
@@ -40,6 +48,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const compact = multiline && variant === 'default' && multilineSize === 'compact';
   const growing = variant === 'composer' || compact;
+  const boxed = variant === 'default' || variant === 'setting';
   // A one-line compact field is exactly as tall as a single-line field beside it.
   const minimumHeight = compact ? pointerLayout(width < 720) ? theme.controls.height.regular : theme.controls.height.touch : 44;
   const maximumHeight = compact ? 200 : 120;
@@ -70,8 +79,8 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     accessibilityHint={props.accessibilityHint ?? help}
     placeholderTextColor={theme.colors.muted}
     style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720),
-      variant === 'default' && look, variant === 'default' && focused && styles.focus]} />;
-  return <View style={styles.field}
+      boxed && look, boxed && focused && styles.focus]} />;
+  return <View style={[styles.field, variant === 'setting' && styles.setting]}
     onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
     onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
     onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
@@ -86,6 +95,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
 }
 const styles = StyleSheet.create((theme) => ({
   field: { gap: theme.spacing.small, minWidth: 0 },
+  setting: { width: 200, maxWidth: '100%' },
   label: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.tiny },
   help: { padding: theme.spacing.tiny / 2, _web: { cursor: 'help' } },
   search: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
