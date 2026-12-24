@@ -347,7 +347,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
-            onPopoverClose={card ? closeCard : closeClaims}
+            onPopoverClose={card ? closeCard : closeClaims} popoverAnchor={card ? cardOpener.current : null}
             popover={card ? <CardPanel client={client} card={card} disabled={busy} onOpen={id => void openMaterial(id)} /> : entry && activeCapability && activeLink ? <View style={styles.adjustment}>
                     {busy && startingPractice.current === scope.current ? <>
                         <Text tone="media">{`Practice ${activeCapability.label}`}</Text>

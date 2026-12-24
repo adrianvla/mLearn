@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, installPackage, type NativeCore } from './journeys/fixture';
 import { fakeAnki } from './journeys/anki';
@@ -146,6 +146,15 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await expect(card).toBeVisible();
     await stored.click();
     await expect(panel.getByTestId('card-word')).toHaveText('bridge');
+    await expect(stored).toHaveAttribute('aria-expanded', 'true');
+    // The card stands over the pill that opened it, inside the Inspector.
+    const offCentre = (pill: Locator) => async () => {
+      const [shown, opener, frame] = await Promise.all([panel.boundingBox(), pill.boundingBox(), inspector.boundingBox()]);
+      if (!shown || !opener || !frame) throw new Error('The card, its pill or the Inspector is not laid out');
+      if (shown.x < frame.x || shown.x + shown.width > frame.x + frame.width) return Infinity;
+      return Math.abs(shown.x + shown.width / 2 - opener.x - opener.width / 2);
+    };
+    await expect.poll(offCentre(stored), 'the card of the store stands over its pill').toBeLessThanOrEqual(2);
     // mLearn never asked Anki when this card is due, so it does not claim to know.
     await expect(panel.getByTestId('card-due')).toHaveCount(0);
     // One panel shows at a time; the other pill replaces it.

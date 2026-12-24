@@ -53,7 +53,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   const selected = state.selected === true;
   // A select opens its list under the pointer on press, which takes the pointer away from the trigger;
   // the trigger stays pressed-in while its list is open.
-  const held = pressed || state.expanded === true && (variant === 'select' || variant === 'mediaSelect' || variant === 'status');
+  const held = pressed || state.expanded === true && (variant === 'select' || variant === 'mediaSelect' || variant === 'status' || variant === 'pill');
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;

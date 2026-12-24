@@ -15,13 +15,15 @@ import { useFormFactor } from './primitives/FormFactor';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
-export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false }: PropsWithChildren<{
+export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false }: PropsWithChildren<{
     title: string;
     anchor: TextAnchor;
     onClose: () => void;
     headerAction?: ReactElement;
     footer?: ReactNode;
     popover?: ReactNode;
+    /** The control that opened the popover: beside a word the popover stands over it, inside the panel. */
+    popoverAnchor?: View | null;
     onPopoverClose?: () => void;
     sourceContext?: string;
     alwaysShowContext?: boolean;
@@ -124,6 +126,20 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         bounds.y + bounds.height + theme.spacing.compact - (height - panelHeight),
         bounds.y - insets.top - theme.spacing.small))) : 0;
     useLayoutEffect(() => { setLift(wanted); }, [wanted, lift, setLift]);
+    // A drawer gives its popover the full width; a panel beside the word centres it over the control that opened it.
+    const popoverWidth = Math.min(360, panelWidth - 2 * theme.spacing.medium);
+    const [popoverLeft, setPopoverLeft] = useState<number | null>(null);
+    const popoverShown = !!popover;
+    useLayoutEffect(() => {
+        const frame = panel.current;
+        if (!popoverShown || drawer || !popoverAnchor || !frame) { setPopoverLeft(null); return; }
+        let live = true;
+        frame.measureInWindow(frameX => popoverAnchor.measureInWindow((x, _y, controlWidth) => {
+            if (live) setPopoverLeft(Math.max(theme.spacing.medium, Math.min(panelWidth - popoverWidth - theme.spacing.medium,
+                x + controlWidth / 2 - frameX - popoverWidth / 2)));
+        }));
+        return () => { live = false; };
+    }, [popoverShown, drawer, popoverAnchor, panelWidth, popoverWidth, theme.spacing.medium]);
     useLayoutEffect(() => () => setLift(0), [setLift]);
     return (
         <DialogPortalContext.Provider value={portal}><Primitive.Root open onOpenChange={open => { if (!open) onClose(); }}>
@@ -206,7 +222,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 </ScrollView> : null}
                                 {/* The popover rises from the footer, so the title and gloss it qualifies stay in view above it. */}
                                 {popover ? <ScrollView onFocus={revealScrollFocus} style={[styles.popover(solid), { bottom: footerHeight,
-                                    maxHeight: Math.max(80, maxHeight - headerHeight - footerHeight) }]}
+                                    maxHeight: Math.max(80, maxHeight - headerHeight - footerHeight) },
+                                    popoverLeft === null ? null : { left: popoverLeft, right: 'auto', width: popoverWidth }]}
                                     contentContainerStyle={styles.popoverContent} keyboardShouldPersistTaps="handled">
                                     {popover}
                                 </ScrollView> : null}
