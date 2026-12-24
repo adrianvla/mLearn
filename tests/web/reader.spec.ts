@@ -2,6 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { DocumentAnalysisBatch, DocumentAppearance, DocumentPosition, DocumentWindow, Material, ReviewSession, SourceAnchor } from '@mlearn/contracts';
 import { initialTheme } from '../../packages/theme/src/theme';
+import { openSavedCard } from './inspector-knowledge';
 
 const canvas = (page: Page) => page.getByTestId(/^reader-(image|document)-/);
 
@@ -285,9 +286,7 @@ test('a pageless source counts passages, shows no page layout and names its cont
 test('opening a captured document Material dismisses Inspector before exposing its editor @reader @inspector @material', async ({ page }) => {
   await start(page);
   await canvas(page).getByRole('button', { name: '東京: untracked', exact: true }).click();
-  await expect(page.getByTestId('inspector-panel')).toBeVisible();
-
-  await page.getByRole('button', { name: 'Open saved 東京', exact: true }).click();
+  await openSavedCard(page.getByTestId('inspector-panel'));
 
   await expect(page.getByTestId('material-phrase')).toHaveValue('東京');
   await expect(page.getByTestId('inspector-panel')).toHaveCount(0);

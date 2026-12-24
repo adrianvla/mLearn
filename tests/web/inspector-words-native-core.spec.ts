@@ -100,6 +100,17 @@ test('a word card gives the meaning of the form in the text, as the Inspector do
   const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId: english });
   const sourceId = opened.window.source.id as string;
   await execute(nativeCore, { type: 'attach_subtitles', sourceId, path: subtitles });
+  // Watch looks words up while it analyzes the line, and the one language guest refuses whichever comes second.
+  // This test is about the meaning, so here the two take turns.
+  let turn = Promise.resolve();
+  await page.route('**/invoke', async route => {
+    if (!/inspect_targets|analyze_(source|transcript)/.test(route.request().postData() ?? '')) return route.fallback();
+    const before = turn;
+    let done = () => {};
+    turn = new Promise(resolve => { done = resolve; });
+    await before;
+    try { await route.fulfill({ response: await route.fetch() }); } finally { done(); }
+  });
   await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
   const line = page.getByTestId('subtitle-window');
   await expect(line.getByText('walked', { exact: true })).toBeVisible();
@@ -107,13 +118,7 @@ test('a word card gives the meaning of the form in the text, as the Inspector do
   await page.getByRole('menuitem', { name: 'Live word translator', exact: true }).click();
   const live = page.getByTestId('live-word-cards');
   await expect.soft(live.getByText(/^use one's feet to advance/)).toBeVisible();
-  // The next line has the same word in another form, so its card changes with it. The look-up waits here for the
-  // analysis of that line: both need the one language guest, and it refuses the one that comes second.
-  const analyzed = page.waitForResponse(response => response.request().postData()?.includes('analyze_source') ?? false);
-  await page.route('**/invoke', async route => {
-    if (route.request().postData()?.includes('inspect_targets')) await analyzed;
-    await route.fallback();
-  });
+  // The next line has the same word in another form, so its card changes with it.
   await page.getByLabel('Local video player', { exact: true }).evaluate((player: HTMLVideoElement) => { player.currentTime = 5; });
   await expect(line.getByText('walk', { exact: true })).toBeVisible();
   await expect.soft(live.getByText('the act of traveling by foot', { exact: true })).toBeVisible();

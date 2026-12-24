@@ -1050,8 +1050,10 @@ test(`Inspector sense selection stays beside its heading and captures the chosen
   const footer = page.getByTestId('inspector-footer');
   await expect(footer.getByRole('button', { name: 'mLearn card', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(footer.getByRole('button', { name: 'Explain', exact: true })).toBeInViewport({ ratio: 1 });
-  const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
-  expect(captures).toHaveLength(1);
+  // The word was saved before, so its card says nothing about this capture; the request itself does.
+  const sent = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
+  await expect.poll(async () => (await sent()).length).toBe(1);
+  const captures = await sent();
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
     sense: { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
     meaning: 'Tokyo metropolitan area',
@@ -1074,8 +1076,10 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
   await chooseMoreAction(page, 'Recapture');
   await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
-  const captures = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
-  expect(captures).toHaveLength(1);
+  // The word was saved before, so its card says nothing about this capture; the request itself does.
+  const sent = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'capture_materials'));
+  await expect.poll(async () => (await sent()).length).toBe(1);
+  const captures = await sent();
   expect(captures[0]).toMatchObject({ batch: { commands: [{ content: {
     sense: { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
     meaning: 'Tokyo metropolitan area',
