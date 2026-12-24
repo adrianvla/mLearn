@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanguageDataMap } from '../../shared/types';
 
 const mockSpawn = vi.fn();
@@ -18,6 +20,7 @@ const LANGUAGES: LanguageDataMap = {
   },
 };
 const ALL_MODULES = { includeLLM: true, includeOCR: true, includeVoice: true };
+const SHIPPED_REQUIREMENTS = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/root-of-app/pip_requirements.json'), 'utf-8'));
 const COMMAND = { command: '/runtime/bin/pip3', argsPrefix: [], cwd: '/runtime' };
 
 function makePip(exitCode: number | null, stderr = '') {
@@ -33,10 +36,23 @@ function makePip(exitCode: number | null, stderr = '') {
 describe('pythonPackages', () => {
   let mod: typeof import('./pythonPackages');
 
-  beforeEach(async () => {
-    mockSpawn.mockReset();
+  const realProcess = { platform: process.platform, arch: process.arch };
+
+  async function loadOn(platform: string, arch: string): Promise<void> {
+    Object.defineProperty(process, 'platform', { value: platform });
+    Object.defineProperty(process, 'arch', { value: arch });
     vi.resetModules();
     mod = await import('./pythonPackages');
+  }
+
+  beforeEach(async () => {
+    mockSpawn.mockReset();
+    await loadOn('linux', 'x64');
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realProcess.platform });
+    Object.defineProperty(process, 'arch', { value: realProcess.arch });
   });
 
   it('builds one group per selected module, core first', () => {
@@ -47,6 +63,19 @@ describe('pythonPackages', () => {
       { module: 'llm', requirements: ['llm-one'] },
       { module: 'voice', requirements: ['voice-one', 'aa-voice'] },
     ]);
+  });
+
+  it.each([
+    ['win32', 'x64', []],
+    ['linux', 'x64', []],
+    ['darwin', 'arm64', ['mlx==0.31.1', 'mlx-metal==0.31.1', 'mlx-lm==0.31.2', 'mlx-audio==0.4.4']],
+  ])('asks for mlx packages only where they exist: %s %s', async (platform, arch, expected) => {
+    await loadOn(platform, arch);
+
+    const voice = mod.buildPipGroups(ALL_MODULES, {}, SHIPPED_REQUIREMENTS).find((group) => group.module === 'voice');
+
+    expect(voice?.requirements.filter((requirement) => requirement.startsWith('mlx'))).toEqual(expected);
+    expect(voice?.requirements).toContain('kokoro==0.9.4');
   });
 
   it('installs the remaining modules when one fails, and gives the reason pip printed', async () => {

@@ -97,7 +97,7 @@ export function buildPipGroups(
       module: 'voice',
       requirements: [
         ...(config.voice ?? []),
-        ...(config['qwen3-tts'] ?? []),
+        ...(config['qwen3-tts'] ?? []).filter((requirement) => isAppleSilicon || !/^mlx\b/.test(requirement)),
         ...(isAppleSilicon ? config['mlx-stt'] ?? [] : []),
         ...languageModule({ includeVoice: true }),
       ],
