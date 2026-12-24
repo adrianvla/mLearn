@@ -33,7 +33,8 @@ neither the checkout nor its file layout.
 
 `tools/prepare-japanese.py` converts that snapshot and JMdict into the canonical
 v3 `lexicon.sqlite` resource. Its header identifies
-`org.mlearn.japanese.lexicon`, schema version 3, `zlib-json-v1`, and the
+`org.mlearn.japanese.lexicon`, schema version 5, `json-or-zlib-v1` (only
+records over 304 bytes are packed, because unpacking costs a guest more than reading), and the
 package-owned `org.mlearn.japanese.linguistic` schema version 1. Source pins and
 licenses remain opaque provenance, not guest compatibility rules. The guest
 validates these package formats; the Rust core sees only authenticated resource

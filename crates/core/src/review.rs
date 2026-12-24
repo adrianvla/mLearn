@@ -135,7 +135,11 @@ record!(ReviewAdmission {
     scheduler_version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    task: Option<crate::TaskContract>
+    task: Option<crate::TaskContract>,
+    /// What the links it asks about mean, for the history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(skip))]
+    meant: Vec<crate::history::Event>
 });
 
 impl ReviewAdmission {

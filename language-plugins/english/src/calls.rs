@@ -9,11 +9,12 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
-    ResourceKeyPage,
+    Output, ResourceKeyPage,
     links::{self as shared, Subject, TEXT},
+    output,
     serde_json::{self, Value},
 };
-use serde::{Serialize, de::DeserializeOwned};
+use serde::de::DeserializeOwned;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -41,10 +42,6 @@ const MAX_WORDS: usize = 128;
 
 fn input<T: DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
-}
-
-fn output(value: impl Serialize) -> Result<Value, String> {
-    serde_json::to_value(value).map_err(|error| error.to_string())
 }
 
 pub(super) fn describe() -> Result<Description, String> {
@@ -80,18 +77,18 @@ pub(super) fn handle(
     value: Value,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<Value, String> {
+) -> Result<Output, String> {
     match call {
-        "describe" => describe().and_then(output),
-        "links" => find(input(value)?, lookup, keys).and_then(output),
-        "read" => read(&input(value)?, lookup).and_then(output),
-        "ask" => ask(&input(value)?, lookup).and_then(output),
+        "describe" => describe().and_then(|answer| output(&answer)),
+        "links" => find(input(value)?, lookup, keys).and_then(|answer| output(&answer)),
+        "read" => read(&input(value)?, lookup).and_then(|answer| output(&answer)),
+        "ask" => ask(&input(value)?, lookup).and_then(|answer| output(&answer)),
         "check" => {
             let request = input(value)?;
             let grammar = grammar::check(&request);
             grammar
                 .unwrap_or_else(|| shared::check(&request))
-                .and_then(output)
+                .and_then(|answer| output(&answer))
         }
         _ => Err("Not a call of this package".into()),
     }
@@ -345,8 +342,9 @@ fn ask(
                 seen.as_ref()
                     .is_none_or(|seen| ends.any(|end| end.dot == *seen))
             };
+            let meant = item.links.clone();
             match phrase {
-                _ if item.links.iter().any(known) => Some(item),
+                _ if item.links.iter().any(known) => Some((item, meant)),
                 // The card keeps the form it was saved in, such as the plural of the word.
                 Some(phrase) if is_form_of(phrase, &item.item, lookup)? => {
                     let form = shared::end("form")?;
@@ -355,7 +353,7 @@ fn ask(
                             end.shown = shared::shown(TEXT, phrase);
                         }
                     }
-                    Some(item)
+                    Some((item, meant))
                 }
                 // A card about another word than the dictionary's is only the learner's own.
                 _ => None,
@@ -363,15 +361,15 @@ fn ask(
         }
         None => None,
     };
-    let (mut item_links, attribution) = match (dictionary, own) {
-        (Some(item), _) => (item.links, item.attribution),
+    let (mut item_links, meant, attribution) = match (dictionary, own) {
+        (Some((item, meant)), _) => (item.links, meant, item.attribution),
         (None, Some(own)) => {
             let kinds = [
                 ("written", ["form", "sense"]),
                 ("heard", ["sound", "sense"]),
             ];
             let own = shared::own_links(links::NAME, own, &kinds)?;
-            (own, "Your own card".to_owned())
+            (own.clone(), own, "Your own card".to_owned())
         }
         (None, None) => return Err("Nothing to ask about".into()),
     };
@@ -391,6 +389,7 @@ fn ask(
     }
     let subject = Subject {
         links: &item_links,
+        meant: &meant,
         main: &main,
         abilities: &abilities,
         attribution: &attribution,

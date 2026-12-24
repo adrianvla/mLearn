@@ -42,7 +42,7 @@ fn keys(_: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, Strin
 }
 
 fn call<T: DeserializeOwned>(name: &str, value: Value) -> T {
-    input(handle(name, value, &lookup, &keys).unwrap()).unwrap()
+    serde_json::from_str(handle(name, value, &lookup, &keys).unwrap().get()).unwrap()
 }
 
 fn found(value: Value) -> LinksPage {
@@ -188,7 +188,8 @@ fn written_answers_visible_in_dictionary_or_authored_cues_are_left_out() {
     };
     let spelling = "en:written/walk/n0002>form";
     let request = json!({"item":"wordnet:walk","links":[spelling]});
-    let page: AskPage = input(handle("ask", request, &revealing, &keys).unwrap()).unwrap();
+    let page = handle("ask", request, &revealing, &keys).unwrap();
+    let page: AskPage = serde_json::from_str(page.get()).unwrap();
     assert!(page.questions.is_empty());
     assert_eq!(page.left_out, [LinkEnd::parse(spelling).unwrap()]);
     let own = json!({"id":"m1","form":"cat","sound":"","meaning":"a cat is a feline"});
@@ -310,4 +311,32 @@ fn a_list_names_exactly_what_would_not_be_asked() {
             "{item}"
         );
     }
+}
+
+/// A changed gloss or the learner's own words must not hide what was asked back then.
+#[test]
+fn a_question_says_what_its_links_mean_in_the_words_of_the_dictionary() {
+    let own = json!({"id": "card", "form": "walk", "sound": "", "meaning": "my own words", "audio": null});
+    let page: AskPage = call(
+        "ask",
+        json!({"item": "wordnet:walk", "own": own, "links": [], "options": null}),
+    );
+    for question in &page.questions {
+        for part in &question.parts {
+            let link = question
+                .links
+                .iter()
+                .find(|link| part.id.starts_with(&format!("{}>", link.link)));
+            let ends = &link.expect("each asked link is explained").ends;
+            let shown = |end: &mlearn_core::history::EndMeaning| end.shown[0].v != "my own words";
+            assert!(ends.values().all(shown));
+        }
+    }
+    let shown =
+        |shown: &[mlearn_core::history::Shown]| shown.iter().any(|shown| shown.v == "my own words");
+    assert!(
+        page.questions
+            .iter()
+            .any(|one| shown(&one.answer) || shown(&one.cue))
+    );
 }

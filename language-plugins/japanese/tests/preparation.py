@@ -10,7 +10,6 @@ from pathlib import Path
 import sqlite3
 import sys
 import tempfile
-import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -62,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     with sqlite3.connect(first) as db:
         def value(key):
             data = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()[0]
-            return json.loads(data if key == "metadata" else zlib.decompress(data))
+            return recipe.opened(data)
         assert {c["id"] for c in value("form/生物")} == {"jmdict:1379430", "jmdict:1379440"}
         assert {c["reading"] for c in value("form/生物")} == {"せいぶつ", "なまもの"}
         restricted = value("form/生き物")
@@ -100,12 +99,14 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         ], "levels": [["生き物", "いきもの", 3]]})
         def linguistic(written, reading):
             data = db.execute("SELECT value FROM resource_entries WHERE key=?", (recipe.reading_key(written, reading),)).fetchone()[0]
-            return json.loads(zlib.decompress(data))
+            return recipe.opened(data)
         assert {p["drop"] for p in linguistic("生物", "せいぶつ")["accent"]} == {0, 2}
         assert linguistic("生物", "せいぶつ")["jlpt"] == []
         assert linguistic("生き物", "いきもの")["jlpt"] == [3]
         assert all(set(accent) == {"drop", "pos"} for accent in linguistic("生物", "せいぶつ")["accent"])
         assert db.execute("SELECT value FROM resource_entries WHERE key=?", (recipe.reading_key("生物", "いきもの"),)).fetchone() is None
+    for value in [{"text": "short"}, {"text": "long " * 200}]:
+        assert recipe.opened(recipe.stored(value)) == value
     try:
         recipe.stored({"value": "x" * 65536})
         raise AssertionError("The codec must bound decompressed values, not just compressed bytes")
@@ -121,7 +122,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         output.write(reordered.encode())
     recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS)
     with sqlite3.connect(second) as db:
-        entry = json.loads(zlib.decompress(db.execute("SELECT value FROM resource_entries WHERE key='entry/1379430'").fetchone()[0]))
+        entry = recipe.opened(db.execute("SELECT value FROM resource_entries WHERE key='entry/1379430'").fetchone()[0])
         assert entry["targetId"] == "jmdict:1379430"
         assert entry["senses"][0]["glosses"] == ["organism"]
 print("JAPANESE_PREPARATION_PROOF restrictions/inherited-POS/reproducibility/entry-identity PASS")

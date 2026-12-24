@@ -9,7 +9,7 @@ fn description() -> Description {
         attribution: ATTRIBUTION.into(),
         channels: channels(),
         kinds: kinds().unwrap(),
-        abilities: abilities().unwrap(),
+        abilities: abilities().unwrap().to_vec(),
         situations: situations(),
         bridges: Vec::new(),
         level_scales: None,

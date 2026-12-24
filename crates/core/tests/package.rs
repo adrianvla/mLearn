@@ -41,6 +41,9 @@ fn question() -> Value {
     json!({"task": "wave?", "cue": [{"ch": "hands", "v": "clip:wave"}],
         "answer": [{"ch": "hands", "v": "picture:sea"}],
         "parts": [{"id": "idea", "label": "Meaning", "need": "tide:wave=sea>idea"}],
+        "links": [{"link": "tide:wave=sea", "kind": "means", "ends": {
+            "sign": {"dot": "tide:wave", "shown": [{"ch": "hands", "v": "clip:wave"}]},
+            "idea": {"dot": "tide:sea", "shown": [{"ch": "hands", "v": "picture:sea"}]}}}],
         "gives": {}, "reveals": {"tide:wave=sea>sign": "all"}, "help": [],
         "response": {"kind": "self_report"}, "attribution": "Invented", "limitations": "None"})
 }

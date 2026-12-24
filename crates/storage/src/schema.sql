@@ -89,6 +89,9 @@ CREATE TABLE conversation_worker_receipts(command_id TEXT PRIMARY KEY,digest BLO
 CREATE TABLE conversation_provider(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
 CREATE TABLE view_preferences(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, inline_level_scale TEXT, star_collapse TEXT NOT NULL DEFAULT 'auto' CHECK(star_collapse IN ('auto','always','never')), inline_level_scale_chosen INTEGER NOT NULL DEFAULT 0 CHECK(inline_level_scale_chosen IN (0,1)));
 CREATE TABLE view_preference_receipts(sequence INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, digest BLOB NOT NULL, revision INTEGER NOT NULL);
+CREATE TABLE ability(
+            package TEXT NOT NULL,id TEXT NOT NULL,label TEXT NOT NULL,kind TEXT NOT NULL,
+            end TEXT NOT NULL,PRIMARY KEY(package,id)) WITHOUT ROWID;
 CREATE TABLE collection_catalogs(
             package_id TEXT PRIMARY KEY,revision TEXT NOT NULL,description TEXT NOT NULL,
             total INTEGER NOT NULL,processed INTEGER NOT NULL, package_cursor TEXT);

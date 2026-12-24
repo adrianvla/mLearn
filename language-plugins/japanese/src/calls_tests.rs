@@ -14,7 +14,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
     };
     Ok(match key {
         "metadata" => Some(json!({"schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5,
-            "valueCodec": "zlib-json-v1", "entries": 3,
+            "valueCodec": "json-or-zlib-v1", "entries": 3,
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "characterSchema": {"id": "org.mlearn.japanese.characters", "version": 1, "characters": 2}})),
         "linguistic/3:橋はし" => Some(json!({"accent":[],"jlpt":[1,5]})),
@@ -53,7 +53,8 @@ fn keys(prefix: &str, after: Option<&str>, _: usize) -> Result<ResourceKeyPage, 
 
 fn call(name: &str, value: Value) -> Value {
     let mut analyze = |_: &str| Ok(Vec::new());
-    handle(name, value, &mut analyze, &lookup, &keys).expect("an answer")
+    let answer = handle(name, value, &mut analyze, &lookup, &keys).expect("an answer");
+    serde_json::from_str(answer.get()).unwrap()
 }
 
 fn links(value: Value) -> LinksPage {
@@ -123,9 +124,10 @@ fn the_whole_list_is_reached_page_by_page() {
     assert_eq!(listed(2).kind, "org.mlearn.japanese:source-metadata");
     assert_eq!(listed(4).kind, "org.mlearn.japanese:character");
     for at in [2, 3] {
-        assert!(seen[at].links.is_empty() && seen[at].main.is_empty());
+        assert!(seen[at].main.is_empty());
     }
-    assert!(!seen[4].links.is_empty());
+    assert!(!seen[4].main.is_empty());
+    assert!(seen.iter().all(|item| item.links.is_empty()));
     for at in 2..5 {
         assert!(levels(at).is_empty());
         assert!(seen[at].presentation.is_none());
@@ -283,4 +285,33 @@ fn a_list_names_exactly_what_would_not_be_asked() {
             "{item}"
         );
     }
+}
+
+/// A changed gloss or the learner's own words must not hide what was asked back then.
+#[test]
+fn a_question_says_what_its_links_mean_in_the_words_of_the_dictionary() {
+    let own =
+        json!({"id": "card", "form": "橋", "sound": "", "meaning": "my own words", "audio": null});
+    let page: mlearn_core::package::AskPage = input(call(
+        "ask",
+        json!({"item": "jmdict:1", "own": own, "links": [], "options": null}),
+    ))
+    .unwrap();
+    for question in &page.questions {
+        for part in &question.parts {
+            let link = question
+                .links
+                .iter()
+                .find(|link| part.id.starts_with(&format!("{}>", link.link)));
+            let ends = &link.expect("each asked link is explained").ends;
+            let shown = |end: &mlearn_core::history::EndMeaning| end.shown[0].v != "my own words";
+            assert!(ends.values().all(shown));
+        }
+    }
+    let shown =
+        |shown: &[mlearn_core::history::Shown]| shown.iter().any(|shown| shown.v == "my own words");
+    assert!(page
+        .questions
+        .iter()
+        .any(|one| shown(&one.answer) || shown(&one.cue)));
 }

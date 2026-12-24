@@ -9,9 +9,9 @@ use mlearn_core::{
     },
 };
 use mlearn_language_sdk::{
-    Call,
     links::{self, Subject},
     serde_json::{self, Value},
+    Call,
 };
 
 const HANDS: &str = "hands";
@@ -234,6 +234,7 @@ fn ask(request: &AskRequest) -> Result<mlearn_core::package::AskPage, String> {
     let main: Vec<_> = main.into_iter().map(|(_, link)| link).collect();
     let subject = Subject {
         links: &links,
+        meant: &links,
         main: &main,
         abilities: &abilities,
         attribution: "Invented for tests",

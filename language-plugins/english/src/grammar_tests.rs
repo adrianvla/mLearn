@@ -88,10 +88,11 @@ fn grammar_tests_only_the_requested_end_and_reveals_both_ends() {
 }
 
 fn dispatch(capability: &str, input: Value) -> Result<Value, String> {
-    crate::handle(mlearn_language_sdk::Call {
+    let answer = crate::handle(mlearn_language_sdk::Call {
         capability: capability.into(),
         input,
-    })
+    })?;
+    serde_json::from_str(answer.get()).map_err(|error| error.to_string())
 }
 
 #[test]

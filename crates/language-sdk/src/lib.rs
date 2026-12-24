@@ -117,6 +117,33 @@ pub fn read_asset(key: &str) -> Result<Vec<u8>, String> {
     }
 }
 
+/// What a call returns, already written out.
+pub type Output = Box<serde_json::value::RawValue>;
+
+/// Writes an answer straight to text. A `Value` in between costs a guest more than the text.
+pub fn output(value: &impl serde::Serialize) -> Result<Output, String> {
+    serde_json::value::to_raw_value(value).map_err(|error| error.to_string())
+}
+
+/// The answer of a call in its ABI envelope.
+#[doc(hidden)]
+pub fn reply<T: serde::Serialize>(result: Result<T, String>) -> Option<Vec<u8>> {
+    #[derive(serde::Serialize)]
+    struct Reply<T> {
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<T>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    }
+    let (value, error) = match result {
+        Ok(value) => (Some(value), None),
+        Err(error) => (None, Some(error)),
+    };
+    let ok = error.is_none();
+    serde_json::to_vec(&Reply { ok, value, error }).ok()
+}
+
 /// Exports one batch entry point. The host owns calls to alloc/dealloc; plugin logic owns no host state.
 #[macro_export]
 macro_rules! export_plugin {
@@ -125,17 +152,24 @@ macro_rules! export_plugin {
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub extern "C" fn mlearn_initialize() -> i32 {
-            match $initialize() { Ok(()) => 0, Err(_) => -1 }
+            match $initialize() {
+                Ok(()) => 0,
+                Err(_) => -1,
+            }
         }
     };
     ($handler:path) => {
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
-        pub extern "C" fn mlearn_abi_version() -> u32 { $crate::ABI_VERSION }
+        pub extern "C" fn mlearn_abi_version() -> u32 {
+            $crate::ABI_VERSION
+        }
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub extern "C" fn mlearn_alloc(length: u32) -> u32 {
-            if length == 0 || length as usize > $crate::MAX_MESSAGE_BYTES { return 0; }
+            if length == 0 || length as usize > $crate::MAX_MESSAGE_BYTES {
+                return 0;
+            }
             Box::into_raw(vec![0u8; length as usize].into_boxed_slice()) as *mut u8 as u32
         }
         #[cfg(target_arch = "wasm32")]
@@ -143,26 +177,32 @@ macro_rules! export_plugin {
         pub unsafe extern "C" fn mlearn_dealloc(pointer: u32, length: u32) {
             if pointer != 0 && length != 0 {
                 // SAFETY: ABI host returns only the exact pointer/length allocated by this module.
-                unsafe { drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(pointer as *mut u8, length as usize))); }
+                unsafe {
+                    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
+                        pointer as *mut u8,
+                        length as usize,
+                    )));
+                }
             }
         }
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn mlearn_call(pointer: u32, length: u32) -> u64 {
-            if pointer == 0 || length == 0 || length as usize > $crate::MAX_MESSAGE_BYTES { return 0; }
-            // SAFETY: the host allocated and initialized this exact input span through mlearn_alloc.
-            let input = unsafe { std::slice::from_raw_parts(pointer as *const u8, length as usize) };
-            let result = $crate::serde_json::from_slice::<$crate::Call>(input)
-                .map_err(|e| e.to_string()).and_then($handler);
-            let mut value = $crate::serde_json::json!({"ok": result.is_ok()});
-            // Move an already serialized tree into its ABI envelope. json!(value)
-            // serializes it into another tree, spending guest fuel on a full copy.
-            match result {
-                Ok(output) => value["value"] = output,
-                Err(error) => value["error"] = $crate::serde_json::Value::String(error),
+            if pointer == 0 || length == 0 || length as usize > $crate::MAX_MESSAGE_BYTES {
+                return 0;
             }
-            let Ok(bytes) = $crate::serde_json::to_vec(&value) else { return 0; };
-            if bytes.is_empty() || bytes.len() > $crate::MAX_MESSAGE_BYTES { return 0; }
+            // SAFETY: the host allocated and initialized this exact input span through mlearn_alloc.
+            let input =
+                unsafe { std::slice::from_raw_parts(pointer as *const u8, length as usize) };
+            let result = $crate::serde_json::from_slice::<$crate::Call>(input)
+                .map_err(|e| e.to_string())
+                .and_then($handler);
+            let Some(bytes) = $crate::reply(result) else {
+                return 0;
+            };
+            if bytes.is_empty() || bytes.len() > $crate::MAX_MESSAGE_BYTES {
+                return 0;
+            }
             let len = bytes.len() as u32;
             let ptr = Box::into_raw(bytes.into_boxed_slice()) as *mut u8 as u32;
             ((ptr as u64) << 32) | len as u64

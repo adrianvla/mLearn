@@ -350,6 +350,19 @@ pub(crate) fn names_sql(name: &str, link: &str) -> String {
     )
 }
 
+/// The abilities a used link is about, as the release said that asked: `one` is its definition
+/// and `ability` the ability. `link` is an SQL expression.
+pub(crate) fn abilities_sql(link: &str) -> String {
+    format!(
+        "FROM (SELECT {link} AS name UNION ALL
+               SELECT one FROM alias WHERE kind='link' AND other={link}) used
+         JOIN about ON about.key='def:'||substr(used.name,1,instr(used.name,'>')-1)
+         JOIN event one ON one.n=about.n
+         JOIN ability ON ability.package=one.body->>'$.pkg' AND ability.kind=one.body->>'$.type'
+            AND ability.end=substr(used.name,instr(used.name,'>')+1)"
+    )
+}
+
 /// The state of a link from its events alone. `None`: nothing was ever recorded about it.
 fn compute(db: &Connection, names: &Names, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
     let records = about_link(db, names, link)?;

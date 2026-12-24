@@ -6,7 +6,6 @@ use crate::{
 use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 
 const PAGE: usize = 16;
 
@@ -21,31 +20,47 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
     let mut values = Vec::new();
     let mut revision = None;
     let mut parts = Vec::new();
-    let mut ability = events::names_sql("cap.link", "res.link");
+    let mut package = None;
     if let Some(scope) = &query.scope {
         let (compiled, rev) = compile_selection(db, scope, None)?;
         let (membership, id) = (compiled.membership, compiled.id);
-        match scope.surface {
-            CollectionSurface::Knowledge => ability.push_str(&format!(
-                " AND EXISTS(SELECT 1 {membership} AND {}=cap.package_id AND {id}=cap.target_id)",
-                compiled.package
-            )),
-            CollectionSurface::Material => {
+        let whole =
+            matches!(&scope.filter, CollectionFilter::All { filters } if filters.is_empty());
+        revision = rev;
+        match (scope.surface, &scope.package_id) {
+            // A whole language: everything that was asked in it, also what no list names, such as
+            // the second meaning of a word or the learner's own card.
+            (CollectionSurface::Knowledge, Some(id)) if whole => package = Some(id.clone()),
+            (CollectionSurface::Knowledge, _) => {
+                values = compiled.values;
+                parts.push(format!(
+                    "EXISTS(SELECT 1 FROM collection_capabilities cap WHERE {}
+                       AND EXISTS(SELECT 1 {membership} AND {}=cap.package_id AND {id}=cap.target_id))",
+                    events::names_sql("cap.link", "res.link"),
+                    compiled.package
+                ));
+            }
+            (CollectionSurface::Material, _) => {
+                values = compiled.values;
                 parts.push(format!("EXISTS(SELECT 1 {membership} AND {id}=ans.item)"));
             }
         }
-        values = compiled.values;
-        revision = rev;
     }
-    if let Some(capability) = &query.capability {
-        bounded(capability, 512)?;
-        values.push(Value::Text(capability.clone()));
-        ability.push_str(&format!(" AND cap.capability=?{}", values.len()));
-    }
-    let by_target = |scope: &CollectionQuery| scope.surface == CollectionSurface::Knowledge;
-    if query.capability.is_some() || query.scope.as_ref().is_some_and(by_target) {
+    if package.is_some() || query.capability.is_some() {
+        // Few links have many answers, so what each is about is looked up once.
+        let mut about = Vec::new();
+        for (column, value) in [("package", &package), ("id", &query.capability)] {
+            if let Some(value) = value {
+                bounded(value, 512)?;
+                values.push(Value::Text(value.clone()));
+                about.push(format!("ability.{column}=?{}", values.len()));
+            }
+        }
         parts.push(format!(
-            "EXISTS(SELECT 1 FROM collection_capabilities cap WHERE {ability})"
+            "res.link IN (SELECT every.link FROM (SELECT DISTINCT link FROM result) every
+               WHERE EXISTS(SELECT 1 {} WHERE {}))",
+            events::abilities_sql("every.link"),
+            about.join(" AND ")
         ));
     }
     let collection: i64 = db.query_row(
@@ -65,27 +80,6 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
         values,
         identity: format!("{identity:x}"),
     })
-}
-
-/// The package's own name for an ability.
-fn label(
-    db: &Connection,
-    known: &mut BTreeMap<(String, String), Option<String>>,
-    ability: (String, String),
-) -> Result<Option<String>, StorageError> {
-    if let Some(label) = known.get(&ability) {
-        return Ok(label.clone());
-    }
-    let label = db
-        .query_row(
-            "SELECT a.value->>'$.label' FROM collection_catalogs c,json_each(c.description,'$.capabilities') a
-             WHERE c.package_id=?1 AND a.value->>'$.id'=?2",
-            [&ability.0, &ability.1],
-            |r| r.get(0),
-        )
-        .optional()?;
-    known.insert(ability, label.clone());
-    Ok(label)
 }
 
 fn items(
@@ -121,29 +115,20 @@ fn items(
     let more = entries.len() > PAGE;
     entries.truncate(PAGE);
     let mut results = db.prepare(&format!(
-        "SELECT res.got,(SELECT json_array(cap.package_id,cap.capability)
-            FROM collection_capabilities cap WHERE {} LIMIT 1)
+        "SELECT res.got,(SELECT ability.label {} LIMIT 1)
          FROM answered ans JOIN result res ON res.id=ans.id
          WHERE ans.id=?{} AND {} ORDER BY res.link LIMIT 32",
-        events::names_sql("cap.link", "res.link"),
+        events::abilities_sql("res.link"),
         at + 1,
         filter.unwrap_or("1"),
     ))?;
-    let mut labels = BTreeMap::new();
     for entry in &mut entries {
         values.truncate(at);
         values.push(Value::Text(entry.id.clone()));
         let mut rows = results.query(params_from_iter(&values))?;
         while let Some(row) = rows.next()? {
-            let ability: Option<String> = row.get(1)?;
-            let ability = ability
-                .map(|json| serde_json::from_str(&json))
-                .transpose()?;
             entry.observations.push(ProgressObservation {
-                label: match ability {
-                    Some(ability) => label(db, &mut labels, ability)?,
-                    None => None,
-                },
+                label: row.get(1)?,
                 got: serde_json::from_value(serde_json::Value::String(row.get(0)?))?,
             });
         }

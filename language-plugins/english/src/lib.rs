@@ -2,7 +2,7 @@
 //! Candidates are lexical senses, not a claim of contextual disambiguation.
 use mlearn_core::Capability;
 use mlearn_language_sdk::{
-    Call,
+    Call, Output, output,
     serde_json::{self, Value},
 };
 mod calls;
@@ -35,20 +35,21 @@ fn read(key: &str) -> Result<Option<Value>, String> {
         .map(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
         .transpose()
 }
-fn handle(call: Call) -> Result<Value, String> {
+fn handle(call: Call) -> Result<Output, String> {
     if calls::NAMES.contains(&call.capability.as_str()) {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
         };
         return calls::handle(&call.capability, call.input, &read, &keys);
     }
-    match call.capability.as_str() {
+    let answer = match call.capability.as_str() {
         "image.ocr.profile.v1" => Ok(ocr::profile()),
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
         _ => Err("Unsupported English capability".into()),
-    }
+    }?;
+    output(&answer)
 }
 mlearn_language_sdk::export_plugin!(handle);
 #[cfg(test)]

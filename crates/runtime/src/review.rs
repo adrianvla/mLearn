@@ -449,7 +449,7 @@ impl ReviewWork {
                 let revision = package.revision()?;
                 // Scheduled Review is rated by the learner.
                 let questions = work.card_questions(&due.material)?.into_iter();
-                for questions::Asked { probe, .. } in
+                for questions::Asked { probe, meant, .. } in
                     questions.filter(questions::Asked::is_self_rated)
                 {
                     if due
@@ -489,6 +489,7 @@ impl ReviewWork {
                         source: due.material.content.source.clone(),
                         scheduler_version: REVIEW_POLICY_VERSION,
                         task: None,
+                        meant,
                     });
                     if admissions.len() == self.limit {
                         return Ok(admissions);

@@ -1,11 +1,17 @@
 //! A fixed clock only in the QA process. No timestamp override on product IPC.
-use crate::review::{admission, mutation, practice, response};
+use crate::review::{ability, admission, meant, mutation, practice, response};
 use mlearn_core::*;
 use mlearn_storage::ProfileStore;
 
 pub fn seed(profile: &std::path::Path) -> Result<(), mlearn_storage::StorageError> {
     let mut store = ProfileStore::open(&profile.join("profile.sqlite3"))?;
-    let items = [admission(&mut store, "historical")];
+    let mut item = admission(&mut store, "historical");
+    let links = item.probe.targets.iter().map(|target| &target.link);
+    item.meant = links.map(|link| meant(&item.package_id, link)).collect();
+    let abilities = [("meaning", "Meaning"), ("reading", "Reading")];
+    let abilities = abilities.map(|(id, label)| ability(id, id, label));
+    store.keep_abilities(&item.package_id, &abilities)?;
+    let items = [item];
     for month in 0..24 {
         let at = 1_609_459_200 + month * 32 * 86400_i64;
         let initial = store

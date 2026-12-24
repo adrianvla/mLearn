@@ -74,6 +74,7 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
         other => panic!("{other:?}"),
     };
     ReviewAdmission {
+        meant: vec![],
         work_id: ReviewWorkId(format!("work-{command}")),
         subject: ReviewSubject::Material {
             material_id: material.id,
@@ -229,4 +230,39 @@ pub fn schedule(store: &ProfileStore, admission: &ReviewAdmission) -> Option<Rev
         .into_iter()
         .find(|(id, _)| id == &admission.probe.id)
         .map(|(_, s)| s)
+}
+
+/// What the package said about a link of an invented entry, as in links.rs.
+pub fn meant(package: &str, link: &history::LinkEnd) -> history::Event {
+    let name = link.link.to_string();
+    let ends = ["cue", "end"].map(|end| {
+        let shown = history::Shown {
+            ch: "text".into(),
+            v: end.into(),
+            span: None,
+        };
+        let meaning = history::EndMeaning {
+            dot: history::Dot::parse(&format!("{name}/{end}")).unwrap(),
+            shown: vec![shown],
+        };
+        (history::End::parse(end).unwrap(), meaning)
+    });
+    history::Event::Def(history::Def {
+        pkg: package.into(),
+        rel: "1".into(),
+        kind: name.rsplit('/').next().unwrap().into(),
+        ends: ends.into(),
+        link: link.link.clone(),
+        place: None,
+    })
+}
+
+/// An ability of an invented package: it asks for the end of the links that carry its name.
+pub fn ability(id: &str, kind: &str, label: &str) -> package::Ability {
+    package::Ability {
+        id: id.into(),
+        label: label.into(),
+        kind: kind.into(),
+        end: history::End::parse("end").unwrap(),
+    }
 }

@@ -291,7 +291,7 @@ impl LinksPage {
     pub fn check(&self, language: &Description) -> Result<(), Refused> {
         rule(self.items.len() <= MAX_ITEMS, "too many items on a page")?;
         for item in &self.items {
-            item.check(language)?;
+            item.check(language, self.total.is_some())?;
         }
         let fraction = |value: &Option<f64>| value.is_none_or(|value| (0.0..=1.0).contains(&value));
         rule(
@@ -313,7 +313,8 @@ impl LinksPage {
 }
 
 impl Item {
-    fn check(&self, language: &Description) -> Result<(), Refused> {
+    /// An entry of the whole list may name its main links without explaining them.
+    fn check(&self, language: &Description, in_list: bool) -> Result<(), Refused> {
         rule(!self.shown.is_empty(), "an item can be shown")?;
         rule(self.links.len() <= MAX_LINKS, "too many links on an item")?;
         let filled = |fact: &Fact| !fact.label.is_empty() && !fact.values.is_empty();
@@ -354,12 +355,9 @@ impl Item {
                 .iter()
                 .find(|declared| declared.id == *ability)
                 .ok_or(Refused::Rule("a main link has a declared ability"))?;
+            let named = self.links.iter().find(|link| link.link == main.link);
             rule(
-                main.end == ability.end
-                    && self
-                        .links
-                        .iter()
-                        .any(|link| link.link == main.link && link.kind == ability.kind),
+                main.end == ability.end && named.map_or(in_list, |link| link.kind == ability.kind),
                 "a main link belongs to its item and its ability",
             )?;
         }
@@ -489,6 +487,8 @@ record!(
         cue: Vec<Shown>,
         answer: Vec<Shown>,
         parts: Vec<AskedPart>,
+        /// The links it asks about, as this release explains them.
+        links: Vec<ItemLink>,
         /// What the cue itself gives away.
         gives: BTreeMap<LinkEnd, Share>,
         /// What showing the answer gives away, for questions that come later.
@@ -539,6 +539,14 @@ impl Question {
         rule(
             distinct(self.parts.iter().map(|part| &part.id)),
             "every part has its own name",
+        )?;
+        rule(
+            self.links.len() <= MAX_LINKS
+                && self.parts.iter().all(|part| {
+                    let known = |link: &LinkEnd| self.links.iter().any(|one| one.link == link.link);
+                    part.need.left(&|link| known(&link.of)).is_empty()
+                }),
+            "a question says what its links mean",
         )?;
         self.response
             .validate()

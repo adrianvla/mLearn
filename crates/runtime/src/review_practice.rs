@@ -93,7 +93,7 @@ impl ReviewWork {
             }
             for asked in questions {
                 let self_rated = asked.is_self_rated();
-                let questions::Asked { probe, task } = asked;
+                let questions::Asked { probe, task, meant } = asked;
                 use sha2::{Digest, Sha256};
                 let identity = serde_json::to_vec(&(
                     &material.id,
@@ -120,6 +120,7 @@ impl ReviewWork {
                         .or_else(|| material.content.source.clone()),
                     scheduler_version: REVIEW_POLICY_VERSION,
                     task: (!self_rated).then_some(task),
+                    meant,
                 });
             }
         }

@@ -2,7 +2,7 @@
 //! correcting it are events of their own.
 use crate::{
     StorageError,
-    events::{Clock, Names, record},
+    events::{Clock, Names, explain, record},
 };
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
@@ -284,7 +284,9 @@ impl Writing<'_> {
         let since = response.ms.as_ref().and_then(|ms| ms.submitted);
         let mut clock = self.clock()?;
         clock.t -= i64::from(since.unwrap_or(0));
-        record(self.db, self.names, &id, clock, make)?;
+        if record(self.db, self.names, &id, clock, make)? {
+            explain(self.db, self.names, &admission.meant)?;
+        }
         Ok(id)
     }
 

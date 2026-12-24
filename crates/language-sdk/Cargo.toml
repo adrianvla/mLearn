@@ -7,4 +7,4 @@ license-file = "../../LICENSE"
 [dependencies]
 mlearn-core = { path = "../core" }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }

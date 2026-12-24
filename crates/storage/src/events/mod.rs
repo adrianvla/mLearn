@@ -3,7 +3,7 @@
 mod answers;
 mod evidence;
 mod views;
-pub(crate) use views::{listed_state_sql, listed_tested_sql, names_sql};
+pub(crate) use views::{abilities_sql, listed_state_sql, listed_tested_sql, names_sql};
 
 #[cfg(test)]
 mod tests;
@@ -143,6 +143,15 @@ pub(crate) fn record(
 /// Stores the exact text of an event and brings the views up to date. `came` names the paired
 /// device it arrived from.
 /// `false`: nothing new, or it was erased before.
+/// Saves what links meant when they were used, once for each release.
+pub(crate) fn explain(db: &Connection, names: &Names, meant: &[Event]) -> Result<(), StorageError> {
+    for meaning in meant {
+        let text = meaning.to_text()?;
+        insert(db, names, &EventId::of("def", &[&text]), &text, None)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn insert(
     db: &Connection,
     names: &Names,
@@ -295,10 +304,7 @@ impl ProfileStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let saved = record(&tx, &self.names, id, at, make)?;
         if saved {
-            for meaning in meant {
-                let text = meaning.to_text()?;
-                insert(&tx, &self.names, &EventId::of("def", &[&text]), &text, None)?;
-            }
+            explain(&tx, &self.names, meant)?;
         }
         tx.commit()?;
         Ok(saved)

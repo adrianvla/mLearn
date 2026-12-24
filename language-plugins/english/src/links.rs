@@ -243,12 +243,16 @@ pub(super) fn inspect(
     build(item, seen, limit, false, lookup)
 }
 
-/// What a list shows of a word: its title, its first meaning and its main links.
+/// What a list shows of a word: its title and its first meaning. It names the main links; the
+/// full entry explains them.
 pub(super) fn brief(
     item: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Item, String> {
-    build(item, &[], MEANINGS, true, lookup)
+    let mut item = build(item, &[], MEANINGS, true, lookup)?;
+    item.more |= !item.links.is_empty();
+    item.links.clear();
+    Ok(item)
 }
 
 fn build(
@@ -274,7 +278,9 @@ fn build(
         .iter()
         .map(|meaning| meaning.group.as_str())
         .collect();
-    let main = shared::main_links(&links, &abilities()?).into_iter().collect();
+    let main = shared::main_links(&links, &abilities()?)
+        .into_iter()
+        .collect();
     let unasked = shared::unasked(&links, &main, &[], &super::calls::visible);
     Ok(Item {
         item: item.clone(),

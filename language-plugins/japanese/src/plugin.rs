@@ -1,8 +1,9 @@
 use crate::{JapaneseEngine, Token, DICTIONARY_BYTES};
-use mlearn_core::{Capability, Meaning, LinguisticPresentation};
+use mlearn_core::{Capability, LinguisticPresentation, Meaning};
 use mlearn_language_sdk::{
+    output,
     serde_json::{self, json, Value},
-    Call,
+    Call, Output,
 };
 use serde::Deserialize;
 use std::{
@@ -57,7 +58,7 @@ fn initialize() -> Result<(), String> {
 fn validate_lexicon_metadata(metadata: &Value) -> Result<(), String> {
     if metadata["schema"] != "org.mlearn.japanese.lexicon"
         || metadata["schemaVersion"] != 5
-        || metadata["valueCodec"] != "zlib-json-v1"
+        || metadata["valueCodec"] != "json-or-zlib-v1"
         || metadata["linguisticSchema"]["id"] != "org.mlearn.japanese.linguistic"
         || metadata["linguisticSchema"]["version"] != 1
     {
@@ -89,7 +90,11 @@ fn read_record(key: &str) -> Result<Option<Value>, String> {
         })
         .transpose()
 }
+/// Only long records are packed. Packed data starts with an x, and no JSON value does.
 fn decode_record(bytes: &[u8]) -> Result<Value, String> {
+    if bytes.first() != Some(&b'x') {
+        return serde_json::from_slice(bytes).map_err(|e| e.to_string());
+    }
     let decoded = miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(bytes, 65536)
         .map_err(|e| format!("Invalid compressed lexical record: {e:?}"))?;
     serde_json::from_slice(&decoded).map_err(|e| e.to_string())
@@ -296,8 +301,8 @@ fn page(
     Ok((page, levels))
 }
 
-fn validate_entry(target: &str, value: Value) -> Result<DictionaryEntry, String> {
-    let entry: DictionaryEntry = serde_json::from_value(value).map_err(|e| e.to_string())?;
+fn validate_entry(target: &str, value: &Value) -> Result<DictionaryEntry, String> {
+    let entry = DictionaryEntry::deserialize(value).map_err(|e| e.to_string())?;
     if entry.target_id != target
         || entry.senses.is_empty()
         || entry.senses.iter().any(|sense| sense.glosses.is_empty())
@@ -341,7 +346,7 @@ fn analyze(text: &str) -> Result<Vec<Token>, String> {
     })
 }
 
-fn handle(call: Call) -> Result<Value, String> {
+fn handle(call: Call) -> Result<Output, String> {
     if calls::NAMES.contains(&call.capability.as_str()) {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
@@ -349,13 +354,14 @@ fn handle(call: Call) -> Result<Value, String> {
         let (mut analyze, lookup) = (analyze, remembering());
         return calls::handle(&call.capability, call.input, &mut analyze, &lookup, &keys);
     }
-    match call.capability.as_str() {
+    let answer = match call.capability.as_str() {
         "image.ocr.profile.v1" => Ok(ocr::profile()),
         "image.ocr.geometry.v1" => ocr::geometry(call.input),
         "image.ocr.recognition.v1" => ocr::recognition(call.input),
         "image.ocr.postprocess.v1" => ocr::postprocess(call.input),
         _ => Err("Unsupported Japanese capability".into()),
-    }
+    }?;
+    output(&answer)
 }
 mlearn_language_sdk::export_plugin!(handle, initialize);
 
@@ -376,7 +382,7 @@ mod tests {
     #[test]
     fn canonical_package_metadata_does_not_require_legacy_source_structures() {
         let metadata = json!({
-            "schema":"org.mlearn.japanese.lexicon","schemaVersion":5,"valueCodec":"zlib-json-v1",
+            "schema":"org.mlearn.japanese.lexicon","schemaVersion":5,"valueCodec":"json-or-zlib-v1",
             "linguisticSchema":{"id":"org.mlearn.japanese.linguistic","version":1},
             "characterSchema":{"id":"org.mlearn.japanese.characters","version":1,"characters":0}
         });
@@ -406,7 +412,7 @@ mod tests {
         });
 
         // When the existing Inspector projects its actual source entry.
-        let entry = validate_entry(target, source).unwrap();
+        let entry = validate_entry(target, &source).unwrap();
         let (page, levels) = page(entry, &|_| Ok(None)).unwrap();
 
         // Then metadata is retained without manufacturing lexical knowledge or levels.
@@ -423,6 +429,11 @@ mod tests {
         let compressed =
             miniz_oxide::deflate::compress_to_vec_zlib(record.to_string().as_bytes(), 9);
         assert_eq!(decode_record(&compressed).unwrap(), record);
+        assert_eq!(
+            decode_record(record.to_string().as_bytes()).unwrap(),
+            record
+        );
+        assert!(decode_record(b"x not packed").is_err());
         assert!(decode_record(b"not a zlib value").is_err());
         let valid_but_oversized = json!("x".repeat(65536)).to_string();
         let compressed =
@@ -449,7 +460,7 @@ mod tests {
                  "glosses":["a separate sense"]}
             ]
         });
-        let entry = validate_entry("jmdict:1", source.clone()).unwrap();
+        let entry = validate_entry("jmdict:1", &source).unwrap();
         let (page, levels) = page(entry, &|_| Ok(None)).unwrap();
         assert!(levels.is_empty());
         assert_eq!(
@@ -461,7 +472,7 @@ mod tests {
         assert_eq!(page.senses[0].heading, "noun");
         assert_eq!(page.senses[0].notes, ["Written forms: 語"]);
         assert_eq!(page.senses[1].notes, ["Readings: ご"]);
-        assert!(validate_entry("jmdict:2", source).is_err());
+        assert!(validate_entry("jmdict:2", &source).is_err());
     }
     fn token() -> Token {
         Token {

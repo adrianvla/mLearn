@@ -49,6 +49,7 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         item.probe.targets.truncate(1);
         item.probe.targets[0].link = links::link(&id, "meaning");
         item.probe.targets[0].ability = Some(capability.clone());
+        item.meant = vec![review::meant(PACKAGE, &item.probe.targets[0].link)];
         let s = review::start(&mut store, &id, &[item], ReviewMode::Finite { limit: 1 });
         let s = review::reveal(&mut store, &s, &format!("show-{index}"));
         review::submit(&mut store, &s, &format!("answer-{index}"));
@@ -73,6 +74,8 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
         capability: None,
         after: None,
     };
+    let named = review::ability("a", "meaning", "Meaning");
+    store.keep_abilities(PACKAGE, &[named]).unwrap();
     let found = store.progress(&input).unwrap();
     assert_eq!((found.attempts, found.assessed), (1, 1));
     let [answer] = found.items.as_slice() else {
@@ -80,6 +83,49 @@ fn progress_matches_the_catalog_scope_and_the_state_an_answer_gave() {
     };
     assert_eq!(answer.place, "review");
     assert_eq!(answer.observations[0].label.as_deref(), Some("Meaning"));
+}
+
+/// The second meaning of a word and the learner's own card are in no list.
+#[test]
+fn progress_of_a_language_counts_what_was_asked_and_not_only_what_a_list_names() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
+    catalog(&mut store, 4);
+    let meaning = format!("{PACKAGE}:meaning");
+    let abilities = [
+        review::ability(&meaning, "meaning", "Meaning"),
+        review::ability(&format!("{PACKAGE}:reading"), "reading", "Reading"),
+    ];
+    store.keep_abilities(PACKAGE, &abilities).unwrap();
+    for (entry, package, kind) in [
+        ("no-list", PACKAGE, "meaning"),
+        ("own-card", PACKAGE, "reading"),
+        ("elsewhere", "another.language", "meaning"),
+    ] {
+        let mut item = review::admission_for(&mut store, entry, entry);
+        item.probe.targets.truncate(1);
+        item.probe.targets[0].link = links::link(entry, kind);
+        item.meant = vec![review::meant(package, &item.probe.targets[0].link)];
+        let s = review::start(&mut store, entry, &[item], ReviewMode::Finite { limit: 1 });
+        let s = review::reveal(&mut store, &s, &format!("show-{entry}"));
+        review::submit(&mut store, &s, &format!("answer-{entry}"));
+    }
+    let whole = CollectionFilter::All { filters: vec![] };
+    let mut input = ProgressQuery {
+        scope: Some(query(CollectionSurface::Knowledge, whole)),
+        capability: None,
+        after: None,
+    };
+    let found = store.progress(&input).unwrap();
+    assert_eq!((found.attempts, found.assessed), (2, 2));
+    input.capability = Some(meaning);
+    let found = store.progress(&input).unwrap();
+    assert_eq!((found.attempts, found.assessed), (1, 1));
+    let label = found.items[0].observations[0].label.as_deref();
+    assert_eq!(label, Some("Meaning"));
+    input.scope = None;
+    input.capability = None;
+    assert_eq!(store.progress(&input).unwrap().attempts, 3);
 }
 
 #[test]

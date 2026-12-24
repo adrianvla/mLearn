@@ -3,7 +3,7 @@
 use super::PACKAGE;
 use super::links;
 use mlearn_core::{
-    Capability, ChoiceOption, Meaning, LinguisticLabel, ResponseSpec,
+    Capability, ChoiceOption, LinguisticLabel, Meaning, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
     package::{
         AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, Fact, Item,
@@ -104,7 +104,8 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
     if request.options.is_some() {
         return Err("The grammar unit has its own options".into());
     }
-    let link = unit()?.link;
+    let unit = unit()?;
+    let link = unit.link.clone();
     let at = |name: &str| -> Result<LinkEnd, String> {
         Ok(LinkEnd {
             link: link.clone(),
@@ -169,6 +170,7 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
                         number: None,
                     }),
                 }],
+                links: vec![unit.clone()],
                 gives: both()
                     .into_iter()
                     .filter(|(given, _)| given != link)

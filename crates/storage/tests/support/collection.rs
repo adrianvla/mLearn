@@ -126,6 +126,7 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
         .map(|capability| {
             let tested = link(&item.target_id, capability);
             ReviewAdmission {
+                meant: vec![],
                 work_id: ReviewWorkId(format!("{}-{capability}", item.target_id)),
                 subject: ReviewSubject::Target {
                     target_id: item.target_id.clone(),

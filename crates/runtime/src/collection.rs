@@ -1,14 +1,14 @@
 //! Collection preparation uses the host's existing blocking call and admission.
 //! Only one command is active; each page releases guest and Runtime ownership.
+use crate::{Installed, Runtime};
 use crate::{
     execution::{Cancellation, Failure},
     guest::{LanguageAction, LanguageWork},
     guest_gate::GuestGate,
 };
-use crate::{Installed, Runtime};
 use mlearn_core::{
-    package::LinksRequest, CollectionCatalogPage, CollectionPreparationCommand,
-    CollectionPreparationPhase, CollectionPreparationStatus, CollectionTarget, Response,
+    CollectionCatalogPage, CollectionPreparationCommand, CollectionPreparationPhase,
+    CollectionPreparationStatus, CollectionTarget, Response, package::LinksRequest,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -219,6 +219,10 @@ impl Transfer {
         let revision = package.revision()?;
         let (mut offset, mut cursor) =
             self.publish(runtime, &package, &revision, |runtime, status| {
+                runtime
+                    .store
+                    .keep_abilities(&command.package_id, &description.abilities)
+                    .map_err(|error| Failure::Operation(error.to_string()))?;
                 let progress = runtime
                     .store
                     .begin_collection_catalog(&command.package_id, &revision, &metadata, total)
@@ -608,11 +612,13 @@ mod tests {
                 .begin_collection_catalog(package_id, "stale", &metadata, 0)
                 .unwrap();
             // Storage selection is genuinely empty, not an item-level conflict.
-            assert!(runtime
-                .store
-                .calibration_candidates(&query)
-                .unwrap()
-                .is_empty());
+            assert!(
+                runtime
+                    .store
+                    .calibration_candidates(&query)
+                    .unwrap()
+                    .is_empty()
+            );
             revision
         };
         // When preparation checks the package identity, zero items cannot hide staleness.

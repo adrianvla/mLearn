@@ -2,7 +2,7 @@
 use super::*;
 use mlearn_core::{
     ChoiceRequest, ResponseSpec, ReviewDirection, ReviewTarget, TaskContract,
-    history::{Dot, LinkEnd, Need, Share, Shown},
+    history::{Dot, Event, LinkEnd, Need, Share, Shown},
     package::{AskRequest, Options, OwnContent, Question},
 };
 use sha2::{Digest, Sha256};
@@ -11,6 +11,8 @@ use sha2::{Digest, Sha256};
 pub(super) struct Asked {
     pub probe: ReviewProbe,
     pub task: TaskContract,
+    /// What its links mean in the release that asks.
+    pub meant: Vec<Event>,
 }
 
 impl Asked {
@@ -34,7 +36,16 @@ fn given_away(shares: std::collections::BTreeMap<LinkEnd, Share>) -> Vec<LinkEnd
 }
 
 /// `title` tells a question about the thing itself from one that leads to it.
-fn asked(question: Question, title: &str, recording: Option<&str>) -> Result<Asked, Failure> {
+fn asked(
+    package: &crate::catalog::Manifest,
+    question: Question,
+    title: &str,
+    recording: Option<&str>,
+) -> Result<Asked, Failure> {
+    let links = question.links.iter();
+    let meant = links
+        .map(|link| link.definition(&package.id, &package.version))
+        .collect();
     let plays = recording.is_some_and(|id| question.cue.iter().any(|shown| shown.v == id));
     let cue = text(&question.cue);
     let targets = question.parts.into_iter().map(|part| {
@@ -84,7 +95,7 @@ fn asked(question: Question, title: &str, recording: Option<&str>) -> Result<Ask
             "The language package made a question that cannot be asked".into(),
         ));
     }
-    Ok(Asked { probe, task })
+    Ok(Asked { probe, task, meant })
 }
 
 impl LanguageWork {
@@ -122,7 +133,7 @@ impl LanguageWork {
         let title = content.phrase.trim();
         let questions = page.questions.into_iter();
         questions
-            .map(|question| asked(question, title, recording))
+            .map(|question| asked(&self.package.manifest, question, title, recording))
             .collect()
     }
 
@@ -161,7 +172,7 @@ impl LanguageWork {
         let title = item.shown.first().map_or("", |shown| &shown.v);
         let questions = page.questions.into_iter();
         let questions: Vec<_> = questions
-            .map(|question| asked(question, title, None))
+            .map(|question| asked(&self.package.manifest, question, title, None))
             .collect::<Result<_, _>>()?;
         // A requested checked form is never silently replaced by self-rating.
         if let Some(choice) = choice

@@ -90,6 +90,7 @@ impl ReviewWork {
                     source: item.source.clone(),
                     scheduler_version: REVIEW_POLICY_VERSION,
                     task: Some(task.task),
+                    meant: task.meant,
                 });
             }
         }
@@ -109,7 +110,11 @@ impl LanguageWork {
             // Every ability that can really be asked, once.
             let mut capabilities = Vec::new();
             for asked in self.item_questions(&target.target_id, None, None)? {
-                let abilities = asked.probe.targets.into_iter().filter_map(|row| row.ability);
+                let abilities = asked
+                    .probe
+                    .targets
+                    .into_iter()
+                    .filter_map(|row| row.ability);
                 capabilities.extend(abilities);
             }
             capabilities.sort();

@@ -1,13 +1,12 @@
 //! Names, links and questions that work the same in every language. A package says what its links
 //! are; this shows one end, asks for the other, and works out what that gives away.
 use mlearn_core::{
-    choice_mix,
+    ChoiceOption, ResponseSpec, choice_mix,
     history::{Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Share, Shown},
     package::{
         Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink,
         Options, OwnContent, Question,
     },
-    ChoiceOption, ResponseSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,13 +21,21 @@ const CHOICE: &str = "The other options come from the same list. Recognizing one
 /// core reserves, are escaped.
 #[must_use]
 pub fn name(package: &str, parts: &[&str]) -> String {
-    let escaped = parts.iter().map(|part| {
-        part.replace('%', "%25")
-            .replace('/', "%2F")
-            .replace('>', "%3E")
-            .replace('#', "%23")
-    });
-    format!("{package}:{}", escaped.collect::<Vec<_>>().join("/"))
+    let mut name = String::with_capacity(64);
+    name.push_str(package);
+    for (at, part) in parts.iter().enumerate() {
+        name.push(if at == 0 { ':' } else { '/' });
+        for letter in part.chars() {
+            match letter {
+                '%' => name.push_str("%25"),
+                '/' => name.push_str("%2F"),
+                '>' => name.push_str("%3E"),
+                '#' => name.push_str("%23"),
+                _ => name.push(letter),
+            }
+        }
+    }
+    name
 }
 
 pub fn dot(package: &str, parts: &[&str]) -> Result<Dot, String> {
@@ -127,7 +134,10 @@ pub fn own_links(
 
 /// What the questions are about, and how the language reads.
 pub struct Subject<'a> {
+    /// As the card shows them.
     pub links: &'a [ItemLink],
+    /// The same links as the package explains them, for the history.
+    pub meant: &'a [ItemLink],
     /// Asked if the request names no links.
     pub main: &'a [LinkEnd],
     pub abilities: &'a [Ability],
@@ -324,6 +334,12 @@ fn question(
         },
         answer,
         parts: asked,
+        links: subject
+            .meant
+            .iter()
+            .filter(|link| parts.iter().any(|part| part.link.link == link.link))
+            .cloned()
+            .collect(),
         gives,
         reveals,
         help: Vec::new(),

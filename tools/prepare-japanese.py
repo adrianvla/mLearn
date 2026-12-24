@@ -46,13 +46,24 @@ def encoded(value) -> bytes:
     return data
 
 
+# Unpacking a short record costs the package more than reading it, and packing the shortest saves
+# nothing. Longer ones stay packed, because the host takes no file over 128 MiB. With this limit
+# the dictionary has 4 MB to grow.
+PLAIN = 304
+
+
 def stored(value) -> bytes:
-    # The existing package is already 256.6 MB against a 272.6 MB host ceiling.
-    # Versioned, independently bounded values leave room for authentic enrichment.
-    data = zlib.compress(encoded(value), 9)
+    data = encoded(value)
+    if len(data) > PLAIN:
+        data = zlib.compress(data, 9)
     if len(data) > MAX_VALUE:
         raise RuntimeError("Compressed lexical record exceeds the resource value limit")
     return data
+
+
+def opened(data):
+    # Packed data starts with 0x78, the letter x, and no JSON value does.
+    return json.loads(zlib.decompress(data) if data[:1] == b"x" else data)
 
 
 # Which classes of the text analyzer an entry can be, by its parts of speech in JMdict.
@@ -114,7 +125,7 @@ def prepare_enrichment(db, source) -> None:
     for written, reading, pitches in source["pitch"]:
         key = reading_key(written, reading)
         previous = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()
-        value = json.loads(zlib.decompress(previous[0])) if previous else {"accent": [], "jlpt": []}
+        value = opened(previous[0]) if previous else {"accent": [], "jlpt": []}
         # Kana normalization can join source rows. Merge every distinct variant;
         # replacing a stored row must never overwrite a pronunciation alternative.
         converted = []
@@ -128,7 +139,7 @@ def prepare_enrichment(db, source) -> None:
     for written, reading, level in source["levels"]:
         key = reading_key(written, reading)
         previous = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()
-        value = json.loads(zlib.decompress(previous[0])) if previous else {"accent": [], "jlpt": []}
+        value = opened(previous[0]) if previous else {"accent": [], "jlpt": []}
         value["jlpt"] = sorted(set(value["jlpt"] + [level]))
         db.execute("INSERT OR REPLACE INTO resource_entries VALUES (?,?)", (key, stored(value)))
 
@@ -286,7 +297,7 @@ def prepare_index(
         if enrichment is not None:
             prepare_enrichment(db, enrichment)
         db.execute("INSERT INTO resource_entries VALUES(?,?)", ("metadata", encoded({
-            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5, "valueCodec": "zlib-json-v1",
+            "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5, "valueCodec": "json-or-zlib-v1",
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "provenance": {
                 "jmdict": PIN["jmdict"], "importArtifact": ENRICHMENT_PIN["artifact"],

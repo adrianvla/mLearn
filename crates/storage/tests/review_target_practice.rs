@@ -9,6 +9,7 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
     let link = |ability: &str| history::LinkEnd::parse(&format!("x:stable/{ability}>end")).unwrap();
     let abilities = ["meaning", "reading"];
     let value = ReviewAdmission {
+        meant: vec![],
         work_id: ReviewWorkId("work".into()),
         subject: ReviewSubject::Target {
             target_id: "stable".into(),

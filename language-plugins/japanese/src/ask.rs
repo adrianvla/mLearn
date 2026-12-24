@@ -43,16 +43,29 @@ fn dictionary_form(
         .transpose()
 }
 
-/// The links to ask about, with the learner's own words where they wrote some.
+struct Material {
+    /// With the learner's own words where they wrote some.
+    links: Vec<ItemLink>,
+    /// The same as the dictionary explains them.
+    meant: Vec<ItemLink>,
+    main: Vec<LinkEnd>,
+    attribution: String,
+}
+
 fn material(
     request: &AskRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<(Vec<ItemLink>, Vec<LinkEnd>, String), String> {
+) -> Result<Material, String> {
     let own = request.own.as_ref();
     let only_own = || -> Result<_, String> {
         let (links, main) = links::own(own.ok_or("Nothing to ask about")?)?;
-        Ok((links, main, OWN_CARD.to_owned()))
+        Ok(Material {
+            meant: links.clone(),
+            links,
+            main,
+            attribution: OWN_CARD.to_owned(),
+        })
     };
     let Some(target) = &request.item else {
         return only_own();
@@ -61,6 +74,7 @@ fn material(
         .map(|own| links::form_dot(own.form.trim()))
         .transpose()?;
     let mut item = links::inspect(target, seen.as_slice(), lookup)?;
+    let mut meant = item.links.clone();
     if let (Some(own), Some(seen)) = (own, &seen) {
         let known = |link: &ItemLink| link.ends.values().any(|end| end.dot == *seen);
         if !item.links.iter().any(known) && !target.as_str().starts_with("kanjidic:") {
@@ -70,6 +84,7 @@ fn material(
                 return only_own();
             };
             item = links::inspect(target, &[form], lookup)?;
+            meant.clone_from(&item.links);
             links::show_form(&mut item.links, phrase)?;
         }
     }
@@ -89,7 +104,12 @@ fn material(
             links::reword_meaning(link, own.meaning.trim())?;
         }
     }
-    Ok((links, main, attribution))
+    Ok(Material {
+        links,
+        meant,
+        main,
+        attribution,
+    })
 }
 
 pub(super) fn ask(
@@ -97,12 +117,13 @@ pub(super) fn ask(
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<AskPage, String> {
-    let (links, main, attribution) = material(request, analyze, lookup)?;
+    let material = material(request, analyze, lookup)?;
     let subject = Subject {
-        links: &links,
-        main: &main,
+        links: &material.links,
+        meant: &material.meant,
+        main: &material.main,
         abilities: &links::abilities()?,
-        attribution: &attribution,
+        attribution: &material.attribution,
         unasked: &UNASKED,
         visible: &visible,
     };

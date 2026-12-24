@@ -31,7 +31,7 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 | `edit/1` | Something saved is undone, corrected, chosen or erased |
 | `pick/1` | mLearn chose something, or chance did |
 | `sync/1` | Two devices spoke, and how far their clocks were apart |
-| `def/1` | What a link meant in the release that was used |
+| `def/1` | What a link meant in the release that was used. Saved with every answer, tap and look-up, once for each release |
 
 **Not everything is written yet.** These are defined, checked and passed on, but nothing in the
 app records them: `pick/1` and `sync/1`; a hook, a mix-up or a bad question in `say/1`; choosing

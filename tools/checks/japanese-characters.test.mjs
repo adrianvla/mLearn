@@ -25,12 +25,13 @@ const componentText = '# Lookup elements, not lexical identities.\n橋 : ノ 口
 const wordXml = `<JMdict><entry><ent_seq>42</ent_seq><k_ele><keb>橋</keb></k_ele>
 <r_ele><reb>はし</reb></r_ele><sense><pos>noun</pos><gloss>bridge</gloss></sense></entry></JMdict>`;
 const launcher = `
-import json, runpy, sqlite3, sys, zlib
+import json, runpy, sqlite3, sys
 from contextlib import closing
 from pathlib import Path
 sys.path.insert(0, str(Path(sys.argv[2]).parent))
 owner = runpy.run_path(sys.argv[1])
-encode = runpy.run_path(sys.argv[2])['stored']
+recipe = runpy.run_path(sys.argv[2])
+encode = recipe['stored']
 root = Path(sys.argv[3])
 with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
     db.execute('CREATE TABLE resource_entries(key TEXT PRIMARY KEY,value BLOB NOT NULL) WITHOUT ROWID')
@@ -48,12 +49,12 @@ with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
                   'componentSourceRecords':counts.component_source_records}
 # Closing without a commit above is the actual preparation owner's rollback.
 with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
-    result['rows'] = [[key,json.loads(zlib.decompress(value))] for key,value in
+    result['rows'] = [[key,recipe['opened'](value)] for key,value in
         db.execute('SELECT key,value FROM resource_entries ORDER BY key')]
 print(json.dumps(result, ensure_ascii=False))
 `;
 const indexLauncher = `
-import json, runpy, sqlite3, sys, zlib
+import json, runpy, sqlite3, sys
 from contextlib import closing, redirect_stdout
 from pathlib import Path
 sys.path.insert(0, str(Path(sys.argv[2]).parent))
@@ -67,7 +68,7 @@ with redirect_stdout(sys.stderr):
     prepare_index(root / 'words.xml', root / 'lexicon.sqlite',
         character_archives=(root / 'characters.xml.gz', root / 'components.gz'))
 with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
-    rows = [[key,json.loads(value if key == 'metadata' else zlib.decompress(value))]
+    rows = [[key,owner['opened'](value)]
             for key,value in db.execute('SELECT key,value FROM resource_entries ORDER BY key')]
 print(json.dumps({'rows':rows}, ensure_ascii=False))
 `;

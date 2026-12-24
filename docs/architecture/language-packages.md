@@ -40,7 +40,9 @@ A package answers five calls. The types are in `crates/core/src/package.rs`, hel
 What a package has to keep to:
 - **A name never changes its meaning and is never used again.** The learner's history is stored under the names of links. They must not depend on array order, labels or the build. If exactly the same thing gets a new name, the new link lists the old one, and its history counts fully.
 - **One link is one ability.** Reading a word, hearing it, its melody and writing it are separate links, and so is each spelling and each meaning.
+- **A list entry names its main links without explaining them.** It leaves `links` empty, except for a link with an older name, which the app has to learn. The full entry explains all of them.
 - **A list says what cannot be asked.** `listed.unasked` names the abilities that `ask` would leave out, for example when a word stands in its own meaning. Word Sync, assessments and practice from a list pass over them. The helper `unasked` uses the same rule as `ask`.
+- **A question explains its links.** `links` gives each link it asks about in the words of the package, also when the card shows the learner's own. The app keeps them with the answer.
 - **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.
 - Names, level scales, readings and labels come from the package, so the app itself uses neutral names, for example "level marks".
 - Unknown namespaced fields are preserved through storage and export but carry no authority.

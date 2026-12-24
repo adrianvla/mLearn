@@ -64,8 +64,16 @@ pub(super) fn kinds() -> Result<Vec<LinkKind>, String> {
     ])
 }
 
+thread_local! {
+    static ABILITIES: Result<Rc<[Ability]>, String> = make_abilities().map(Rc::from);
+}
+
 /// The first one colours content.
-pub(super) fn abilities() -> Result<Vec<Ability>, String> {
+pub(super) fn abilities() -> Result<Rc<[Ability]>, String> {
+    ABILITIES.with(Clone::clone)
+}
+
+fn make_abilities() -> Result<Vec<Ability>, String> {
     [
         ("meaning", "Meaning", "written", "sense"),
         ("reading", "Reading", "reading", "sound"),
@@ -313,13 +321,14 @@ fn word_links(
         }
     }
     let mut groups: Vec<String> = Vec::new();
-    let mut senses = Vec::with_capacity(entry.senses.len());
-    for sense in &entry.senses {
-        let id = meaning_id(&sense.pos, &sense.glosses);
-        senses.push((!seen.contains(&dot(&["sense", owner, &id])?), id, sense));
+    let mut senses: Vec<_> = entry.senses.iter().collect();
+    if !seen.is_empty() {
+        senses.sort_by_cached_key(|sense| {
+            let id = meaning_id(&sense.pos, &sense.glosses);
+            !dot(&["sense", owner, &id]).is_ok_and(|dot| seen.contains(&dot))
+        });
     }
-    senses.sort_by_key(|(other, ..)| *other);
-    for (_, id, sense) in senses {
+    for sense in senses {
         let has = |kind: &str| all.iter().any(|link: &ItemLink| link.kind == kind);
         if all.len() >= ENOUGH_LINKS || brief && has("written") && has("heard") {
             more = true;
@@ -341,6 +350,7 @@ fn word_links(
         } else {
             "Other".to_owned()
         });
+        let id = meaning_id(&sense.pos, &sense.glosses);
         let meaning = (id.as_str(), sense.glosses.as_slice());
         // Where kana is usual, it leads, unless another spelling was just seen.
         let mut order: Vec<_> = forms.iter().collect();
@@ -428,16 +438,15 @@ fn item(
     })
 }
 
-/// What a list shows of an item: its title, its first meaning and its main links.
+/// What a list shows of an item: its title and its first meaning. It names the main links; the
+/// full entry explains them.
 pub(super) fn brief(
     target: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Item, String> {
     let mut item = build(target, &[], true, lookup)?;
-    let main: BTreeSet<_> = item.main.values().map(|main| &main.link).collect();
-    let all = item.links.len();
-    item.links.retain(|link| main.contains(&link.link));
-    item.more |= item.links.len() < all;
+    item.more |= !item.links.is_empty();
+    item.links.clear();
     item.senses.truncate(1);
     Ok(item)
 }
@@ -512,8 +521,9 @@ fn build(
         .strip_prefix("jmdict:")
         .filter(|seq| !seq.is_empty() && seq.len() <= 10 && seq.bytes().all(|b| b.is_ascii_digit()))
         .ok_or("Unknown Japanese item")?;
-    let record = plain(&format!("entry/{sequence}"))?.ok_or("This dictionary has no such entry")?;
-    let mut entry = validate_entry(target.as_str(), record)?;
+    let record = lookup(&format!("entry/{sequence}"))?;
+    let record = record.ok_or("This dictionary has no such entry")?;
+    let mut entry = validate_entry(target.as_str(), &record)?;
     let links = if target.as_str() == super::SOURCE_METADATA_TARGET {
         Links {
             all: Vec::new(),
@@ -529,6 +539,9 @@ fn build(
         if let Some(usual) = usual.find(|form| !entry.rare.contains(form)).cloned() {
             entry.headword = usual;
         }
+    }
+    if brief {
+        entry.senses.truncate(1);
     }
     let (page, levels) = page(entry, lookup)?;
     let kind = if target.as_str() == super::SOURCE_METADATA_TARGET {

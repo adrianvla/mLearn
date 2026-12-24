@@ -10,12 +10,12 @@ use mlearn_core::{
     Capability, CollectionDescription,
 };
 use mlearn_language_sdk::{
-    links as shared,
+    links as shared, output,
     serde_json::{self, Value},
-    ResourceKeyPage,
+    Output, ResourceKeyPage,
 };
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::{collections::BTreeSet, rc::Rc};
+use serde::{de::DeserializeOwned, Deserialize};
+use std::{cell::OnceCell, collections::BTreeSet, rc::Rc};
 
 /// One call names this many entries, or fewer once they carry this many links together. That
 /// keeps it inside the host's budget.
@@ -32,10 +32,6 @@ fn input<T: DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
-fn output(value: impl Serialize) -> Result<Value, String> {
-    serde_json::to_value(value).map_err(|error| error.to_string())
-}
-
 pub(super) fn describe() -> Result<Description, String> {
     Ok(Description {
         language: "ja".into(),
@@ -47,7 +43,7 @@ pub(super) fn describe() -> Result<Description, String> {
         ),
         channels: links::channels(),
         kinds: links::kinds()?,
-        abilities: links::abilities()?,
+        abilities: links::abilities()?.to_vec(),
         situations: links::situations(),
         bridges: [
             ("same-sound", "Sounds the same"),
@@ -63,10 +59,10 @@ pub(super) fn describe() -> Result<Description, String> {
         text_coloring: input(text_coloring())?,
         catalog: Some(CollectionDescription {
             capabilities: links::abilities()?
-                .into_iter()
+                .iter()
                 .map(|ability| Capability {
-                    id: ability.id,
-                    label: ability.label,
+                    id: ability.id.clone(),
+                    label: ability.label.clone(),
                 })
                 .collect(),
             ..catalog::description()
@@ -82,21 +78,21 @@ pub(super) fn handle(
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<Value, String> {
+) -> Result<Output, String> {
     match call {
-        "describe" => describe().and_then(output),
+        "describe" => describe().and_then(|answer| output(&answer)),
         "links" => input(value)
             .and_then(|request| find(request, lookup, keys))
-            .and_then(output),
+            .and_then(|answer| output(&answer)),
         "read" => input(value)
             .and_then(|request| read::read(&request, analyze, lookup))
-            .and_then(output),
+            .and_then(|answer| output(&answer)),
         "ask" => input(value)
             .and_then(|request| ask::ask(&request, analyze, lookup))
-            .and_then(output),
+            .and_then(|answer| output(&answer)),
         "check" => input(value)
             .and_then(|request| shared::check(&request))
-            .and_then(output),
+            .and_then(|answer| output(&answer)),
         _ => Err("Not a call of this package".into()),
     }
 }
@@ -142,19 +138,35 @@ fn find(
 
 /// Words first, then characters. The cursor is the last key, or the bare prefix of the
 /// characters when the words are done.
-fn page(
-    after: Option<&str>,
-    limit: u32,
+thread_local! {
+    static COUNTS: OnceCell<(u32, u32)> = const { OnceCell::new() };
+}
+
+/// How many words and characters the dictionary has. Its description is as long as a whole page
+/// of the list and never changes, so it is read and checked once.
+fn counts(
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-    keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
-) -> Result<LinksPage, String> {
+) -> Result<(u32, u32), String> {
+    if let Some(known) = COUNTS.with(|counts| counts.get().copied()) {
+        return Ok(known);
+    }
     let metadata = lookup("metadata")?.ok_or("The dictionary has no metadata")?;
     validate_lexicon_metadata(&metadata)?;
     let words = metadata["entries"]
         .as_u64()
         .and_then(|count| u32::try_from(count).ok())
         .ok_or("The dictionary has no count")?;
-    let characters = characters::count(&metadata)?;
+    let found = (words, characters::count(&metadata)?);
+    Ok(COUNTS.with(|counts| *counts.get_or_init(|| found)))
+}
+
+fn page(
+    after: Option<&str>,
+    limit: u32,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+    keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
+) -> Result<LinksPage, String> {
+    let (words, characters) = counts(lookup)?;
     let in_characters = after.is_some_and(|after| after.starts_with(CHARACTERS));
     let prefix = if in_characters { CHARACTERS } else { WORDS };
     let after = after.filter(|after| *after != prefix);

@@ -12,7 +12,7 @@ import { attachNativeCore, createVideo, expect, installPackage, test } from './f
 import { closeInspector } from '../inspector-knowledge';
 
 const packageId = 'org.mlearn.english';
-interface Event { readonly k: string; readonly at?: string; readonly acts?: readonly Record<string, unknown>[]; readonly change?: unknown; readonly ms?: { readonly answered: number; readonly submitted: number }; readonly said?: unknown }
+interface Event { readonly k: string; readonly at?: string; readonly acts?: readonly Record<string, unknown>[]; readonly change?: unknown; readonly link?: string; readonly ms?: { readonly answered: number; readonly submitted: number }; readonly said?: unknown }
 
 /** The whole history of a profile as it is stored, oldest first. */
 function history(profile: string): (Event & { readonly id: string })[] {
@@ -145,6 +145,9 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     const slip = (await a.evidence({ link: tested[wrong] ?? '', after: null })).items;
     expect(slip.map(item => [item.corrected, item.undone, item.now])).toEqual([[true, false, true]]);
 
+    // What was asked is kept with every answer, in the words of the dictionary.
+    const explained = kinds(here, 'def/1').map(event => event.link);
+    for (const link of tested) expect(explained).toContain(link.split('>')[0]);
     // The phone gets everything, and says something itself.
     await pair(page, phone, a);
     expect(await states(b)).toEqual(now);

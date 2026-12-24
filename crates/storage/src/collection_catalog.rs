@@ -40,7 +40,11 @@ fn target(
             "Undeclared catalog target kind".into(),
         ));
     }
-    if entry.main.keys().any(|id| !description.capabilities.iter().any(|value| &value.id == id)) {
+    if entry
+        .main
+        .keys()
+        .any(|id| !description.capabilities.iter().any(|value| &value.id == id))
+    {
         return Err(StorageError::Invalid(
             "Invalid catalog target capability".into(),
         ));
@@ -96,6 +100,30 @@ fn target(
 }
 
 impl ProfileStore {
+    /// Which end of which kind of link each ability of a package is about.
+    pub fn keep_abilities(
+        &mut self,
+        package: &str,
+        abilities: &[mlearn_core::package::Ability],
+    ) -> Result<(), StorageError> {
+        let tx = self.connection.transaction()?;
+        tx.execute("DELETE FROM ability WHERE package=?1", [package])?;
+        for ability in abilities {
+            tx.execute(
+                "INSERT INTO ability VALUES(?1,?2,?3,?4,?5)",
+                params![
+                    package,
+                    ability.id,
+                    ability.label,
+                    ability.kind,
+                    ability.end.to_string()
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Starts or resumes an authenticated immutable package catalog projection.
     pub fn begin_collection_catalog(
         &mut self,
