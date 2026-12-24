@@ -10,7 +10,7 @@ import { ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { TextField } from '@mlearn/ui/text-field';
 import { Dialog } from '@mlearn/ui/dialog';
-import { SegmentedControl } from '@mlearn/ui/segmented-control';
+import { Switch } from '@mlearn/ui/switch';
 import { applyTheme } from '@mlearn/theme/runtime';
 import { builtInThemes, initialTheme, parseThemePreview } from '@mlearn/theme';
 import { Select } from '@mlearn/ui/select';
@@ -24,6 +24,7 @@ import { InlineLevelScaleSetting } from './InlineLevelScaleSetting';
 import { VoiceSettings } from './VoiceSettings';
 import { Backup } from './Backup';
 import { Devices } from './Devices';
+import { useLearningLanguage } from '../home';
 import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
 import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
@@ -41,7 +42,7 @@ type Feedback = { target: FeedbackTarget; message: string; error: boolean; detai
 
 type SectionId = 'general' | 'reader' | 'ai' | 'plugins' | 'components' | 'data' | 'storage' | 'devices' | 'managed' | 'developer';
 const sections: readonly { value: SectionId; label: string; icon: IconName; terms: string; developer?: true }[] = [
-  { value: 'general', label: 'General', icon: 'settings', terms: 'general appearance theme colors developer mode' },
+  { value: 'general', label: 'General', icon: 'settings', terms: 'general app language learning appearance theme colors developer mode' },
   { value: 'reader', label: 'Reader', icon: 'book', terms: 'reader reading aids level marks scale display' },
   { value: 'ai', label: 'AI', icon: 'conversation', terms: 'ai voice speech service model listening default voice session key test' },
   { value: 'plugins', label: 'Languages', icon: 'package', terms: 'languages plugins language packages install update catalog' },
@@ -60,6 +61,8 @@ const sectionLinks: Record<string, SectionId> = {
   devices: 'devices', storage: 'storage', history: 'storage',
 };
 const unavailableHere = 'These settings need the mLearn app.';
+/** The languages the interface is written in. */
+const appLanguages = [{ value: 'en', label: 'English' }];
 const codePolicyLabel: Record<string, string> = {
   'desktop-downloaded': 'Downloaded from the language catalog',
   'mobile-bundled': 'Included in the app',
@@ -140,6 +143,8 @@ export function SettingsScreen() {
     await refresh();
     setEditing(false);
   }
+  const { languages, learning, choose } = useLearningLanguage(snapshot?.installedPlugins);
+  const learningReady = learning !== undefined && !snapshot?.packageIssues?.some(issue => issue.packageId === learning.id);
   const installed = snapshot?.installedPlugins.find((plugin) => plugin.id === 'example.hello');
   const canSave = host.available && snapshot !== null && !busy;
   const displayedTheme = snapshot?.theme ?? previewTheme;
@@ -175,7 +180,7 @@ export function SettingsScreen() {
         <View style={styles.title}><Icon name={current.icon} size={20} color={theme.colors.text} />
           <Text variant="heading" accessibilityRole="header" selectable={false}>
             {section === 'general' ? 'Settings' : current.label}</Text></View>
-        {section === 'general' ? <View style={styles.subtitle}><Text muted selectable={false}>Configure mLearn to your preferences</Text></View> : null}
+        {section === 'general' ? <View style={styles.subtitle}><Text variant="caption" muted selectable={false}>Configure mLearn to your preferences</Text></View> : null}
       </View>
       {touch ? null : <View style={styles.home}><Button label="Home" icon="arrowLeft" iconOnly={compact} size="compact" variant="secondary"
         onPress={leave} /></View>}
@@ -188,7 +193,7 @@ export function SettingsScreen() {
         onValueChange={value => router.setParams({ section: value })} /></View>
     </View>
     {noMatch}
-  </View> : <View style={styles.chrome}>
+  </View> : <View style={[styles.chrome, styles.sidebar]}>
     <View style={styles.search}>{searchField}</View>
     {visible.map(item =>
       <Button key={item.value} label={item.label} icon={item.icon}
@@ -201,9 +206,26 @@ export function SettingsScreen() {
         <Button label="Retry" accessibilityLabel="Retry loading settings" variant="secondary"
           onPress={() => setLoadAttempt(value => value + 1)} />
       </FailureNotice> : null}
+      {section === 'general' ? <Section title="Language">
+        <SettingRow label="App Language" description={<Text variant="detail" muted>Select the language for the user interface</Text>}>
+          <Select label="App Language" value="en" options={appLanguages} onValueChange={() => { /* The only value is already chosen. */ }} />
+        </SettingRow>
+        <SettingRow label="Learning Language" description={<Text variant="detail" muted>
+          {host.available ? 'Select the language you are learning' : unavailableHere}</Text>}>
+          {snapshot && !learning ? <Button label="Get a language" variant="secondary"
+            onPress={() => router.setParams({ section: 'plugins' })} />
+            : <View style={styles.learning}>
+              <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
+                placeholder={host.available && !loadError ? 'Loading…' : 'Unavailable'}
+                options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Unnamed language' }))}
+                onValueChange={choose} />
+              {learningReady ? <Text variant="detail" tone="success" selectable={false}>Language data installed</Text> : null}
+            </View>}
+        </SettingRow>
+      </Section> : null}
       {section === 'general' ? <Section title="Appearance">
         <SettingRow label="Theme" description={<Text variant="detail" muted>
-          {snapshot ? 'Select the visual theme for the application.' : !host.available ? 'Preview only. Changes are not saved.' : loadError ? 'Not saved until settings load.' : 'Loading…'}</Text>}>
+          {snapshot ? 'Select the visual theme for the application' : !host.available ? 'Preview only. Changes are not saved.' : loadError ? 'Not saved until settings load.' : 'Loading…'}</Text>}>
           <Select label="Select theme" value={selectedPreset?.id ?? 'custom'}
             options={themeOptions}
             disabled={busy} onValueChange={id => {
@@ -215,10 +237,8 @@ export function SettingsScreen() {
         </SettingRow>
         {busy && feedback === null ? <Text variant="detail" muted accessibilityLiveRegion="polite">Saving…</Text> : null}
         {!editing && feedbackAt('theme')}
-        <SettingRow label="Developer mode" description={<Text variant="detail" muted>Show developer tools and diagnostics.</Text>}>
-          <SegmentedControl value={developerMode ? 'on' : 'off'}
-            options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
-            onValueChange={value => setDeveloperMode(value === 'on')} />
+        <SettingRow label="Developer Mode" description={<Text variant="detail" muted>Enable developer tools and debugging features</Text>}>
+          <Switch label="Developer Mode" value={developerMode} onValueChange={setDeveloperMode} />
         </SettingRow>
       </Section> : null}
       {section === 'reader' ? <Section title="Reading aids">
@@ -326,11 +346,13 @@ const styles = StyleSheet.create(theme => ({
   home: { flexShrink: 0 },
   title: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   chrome: { _web: { userSelect: 'none' } },
-  search: { width: '100%', marginBottom: theme.spacing.compact },
+  sidebar: { gap: theme.spacing.tiny },
+  search: { width: '100%', marginBottom: theme.spacing.small },
   compactNavigation: { width: '100%', gap: theme.spacing.tiny },
   compactRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.compact },
   compactItem: { flex: 1, minWidth: 0 },
-  content: { minWidth: 0, gap: theme.spacing.large },
+  content: { minWidth: 0, gap: theme.spacing.large, paddingTop: theme.spacing.compact },
+  learning: { gap: theme.spacing.small, maxWidth: '100%' },
   subtitle: { paddingLeft: 20 + theme.spacing.compact },
   runtimeExample: { gap: theme.spacing.medium },
 }));

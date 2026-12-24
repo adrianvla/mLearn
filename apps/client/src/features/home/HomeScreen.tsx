@@ -18,6 +18,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { nativeTabBar } from '../../bootstrap/tabBar';
 import { useSourceImport } from '../source-entry';
 import { conversationPreviewText } from '../messenger';
+import { useLearningLanguage } from './learningLanguage';
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -30,7 +31,8 @@ export function HomeScreen() {
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [selected, setSelected] = useState('');
+  const { languages, learning, choose } = useLearningLanguage(snapshot?.installedPlugins);
+  const selected = learning?.id ?? '';
   const [error, setError] = useState<Failure | null>(null);
   const [conversation, setConversation] = useState<{
     readonly chat: Conversation;
@@ -50,7 +52,6 @@ export function HomeScreen() {
     setSnapshot(value);
     setSources(recentSources);
     setDocuments(recentDocuments);
-    setSelected(current => current || value.installedPlugins.find(plugin => plugin.capabilities.includes('read'))?.id || '');
   }
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -64,7 +65,6 @@ export function HomeScreen() {
       setSnapshot(value);
       setSources(recentSources);
       setDocuments(recentDocuments);
-      setSelected(current => current || value.installedPlugins.find(plugin => plugin.capabilities.includes('read'))?.id || '');
       setError(null);
     })().catch((cause: unknown) => {
       if (active) setError(failure(cause, 'Your recent sources couldn’t be loaded.'));
@@ -90,7 +90,6 @@ export function HomeScreen() {
     return () => { active = false; };
   }, [host, conversationReload]));
 
-  const languages = snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')) ?? [];
   function resume(source: SourceRecord) {
     if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
       console.info(`annotation-ui phase=resume_action timestamp_ms=${Date.now()}`);
@@ -129,7 +128,7 @@ export function HomeScreen() {
   const sourceTools = <>
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
       options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
-      onValueChange={setSelected} disabled={busy} placeholder="Source language" /></View> : null}
+      onValueChange={choose} disabled={busy} placeholder="Source language" /></View> : null}
     <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
   </>;

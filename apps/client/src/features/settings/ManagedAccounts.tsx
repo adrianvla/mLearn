@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import type { ManagedAccount, ManagedAction } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
-import { Facts, Row, Section } from '@mlearn/ui/layout';
+import { Facts, Row, Section, SettingRow } from '@mlearn/ui/layout';
+import { Switch } from '@mlearn/ui/switch';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Text } from '@mlearn/ui/text';
-import { TextField } from '@mlearn/ui/text-field';
+import { SettingField } from '@mlearn/ui/text-field';
 
 /** The address shape the runtime accepts: a site root, nothing after the host. The runtime still decides. */
 const siteAddress = /^https?:\/\/[^\s/?#@]+\/?$/i;
@@ -57,10 +58,12 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
         { label: 'Provider', value: 'This device' },
         { label: 'Pending reports', value: String(account.pending), testID: `managed-pending-${account.institution}` },
       ]} />
+      {account.performance ? <SettingRow label="Share attempt details">
+        <Switch label="Share attempt details" value={account.detail} disabled={!!busy}
+          onValueChange={detail => void apply({ kind: 'consent', id: account.id, detail }, account.id)} />
+      </SettingRow> : null}
       <Row>
         <Button label="Sync now" variant="secondary" busy={busy === 'sync'} disabled={!!busy} onPress={() => void apply({ kind: 'sync', id: account.id }, account.id)} />
-        {account.performance ? <Button label={account.detail ? 'Share summaries only' : 'Share attempt details'}
-          variant="secondary" disabled={!!busy} onPress={() => void apply({ kind: 'consent', id: account.id, detail: !account.detail }, account.id)} /> : null}
         <Dialog title={`Disconnect ${account.institution}?`}
           description="It stops receiving your completion and results. Your own Material, conversations and Knowledge stay on this device."
           open={leaving === account.id} onOpenChange={open => setLeaving(open ? account.id : null)}
@@ -72,9 +75,9 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
       {errorAt(account.id)}
     </Section>)}
     <Section title="Connect an institution">
-      <TextField label="Institution address" value={issuer} onChangeText={setIssuer} autoCapitalize="none" autoCorrect={false}
+      <SettingField label="Institution address" value={issuer} onChangeText={setIssuer} autoCapitalize="none" autoCorrect={false}
         maxLength={1024} placeholder="https://school.example" />
-      <TextField label="Access token" value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={4096}
+      <SettingField label="Access token" value={token} onChangeText={setToken} secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={4096}
         help="Connecting installs the institution’s language packages and shares assignment completion and summary results." />
       <Row><Button label="Connect" busy={busy === 'connect'} disabled={!issuer.trim() || !token.trim() || !!busy}
         accessibilityHint={!issuer.trim() || !token.trim() ? 'Enter the address and access token first.' : undefined}

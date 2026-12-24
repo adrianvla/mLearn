@@ -5,7 +5,7 @@ import type { AnkiSettings, AnkiStatus, ExchangeIssue, ExchangeTally, MaterialId
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import { TextField } from '@mlearn/ui/text-field';
+import { SettingField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -107,13 +107,13 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   return <View style={styles.root}>
     {notice('load')}
     {form ? <View style={styles.form}>
-      {fields.map(({ key, label }) => key === 'deck' && connected && peer.decks.length
-        ? <View key={key} style={styles.field}><Text variant="caption">{label}</Text>
+      <View>{fields.map(({ key, label }) => key === 'deck' && connected && peer.decks.length
+        ? <SettingRow key={key} label={label}>
           <Select label={label} value={form.deck} placeholder="Choose deck" disabled={busy !== null}
-            options={peer.decks.map(deck => ({ value: deck, label: deck }))} onValueChange={deck => setForm({ ...form, deck })} /></View>
-        : <TextField key={key} label={label} value={form[key]} editable={busy === null} autoCapitalize="none" autoCorrect={false}
+            options={peer.decks.map(deck => ({ value: deck, label: deck }))} onValueChange={deck => setForm({ ...form, deck })} /></SettingRow>
+        : <SettingField key={key} label={label} value={form[key]} editable={busy === null} autoCapitalize="none" autoCorrect={false}
           help={key === 'endpoint' ? addressHelp : undefined}
-          maxLength={key === 'endpoint' ? 2048 : 128} onChangeText={value => setForm({ ...form, [key]: value })} />)}
+          maxLength={key === 'endpoint' ? 2048 : 128} onChangeText={value => setForm({ ...form, [key]: value })} />)}</View>
       <Row>
         <Button label="Save Anki settings" variant="secondary" busy={busy === 'save'} disabled={!changed || busy !== null}
           accessibilityHint={changed ? undefined : 'Nothing to save.'} onPress={() => void save()} />
@@ -155,5 +155,4 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.medium, minWidth: 0 },
   form: { gap: theme.spacing.compact, minWidth: 0 },
-  field: { gap: theme.spacing.small, minWidth: 0 },
 }));

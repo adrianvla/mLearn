@@ -146,7 +146,7 @@ async function launch() {
   await recordEvents();
 }
 async function openDeveloperSettings() {
-  await click('On');
+  await click('Developer Mode');
   await click('Developer');
   await text('Reload settings');
 }

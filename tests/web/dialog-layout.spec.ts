@@ -27,7 +27,7 @@ for (const viewport of [{ width: 1080, height: 900 }, { width: 390, height: 740 
       const search = await page.getByRole('textbox', { name: 'Search settings', exact: true }).boundingBox();
       expect(search!.y).toBeGreaterThanOrEqual(28);
     }
-    await page.getByRole('button', { name: 'On', exact: true }).click();
+    await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
     if (viewport.width < 700) {
       // Narrow Settings switch sections with one selector beside the search field.
       await page.getByRole('combobox', { name: /^Settings section/ }).click();

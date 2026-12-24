@@ -97,7 +97,7 @@ test(`native OCR models install, cancel, test and remove through their genuine h
     await page.getByRole('option', { name, exact: true }).click();
   };
   await openSection('General');
-  await page.getByRole('button', { name: 'On', exact: true }).click();
+  await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   await openSection('Components');
   await page.getByRole('button', { name: 'Test Native detector and recognizer', exact: true }).click();
   await expect(page.getByText('3 detected regions · 845.2719 ms engine work', { exact: true })).toBeVisible();

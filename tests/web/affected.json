@@ -15,7 +15,7 @@
   "apps/client/src/features/settings": ["@settings", "@ocr", "@m17"],
   "apps/client/src/features/exchange": ["@settings", "@material", "@inspector", "@m16"],
   "tests/fixtures/exchange": ["@m16"],
-  "apps/client/src/features/home": ["@home"],
+  "apps/client/src/features/home": ["@home", "@settings"],
   "apps/client/src/features/source-entry": ["@home", "@reader", "@watch", "@m19"],
   "apps/client/src/features/welcome": ["@home"],
   "apps/client/src/features/navigation": ["*"],

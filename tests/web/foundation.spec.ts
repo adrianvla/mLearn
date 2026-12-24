@@ -68,7 +68,7 @@ test('one shared surface is honest about missing native capabilities @settings',
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'On', exact: true }).click();
+  await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
   await expect(page.getByText('Browser preview', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run hello', exact: true })).toBeDisabled();
@@ -109,7 +109,7 @@ test('runtime theme updates, dialog labeling and keyboard focus work @settings',
   await expect(selector).toBeFocused();
   await expect(heading).not.toHaveCSS('color', before);
   await expect(page.getByText('Preview only. Changes are not saved.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'On', exact: true }).click();
+  await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
   const trigger = page.getByRole('button', { name: 'Edit theme JSON', exact: true });
   await trigger.click();
@@ -129,7 +129,7 @@ test('runtime theme updates, dialog labeling and keyboard focus work @settings',
 
 test('shared controls pass automated WCAG checks @settings', async ({ page }) => {
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'On', exact: true }).click();
+  await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit theme JSON' })).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
@@ -155,7 +155,7 @@ test('Home exposes the native boundary without fabricated recents @home @review 
  await page.getByRole('button', { name: 'Home', exact: true }).click();
  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
  await page.getByRole('button',{name:'Settings',exact:true}).click();
- await page.getByRole('button', { name: 'On', exact: true }).click();
+ await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
  await page.getByRole('button', { name: 'Developer', exact: true }).click();
  await expect(page.getByRole('button',{name:'Run hello',exact:true})).toBeDisabled();
  const home = page.getByRole('button',{name:'Home',exact:true});

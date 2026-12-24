@@ -5,7 +5,7 @@ import { initialTheme } from '../../packages/theme/src/theme';
 
 test('native SDK installation enables execution and retains accepted theme after restart @settings', async ({ page, nativeCore }) => {
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'On', exact: true }).click();
+  await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
   const run = page.getByRole('button', { name: 'Run hello', exact: true });
   await expect(run).toBeDisabled();
@@ -22,7 +22,7 @@ test('native SDK installation enables execution and retains accepted theme after
   await page.reload();
   await page.getByRole('button', { name: 'General', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Select theme: Dark Quartz', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('switch', { name: 'Developer Mode', exact: true })).toBeChecked();
   await page.getByRole('button', { name: 'Developer', exact: true }).click();
   await expect(run).toBeEnabled();
   await run.click();
@@ -65,7 +65,7 @@ test('settings that fail to load say so with Retry instead of a silent preview @
   down = false;
   await notice.getByRole('button', { name: 'Retry loading settings', exact: true }).click();
   await expect(notice).toHaveCount(0);
-  await expect(page.getByText('Select the visual theme for the application.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Select the visual theme for the application', { exact: true })).toBeVisible();
 });
 
 test('languages say why the list is empty while settings fail to load, and fill in after Retry @settings', async ({ page, nativeCore }) => {
@@ -93,7 +93,7 @@ for (const id of ['qa.saved-palette', initialTheme.id]) {
       colors: { ...initialTheme.colors, background: '#223344' },
     };
     await page.goto('/settings');
-    await page.getByRole('button', { name: 'On', exact: true }).click();
+    await page.getByRole('switch', { name: 'Developer Mode', exact: true }).click();
     await page.getByRole('button', { name: 'Developer', exact: true }).click();
     await page.getByRole('button', { name: 'Edit theme JSON', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Custom theme', exact: true });

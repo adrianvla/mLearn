@@ -5,7 +5,7 @@ import type { SpeechSettings } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import { TextField } from '@mlearn/ui/text-field';
+import { SettingField } from '@mlearn/ui/text-field';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
@@ -100,6 +100,7 @@ export function VoiceSettings({ client, speech }: { readonly client: RuntimeClie
     ? <FailureNotice message={error.failure.message} detail={error.failure.detail}>{action}</FailureNotice> : null;
 
   return <View style={styles.root}>
+    <View>
     {notice('load', <Button label="Retry loading voice settings" variant="secondary" disabled={busy !== null} onPress={() => void load()} />)}
     <Field label="Speech service address" description="Where speech is generated and recognized." value={endpoint}
       onChange={setEndpoint} editable={editable} maxLength={2048} />
@@ -109,6 +110,7 @@ export function VoiceSettings({ client, speech }: { readonly client: RuntimeClie
       onChange={setTranscriptionModel} editable={editable} maxLength={256} />
     <Field label="Default voice" description="Voice used when a conversation doesn’t choose one." value={voice}
       onChange={setVoice} editable={editable} maxLength={256} />
+    </View>
     <View style={styles.actions}>
       <Row>
         <Button label={pending ? 'Retry saving voice settings' : 'Save voice settings'} busy={busy === 'save'}
@@ -123,7 +125,7 @@ export function VoiceSettings({ client, speech }: { readonly client: RuntimeClie
       {notice('save')}
     </View>
     <View style={styles.field}>
-      <TextField label="Session key" value={credential} onChangeText={setCredential} secureTextEntry
+      <SettingField label="Session key" value={credential} onChangeText={setCredential} secureTextEntry
         autoCapitalize="none" autoCorrect={false} autoComplete="off" editable={settings !== null && busy === null} maxLength={4096}
         help="Some speech services need a key. It is kept until mLearn closes and never saved." />
       <Text variant="detail" muted>{settings?.sessionCredentialReady ? 'Key set' : 'No key'}</Text>
@@ -154,7 +156,7 @@ function Field({ label, description, value, onChange, editable, maxLength }: {
   readonly label: string; readonly description: string; readonly value: string;
   readonly onChange: (value: string) => void; readonly editable: boolean; readonly maxLength: number;
 }) {
-  return <TextField label={label} value={value} onChangeText={onChange} editable={editable} help={description}
+  return <SettingField label={label} value={value} onChangeText={onChange} editable={editable} help={description}
     autoCapitalize="none" autoCorrect={false} maxLength={maxLength} />;
 }
 
