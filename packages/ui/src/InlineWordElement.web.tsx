@@ -144,7 +144,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        ...wordSurface(material, { ...interaction.state, inspected: inspections > 0 }), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        ...wordSurface(material, { ...interaction.state, inspected: inspections > 0 }), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: documentFlow ? 'var(--mlearn-word-line, inherit)' : 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}</>}</button>;

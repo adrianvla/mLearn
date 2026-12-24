@@ -6,6 +6,7 @@ import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web'
 import { readingSegments } from './readingSegments';
 import { spokenState, wordColor } from './wordColor';
 import { levelFor } from './levelFor';
+import { LEVEL_STARS } from './LevelStars.types';
 
 export type SourceThumbnail = {
     readonly uri: string;
@@ -93,7 +94,11 @@ export function InlineDocumentBlock({ children, appearance, flow, display, kind,
             writingMode: flow, textOrientation: 'mixed', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
             fontFamily: appearance.font === 'serif' ? 'serif' : appearance.font === 'sans' ? 'sans-serif' : display.fontFamily,
             fontSize: appearance.fontSize * display.textScale,
-            lineHeight: appearance.lineHeight, letterSpacing: appearance.letterSpacing,
+            // Between two columns stand a word's stars and the next column's readings (0.45em): the columns keep room for both.
+            lineHeight: flow === 'horizontal-tb' || display.inlineLevelScale === null ? appearance.lineHeight
+                : `max(${appearance.lineHeight}em, calc(1.45em + ${LEVEL_STARS.sizes.medium.star + 4}px))`,
+            // In a column a word's own box is as wide as its letters, so its readings and stars both start there.
+            ...(flow === 'horizontal-tb' ? {} : { '--mlearn-word-line': 1 }), letterSpacing: appearance.letterSpacing,
             fontWeight: heading ? 600 : 400, color: display.color,
             margin: 0, padding: 0, maxWidth: '100%',
             height: flow === 'horizontal-tb' ? undefined : '100%',

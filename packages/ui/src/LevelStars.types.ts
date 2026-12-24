@@ -38,7 +38,8 @@ export interface LevelStarsProps {
 // FrequencyStars.css and SubtitleWord.css at mlearn-ts 1ab95600bee9.
 // These specialized adornment tokens are shared by both rendering boundaries.
 export const LEVEL_STARS = {
-  maxRank: 7, bottom: -10, padding: 5, glow: 10, margin: 8,
+  // In vertical text a word's box ends at its letters (`InlineDocumentBlock`), and a star begins one pixel past them.
+  maxRank: 7, bottom: -10, columnEnd: -21, padding: 5, glow: 10, margin: 8,
   countWeight: '600',
   sizes: {
     small: { star: 6, count: 7 },
