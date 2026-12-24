@@ -130,6 +130,62 @@ function missingModules(app) {
     .map(({ args }) => args[0].message);
 }
 
+const SAMPLES = {
+  ja: { text: '今日は良い天気です。', word: '天気', image: 'HELLO', read: '' },
+  es: { text: 'Hola mundo', word: 'mundo', image: 'Hola mundo', read: 'Hola' },
+};
+
+function getPython(userData) {
+  return process.platform === 'win32'
+    ? path.join(userData, 'env', 'python.exe')
+    : path.join(userData, 'env', 'bin', 'python3');
+}
+
+/** Uses the backend like the windows do: split text, look a word up, read an image, speak. */
+async function useBackend(app, userData) {
+  const { language, voiceEnabled } = app.settings.loadSettings();
+  const sample = SAMPLES[language];
+  const post = async (route, body) => {
+    const isForm = body instanceof FormData;
+    const response = await fetch(`http://127.0.0.1:${BACKEND_PORT}${route}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${app.backend.getQuitToken()}`, ...(isForm ? {} : { 'Content-Type': 'application/json' }) },
+      body: isForm ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(STEP_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`FAILED: ${route} answered ${response.status}: ${await response.text()}`);
+    return response;
+  };
+
+  const { tokens } = await (await post('/tokenize', { text: sample.text, language })).json();
+  check(tokens.length > 1, `text is split into words (${tokens.length})`);
+  const { data } = await (await post('/translate', { word: sample.word, language, dictionary_target_language: 'en' })).json();
+  check(data.length > 0, 'a word is found in the dictionary');
+
+  // Reading Japanese images needs torch, which no longer exists for Intel Macs.
+  if (!isIntelMac || language !== 'ja') {
+    const imagePath = path.join(userData, 'hotfix-check.png');
+    const drawing = spawnSync(getPython(userData), ['-c', [
+      'import sys',
+      'from PIL import Image, ImageDraw, ImageFont',
+      "image = Image.new('RGB', (800, 200), 'white')",
+      "ImageDraw.Draw(image).text((40, 50), sys.argv[2], fill='black', font=ImageFont.load_default(size=80))",
+      'image.save(sys.argv[1])',
+    ].join('\n'), imagePath, sample.image], { encoding: 'utf-8' });
+    check(drawing.status === 0, `test image drawn ${drawing.stderr}`);
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(imagePath)]), 'image.png');
+    form.append('language', language);
+    const { boxes } = await (await post('/ocr', form)).json();
+    check(boxes.length > 0 && boxes.some(({ text }) => text.includes(sample.read)), `text in an image is read: ${JSON.stringify(boxes.map(({ text }) => text))}`);
+  }
+
+  if (voiceEnabled && language === 'ja' && !isIntelMac) {
+    const audio = await (await post('/voice/tts', { text: sample.text, language, provider: 'kokoro' })).arrayBuffer();
+    check(audio.byteLength > 20000, `Japanese is spoken (${audio.byteLength} bytes)`);
+  }
+}
+
 /** What the setup window does: install the runtime and modules, then the language, then save. */
 async function install(userData, scenario) {
   const app = loadApp(userData);
@@ -164,7 +220,7 @@ async function install(userData, scenario) {
 }
 
 /** What the app does at every later start. */
-async function start(userData, { voice, expectMissing }) {
+async function start(userData, { voice, expectMissing, use }) {
   const app = loadApp(userData);
   if (voice) await app.settings.saveSettings({ ...app.settings.loadSettings(), voiceEnabled: true });
   await app.backend.findPython();
@@ -177,13 +233,12 @@ async function start(userData, { voice, expectMissing }) {
   const missing = missingModules(app);
   if (expectMissing) check(missing.length === 1 && missing[0].includes(expectMissing), `the window names the missing module: ${missing}`);
   else check(missing.length === 0, `no module is missing ${missing.join(' ')}`);
+  if (use) await useBackend(app, userData);
   await stopBackend(app);
 }
 
 function checkImports(userData, language, voice) {
-  const python = process.platform === 'win32'
-    ? path.join(userData, 'env', 'python.exe')
-    : path.join(userData, 'env', 'bin', 'python3');
+  const python = getPython(userData);
   const imports = ['import fastapi, uvicorn, numpy', 'import paddle', 'import paddleocr', 'import cv2'];
   if (!isIntelMac) imports.push('import torch, transformers');
   if (language === 'ja') {
@@ -230,14 +285,14 @@ async function run(name, folder) {
   if (!await isPortFree()) throw new Error(`Port ${BACKEND_PORT} is in use; quit mLearn first`);
 
   step('First installation', ['install', name, userData]);
-  step('Next start', ['start', userData]);
+  step('Next start', ['start', userData, 'use']);
   checkImports(userData, scenario.language, scenario.includeVoice);
   step('Start without internet', ['start', userData], { offline: true });
   if (scenario.includeVoice) return;
 
   // Issue #47: the runtime is there, Voice is on, but its packages are missing.
-  step('Voice on but not installed, without internet', ['start', userData, 'voice', isIntelMac ? '' : 'Voice'], { offline: true });
-  step('Voice on but not installed, with internet', ['start', userData, 'voice']);
+  step('Voice on but not installed, without internet', ['start', userData, 'voice', ...(isIntelMac ? [] : ['expect-voice-missing'])], { offline: true });
+  step('Voice on but not installed, with internet', ['start', userData, 'voice', 'use']);
   checkImports(userData, scenario.language, true);
 }
 
@@ -260,7 +315,7 @@ function compareTests(beforeFile, afterFile) {
 async function main([command, ...args]) {
   if (command === 'run') return run(...args);
   if (command === 'install') return install(args[1], SCENARIOS[args[0]]);
-  if (command === 'start') return start(args[0], { voice: args[1] === 'voice', expectMissing: args[2] });
+  if (command === 'start') return start(args[0], { voice: args.includes('voice'), use: args.includes('use'), expectMissing: args.includes('expect-voice-missing') && 'Voice' });
   if (command === 'compare-tests') return compareTests(...args);
   throw new Error(`Unknown command: ${command}`);
 }
