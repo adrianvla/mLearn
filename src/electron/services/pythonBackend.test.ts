@@ -41,6 +41,7 @@ const mockPlatformPaths = vi.hoisted(() => ({
   appPath: '/tmp/test-resources',
   pythonExecutablePath: '/tmp/test-resources/env/bin/python3',
   pipExecutablePath: '/tmp/test-resources/env/bin/pip',
+  isWindows: false,
 }));
 
 vi.mock('child_process', () => ({
@@ -64,7 +65,7 @@ vi.mock('../utils/platform', () => ({
   getRuntimeTarget: vi.fn(() => 'darwin-arm64'),
   getBundledDistElectronPath: vi.fn((...segments: string[]) => path.join(process.cwd(), 'src/root-of-app', ...segments)),
   isPackaged: false,
-  isWindows: false,
+  get isWindows() { return mockPlatformPaths.isWindows; },
 }));
 
 const mockGetCurrentWindow = vi.fn();
@@ -242,6 +243,7 @@ describe('pythonBackend', () => {
       ocrEnabled: true,
       catalogMirrorDomain: 'cdn.kikan.net',
     });
+    mockPlatformPaths.isWindows = false;
     mockPlatformPaths.resourcePath = '/tmp/test-resources';
     mockPlatformPaths.appPath = '/tmp/test-resources';
     mockPlatformPaths.pythonExecutablePath = '/tmp/test-resources/env/bin/python3';
@@ -1520,6 +1522,31 @@ describe('pythonBackend', () => {
   });
 
   describe('terminatePythonBackend', () => {
+    it('stops Python itself on Windows, not only the command prompt it runs in', async () => {
+      mockPlatformPaths.isWindows = true;
+      vi.resetModules();
+      mod = await import('./pythonBackend');
+      const pythonPath = path.join('/tmp/test-userdata', 'env', 'python.exe');
+      fs.mkdirSync(path.dirname(pythonPath), { recursive: true });
+      fs.writeFileSync(pythonPath, '');
+      mockSpawn.mockReturnValue({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close') handler(0); }),
+        kill: vi.fn(),
+        killed: false,
+      });
+      const commandPrompt = { pid: 4242, exitCode: null, stdout: { on: vi.fn() }, stderr: { on: vi.fn() }, on: vi.fn(), kill: vi.fn(), killed: false };
+      mockExec.mockReturnValue(commandPrompt);
+      mockHttpRequest.mockReturnValue(createMockHttpReq());
+      await mod.findPython();
+
+      mod.terminatePythonBackend();
+
+      expect(mockExecSync).toHaveBeenCalledWith('taskkill /PID 4242 /T /F', { windowsHide: true });
+      expect(commandPrompt.kill).not.toHaveBeenCalled();
+    });
+
     it('does nothing when no process running', () => {
       expect(() => mod.terminatePythonBackend()).not.toThrow();
     });

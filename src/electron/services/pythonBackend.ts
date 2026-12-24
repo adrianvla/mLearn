@@ -1320,6 +1320,17 @@ export function terminatePythonBackend(): void {
   const processToTerminate = pythonChildProcess;
   plannedBackendShutdowns.add(processToTerminate);
 
+  if (isWindows) {
+    // The process is the command prompt that runs Python. Ending only that leaves
+    // Python running, and a restart would wait forever for it to close.
+    try {
+      execSync(`taskkill /PID ${processToTerminate.pid} /T /F`, { windowsHide: true });
+    } catch (e) {
+      log.warn('Failed to stop python:', e);
+    }
+    return;
+  }
+
   // Try graceful shutdown
   try {
     processToTerminate.kill('SIGINT');
