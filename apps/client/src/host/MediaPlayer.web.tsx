@@ -53,7 +53,7 @@ function applyAudioTrack(video: HTMLVideoElement, ordinal: number | null | undef
     for (let index = 0; index < list.length; index++) list[index].enabled = index === ordinal;
 }
 
-export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls, leading, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
+export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, centred = false, controls, leading, audioTrack, onAudioTracks, onProgress, onUserPlayback, onError, onController }: MediaPlayerProps) {
     const ref = useRef<HTMLVideoElement>(null);
     const pendingPositionMs = useRef(initialPositionMs);
     const [controlHeight, setControlHeight] = useState(64);
@@ -66,6 +66,26 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     const { width } = useWindowDimensions();
     const stacked = capsule || width < dialogSidebarBreakpoint;
     const [fullscreen, setFullscreen] = useState(false);
+    // Only where the platform's own player offers it.
+    const [pictureInPicture, setPictureInPicture] = useState<'unavailable' | 'off' | 'on'>('unavailable');
+    useEffect(() => {
+        const video = ref.current;
+        if (!video?.ownerDocument.pictureInPictureEnabled) return;
+        const change = () => setPictureInPicture(video.ownerDocument.pictureInPictureElement === video ? 'on' : 'off');
+        change();
+        video.addEventListener('enterpictureinpicture', change);
+        video.addEventListener('leavepictureinpicture', change);
+        return () => {
+            video.removeEventListener('enterpictureinpicture', change);
+            video.removeEventListener('leavepictureinpicture', change);
+        };
+    }, []);
+    const togglePictureInPicture = () => {
+        const video = ref.current;
+        if (!video) return;
+        const request = pictureInPicture === 'on' ? video.ownerDocument.exitPictureInPicture() : video.requestPictureInPicture();
+        void request.catch((error: unknown) => callbacks.current.onError('Picture in picture couldn’t start.', String(error)));
+    };
     const [playback, setPlayback] = useState({
         position: initialPositionMs / 1000, duration: 0, playing: false, muted: false, volume: 1,
     });
@@ -211,14 +231,14 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
         }
     };
     const time = <Text tone="media" variant="mediaTitle">{timeLabel(playback.position)} / {timeLabel(playback.duration)}</Text>;
-    return <View style={styles.player}><video
+    return <View style={styles.player}><View style={styles.picture}><video
     ref={ref}
     src={uri}
     playsInline
     preload="metadata"
     aria-label="Local video player"
     style={{
-        width: '100%', height: '100%', objectFit: 'contain', background: 'transparent'
+        width: '100%', height: '100%', objectFit: 'contain', objectPosition: centred ? 'center' : 'top', background: 'transparent'
     }}
     onLoadedMetadata={() => {
             if (ref.current) {
@@ -235,7 +255,7 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
     onSeeked={() => progress(true)}
     onPause={() => progress(true)}
     onEnded={() => progress(true)}
-    onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/>
+    onError={() => callbacks.current.onError('This video can’t be played here. Your place is kept; choose another copy of the video.', `media error ${ref.current?.error?.code ?? 'unknown'}`)}/></View>
     <View testID="media-controls" style={[styles.controls, capsule && styles.capsule]} onLayout={event => setControlHeight(event.nativeEvent.layout.height)}>
         {capsule ? <View pointerEvents="none" style={styles.capsuleMaterial} /> : null}
         <View style={stacked ? styles.scrub : null}>
@@ -244,13 +264,13 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
                 onChange={value => userSeek(value * 1000)} /></View>
             {stacked ? time : null}
         </View>
-        <View style={styles.controlRow}>
+        <View style={styles.controlRow(stacked)}>
             {leading}
             <Button label={playback.playing ? 'Pause' : 'Play'} icon={playback.playing ? 'pause' : 'play'}
-                iconOnly variant={capsule ? 'capsule' : 'media'} size="compact" disabled={!playback.duration} onPress={togglePlayback} />
+                iconOnly variant={capsule ? 'capsule' : 'mediaSelect'} size="compact" disabled={!playback.duration} onPress={togglePlayback} />
             {capsule ? null : <>
                 <Button label={playback.muted ? 'Unmute' : 'Mute'} icon={playback.muted ? 'volumeOff' : 'volume'}
-                    iconOnly variant="media" size="compact" recessive
+                    iconOnly variant="mediaSelect" size="compact"
                     onPress={() => { if (ref.current) ref.current.muted = !ref.current.muted; }} />
                 {stacked ? null : <>
                     <MediaRange label="Volume" compact value={playback.volume} maximum={1}
@@ -260,27 +280,33 @@ export function MediaPlayer({ uri, initialPositionMs, playbackRate = 1, controls
             </>}
             <View style={styles.spacer} />
             {controls}
+            {pictureInPicture === 'unavailable' || width < roomForEveryControl ? null : <Button label="Picture in picture" icon="pictureInPicture"
+                iconOnly variant="mediaSelect" size="compact" disabled={!playback.duration}
+                accessibilityState={{ selected: pictureInPicture === 'on' }} onPress={togglePictureInPicture} />}
             {/* A phone is the whole screen already; turning it is how the picture grows. */}
             {formFactor === 'phone' ? null : <Button label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} icon={fullscreen ? 'shrink' : 'expand'}
-                iconOnly variant="media" size="compact" recessive onPress={toggleFullscreen} />}
+                iconOnly variant="mediaSelect" size="compact" onPress={toggleFullscreen} />}
         </View>
     </View></View>;
 }
 const capsuleEdge = 12;
+/** Below this width the row would break into two with every control in it. */
+const roomForEveryControl = 380;
 const styles = StyleSheet.create(theme => ({
     // Letterboxing shows the stage behind the video element.
     player: { flex: 1, minHeight: 0, ...surface(theme, 'stage') },
-    capsule: { left: capsuleEdge, right: capsuleEdge, bottom: capsuleEdge, maxWidth: 560, marginHorizontal: 'auto',
+    picture: { flex: 1, minHeight: 0 },
+    capsule: { position: 'absolute', left: capsuleEdge, right: capsuleEdge, bottom: capsuleEdge, maxWidth: 560, marginHorizontal: 'auto',
         paddingTop: 8, paddingBottom: 5, paddingHorizontal: 5, gap: 2,
         ...surface(theme, 'overlay', { layer: 'container', capsule: true }) },
     capsuleMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
     scrub: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 14, paddingRight: 16 },
     controls: {
-        position: 'absolute', bottom: 0, left: 0, right: 0,
         // Room below the buttons for the focus ring, which sits outside a pointer button's extended hit box.
         gap: 0, paddingBottom: 10, ...surface(theme, 'popover', { fill: 'opaque', outline: false, flat: true }), borderRadius: 0,
     },
-    controlRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
+    controlRow: (stacked: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+        gap: stacked ? 0 : 4, paddingHorizontal: stacked ? 0 : 8 }),
     spacer: { flex: 1 },
     range: (compact: boolean, touch: boolean) => ({ height: compact ? 32 : touch ? 44 : 12, width: compact ? 96 : '100%',
         justifyContent: 'center', paddingHorizontal: compact ? 0 : 3, marginRight: compact ? 8 : 0 }),

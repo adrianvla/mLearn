@@ -23,6 +23,9 @@ const paths = {
   expand: 'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
   shrink: 'M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5',
   subtitles: 'M3 5h18v14H3Zm4 6h3m4 0h3M7 15h10',
+  // A subtitle with its meaning under it.
+  translatedSubtitles: 'M3 5h18v14H3Zm4 7h5M7 15.5h10',
+  pictureInPicture: 'M21 11V5H3v14h7M13 13h8v6h-8Z',
   transcript: 'M5 6h14M5 12h14M5 18h14',
   sidebarRight: 'M3 4h18v16H3ZM15 4v16',
   sidebarLeft: 'M3 4h18v16H3ZM9 4v16',
