@@ -25,7 +25,8 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     const color = coloring ? wordColor(coloring, presentation, status, { text: neutral, page }) ?? neutral
         : isKnown(status) ? content ? theme.feedback.success : theme.media.success : neutral;
     return <span style={{
-        display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
+        // A word with a reading brings its own line box, as a word in its button does; else its letters sink to the bottom of the text's.
+        display: level || segments.some(segment => segment.reading) ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
         color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',

@@ -8,7 +8,7 @@ import { coveredByStars } from './level-stars';
 
 const reply = 'あれ？「テスト」って…何かのテストの話ですか？それとも、ただ試しに送ってみた感じですか？あ、なるほど！じゃあ、ちゃんと届いてますよ。私は森春香です。何か話したいこと、ありますか？';
 
-test('level stars of an analyzed message stand clear of letters, readings and each other @messenger', async ({ page }, info) => {
+test('an analyzed message keeps its words on one line, and its level stars clear of letters, readings and each other @messenger', async ({ page }, info) => {
   test.setTimeout(90_000);
   const native = await startRuntimeBrowserQa({ profile: info.outputPath('marks'), responseText: reply }) as NativeCore;
   try {
@@ -29,6 +29,21 @@ test('level stars of an analyzed message stand clear of letters, readings and ea
     await expect(analysis).toBeEnabled({ timeout: 30_000 });
     await analysis.click();
     const text = page.getByTestId('annotated-text');
+    // 森 is a word of the dictionary, the name 春香 beside it is not.
+    await expect(text.locator('[data-level-stars]').first()).toBeVisible();
+    const middle = (letter: string) => text.evaluate((root, wanted) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent?.indexOf(wanted) ?? -1;
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at); range.setEnd(node, at + 1);
+        const rect = range.getBoundingClientRect();
+        return (rect.top + rect.bottom) / 2;
+      }
+      throw new Error(`${wanted} is not shown`);
+    }, letter);
+    expect(Math.abs(await middle('春') - await middle('森'))).toBeLessThanOrEqual(1);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
       // The message has its narrow width only once the chat list has left.
