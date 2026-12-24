@@ -353,6 +353,25 @@ describe('WelcomeApp', () => {
     dispose();
   });
 
+  it('keeps Voice off when the window reloads during an installation without it', async () => {
+    const { default: WelcomeApp } = await import('./App');
+    const dispose = render(() => <WelcomeApp />, container);
+    settingsHandler?.(testSettings);
+
+    installerStateHandler?.({ inProgress: true, options: { includeLLM: true, includeOCR: true, includeVoice: false } });
+    installerStateHandler?.({ success: true });
+
+    const button = await vi.waitFor(() => {
+      const found = Array.from(container.querySelectorAll('button')).find((candidate) => candidate.textContent?.includes('Finish Setup'));
+      expect(found?.disabled).toBe(false);
+      return found!;
+    });
+    button.click();
+    expect(updateSettingsMock).toHaveBeenCalledWith(expect.objectContaining({ voiceEnabled: false }));
+
+    dispose();
+  });
+
   it('does not install language data automatically when Python installation completes', async () => {
     setLanguageDataCatalog([
       {

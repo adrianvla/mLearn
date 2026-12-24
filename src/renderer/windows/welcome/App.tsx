@@ -451,6 +451,7 @@ const WelcomeContent: Component = () => {
         if (state.options) {
           setIncludeLLM(state.options.includeLLM ?? true);
           setIncludeOCR(state.options.includeOCR ?? true);
+          setIncludeVoice(state.options.includeVoice ?? true);
         }
         return;
       }
