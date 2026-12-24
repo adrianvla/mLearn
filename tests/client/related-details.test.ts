@@ -79,7 +79,7 @@ test('related items show why they are there, their own state, and recover', { ti
         plugins: [{
             name: 'native-presentation',
             setup(builder) {
-                builder.onResolve({ filter: /^(react-native|react-native-unistyles|@mlearn\/ui\/(button|failure-notice|layout|text))$/ },
+                builder.onResolve({ filter: /^(react-native|react-native-unistyles|@mlearn\/ui\/(badge|button|failure-notice|layout|text))$/ },
                     args => ({ path: args.path, namespace: 'presentation' }));
                 builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
                     loader: 'tsx', resolveDir: resolve('.'), contents: `
@@ -87,6 +87,7 @@ test('related items show why they are there, their own state, and recover', { ti
                         export const View = ({ children, testID }) => <div data-testid={testID}>{children}</div>;
                         export const Row = View;
                         ${failureNoticeStub}
+                        export const Badge = ({ label }) => <span>{label}</span>;
                         export const Text = ({ children, accessibilityRole }) => <span role={accessibilityRole}>{children}</span>;
                         export const Button = ({ label, accessibilityLabel, disabled, onPress }) =>
                             <button aria-label={accessibilityLabel ?? label} disabled={disabled} onClick={onPress}>{label}</button>;

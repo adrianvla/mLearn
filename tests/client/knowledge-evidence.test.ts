@@ -64,7 +64,7 @@ test('the evidence says what happened, who judged it and what the state rests on
         await page.addScriptTag({ content: script.text });
         const entry = (id: string) => page.getByTestId(`evidence-${id}`);
         // Every event says what happened, who judged it and whether it counts.
-        await expect(page.getByText('Now: Known?', { exact: true })).toBeVisible();
+        await expect(page.getByTestId('evidence-state')).toHaveText(/^Now\s*Known\?$/);
         await expect(entry('typed').getByText("“didn't fold”", { exact: true })).toBeVisible();
         await expect(entry('typed').getByTestId('badge')).toHaveText(['Correct']);
         await expect(entry('typed')).toContainText('Checked · Corrected · The state comes from this');

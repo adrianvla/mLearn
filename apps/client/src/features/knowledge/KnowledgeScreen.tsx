@@ -356,8 +356,8 @@ export function KnowledgeScreen() {
           {page.items.map(item => {
             if (item.kind !== 'target') return null;
             const target = item.target;
-            const annotationCapability = description?.abilities[0]?.id;
-            const link = annotationCapability ? target.main[annotationCapability] : undefined;
+            // The first ability the item has, as in the Inspector: a grammar item has none of the usual ones.
+            const link = description?.abilities.map(ability => target.main[ability.id]).find(Boolean);
             const state = item.knowledge.find(value => value.link === link)?.state;
             return <View key={target.summary.targetId} testID={`knowledge-target-${target.summary.targetId}`}
               style={layout === 'grid' ? styles.gridEntry : styles.entry(compact)}>

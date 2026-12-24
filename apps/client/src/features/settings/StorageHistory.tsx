@@ -11,7 +11,7 @@ import { failure, type Failure } from '../failure';
 const categories: Record<StorageCategory, { readonly label: string; readonly description: string }> = {
   presentation: { label: 'Review sessions', description: 'What each Review showed' },
   traces: { label: 'AI reply records', description: 'How AI replies were produced' },
-  learner: { label: 'Knowledge', description: 'Your answers and what you met, what you know and when to review it' },
+  learner: { label: 'Knowledge', description: 'What you answered, met and know, and when to review it' },
   material: { label: 'Material', description: 'Items you saved or wrote' },
   documents: { label: 'Books and documents', description: 'Opened books and their pages' },
   conversations: { label: 'Conversations', description: 'Messenger conversations' },

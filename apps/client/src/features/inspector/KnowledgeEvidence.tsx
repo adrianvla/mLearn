@@ -48,13 +48,15 @@ export function KnowledgeEvidence({ client, link, label, onBack }: {
         void load(null);
         return () => { operation.current?.abort(); operation.current = null; };
     }, [client, link]);
+    const state = knowledgeState(page?.state);
     return <View style={styles.stack} testID="knowledge-evidence">
         <Row>
             <Button ref={back} label="Back to entry" icon="arrowLeft" variant="media" size="compact" onPress={onBack} />
             <Text variant="inspectionBody" tone="media" accessibilityRole="header">{label} evidence</Text>
         </Row>
         {page ? <>
-            <Text tone="media" selectable>Now: {knowledgeState(page.state)?.label ?? 'Untracked'}</Text>
+            {state ? <View testID="evidence-state"><Row><Text tone="media">Now</Text>
+                <Badge label={state.label} state={state.tone} variant="label" tone="media" size="compact" /></Row></View> : null}
             {!page.items.length ? <Text tone="media">Nothing recorded yet.</Text> : null}
             {page.items.map(item => <Entry key={item.id} item={item} />)}
         </> : null}
@@ -86,7 +88,7 @@ function Entry({ item: { id, t, at, imported, what, undone, corrected, now } }: 
         undone ? 'Undone, doesn’t count' : now ? 'The state comes from this' : null,
     ].filter(Boolean);
     return <View style={styles.entry} testID={`evidence-${id}`}>
-        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString()} · {imported ? 'Imported' : placeLabel(at)}</Text>
+        <Text tone="media" muted variant="caption">{new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {imported ? 'Imported' : placeLabel(at)}</Text>
         {what.kind === 'said' ? <Text tone="media">{said[what.said]}</Text> : null}
         {what.kind === 'given' ? <Text tone="media">It was shown before you answered</Text> : null}
         {what.kind === 'answered' ? <Row>

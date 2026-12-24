@@ -3,10 +3,10 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse, Got } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
-import { Badge, type BadgeState } from '@mlearn/ui/badge';
+import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
@@ -30,6 +30,7 @@ import { useAnswerTime } from './useAnswerTime';
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { verdict } from '../results';
 import { divider, surface } from '@mlearn/ui/surface';
 
 /** What a learner-chosen session draws from. Progress is counted once, by the session's own items. */
@@ -639,7 +640,7 @@ function ReviewWorkspace({ client, media, speech }: {
               <Text variant="caption" muted>Feedback</Text>
               {encounter.capture.feedback.parts.map(part => <Row key={part.id}>
                 <Text>{encounter.targets.find(target => target.id === part.id)?.label}</Text>
-                <Badge variant="label" {...checkedBadge[part.got]} />
+                <Badge variant="label" {...verdict[part.got]} />
               </Row>)}
             </Stack> : null}
             {encounter.correction ? <Row>
@@ -687,15 +688,6 @@ function checkedGrades(encounter: NonNullable<ReviewSession['encounter']>): Revi
       quality: got === 'right' ? 'fluent' : got === 'wrong' ? 'missed' : null };
   });
 }
-
-const checkedBadge: Record<Got, { readonly label: string; readonly state: BadgeState }> = {
-  right: { label: 'Correct', state: 'positive' },
-  shaky: { label: 'Almost', state: 'warning' },
-  part: { label: 'Partly correct', state: 'warning' },
-  wrong: { label: 'Incorrect', state: 'negative' },
-  skip: { label: 'Not checked', state: 'neutral' },
-  unjudged: { label: 'Not checked', state: 'neutral' },
-};
 
 const styles = StyleSheet.create(theme => ({
   title: { flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small, flexShrink: 1, minWidth: 0 },

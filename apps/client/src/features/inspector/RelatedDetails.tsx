@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { RelatedBridge, RelatedPage, KnownItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { Badge } from '@mlearn/ui/badge';
 import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
@@ -84,7 +85,7 @@ function RelatedDetailsBody({ client, packageId, targetId, packageRevision, onIn
                     return <View key={`${bridge.from} ${bridge.to}`} style={styles.relation} testID="related-item">
                         <Text tone="media" selectable>{title(word.item)}</Text>
                         <Text tone="media" muted variant="caption" selectable>{meaning(word.item) || word.item.label}</Text>
-                        {state ? <Text tone="media" variant="caption">{state.label}</Text> : null}
+                        {state ? <Row><Badge label={state.label} state={state.tone} variant="label" tone="media" size="compact" /></Row> : null}
                         <Facts word={word} showSources={showSources} />
                         <Button label={`Inspect ${title(word.item)}`} variant="media" size="compact"
                             onPress={() => onInspectTarget(word.item.item)} />
