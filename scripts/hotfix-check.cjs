@@ -132,7 +132,8 @@ function missingModules(app) {
 
 const SAMPLES = {
   ja: { text: '今日は良い天気です。', word: '天気', image: 'HELLO', read: '' },
-  es: { text: 'Hola mundo', word: 'mundo', image: 'Hola mundo', read: 'Hola' },
+  // "casa" is the only word in the Spanish dictionary that is published at the moment.
+  es: { text: 'Hola mundo', word: 'casa', image: 'Hola mundo', read: 'Hola' },
 };
 
 function getPython(userData) {
@@ -205,7 +206,7 @@ async function install(userData, scenario) {
   check(result.channel === app.IPC_CHANNELS.LANGUAGE_DATA_INSTALLED, `language data installed ${JSON.stringify(result.args[0].error ?? '')}`);
   const packageErrors = app.sent.filter(({ args }) => /could not be installed|import checks failed/.test(String(args[0])));
   // Reading Japanese images needs torch, which no longer exists for Intel Macs.
-  const expected = isIntelMac && language === 'ja' ? /^ERROR: Python requirement import checks failed: FAIL:manga_ocr: [^\n]*$/ : /^$/;
+  const expected = isIntelMac && language === 'ja' ? /^ERROR: Python requirement import checks failed: FAIL:manga_ocr: No module named 'manga_ocr'$/ : /^$/;
   check(packageErrors.every(({ args }) => expected.test(args[0])), `language packages installed and loadable ${JSON.stringify(packageErrors)}`);
 
   await app.settings.saveSettings({
@@ -308,7 +309,8 @@ function compareTests(beforeFile, afterFile) {
   const before = failures(beforeFile);
   const after = failures(afterFile);
   console.log(`Failing before the hotfix as well:\n${[...after].filter((test) => before.has(test)).join('\n') || 'none'}`);
-  const added = [...after].filter((test) => !before.has(test));
+  // A file that could not be loaded before says nothing about its single tests.
+  const added = [...after].filter((test) => !before.has(test) && !before.has(test.split(' > ')[0]));
   check(added.length === 0, `no test fails that passed in v2.9.11\n${added.join('\n')}`);
 }
 
