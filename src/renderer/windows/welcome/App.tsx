@@ -732,7 +732,7 @@ const WelcomeContent: Component = () => {
         <Show when={networkError()}>
           <AlertBanner
             variant="error"
-            title={t('mlearn.Installer.Alerts.NetworkError')}
+            title={t('mlearn.ComponentsTab.InstallErrorTitle')}
             message={networkError()!}
             closable
             onClose={() => setNetworkError(null)}

@@ -1146,10 +1146,9 @@ async function installPackages(
   installInProgress = false;
 
   if (!installed) {
-    log.error('Installation failed:', describePipFailures(failures) || 'verification failed');
-    waitingForInstallChoice = true;
-    sendStatusUpdate(`ERROR: ${describePipFailures(failures) || 'Installation verification failed'}`);
-    getCurrentWindow()?.webContents.send(IPC_CHANNELS.INSTALLER_AWAITING_CHOICE);
+    const reason = describePipFailures(failures) || 'Installation verification failed';
+    log.error(reason);
+    handleInstallerFailure(reason, { emitNetworkError: true });
     return;
   }
 
@@ -1290,12 +1289,14 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
         log.error('Package installation failed:', error);
         handleInstallerFailure('Installation failed', {
           detail: error instanceof Error ? error.message : 'Unknown error',
+          emitNetworkError: true,
         });
       });
     } catch (error) {
       log.error('Extraction/installation failed:', error);
       handleInstallerFailure('Installation failed', {
         detail: error instanceof Error ? error.message : 'Unknown error',
+        emitNetworkError: true,
       });
     }
   } catch (error) {

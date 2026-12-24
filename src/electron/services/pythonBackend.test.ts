@@ -1191,6 +1191,36 @@ describe('pythonBackend', () => {
       expect(mockSpawn.mock.calls.some((call) => call[0] === '/bin/sh')).toBe(true);
     });
 
+    it('sends the reason before returning to the module choice when the installation fails', async () => {
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
+      mockSpawn.mockReturnValue({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn((_event: string, handler: (data: Buffer) => void) => handler(Buffer.from('ERROR: No matching distribution found for fastapi\n'))) },
+        on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close') handler(1); }),
+        kill: vi.fn(),
+        killed: false,
+      });
+
+      await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: false });
+
+      await vi.waitFor(() => {
+        const channels = mockWebContents.send.mock.calls.map((call) => call[0]);
+        expect(channels.indexOf('installer-network-error')).toBeGreaterThan(-1);
+        expect(channels.indexOf('installer-awaiting-choice')).toBeGreaterThan(channels.indexOf('installer-network-error'));
+      });
+      expect(mockWebContents.send).toHaveBeenCalledWith('installer-network-error', {
+        message: 'Python backend could not be installed: No matching distribution found for fastapi',
+        detail: null,
+      });
+    });
+
     it('verifies a freshly installed per-user runtime instead of a previously selected dev runtime', async () => {
       const repoRoot = path.join(tempDir.tmpDir, 'repo');
       const repoEnvBin = path.join(repoRoot, 'dist-electron', 'env', 'bin');
