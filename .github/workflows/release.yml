@@ -173,6 +173,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          # Without this, the first upload publishes the release before the other systems are built.
+          draft: true
           files: |
             release/*.dmg
 
@@ -181,6 +183,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          # Without this, the first upload publishes the release before the other systems are built.
+          draft: true
           files: |
             release/*.zip
             release/*.blockmap
@@ -247,6 +251,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          # Without this, the first upload publishes the release before the other systems are built.
+          draft: true
           files: |
             release/*.exe
             release/*.zip
@@ -315,6 +321,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          # Without this, the first upload publishes the release before the other systems are built.
+          draft: true
           files: |
             release/*.AppImage
             release/*.zip
