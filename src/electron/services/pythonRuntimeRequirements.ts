@@ -79,7 +79,8 @@ if failed:
         resolve();
         return;
       }
-      reject(new Error(`Python requirement import checks failed: ${output.trim() || `exit ${code}`}`));
+      const failed = output.match(/^FAIL:.*$/gm)?.map((line) => line.trim()).join('\n');
+      reject(new Error(`Python requirement import checks failed: ${failed || output.trim() || `exit ${code}`}`));
     });
   });
 }
