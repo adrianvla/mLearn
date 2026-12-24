@@ -1,4 +1,6 @@
-import { expect, test } from './journeys/fixture';
+import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { emptyMaterial } from '../../apps/client/src/features/material/content';
+import { expect, installPackage, test } from './journeys/fixture';
 
 // Real Rust runtime and SQLite profile: 24 answered practice sessions, one a month in 2021-2022.
 test('Progress lists every answer page by page @knowledge', async ({ page, nativeCore }) => {
@@ -17,6 +19,42 @@ test('Progress lists every answer page by page @knowledge', async ({ page, nativ
   await page.reload();
   await expect(totals.getByLabel('24 answers', { exact: true })).toBeVisible();
   await expect(entries).toHaveCount(16);
+});
+
+test('the Progress bar divides every answer its percentage counts, whichever page is open @knowledge', async ({ page, nativeCore }) => {
+  const client = createRuntimeBrowserClient(nativeCore);
+  await nativeCore.invoke('seed_review_history', {});
+  await installPackage(page);
+  for (const phrase of ['harbour', 'lantern', 'anchor']) {
+    const written = await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase, meaning: 'invented' }));
+    if (written.status !== 'saved') throw new Error('Material was not saved');
+  }
+  // Due cards are answered without help, so these count; one in three is almost right.
+  let session = (await client.review(client.prepareReviewStart({ kind: 'finite', limit: 3 }))).session;
+  for (const quality of ['struggled', 'fluent', 'missed'] as const) {
+    if (!session.encounter) session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
+    const encounter = session.encounter;
+    if (!encounter) throw new Error('Nothing is due');
+    session = (await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }))).session;
+    session = (await client.review(client.prepareReviewMutation(session, { kind: 'submit', response: { encounterId: encounter.id,
+      grades: encounter.targets.map(target => ({ targetId: target.id, quality, method: 'remembered', easy: false })) } }))).session;
+  }
+  await page.goto('/knowledge?view=progress');
+  await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
+  await page.getByRole('option', { name: 'All languages', exact: true }).click();
+  const totals = page.getByTestId('progress-totals');
+  await expect(totals.getByLabel('27 answers', { exact: true })).toBeVisible();
+  const results = page.getByTestId('progress-results');
+  await expect(results).toHaveText(/^Correct \d+Almost \d+Incorrect \d+$/);
+  const shown = await results.innerText();
+  const [correct, almost, incorrect] = (shown.match(/\d+/g) ?? []).map(Number);
+  const checks = correct + almost + incorrect;
+  await expect(totals.getByLabel(`${checks} skill checks`, { exact: true })).toBeVisible();
+  await expect(totals.getByLabel(`${Math.round(correct / checks * 100)}% correct`, { exact: true })).toBeVisible();
+  expect((await results.getByTestId('proportion').nth(1).boundingBox())?.width).toBeGreaterThanOrEqual(10);
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByTestId('progress-entry')).toHaveCount(11);
+  expect(await results.innerText()).toBe(shown);
 });
 
 test('Storage lists budgeted categories and never offers to shorten the history @settings', async ({ page, nativeCore }) => {

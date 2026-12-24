@@ -153,13 +153,14 @@ impl ProfileStore {
         };
         // An answer that tested two matching links counts once.
         let totals = format!(
-            "SELECT count(DISTINCT ans.id),count(res.right),coalesce(sum(res.right),0)
+            "SELECT count(DISTINCT ans.id),count(res.right),coalesce(sum(res.right),0),
+                coalesce(sum(res.right=0 AND res.got IN ('shaky','part')),0)
              FROM answered ans LEFT JOIN result res ON res.id=ans.id WHERE {}",
             scope.filter.as_deref().unwrap_or("1"),
         );
-        let (attempts, assessed, fluent) =
+        let (attempts, assessed, fluent, almost) =
             tx.query_row(&totals, params_from_iter(&scope.values), |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
             })?;
         let (items, more) = items(&tx, &scope, before)?;
         let next = items.last().filter(|_| more);
@@ -168,6 +169,7 @@ impl ProfileStore {
             attempts,
             assessed,
             fluent,
+            almost,
             next: next.transpose()?,
             items,
         })

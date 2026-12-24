@@ -42,6 +42,8 @@ export function KnowledgeScreen() {
   const [languagesLoaded, setLanguagesLoaded] = useState(false);
   const [packageId, setPackageId] = useState(typeof params.packageId === 'string' ? params.packageId : '');
   const appliedRoutePackage = useRef(params.packageId);
+  // Progress may cover every language; Words always shows one.
+  const [everyLanguage, setEveryLanguage] = useState(false);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<CollectionSort>('default');
@@ -223,9 +225,14 @@ export function KnowledgeScreen() {
     const timer = setTimeout(() => void preparationControl(false), 1000);
     return () => clearTimeout(timer);
   }, [preparation]);
-  const languageControl = !packages.length ? null : <Select label="Knowledge language" value={packageId} size="compact"
-    options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))}
+  const progress = view === 'progress';
+  const languageControl = !packages.length ? null : <Select label="Knowledge language" size="compact"
+    value={progress && everyLanguage ? '*' : packageId}
+    options={[...progress ? [{ value: '*', label: 'All languages' }] : [], ...packages.map(item => ({ value: item.id,
+      label: `${item.displayName ?? item.id}${progress && narrowed && item.id === packageId ? ' · matching words' : ''}` }))]}
     onValueChange={value => {
+      setEveryLanguage(value === '*');
+      if (value === '*' || value === packageId) return;
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setEntityKind(''); setPackageId(value);
       router.setParams({ packageId: value });
     }} />;
@@ -279,6 +286,30 @@ export function KnowledgeScreen() {
   </>;
   const filters = host.available && packageId ? <CollectionFilters key={packageId} client={host.client} packageId={packageId}
     value={filter} onApply={value => { setAfter(null); setFilter(value); }} /> : null;
+  const collectionError = error ? <View style={styles.notice}><FailureNotice message={error.message} detail={error.detail}>
+    <Button label="Retry Knowledge" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null;
+  // Words and one language's Progress both need its prepared list; while it is prepared, the live progress is the only status shown.
+  const preparationNotice = <>
+    {currentResult?.state === 'unavailable' && !activePreparation ? <View style={styles.notice}>
+      {description?.catalog ? <Text>Words in this language need to be prepared first.</Text>
+        : description ? <FailureNotice message="Knowledge isn’t available for this language." detail={currentResult.message} /> : null}
+      {description?.catalog ? <Row><Button label="Prepare Knowledge collection" disabled={activePreparation || !packageId}
+        onPress={() => void prepare()} /></Row> : null}
+    </View> : null}
+    {currentResult?.state === 'preparing' && !activePreparation ? <View style={styles.notice}>
+      <Text>Words need to be prepared · {currentResult.processed.toLocaleString()} of {currentResult.total.toLocaleString()}</Text>
+      <Row><Button label="Prepare Knowledge collection" disabled={activePreparation || !packageId} onPress={() => void prepare()} /></Row>
+    </View> : null}
+    {preparation?.command.packageId === packageId && !page ? <View style={styles.notice}>
+      <Text accessibilityLiveRegion="polite">{preparationLabel[preparation.phase]} · {preparation.processed.toLocaleString()}{preparation.total === null ? '' : ` of ${preparation.total.toLocaleString()}`}</Text>
+      {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? 'Words couldn’t be prepared.' : 'Preparation stopped early.'}
+        detail={preparation.message} /> : null}
+      {activePreparation ? <Row>
+        <Button label="Refresh preparation status" variant="secondary" onPress={() => void preparationControl(false)} />
+        <Button label="Cancel preparation" variant="quiet" onPress={() => void preparationControl(true)} />
+      </Row> : null}
+    </View> : null}
+  </>;
   return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
     <Row>
@@ -297,10 +328,13 @@ export function KnowledgeScreen() {
       ready={!!page && !pending} surface="knowledge" scope={packageId || null} packages={packages}>{practiceControls}</CollectionSelectionBar> : null}
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
-    : view === 'progress' ? <>{bodyControls}<ProgressView client={host.client} compact={compact} language={packageId && description ? {
-      label: packages.find(item => item.id === packageId)?.displayName ?? description.label,
-      query: collectionQuery, narrowed, capabilities: description.abilities,
-    } : null} /></>
+    : progress ? <>{bodyControls}
+      {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} />
+        : page && description ? <ProgressView client={host.client} compact={compact}
+          language={{ query: collectionQuery, narrowed, capabilities: description.abilities }} />
+        : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>Loading progress…</Text></View> : null)}
+          {preparationNotice}</>}
+    </>
     : languagesLoaded && !packages.length ? <View style={styles.notice}>
       {compact ? <Row>{viewControl}</Row> : null}
       <Text>Install a language package to see and practise its words.</Text>
@@ -323,28 +357,8 @@ export function KnowledgeScreen() {
           <CollectionSelectionStatus state={selection} bulk={bulk} />
         </View>
         {pending ? <View style={styles.notice}><Text>Loading Knowledge…</Text></View> : null}
-        {error ? <View style={styles.notice}><FailureNotice message={error.message} detail={error.detail}>
-          <Button label="Retry Knowledge" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null}
-        {/* While words are being prepared, the live progress below is the only status shown. */}
-        {currentResult?.state === 'unavailable' && !activePreparation ? <View style={styles.notice}>
-          {description?.catalog ? <Text>Words in this language need to be prepared before you can browse them.</Text>
-            : description ? <FailureNotice message="Knowledge isn’t available for this language." detail={currentResult.message} /> : null}
-          {description?.catalog ? <Button label="Prepare Knowledge collection" disabled={activePreparation || !packageId}
-            onPress={() => void prepare()} /> : null}
-        </View> : null}
-        {currentResult?.state === 'preparing' && !activePreparation ? <View style={styles.notice}>
-          <Text>Words need to be prepared · {currentResult.processed.toLocaleString()} of {currentResult.total.toLocaleString()}</Text>
-          <Button label="Prepare Knowledge collection" disabled={activePreparation || !packageId} onPress={() => void prepare()} />
-        </View> : null}
-        {preparation?.command.packageId === packageId && !page ? <View style={styles.notice}>
-          <Text accessibilityLiveRegion="polite">{preparationLabel[preparation.phase]} · {preparation.processed.toLocaleString()}{preparation.total === null ? '' : ` of ${preparation.total.toLocaleString()}`}</Text>
-          {preparation.message ? <FailureNotice message={preparation.phase === 'failed' ? 'Words couldn’t be prepared.' : 'Preparation stopped early.'}
-            detail={preparation.message} /> : null}
-          {activePreparation ? <Row>
-            <Button label="Refresh preparation status" variant="secondary" onPress={() => void preparationControl(false)} />
-            <Button label="Cancel preparation" variant="quiet" onPress={() => void preparationControl(true)} />
-          </Row> : null}
-        </View> : null}
+        {collectionError}
+        {preparationNotice}
         {page ? <>
           {!compact && layout === 'list' ? <View style={styles.columns}>
             <View style={styles.word(false)}><Text variant="caption">Entry</Text></View>

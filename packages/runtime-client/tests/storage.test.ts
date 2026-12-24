@@ -6,7 +6,7 @@ import { createStorageClient } from '../src/storageClient';
 test('progress is refused when a result is not one of the known ones', async () => {
   const entry = { id: 'review:a', at: 86400, place: 'review', materialId: null, observations: [{ label: 'Meaning', got: 'right' }] };
   const read = (row: unknown) => createStorageClient(async () => ({
-    type: 'progress', page: { attempts: 1, assessed: 1, fluent: 1, items: [row], next: null },
+    type: 'progress', page: { attempts: 1, assessed: 1, fluent: 1, almost: 0, items: [row], next: null },
   })).progress({ scope: null, capability: null, after: null });
   assert.deepEqual((await read(entry)).items, [entry]);
   await assert.rejects(read({ ...entry, observations: [{ label: null, got: 'fluent' }] }), /Malformed/);

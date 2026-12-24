@@ -99,8 +99,14 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       const payload = response.request().postDataJSON();
       return typeof payload.args?.request === 'string' && JSON.parse(payload.args.request).type === 'prepare_collection';
     }, { timeout: 240_000 });
+    // Progress of this language needs the same list, and prepares it the same way in its place.
+    await page.getByRole('button', { name: 'Progress', exact: true }).click();
+    await expect(prepare).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry loading progress', exact: true })).toHaveCount(0);
     const [preparationReceipt] = await Promise.all([prepared, prepare.click()]);
     expect(preparationReceipt.ok()).toBe(true);
+    await expect(page.getByTestId('progress-totals').getByLabel('0 answers', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Words', exact: true }).click();
     const first = await client.collection(query);
     if (first.state !== 'ready') throw new Error('Actual package collection was not prepared');
     const entries = first.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);

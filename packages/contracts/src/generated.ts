@@ -753,9 +753,9 @@ place: string, materialId: MaterialId | null, observations: Array<ProgressObserv
 
 export type ProgressPage = { attempts: number,
 /**
- * Results without help, and how many of them were right.
+ * Results without help, how many of them were right, and how many almost.
  */
-assessed: number, fluent: number, items: Array<HistoryEntry>, next: string | null, };
+assessed: number, fluent: number, almost: number, items: Array<HistoryEntry>, next: string | null, };
 
 export type RetrievalPrediction = { chance: number,
 /**

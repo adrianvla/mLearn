@@ -7,6 +7,7 @@ import { Row } from '@mlearn/ui/layout';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { Select } from '@mlearn/ui/select';
+import { Proportions } from '@mlearn/ui/progress';
 import { Badge, type BadgeState } from '@mlearn/ui/badge';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { divider } from '@mlearn/ui/surface';
@@ -15,7 +16,6 @@ import { placeLabel, verdict } from '../results';
 
 /** The Knowledge view progress can be narrowed to: its language, search and filters. */
 export interface ProgressLanguage {
-  readonly label: string;
   readonly query: CollectionQuery;
   readonly narrowed: boolean;
   readonly capabilities: readonly Capability[];
@@ -36,6 +36,13 @@ function outcomes(entry: HistoryEntry) {
   return [...counts.values()];
 }
 
+/** The skill checks the percentage is worked out from, so its share is the first part of the bar. */
+const results = ({ assessed, fluent, almost }: ProgressPage) => [
+  { label: verdict.right.label, count: fluent, tone: 'positive' },
+  { label: verdict.shaky.label, count: almost, tone: 'warning' },
+  { label: verdict.wrong.label, count: assessed - fluent - almost, tone: 'negative' },
+] as const;
+
 function Stat({ value, label }: { readonly value: string; readonly label: string }) {
   return <View style={styles.stat} accessible accessibilityLabel={`${value} ${label}`}>
     <Text variant="section" selectable={false}>{value}</Text>
@@ -48,22 +55,19 @@ export function ProgressView({ client, language, compact }: {
   readonly language: ProgressLanguage | null;
   readonly compact: boolean;
 }) {
-  const [choice, setScope] = useState<'all' | 'language' | null>(null);
-  const scope = choice ?? (language ? 'language' : 'all');
   const [capability, setCapability] = useState('');
   const [after, setAfter] = useState<string | null>(null);
   const [page, setPage] = useState<ProgressPage | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const [reload, setReload] = useState(0);
-  const scoped = scope === 'language' && language !== null;
-  const query = scoped ? language.query : null;
+  const query = language?.query ?? null;
   const queryKey = JSON.stringify(query);
   useEffect(() => { setAfter(null); setCapability(''); }, [queryKey]);
   useEffect(() => {
     const controller = new AbortController();
     setPending(true); setError(null);
-    client.progress({ scope: query, capability: scoped && capability ? capability : null, after }, controller.signal)
+    client.progress({ scope: query, capability: language && capability ? capability : null, after }, controller.signal)
       .then(value => { if (!controller.signal.aborted) setPage(value); })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
@@ -71,22 +75,19 @@ export function ProgressView({ client, language, compact }: {
       })
       .finally(() => { if (!controller.signal.aborted) setPending(false); });
     return () => controller.abort();
-  }, [client, queryKey, scoped, capability, after, reload]);
-  const skills = scoped ? language.capabilities : [];
+  }, [client, queryKey, capability, after, reload]);
+  const skills = language?.capabilities ?? [];
   return <View style={styles.root} testID="progress-history">
-    {language ? <View style={styles.controls}><Row>
-      {language ? <Select label="Progress scope" value={scope} size="compact" options={[
-        { value: 'all', label: 'All languages' },
-        { value: 'language', label: language.narrowed ? `${language.label} · matching words` : language.label },
-      ]} onValueChange={value => { if (value === 'all' || value === 'language') { setAfter(null); setScope(value); } }} /> : null}
-      {skills.length ? <Select label="Progress skill" value={capability} size="compact"
+    {skills.length ? <View style={styles.controls}><Row>
+      <Select label="Progress skill" value={capability} size="compact"
         options={[{ value: '', label: 'All skills' }, ...skills.map(item => ({ value: item.id, label: item.label }))]}
-        onValueChange={value => { setAfter(null); setCapability(value); }} /> : null}
+        onValueChange={value => { setAfter(null); setCapability(value); }} />
     </Row></View> : null}
     {page ? <View style={styles.totals} testID="progress-totals">
       <Stat value={page.attempts.toLocaleString()} label={page.attempts === 1 ? 'answer' : 'answers'} />
       <Stat value={page.assessed.toLocaleString()} label={page.assessed === 1 ? 'skill check' : 'skill checks'} />
       {page.assessed ? <Stat value={`${Math.round(page.fluent / page.assessed * 100)}%`} label="correct" /> : null}
+      {page.assessed ? <View style={styles.results}><Proportions testID="progress-results" parts={results(page)} /></View> : null}
     </View> : null}
     <View accessibilityLiveRegion="polite">
       {pending && !page ? <View style={styles.notice}><Text>Loading progress…</Text></View> : null}
@@ -107,7 +108,7 @@ export function ProgressView({ client, language, compact }: {
         </View>
       </View>)}
       {!page.items.length ? <View style={styles.notice}>
-        <Text>{scoped && (language.narrowed || capability) ? 'No answers match this view.' : 'No answers yet.'}</Text>
+        <Text>{language && (language.narrowed || capability) ? 'No answers match this view.' : 'No answers yet.'}</Text>
       </View> : null}
       {after !== null || page.next !== null ? <View style={styles.notice}><Row>
         <Button label="First page" size="compact" variant="secondary" disabled={pending || after === null} onPress={() => setAfter(null)} />
@@ -124,6 +125,7 @@ const styles = StyleSheet.create(theme => ({
   totals: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.large,
     paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.compact, ...divider(theme, 'bottom') },
   stat: { minWidth: 72 },
+  results: { width: '100%' },
   notice: { paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.compact, gap: theme.spacing.small },
   entry: (compact: boolean) => ({ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center',
     gap: compact ? theme.spacing.tiny : theme.spacing.compact, paddingHorizontal: theme.spacing.medium,

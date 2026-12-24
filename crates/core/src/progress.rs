@@ -38,9 +38,10 @@ pub struct HistoryEntry {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct ProgressPage {
     pub attempts: u32,
-    /// Results without help, and how many of them were right.
+    /// Results without help, how many of them were right, and how many almost.
     pub assessed: u32,
     pub fluent: u32,
+    pub almost: u32,
     pub items: Vec<HistoryEntry>,
     pub next: Option<String>,
 }

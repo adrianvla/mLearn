@@ -26,7 +26,7 @@ function entry(value: unknown): value is HistoryEntry {
 
 function progressPage(value: unknown, query: ProgressQuery): value is ProgressPage {
   return object(value) && count(value.attempts) && count(value.assessed)
-    && count(value.fluent) && value.fluent <= value.assessed
+    && count(value.fluent) && count(value.almost) && value.fluent + value.almost <= value.assessed
     && Array.isArray(value.items) && value.items.length <= 16 && value.items.every(entry)
     && (value.next === null || (value.items.length > 0 && text(value.next, 256) && value.next !== query.after));
 }

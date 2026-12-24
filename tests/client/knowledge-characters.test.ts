@@ -189,6 +189,7 @@ function bundleKnowledgeScreen() {
                   export const Button = ({ label, accessibilityLabel, accessibilityState, disabled, onPress }) =>
                     <button aria-label={accessibilityLabel ?? label} aria-pressed={accessibilityState?.selected}
                       disabled={disabled} onClick={onPress}>{label}</button>;
+                  export const Proportions = ({ parts, testID }) => <div data-testid={testID}>{parts.map(part => part.label + ' ' + part.count).join(' ')}</div>;
                   export const SegmentedControl = ({ value, options, onValueChange }) =>
                     <div>{options.map(option => <button key={option.value}
                       aria-pressed={value === option.value} onClick={() => onValueChange(option.value)}>
