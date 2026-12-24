@@ -22,13 +22,12 @@ export function useCapsuleClearance() {
 /**
  * The one floating control group of a touch screen: the way back at its leading end, then the few
  * actions of the current activity, within reach of the thumb. Pointer layouts keep their toolbars.
- * It leaves while the software keyboard is up; an inline capsule stays with the field it sits beside.
+ * It leaves while the software keyboard is up.
  */
-export function ControlCapsule({ label, children, notice, placement = 'floating', fill = false, testID = 'control-capsule' }: PropsWithChildren<{
+export function ControlCapsule({ label, children, notice, fill = false, testID = 'control-capsule' }: PropsWithChildren<{
   readonly label: string;
   /** State or recovery for the capsule's own actions, shown directly above it. */
   readonly notice?: ReactNode;
-  readonly placement?: 'floating' | 'inline';
   /** Use the available width instead of the width of the controls. */
   readonly fill?: boolean;
   readonly testID?: string;
@@ -37,20 +36,17 @@ export function ControlCapsule({ label, children, notice, placement = 'floating'
   const keyboard = useSoftKeyboard();
   const announce = useContext(CapsulePresence);
   useLayoutEffect(() => {
-    if (placement !== 'floating') return undefined;
     announce(true);
     return () => announce(false);
-  }, [announce, placement]);
-  if (placement === 'floating' && keyboard) return null;
-  const pill = <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
-    <BackdropLayer style={styles.material} />
-    {children}
-  </View>;
-  if (placement === 'inline') return pill;
+  }, [announce]);
+  if (keyboard) return null;
   return <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, edge),
     paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}>
     {notice ? <View style={styles.notice}><BackdropLayer style={styles.noticeMaterial} />{notice}</View> : null}
-    {pill}
+    <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
+      <BackdropLayer style={styles.material} />
+      {children}
+    </View>
   </View>;
 }
 
