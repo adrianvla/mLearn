@@ -41,6 +41,7 @@ test('Reader Vocabulary loads its meanings on a cold launch without Retry @reade
     page.on('requestfailed', finish);
 
     await page.goto(`/reader?id=${opened.source.id}`);
+    await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
     const panel = page.getByTestId('reader-side-panel');
     await expect(panel).toContainText('a young person of either sex');
     await expect(panel).not.toContainText('finishing another task');

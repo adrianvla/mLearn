@@ -25,6 +25,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await expect(page.getByRole('combobox', { name: /^Image fit:/ })).toHaveCount(0);
     expect(await page.getByTestId('reader-title').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     // Vocabulary cards carry each word's nearby meaning, as in Watch.
+    await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
     await expect(page.getByTestId('reader-side-panel')).toContainText('a young person of either sex');
 
     // Inspect and capture from the book.
@@ -34,7 +35,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await closeInspector(page);
 
     // Typography and orientation are reader settings that persist with the passage.
-    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
     const appearancePanel = page.getByTestId('reader-appearance-panel');
     const size = appearancePanel.getByLabel(/^Text size \d+$/);
     const before = await size.getAttribute('aria-label');
@@ -45,7 +46,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.getByRole('combobox', { name: /^Writing direction:/ }).click();
     await page.getByRole('option', { name: 'Vertical', exact: true }).click();
     await expect(page.getByRole('combobox', { name: /^Writing direction:/ })).toHaveAccessibleName('Writing direction: Vertical');
-    await page.getByRole('button', { name: 'Reader settings', exact: true }).click();
+    await page.getByRole('button', { name: 'View options', exact: true }).click();
     await page.getByTestId('reader-options-panel').getByRole('button', { name: 'Save position', exact: true }).click();
     await page.keyboard.press('Escape');
     await page.screenshot({ path: info.outputPath('m05-vertical.png') });
@@ -55,7 +56,7 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
     await page.goto(`/reader?id=${book.source.id}`);
     await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();
     await expect(page.getByRole('combobox', { name: /^Writing direction:/ })).toHaveAccessibleName('Writing direction: Vertical');
-    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: 'Themes & Settings', exact: true }).click();
     await expect(page.getByTestId('reader-appearance-panel').getByLabel(/^Text size \d+$/)).toHaveAttribute('aria-label', appearance ?? '');
     await page.keyboard.press('Escape');
 

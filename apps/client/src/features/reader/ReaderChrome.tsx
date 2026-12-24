@@ -26,13 +26,14 @@ const triggers: readonly { value: InspectionMode; label: string }[] = [
     { value: 'click', label: 'Click' }, { value: 'immediate', label: 'Hover' },
     { value: 'delayed', label: 'Delayed hover' }, { value: 'modifier', label: 'Shift + Hover' },
 ];
+const appearanceLabel = 'Themes & Settings', optionsLabel = 'View options';
 const onOff = (value: boolean) => value ? 'On' : 'Off';
 const writingDirections: readonly { value: DocumentWritingMode; label: string }[] = [
     { value: 'auto', label: 'Automatic direction' }, { value: 'horizontal', label: 'Horizontal text' }, { value: 'vertical', label: 'Vertical text' }];
 
 export function ReaderToolbar({ title, position, imageMode, wide, roomy, optionsRef, leadingInset, railOpen, panelOpen, appearanceOpen, optionsOpen,
     disabled, homeDisabled, writingMode, imageReader, previousDisabled, nextDisabled, onRail, onHome, onWritingMode,
-    onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext, annotations }: {
+    onAppearance, onOptions, onPanel, onBeforeLayout, onPrevious, onNext, annotations, crop }: {
     readonly title: string;
     readonly position: string | null;
     readonly imageMode: boolean;
@@ -62,6 +63,7 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
     readonly onNext: () => void;
     /** Reading annotations; narrow windows toggle them from More, as touch layouts do. */
     readonly annotations: { readonly on: boolean; readonly disabled: boolean; readonly onToggle: () => void };
+    readonly crop: CropControl | null;
 }) {
     const vocabulary = <Button label={panelOpen ? 'Hide vocabulary' : 'Show vocabulary'} icon="sidebarRight" iconOnly size="compact"
         variant="secondary" accessibilityState={{ expanded: panelOpen }} onPress={onPanel} />;
@@ -70,11 +72,11 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
         onValueChange={value => {
             if (value === 'auto' || value === 'horizontal' || value === 'vertical') onWritingMode(value);
         }} /> : null;
-    // Appearance (brush) and reader settings (cog) are two distinct icons in every width.
-    const appearance = !imageMode ? <Button label="Appearance" icon="brush" iconOnly variant="secondary" size="compact" disabled={disabled}
+    const appearance = !imageMode ? <Button label={appearanceLabel} variant="secondary" size="compact" disabled={disabled}
         accessibilityState={{ expanded: appearanceOpen }} onPress={onAppearance} /> : null;
-    const options = <Button ref={optionsRef} label="Reader settings" icon="settings" iconOnly
-        variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} />;
+    // Page images keep their view options in the status strip, beside the other choices about the page.
+    const options = !imageMode ? <Button ref={optionsRef} label={optionsLabel}
+        variant="secondary" size="compact" disabled={disabled} accessibilityState={{ expanded: optionsOpen }} onPress={onOptions} /> : null;
     // Page layout exists only for sources shown as page images.
     const layout = imageMode && imageReader ? <ImageLayoutControls reader={imageReader} onBeforeAction={onBeforeLayout} /> : null;
     const actions = <>{writing}{appearance}{layout}{options}</>;
@@ -86,16 +88,17 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
         ...(imageMode && imageReader ? imageLayoutActions({ reader: imageReader, onBeforeAction: onBeforeLayout })
             : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
                 current: writingMode === direction.value, disabled, onPress: () => onWritingMode(direction.value) }))),
-        ...(imageMode ? [] : [{ id: 'appearance', label: 'Appearance', current: appearanceOpen, disabled, onPress: onAppearance }]),
+        ...(imageMode ? [] : [{ id: 'appearance', label: appearanceLabel, current: appearanceOpen, disabled, onPress: onAppearance }]),
+        ...cropAction(crop),
         { id: 'annotations', label: 'Reading annotations', current: annotations.on, disabled: annotations.disabled, onPress: annotations.onToggle },
-        { id: 'options', label: 'Reader settings', current: optionsOpen, disabled, onPress: onOptions },
+        { id: 'options', label: optionsLabel, current: optionsOpen, disabled, onPress: onOptions },
     ]} /> : null;
     return <View testID="reader-toolbar" style={[styles.toolbar, !wide && styles.narrowToolbar, { paddingLeft: leadingInset }]}>
         <View style={[styles.leading, !wide && styles.narrowLeading]}>
             {wide ? <Button label={railOpen ? 'Hide page rail' : 'Show page rail'} icon="sidebarLeft" iconOnly size="compact"
                 variant="secondary" accessibilityState={{ expanded: railOpen }} onPress={onRail} /> : null}
             <Button label="Home" icon="arrowLeft" iconOnly={!roomy} size="compact" variant="secondary" disabled={homeDisabled} onPress={onHome} />
-            {/* The position is repeated beside the centred title so it is in reach at the top and bottom. */}
+            {/* The position is repeated beside the title so it is in reach at the top and bottom. */}
             <View style={[styles.title, !wide && styles.narrowTitle]}>
                 <View style={styles.titleText}><Text variant="navigation" muted numberOfLines={1} accessibilityRole="header"
                     testID="reader-title">{title}</Text></View>
@@ -111,6 +114,11 @@ export function ReaderToolbar({ title, position, imageMode, wide, roomy, options
         </View></> : null}
     </View>;
 }
+
+/** Area recognition on page images, toggled where its effect is seen; `reason` says why it can't be used. */
+type CropControl = { readonly active: boolean; readonly disabled: boolean; readonly reason: string | null; readonly onToggle: () => void };
+const cropAction = (crop: CropControl | null) => crop
+    ? [{ id: 'crop', label: 'Crop', current: crop.active, disabled: crop.disabled, onPress: crop.onToggle }] : [];
 
 type PageTurnsProps = {
     readonly unit: 'page' | 'passage';
@@ -131,12 +139,12 @@ export function PageTurns({ unit, opening, previousDisabled, nextDisabled, onPre
     </View>;
 }
 
-/** Bottom strip: position, inspection trigger, annotations, area recognition and
+/** Bottom strip: position, inspection trigger, area recognition, annotations and
  * the magnifier key for page images, and the real reading state. The magnifier
  * toggle and reading covers live in View options beside the recognized text.
  */
 export function ReaderStatusStrip({ position, status, inspectionMode, onInspectionMode, annotations, onAnnotations,
-    crop, controlsDisabled, notice, pageTurns = null, compact = false }: {
+    crop, options, engine, controlsDisabled, notice, pageTurns = null, compact = false }: {
     readonly position: string | null;
     /** Narrow windows turn pages here, beside the position, instead of in the toolbar. */
     readonly pageTurns?: PageTurnsProps | null;
@@ -147,8 +155,12 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
     readonly onInspectionMode: (value: InspectionMode) => void;
     readonly annotations: boolean;
     readonly onAnnotations: () => void;
-    /** Page images only: area recognition, toggled where its effect is seen; `reason` says why it can't be used. */
-    readonly crop: { readonly active: boolean; readonly disabled: boolean; readonly reason: string | null; readonly onToggle: () => void } | null;
+    /** Page images only; a narrow strip shows it while it is on and otherwise leaves it to More. */
+    readonly crop: CropControl | null;
+    /** Page images only: opens View options, which the toolbar holds for text. */
+    readonly options: { readonly ref: RefObject<View | null>; readonly open: boolean; readonly disabled: boolean; readonly onToggle: () => void } | null;
+    /** Developer mode: what recognized the page. */
+    readonly engine: string | null;
     readonly controlsDisabled: boolean;
     readonly notice: Strip | null;
 }) {
@@ -169,21 +181,24 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
                         if (selected) onInspectionMode(selected.value);
                     }} />
             </View>
-            {crop ? <Button label={`Crop: ${onOff(crop.active)}`} variant="status" disabled={crop.disabled}
+            {crop && (!compact || crop.active) ? <Button label={`Crop: ${onOff(crop.active)}`} variant="status" disabled={crop.disabled}
                 accessibilityHint={crop.reason ?? 'Drag over the page to recognize that area'} accessibilityState={{ selected: crop.active }}
                 onPress={crop.onToggle} /> : null}
             {compact ? null : <Button label={`Reading annotations: ${onOff(annotations)}`} variant="status" disabled={controlsDisabled}
                 accessibilityState={{ selected: annotations }} onPress={onAnnotations} />}
+            {options && !compact ? <Button ref={options.ref} label={optionsLabel} variant="status" disabled={options.disabled}
+                accessibilityState={{ expanded: options.open }} onPress={options.onToggle} /> : null}
             {crop && !compact ? <Text variant="detail" muted>Press Z to open magnifier</Text> : null}
         </ScrollView>}
         {/* A failure is one line of the strip: it never grows the strip over the page. Its full
             explanation (and any raw detail) is beside its consequence, in the Vocabulary panel. */}
         {notice ? <View style={styles.notice} testID="reader-status-notice">
-            <View style={styles.noticeText}><Text variant="detail" numberOfLines={1} accessibilityRole="alert">{notice.message}</Text></View>
+            <View style={styles.noticeText}><Text variant="detail" numberOfLines={compact ? 2 : 1} accessibilityRole="alert">{notice.message}</Text></View>
             {notice.action ? <Button label={noticeActionLabel(notice.action)} variant="status" onPress={notice.onAction} /> : null}
             {notice.onRetry ? <Button label="Retry" variant="status" onPress={notice.onRetry} /> : null}
         </View> : compact && status === 'Ready' ? null : <View style={styles.state}><Text variant="detail" muted numberOfLines={1}
             accessibilityLiveRegion="polite" testID="reader-status-text">{status}</Text></View>}
+        {engine && !compact ? <Text variant="detail" muted numberOfLines={1} testID="reader-engine">{engine}</Text> : null}
     </View>;
 }
 
@@ -217,12 +232,12 @@ export function ReaderCapsule({ toolbar, strip }: {
             accessibilityState={{ expanded: toolbar.panelOpen }} onPress={toolbar.onPanel} />
         <Menu label="More reader controls" icon="more" variant="capsule" actions={[
             { id: 'rail', label: 'Page rail', current: toolbar.railOpen, onPress: toolbar.onRail },
-            ...(toolbar.imageMode ? [] : [{ id: 'appearance', label: 'Appearance', current: toolbar.appearanceOpen,
+            ...(toolbar.imageMode ? [] : [{ id: 'appearance', label: appearanceLabel, current: toolbar.appearanceOpen,
                 disabled: toolbar.disabled, onPress: toolbar.onAppearance }]),
-            { id: 'options', label: 'Reader settings', current: toolbar.optionsOpen, disabled: toolbar.disabled, onPress: toolbar.onOptions },
+            { id: 'options', label: optionsLabel, current: toolbar.optionsOpen, disabled: toolbar.disabled, onPress: toolbar.onOptions },
             { id: 'annotations', label: 'Reading annotations', current: strip.annotations, disabled: strip.controlsDisabled,
                 onPress: strip.onAnnotations },
-            ...(crop ? [{ id: 'crop', label: 'Recognize an area', current: crop.active, disabled: crop.disabled, onPress: crop.onToggle }] : []),
+            ...cropAction(crop),
             ...(toolbar.imageMode ? [] : writingDirections.map(direction => ({ id: `writing-${direction.value}`, label: direction.label,
                 current: toolbar.writingMode === direction.value, disabled: toolbar.disabled,
                 onPress: () => toolbar.onWritingMode(direction.value) }))),
@@ -287,7 +302,7 @@ export function ReaderAppearancePanel({ appearance, disabled, onChange, onClose,
 }) {
     const tenth = (value: number) => Math.round(value * 10) / 10;
     return <View style={styles.panel} testID="reader-appearance-panel">
-        <PanelHeading title="Appearance" onClose={onClose} />
+        <PanelHeading title={appearanceLabel} onClose={onClose} />
         <SettingRow label="Font"><Select label="Reader font" size="compact" value={appearance.font} disabled={disabled}
             options={[{ value: 'source', label: 'Source default' }, { value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans serif' }]}
             onValueChange={font => { if (font === 'source' || font === 'serif' || font === 'sans') onChange({ font }); }} /></SettingRow>
@@ -339,7 +354,7 @@ export function ReaderOptionsPanel({ client, source, reader, imageMode, focused,
     useEffect(() => { if (!imageMode) void reader.loadContents(null); }, [imageMode, source.id, source.parserRevision]);
     const outdated = reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
     return <View style={styles.panel} testID="reader-options-panel">
-        {onClose ? <PanelHeading title="Reader settings" onClose={onClose} /> : null}
+        {onClose ? <PanelHeading title={optionsLabel} onClose={onClose} /> : null}
         <Row>
             {focused ? <ReaderSearch key={JSON.stringify([source.id, source.contentRevision, source.parserRevision,
                 source.packageId, source.packageVersion, imageMode])} client={client} source={source}
@@ -391,8 +406,8 @@ const styles = StyleSheet.create(theme => ({
     leading: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 1, flexGrow: 1, flexBasis: 136, minWidth: 0 },
     narrowToolbar: { rowGap: theme.spacing.small / 2, paddingVertical: theme.spacing.small / 2 },
     narrowLeading: { flexBasis: '100%' },
-    title: { flexShrink: 1, flexGrow: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: theme.spacing.small },
-    titleText: { flexShrink: 1, minWidth: 0 },
+    title: { flexShrink: 1, flexGrow: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline', gap: theme.spacing.small },
+    titleText: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     toolbarPosition: { flexShrink: 0 },
     narrowTitle: { minWidth: 48 },
     trailing: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, flexShrink: 0 },

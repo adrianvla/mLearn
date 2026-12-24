@@ -22,7 +22,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { PronunciationPlayback } from '../inspector';
 import { lookUpScene, messageScene, useMeetings } from '../meeting';
-import { useDeveloperMode } from '../../bootstrap/developerMode';
+import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Inspector, type Inspection } from '../inspector';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { imageAnalysisWindow, imageCrop, imageFrame, pageSpread } from '../../apps/client/src/features/reader/imageFlow';
+import { imageAnalysisWindow, imageCrop, layoutSpread, pageSpread } from '../../apps/client/src/features/reader/imageFlow';
 import { refreshedResults } from '../../apps/client/src/features/reader/documentFlow';
 
 test('pairing preserves the selected original page and visits every source once', () => {
@@ -26,10 +26,10 @@ test('pairing preserves the selected original page and visits every source once'
 
 test('crop maps from the actual letterboxed spread image, not its neighbour or viewport', () => {
     // Given the second page's displayed frame inside a wider source canvas.
-    const frame = imageFrame(400, 800, { x: 500, y: 20, width: 300, height: 400 }, 'contain');
-    assert.deepEqual(frame, { x: 550, y: 20, width: 200, height: 400 });
+    const { frames } = layoutSpread([{ width: 400, height: 800 }, { width: 400, height: 800 }], { width: 640, height: 440 }, 'contain', 20);
+    assert.deepEqual(frames, [{ x: 120, y: 20, width: 200, height: 400 }, { x: 320, y: 20, width: 200, height: 400 }]);
     // When a user drags backwards across its central half.
-    const crop = imageCrop({ x: 700, y: 320 }, { x: 600, y: 120 }, frame);
+    const crop = imageCrop({ x: 470, y: 320 }, { x: 370, y: 120 }, frames[1]);
     // Then crop coordinates remain normalized to that original upright page.
     assert.deepEqual(crop, { x: 0.25, y: 0.25, width: 0.5, height: 0.5 });
 });

@@ -12,12 +12,12 @@ import { colouringAbility, mainLink, named } from './words';
 async function savePosition(page: Page) {
   const panel = page.getByTestId('reader-options-panel');
   if (!await panel.isVisible()) {
-    // Narrow toolbars keep Reader settings in More.
-    const button = page.getByRole('button', { name: 'Reader settings', exact: true });
+    // Narrow toolbars keep View options in More.
+    const button = page.getByRole('button', { name: 'View options', exact: true });
     if (await button.isVisible()) await button.click();
     else {
       await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+      await page.getByRole('menuitem', { name: 'View options' }).click();
     }
   }
   await panel.getByRole('button', { name: 'Save position', exact: true }).click();

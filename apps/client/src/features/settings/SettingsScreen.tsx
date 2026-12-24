@@ -28,7 +28,7 @@ import { useLearningLanguage } from '../home';
 import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
 import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
-import { useDeveloperMode } from '../../bootstrap/developerMode';
+import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 

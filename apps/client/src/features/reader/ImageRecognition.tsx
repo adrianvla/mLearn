@@ -113,8 +113,8 @@ export function ImageRecognition({ client, reader, onClose, children }: {
     }
     return <View style={styles.panel} testID="reader-recognition-panel">
         <View style={styles.heading}>
-            <View style={styles.title}><Text variant="groupTitle" accessibilityRole="header">Reader settings</Text></View>
-            <Button label="Close Reader settings" icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
+            <View style={styles.title}><Text variant="groupTitle" accessibilityRole="header">View options</Text></View>
+            <Button label="Close View options" icon="close" iconOnly variant="quiet" size="compact" onPress={onClose} />
         </View>
         {children}
         <Button label="Correct recognized text" variant="disclosure" disabled={!regions.length}

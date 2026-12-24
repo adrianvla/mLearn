@@ -3,23 +3,24 @@ import { Button } from '@mlearn/ui/button';
 import { Select } from '@mlearn/ui/select';
 import type { useImageReader } from './useImageReader';
 
-const fits = [{ value: 'contain', label: 'Fit Page' }, { value: 'height', label: 'Fit Height' }, { value: 'width', label: 'Fit Width' }];
+// Whole pages are what `contain` and `height` both show; the learner chooses between those and the full width.
+const fits = [{ value: 'height', label: 'Fit Height ↕' }, { value: 'width', label: 'Fit Width ↔' }];
 const spreads = [{ value: 'single', label: 'Single Page' }, { value: 'paired', label: 'Double Page' }];
-const directions = [{ value: 'ltr', label: 'Left to right' }, { value: 'rtl', label: 'Right to left' }];
+const directions = [{ value: 'rtl', label: 'Pages R→L' }, { value: 'ltr', label: 'Pages L→R' }];
 
 /** The same layout choices as menu actions, for windows too narrow for the selects. */
 export function imageLayoutActions({ reader, onBeforeAction }: Parameters<typeof ImageLayoutControls>[0]) {
     const settings = reader.settings;
     const disabled = !settings || reader.saving;
     const change = (value: Partial<ImageReaderSettings>) => { onBeforeAction(); void reader.changeSettings(value); };
-    const fit = settings?.fit ?? 'height';
+    const fit = settings?.fit === 'width' ? 'width' : 'height';
     const paired = !!settings?.paired;
     const direction = settings?.direction ?? 'rtl';
     return [
         ...fits.map(item => ({ id: `fit-${item.value}`, label: item.label, current: fit === item.value, disabled,
-            onPress: () => { if (item.value === 'contain' || item.value === 'height' || item.value === 'width') change({ fit: item.value }); } })),
+            onPress: () => { if (item.value === 'height' || item.value === 'width') change({ fit: item.value }); } })),
         ...spreads.map(item => ({ id: `spread-${item.value}`, label: item.label, current: (item.value === 'paired') === paired, disabled,
-            onPress: () => change(item.value === 'paired' ? { paired: true, collate: true } : { paired: false }) })),
+            onPress: () => change({ paired: item.value === 'paired' }) })),
         ...directions.map(item => ({ id: `order-${item.value}`, label: item.label, current: direction === item.value, disabled,
             onPress: () => change({ direction: item.value === 'rtl' ? 'rtl' : 'ltr' }) })),
         ...(paired ? [{ id: 'first-solo', label: 'First page alone', current: !!settings?.firstPageSingle, disabled,
@@ -27,7 +28,7 @@ export function imageLayoutActions({ reader, onBeforeAction }: Parameters<typeof
     ];
 }
 
-/** Double Page joins the spread into one image (paired + collate). */
+/** How the pages of an image source are laid out, each choice as a labelled field. */
 export function ImageLayoutControls({ reader, onBeforeAction }: {
     readonly reader: ReturnType<typeof useImageReader>;
     readonly onBeforeAction: () => void;
@@ -42,12 +43,12 @@ export function ImageLayoutControls({ reader, onBeforeAction }: {
         onBeforeAction(); void reader.changeSettings(value);
     }
     return <>
-        <Select label="Image fit" size="compact" value={settings?.fit ?? 'height'} disabled={disabled}
+        <Select label="Image fit" size="compact" value={settings?.fit === 'width' ? 'width' : 'height'} disabled={disabled}
             options={fits}
-            onValueChange={value => { if (value === 'contain' || value === 'height' || value === 'width') change({ fit: value }); }} />
+            onValueChange={value => { if (value === 'height' || value === 'width') change({ fit: value }); }} />
         <Select label="Page layout" size="compact" value={!settings || settings.paired ? 'paired' : 'single'} disabled={disabled}
             options={spreads}
-            onValueChange={value => change(value === 'paired' ? { paired: true, collate: true } : { paired: false })} />
+            onValueChange={value => change({ paired: value === 'paired' })} />
         <Select label="Page order" size="compact" value={settings?.direction ?? 'rtl'} disabled={disabled}
             options={directions}
             onValueChange={value => change({ direction: value === 'rtl' ? 'rtl' : 'ltr' })} />

@@ -266,10 +266,12 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     // explicit retry; a page whose work was cancelled restarts when shown again.
     useEffect(() => {
         if (!enabled || pending || recognizing || !provider || operation.current) return;
+        // While a turn settles, the pages are still those of the spread just left.
+        if (pages.map(item => item.descriptor.pageIndex).join(',') !== spreadKey) return;
         const next = pages.find(item => (!item.page || upgrade && item.page.provider.id !== provider.id)
             && !attempted.current.has(item.descriptor.resourceId));
         if (next) void recognize(next.descriptor.resourceId);
-    }, [enabled, pending, recognizing, provider?.id, pages, upgrade]);
+    }, [enabled, pending, recognizing, provider?.id, pages, spreadKey, upgrade]);
     const outdated = !!provider && pages.some(item => item.page && item.page.provider.id !== provider.id);
 
     function go(direction: 'previous' | 'next') {
@@ -314,14 +316,18 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         for (const item of currentPages.current)
             if (item.page && item.batch) await analyze(item.page, item.analysisOffset);
     }
+    // A page just left can still hold the recognizer while it is being cancelled; the pages on screen wait for it.
+    const working = pages.find(item => item.descriptor.resourceId === recognizing)?.descriptor.resourceId ?? null;
+    const waiting = recognizing ? pages.map(item => item.descriptor.resourceId).filter((id, index) =>
+        id !== working && !pages[index].page && !attempted.current.has(id)) : [];
     const unrecognized = pages.some(item => !item.page);
-    const recognition: RecognitionState = recognizing ? 'working'
+    const recognition: RecognitionState = working || waiting.length ? 'working'
         : recognitionFailed ? 'failed'
         : stopped && unrecognized ? 'stopped'
         : providers && !provider && unrecognized ? providers.length ? 'not_installed' : 'unavailable'
         : 'idle';
-    const recognizingIndex = recognizing ? pages.findIndex(item => item.descriptor.resourceId === recognizing) : -1;
-    return { pages, settings, provider, pending, saving, recognizing, recognition, notice, indices, outdated,
+    const recognizingIndex = pages.findIndex(item => item.descriptor.resourceId === (working ?? waiting[0]));
+    return { pages, settings, provider, working, waiting, pending, saving, recognizing, recognition, notice, indices, outdated,
         recognizeAgain: () => {
             for (const item of pages) if (item.page && item.page.provider.id !== provider?.id) attempted.current.delete(item.descriptor.resourceId);
             setUpgrade(true);

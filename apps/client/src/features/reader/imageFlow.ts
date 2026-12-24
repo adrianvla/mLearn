@@ -20,19 +20,29 @@ export function pageSpread(page: number, total: number, paired: boolean, firstSi
     return first + 1 < total ? [first, first + 1] : [first];
 }
 
-/** The source canvas owns overflow when a user explicitly chooses width/height. */
-export function imageFrame(width: number, height: number, available: ImageFrame, fit: ImageFit): ImageFrame {
-    let scale: number;
-    switch (fit) {
-        case 'width': scale = available.width / width; break;
-        case 'height': scale = available.height / height; break;
-        case 'contain': scale = Math.min(available.width / width, available.height / height); break;
-    }
-    const displayedWidth = width * scale;
-    const displayedHeight = height * scale;
-    return { x: available.x + Math.max(0, (available.width - displayedWidth) / 2),
-        y: available.y + Math.max(0, (available.height - displayedHeight) / 2),
-        width: displayedWidth, height: displayedHeight };
+type PageSize = { readonly width: number; readonly height: number };
+
+/** Where the open pages lie, in the order they are seen. Two upright pages share one height and touch, so they read as
+ * one spread; a page that is itself a wide picture keeps a small gap. Fit Height shows whole pages, so a narrow window
+ * makes them smaller instead of cutting them off; only Fit Width scrolls, down the page.
+ */
+export function layoutSpread(pages: readonly PageSize[], viewport: PageSize, fit: ImageFit, inset: number) {
+    const joined = pages.length > 1 && pages.every(page => page.width <= page.height);
+    const gaps = joined ? 0 : 8 * Math.max(0, pages.length - 1);
+    const across = pages.reduce((total, page) => total + page.width / page.height, 0) || 1;
+    const room = { width: Math.max(1, viewport.width - 2 * inset), height: Math.max(1, viewport.height - 2 * inset) };
+    const widest = Math.max(1, room.width - gaps) / across;
+    const height = Math.round(fit === 'width' ? widest : Math.min(room.height, widest));
+    const total = height * across + gaps;
+    const y = inset + Math.max(0, Math.round((room.height - height) / 2));
+    let edge = inset + Math.max(0, (room.width - total) / 2);
+    const frames = pages.map((page): ImageFrame => {
+        // Whole pixels: a fractional seam would show the canvas between two joined pages.
+        const x = Math.round(edge), end = Math.round(edge + height * page.width / page.height);
+        edge += height * page.width / page.height + (joined ? 0 : 8);
+        return { x, y, width: end - x, height };
+    });
+    return { joined, frames, width: Math.max(viewport.width, total + 2 * inset), height: Math.max(viewport.height, height + 2 * inset) };
 }
 
 /** Pointer coordinates enter at the rendered image boundary. Letterboxing,

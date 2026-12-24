@@ -18,6 +18,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   const book = await client.openDocument(path.resolve('tests/fixtures/reader/continuity.txt'), packageId);
   await page.goto(`/reader?id=${book.source.id}`);
   await expect(page.getByTestId('reader-document-ready').getByRole('button', { name: /^Children: / })).toBeVisible();
+  await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
   await page.getByTestId('reader-side-panel').getByRole('button', { name: /^Practi[cs]e/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Word Practice', exact: true })).toBeVisible();
   await expect(page.getByTestId('review-cue')).toBeVisible();

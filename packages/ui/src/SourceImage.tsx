@@ -147,11 +147,11 @@ export function DocumentImageLens({ viewport, images, identity, enabled, disable
             borderRadius: '50%', overflow: 'hidden', pointerEvents: 'none', zIndex: 1000,
             border: `2px solid ${display.border}`, boxShadow: '0 4px 20px #00000080', boxSizing: 'border-box' }}>
         <canvas ref={canvas} aria-hidden="true" style={{ display: 'block', width: '100%', height: '100%' }} />
-        <span style={{ position: 'absolute', bottom: 12, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap',
+        <span style={{ position: 'absolute', bottom: 32, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap',
             padding: '2px 8px', borderRadius: 4, background: display.background, color: display.color,
             fontSize: display.caption.fontSize, lineHeight: `${display.caption.lineHeight}px`,
             fontWeight: display.caption.fontWeight === '700' ? 700 : 400 }}>
-            {`${zoom.toFixed(1)}×`}
+            {`${zoom.toFixed(1)}x`}
         </span>
         <span aria-hidden="true" style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
             color: '#FFFFFF', textShadow: '0 0 2px #000000' }}>+</span>

@@ -18,19 +18,27 @@ declare global { interface Window {
   __imageProviders?: OcrProvider[];
   /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
   __imageWindowSize?: number;
-  __imageOcrInitial?: { hold?: boolean; fail?: 'cancelled' | 'committed' };
+  /** This page is itself a wide picture instead of an upright page. */
+  __imageWidePage?: number;
+  __imageOcrInitial?: { hold?: boolean; yields?: boolean; fail?: 'cancelled' | 'committed' };
   __documentAnalysisControl: { first: Promise<void>; second: Promise<void> };
 } }
 
 // These are real exported controls/pixels/geometry with substituted native IPC.
 // Recognition quality and persistence are verified separately through real hosts.
-/** Wide toolbars show Reader settings; narrow ones keep it in More. */
+/** Text shows View options in its toolbar, page images in the status strip; narrow windows keep it in More. */
 async function openReaderSettings(page: Page) {
-  const toolbar = page.getByTestId('reader-toolbar');
-  const button = toolbar.getByRole('button', { name: 'Reader settings', exact: true });
+  const button = page.getByRole('button', { name: 'View options', exact: true });
   if (await button.isVisible()) { await button.click(); return; }
-  await toolbar.getByRole('button', { name: 'More reader controls', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+  await page.getByTestId('reader-toolbar').getByRole('button', { name: 'More reader controls', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'View options' }).click();
+}
+
+async function openVocabulary(page: Page) {
+  await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  const panel = page.getByTestId('reader-side-panel');
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 async function readerOptions(page: Page) {
@@ -73,17 +81,18 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
     let loseCorrectionReceipt = true;
     const texts = [orientation ? '日本語を読む' : '東京', '大阪', '京都'];
     texts.forEach((text, index) => {
+      const pageWidth = window.__imageWidePage === index ? 1800 : 800;
       const canvas = document.createElement('canvas');
-      canvas.width = 800; canvas.height = 1200;
+      canvas.width = pageWidth; canvas.height = 1200;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('A real raster fixture requires Canvas2D');
-      context.fillStyle = '#fff'; context.fillRect(0, 0, 800, 1200);
+      context.fillStyle = '#fff'; context.fillRect(0, 0, pageWidth, 1200);
       context.fillStyle = '#111'; context.font = '96px sans-serif';
       const vertical = index === 0 && orientation !== null;
       if (vertical) Array.from(text).forEach((glyph, index) => context.fillText(glyph, 100, 200 + index * 100));
       else context.fillText(text, 100, 250);
       const measured = context.measureText(vertical ? '語' : text);
-      const x = (100 - measured.actualBoundingBoxLeft) / 800, right = (100 + measured.actualBoundingBoxRight) / 800;
+      const x = (100 - measured.actualBoundingBoxLeft) / pageWidth, right = (100 + measured.actualBoundingBoxRight) / pageWidth;
       const y = ((vertical ? 200 : 250) - measured.actualBoundingBoxAscent) / 1200;
       const bottom = ((vertical ? 200 + (Array.from(text).length - 1) * 100 : 250) + measured.actualBoundingBoxDescent) / 1200;
       const resourceId = `image-${index}`;
@@ -91,7 +100,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       if (index === 0 && !vertical) {
         context.font = '28px sans-serif'; context.fillText('とうきょう', 100, 140);
         const annotation = context.measureText('とうきょう');
-        const left = (100 - annotation.actualBoundingBoxLeft) / 800, right = (100 + annotation.actualBoundingBoxRight) / 800;
+        const left = (100 - annotation.actualBoundingBoxLeft) / pageWidth, right = (100 + annotation.actualBoundingBoxRight) / pageWidth;
         const top = (140 - annotation.actualBoundingBoxAscent) / 1200, bottom = (140 + annotation.actualBoundingBoxDescent) / 1200;
         reading = { id: 'reading-0', text: 'とうきょう', quad: {
           topLeft: { x: left, y: top }, topRight: { x: right, y: top }, bottomRight: { x: right, y: bottom },
@@ -100,7 +109,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
       }
       originals.set(resourceId, canvas.toDataURL('image/png'));
       recognized.set(resourceId, { sourceId: source.source.id, contentRevision: source.source.contentRevision,
-        resourceId, ocrRevision: 1, provider, width: 800, height: 1200, crop: null,
+        resourceId, ocrRevision: 1, provider, width: pageWidth, height: 1200, crop: null,
         regions: [{ id: `line-${index}`, text, quad: { topLeft: { x, y }, topRight: { x: right, y },
           bottomRight: { x: right, y: bottom }, bottomLeft: { x, y: bottom } },
           candidates: [{ text, confidence: 0.9 }], language: 'ja-JP', orientation: vertical ? orientation : 'horizontal', readingOf: null },
@@ -201,7 +210,9 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
             reservations.add(id); requests.push({ type: command, jobId: id }); return;
           }
           if (command === 'cancel_ocr') {
-            cancellations.add(String(args.jobId)); requests.push({ type: command, jobId: args.jobId }); return;
+            cancellations.add(String(args.jobId)); requests.push({ type: command, jobId: args.jobId });
+            if (window.__imageOcrInitial?.yields) ocrControl.release?.();
+            return;
           }
           if (command === 'recognize_image') {
             const request: OcrRequest = JSON.parse(JSON.stringify(args.request));
@@ -523,7 +534,7 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   if (width >= 900) expect(centers.size).toBe(1);
   else {
     await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
-    for (const name of ['Fit Page', 'Fit Height', 'Fit Width', 'Single Page', 'Double Page', 'Left to right', 'Right to left', 'Reading annotations', 'Reader settings'])
+    for (const name of ['Fit Height', 'Fit Width', 'Single Page', 'Double Page', 'Pages L→R', 'Pages R→L', 'Crop', 'Reading annotations', 'View options'])
       await expect(page.getByRole('menuitem', { name })).toBeVisible();
     await page.keyboard.press('Escape');
   }
@@ -537,7 +548,7 @@ test(`Reader toolbar and status strip keep the golden image controls accessible 
   await expect(footer.getByRole('button', { name: 'Reading annotations: On', exact: true })).toHaveCount(width >= 900 ? 1 : 0);
   await expect(footer.getByRole('combobox', { name: /^Show tooltip on:/ })).toHaveCount(1);
   // Crop and the magnifier key live where their effect is seen; OCR diagnostics are not chrome.
-  await expect(footer.getByRole('button', { name: 'Crop: Off', exact: true })).toHaveCount(1);
+  await expect(footer.getByRole('button', { name: 'Crop: Off', exact: true })).toHaveCount(width >= 900 ? 1 : 0);
   // The key hint is a caption; narrow strips keep only controls and state.
   await expect(footer.getByText('Press Z to open magnifier', { exact: true })).toHaveCount(width >= 900 ? 1 : 0);
   await expect(footer.getByRole('button', { name: 'OCR reading filter: Off', exact: true })).toHaveCount(0);
@@ -570,7 +581,7 @@ test(`Reader chrome preserves the dark reference materials at ${width}px @reader
   await expect(page.getByTestId('reader-title')).toBeInViewport({ ratio: 1 });
   const toolbar = page.getByTestId('reader-toolbar');
   const footer = page.getByTestId('reader-status');
-  await expect(page.getByTestId('reader-toolbar').getByRole('button', { name: width >= 900 ? 'Reader settings' : 'More reader controls', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: width >= 900 ? 'View options' : 'More reader controls', exact: true })).toBeVisible();
   await expect(footer.getByRole('button', { name: /^Debug/ })).toHaveCount(0);
   const title = await toolbar.getByTestId('reader-title').boundingBox();
   const frame = await toolbar.boundingBox();
@@ -706,7 +717,7 @@ test('cancelled native image selection cannot admit or navigate a late picker re
 
 test('source practice retries one frozen request and opens its actually admitted shared encounter @reader @practice @review', async ({ page }, testInfo) => {
   await start(page);
-  const words = page.getByTestId('reader-side-panel');
+  const words = await openVocabulary(page);
   for (const width of [1080, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const action = words.getByRole('button', { name: 'Practise', exact: true });
@@ -737,12 +748,12 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
 test(`recognition correction retains uncertain identity, refreshes alignment and exposes original evidence on ${viewport.name} @reader @ocr`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
-  // Narrow toolbars open Reader settings from More; closing the panel returns focus to that toggle.
-  const debug = page.getByTestId('reader-toolbar').getByRole('button',
-    { name: viewport.width >= 900 ? 'Reader settings' : 'More reader controls', exact: true });
+  // Narrow windows open View options from More; closing the panel returns focus to that toggle.
+  const debug = page.getByRole('button',
+    { name: viewport.width >= 900 ? 'View options' : 'More reader controls', exact: true });
   const openSettings = async () => {
     await debug.click();
-    if (viewport.width < 900) await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+    if (viewport.width < 900) await page.getByRole('menuitem', { name: 'View options' }).click();
   };
   await openSettings();
   const dialog = page.getByTestId('reader-recognition-panel');
@@ -754,7 +765,7 @@ test(`recognition correction retains uncertain identity, refreshes alignment and
   await dialog.getByRole('textbox', { name: 'Top left X', exact: true }).fill('15');
   await dialog.getByRole('button', { name: 'Save correction', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
-  await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close View options', exact: true }).click();
   await expect(debug).toBeFocused();
   await openSettings();
   await expect(dialog.getByRole('alert')).toHaveText('The correction wasn’t saved.');
@@ -776,7 +787,7 @@ test(`recognition correction retains uncertain identity, refreshes alignment and
   expect(corrections[0]).toMatchObject({ correction: { expectedRevision: 1,
     region: { text: '東京都', quad: { topLeft: { x: 0.15 } } } } });
   await page.screenshot({ path: testInfo.outputPath('recognition-correction-evidence.png') });
-  await dialog.getByRole('button', { name: 'Close Reader settings', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close View options', exact: true }).click();
   await expect(page.getByTestId('reader-image-ready')).toBeVisible();
   await expect(canvas(page).getByRole('button', { name: '東京都: untracked', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'image_page_uri' && request.crop === null && request.resourceId === 'image-0').length)).toBe(1);
@@ -787,7 +798,13 @@ for (const width of [1080, 393]) {
 test(`dragged crop recognizes that original area in place without a dialog at ${width}px @reader @ocr`, async ({ page }, testInfo) => {
   await page.setViewportSize({ width, height: 900 });
   await start(page);
-  await page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true }).click();
+  const strip = page.getByTestId('reader-status');
+  if (width >= 900) await strip.getByRole('button', { name: 'Crop: Off', exact: true }).click();
+  else {
+    await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Crop' }).click();
+  }
+  await expect(strip.getByRole('button', { name: 'Crop: On', exact: true })).toBeVisible();
   const image = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
   if (!image) throw new Error('Original image geometry is unavailable');
   await page.mouse.move(image.x + image.width * 0.6, image.y + image.height * 0.6);
@@ -797,7 +814,7 @@ test(`dragged crop recognizes that original area in place without a dialog at ${
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(canvas(page).getByRole('button', { name: '区域: untracked', exact: true })).toBeVisible();
   await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
-  await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(strip.getByRole('button', { name: 'Crop: On', exact: true })).toHaveCount(0);
   const calls = await page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image'));
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ request: { sourceId: 'scan-book', resourceId: 'image-0',
@@ -866,7 +883,7 @@ test('opening an unrecognized page recognizes it in place and a learner stop wai
   await start(page, false, null, false, false, initialTheme, 'untracked', false);
   const working = page.getByTestId('reader-recognizing');
   await expect(working.getByRole('button', { name: 'Recognizing…', exact: true })).toBeVisible();
-  await expect(page.getByTestId('reader-side-panel').getByText('Recognizing…', { exact: true })).toBeVisible();
+  await expect((await openVocabulary(page)).getByText('Recognizing…', { exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await working.getByRole('button', { name: 'Recognizing…', exact: true }).click();
   await page.evaluate(() => { window.__imageOcrControl.hold = false; window.__imageOcrControl.release?.(); });
@@ -909,7 +926,7 @@ test('original image targets open shared Inspector and RTL pairing preserves ori
   await page.getByRole('option', { name: 'Double Page', exact: true }).click();
   await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
   await page.getByRole('combobox', { name: /^Page order:/ }).click();
-  await page.getByRole('option', { name: 'Right to left', exact: true }).click();
+  await page.getByRole('option', { name: 'Pages R→L', exact: true }).click();
   const first = await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox();
   const second = await page.getByRole('img', { name: 'Page 2', exact: true }).boundingBox();
   expect(first).not.toBeNull(); expect(second).not.toBeNull();
@@ -927,7 +944,7 @@ const darkQuartz = () => {
 test('a Double Page spread at Fit Height fits beside the Vocabulary panel with its pages joined @reader', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await start(page, false, null, false, false, darkQuartz());
-  await expect(page.getByTestId('reader-side-panel')).toBeVisible();
+  await openVocabulary(page);
   await expect(page.getByRole('combobox', { name: /^Image fit: Fit Height/ })).toBeVisible();
   await page.getByRole('combobox', { name: /^Page layout:/ }).click();
   await page.getByRole('option', { name: 'Double Page', exact: true }).click();
@@ -953,9 +970,6 @@ test(`recognition that isn't available here is reported in the status strip with
   const notice = page.getByTestId('reader-status-notice');
   await expect(notice.getByRole('alert')).toHaveText('Text recognition isn’t available on this device.');
   await expect(page.getByTestId('reader-recognition-notice')).toHaveCount(0);
-  if (width === 390) await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
-  await expect(page.getByTestId('reader-side-panel').getByText('Text recognition isn’t available on this device.', { exact: true })).toBeVisible();
-  if (width === 390) await page.getByRole('button', { name: 'Close vocabulary', exact: true }).click();
   await notice.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?section=components/);
 });
@@ -992,6 +1006,8 @@ test(`recognized regions are outlined on the page only in developer mode (${deve
   await page.addInitScript(on => localStorage.setItem('mlearn.developerMode', String(on)), developer);
   await start(page, false, null, false, false, darkQuartz());
   const outlines = canvas(page).locator('canvas[data-ocr-debug]');
+  // What recognized the page is a name for developers only.
+  await expect(page.getByText('Fixture on-device provider')).toHaveCount(developer ? 1 : 0);
   if (!developer) { await expect(outlines).toHaveCount(0); return; }
   await expect(outlines.first()).toBeVisible();
   // The outline is painted on its recognized region: the pixel at the region's corner is drawn.
@@ -1381,16 +1397,13 @@ test('source Inspector secondary capture actions remain readable on the media pa
 
 test('publisher concealment changes only its actual pixel region and keyboard reveal preserves original source data @reader', async ({ page }, testInfo) => {
   await start(page);
-  // Byte-exact region comparison: the open Vocabulary panel's live updates
-  // shift page compositing by a few antialiasing levels, unrelated to the source.
-  await page.getByRole('button', { name: 'Hide vocabulary', exact: true }).click();
   const region = page.locator('[data-ocr-reading="reading-0"]');
   const original = await region.screenshot();
   const source = await page.getByRole('img', { name: 'Page 1', exact: true }).getAttribute('src');
   const admitted = await page.evaluate(() => window.__imageReaderRequests.length);
   await (await pageTools(page)).getByRole('button', { name: 'Cover printed readings', exact: true }).click();
-  // Close Reader settings so the compared page has the same layout as the original capture.
-  await page.getByTestId('reader-recognition-panel').getByRole('button', { name: 'Close Reader settings', exact: true }).click();
+  // Close View options so the compared page has the same layout as the original capture.
+  await page.getByTestId('reader-recognition-panel').getByRole('button', { name: 'Close View options', exact: true }).click();
   const reveal = page.getByRole('button', { name: 'Reveal reading annotation', exact: true });
   await expect(reveal).toBeVisible();
   const concealed = await region.screenshot({ path: testInfo.outputPath('publisher-reading-concealed.png') });
@@ -1414,16 +1427,16 @@ test('held image lens samples original pixels, wheel zoom is transient and relea
   const lens = page.getByRole('img', { name: 'Source image magnifier', exact: true });
   await expect(lens).toBeVisible();
   await expect(lens).toHaveAttribute('aria-busy', 'false');
-  await expect(lens).toContainText('2.0×');
+  await expect(lens).toContainText('2.0x');
   await page.screenshot({ path: testInfo.outputPath('native-pixel-source-lens.png') });
   await page.mouse.wheel(0, -10);
   await expect(lens).toHaveAttribute('aria-busy', 'false');
-  await expect(lens).toContainText('2.3×');
+  await expect(lens).toContainText('2.3x');
   await page.keyboard.up('z');
   await expect(lens).toHaveCount(0);
   await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
   await page.keyboard.down('z');
-  await expect(lens).toContainText('2.0×');
+  await expect(lens).toContainText('2.0x');
   await page.keyboard.up('z');
   expect(await page.evaluate(() => window.__imageReaderRequests.some(request =>
     request.type === 'image_page_uri' && request.crop !== null))).toBe(false);
@@ -1464,8 +1477,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
 test(`page word operations reuse shared capture and Inspector and locate the exact original token on ${viewport.name} @reader @inspector @material`, async ({ page }, testInfo) => {
   await page.setViewportSize(viewport);
   await start(page);
-  if (viewport.name === 'narrow') await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
-  const words = page.getByTestId('reader-side-panel');
+  const words = await openVocabulary(page);
   await expect(words.getByRole('button', { name: 'Open saved 東京', exact: true })).toBeVisible();
   if (viewport.name === 'desktop') {
     const source = page.getByRole('document', { name: 'Image pages' });
@@ -1500,5 +1512,190 @@ test(`page word operations reuse shared capture and Inspector and locate the exa
   await expect(original).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(page.getByTestId('reader-position')).toHaveText('1/3');
   await page.screenshot({ path: testInfo.outputPath('source-word-original-location.png') });
+});
+}
+
+async function doublePage(page: Page) {
+  await page.getByRole('combobox', { name: /^Page layout:/ }).click();
+  await page.getByRole('option', { name: 'Double Page', exact: true }).click();
+  await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
+}
+/** Each page on screen, left to right, with its rounded corners (top left, top right, bottom right, bottom left). */
+const sheets = (page: Page) => canvas(page).locator('[data-source-image]').evaluateAll(nodes => nodes.map(node => {
+  const { left, right, top, bottom } = node.getBoundingClientRect();
+  const style = getComputedStyle(node);
+  return { id: node.getAttribute('data-source-image'), left, right, top, bottom,
+    corners: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(value => parseFloat(value) > 0) };
+}).sort((a, b) => a.left - b.left));
+
+for (const fit of ['Fit Height', 'Fit Width']) {
+test(`two ordinary pages are one spread with one outer edge at ${fit} @reader`, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page);
+  await page.getByRole('combobox', { name: /^Image fit:/ }).click();
+  await page.getByRole('option', { name: fit }).click();
+  await doublePage(page);
+  await expect.poll(async () => (await sheets(page)).map(sheet => sheet.corners))
+    .toEqual([[true, false, false, true], [false, true, true, false]]);
+  const [left, right] = await sheets(page);
+  expect(Math.abs(left.right - right.left)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(left.top - right.top) + Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(0.5);
+});
+}
+
+test('a page that is itself a wide picture keeps a small gap to its neighbour @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageWidePage = 1; });
+  await start(page);
+  await doublePage(page);
+  await expect.poll(async () => (await sheets(page)).map(sheet => sheet.corners)).toEqual([[true, true, true, true], [true, true, true, true]]);
+  const [left, right] = await sheets(page);
+  expect(Math.round(right.left - left.right)).toBe(8);
+  expect(Math.abs(left.top - right.top) + Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(0.5);
+});
+
+test('in a right-to-left spread a crop and a word belong to the page under the pointer @reader @ocr @inspector', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page);
+  await page.getByRole('combobox', { name: /^Page order:/ }).click();
+  await page.getByRole('option', { name: 'Pages R→L', exact: true }).click();
+  await doublePage(page);
+  await expect.poll(async () => (await sheets(page)).map(sheet => sheet.id)).toEqual(['image-1', 'image-0']);
+  const [second, first] = await sheets(page);
+  for (const [text, sheet] of [['大阪', second], ['東京', first]] as const) {
+    const word = (await canvas(page).getByRole('button', { name: `${text}: untracked`, exact: true }).boundingBox())!;
+    expect(word.x).toBeGreaterThanOrEqual(sheet.left);
+    expect(word.x + word.width).toBeLessThanOrEqual(sheet.right);
+  }
+  await page.getByTestId('reader-status').getByRole('button', { name: 'Crop: Off', exact: true }).click();
+  const width = second.right - second.left, height = second.bottom - second.top;
+  await page.mouse.move(second.left + width * 0.5, second.top + height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(second.left + width * 0.75, second.top + height * 0.6, { steps: 3 });
+  await page.mouse.up();
+  const cropped = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image')
+    .map(request => (request.request as OcrRequest)).map(({ resourceId, crop }) => ({ resourceId, crop })));
+  await expect.poll(async () => (await cropped()).length).toBe(1);
+  const [{ resourceId, crop }] = await cropped();
+  expect(resourceId).toBe('image-1');
+  expect(crop!.x).toBeCloseTo(0.5, 1); expect(crop!.width).toBeCloseTo(0.25, 1);
+  expect(crop!.y).toBeCloseTo(0.5, 1); expect(crop!.height).toBeCloseTo(0.1, 1);
+});
+
+test('a wide Reader opens with its pages, without Vocabulary, and keeps the pages closed once the learner closed them @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page);
+  await expect(page.getByTestId('reader-page-rail')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show vocabulary', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide page rail', exact: true }).click();
+  await expect(page.getByTestId('reader-page-rail')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  await expect(page.getByTestId('reader-page-rail')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show page rail', exact: true }).click();
+  await page.reload();
+  await expect(page.getByTestId('reader-image-ready')).toBeVisible();
+  await expect(page.getByTestId('reader-page-rail')).toBeVisible();
+});
+
+test('each page of a spread says in its outer lower corner whether it is being recognized or waits @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0', 'image-1']; window.__imageOcrInitial = { hold: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await doublePage(page);
+  const working = page.getByTestId('reader-recognizing'), waiting = page.getByTestId('reader-recognition-pending');
+  await expect(working).toContainText('Recognizing…');
+  await expect(waiting).toContainText('Pending…');
+  await expect(page.getByTestId('reader-status-text')).toHaveText('Processing 1/2');
+  const [left, right] = await sheets(page);
+  const [first, second] = [(await working.boundingBox())!, (await waiting.boundingBox())!];
+  expect(first.x - left.left).toBeGreaterThanOrEqual(0); expect(first.x - left.left).toBeLessThan(32);
+  expect(right.right - second.x - second.width).toBeGreaterThanOrEqual(0); expect(right.right - second.x - second.width).toBeLessThan(32);
+  expect(Math.abs(first.y + first.height - second.y - second.height)).toBeLessThanOrEqual(1);
+});
+
+test('missing text recognition is said once, also beside an open Vocabulary @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageProviders = []; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await openVocabulary(page);
+  await expect(page.getByText('Text recognition isn’t available on this device.', { exact: true })).toHaveCount(1);
+});
+
+test('the narrow strip shows all of its controls while a page is recognized @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageOcrInitial = { hold: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  const strip = page.getByTestId('reader-status');
+  const state = strip.getByTestId('reader-status-text');
+  await expect(state).toHaveText('Processing 1/1');
+  const edge = (await state.boundingBox())!.x;
+  for (const control of await strip.locator('button,[role="button"],[role="combobox"]').all()) {
+    const box = (await control.boundingBox())!;
+    expect(box.x + box.width, await control.getAttribute('aria-label') ?? '').toBeLessThanOrEqual(edge);
+  }
+  await page.getByRole('button', { name: 'More reader controls', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Crop' })).toBeVisible();
+});
+
+test('the rail keeps the pictures of the pages around the open one after a turn @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageWindowSize = 1; });
+  await start(page);
+  const pictures = page.getByTestId('reader-page-rail').locator('img');
+  await expect(pictures).toHaveCount(3);
+  for (const [name, position] of [['Next page', '2/3'], ['Next page', '3/3'], ['Previous page', '2/3']]) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByTestId('reader-position')).toHaveText(position);
+    await expect(pictures).toHaveCount(3);
+  }
+});
+
+test('a turn away from a page being recognized takes its state along @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0', 'image-1']; window.__imageOcrInitial = { hold: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await expect(page.getByTestId('reader-recognizing')).toBeVisible();
+  // The recognizer has not let go of the first page yet, so the second one waits.
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('2/3');
+  await expect(page.getByTestId('reader-recognition-pending')).toHaveCount(1);
+  await expect(page.getByTestId('reader-recognizing')).toHaveCount(0);
+  await expect(page.getByTestId('reader-status-text')).toHaveText('Processing 1/1');
+});
+
+test('a turn starts recognition of the new page, not of the one just left again @reader @ocr', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageUnsaved = ['image-0', 'image-1']; window.__imageOcrInitial = { hold: true, yields: true }; });
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await page.evaluate(() => window.__imageOcrControl.entered);
+  await page.getByRole('button', { name: 'Next page', exact: true }).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('2/3');
+  const started = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image')
+    .map(request => (request.request as OcrRequest).resourceId));
+  await expect.poll(async () => (await started()).at(-1)).toBe('image-1');
+  expect(await started()).toEqual(['image-0', 'image-1']);
+  await expect(page.getByTestId('reader-recognizing')).toBeVisible();
+});
+
+for (const wide of [false, true]) {
+test(`a ${wide ? 'wide' : 'upright'} page and its state stay whole inside a phone window @reader @ocr`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(wide => {
+    if (wide) window.__imageWidePage = 0;
+    window.__imageUnsaved = ['image-0']; window.__imageOcrInitial = { hold: true };
+  }, wide);
+  await start(page, false, null, false, false, initialTheme, 'untracked', false);
+  await expect(page.getByTestId('reader-recognizing')).toBeVisible();
+  const area = (await page.getByTestId('reader-canvas').boundingBox())!;
+  const inside = (box: { x: number; y: number; width: number; height: number }) => box.x >= area.x - 0.5 && box.y >= area.y - 0.5
+    && box.x + box.width <= area.x + area.width + 0.5 && box.y + box.height <= area.y + area.height + 0.5;
+  await expect.poll(async () => inside((await page.getByRole('img', { name: 'Page 1', exact: true }).boundingBox())!)).toBe(true);
+  // The state is wholly on the page or wholly below it, never across its edge.
+  await expect.poll(async () => {
+    const [sheet] = await sheets(page);
+    const state = (await page.getByTestId('reader-recognizing').boundingBox())!;
+    return inside(state) && (state.y >= sheet.bottom || state.y + state.height <= sheet.bottom);
+  }).toBe(true);
 });
 }

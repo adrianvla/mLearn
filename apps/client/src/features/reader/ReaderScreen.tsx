@@ -13,12 +13,12 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import type { InspectionMode } from '@mlearn/ui/inline-word';
-import { SourcePreview, type SourceThumbnail } from '@mlearn/ui/source-preview';
+import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
-import { useDeveloperMode } from '../../bootstrap/developerMode';
+import { useDeveloperMode, usePageRail } from '../../bootstrap/presentationPreferences';
 import { Inspector, type Inspection } from '../inspector';
 import { lookUpScene, passageScene, regionScene, useMeetings } from '../meeting';
-import { blockPosition, documentAnchor } from './documentFlow';
+import { blockKey, blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
 import { useImageReader } from './useImageReader';
@@ -30,7 +30,8 @@ import { ImagePageTools, ReaderAppearancePanel, ReaderCapsule, ReaderOptionsPane
 import { ImageLayoutControls } from './ImageReaderControls';
 import { VocabularyPanel, documentWords, imageWords } from './VocabularyPanel';
 import { notices } from './readerNotice';
-import { divider, surface } from '@mlearn/ui/surface';
+import { PageRail, type RailEntry } from './PageRail';
+import { surface } from '@mlearn/ui/surface';
 
 export function ReaderScreen() {
     const host = useRuntime();
@@ -77,8 +78,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const [departing, setDeparting] = useState(false);
     const departure = useRef<object | null>(null);
     const [thumbnails, setThumbnails] = useState<Record<string, SourceThumbnail>>({});
-    const [panel, setPanel] = useState<ReaderPanel | null>(wide ? 'vocabulary' : null);
-    const [railOpen, setRailOpen] = useState(wide);
+    const [panel, setPanel] = useState<ReaderPanel | null>(null);
+    const [railOpen, setRailOpen] = usePageRail();
     const [narrowRailOpen, setNarrowRailOpen] = useState(false);
     const [navigationFailed, setNavigationFailed] = useState(false);
     const [cropMode, setCropMode] = useState(false);
@@ -96,14 +97,15 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const sourceIdentity = JSON.stringify([id, source?.contentRevision, source?.parserRevision,
         source?.packageId, source?.packageVersion, reader.window?.blocks.map(block => [block.resource, block.id])]);
     useEffect(() => { setInspection(null); }, [sourceIdentity, reader.pending]);
-    useEffect(() => { setThumbnails({}); }, [sourceIdentity]);
-    useEffect(() => { setHovered(new Set()); setRecognized(new Set()); }, [id, source?.contentRevision]);
+    useEffect(() => { setHovered(new Set()); setRecognized(new Set()); setRailResources(new Map()); }, [id, source?.contentRevision]);
     const current = useRef(sourceIdentity); current.current = sourceIdentity;
     const sourceWindow = reader.window;
     const visibleBlock = Math.max(0, sourceWindow?.blocks.findIndex(block =>
         block.resource === reader.position?.resource && block.id === reader.position.blockId) ?? 0);
     const currentBlock = sourceWindow?.blocks[visibleBlock];
     const imageMode = reader.imageMode;
+    // A text shows pictures of its loaded window only; page images keep theirs while the pages turn.
+    useEffect(() => { setThumbnails({}); }, [imageMode ? JSON.stringify([id, source?.contentRevision]) : sourceIdentity]);
     const pageIndex = currentBlock?.page
         ?? (reader.returned?.locator.kind === 'image' ? reader.returned.locator.pageIndex ?? 0 : 0);
     const imageReader = useImageReader(host.available ? host : null, source, pageIndex,
@@ -111,6 +113,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         reader.languages.some(plugin => plugin.id === source?.packageId && plugin.capabilities.includes('image.ocr.postprocess.v1')),
         reader.navigate);
     const showRail = wide ? railOpen : narrowRailOpen;
+    /** Which resource each page near the open spread shows. */
+    const [railResources, setRailResources] = useState<ReadonlyMap<number, string>>(new Map());
     // A page-image rail lists every page of the source, not only the bounded window around
     // the reading position, so any page (and the whole visible spread) is one press away.
     const railPages = useMemo(() => {
@@ -118,25 +122,39 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         const known = new Map<number, { readonly resourceId: string; readonly alt: string }>();
         for (const block of sourceWindow.blocks)
             if (block.page !== null && block.image) known.set(block.page, { resourceId: block.image.resourceId, alt: block.image.alt });
+        for (const [page, resourceId] of railResources) if (!known.has(page)) known.set(page, { resourceId, alt: '' });
         for (const item of imageReader.pages)
             if (!known.has(item.descriptor.pageIndex)) known.set(item.descriptor.pageIndex, { resourceId: item.descriptor.resourceId, alt: '' });
         return Array.from({ length: sourceWindow.source.totalPages }, (_, page) => ({ page, image: known.get(page) ?? null }));
-    }, [imageMode, sourceWindow, imageReader.pages]);
+    }, [imageMode, sourceWindow, imageReader.pages, railResources]);
     const optionsToggle = useRef<View>(null);
-    const known = useRef({ thumbnails, recognized, spread: imageReader.indices });
-    known.current = { thumbnails, recognized, spread: imageReader.indices };
+    const known = useRef({ thumbnails, recognized, railResources });
+    known.current = { thumbnails, recognized, railResources };
+    const totalPages = source?.totalPages ?? 0;
+    const [firstOpen, lastOpen] = [imageReader.indices[0], imageReader.indices[imageReader.indices.length - 1]];
+    // The rail pictures the pages around the open spread, on both sides of it, and lets go of the others.
     useEffect(() => {
-        if (!imageMode || !showRail || !sourceWindow || !host.available || !imageReader.indices.length) return;
-        const sourceId = sourceWindow.source.id;
+        if (!imageMode || !showRail || !source || !host.available || firstOpen === undefined) return;
+        const sourceId = source.id;
+        const near = (page: number) => page >= firstOpen - 4 && page <= lastOpen + 6;
+        const far = new Set([...known.current.railResources].filter(([page]) => !near(page)).map(([, resourceId]) => resourceId));
+        if (far.size) {
+            setRailResources(previous => new Map([...previous].filter(([page]) => near(page))));
+            setThumbnails(previous => Object.fromEntries(Object.entries(previous).filter(([resourceId]) => !far.has(resourceId))));
+        }
+        const wanted = Array.from({ length: totalPages }, (_, page) => page).filter(near);
         let live = true;
         void (async () => {
-            for (const block of sourceWindow.blocks) {
-                const resourceId = block.image?.resourceId;
-                // The visible spread publishes its own thumbnails and recognition.
-                if (!live || !resourceId || block.page !== null && known.current.spread.includes(block.page)) continue;
+            for (const page of [...wanted.filter(page => page >= firstOpen), ...wanted.filter(page => page < firstOpen).reverse()]) {
+                if (!live) return;
                 // A page whose pixels or saved text cannot be read keeps its
                 // numbered placeholder; opening the page reports the failure.
                 try {
+                    const resourceId = known.current.railResources.get(page) ?? (await host.client.imagePage(sourceId, page)).resourceId;
+                    if (!live) return;
+                    if (!known.current.railResources.has(page)) setRailResources(previous => new Map([...previous, [page, resourceId]]));
+                    // The open spread publishes its own pictures and recognition.
+                    if (page >= firstOpen && page <= lastOpen) continue;
                     if (!known.current.thumbnails[resourceId]) {
                         const uri = await imageReader.displayImage(resourceId, () => live);
                         const size = await new Promise<{ width: number; height: number }>((resolve, reject) =>
@@ -151,7 +169,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             }
         })();
         return () => { live = false; };
-    }, [imageMode, showRail, sourceIdentity, imageReader.indices.length > 0]);
+    }, [imageMode, showRail, source?.id, source?.contentRevision, totalPages, firstOpen, lastOpen]);
     const imageRevision = JSON.stringify(imageReader.pages.map(item => [item.descriptor.resourceId, item.page?.ocrRevision]));
     useEffect(() => { setImageView(null); }, [id, materialId, reviewSessionId, reviewEncounterId]);
     useEffect(() => { setInspection(null); setCropMode(false); setMagnifier(false); setHighlighted(null); }, [imageRevision]);
@@ -257,7 +275,6 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
             ready={!analyzing && !reader.pending && !imageReader.pending}
             status={imageMode && imageReader.recognition === 'working' && !words.length ? 'Recognizing…'
-                : recognitionSetup && !words.length ? recognitionSetup.message
                 : analyzing && !words.length ? 'Looking up words…'
                 // A failed lookup is never an empty page: the panel names it, the strip offers Retry.
                 : !imageMode && reader.analysisError ? languageUpdated ? notices.languageUpdated.message : notices.lookupFailed.message
@@ -326,15 +343,19 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
             else if (imageReader.settings) void imageReader.changeSettings({ showOverlay: !imageReader.settings.showOverlay });
         },
     };
+    const crop = imageMode ? { active: cropMode, disabled: toolsDisabled || !imageReader.provider,
+        reason: toolsDisabled || imageReader.provider ? null : (recognitionSetup ?? notices.recognitionUnavailable).message, onToggle: () => {
+            setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
+        } } : null;
     const toolbar = {
-        title, position, imageMode, wide, roomy, optionsRef: optionsToggle, annotations: readingAnnotations,
+        crop, title, position, imageMode, wide, roomy, optionsRef: optionsToggle, annotations: readingAnnotations,
         leadingInset: Math.max(windowControls, theme.spacing.small),
         railOpen: showRail, panelOpen: panel === 'vocabulary', appearanceOpen: panel === 'appearance', optionsOpen: panel === 'options',
         disabled: !source || reader.pending, homeDisabled: departing,
         writingMode: source?.appearance.writingMode ?? 'auto', imageReader: imageMode ? imageReader : null,
         previousDisabled: imageMode ? imageNavigationDisabled('previous') : reader.pending || !previous,
         nextDisabled: imageMode ? imageNavigationDisabled('next') : reader.pending || !next,
-        onRail: () => { if (wide) setRailOpen(value => !value); else { setPanel(null); setNarrowRailOpen(value => !value); } },
+        onRail: () => { if (wide) setRailOpen(!railOpen); else { setPanel(null); setNarrowRailOpen(value => !value); } },
         onHome: () => router.dismissTo('/'),
         onWritingMode: (writingMode: DocumentAppearance['writingMode']) => changeAppearance({ writingMode }),
         onAppearance: () => { setNarrowRailOpen(false); togglePanel('appearance'); },
@@ -344,15 +365,27 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         onPrevious: () => { setInspection(null); if (imageMode) void imageReader.go('previous'); else if (previous) void reader.navigate(previous); },
         onNext: () => { setInspection(null); if (imageMode) void imageReader.go('next'); else if (next) void reader.navigate(next); },
     };
+    // Of a text, everything in view is open, as both pages of a spread are.
+    const inView = new Set(reader.inView.length ? reader.inView.map(passage => blockKey(passage.resource, passage.blockId))
+        : currentBlock ? [blockKey(currentBlock.resource, currentBlock.id)] : []);
+    const railEntries: readonly RailEntry[] = !sourceWindow ? [] : imageMode ? railPages.map(({ page, image }) => ({
+        key: String(page), text: image?.alt ?? '', thumbnail: image ? thumbnails[image.resourceId] : undefined, page,
+        open: imageReader.indices.includes(page), recognized: !!image && recognized.has(image.resourceId),
+        onPress: () => { setNarrowRailOpen(false); setInspection(null); void imageReader.turnTo(page); },
+    })) : sourceWindow.blocks.map((block, index) => ({
+        key: blockKey(block.resource, block.id), ordinal: sourceWindow.firstOrdinal + index, page: block.page,
+        text: block.image ? block.image.alt : block.text || 'No text',
+        thumbnail: block.image ? thumbnails[block.image.resourceId] : undefined, open: inView.has(blockKey(block.resource, block.id)),
+        onPress: () => { setNarrowRailOpen(false); void reader.navigate(blockPosition(sourceWindow.source, block)); },
+    }));
     const statusStrip = {
         position, status, inspectionMode, onInspectionMode: setInspectionMode, compact: !wide,
         pageTurns: wide ? null : { unit: imageMode ? 'page' as const : 'passage' as const, opening: toolbar.disabled,
             previousDisabled: toolbar.previousDisabled, nextDisabled: toolbar.nextDisabled, onPrevious: toolbar.onPrevious, onNext: toolbar.onNext },
         annotations: readingAnnotations.on, onAnnotations: readingAnnotations.onToggle,
-        crop: imageMode ? { active: cropMode, disabled: toolsDisabled || !imageReader.provider,
-            reason: toolsDisabled || imageReader.provider ? null : (recognitionSetup ?? notices.recognitionUnavailable).message, onToggle: () => {
-            setInspection(null); setMagnifier(false); if (!cropMode) revealPage(); setCropMode(!cropMode);
-        } } : null,
+        crop,
+        options: imageMode ? { ref: optionsToggle, open: panel === 'options', disabled: toolbar.disabled, onToggle: toolbar.onOptions } : null,
+        engine: developerMode && imageMode ? [...new Set(imageReader.pages.flatMap(item => item.page ? [item.page.provider.label] : []))].join(' · ') || null : null,
         controlsDisabled, notice: strip,
     };
     return <TextColoringScope packageId={source?.packageId}>
@@ -360,34 +393,13 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         {touch ? <View style={styles.touchTitle}><Text variant="detail" tone={imageMode ? 'media' : 'content'} muted numberOfLines={1}
             accessibilityRole="header" testID="reader-title">{title}</Text></View> : <ReaderToolbar {...toolbar} />}
         <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
-            {showRail && sourceWindow ? <ScrollView style={[styles.rail, !wide && styles.overlayRail]}
-                contentContainerStyle={[styles.railContent, touch && { paddingBottom: clearance }]} testID="reader-page-rail">
-                {imageMode ? railPages.map(({ page, image }) => <SourcePreview key={page}
-                    text={image?.alt || 'Page image'}
-                    thumbnail={image ? thumbnails[image.resourceId] : undefined}
-                    page={page} selected={imageReader.indices.includes(page)}
-                    marked={!!image && recognized.has(image.resourceId)}
-                    disabled={reader.pending || imageReader.pending} onPress={() => {
-                        if (!wide) setNarrowRailOpen(false);
-                        setInspection(null);
-                        void imageReader.turnTo(page);
-                    }} />)
-                : sourceWindow.blocks.map((block, index) => <SourcePreview key={JSON.stringify([block.resource, block.id])}
-                    ordinal={sourceWindow.firstOrdinal + index}
-                    text={block.image ? block.image.alt || 'Page image' : block.text || 'No text'}
-                    thumbnail={block.image ? thumbnails[block.image.resourceId] : undefined}
-                    page={block.page}
-                    selected={reader.position?.resource === block.resource && reader.position.blockId === block.id}
-                    disabled={reader.pending} onPress={() => {
-                        if (!wide) setNarrowRailOpen(false);
-                        void reader.navigate(blockPosition(sourceWindow.source, block));
-                    }} />)}
-            </ScrollView> : null}
+            {showRail && sourceWindow ? <PageRail entries={railEntries} docked={wide} clearance={touch ? clearance : 0}
+                disabled={reader.pending || imageMode && imageReader.pending} /> : null}
             <View style={styles.canvas} testID="reader-canvas">
                 {sourceWindow && focused && imageMode && imageReader.settings ? <ImageViewport source={sourceWindow.source}
                     pages={imageReader.pages} settings={imageReader.settings} returned={highlighted ?? reader.returned} cropMode={cropMode}
                     magnifier={magnifier} inspectionMode={inspectionMode}
-                    recognizing={imageReader.recognition === 'working'} notice={recognitionNotice} debug={developerMode} onCancelRecognition={imageReader.stop}
+                    recognizing={imageReader.working} waiting={imageReader.waiting} inset={wide ? theme.spacing.medium : 0} notice={recognitionNotice} debug={developerMode} onCancelRecognition={imageReader.stop}
                     onRetry={imageReader.retry}
                     onDismissInspection={() => setInspection(null)}
                     onThumbnail={(resourceId, thumbnail) => setThumbnails(previous => previous[resourceId]?.uri === thumbnail.uri
@@ -452,9 +464,6 @@ const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,
         ...surface(theme, 'pane') }),
     workspace: { flex: 1, width: '100%', minWidth: 0, minHeight: 0, flexDirection: 'row', overflow: 'hidden' },
-    rail: { width: 160, flexGrow: 0, flexShrink: 0, ...divider(theme, 'right') },
-    railContent: { padding: theme.spacing.small, gap: theme.spacing.small },
-    overlayRail: { position: 'absolute', top: 0, left: 0, bottom: 0, zIndex: 1, ...surface(theme, 'bar', { edges: ['right'] }) },
     canvas: { flexGrow: 1, flexShrink: 1, flexBasis: 0, width: 0, minWidth: 0, minHeight: 0, position: 'relative', overflow: 'hidden' },
     empty: { flex: 1, padding: theme.spacing.large, gap: theme.spacing.small },
     // The side panel sits on the window's base material, below its cards.

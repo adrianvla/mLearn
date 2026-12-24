@@ -55,7 +55,7 @@ const styles = StyleSheet.create(theme => ({
   counterMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     ...surface(theme, 'popover', { layer: 'backdrop', fill: 'dense' }) },
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
-    width: 8, height: 8, ...indicator(theme, 'info', { round: true }) },
+    width: 8, height: 8, ...indicator(theme, 'accent', { round: true }) },
   selected: surface(theme, 'card', { state: 'selected' }),
   hover: surface(theme, 'card', { state: 'hover' }),
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',

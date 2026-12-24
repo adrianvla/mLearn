@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { useDOMImperativeHandle, type DOMImperativeFactory, type DOMProps } from 'expo/dom';
 import type { ImageReaderSettings, OcrAnalysisBatch, OcrPage, OcrRect, OcrRegion } from '@mlearn/contracts';
 import { DocumentImageLens, DocumentReadingCover, DocumentWord, InlineWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
-import { imageCrop, imageFrame } from './imageFlow';
+import { imageCrop, layoutSpread } from './imageFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 
 export type ImageCanvasRef = { measure: DOMImperativeFactory[string]; restoreFocus: () => void };
@@ -13,9 +13,11 @@ export type ImageCanvasPage = { readonly resourceId: string; readonly index: num
 export type ImageSelection = { readonly resourceId: string; readonly ocrRevision: number; readonly regionId: string;
     readonly start: number; readonly end: number };
 type Display = InlineDocumentFlow & { readonly background: string; readonly fontFamily: string; readonly pageRadius: number;
+    /** Free space between the pages and the edge of the canvas. */
+    readonly inset: number;
     readonly lens: Parameters<typeof DocumentImageLens>[0]['display'];
     /** Developer mode: recognized regions are outlined and numbered on the page. */
-    readonly debug: { readonly outline: string; readonly label: string } | null };
+    readonly debug: { readonly outlines: readonly string[]; readonly label: string } | null };
 type Natural = { readonly width: number; readonly height: number };
 /** The spread on screen: it stays until every page of its successor is decoded. */
 type Shown = { readonly key: string; readonly pages: readonly ImageCanvasPage[];
@@ -159,21 +161,14 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
             clipPath: `polygon(0 0,${width}px 0,${endX}px ${endY}px,0 ${height}px)` } };
     }
     const ordered = settings.direction === 'rtl' ? [...visiblePages].reverse() : visiblePages;
-    const gap = settings.collate ? 0 : 8;
-    const availableWidth = Math.max(1, (size.width - gap * Math.max(0, visiblePages.length - 1)) / Math.max(1, visiblePages.length));
     const natural = (page: ImageCanvasPage) => shown.natural[page.resourceId] ?? { width: 1, height: 1 };
-    // A spread is read as one picture: unless the learner fits to width, both pages share one
-    // height that keeps the whole spread inside the canvas, joined at the gutter.
-    const spreadAspect = ordered.reduce((total, page) => total + natural(page).width / natural(page).height, 0);
-    const spreadHeight = ordered.length > 1 && settings.fit !== 'width'
-        ? Math.max(1, Math.min(size.height, (size.width - gap * (ordered.length - 1)) / spreadAspect)) : null;
-    const frames = ordered.map(page => {
-        const dimensions = natural(page);
-        const frame = spreadHeight === null ? imageFrame(dimensions.width, dimensions.height,
-            { x: 0, y: 0, width: availableWidth, height: Math.max(1, size.height) }, settings.fit)
-            : { x: 0, y: (size.height - spreadHeight) / 2, width: spreadHeight * dimensions.width / dimensions.height, height: spreadHeight };
-        return { page, frame };
-    });
+    const spread = layoutSpread(ordered.map(natural), size, settings.fit, display.inset);
+    /** Joined pages are round only at the outer edge they share. */
+    const corners = (index: number) => {
+        const start = !spread.joined || index === 0 ? display.pageRadius : 0;
+        const end = !spread.joined || index === ordered.length - 1 ? display.pageRadius : 0;
+        return `${start}px ${end}px ${end}px ${start}px`;
+    };
     return <div ref={root} role="document" aria-label="Image pages" tabIndex={0}
         onKeyDown={event => {
             if (event.target instanceof Element && event.target.closest('button,input,select,textarea')) return;
@@ -183,14 +178,12 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
         }}
         style={{ position: 'absolute', inset: 0, overflow: 'auto', background: display.background,
             color: display.color, fontFamily: display.fontFamily, overscrollBehavior: 'contain' }}>
-        <div style={{ display: 'flex', minWidth: '100%', minHeight: '100%', width: 'max-content', alignItems: 'flex-start',
-            justifyContent: 'center', gap }}>
-            {frames.map(({ page, frame }) => <div key={page.resourceId}
-                style={{ position: 'relative', flex: 'none', width: spreadHeight === null ? Math.max(availableWidth, frame.width) : frame.width,
-                    height: Math.max(size.height, frame.height) }}>
-                <div data-source-image={page.resourceId}
+        <div style={{ position: 'relative', width: spread.width, height: spread.height }}>
+            {ordered.map((page, index) => {
+                const frame = spread.frames[index];
+                return <div key={page.resourceId} data-source-image={page.resourceId}
                     style={{ position: 'absolute', left: frame.x, top: frame.y, width: frame.width, height: frame.height,
-                    overflow: 'hidden', borderRadius: display.pageRadius, touchAction: cropMode ? 'none' : 'auto', cursor: cropMode ? 'crosshair' : 'auto',
+                    overflow: 'hidden', borderRadius: corners(index), touchAction: cropMode ? 'none' : 'auto', cursor: cropMode ? 'crosshair' : 'auto',
                     pointerEvents: current ? 'auto' : 'none' }}
                     onPointerDown={event => {
                         if (!cropMode || event.button !== 0) return;
@@ -273,8 +266,8 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                         width: `${crop.rect.width * 100}%`, height: `${crop.rect.height * 100}%`,
                         boxSizing: 'border-box', border: `2px solid ${display.selectionColor}`, background: 'rgba(255,255,255,0.15)',
                     }} /> : null}
-                </div>
-            </div>)}
+                </div>;
+            })}
         </div>
         <DocumentImageLens viewport={root} images={images.current} identity={pixelKey} enabled={magnifier} disabled={cropMode}
             display={display.lens}
@@ -299,22 +292,24 @@ function RegionOutlines({ regions, width, height, colors, fontFamily }: {
         node.width = Math.round(width * scale); node.height = Math.round(height * scale);
         context.setTransform(scale, 0, 0, scale, 0, 0);
         context.font = `600 11px ${fontFamily}`;
-        regions.forEach((region, index) => {
+        let blocks = 0;
+        for (const region of regions) {
+            const ink = colors.outlines[Math.max(0, region.readingOf ? blocks - 1 : blocks) % colors.outlines.length];
             const { topLeft, topRight, bottomRight, bottomLeft } = region.quad;
             const corners = [topLeft, topRight, bottomRight, bottomLeft].map(point => ({ x: point.x * width, y: point.y * height }));
             context.setLineDash(region.readingOf ? [2, 2] : [5, 3]);
-            context.lineWidth = 1.5; context.strokeStyle = colors.outline;
+            context.lineWidth = 1.5; context.strokeStyle = ink;
             context.beginPath();
             corners.forEach((point, corner) => corner ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y));
             context.closePath(); context.stroke();
-            if (region.readingOf) return;
-            const label = `Z${index}`;
-            const y = Math.max(12, corners[0].y - 4);
-            context.setLineDash([]); context.lineWidth = 3; context.strokeStyle = colors.label;
-            context.strokeText(label, corners[0].x, y);
-            context.fillStyle = colors.outline; context.fillText(label, corners[0].x, y);
-        });
-    }, [regions, width, height, colors.outline, colors.label, fontFamily]);
+            if (region.readingOf) continue;
+            const label = `Z${blocks++}`;
+            const tag = { width: context.measureText(label).width + 8, height: 16 };
+            const y = Math.max(0, corners[0].y - tag.height);
+            context.fillStyle = ink; context.fillRect(corners[0].x, y, tag.width, tag.height);
+            context.fillStyle = colors.label; context.fillText(label, corners[0].x + 4, y + 12);
+        }
+    }, [regions, width, height, colors, fontFamily]);
     return <canvas ref={canvas} aria-hidden="true" data-ocr-debug={regions.length}
         style={{ position: 'absolute', left: 0, top: 0, width, height, pointerEvents: 'none' }} />;
 }

@@ -213,7 +213,7 @@ test(`a failed lookup stays one line of the status strip and the Vocabulary pane
   // The strip does not grow over the page: the canvas ends where the strip begins.
   const area = (await page.getByTestId('reader-canvas').boundingBox())!;
   expect(area.y + area.height).toBeLessThanOrEqual(strip.y + 1);
-  if (width === 390) await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
+  await page.getByRole('button', { name: 'Show vocabulary', exact: true }).click();
   await expect(page.getByTestId('reader-side-panel').getByText('Words on this page couldn’t be looked up.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('reader-side-panel').getByText('No words here yet.', { exact: true })).toHaveCount(0);
   await expect(notice.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
@@ -242,7 +242,7 @@ test('the narrow Reader toolbar is one row with the full title and every control
   }
   await page.getByTestId('reader-toolbar').getByRole('button', { name: 'More reader controls', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Page rail' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Reader settings' }).click();
+  await page.getByRole('menuitem', { name: 'View options' }).click();
   await expect(page.getByTestId('reader-options-panel')).toBeVisible();
 });
 
@@ -354,11 +354,11 @@ test('narrow Reader reflows without losing the original source location or hidin
   await page.getByRole('menuitem', { name: 'Horizontal text' }).click();
   await expect(page.getByRole('document', { name: 'Document text' }).locator('section').first()).toHaveCSS('writing-mode', 'horizontal-tb');
   await more.click();
-  await page.getByRole('menuitem', { name: 'Appearance' }).click();
+  await page.getByRole('menuitem', { name: 'Themes & Settings' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('reader-appearance-narrow.png') });
   await page.getByRole('button', { name: 'Larger text', exact: true }).click();
-  await page.getByRole('button', { name: 'Close Appearance', exact: true }).click();
+  await page.getByRole('button', { name: 'Close Themes & Settings', exact: true }).click();
   await expect(page.getByTestId('reader-position')).toHaveText('2/4');
   await expect(page.getByTestId('reader-title')).toBeInViewport();
   await expect(page.getByTestId('reader-title')).toHaveText('Mixed source.epub');
