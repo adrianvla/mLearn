@@ -50,10 +50,12 @@ function Stat({ value, label }: { readonly value: string; readonly label: string
   </View>;
 }
 
-export function ProgressView({ client, language, compact, onReview }: {
+export function ProgressView({ client, language, compact, onReview, onClearSearch }: {
   readonly client: RuntimeClient;
   /** Where answers come from, offered while there are none. */
   readonly onReview: () => void;
+  /** Takes back what narrows the words outside this view, so that all answers show again. */
+  readonly onClearSearch: () => void;
   readonly language: ProgressLanguage | null;
   readonly compact: boolean;
 }) {
@@ -110,7 +112,11 @@ export function ProgressView({ client, language, compact, onReview }: {
         </View>
       </View>)}
       {!page.items.length ? <View style={styles.notice}>
-        {language && (language.narrowed || capability) ? <Text>No answers match this view.</Text> : <Row>
+        {language && (language.narrowed || capability) ? <Row>
+          <Text>No answers match this view.</Text>
+          <Button label="Show all answers" size="compact" variant="secondary"
+            onPress={() => { setAfter(null); setCapability(''); if (language.narrowed) onClearSearch(); }} />
+        </Row> : <Row>
           <Text>No answers yet.</Text>
           <Button label="Start Review" size="compact" variant="secondary" onPress={onReview} />
         </Row>}

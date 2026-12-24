@@ -330,8 +330,8 @@ export function KnowledgeScreen() {
   </>}>
     {!host.available ? <View style={styles.notice}><Text accessibilityRole="alert">{host.reason}</Text></View>
     : progress ? <>{bodyControls}
-      {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} />
-        : page && description ? <ProgressView client={host.client} compact={compact} onReview={openReview}
+      {everyLanguage || languagesLoaded && !packageId ? <ProgressView client={host.client} compact={compact} language={null} onReview={openReview} onClearSearch={clearSearch} />
+        : page && description ? <ProgressView client={host.client} compact={compact} onReview={openReview} onClearSearch={clearSearch}
           language={{ query: collectionQuery, narrowed, capabilities: description.abilities }} />
         : <>{collectionError ?? (pending || !currentResult ? <View style={styles.notice}><Text>Loading progress…</Text></View> : null)}
           {preparationNotice}</>}

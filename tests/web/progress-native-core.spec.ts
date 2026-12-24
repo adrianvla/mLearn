@@ -1,6 +1,8 @@
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { emptyMaterial } from '../../apps/client/src/features/material/content';
 import { expect, installPackage, test } from './journeys/fixture';
+import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
+import { englishCatalog } from './native-profiles';
 
 // Real Rust runtime and SQLite profile: 24 answered practice sessions, one a month in 2021-2022.
 test('Progress lists every answer page by page @knowledge', async ({ page, nativeCore }) => {
@@ -64,6 +66,22 @@ test('Progress without an answer leads to Review @knowledge @review', async ({ p
   await expect(page.getByText('No answers yet.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Start Review', exact: true }).click();
   await expect(page).toHaveURL(/\/review/);
+});
+
+test('a Progress view narrowed to a skill without answers leads back to all answers @knowledge', async ({ page }, info) => {
+  test.setTimeout(300_000);
+  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('progress-skill-profile'), template: englishCatalog() });
+  try {
+    await attachRuntimeBrowserQa(page, backend.url);
+    await page.goto('/knowledge?packageId=org.mlearn.english&view=progress');
+    await expect(page.getByText('No answers yet.', { exact: true })).toBeVisible();
+    await page.getByRole('combobox', { name: /^Progress skill/ }).click();
+    await page.getByRole('option').nth(1).click();
+    await expect(page.getByText('No answers match this view.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Show all answers', exact: true }).click();
+    await expect(page.getByText('No answers yet.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Review', exact: true })).toBeVisible();
+  } finally { await backend.close(); }
 });
 
 test('Storage lists budgeted categories and never offers to shorten the history @settings', async ({ page, nativeCore }) => {
