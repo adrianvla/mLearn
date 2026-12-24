@@ -4,6 +4,7 @@ import path from 'path';
 import * as tar from 'tar';
 import { getUserDataPath } from '../utils/platform';
 import { downloadFileWithProgress, type ProgressCallback } from '../utils/downloadManager';
+import { isLanguageMetadataFileName } from '../utils/languageCode';
 import type {
   LanguageDataAsset,
   LanguageDataBundle,
@@ -291,9 +292,7 @@ function shouldVerifyExistingChecksum(asset: LanguageDataAsset): boolean {
 }
 
 function isLanguageMetadataAsset(asset: LanguageDataAsset): boolean {
-  return asset.path.startsWith('languages/')
-    && asset.path.endsWith('.json')
-    && !asset.path.endsWith('.freq.json');
+  return asset.path.startsWith('languages/') && isLanguageMetadataFileName(path.basename(asset.path));
 }
 
 function readInstalledLanguageMetadataVersion(asset: LanguageDataAsset, filePath: string): string | undefined {
