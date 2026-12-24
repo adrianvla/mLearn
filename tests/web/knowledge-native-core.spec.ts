@@ -166,7 +166,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await inspector.getByRole('button', { name: 'Inspect evidence', exact: true }).click();
     const evidence = inspector.getByTestId('knowledge-evidence');
     const events = evidence.getByTestId(/^evidence-/);
-    await expect(evidence.getByTestId('evidence-state')).toHaveText(/^Now\s*Known$/);
+    await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Known$/);
     await expect(events).toHaveCount(1);
     await expect(events).toContainText('You said Known');
     await expect(events).toContainText('The state comes from this');
@@ -209,7 +209,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       const word = named(packageId, claimed.summary.targetId);
       await client.tap(client.prepareTap(word, mainLink(await client.lookUp(word), capability.id), 'unknown', []));
       await evidence.getByRole('button', { name: 'Refresh evidence', exact: true }).click();
-      await expect(evidence.getByTestId('evidence-state')).toHaveText(/^Now\s*Unknown$/);
+      await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
       await expect(events).toHaveCount(2);
       await expect(events.first()).toContainText('You said Unknown');
       await expect(events.first()).toContainText('The state comes from this');
@@ -221,7 +221,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
       release();
       await (await delivered).finished();
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-      await expect(evidence.getByTestId('evidence-state')).toHaveText(/^Now\s*Unknown$/);
+      await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
       await expect(events).toHaveCount(2);
     } finally {
       release();

@@ -200,7 +200,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     const evidence = inspector.getByTestId('knowledge-evidence');
     const events = evidence.getByTestId(/^evidence-/);
     const entry = evidence.getByTestId(`evidence-${slip.id}`);
-    await expect(evidence.getByTestId('evidence-state')).toHaveText(/^Now\s*Unknown$/);
+    await expect(evidence.getByTestId('knowledge-now')).toHaveText(/^Now\s*Unknown$/);
     await expect(events).toHaveCount(16);
     await expect(events.first()).toContainText('You said Unknown');
     await expect(evidence.getByText(/The state comes from this/)).toHaveCount(1);

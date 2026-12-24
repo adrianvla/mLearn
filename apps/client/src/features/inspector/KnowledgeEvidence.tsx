@@ -55,7 +55,7 @@ export function KnowledgeEvidence({ client, link, label, onBack }: {
             <Text variant="inspectionBody" tone="media" accessibilityRole="header">{label} evidence</Text>
         </Row>
         {page ? <>
-            {state ? <View testID="evidence-state"><Row><Text tone="media">Now</Text>
+            {state ? <View testID="knowledge-now"><Row><Text tone="media">Now</Text>
                 <Badge label={state.label} state={state.tone} variant="label" tone="media" size="compact" /></Row></View> : null}
             {!page.items.length ? <Text tone="media">Nothing recorded yet.</Text> : null}
             {page.items.map(item => <Entry key={item.id} item={item} />)}

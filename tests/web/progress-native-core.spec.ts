@@ -23,7 +23,7 @@ test('Storage lists budgeted categories and never offers to shorten the history 
   await nativeCore.invoke('seed_review_history', {});
   await page.goto('/settings?section=storage');
   // Answers are kept for good as part of Knowledge, which has no limit; what a Review showed has one.
-  await expect(page.getByText('Your answers and what you met, what you know and when to review it', { exact: true })).toBeVisible();
+  await expect(page.getByText('What you answered, met and know, and when to review it', { exact: true })).toBeVisible();
   await expect(page.getByText('Review sessions', { exact: true })).toBeVisible();
   await expect(page.getByText(/ of 128 MB$/)).toHaveCount(1);
   await expect(page.getByRole('button', { name: /compact/i })).toHaveCount(0);
