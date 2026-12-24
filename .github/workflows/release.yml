@@ -89,14 +89,14 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: package.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 20
           max_attempts: 3
-          command: npm install --no-audit --no-fund --prefer-offline
+          command: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Build Extension
         run: npm run build:extension
@@ -195,7 +195,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: package.json
+          cache-dependency-path: package-lock.json
 
       - name: Clean node_modules (Windows)
         if: runner.os == 'Windows'
@@ -207,7 +207,7 @@ jobs:
         with:
           timeout_minutes: 20
           max_attempts: 3
-          command: npm install --no-audit --no-fund --prefer-offline
+          command: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Build Extension
         shell: bash
@@ -262,14 +262,14 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: package.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         uses: nick-fields/retry@v3
         with:
           timeout_minutes: 20
           max_attempts: 3
-          command: npm install --no-audit --no-fund --prefer-offline
+          command: npm ci --no-audit --no-fund --prefer-offline
 
       - name: Build Extension
         run: npm run build:extension
