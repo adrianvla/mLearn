@@ -108,7 +108,7 @@ pub(super) fn marked(reading: &str, drop: u32) -> String {
 }
 
 fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {
-    let units = morae(reading);
+    let mut units = morae(reading);
     if units.is_empty() || units.len() > 64 || accent.drop_after_mora as usize > units.len() {
         return None;
     }
@@ -118,6 +118,17 @@ fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {
         position if position as usize == units.len() => ("Odaka", "#ff0000"),
         _ => ("Nakadaka", "#00aaff"),
     };
+    // A word in kana is its own reading, so it keeps its letters: テスト, not てすと. Its records and
+    // its name go by the hiragana.
+    let shown = if hiragana(written) == reading {
+        written
+    } else {
+        reading
+    };
+    let mut letters = shown.chars();
+    for unit in &mut units {
+        *unit = letters.by_ref().take(unit.chars().count()).collect();
+    }
     let points = units
         .into_iter()
         .enumerate()
@@ -137,7 +148,7 @@ fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {
     );
     let mut value = json!({
         "id":format!("{PACKAGE}:pitch:{:x}",Sha256::digest(identity)),
-        "reading":reading,"followingHeight":if accent.drop_after_mora==0 {1.0} else {0.0},
+        "reading":shown,"followingHeight":if accent.drop_after_mora==0 {1.0} else {0.0},
         "label":format!("{category} [{}]{}",accent.drop_after_mora,
             if accent.part_of_speech.is_empty(){String::new()}else{format!(" · {}",accent.part_of_speech.join(", "))}),
         "color":color,"attribution":PITCH_SOURCE,
@@ -503,6 +514,34 @@ mod tests {
             ..particle
         };
         assert!(token(&unknown, &[], &|_| Ok(None)).unwrap().is_none());
+    }
+    #[test]
+    fn a_word_in_katakana_keeps_its_letters_and_its_name() {
+        let accent = Accent {
+            drop_after_mora: 1,
+            part_of_speech: vec![],
+        };
+        let shown = |written: &str, reading: &str| {
+            let value = contour(written, reading, &accent).unwrap();
+            let units = value["units"].as_array().unwrap().iter();
+            let units = units.map(|unit| unit["text"].as_str().unwrap().to_owned());
+            (value["reading"].clone(), units.collect::<Vec<_>>())
+        };
+        assert_eq!(
+            shown("チェック", "ちぇっく"),
+            (
+                json!("チェック"),
+                ["チェ", "ッ", "ク"].map(String::from).to_vec()
+            )
+        );
+        // Other spellings show how they sound.
+        assert_eq!(shown("ゐる", "いる").0, "いる");
+        assert_eq!(shown("橋", "はし").0, "はし");
+        let id = format!(
+            "{PACKAGE}:pitch:{:x}",
+            Sha256::digest("チェック\0ちぇっく\01\0")
+        );
+        assert_eq!(contour("チェック", "ちぇっく", &accent).unwrap()["id"], id);
     }
     #[test]
     fn contours_preserve_morae_variants_and_following_context() {
