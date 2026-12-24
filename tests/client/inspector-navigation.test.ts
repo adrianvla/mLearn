@@ -93,7 +93,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
           const inspection = React.useMemo(() => ({
             sourceForm: changed ? 'replacement phrase' : 'original phrase',
             context: changed ? 'replacement context' : 'original context',
-            words: [{ item: 'root', seen: [], link: null }, { item: 'alternative', seen: ['met form'], link: null }],
+            words: [{ item: 'root', seen: [], link: null }, { item: 'alternative', seen: ['met form'], hints: ['its own'], link: null }],
             initialTargetId: 'alternative',
             sourceAnchor: changed ? { ...source, sourceId: 'replacement' } : source,
             anchor, packageRevision: revision
@@ -239,7 +239,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             await expect(state).toHaveText('Known');
             const { claims } = await page.evaluate(() => Reflect.get(window, 'navigationState')());
             assert.deepEqual(claims, [{ commandId: 'claim-0', said: 'known', link: 'alternative-meaning>meaning',
-              met: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'] },
+              met: { packageId: 'package', expectedRevision: 'a'.repeat(64), item: 'alternative', seen: ['met form'], hints: ['its own'] },
               cue: [{ ch: 'text', v: 'original phrase' }] }]);
           } else if (scenario === 'closedDuringClaim') {
             // When the learner presses Known and closes the Inspector before the claim is saved (M05-7),

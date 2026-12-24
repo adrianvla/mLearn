@@ -24,6 +24,9 @@ record!(
         expected_revision: Option<String>,
         item: Dot,
         seen: Vec<Dot>,
+        /// The package's own hints, as they came with the item.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hints: Vec<String>,
     }
 );
 record!(LinkState {

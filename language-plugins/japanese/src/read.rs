@@ -1,5 +1,5 @@
 //! What is in a text: each word with its place, its spelling and its sound.
-use super::{found_entries, links, presentation};
+use super::{found_entries, links, parts, presentation};
 use crate::Token;
 use mlearn_core::{
     history::Dot,
@@ -68,17 +68,24 @@ fn piece_of(
         if entries.is_empty() && presentation.is_none() {
             continue;
         }
+        let class = parts::known_class(token);
         let items = entries
             .into_iter()
             .map(|found| {
-                Ok(FoundItem {
-                    item: Dot::parse(&found.id).map_err(|error| error.to_string())?,
-                    // The spelling in the text, not the one the analyzer would prefer.
-                    dots: vec![
-                        links::form_dot(&token.lemma)?,
-                        links::sound_dot(&found.reading)?,
-                    ],
-                })
+                let item = Dot::parse(&found.id).map_err(|error| error.to_string())?;
+                // The spelling in the text, not the one the analyzer would prefer.
+                let dots = vec![
+                    links::form_dot(&token.lemma)?,
+                    links::sound_dot(&found.reading)?,
+                ];
+                let mut hints = Vec::new();
+                if !found.has_form {
+                    hints.push(links::spelled_hint(&item, &token.lemma));
+                }
+                if let Some(class) = class.filter(|_| found.several) {
+                    hints.push(links::class_hint(&item, class));
+                }
+                Ok(FoundItem { item, dots, hints })
             })
             .collect::<Result<_, String>>()?;
         let place = |at: usize| u32::try_from(at).map_err(|error| error.to_string());

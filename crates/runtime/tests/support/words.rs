@@ -9,7 +9,9 @@ pub fn first(token: &Value) -> Value {
 }
 
 fn met(package: &str, word: &Value) -> Value {
-    json!({"packageId": package, "expectedRevision": null, "item": word["item"], "seen": word["seen"]})
+    let hints = word["hints"].as_array().cloned().unwrap_or_default();
+    json!({"packageId": package, "expectedRevision": null, "item": word["item"],
+        "seen": word["seen"], "hints": hints})
 }
 
 pub fn look_up(package: &str, word: &Value) -> Value {

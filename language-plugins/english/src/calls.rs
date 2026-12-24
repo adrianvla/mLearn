@@ -98,6 +98,7 @@ pub(super) fn handle(
 fn inspect_some(
     words: &[Dot],
     seen: &[Dot],
+    hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Vec<Item>, String> {
     let (mut items, mut links) = (Vec::new(), 0);
@@ -105,7 +106,7 @@ fn inspect_some(
         if !items.is_empty() && links + links::count(word, lookup)? > PAGE_LINKS {
             break;
         }
-        let item = links::inspect(word, seen, links::MEANINGS, lookup)?;
+        let item = links::inspect(word, seen, hints, links::MEANINGS, lookup)?;
         links += item.links.len();
         items.push(item);
     }
@@ -124,8 +125,8 @@ fn find(
         total,
     };
     match request {
-        LinksRequest::Items { items, seen } => {
-            let found = inspect_some(&items, &seen, lookup)?;
+        LinksRequest::Items { items, seen, hints } => {
+            let found = inspect_some(&items, &seen, &hints, lookup)?;
             let next = items.get(found.len()).map(ToString::to_string);
             Ok(page(found, next, None))
         }
@@ -193,7 +194,7 @@ fn around(
     let shared: Vec<_> = shared.into_iter().collect();
     let items = words
         .iter()
-        .map(|word| links::inspect(word, &shared, NEAR_MEANINGS, lookup));
+        .map(|word| links::inspect(word, &shared, &[], NEAR_MEANINGS, lookup));
     let items: Vec<_> = items.collect::<Result<_, _>>()?;
     let last = items.last().map(|item| item.item.to_string());
     let next = last.filter(|_| items.len() < near.len());
@@ -276,7 +277,8 @@ fn read(
     Ok(ReadPage { found })
 }
 
-/// The words a form can belong to, the likeliest first. Their meanings are not told apart.
+/// The words a form can belong to, the likeliest first. Their meanings are not told apart, only
+/// the parts of speech an inflected form can be.
 fn found_items(
     word: &str,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
@@ -286,20 +288,27 @@ fn found_items(
     // Common words have dozens of meanings under one name.
     let mut named = BTreeSet::new();
     for sense in &senses {
-        if !named.insert(sense.splitn(4, ':').nth(3)) {
+        let mut parts = sense.splitn(4, ':').skip(1);
+        let (class, name) = (parts.next().ok_or("Not a sense")?, parts.nth(1));
+        if !named.insert((class, name)) {
             continue;
         }
         let (item, form) = links::word_of(sense)?;
         let dots = [links::form_dot(&form)?, links::sound_dot(&form)?];
+        let inflected = !form.eq_ignore_ascii_case(word);
+        let hint = inflected.then(|| links::class_hint(&item, class));
         match items.iter_mut().find(|found| found.item == item) {
             Some(found) => {
                 let new = dots.into_iter().filter(|dot| !found.dots.contains(dot));
                 let new: Vec<_> = new.collect();
                 found.dots.extend(new);
+                let new = hint.filter(|hint| !found.hints.contains(hint));
+                found.hints.extend(new);
             }
             None => items.push(FoundItem {
                 item,
                 dots: dots.into(),
+                hints: hint.into_iter().collect(),
             }),
         }
     }
@@ -338,7 +347,7 @@ fn ask(
         Some(item) => {
             let phrase = own.map(|own| own.form.trim());
             let seen = phrase.map(links::form_dot).transpose()?;
-            let mut item = links::inspect(item, seen.as_slice(), links::MEANINGS, lookup)?;
+            let mut item = links::inspect(item, seen.as_slice(), &[], links::MEANINGS, lookup)?;
             let known = |link: &mlearn_core::package::ItemLink| {
                 let mut ends = link.ends.values();
                 seen.as_ref()
@@ -400,7 +409,7 @@ fn ask(
         visible: &visible,
     };
     shared::ask(request, &subject, &|other| {
-        Ok(links::inspect(other, &[], links::MEANINGS, lookup)?.links)
+        Ok(links::inspect(other, &[], &[], links::MEANINGS, lookup)?.links)
     })
 }
 

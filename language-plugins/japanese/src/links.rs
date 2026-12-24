@@ -1,8 +1,8 @@
 //! The links of an entry: from a written form to its sound, from a sound to its melody, and from
 //! each of the first two to a meaning. Every spelling keeps its own links.
 use super::{
-    characters, page, presentation, validate_entry, DictionaryEntry, DictionarySense, Page,
-    ATTRIBUTION, PACKAGE,
+    characters, hiragana, page, parts, presentation, validate_entry, DictionaryEntry,
+    DictionarySense, Page, Title, ATTRIBUTION, PACKAGE,
 };
 use mlearn_core::{
     history::{Dot, LinkEnd, Shown},
@@ -14,7 +14,7 @@ use mlearn_core::{
 };
 use mlearn_language_sdk::{
     links::{self as shared, end, shown, SOUND, TEXT},
-    serde_json::{self, Value},
+    serde_json::Value,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -144,6 +144,105 @@ pub(super) fn sound_dot(sound: &str) -> Result<Dot, String> {
     dot(&["sound", sound])
 }
 
+fn number(item: &Dot) -> &str {
+    item.as_str().trim_start_matches("jmdict:")
+}
+
+/// An entry as a word of one class, such as つまり as an adverb.
+pub(super) fn class_hint(item: &Dot, class: &str) -> String {
+    format!("class/{}/{class}", number(item))
+}
+
+/// An entry in a spelling the dictionary does not have, such as ゐる for いる. It names the entry,
+/// because only the text says that they belong together.
+pub(super) fn spelled_hint(item: &Dot, form: &str) -> String {
+    format!("spelled/{}/{form}", number(item))
+}
+
+/// The form that was met decides what an entry is called.
+fn title(
+    target: &Dot,
+    entry: &DictionaryEntry,
+    seen: &[Dot],
+    hints: &[String],
+) -> Result<Title, String> {
+    let forms = || entry.variants.iter().map(|variant| &variant.written);
+    // A rare spelling is not what a word is called, unless it was just met.
+    let is_usual = |form: &&String| !entry.rare.contains(form);
+    let mut usual = Some(&entry.headword).filter(is_usual);
+    usual = usual.or_else(|| forms().find(is_usual));
+    let usual = usual.unwrap_or(&entry.headword).clone();
+    let mut out = Title {
+        form: usual.clone(),
+        usual,
+        class: None,
+        sounds: BTreeSet::new(),
+    };
+    if seen.is_empty() {
+        return Ok(out);
+    }
+    let hint = |start: String| hints.iter().find_map(|hint| hint.strip_prefix(&*start));
+    if let Some(form) = hint(spelled_hint(target, "")) {
+        out.form = form.to_owned();
+    } else if !seen.contains(&form_dot(&out.usual)?) {
+        for form in forms() {
+            if seen.contains(&form_dot(form)?) {
+                out.form = form.clone();
+                break;
+            }
+        }
+    }
+    let known = hint(class_hint(target, ""));
+    let mut classes = parts::classes(&entry.senses).into_iter();
+    out.class = known.and_then(|known| classes.find(|class| *class == known));
+    for variant in &entry.variants {
+        if seen.contains(&sound_dot(&variant.reading)?) {
+            out.sounds.insert(hiragana(&variant.reading));
+        }
+    }
+    Ok(out)
+}
+
+/// The meanings of the form that was met come first: one that was met itself, then those that are
+/// written and read like it, and of these the ones of its class.
+fn order_senses(
+    target: &Dot,
+    entry: &mut DictionaryEntry,
+    title: &Title,
+    seen: &[Dot],
+) -> Result<(), String> {
+    if seen.is_empty() {
+        return Ok(());
+    }
+    let known = |form: &str| entry.variants.iter().any(|variant| variant.written == form);
+    let is_known = known(&title.form);
+    let is_sound = |variant: &super::DictionaryVariant| variant.reading == title.form;
+    let is_sound = entry.variants.iter().any(is_sound);
+    let owner = number(target);
+    let mut order = Vec::with_capacity(entry.senses.len());
+    for sense in entry.senses.drain(..) {
+        let met = dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])?;
+        let read_so = title.sounds.is_empty()
+            || sense.readings.is_empty()
+            || sense
+                .readings
+                .iter()
+                .any(|reading| title.sounds.contains(&hiragana(reading)));
+        let place = (
+            !seen.contains(&met),
+            is_known && !written_with(&sense, &title.form, is_sound),
+            !read_so,
+            title
+                .class
+                .is_some_and(|class| !parts::is_class(&sense, class)),
+        );
+        order.push((place, sense));
+    }
+    order.sort_by_key(|(place, _)| *place);
+    entry.senses = order.into_iter().map(|(_, sense)| sense).collect();
+    Ok(())
+}
+
 /// The dictionary gives a meaning no name of its own, only a position that moves. Its content
 /// names it, so another meaning never inherits the learner's history.
 fn meaning_id(pos: &[String], glosses: &[String]) -> String {
@@ -238,6 +337,7 @@ struct Links {
 
 fn word_links(
     entry: &DictionaryEntry,
+    class: Option<&'static str>,
     seen: &[Dot],
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
@@ -294,16 +394,22 @@ fn word_links(
             }
         }
     }
+    let tags = parts::melody_tags(class);
     for (sound_dot, sound) in &sounds {
-        let mut drops = BTreeSet::new();
+        let mut drops = BTreeMap::<u32, bool>::new();
         for variant in entry
             .variants
             .iter()
             .filter(|variant| variant.reading == *sound)
         {
-            drops.extend(presentation::drops(&variant.written, sound, lookup)?);
+            for (drop, fits) in presentation::drops(&variant.written, sound, &tags, lookup)? {
+                *drops.entry(drop).or_default() |= fits;
+            }
         }
-        for drop in drops {
+        // The melody of the class that was met stands for the word.
+        let mut drops: Vec<_> = drops.into_iter().collect();
+        drops.sort_by_key(|(_, fits)| !fits);
+        for (drop, _) in drops {
             let number = drop.to_string();
             all.push(link(
                 &["melody", owner, sound, &number],
@@ -321,23 +427,14 @@ fn word_links(
         }
     }
     let mut groups: Vec<String> = Vec::new();
-    let mut senses: Vec<_> = entry.senses.iter().collect();
-    if !seen.is_empty() {
-        senses.sort_by_cached_key(|sense| {
-            let id = meaning_id(&sense.pos, &sense.glosses);
-            !dot(&["sense", owner, &id]).is_ok_and(|dot| seen.contains(&dot))
-        });
-    }
-    for sense in senses {
+    for sense in &entry.senses {
         let has = |kind: &str| all.iter().any(|link: &ItemLink| link.kind == kind);
         if all.len() >= ENOUGH_LINKS || brief && has("written") && has("heard") {
             more = true;
             break;
         }
-        let heading = sense
-            .pos
-            .first()
-            .map_or("", |pos| pos.split(" (").next().unwrap_or(pos));
+        let heading = parts::labels(sense.pos.first());
+        let heading = heading.first().map_or("", String::as_str);
         if !groups.iter().any(|group| group == heading) {
             groups.push(heading.into());
         }
@@ -444,7 +541,7 @@ pub(super) fn brief(
     target: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Item, String> {
-    let mut item = build(target, &[], true, lookup)?;
+    let mut item = build(target, &[], &[], true, lookup)?;
     item.more |= !item.links.is_empty();
     item.links.clear();
     item.senses.truncate(1);
@@ -495,14 +592,16 @@ pub(super) fn exists(
 pub(super) fn inspect(
     target: &Dot,
     seen: &[Dot],
+    hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Item, String> {
-    build(target, seen, false, lookup)
+    build(target, seen, hints, false, lookup)
 }
 
 fn build(
     target: &Dot,
     seen: &[Dot],
+    hints: &[String],
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Item, String> {
@@ -538,26 +637,17 @@ fn build(
     let record = lookup(&format!("entry/{sequence}"))?;
     let record = record.ok_or("This dictionary has no such entry")?;
     let mut entry = validate_entry(target.as_str(), &record)?;
+    let title = title(target, &entry, seen, hints)?;
+    order_senses(target, &mut entry, &title, seen)?;
     let links = if target.as_str() == super::SOURCE_METADATA_TARGET {
         Links {
             all: Vec::new(),
             more: false,
         }
     } else {
-        word_links(&entry, seen, brief, lookup)?
+        word_links(&entry, title.class, seen, brief, lookup)?
     };
-    // A rare spelling is not what a word is called. Its reading and level are those of the
-    // spelling that is shown.
-    if entry.rare.contains(&entry.headword) {
-        let mut usual = entry.variants.iter().map(|variant| &variant.written);
-        if let Some(usual) = usual.find(|form| !entry.rare.contains(form)).cloned() {
-            entry.headword = usual;
-        }
-    }
-    if brief {
-        entry.senses.truncate(1);
-    }
-    let (page, levels) = page(entry, lookup)?;
+    let (page, levels) = page(entry, title, lookup)?;
     let kind = if target.as_str() == super::SOURCE_METADATA_TARGET {
         "source-metadata"
     } else {

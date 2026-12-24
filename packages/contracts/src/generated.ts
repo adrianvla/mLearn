@@ -857,7 +857,7 @@ export type CollectionSelectionPage = { items: Array<CollectionSelectionEntry>, 
 
 export type CollectionSelectionMembership = { item: CollectionItemId, selected: boolean, };
 
-export type Candidate = { item: Dot, seen: Array<Dot>, link: LinkEnd | null, };
+export type Candidate = { item: Dot, seen: Array<Dot>, hints?: Array<string>, link: LinkEnd | null, };
 
 export type AnalyzedToken = { start: number, end: number, text: string, candidates: Array<Candidate>, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, };
 
@@ -968,7 +968,11 @@ export type MetItem = { packageId: string,
 /**
  * Set if the item was found by this revision of the package.
  */
-expectedRevision: string | null, item: Dot, seen: Array<Dot>, };
+expectedRevision: string | null, item: Dot, seen: Array<Dot>,
+/**
+ * The package's own hints, as they came with the item.
+ */
+hints?: Array<string>, };
 
 export type LinkState = { link: LinkEnd, state: KnowledgeState, };
 

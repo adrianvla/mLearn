@@ -347,11 +347,12 @@ fn mark(app: &RuntimeExecutor, directory: &Path, device: &str, said: &str, text:
     found_words(&analysis["batch"], &mut words);
     assert!(!words.is_empty());
     for (count, word) in words.iter().enumerate() {
+        let hints = word["hints"].as_array().cloned().unwrap_or_default();
         let tap = json!({
             "commandId": format!("{device}-mark-{count}"), "link": word["link"], "said": said,
             "at": "reader", "cue": [], "aid": [], "minutesEast": 60,
             "met": {"packageId": ENGLISH, "expectedRevision": null,
-                "item": word["item"], "seen": word["seen"]},
+                "item": word["item"], "seen": word["seen"], "hints": hints},
         });
         send(app, json!({"type": "tap", "tap": tap}));
     }

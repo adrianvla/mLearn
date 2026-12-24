@@ -104,6 +104,24 @@ pub(super) fn sound_dot(form: &str) -> Result<Dot, String> {
     shared::dot(NAME, &["sound", form])
 }
 
+/// WordNet's letters for its parts of speech. A satellite adjective has a letter of its own.
+const CLASSES: [&str; 5] = ["n", "v", "a", "s", "r"];
+
+/// A word as one part of speech, such as "walk" as a verb. An inflected form proves that much, and
+/// never which meaning it has.
+pub(super) fn class_hint(item: &Dot, class: &str) -> String {
+    format!("class/{}/{class}", item.as_str().trim_start_matches(WORD))
+}
+
+/// What a learner reads for a part of speech. Scopes keep WordNet's own name.
+fn part_of_speech(name: &str) -> &str {
+    match name {
+        "adj" => "adjective",
+        "adv" => "adverb",
+        name => name,
+    }
+}
+
 /// The word a dictionary sense belongs to, and the form it is written in there.
 pub(super) fn word_of(sense: &str) -> Result<(Dot, String), String> {
     let form = sense.splitn(4, ':').nth(3).ok_or("Not a sense")?;
@@ -153,13 +171,21 @@ pub(super) fn exists(
 }
 
 fn meanings(
-    word: &str,
+    item: &Dot,
     seen: &[Dot],
+    hints: &[String],
     limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<(Vec<Meaning>, bool), String> {
+    let word = item.as_str().strip_prefix(WORD);
+    let word = word.ok_or("Unknown English item")?;
     let senses = lookup(&format!("lemma/{word}"))?.ok_or("This dictionary has no such word")?;
     let senses = senses.as_array().ok_or("Not a list of senses")?;
+    let mut classes = Vec::new();
+    if !hints.is_empty() {
+        let is_hinted = |class: &&str| hints.contains(&class_hint(item, class));
+        classes.extend(CLASSES.into_iter().filter(is_hinted));
+    }
     let mut found = Vec::with_capacity(senses.len());
     // Dozens of meanings are written in one or two ways.
     let mut forms = BTreeMap::new();
@@ -170,10 +196,11 @@ fn meanings(
             return Err("Not a sense".into());
         };
         let form = form.replace('_', " ");
-        let mut met = seen.iter().any(|dot| dot.as_str().ends_with(number))
+        let met = seen.iter().any(|dot| dot.as_str().ends_with(number))
             && seen.contains(&shared::dot(NAME, &["sense", &format!("{tag}{number}")])?);
-        if !seen.is_empty() && !met {
-            met = match forms.get(&form) {
+        let mut fits = false;
+        if !seen.is_empty() && !met && (classes.is_empty() || classes.contains(&tag)) {
+            fits = match forms.get(&form) {
                 Some(met) => *met,
                 None => {
                     let met = seen.contains(&form_dot(&form)?) || seen.contains(&sound_dot(&form)?);
@@ -182,9 +209,10 @@ fn meanings(
                 }
             };
         }
-        found.push((!met, tag, number, form));
+        // A meaning that was met itself comes before those that only fit the form.
+        found.push(((!met, !fits), tag, number, form));
     }
-    found.sort_by_key(|(other, ..)| *other);
+    found.sort_by_key(|(order, ..)| *order);
     let more = found.len() > limit;
     let mut out = Vec::with_capacity(found.len().min(limit));
     for (_, tag, number, form) in found.into_iter().take(limit) {
@@ -219,7 +247,7 @@ fn word_links(meanings: &[Meaning], seen: &[Dot]) -> Result<Vec<ItemLink>, Strin
                 ("sense", sense.clone(), text.clone()),
             ];
             let parts = [kind, &meaning.form, &meaning.id];
-            let group = Some(meaning.group.clone());
+            let group = Some(part_of_speech(&meaning.group).to_owned());
             links.push((!seen, shared::link(NAME, &parts, kind, ends, group)?));
         }
     }
@@ -248,10 +276,11 @@ pub(super) fn count(
 pub(super) fn inspect(
     item: &Dot,
     seen: &[Dot],
+    hints: &[String],
     limit: usize,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Item, String> {
-    build(item, seen, limit, false, lookup)
+    build(item, seen, hints, limit, false, lookup)
 }
 
 /// What a list shows of a word: its title and its first meaning. It names the main links; the
@@ -260,7 +289,7 @@ pub(super) fn brief(
     item: &Dot,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<Item, String> {
-    let mut item = build(item, &[], MEANINGS, true, lookup)?;
+    let mut item = build(item, &[], &[], MEANINGS, true, lookup)?;
     item.more |= !item.links.is_empty();
     item.links.clear();
     Ok(item)
@@ -269,6 +298,7 @@ pub(super) fn brief(
 fn build(
     item: &Dot,
     seen: &[Dot],
+    hints: &[String],
     limit: usize,
     brief: bool,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
@@ -276,11 +306,7 @@ fn build(
     if item.as_str() == grammar::TARGET {
         return grammar::item();
     }
-    let word = item
-        .as_str()
-        .strip_prefix(WORD)
-        .ok_or("Unknown English item")?;
-    let (meanings, more) = meanings(word, seen, limit, lookup)?;
+    let (meanings, more) = meanings(item, seen, hints, limit, lookup)?;
     let first = meanings.first().ok_or("A word has no sense")?;
     // The groups of a list come from every meaning, its links from the first one.
     let told = if brief { &meanings[..1] } else { &meanings[..] };
@@ -295,7 +321,11 @@ fn build(
     let unasked = shared::unasked(&links, &main, &[], &super::calls::visible);
     Ok(Item {
         item: item.clone(),
-        label: groups.iter().copied().collect::<Vec<_>>().join(", "),
+        label: groups
+            .iter()
+            .map(|group| part_of_speech(group))
+            .collect::<Vec<_>>()
+            .join(", "),
         shown: shown(TEXT, &first.form),
         main,
         links,
@@ -312,7 +342,7 @@ fn build(
         senses: told
             .iter()
             .map(|meaning| mlearn_core::Meaning {
-                heading: meaning.group.clone(),
+                heading: part_of_speech(&meaning.group).to_owned(),
                 labels: Vec::new(),
                 definitions: vec![plain(&meaning.definition).to_owned()],
                 notes: examples(&meaning.definition),
@@ -353,11 +383,11 @@ pub(super) fn same_meaning(
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<BTreeMap<String, Vec<Shared>>, String> {
-    let Some(word) = item.as_str().strip_prefix(WORD) else {
+    if !item.as_str().starts_with(WORD) {
         return Ok(BTreeMap::new());
-    };
+    }
     let mut out = BTreeMap::<_, Vec<_>>::new();
-    for meaning in meanings(word, &[], MEANINGS, lookup)?.0 {
+    for meaning in meanings(item, &[], &[], MEANINGS, lookup)?.0 {
         for other in &meaning.words {
             let name = format!("{WORD}{}", other.to_lowercase());
             if name != item.as_str() && after.is_none_or(|after| name.as_str() > after) {

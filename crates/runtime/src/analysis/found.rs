@@ -45,6 +45,7 @@ fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
         let candidates = found.items.iter().map(|word| Candidate {
             item: word.item.clone(),
             seen: word.dots.clone(),
+            hints: word.hints.clone(),
             link: None,
         });
         out.push(AnalyzedToken {
@@ -88,6 +89,7 @@ impl LanguageWork {
         let met = |word: &Candidate| Met {
             item: word.item.clone(),
             seen: word.seen.clone(),
+            hints: word.hints.clone(),
         };
         let words = analyses
             .iter()

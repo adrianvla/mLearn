@@ -256,7 +256,7 @@ fn a_word_with_many_meanings_shows_the_frequent_ones_and_any_that_was_just_met()
     };
     let item = mlearn_core::history::Dot::parse("wordnet:break").unwrap();
     let first = |seen: &[mlearn_core::history::Dot]| {
-        let item = links::inspect(&item, seen, links::MEANINGS, &many).unwrap();
+        let item = links::inspect(&item, seen, &[], links::MEANINGS, &many).unwrap();
         assert!(item.more && item.senses.len() == 24);
         item.senses[0].definitions[0].clone()
     };

@@ -69,6 +69,7 @@ impl Runtime {
         Ok(Met {
             item: met.item.clone(),
             seen: met.seen.clone(),
+            hints: met.hints.clone(),
         })
     }
 

@@ -114,7 +114,9 @@ model!(LinguisticPresentation { readings:Vec<ReadingSpan>,labels:Vec<LinguisticL
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] properties:Option<Vec<LinguisticLabel>> });
 // `text` stays the exact source slice; `display_text` omits authored reading notation.
 // One item a token can be, the form and sound that are there, and the link its colour stands for.
-model!(Candidate { item:crate::history::Dot,seen:Vec<crate::history::Dot>,link:Option<crate::history::LinkEnd> });
+// The hints are the package's own. They go back to it and are never kept in the history.
+model!(Candidate { item:crate::history::Dot,seen:Vec<crate::history::Dot>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")] hints:Vec<String>,link:Option<crate::history::LinkEnd> });
 model!(AnalyzedToken { start:u32,end:u32,text:String,candidates:Vec<Candidate>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] display_text:Option<String>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] nearby_meaning:Option<bool> });

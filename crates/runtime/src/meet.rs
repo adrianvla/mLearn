@@ -56,6 +56,7 @@ impl Help<'_> {
         self.package.items.at_hand(&Seen {
             item: found.item.clone(),
             seen: found.seen.clone(),
+            hints: found.hints.clone(),
         })
     }
 

@@ -51,7 +51,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
 
 fn met(seen: &[&str]) -> Item {
     let seen: Vec<_> = seen.iter().map(|form| form_dot(form).unwrap()).collect();
-    let item = inspect(&Dot::parse("jmdict:1198180").unwrap(), &seen, &lookup).unwrap();
+    let item = inspect(&Dot::parse("jmdict:1198180").unwrap(), &seen, &[], &lookup).unwrap();
     let page = LinksPage {
         items: vec![item],
         bridges: vec![],
@@ -150,7 +150,7 @@ fn a_meaning_keeps_its_name_when_another_one_is_added_before_it() {
 
 #[test]
 fn a_character_is_not_the_word_written_with_it() {
-    let item = inspect(&Dot::parse("kanjidic:6a4b").unwrap(), &[], &lookup).unwrap();
+    let item = inspect(&Dot::parse("kanjidic:6a4b").unwrap(), &[], &[], &lookup).unwrap();
     assert_eq!(said(&item), ["reading 橋 = はし", "written 橋 = bridge"]);
     let word = mlearn_language_sdk::links::name("ja", &["reading", "橋", "はし"]);
     assert!(item.links.iter().all(|link| link.link.as_str() != word));
@@ -158,7 +158,7 @@ fn a_character_is_not_the_word_written_with_it() {
 
 #[test]
 fn a_word_is_not_called_by_its_rare_spelling() {
-    let item = inspect(&Dot::parse("jmdict:1012980").unwrap(), &[], &lookup).unwrap();
+    let item = inspect(&Dot::parse("jmdict:1012980").unwrap(), &[], &[], &lookup).unwrap();
     assert_eq!(item.shown.len(), 1, "the title already says how it sounds");
     assert_eq!(item.shown[0].v, "やる");
     let said: Vec<_> = met(&[])
@@ -178,7 +178,7 @@ fn a_word_is_not_called_by_its_rare_spelling() {
 #[test]
 fn a_usual_title_has_its_own_reading_and_not_that_of_a_rare_spelling() {
     let item = Dot::parse("jmdict:2089370").unwrap();
-    let item = inspect(&item, &[], &lookup).unwrap();
+    let item = inspect(&item, &[], &[], &lookup).unwrap();
     assert_eq!(item.shown[0].v, "其方");
     let presentation = item.presentation.unwrap();
     let readings: Vec<_> = presentation

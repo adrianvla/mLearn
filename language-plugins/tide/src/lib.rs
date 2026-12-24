@@ -211,6 +211,7 @@ fn read(request: &ReadRequest) -> Result<ReadPage, String> {
             let dot = sign_dot(sign)?;
             Ok(Found {
                 items: vec![FoundItem {
+                    hints: Vec::new(),
                     item: dot.clone(),
                     dots: vec![dot],
                 }],

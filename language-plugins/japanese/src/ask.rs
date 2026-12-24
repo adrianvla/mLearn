@@ -77,7 +77,7 @@ fn material(
     let seen = own
         .map(|own| links::form_dot(own.form.trim()))
         .transpose()?;
-    let mut item = links::inspect(target, seen.as_slice(), lookup)?;
+    let mut item = links::inspect(target, seen.as_slice(), &[], lookup)?;
     let mut meant = item.links.clone();
     if let (Some(own), Some(seen)) = (own, &seen) {
         let known = |link: &ItemLink| link.ends.values().any(|end| end.dot == *seen);
@@ -87,7 +87,7 @@ fn material(
             let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
                 return only_own();
             };
-            item = links::inspect(target, &[form], lookup)?;
+            item = links::inspect(target, &[form], &[], lookup)?;
             meant.clone_from(&item.links);
             links::show_form(&mut item.links, phrase)?;
         }
@@ -132,7 +132,7 @@ pub(super) fn ask(
         visible: &visible,
     };
     shared::ask(request, &subject, &|other| {
-        Ok(links::inspect(other, &[], lookup)?.links)
+        Ok(links::inspect(other, &[], &[], lookup)?.links)
     })
 }
 

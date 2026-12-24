@@ -14,11 +14,12 @@ const KEPT: usize = 2_048;
 /// As many as the packages answer in one call. A shorter answer is continued.
 const AT_ONCE: usize = 8;
 
-/// An item as it was met: in this form and with this sound.
+/// An item as it was met: in this form and with this sound, and what its package noticed there.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) struct Met {
     pub item: Dot,
     pub seen: Vec<Dot>,
+    pub hints: Vec<String>,
 }
 
 #[derive(Default)]
@@ -117,6 +118,7 @@ impl LanguageWork {
         let met = Met {
             item,
             seen: Vec::new(),
+            hints: Vec::new(),
         };
         Ok(self.items(&[met])?.remove(0))
     }
@@ -147,6 +149,7 @@ impl LanguageWork {
             let request = LinksRequest::Items {
                 items: now.iter().map(|met| met.item.clone()).collect(),
                 seen: seen.into_iter().collect(),
+                hints: now.iter().flat_map(|met| &met.hints).cloned().collect(),
             };
             let page = self.links(&language, &request)?;
             let answered = page.items.len();
@@ -218,6 +221,7 @@ pub(crate) mod tests {
         Met {
             item: Dot::parse(&format!("tide:sign/{sign}")).expect("a sign"),
             seen: Vec::new(),
+            hints: Vec::new(),
         }
     }
 

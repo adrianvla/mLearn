@@ -67,9 +67,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [index, setIndex] = useState(() => Math.max(0, inspection.words.findIndex(word => word.item === inspection.initialTargetId)));
     const [history, setHistory] = useState<string[]>([]);
     const linked = history.at(-1);
-    const met = linked ? { item: linked, seen: [] } : inspection.words[index];
+    const met: Pick<MetItem, 'item' | 'seen' | 'hints'> = linked ? { item: linked, seen: [] } : inspection.words[index];
     const targetId = met.item;
-    const query: MetItem = { packageId, expectedRevision: inspection.packageRevision ?? null, item: met.item, seen: [...met.seen] };
+    const query: MetItem = { packageId, expectedRevision: inspection.packageRevision ?? null, item: met.item, seen: [...met.seen],
+        ...met.hints && { hints: [...met.hints] } };
     const [showRelated, setShowRelated] = useState(false);
     const [showDetails, setShowDetails] = useState(false);
     const relatedTrigger = useRef<View>(null);

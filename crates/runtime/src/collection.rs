@@ -673,6 +673,7 @@ mod tests {
                     expected_revision: None,
                     item: history::Dot::parse(&entry.target_id).unwrap(),
                     seen: vec![],
+                    hints: vec![],
                 },
             },
         ) else {
@@ -812,6 +813,7 @@ mod tests {
                     expected_revision: None,
                     item: history::Dot::parse(&entry.target_id).unwrap(),
                     seen: vec![],
+                    hints: vec![],
                 },
             },
         ) else {

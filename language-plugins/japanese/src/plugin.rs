@@ -25,6 +25,8 @@ mod links;
 mod ocr;
 #[path = "outcome.rs"]
 mod outcome;
+#[path = "parts.rs"]
+mod parts;
 #[path = "presentation.rs"]
 mod presentation;
 #[path = "read.rs"]
@@ -125,6 +127,10 @@ struct FoundEntry {
     reading: String,
     /// Its spellings with that reading that can have a pitch or a level.
     spelled: Vec<String>,
+    /// The dictionary has the spelling of the text.
+    has_form: bool,
+    /// It can be words of several classes.
+    several: bool,
 }
 
 fn found_entries(
@@ -169,15 +175,20 @@ fn found_entries(
                 }
                 let mut spelled = candidate.others;
                 spelled.push(form.to_owned());
+                let has_form = form == token.lemma;
                 match targets.iter_mut().find(|found| found.id == candidate.id) {
-                    Some(found) if found.reading == candidate.reading => {
-                        found.spelled.append(&mut spelled);
+                    Some(found) => {
+                        found.has_form |= has_form;
+                        if found.reading == candidate.reading {
+                            found.spelled.append(&mut spelled);
+                        }
                     }
-                    Some(_) => {}
                     None => targets.push(FoundEntry {
                         id: candidate.id,
                         reading: candidate.reading,
                         spelled,
+                        has_form,
+                        several: candidate.classes.len() > 1,
                     }),
                 }
             }
@@ -226,6 +237,16 @@ struct DictionarySense {
     origin: Vec<(String, String)>,
 }
 
+/// How an entry is called: by the form that was met, or as it usually is.
+struct Title {
+    form: String,
+    usual: String,
+    /// The class the word had in the text, if the text says so.
+    class: Option<&'static str>,
+    /// The sounds that were met.
+    sounds: BTreeSet<String>,
+}
+
 /// What an item shows besides its links.
 struct Page {
     headword: String,
@@ -236,35 +257,25 @@ struct Page {
 
 fn page(
     entry: DictionaryEntry,
+    title: Title,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<(Page, BTreeSet<u32>), String> {
     let about_the_file = entry.target_id == SOURCE_METADATA_TARGET;
     let (presentation, levels) = if about_the_file {
         (None, BTreeSet::new())
     } else {
-        presentation::entry(&entry.headword, &entry.variants, lookup)?
+        presentation::entry(&title, &entry, lookup)?
     };
-    let mut parts = Vec::new();
+    let label = parts::labels(entry.senses.iter().flat_map(|sense| &sense.pos)).join("; ");
     let senses = entry
         .senses
         .into_iter()
         .map(|sense| {
-            for part in &sense.pos {
-                if !parts.contains(part) {
-                    parts.push(part.clone());
-                }
+            let mut labels = parts::labels(&sense.pos);
+            let heading = labels.join(", ");
+            if sense.kana {
+                labels.push(presentation::KANA.to_owned());
             }
-            // JMdict owns these labels. Keep the full taxonomy while presenting its
-            // short English heading; no shared UI knows Japanese POS conventions.
-            let heading = sense
-                .pos
-                .iter()
-                .map(|part| {
-                    part.split_once(" (")
-                        .map_or(part.as_str(), |(label, _)| label)
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
             let mut notes = Vec::new();
             if !sense.forms.is_empty() {
                 notes.push(format!("Written forms: {}", sense.forms.join(", ")));
@@ -272,16 +283,13 @@ fn page(
             if !sense.readings.is_empty() {
                 notes.push(format!("Readings: {}", sense.readings.join(", ")));
             }
-            if sense.kana {
-                notes.push("Usually written in kana".to_owned());
-            }
             notes.extend(sense.usage);
             notes.extend(sense.notes);
             let origins = sense.origin.iter().filter(|(_, word)| !word.is_empty());
             notes.extend(origins.map(|(language, word)| format!("From {word} ({language})")));
             Meaning {
                 heading,
-                labels: sense.pos,
+                labels,
                 definitions: sense.glosses,
                 notes,
             }
@@ -289,12 +297,8 @@ fn page(
         .collect::<Vec<_>>();
     let presentation = presentation.map(serde_json::from_value).transpose();
     let page = Page {
-        headword: entry.headword,
-        label: if about_the_file {
-            String::new()
-        } else {
-            parts.join("; ")
-        },
+        headword: title.form,
+        label: if about_the_file { String::new() } else { label },
         senses,
         presentation: presentation.map_err(|error| error.to_string())?,
     };
@@ -379,6 +383,15 @@ mod tests {
             .collect())
     }
 
+    fn title(form: &str) -> Title {
+        Title {
+            form: form.into(),
+            usual: form.into(),
+            class: None,
+            sounds: BTreeSet::new(),
+        }
+    }
+
     #[test]
     fn canonical_package_metadata_does_not_require_legacy_source_structures() {
         let metadata = json!({
@@ -413,7 +426,7 @@ mod tests {
 
         // When the existing Inspector projects its actual source entry.
         let entry = validate_entry(target, &source).unwrap();
-        let (page, levels) = page(entry, &|_| Ok(None)).unwrap();
+        let (page, levels) = page(entry, title("ＪＭｄｉｃｔ"), &|_| Ok(None)).unwrap();
 
         // Then metadata is retained without manufacturing lexical knowledge or levels.
         assert_eq!(page.presentation, None);
@@ -461,14 +474,14 @@ mod tests {
             ]
         });
         let entry = validate_entry("jmdict:1", &source).unwrap();
-        let (page, levels) = page(entry, &|_| Ok(None)).unwrap();
+        let (page, levels) = page(entry, title("語"), &|_| Ok(None)).unwrap();
         assert!(levels.is_empty());
         assert_eq!(
             page.senses[0].definitions,
             ["a gloss; including punctuation", "another gloss"]
         );
         assert_eq!(page.senses[1].definitions, ["a separate sense"]);
-        assert_eq!(page.senses[0].labels, ["noun (common) (futsuumeishi)"]);
+        assert_eq!(page.senses[0].labels, ["noun"]);
         assert_eq!(page.senses[0].heading, "noun");
         assert_eq!(page.senses[0].notes, ["Written forms: 語"]);
         assert_eq!(page.senses[1].notes, ["Readings: ご"]);

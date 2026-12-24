@@ -101,6 +101,7 @@ pub(super) fn handle(
 fn inspect_some(
     entries: &[Dot],
     seen: &[Dot],
+    hints: &[String],
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Vec<Item>, String> {
     let (mut items, mut links) = (Vec::new(), 0);
@@ -109,7 +110,7 @@ fn inspect_some(
         if links >= PAGE_LINKS || !items.is_empty() && links + next > links::ENOUGH_LINKS {
             break;
         }
-        let item = links::inspect(entry, seen, lookup)?;
+        let item = links::inspect(entry, seen, hints, lookup)?;
         links += item.links.len();
         items.push(item);
     }
@@ -122,8 +123,8 @@ fn find(
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<LinksPage, String> {
     match request {
-        LinksRequest::Items { items, seen } => {
-            let found = inspect_some(&items, &seen, lookup)?;
+        LinksRequest::Items { items, seen, hints } => {
+            let found = inspect_some(&items, &seen, &hints, lookup)?;
             Ok(LinksPage {
                 next: items.get(found.len()).map(ToString::to_string),
                 items: found,
@@ -231,7 +232,7 @@ fn around(
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<LinksPage, String> {
-    let center = links::inspect(item, &[], lookup)?;
+    let center = links::inspect(item, &[], &[], lookup)?;
     let mut near = BTreeSet::<Near>::new();
     if item.as_str().starts_with("jmdict:") {
         for (kind, ability, end) in [
@@ -273,10 +274,11 @@ fn around(
         let id = Dot::parse(id).map_err(|error| error.to_string())?;
         // Looked at through what they share, not through its most usual sound.
         let seen = match shared {
-            Some(text) => vec![links::form_dot(text)?, links::sound_dot(text)?],
+            Some(text) if *ability == "listening" => vec![links::sound_dot(text)?],
+            Some(text) => vec![links::form_dot(text)?],
             None => Vec::new(),
         };
-        let other = links::inspect(&id, &seen, lookup)?;
+        let other = links::inspect(&id, &seen, &[], lookup)?;
         if let (Some(from), Some(to)) = (main(&center, ability), main(&other, ability)) {
             bridges.push(Bridge {
                 kind: (*kind).into(),

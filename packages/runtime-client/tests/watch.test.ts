@@ -140,6 +140,10 @@ test('linguistic transport rejects executable colors and excessive nested pronun
   const response={type:'analysis',batch};
   assert.equal(isWatchResponse(response),true);
   assert.deepEqual(response.batch.cues[0].tokens[0].presentation.levels,levels);
+  for(const [hints,valid] of [[['of the package'],true],['of the package',false],[[1],false]] as const){
+   const hinted={...token,candidates:[{...token.candidates[0],hints}]};
+   assert.equal(isWatchResponse({...response,batch:{...batch,cues:[{...batch.cues[0],tokens:[hinted]}]}}),valid);
+  }
   for(const rank of [0,8,1.5]){
    const invalid=structuredClone(response);
    invalid.batch.cues[0].tokens[0].presentation.levels[0].rank=rank;

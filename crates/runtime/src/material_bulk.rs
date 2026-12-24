@@ -276,7 +276,7 @@ impl Transfer<'_> {
             Self::current_package(&runtime, selected)?;
             runtime.language_work(
                 &selected.package_id,
-                LanguageAction::LookUp(crate::items::Met { item, seen: vec![] }),
+                LanguageAction::LookUp(crate::items::Met { item, seen: vec![], hints: vec![] }),
                 self.cancellation(),
             )?
         };

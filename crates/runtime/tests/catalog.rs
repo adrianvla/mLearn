@@ -277,6 +277,7 @@ mod readiness {
                 let again = links(LinksRequest::Items {
                     items: vec![listed.item.clone()],
                     seen: vec![],
+                    hints: vec![],
                 });
                 assert_eq!(again.items[0].main, listed.main);
                 assert_eq!(again.items[0].shown, listed.shown);

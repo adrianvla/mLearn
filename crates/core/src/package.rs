@@ -170,8 +170,13 @@ impl Description {
 #[serde(tag = "of", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LinksRequest {
     /// These items, also under older names. `seen` decides the main links: the form that was
-    /// just read comes before the usual one.
-    Items { items: Vec<Dot>, seen: Vec<Dot> },
+    /// just read comes before the usual one. `hints` are the package's own, from `read`.
+    Items {
+        items: Vec<Dot>,
+        seen: Vec<Dot>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hints: Vec<String>,
+    },
     /// The next items of the whole package, for lists.
     Page { after: Option<String>, limit: u32 },
     /// The items connected to this one.
@@ -380,7 +385,15 @@ record!(
 );
 record!(
     /// An item with the dots that are really there, such as its form and its sound.
-    FoundItem { item: Dot, dots: Vec<Dot> }
+    FoundItem {
+        item: Dot,
+        dots: Vec<Dot>,
+        /// What else the text tells the package about the item. It comes back in `links`, means
+        /// nothing to anybody else, and is never kept in the history. One call is about several
+        /// items, so each hint names its own.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        hints: Vec<String>,
+    }
 );
 record!(
     /// One thing found in a piece. Several places: scattered. A place with no length: invisible.

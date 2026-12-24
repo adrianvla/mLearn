@@ -1,4 +1,4 @@
-use super::{hiragana, DictionaryVariant, FoundEntry, PACKAGE};
+use super::{hiragana, parts, DictionaryEntry, FoundEntry, Title, PACKAGE};
 use crate::Token;
 use mlearn_core::InlineLevel;
 use mlearn_language_sdk::serde_json::{self, json, Value};
@@ -9,6 +9,10 @@ use std::{
     rc::Rc,
 };
 
+/// The label of a meaning that is usually written in kana. The entry has a property with the same
+/// label, and that one has the colour.
+pub(super) const KANA: &str = "kana";
+const DICTIONARY_SOURCE: &str = "JMdict / EDRDG; CC-BY-SA-4.0";
 const READING_SOURCE: &str = "SudachiDict Small 20260116; Apache-2.0";
 const PITCH_SOURCE: &str = "Uros Ozvatic / Kanjium; CC-BY-SA-4.0";
 pub(super) const LEVEL_SOURCE: &str =
@@ -33,7 +37,7 @@ struct Accent {
     #[serde(rename = "pos")]
     part_of_speech: Vec<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Default, Deserialize, Serialize)]
 struct Supplemental {
     #[serde(rename = "accent")]
     pronunciations: Vec<Accent>,
@@ -68,22 +72,29 @@ fn morae(reading: &str) -> Vec<String> {
     units
 }
 
-/// After which mora the melody falls, for each melody the source gives. 0: it never falls.
+/// After which mora the melody falls, for each melody the source gives, and whether it is one of
+/// these tags. 0: it never falls.
 pub(super) fn drops(
     written: &str,
     reading: &str,
+    tags: &BTreeSet<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
-) -> Result<BTreeSet<u32>, String> {
+) -> Result<Vec<(u32, bool)>, String> {
     let Some(value) = lookup(&key(written, reading))? else {
-        return Ok(BTreeSet::new());
+        return Ok(Vec::new());
     };
     let supplemental = Supplemental::deserialize(value.as_ref()).map_err(|e| e.to_string())?;
     let length = morae(reading).len();
     let drops = supplemental
         .pronunciations
         .iter()
-        .map(|accent| accent.drop_after_mora);
-    Ok(drops.filter(|drop| *drop as usize <= length).collect())
+        .filter(|accent| accent.drop_after_mora as usize <= length)
+        .map(|accent| {
+            let mut own = accent.part_of_speech.iter();
+            let fits = own.any(|tag| tags.contains(tag.as_str()));
+            (accent.drop_after_mora, fits)
+        });
+    Ok(drops.collect())
 }
 
 /// The reading with its fall marked, or with a line at the end if it never falls.
@@ -138,18 +149,19 @@ fn contour(written: &str, reading: &str, accent: &Accent) -> Option<Value> {
 /// v2's part-of-speech palette (language-overrides/ja.metadata.json) over Sudachi's
 /// top-level category. Symbols stay uncolored.
 fn part_of_speech(category: &str) -> Option<Value> {
-    let (slug, label, color) = match category {
-        "名詞" => ("noun", "Noun", "#ebccfd"),
-        "代名詞" => ("pronoun", "Pronoun", "#f1ccfd"),
-        "動詞" => ("verb", "Verb", "#d6cefd"),
-        "形容詞" => ("adjective", "Adjective", "#def6ff"),
-        "形状詞" => ("adjectival-noun", "Adjectival noun", "#def6ff"),
-        "連体詞" => ("prenominal", "Prenominal", "#def6ff"),
-        "副詞" => ("adverb", "Adverb", "#b8cdf5"),
-        "助詞" => ("particle", "Particle", "#f5d7b8"),
-        "助動詞" => ("auxiliary-verb", "Auxiliary verb", "#ffefd1"),
-        "接尾辞" => ("suffix", "Suffix", "#aac8c4"),
-        "感動詞" => ("interjection", "Interjection", "#eacbcb"),
+    let slug = parts::class(category)?;
+    let (label, color) = match slug {
+        "noun" => ("Noun", "#ebccfd"),
+        "pronoun" => ("Pronoun", "#f1ccfd"),
+        "verb" => ("Verb", "#d6cefd"),
+        "adjective" => ("Adjective", "#def6ff"),
+        "adjectival-noun" => ("Adjectival noun", "#def6ff"),
+        "prenominal" => ("Prenominal", "#def6ff"),
+        "adverb" => ("Adverb", "#b8cdf5"),
+        "particle" => ("Particle", "#f5d7b8"),
+        "auxiliary-verb" => ("Auxiliary verb", "#ffefd1"),
+        "suffix" => ("Suffix", "#aac8c4"),
+        "interjection" => ("Interjection", "#eacbcb"),
         _ => return None,
     };
     Some(
@@ -330,16 +342,96 @@ pub(super) fn token(
     Ok(value)
 }
 
+/// The melodies and levels of a reading, of the usual spelling first. A spelling that was met can
+/// have none of its own, such as つまり for 詰まり.
+fn supplemental(
+    title: &Title,
+    entry: &DictionaryEntry,
+    reading: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Supplemental, String> {
+    let mut forms = vec![title.usual.as_str()];
+    if title.form != title.usual {
+        forms.push(&title.form);
+        let same = entry
+            .variants
+            .iter()
+            .map(|variant| variant.written.as_str());
+        forms.extend(same.filter(|form| *form != title.usual && *form != title.form));
+    }
+    let mut out = Supplemental::default();
+    for form in forms {
+        let is_read_so = |variant: &super::DictionaryVariant| {
+            variant.written == form && hiragana(&variant.reading) == reading
+        };
+        if !entry.variants.iter().any(is_read_so) {
+            continue;
+        }
+        let Some(value) = lookup(&key(form, reading))? else {
+            continue;
+        };
+        let found = Supplemental::deserialize(value.as_ref()).map_err(|e| e.to_string())?;
+        if out.pronunciations.is_empty() {
+            out.pronunciations = found.pronunciations;
+        }
+        if out.vocabulary_levels.is_empty() {
+            out.vocabulary_levels = found.vocabulary_levels;
+        }
+        if !out.pronunciations.is_empty() && !out.vocabulary_levels.is_empty() {
+            break;
+        }
+    }
+    // A record can hold the melodies of other words with this spelling and reading. Where the
+    // tags do not tell which one is meant, all of them stay.
+    let all = parts::classes(&entry.senses);
+    for tags in [parts::melody_tags(all), parts::melody_tags(title.class)] {
+        let fits = |accent: &Accent| {
+            let mut own = accent.part_of_speech.iter();
+            accent.part_of_speech.is_empty() || own.any(|tag| tags.contains(tag.as_str()))
+        };
+        if out.pronunciations.iter().any(fits) {
+            out.pronunciations.retain(fits);
+        }
+    }
+    Ok(out)
+}
+
 pub(super) fn entry(
-    written: &str,
-    variants: &[DictionaryVariant],
+    title: &Title,
+    entry: &DictionaryEntry,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<(Option<Value>, BTreeSet<u32>), String> {
-    let readings = variants
+    let written = title.form.as_str();
+    let is_known = |form: &str| entry.variants.iter().any(|variant| variant.written == form);
+    // A spelling the dictionary does not have is read as it was met.
+    let spelling = if is_known(written) {
+        written
+    } else {
+        &title.usual
+    };
+    let mut readings = entry
+        .variants
         .iter()
-        .filter(|variant| variant.written == written)
+        .filter(|variant| variant.written == spelling)
         .map(|variant| hiragana(&variant.reading))
         .collect::<BTreeSet<_>>();
+    if spelling != written
+        && readings
+            .iter()
+            .any(|reading| title.sounds.contains(reading))
+    {
+        readings.retain(|reading| title.sounds.contains(reading));
+    }
+    let mut records = BTreeMap::new();
+    for reading in &readings {
+        let record = supplemental(title, entry, reading, lookup)?;
+        let record = serde_json::to_value(record).map_err(|error| error.to_string())?;
+        records.insert(key(written, reading), Rc::new(record));
+    }
+    let property = entry.senses.iter().any(|sense| sense.kana).then(|| {
+        json!({"id":format!("{PACKAGE}:usage:kana"),"label":KANA,"color":"#ff453a",
+            "attribution":DICTIONARY_SOURCE})
+    });
     // A dictionary entry can have multiple legitimate readings. Do not pretend
     // that its first alternative is a contextually selected pronunciation.
     let ruby = (readings.len() == 1)
@@ -349,10 +441,10 @@ pub(super) fn entry(
     build(
         written,
         readings.clone(),
-        ruby.map(|reading| (reading, "JMdict / EDRDG; CC-BY-SA-4.0")),
+        ruby.map(|reading| (reading, DICTIONARY_SOURCE)),
         None,
-        None,
-        lookup,
+        property,
+        &|requested| Ok(records.get(requested).cloned()),
     )
 }
 
@@ -542,17 +634,17 @@ mod tests {
     }
     #[test]
     fn restricted_written_readings_never_inherit_each_others_metadata() {
-        let variants = vec![
-            DictionaryVariant {
-                written: "生物".into(),
-                reading: "せいぶつ".into(),
-            },
-            DictionaryVariant {
-                written: "生き物".into(),
-                reading: "いきもの".into(),
-            },
-        ];
-        let value = entry("生物", &variants, &|requested| {
+        let source = json!({"targetId": "jmdict:1", "headword": "生物", "senses": [],
+            "variants": [{"written": "生物", "reading": "せいぶつ"},
+                {"written": "生き物", "reading": "いきもの"}]});
+        let title = Title {
+            form: "生物".into(),
+            usual: "生物".into(),
+            class: None,
+            sounds: BTreeSet::new(),
+        };
+        let source = DictionaryEntry::deserialize(&source).unwrap();
+        let value = entry(&title, &source, &|requested| {
             assert_eq!(requested, key("生物", "せいぶつ"));
             Ok(None)
         })
@@ -585,6 +677,8 @@ mod tests {
             id: "jmdict:1".into(),
             reading: reading.into(),
             spelled: spelled.iter().map(ToString::to_string).collect(),
+            has_form: true,
+            several: false,
         };
         let entries = [
             found("つまり", &["つまり", "詰まり"]),

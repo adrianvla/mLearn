@@ -157,7 +157,7 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     const found = analysis.blocks.flatMap(block => block.tokens).flatMap(token => token.candidates).find(word => word.link);
     if (!found?.link) throw new Error('Missing annotated word');
     const link = found.link;
-    const word = { packageId, expectedRevision: null, item: found.item, seen: found.seen };
+    const word = { packageId, expectedRevision: null, item: found.item, seen: found.seen, hints: found.hints };
     const untapped = await a.evidence({ link, after: null });
     await a.tap(a.prepareTap(word, link, 'known', []));
     await syncNow(a, b);
