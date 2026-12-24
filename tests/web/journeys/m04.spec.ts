@@ -168,12 +168,15 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await page.unroute(`${nativeCore.url}/invoke`);
     await expect.poll(async () => (await client.reviewSession(started.id)).completed).toBe(1);
 
-    // Undo returns to the rated item; the correction replaces, not doubles, the response.
+    // Undo returns to the rated item and takes nothing away; the correction replaces, not doubles, the response.
+    const correcting = page.getByText('Correcting an earlier answer', { exact: true });
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    await expect.poll(async () => (await client.reviewSession(started.id)).completed).toBe(0);
+    await expect(correcting).toBeVisible();
+    expect((await client.reviewSession(started.id)).completed).toBe(1);
     await expect(page.getByTestId('review-answer')).toBeVisible();
     await page.getByRole('button', { name: 'Fluent', exact: true }).click();
-    await expect.poll(async () => (await client.reviewSession(started.id)).completed).toBe(1);
+    await expect(correcting).toHaveCount(0);
+    expect((await client.reviewSession(started.id)).completed).toBe(1);
 
     // Reveal the second item, restart the native owner and resume the exact revealed state.
     await expect(page.getByTestId('review-cue')).toBeVisible();

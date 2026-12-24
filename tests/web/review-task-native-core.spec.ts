@@ -25,7 +25,7 @@ async function startGrammarPractice(
   const saved = await client.createMaterial(client.prepareMaterial({
     packageId: 'org.mlearn.english', targetId: inspected.item.item,
     packageRevision: inspected.packageRevision, sense: null,
-    phrase: 'Past simple negative', reading: '', meaning: '', context: '', notes: '',
+    phrase: 'Past simple negative', sound: '', meaning: '', context: '', notes: '',
     examples: [], source: null, attachments: [],
   }, true));
   if (saved.status !== 'saved') throw new Error('The isolated grammar Material was not saved');
@@ -240,11 +240,12 @@ test('declared contrast choices and retrospective recall keep their actual respo
     expect(revealed.encounter?.capture?.feedback?.parts.map(part => part.got)).toEqual(['right']);
     await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
 
-    // Then the next self-report task has no invented input or feedback.
+    // Then the learner rates the next item: it has no task, invented input or feedback.
     await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
     const recall = await client.reviewSession(session.id);
     expect(recall.completed).toBe(2);
-    expect(recall.encounter?.task?.responseSpec.kind).toBe('self_report');
+    expect(recall.encounter?.conditions.revealed).toBe(false);
+    expect(recall.encounter?.task).toBeUndefined();
     expect(recall.encounter?.capture).toBeUndefined();
     await expect(check).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Your response', exact: true })).toHaveCount(0);

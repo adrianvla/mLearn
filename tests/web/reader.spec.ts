@@ -38,16 +38,16 @@ const anchor: SourceAnchor = {
 const material: Material = {
   id: 'material-tokyo', revision: 1, excluded: false, media: [],
   content: { packageId: 'package', targetId: 'tokyo', packageRevision: 'a'.repeat(64), sense: null,
-    phrase: '東京', reading: 'とうきょう', meaning: 'Tokyo', context: anchor.text, notes: '',
+    phrase: '東京', sound: 'とうきょう', meaning: 'Tokyo', context: anchor.text, notes: '',
     examples: [], attachments: [], source: anchor },
 };
 const batch: DocumentAnalysisBatch = {
   sourceId: source.source.id, contentRevision: 'content', parserRevision: 'parser-1',
   packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64),
   blocks: [{ resource: 'chapter', blockId: 'seed', start: 0, text: anchor.text, tokens: [
-    { start: 0, end: 5, text: '🌱 ', words: [] },
-    { start: 5, end: 11, text: '東京', words: [{ item: 'tokyo', seen: [], link: 'tokyo/reading>sound' }] },
-    { start: 11, end: 23, text: 'へ歩く。', words: [] },
+    { start: 0, end: 5, text: '🌱 ', candidates: [] },
+    { start: 5, end: 11, text: '東京', candidates: [{ item: 'tokyo', seen: [], link: 'tokyo/reading>sound' }] },
+    { start: 11, end: 23, text: 'へ歩く。', candidates: [] },
   ] }],
   annotations: [{ resource: 'chapter', blockId: 'seed', tokenStart: 5, status: 'untracked' }],
 };
@@ -141,14 +141,14 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
               channels: [{ id: 'text', label: 'Text', unit: 'text' }], situations: [],
               kinds: [{ id: 'spoken', label: 'Reading', ends: [{ end: 'form', label: 'Form' }, { end: 'sound', label: 'Sound' }] }],
               abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
-            case 'look_up': return JSON.stringify({ type: 'word', word: {
+            case 'look_up': return JSON.stringify({ type: 'item', item: {
               packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [],
               item: { item: 'tokyo', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'tokyo/reading', kind: 'spoken', ends: {} }], main: { reading: 'tokyo/reading>sound' },
                 senses: [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
-                summary: { targetId, headword: targetId, reading: null, summary: 'Fixture meaning', presentation: null } })) });
+                summary: { targetId, title: targetId, sound: null, summary: 'Fixture meaning', presentation: null } })) });
             case 'material_eligibility': return JSON.stringify({ type: 'material_eligibility',
               items: [{ target: { packageId: 'package', targetId: 'tokyo' },
                 availability: { state: 'existing', materialId: material.id, excluded: false }, externalStorage: [] }] });

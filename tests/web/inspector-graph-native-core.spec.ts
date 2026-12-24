@@ -41,7 +41,7 @@ test('Inspector related words refresh native states without transferring Knowled
     const word = named(packageId, targetId);
     const root = await client.lookUp(word);
     const link = mainLink(root, capability.id);
-    const first = await client.related({ word, after: null });
+    const first = await client.related({ met: word, after: null });
     expect(first.next).not.toBeNull();
     const bridge = first.bridges[0];
     const near = first.related.find(({ item }) => item.links.some(value => bridge.to.startsWith(`${value.link}>`)));
@@ -64,8 +64,8 @@ test('Inspector related words refresh native states without transferring Knowled
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(graph.getByText('Known', { exact: true })).toHaveCount(reasons);
-    const changed = await client.related({ word, after: null });
-    expect(changed.word.states).toEqual([{ link, state: 'known' }]);
+    const changed = await client.related({ met: word, after: null });
+    expect(changed.center.states).toEqual([{ link, state: 'known' }]);
     expect(changed.related.flatMap(({ states }) => states)).toEqual([{ link: bridge.to, state: 'known' }]);
     await openKnowledge(inspector);
 
@@ -184,6 +184,7 @@ test('Inspector related words refresh native states without transferring Knowled
 
 test('packaged characters retain their identity from Knowledge through Material and scheduled Review @inspector @knowledge @material @practice @review', async ({ page }, info) => {
   test.setTimeout(900_000);
+  page.setDefaultTimeout(30_000);
   const backend = await startRuntimeBrowserQa({ profile: info.outputPath('character-profile') });
   const client = createRuntimeBrowserClient(backend);
   const packageId = 'org.mlearn.japanese';
@@ -230,8 +231,10 @@ test('packaged characters retain their identity from Knowledge through Material 
       contentType: 'application/json',
     });
     const character = await client.lookUp(named(packageId, targetId));
-    const near = await client.related({ word: named(packageId, targetId), after: null });
-    expect(near.bridges.length).toBeGreaterThan(0);
+    const near = await client.related({ met: named(packageId, targetId), after: null });
+    // Strokes, codes and components are facts of the character itself. Only words lead to characters.
+    expect(near.bridges).toEqual([]);
+    expect(character.item.facts.length).toBeGreaterThan(0);
 
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
@@ -254,10 +257,9 @@ test('packaged characters retain their identity from Knowledge through Material 
         await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
         await inspector.getByRole('button', { name: 'Linguistic relationships', exact: true }).click();
         const graph = inspector.getByTestId('related-details');
-        await expect(graph.getByTestId('related-item')).toHaveCount(near.bridges.length);
+        await expect(graph.getByTestId('related-item')).toHaveCount(0);
         await expect(graph.getByText('Strokes: 16', { exact: true }).first()).toBeVisible();
-        await expect(graph.getByRole('button', { name: /^Inspect / })).toHaveCount(near.bridges.length);
-        await graph.getByTestId('related-item').first().scrollIntoViewIfNeeded();
+        await graph.getByText('Strokes: 16', { exact: true }).first().scrollIntoViewIfNeeded();
         await page.screenshot({ path: info.outputPath(`characters-${theme.id}-${width}-graph.png`) });
         await graph.evaluate(element => element.scrollIntoView({ block: 'start' }));
         await graph.getByRole('button', { name: 'Graph sources', exact: true }).click();

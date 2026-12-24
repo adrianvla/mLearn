@@ -104,12 +104,11 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     expect(await client.calibrationCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
-    expect((await client.reviewSession(started.id)).encounter?.correction).toBe(true);
-    expect((await client.calibrationCandidates(query)).map(item => item.targetId)).toEqual([targetId]);
-    const undone = await after();
-    expect(undone.state).toBe('known');
-    expect(undone.answer).toMatchObject({ undone: true, now: false });
-    expect(undone.said?.now).toBe(true);
+    await expect(page.getByText('Correcting an earlier answer', { exact: true })).toBeVisible();
+    expect(await client.reviewSession(started.id)).toMatchObject({ completed: 1, encounter: { correction: true } });
+    // Going back shows the answer again and changes nothing about it.
+    expect(await client.calibrationCandidates(query)).toEqual([]);
+    expect(await after()).toEqual({ state: 'inferred_known', answer, said });
     const correctionCommitted = () => page.waitForResponse(response => response.url() === `${backend.url}/invoke`
       && response.request().method() === 'POST'
       && response.request().postDataJSON().command === 'runtime_execute'
@@ -136,7 +135,8 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     expect(workedOut.state).toBe('known');
     expect(workedOut.answer).toMatchObject({ undone: false, corrected: true, now: false, what: { worked: true } });
     expect(workedOut.said?.now).toBe(true);
-    expect((await client.calibrationCandidates(query)).map(item => item.targetId)).toEqual([targetId]);
+    // It was still answered without help, so Word Sync has measured the word and does not offer it again.
+    expect(await client.calibrationCandidates(query)).toEqual([]);
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {
     await backend.close();

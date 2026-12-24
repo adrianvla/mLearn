@@ -31,7 +31,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     const inspected = await client.lookUp(named(packageId, 'wordnet:run'));
     const saved = await client.createMaterial(client.prepareMaterial({
       packageId, packageRevision: inspected.packageRevision, targetId: inspected.item.item, sense: null,
-      phrase: inspected.item.shown[0].v, reading: '', meaning: 'First authored answer', context: '', notes: '',
+      phrase: inspected.item.shown[0].v, sound: '', meaning: 'First authored answer', context: '', notes: '',
       examples: [], source: null, attachments: [],
     }, true));
     if (saved.status !== 'saved') throw new Error('Expected saved authoring input');
@@ -155,7 +155,7 @@ test('expert authoring validates saved inputs and executes only its frozen packa
     const grammar = await client.lookUp(named(packageId, `${packageId}:grammar/past-simple-negative`));
     const unsupported = await client.createMaterial(client.prepareMaterial({
       packageId, packageRevision: grammar.packageRevision, targetId: grammar.item.item, sense: null,
-      phrase: grammar.item.shown[0].v, reading: '', meaning: 'Authored answer must not become a fixed grammar task',
+      phrase: grammar.item.shown[0].v, sound: '', meaning: 'Authored answer must not become a fixed grammar task',
       context: '', notes: '', examples: [], source: null, attachments: [],
     }, true));
     if (unsupported.status !== 'saved') throw new Error('Expected saved unsupported authoring input');

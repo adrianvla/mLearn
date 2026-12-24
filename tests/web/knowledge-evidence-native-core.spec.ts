@@ -157,15 +157,25 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     expect(initial.state).toBe('unknown');
     const slip = initial.items[0];
     expect(slip).toMatchObject({ what: { kind: 'answered', got: 'wrong', judge: 'self' }, undone: false, now: true });
-    const undone = (await client.review(client.prepareReviewMutation(latest, { kind: 'undo' }))).session;
-    const correction = undone.encounter;
+    const back = (await client.review(client.prepareReviewMutation(latest, { kind: 'undo' }))).session;
+    const correction = back.encounter;
     if (!correction) throw new Error('Undo did not restore the physical encounter');
-    // An undone answer stays listed; the state rests on the one before it.
+    // Going back only shows the answer again.
+    expect(await client.evidence(query)).toEqual(initial);
+    // Submitting it without any rating takes it back.
+    const takenBack = (await client.review(client.prepareReviewMutation(back, {
+      kind: 'correct', response: { encounterId: correction.id, grades: correction.targets.map(target => ({
+        targetId: target.id, quality: null, method: 'remembered', easy: false,
+      })) },
+    }))).session;
+    // An answer taken back stays listed; the state rests on the one before it.
     const withdrawn = await client.evidence(query);
     expect(withdrawn.state).toBe('known');
     expect(withdrawn.items[0]).toEqual({ ...slip, undone: true, now: false });
     expect(withdrawn.items[1]?.now).toBe(true);
-    await client.review(client.prepareReviewMutation(undone, {
+    const again = (await client.review(client.prepareReviewMutation(takenBack, { kind: 'undo' }))).session;
+    expect(again.encounter?.id).toBe(correction.id);
+    await client.review(client.prepareReviewMutation(again, {
       kind: 'correct', response: { encounterId: correction.id, grades: correction.targets.map(target => ({
         targetId: target.id, quality: 'struggled', method: 'worked_out', easy: false,
       })) },

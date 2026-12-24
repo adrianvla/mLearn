@@ -38,7 +38,7 @@ test('M20 managed assignment, scoped evidence, offline queue and disconnect @m20
     const personal = await client.createMaterial({
       commandId: randomUUID(), distinct: true, mediaImports: [],
       content: { packageId: 'org.mlearn.english', targetId: null, packageRevision: null, sense: null,
-        phrase: 'my private note', reading: '', meaning: 'personal', context: '', notes: '', examples: [],
+        phrase: 'my private note', sound: '', meaning: 'personal', context: '', notes: '', examples: [],
         source: null, attachments: [] },
     });
     if (personal.status !== 'saved') throw new Error('Personal Material was not saved');

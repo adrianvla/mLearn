@@ -111,7 +111,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     for (const entry of entries) {
       const status = entry.main[capability.id] ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
-        .getByRole('button', { name: `${entry.summary.headword}: ${status}`, exact: true })).toBeAttached();
+        .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
 
     // Empty activity entry must return to the retained management workspace too.
@@ -151,7 +151,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     for (const entry of next) {
       const status = entry.main[capability.id] ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
-        .getByRole('button', { name: `${entry.summary.headword}: ${status}`, exact: true })).toBeAttached();
+        .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
     const inspector = page.getByTestId('inspector-panel');
     const claimed = next.find(entry => entry.main[capability.id]);
@@ -238,7 +238,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const target = entries.find(entry => entry.main[capability.id]);
     if (!target) throw new Error('First page has no target supporting the captured capability');
     const word = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
-      .getByRole('button', { name: `${target.summary.headword}: untracked`, exact: true });
+      .getByRole('button', { name: `${target.summary.title}: untracked`, exact: true });
     await word.click();
     await expect(inspector).toBeVisible();
     await expect(inspector.getByRole('button', { name: 'Explain', exact: true })).toHaveCount(0);
@@ -247,13 +247,13 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true }).click();
     await expect(inspector.getByRole('button', { name: `Claim ${capability.label} known`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await openKnowledge(inspector);
-    await inspector.getByRole('button', { name: `Capture ${target.summary.headword}`, exact: true }).click();
-    await inspector.getByRole('button', { name: `Open saved ${target.summary.headword}: revision 1`, exact: true }).click();
+    await inspector.getByRole('button', { name: `Capture ${target.summary.title}`, exact: true }).click();
+    await inspector.getByRole('button', { name: `Open saved ${target.summary.title}: revision 1`, exact: true }).click();
 
     // Then: the original Material editor owns the saved entry; its actual
     // receipt has no invented source, and the native claim survives restart.
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue(target.summary.headword);
+    await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue(target.summary.title);
     await expect(page.getByRole('button', { name: 'Return to source', exact: true })).toHaveCount(0);
     const materials = await client.materials({ after: null, query: '', sourceId: null, includeExcluded: true });
     expect(materials.items).toHaveLength(1);
@@ -302,13 +302,13 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
         return request.type === 'collection' && request.query.surface === 'material';
       });
       const [materialReentryReceipt] = await Promise.all([
-        materialReentry, inspector.getByRole('button', { name: `Open saved ${target.summary.headword}`, exact: true }).click(),
+        materialReentry, inspector.getByRole('button', { name: `Open saved ${target.summary.title}`, exact: true }).click(),
       ]);
       await materialReentryReceipt.finished();
       await expect(page.getByRole('heading', { name: 'Material', exact: true, includeHidden: true })).toBeAttached();
-      await expect(page.getByRole('button', { name: `Edit ${target.summary.headword}`, exact: true, includeHidden: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: `Edit ${target.summary.title}`, exact: true, includeHidden: true })).toBeEnabled();
       await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue(target.summary.headword);
+      await expect(page.getByRole('textbox', { name: 'Phrase', exact: true })).toHaveValue(target.summary.title);
       reentryReceipts.push({ width, materialId: materials.items[0].id, editorVisible: true, url: page.url() });
       await page.screenshot({ path: info.outputPath(`material-closed-reentry-${width}.png`) });
     }
@@ -466,7 +466,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     await page.setViewportSize({ width: 1080, height: 900 });
     await page.goto('/knowledge');
     const known = page.getByTestId(`knowledge-target-${target.summary.targetId}`)
-      .getByRole('button', { name: `${target.summary.headword}: known`, exact: true });
+      .getByRole('button', { name: `${target.summary.title}: known`, exact: true });
     await expect(known).toBeVisible();
     await page.screenshot({ path: info.outputPath('knowledge-desktop.png') });
     await page.setViewportSize({ width: 390, height: 844 });

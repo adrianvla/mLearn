@@ -14,7 +14,7 @@ const devices = (core: Core, command: object) => send(core, { type: 'devices', c
 
 async function save(core: Core, phrase: string): Promise<string> {
   const reply = await send(core, { type: 'create_material', command: { commandId: randomUUID(), distinct: true, content: {
-    packageId: 'org.mlearn.english', targetId: null, packageRevision: null, sense: null, phrase, reading: '',
+    packageId: 'org.mlearn.english', targetId: null, packageRevision: null, sense: null, phrase, sound: '',
     meaning: 'invented', context: '', notes: '', examples: [], source: null, attachments: [] } } });
   expect(reply.type).toBe('material_written');
   return reply.outcome.material.id;

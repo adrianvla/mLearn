@@ -16,7 +16,7 @@ const anchor: SourceAnchor = {
 const materials: Material[] = ['First', 'Second'].map((phrase, index) => ({
   id: `material-${index}`, revision: 1, excluded: false, media: [],
   content: { packageId: 'package', targetId: null, packageRevision: null, sense: null, phrase,
-    reading: '', meaning: 'Meaning', context: '', notes: '', examples: [], source: anchor, attachments: [] },
+    sound: '', meaning: 'Meaning', context: '', notes: '', examples: [], source: anchor, attachments: [] },
 }));
 const sourceWindow: SourceWindow = {
   source: { id: 'source', title: 'Source', mediaPath: 'fixture.mp4', mediaRevision: 'media',

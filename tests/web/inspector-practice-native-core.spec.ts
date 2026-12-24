@@ -98,7 +98,8 @@ test('Inspector Practice retries its exact canonical admission with honest assis
     const evidence = await client.evidence({ link, after: null });
     expect(evidence.state).toBe('untracked');
     expect(evidence.items).toHaveLength(1);
-    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'answered', helped: true } });
+    // The Inspector had just shown the meaning, so the answer is listed and proves nothing.
+    expect(evidence.items[0]).toMatchObject({ at: 'practice', now: false, what: { kind: 'given' } });
     expect(backend.metadata().providerRequests).toBe(0);
   } finally {
     release();

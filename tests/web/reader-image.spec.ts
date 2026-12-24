@@ -380,14 +380,14 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               const selected = original.regions.filter(region => ids.includes(region.id));
               const regions = selected.map(region => ({ regionId: region.id, text: region.text,
                 tokens: orientation && region.id === 'line-0' ? [
-                  { start: 0, end: 9, text: '日本語', words: [found('first-word')] },
-                  { start: 9, end: 12, text: 'を', words: [] },
-                  { start: 12, end: 18, text: '読む', words: [found('last-word')] },
-                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, words: [found(region.id)] }] }));
+                  { start: 0, end: 9, text: '日本語', candidates: [found('first-word')] },
+                  { start: 9, end: 12, text: 'を', candidates: [] },
+                  { start: 12, end: 18, text: '読む', candidates: [found('last-word')] },
+                ] : [{ start: 0, end: new TextEncoder().encode(region.text).length, text: region.text, candidates: [found(region.id)] }] }));
               return JSON.stringify({ type: 'ocr_analysis', batch: { sourceId: source.source.id, contentRevision: source.source.contentRevision,
                 resourceId: original.resourceId, ocrRevision: original.ocrRevision, packageId: 'package', packageVersion: '1',
                 packageRevision: 'a'.repeat(64), regions,
-                annotations: regions.flatMap(region => region.tokens.filter(token => token.words.length)
+                annotations: regions.flatMap(region => region.tokens.filter(token => token.candidates.length)
                   .map(token => ({ regionId: region.regionId, tokenStart: token.start, status }))) } });
             }
             case 'describe_language': return JSON.stringify({ type: 'language', description: {
@@ -395,7 +395,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               channels: [{ id: 'text', label: 'Text', unit: 'text' }], situations: [],
               kinds: [{ id: 'spoken', label: 'Reading', ends: [{ end: 'form', label: 'Form' }, { end: 'sound', label: 'Sound' }] }],
               abilities: [{ id: 'reading', label: 'Reading', kind: 'spoken', end: 'sound' }] } });
-            case 'look_up': return JSON.stringify({ type: 'word', word: {
+            case 'look_up': return JSON.stringify({ type: 'item', item: {
               packageId: 'package', packageVersion: '1', packageRevision: 'a'.repeat(64), states: [],
               item: { item: 'line-0', label: 'noun', shown: [{ ch: 'text', v: '東京' }, { ch: 'sound', v: 'とうきょう' }],
                 links: [{ link: 'line-0/reading', kind: 'spoken', ends: {} }], main: { reading: 'line-0/reading>sound' },
@@ -407,7 +407,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                 ] : [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
               packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
-                summary: { targetId, headword: '東京', reading: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
+                summary: { targetId, title: '東京', sound: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');
               if (Reflect.get(window, '__captureFails')) throw new Error('Fixture capture destination unavailable');
@@ -483,7 +483,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
     return;
   }
   await expect(page.getByTestId('reader-image-ready')).toBeVisible();
-  if (recognized) await expect(canvas(page).getByRole('button', { name: `${orientation ? '日本語' : '東京'}: ${status.replaceAll('_', ' ')}`, exact: true })).toBeVisible();
+  if (recognized) await expect(canvas(page).getByRole('button', { name: `${orientation ? '日本語' : '東京'}: ${status.replace(/^inferred_(.*)$/, '$1?')}`, exact: true })).toBeVisible();
 }
 
 for (const width of [1500, 1080, 393]) {
@@ -1068,7 +1068,9 @@ test(`Inspector captures the only meaning of a single-sense entry at ${width}px 
   const inspector = page.getByTestId('inspector-panel');
   // Then there is no choice to make, and a capture keeps that whole sense rather than the summary.
   await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true })).toBeVisible();
+  // The one-line gloss above is the same meaning; the whole sense sits under its heading.
+  await expect(inspector.getByText('place', { exact: true })).toBeVisible();
+  await expect(inspector.getByText('Tokyo metropolitan area', { exact: true }).last()).toBeVisible();
   await expect(inspector.getByRole('button', { name: /^Sense \d/ })).toHaveCount(0);
   await chooseMoreAction(page, 'Recapture');
   await expect(page.getByTestId('inspector-footer').getByRole('button', { name: 'Open saved 東京: revision 1', exact: true })).toBeVisible();

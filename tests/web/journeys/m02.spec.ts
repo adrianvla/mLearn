@@ -19,7 +19,7 @@ Style: Default,Arial,40
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 Dialogue: 0,0:00:00.00,0:00:20.00,Default,,0,0,0,,{\\an8}The children walked home.
-Dialogue: 0,0:00:20.00,0:00:40.00,Default,,0,0,0,Banner;10,{\\pos(10,10)}The bridge is quiet.
+Dialogue: 0,0:00:20.00,0:00:40.00,Default,,0,0,0,Banner;10,{\\pos(10,10)}The bridge she left is quiet.
 `;
 
 // PLAN M02 Review: change source and definition language independently; install/retry/update a
@@ -103,16 +103,22 @@ test('M02 subtitle interaction, package management, ambiguity, stale analysis an
     await page.getByRole('menuitem', { name: 'Transcript', exact: true }).click();
     await page.getByTestId('transcript-search-input').fill('bridge');
     await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Transcript' }).getByRole('button', { name: /^Play from|^Go to|The bridge is quiet/ }).first().click();
+    await page.getByRole('dialog', { name: 'Transcript' }).getByRole('button', { name: /^Play from|^Go to|The bridge she left is quiet/ }).first().click();
     await expect(subtitles.getByRole('button', { name: /^bridge: / })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Ambiguity and a long entry stay inside the Inspector.
-    await subtitles.getByRole('button', { name: /^quiet: / }).click();
+    // Ambiguity and a long entry stay inside the Inspector: "left" is a word of its own and a form of "leave".
+    await subtitles.getByRole('button', { name: /^left: / }).click();
     const inspector = page.getByTestId('inspector-panel');
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    await expect(inspector.getByRole('button', { name: /^Dictionary entries \(\d+\)/ })).toBeVisible();
-    await inspector.getByRole('button', { name: /^Dictionary entries \(\d+\)/ }).click();
+    const alternatives = inspector.getByRole('button', { name: /^Dictionary entries \(\d+\)/ });
+    const alternativeLabel = await alternatives.getByText(/^Dictionary entries \(/).boundingBox();
+    const alternativeIcon = await alternatives.locator('svg').boundingBox();
+    if (!alternativeLabel || !alternativeIcon) throw new Error('Dictionary alternative disclosure is not visible');
+    expect(alternativeIcon.x + alternativeIcon.width).toBeLessThanOrEqual(alternativeLabel.x);
+    expect(alternativeLabel.x - alternativeIcon.x - alternativeIcon.width).toBeLessThan(alternativeLabel.width / 4);
+    await alternatives.click();
+    await expect(inspector.getByText(/^Entry 1 of \d+$/)).toBeVisible();
     const viewport = page.viewportSize();
     const bounds = await inspector.boundingBox();
     expect(bounds && viewport && bounds.y + bounds.height <= viewport.height + 1).toBe(true);

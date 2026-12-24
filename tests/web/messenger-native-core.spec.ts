@@ -231,12 +231,10 @@ test('normal Messenger UI consumes actual native content and prepared language o
     const panel = await inspector.boundingBox();
     if (viewport && viewport.width >= 760) expect(panel?.x ?? 0).toBeGreaterThanOrEqual(300);
     await inspector.getByRole('button', { name: 'Inspect', exact: true }).click();
-    const alternatives = inspector.getByRole('button', { name: /^Dictionary entries \(/ });
-    const alternativeLabel = await alternatives.getByText(/^Dictionary entries \(/).boundingBox();
-    const alternativeIcon = await alternatives.locator('svg').boundingBox();
-    if (!alternativeLabel || !alternativeIcon) throw new Error('Dictionary alternative disclosure is not visible');
-    expect(alternativeIcon.x + alternativeIcon.width).toBeLessThanOrEqual(alternativeLabel.x);
-    expect(alternativeLabel.x - alternativeIcon.x - alternativeIcon.width).toBeLessThan(alternativeLabel.width / 4);
+    // One entry holds every meaning of the word, so there are senses to choose from and no other entries.
+    await expect(inspector.getByRole('button', { name: /^Sense 1: a young person/ })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: /^Sense 2: / })).toBeVisible();
+    await expect(inspector.getByRole('button', { name: /^Dictionary entries \(/ })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('messenger-desktop-inspector.png') });
     // Message inspection must retain readable lexical copy over bright content. The message itself stays
     // in view above the Inspector, so the caption measured is the source form.

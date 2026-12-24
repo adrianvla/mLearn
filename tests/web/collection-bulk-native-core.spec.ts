@@ -169,7 +169,7 @@ test('a released retained bulk operation resets the replacement job to its first
       },
     }));
     const first = await client.startMaterialBulk(client.prepareMaterialBulk(selected.id, {
-      kind: 'edit', patch: { phrase: null, reading: null, meaning: null, context: null, notes: 'changed', examples: null },
+      kind: 'edit', patch: { phrase: null, sound: null, meaning: null, context: null, notes: 'changed', examples: null },
     }));
     const second = await client.startMaterialBulk(client.prepareMaterialBulk(selected.id, { kind: 'exclude', excluded: true }));
     expect(first.succeeded).toBe(25);

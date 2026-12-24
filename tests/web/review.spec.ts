@@ -83,8 +83,13 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
       } : null, commands: [], fail: false, hold: false, due: true, answer: 'Courage',
     };
     const receipts = new Map<string, { revision: number }>();
-    let previous: ReviewEncounter | null = null;
+    // As in storage: going back only shows an answered card; the card it left waits in `suspended`.
+    const answered: ReviewEncounter[] = [];
     let suspended: ReviewEncounter | null = null;
+    const resume = (value: ReviewSession) => {
+      value.encounter = suspended; value.canUndo = true;
+      value.state = value.total === value.completed && !suspended ? 'complete' : 'active';
+    };
     const failure = (message: string) => JSON.stringify({ type: 'error', code: 'unavailable', message });
     Object.assign(window, {
       isTauri: true, __MLEARN_MEDIA_BASE__: 'http://127.0.0.1/fixture-media/', __reviewTest: state,
@@ -147,18 +152,23 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
               if (command.kind === 'resume') value.state = 'active';
               if (command.kind === 'delivery' && value.encounter) value.encounter.conditions.delivery = command.delivery;
               if (command.kind === 'submit') {
-                previous = value.encounter; value.encounter = null; value.completed++; value.canUndo = true;
+                if (value.encounter) answered.push(value.encounter);
+                value.encounter = null; value.completed++; value.canUndo = true;
                 if (value.total !== null && value.completed === value.total) value.state = 'complete';
               }
-              if (command.kind === 'next') value.encounter = { ...structuredClone(encounter), id: `encounter-${value.completed + 1}` };
+              if (command.kind === 'next') {
+                if (value.encounter?.correction) resume(value);
+                else value.encounter = { ...structuredClone(encounter), id: `encounter-${value.completed + 1}` };
+              }
               if (command.kind === 'undo') {
-                suspended = value.encounter;
-                if (previous) value.encounter = { ...previous, correction: true };
-                value.completed--; value.state = 'active'; value.canUndo = false;
+                const shown = value.encounter;
+                const index = (shown?.correction ? answered.findIndex(item => item.id === shown.id) : answered.length) - 1;
+                const earlier = answered[index];
+                if (!earlier) return failure('No earlier Review response');
+                if (!shown?.correction) suspended = shown;
+                value.encounter = { ...earlier, correction: true }; value.state = 'active'; value.canUndo = index > 0;
               }
-              if (command.kind === 'correct') {
-                value.encounter = suspended; value.completed++; value.canUndo = true;
-              }
+              if (command.kind === 'correct') resume(value);
             }
             if (!state.session) return failure('Missing fixture session');
             receipts.set(identity.commandId, { revision: state.session.revision });
@@ -542,9 +552,41 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   ]);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');
+  await expect(page.getByText('Correcting an earlier answer', { exact: true })).toBeVisible();
+  // Going back takes nothing away: the answer still counts until it is corrected.
+  await expect(page.getByText('1 reviewed', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Struggled', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeVisible();
-  expect(await page.evaluate(() => window.__reviewTest.commands.filter(command => command.kind === 'correct').length)).toBe(1);
+  await expect(page.getByText('1 reviewed', { exact: true })).toBeVisible();
+  const corrections = await page.evaluate(() => window.__reviewTest.commands.filter(command => command.kind === 'correct'));
+  expect(corrections.map(command => command.response.encounterId)).toEqual(['encounter-1']);
+});
+
+test('Undo goes back through the whole session and Keep this answer returns to the open item @review', async ({ page }, info) => {
+  await start(page, info.project.name.endsWith('dark'));
+  for (let index = 0; index < 2; index++) {
+    await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+    await page.getByRole('button', { name: 'Fluent', exact: true }).click();
+    await expect(page.getByText(`${index + 1} reviewed`, { exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
+  const open = await page.evaluate(() => window.__reviewTest.session?.encounter?.id);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await expect(page.getByText('Correcting an earlier answer', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__reviewTest.session?.encounter?.id)).toBe('encounter-2');
+  await undo.click();
+  // The first answer of the session is as far back as Undo goes.
+  await expect(undo).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Keep this answer', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.__reviewTest.session?.encounter?.id)).toBe('encounter-1');
+  await expect(page.getByText('2 reviewed', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep this answer', exact: true }).click();
+  await expect(page.getByText('Correcting an earlier answer', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
+  await expect(page.getByText('2 reviewed', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.__reviewTest.session?.encounter?.id)).toBe(open);
+  expect(await page.evaluate(() => window.__reviewTest.commands.some(command => command.kind === 'correct'))).toBe(false);
 });
 
 test('pending writes do not show committed answers; pause and restart preserve exact exposure @review', async ({ page }, info) => {
