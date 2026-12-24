@@ -1108,6 +1108,8 @@ async function installPackages(
 
       // Skip pure progress bar lines (━, █, etc.)
       if (/^[━╺╸█░▓▒─\s]+$/.test(trimmed)) continue;
+      // pip recommends its own update on stderr; that is not an error
+      if (trimmed.startsWith('[notice]')) continue;
 
       if (isError) {
         // Filter out pip's non-error stderr (e.g. deprecation warnings, "already satisfied" notices)

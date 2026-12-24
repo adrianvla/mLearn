@@ -1202,7 +1202,7 @@ describe('pythonBackend', () => {
       });
       mockSpawn.mockReturnValue({
         stdout: { on: vi.fn() },
-        stderr: { on: vi.fn((_event: string, handler: (data: Buffer) => void) => handler(Buffer.from('ERROR: No matching distribution found for fastapi\n'))) },
+        stderr: { on: vi.fn((_event: string, handler: (data: Buffer) => void) => handler(Buffer.from('[notice] A new release of pip is available\nERROR: No matching distribution found for fastapi\n'))) },
         on: vi.fn((event: string, handler: (code: number) => void) => { if (event === 'close') handler(1); }),
         kill: vi.fn(),
         killed: false,
@@ -1219,6 +1219,7 @@ describe('pythonBackend', () => {
         message: 'Python backend could not be installed: No matching distribution found for fastapi',
         detail: null,
       });
+      expect(mockWebContents.send).not.toHaveBeenCalledWith('server-status-update', expect.stringContaining('[notice]'));
     });
 
     it('does not report a cancelled installation as a failed one', async () => {
