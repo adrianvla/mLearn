@@ -134,7 +134,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             export { emptyMaterial } from './apps/client/src/features/material/content';
             export const useRuntime = () => ({ available: false });
             export const Pronunciation = () => null;
-            export const MaterialEditor = () => null;
+            export const MaterialEditor = () => null, UnavailableFlashcard = () => null;
             export const CaptureList = ({ candidates, renderMenu, leading }) =>
               <><output data-testid="capture-content">{JSON.stringify(candidates[0].content)}</output>{leading}{renderMenu?.([])}</>;
             export const SourceActions = ({ source, menuActions = [] }) => <>

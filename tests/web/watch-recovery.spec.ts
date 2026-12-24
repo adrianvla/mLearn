@@ -2,8 +2,8 @@
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
-import { test, expect, installPackage, execute, createVideo, type NativeCore } from './journeys/fixture';
+import type { Locator, Page, Route } from '@playwright/test';
+import { test, expect, attachNativeCore, installPackage, execute, createVideo, type NativeCore } from './journeys/fixture';
 import { closeInspector } from './inspector-knowledge';
 
 const packageId = 'org.mlearn.english';
@@ -183,4 +183,68 @@ test.describe('Watch recovery and real-time inspection', () => {
     expect(videoAfter).toEqual(videoBefore);
     expect(subtitleAfter).toEqual(subtitleBefore);
   });
+
+  // Critic r3 Watch: the footer lost Flashcard after a failed lookup, and Inspect was off without a reason.
+  test('a failed lookup keeps the footer whole and says why its actions are off @watch @inspector', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId } = await watched(page, nativeCore, directory);
+    const inspector = await failedLookup(page, sourceId);
+    const actions = ['Known', 'Flashcard', 'Explain', 'More actions'].map(name => inspector.getByRole('button', { name, exact: true }));
+    const places = await Promise.all(actions.map(async action => (await action.boundingBox())?.x ?? NaN));
+    expect(places).toEqual([...places].sort((left, right) => left - right));
+    for (const name of ['Known', 'Flashcard', 'Inspect']) {
+      const control = inspector.getByRole('button', { name, exact: true });
+      await expect(control).toBeDisabled();
+      const box = await control.boundingBox();
+      if (!box) throw new Error(`${name} is not laid out`);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByTestId('tooltip')).toHaveText(`${name}This entry couldn’t be looked up.`);
+      await expect.poll(() => onTop(page.getByTestId('tooltip')), `${name}: the reason is visible`).toBe(true);
+      await page.mouse.move(2, 2);
+      await expect(page.getByTestId('tooltip')).toHaveCount(0);
+    }
+    await page.unrouteAll({ behavior: 'wait' });
+    await attachNativeCore(page, nativeCore);
+    await inspector.getByRole('button', { name: 'Retry lookup', exact: true }).click();
+    await expect(inspector.getByRole('button', { name: 'Capture cat', exact: true })).toBeEnabled();
+    await expect(inspector.getByRole('button', { name: 'Inspect', exact: true })).toBeEnabled();
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('touching a switched-off action says why @watch @inspector', async ({ page, nativeCore }) => {
+      test.setTimeout(120_000);
+      page.setDefaultTimeout(20_000);
+      const { sourceId } = await watched(page, nativeCore, directory);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const inspector = await failedLookup(page, sourceId);
+      for (const name of ['Flashcard', 'Inspect']) {
+        const box = await inspector.getByRole('button', { name, exact: true }).boundingBox();
+        if (!box) throw new Error(`${name} is not laid out`);
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(page.getByTestId('tooltip')).toHaveText(`${name}This entry couldn’t be looked up.`);
+        await expect.poll(() => onTop(page.getByTestId('tooltip')), `${name}: the reason is visible`).toBe(true);
+      }
+    });
+  });
 });
+
+/** Whether a hint is the topmost thing where it is drawn; it lets the pointer through, so that is lifted to ask. */
+const onTop = (hint: Locator) => hint.evaluate(node => {
+  node.style.setProperty('pointer-events', 'auto', 'important');
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return [0.1, 0.5, 0.9].every(part => node.contains(document.elementFromPoint(x + width * part, y + height / 2)));
+});
+
+async function failedLookup(page: Page, sourceId: string) {
+  await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+  const word = page.getByTestId('subtitle-window').getByText('cat', { exact: true });
+  await expect(word).toBeVisible();
+  await page.route('**/invoke', route => route.request().postData()?.includes('look_up')
+    ? route.abort('internetdisconnected') : route.fallback());
+  await word.click();
+  const inspector = page.getByTestId('inspector-panel');
+  await expect(inspector.getByRole('button', { name: 'Retry lookup', exact: true })).toBeVisible();
+  return inspector;
+}

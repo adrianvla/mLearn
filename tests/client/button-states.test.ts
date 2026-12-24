@@ -66,7 +66,7 @@ const bundleButtons = () => build({
             } }) };
             export const useUnistyles = () => ({ theme: window.__theme });
           ` : args.path === '@rn-primitives/portal' ? `
-            export const Portal = () => null;
+            export const Portal = () => null, PortalHost = Portal;
           ` : `
             export default () => null;
             export const Path = () => null;

@@ -8,6 +8,7 @@ import { Button } from './Button';
 import { Text } from './primitives/Text';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { revealScrollFocus } from './scrollFocus';
+import { HintLayer } from './primitives/Tooltip';
 
 type Props = PropsWithChildren<{
   open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; presentation?: 'dialog' | 'sidebar';
@@ -53,7 +54,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
   // Keep the same nonmodal content owner across the drawer breakpoint so
   // resizing cannot discard pending capture receipts inside the sidebar.
   const frame = <View pointerEvents={sidebar ? 'box-none' : 'auto'} style={[styles.overlay, sidebar && styles.sidebarOverlay]}>
-          <KeyboardAvoidingView enabled={Platform.OS !== 'web'}
+          <HintLayer><KeyboardAvoidingView enabled={Platform.OS !== 'web'}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardFrame(sidebar)}>
           <View style={[styles.bounds(size === 'wide'), sidebar && styles.sidebarBounds]}>
@@ -92,7 +93,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
               </View>
             </Primitive.Content>
           </View>
-          </KeyboardAvoidingView>
+          </KeyboardAvoidingView></HintLayer>
         </View>;
   return <DialogPortalContext.Provider value={portal}><Primitive.Root open={open} onOpenChange={onOpenChange}
     {...(Platform.OS === 'web' ? { modal } : {})}>

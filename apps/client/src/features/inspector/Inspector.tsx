@@ -14,7 +14,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Pronunciation } from '../linguistic';
-import { CaptureList, MaterialEditor, emptyMaterial } from '../material';
+import { CaptureList, MaterialEditor, UnavailableFlashcard, emptyMaterial } from '../material';
 import { SourceActions } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
 import { meaning, sound, title } from './word';
@@ -312,9 +312,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     // Known is an action, never the word's state: it asserts the word known, and once the learner has claimed that
     // it opens the claims to change or withdraw it. The state label above is the only place the state shows.
     const claimedKnown = stateOf(wordLink) === 'known';
+    const lookupReason = entry ? undefined : error?.message ?? 'Loading entry…';
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" surface="media" size={narrow ? 'compact' : 'default'}
         label="Known" icon="checkCircle"
-        accessibilityHint={unavailable ? 'Knowledge is unavailable for this word' : claimedKnown ? 'Opens the claims for this word' : 'Marks this word known'}
+        accessibilityHint={lookupReason ?? (unavailable ? 'Knowledge is unavailable for this word' : claimedKnown ? 'Opens the claims for this word' : 'Marks this word known')}
         disabled={busy || !wordLink}
         onPress={() => {
             if (!claimedKnown && wordLink) say(wordLink, 'known');
@@ -322,7 +323,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         }} />;
     return (
         <ContextPanel title={entry ? title(entry) : inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
-            headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry}
+            headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}
             onPopoverClose={closeClaims}
@@ -384,7 +385,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     candidates={[{ key: entry.item, content: materialContent }]} refreshKey={captureRefresh}
                     onOpenMaterial={id => void openMaterial(id)} />
                     // Offered once the lookup has settled, so the controls before it are in place and it does not move under the pointer.
-                    : result || error ? <Row>{knowledgeControl}{moreMenu()}</Row> : null}
+                    : result || error ? <Row tight>{knowledgeControl}
+                        <UnavailableFlashcard tone="media" reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}

@@ -40,6 +40,13 @@ function ExternalStorage({ refs, tone }: { readonly refs: readonly ExternalStora
   return <Text tone={tone} variant="caption">In {refs.map(ref => ref.label).join(', ')}</Text>;
 }
 
+/** The footer's Flashcard action while it cannot run: it keeps its place and says why on hover or touch. */
+export function UnavailableFlashcard({ reason, tone }: { readonly reason: string; readonly tone: 'content' | 'media' }) {
+  const { width } = useWindowDimensions();
+  return <Button label="Flashcard" variant="pill" tone="info" surface={tone} icon="plusCircle"
+    size={width >= 720 ? 'default' : 'compact'} disabled accessibilityHint={reason} />;
+}
+
 /** One bounded availability read and one capture owner for every source surface. */
 export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0, tone = 'content', onInspect, onLocate, presentation = 'rows', header, disabled = false, renderMenu, leading, captureAllLabel = 'Save all for review' }: {
   readonly client: RuntimeClient;
@@ -249,13 +256,15 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         {!cards && status ? <Badge label={excluded ? 'Capture excluded' : status.state === 'existing' ? 'Existing Material' : 'Eligible'}
           state={excluded ? 'warning' : status.state === 'existing' ? 'info' : 'neutral'} /> : null}
         {!cards ? checking : null}</View> : null}
-        {compact ? checking : null}
+        {cards ? checking : null}
         {cards ? <Pronunciation reading={candidate.content.sound} presentation={candidate.presentation} size="compact" labelsOnly /> : null}
         <Row tight={actions}>
           {actions ? leading : null}
           {onLocate && !cards ? <Button label={`Locate ${candidate.content.phrase}`} icon="locate" variant={quiet} size="compact"
             onPress={() => onLocate(candidate)} /> : null}
           {cards ? exclusion : null}
+          {actions && !item && (!status || status.state === 'excluded') ? <UnavailableFlashcard tone={tone}
+            reason={status ? 'This word is excluded from capture.' : availabilityError?.message ?? 'Checking capture availability…'} /> : null}
           {/* In the footer an unsaved capture keeps its Flashcard action in place; pressing it retries the same command. */}
           {status?.state === 'eligible' && (!item || actions && (!result || result.state === 'failed')) ? <Button label={compact ? 'Flashcard' : `Capture ${candidate.content.phrase}`}
             accessibilityLabel={`Capture ${candidate.content.phrase}`} variant={compact ? 'pill' : secondary}

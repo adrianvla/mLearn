@@ -32,7 +32,7 @@ test('triggerless Dialog restores native accessibility focus only after closing 
       plugins: [{
         name: 'native-dialog-host',
         setup(builder) {
-          builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^@rn-primitives\/dialog$|^\.\/(Button|primitives\/Text|KeyboardAvoidingView)$/ },
+          builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^@rn-primitives\/dialog$|^\.\/(Button|primitives\/Text|primitives\/Tooltip|KeyboardAvoidingView)$/ },
             args => ({ path: args.path, namespace: 'native-host' }));
           builder.onLoad({ filter: /.*/, namespace: 'native-host' }, args => ({
             loader: 'tsx', resolveDir: resolve('.'), contents: args.path === 'react-native' ? `
@@ -64,6 +64,7 @@ test('triggerless Dialog restores native accessibility focus only after closing 
               export const Button = ({ label }) => <button>{label}</button>;
               export const Text = ({ children }) => <span>{children}</span>;
               export const KeyboardAvoidingView = ({ children }) => <div>{children}</div>;
+              export const HintLayer = ({ children }) => children;
             `,
           }));
         },

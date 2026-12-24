@@ -10,6 +10,7 @@ import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
+import { HintLayer } from './primitives/Tooltip';
 import { useFormFactor } from './primitives/FormFactor';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
@@ -123,7 +124,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <Primitive.Content asChild onOpenAutoFocus={event => {
+                        <HintLayer><Primitive.Content asChild onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
                         }} onEscapeKeyDown={event => {
                             if (popover && onPopoverClose) {
@@ -200,7 +201,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {popover}
                                 </ScrollView> : null}
                             </View>
-                        </Primitive.Content>
+                        </Primitive.Content></HintLayer>
                     </View>
                 </Primitive.Overlay>
             </Primitive.Portal>
