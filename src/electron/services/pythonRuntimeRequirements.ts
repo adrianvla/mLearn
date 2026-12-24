@@ -45,6 +45,12 @@ import importlib
 import json
 import sys
 
+# On Windows, torch cannot be loaded any more once another package has loaded paddle.
+try:
+    import torch
+except Exception:
+    pass
+
 failed = []
 for module_name in json.loads(sys.argv[1]):
     try:
