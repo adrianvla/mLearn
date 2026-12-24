@@ -15,8 +15,8 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
     const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
     const neutral = content ? theme.colors.text : theme.media.text;
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
-    const computed = coloring ? wordColor(coloring, presentation, status,
-        { text: neutral, page: content ? theme.colors.surface : theme.media.panel }) ?? neutral : undefined;
+    const page = content ? theme.colors.surface : theme.media.panel;
+    const computed = coloring ? wordColor(coloring, presentation, status, { text: neutral, page }) ?? neutral : undefined;
     const tint = computed ? { color: computed } : null;
     return <View style={contentStyles.flow}>
         {segments.map((segment, index) => segment.reading ?
@@ -33,7 +33,7 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
                 variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> :
                 <NativeText key={index} style={[contentStyles.source(variant, status), tint]}>{segment.text}</NativeText>
         )}
-        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
+        {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </View>;
 }
 
@@ -66,6 +66,8 @@ function wordInk(theme: ResolvedTheme,
  * Nested NativeText onPress works by touch but collapses into its parent's AX node.
  */
 export function InlineWordControl({ text, children, accessibilityLabel, status, onActivate, variant = 'subtitle', level, starCollapse, layout = 'inline' }: InlineWordProps) {
+    const { theme } = useUnistyles();
+    const page = variant === 'body' ? theme.colors.surface : theme.media.panel;
     const ref = useRef<View>(null);
     const restoreFocus = () => {
         const tag = findNodeHandle(ref.current);
@@ -94,10 +96,10 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
         inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered || interaction.state.pressed ? styles.mark('hover', media) : undefined]}>
     {layout === 'tile' ? <View style={styles.tileWord}>
       {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
-      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
+      {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </View> : <>
       {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
-      {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}
+      {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </>}</Pressable>;
 }
 const styles = StyleSheet.create(theme => ({

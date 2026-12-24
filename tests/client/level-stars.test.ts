@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import { chromium } from '@playwright/test';
+import { chromium, type Page } from '@playwright/test';
 import ts from 'typescript';
 import {
-  LEVEL_STARS, LEVEL_STAR_PALETTE, levelStarsRank,
+  LEVEL_STARS, levelStarsRank,
   levelStarsAvailableWidth, levelStarsCollapsed,
 } from '../../packages/ui/src/LevelStars.types';
+import { contrast, parseHex, type Rgb } from '../../packages/ui/src/primitives/Contrast';
+import { builtInThemes, resolveTheme } from '../../packages/theme/src/theme';
 
 test('display ranks are integral and bounded to seven', () => {
   // Given package ranks and invalid boundary inputs, when preparing display rank,
@@ -63,7 +65,7 @@ test('collapse modes and native word-width fallback use the selected star size',
   }
 });
 
-/** Transpile just the two owners in memory; no server, app build or output files. */
+/** Transpile just the owners in memory; no server, app build or output files. */
 async function rendererModules(): Promise<Record<string, string>> {
   const require = createRequire(resolve('package.json'));
   const modules: Record<string, string> = {};
@@ -76,12 +78,13 @@ async function rendererModules(): Promise<Record<string, string>> {
   ]) {
     modules[name] = await readFile(join(dirname(require.resolve(`${packageName}/package.json`)), 'cjs', file), 'utf8');
   }
-  for (const file of ['LevelStars.types.ts', 'LevelStars.web.tsx']) {
-    const source = await readFile(resolve('packages/ui/src', file), 'utf8');
-    modules[`./${file.replace(/\.tsx?$/, '')}`] = ts.transpileModule(source, {
-      fileName: file,
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-    }).outputText;
+  const transpile = async (file: string) => ts.transpileModule(await readFile(resolve(file), 'utf8'), {
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  modules['@mlearn/theme/document'] = await transpile('packages/theme/src/document.ts');
+  for (const file of ['primitives/Contrast.ts', 'wordColor.ts', 'LevelStars.types.ts', 'LevelStars.web.tsx']) {
+    modules[`./${file.replace(/\.tsx?$/, '')}`] = await transpile(`packages/ui/src/${file}`);
   }
   return modules;
 }
@@ -120,7 +123,7 @@ function rendererScript(modules: Readonly<Record<string, string>>): string {
   })();`;
 }
 
-test('real renderer preserves rank, filter palette, measured collapse and shared observer cleanup',
+test('real renderer preserves rank, measured collapse and shared observer cleanup',
   { timeout: 30_000 }, async () => {
     // Given the real React renderer and ResizeObserver, not a DOM/layout mock.
     const modules = await rendererModules();
@@ -153,24 +156,6 @@ test('real renderer preserves rank, filter palette, measured collapse and shared
       assert.equal(await page.locator('#word [data-level-stars-count]').textContent(), '7');
       await render({ rank: 0, label: 'no rank' });
       assert.equal(await page.locator('#word [data-level-stars]').count(), 0);
-
-      // Then native fills match the actual web filter's opaque red interior.
-      const colors = await page.evaluate(filters => {
-        const context = document.createElement('canvas').getContext('2d');
-        if (!context) throw new Error('Canvas unavailable');
-        return filters.map(filter => {
-          context.clearRect(0, 0, 1, 1);
-          context.filter = filter;
-          context.fillStyle = '#f00';
-          context.fillRect(0, 0, 1, 1);
-          return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
-        });
-      }, LEVEL_STAR_PALETTE.map(palette => palette.filter));
-      for (let index = 0; index < colors.length; index++) {
-        const expected = LEVEL_STAR_PALETTE[index].color;
-        assert.ok(colors[index].every((channel, component) =>
-          Math.abs(channel - Number.parseInt(expected.slice(1 + component * 2, 3 + component * 2), 16)) <= 1));
-      }
 
       // Given two rows sharing the same word/sibling observations.
       await page.evaluate(`starTest.unmount('word');
@@ -210,6 +195,54 @@ test('real renderer preserves rank, filter palette, measured collapse and shared
       await browser.close();
     }
   });
+
+/** The colour that fills most of an element's pixels, apart from the page behind it and a glow's faint light on it. */
+async function drawnInk(page: Page, selector: string, behind: Rgb): Promise<Rgb> {
+  const png = (await page.locator(selector).first().screenshot()).toString('base64');
+  return page.evaluate(async ({ png, behind }) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const context = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }).getContext('2d');
+    if (!context) throw new Error('Canvas unavailable');
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    const counts = new Map<string, number>();
+    for (let at = 0; at < data.length; at += 4) {
+      const pixel = [data[at], data[at + 1], data[at + 2]];
+      if (pixel.some((channel, index) => Math.abs(channel - behind[index]) > 60)) counts.set(pixel.join(), (counts.get(pixel.join()) ?? 0) + 1);
+    }
+    const [ink] = [...counts].sort((left, right) => right[1] - left[1]);
+    return ink ? ink[0].split(',').map(Number) : behind;
+  }, { png, behind: [...behind] });
+}
+
+test('every level reads at 4.5:1 on a light and a dark page, as a star and as a digit', { timeout: 60_000 }, async () => {
+  const modules = await rendererModules();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ deviceScaleFactor: 8 });
+    const failures: string[] = [];
+    for (const document of builtInThemes) {
+      const theme = resolveTheme(document);
+      const behind = parseHex(theme.surfaceRoles.page.background);
+      assert.ok(behind, `${document.id}: page colour`);
+      await page.setContent(`<body style="margin:0;background:${theme.surfaceRoles.page.background}">
+        <span id="word" style="position:relative;display:inline-block;margin:40px;width:90px;height:30px;color:${theme.colors.text}"></span></body>`);
+      await page.addScriptTag({ content: rendererScript(modules) });
+      for (let rank = 1; rank <= 7; rank++) {
+        for (const [collapse, selector] of [['never', '#word svg'], ['always', '#word [data-level-stars-count]']] as const) {
+          await page.evaluate(`starTest.render('word', ${JSON.stringify({ rank, label: 'rank', collapse, page: theme.surfaceRoles.page.background })})`);
+          const ratio = contrast(await drawnInk(page, selector, behind), behind);
+          if (ratio < 4.5) failures.push(`${document.id} level ${rank} ${collapse === 'never' ? 'star' : 'digit'} ${ratio.toFixed(2)}:1`);
+        }
+      }
+    }
+    assert.deepEqual(failures, []);
+  } finally {
+    await browser.close();
+  }
+});
 
 test('auto collapse respects bounded flex rows during resize', { timeout: 30_000 }, async () => {
   const modules = await rendererModules();

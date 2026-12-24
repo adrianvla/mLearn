@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { useUnistyles } from 'react-native-unistyles';
+import { wordMaterial } from '@mlearn/ui/surface';
 import { stagedOnMedia } from '../src/variants';
 
 type DocumentDisplay = ReturnType<typeof useDocumentDisplay>;
@@ -8,7 +9,7 @@ type DocumentDisplay = ReturnType<typeof useDocumentDisplay>;
 function useDocumentDisplay() {
   const { theme } = useUnistyles();
   return { background: theme.surfaceRoles.page.background, color: theme.colors.text, knownColor: theme.feedback.success,
-    selectionColor: theme.source.selection, muted: theme.colors.muted, fontFamily: theme.typography.body._web.fontFamily,
+    word: wordMaterial(theme, 'content'), selectionColor: theme.source.selection, muted: theme.colors.muted, fontFamily: theme.typography.body._web.fontFamily,
     textScale: theme.textScale, caption: theme.typography.detail };
 }
 

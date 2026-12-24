@@ -11,7 +11,7 @@ import ImageCanvas, { type ImageCanvasRef } from './ImageCanvas';
 import { imageFrame } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
 import { useSourceAnchor } from './useSourceAnchor';
-import { surface } from '@mlearn/ui/surface';
+import { surface, wordMaterial } from '@mlearn/ui/surface';
 
 /** The same native/DOM anchor owner serves ordinary documents and original
  * image regions. Only bounded IDs/rectangles return from the content surface.
@@ -69,7 +69,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             page: item.page, batch: item.batch ? { regions: item.batch.regions, annotations: item.batch.annotations } : null }))}
         settings={settings} cropMode={cropMode} magnifier={magnifier} selection={selected}
         display={{ background: theme.surfaceRoles.stage.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
-            selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily, pageRadius: theme.radius,
+            word: wordMaterial(theme, 'image'), selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily, pageRadius: theme.radius,
             lens: { color: theme.media.text, background: theme.surfaceRoles.popover.background, border: theme.surfaceRoles.popover.border,
                 caption: theme.typography.detail },
             debug: debug ? { outline: theme.colors.accent, label: theme.media.background } : null }}
@@ -107,7 +107,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
         onImageError={async key => { if (key === anchors.active.current) setFailure(key); }}
         onNavigate={async (key, direction) => {
             if (key === anchors.active.current) handlers.current.onNavigate(direction);
-        }} />, [identity, pixelIdentity, pages, settings, cropMode, magnifier, returned, inspectionMode, debug, theme.colors.accent, theme.media.background, theme.colors.text,
+        }} />, [identity, pixelIdentity, pages, settings, cropMode, magnifier, returned, inspectionMode, debug, theme.radius, theme.colors.accent, theme.media.background, theme.colors.text,
         theme.media.text, theme.media.chrome, theme.media.border, theme.typography.detail,
         theme.feedback.success, theme.source.selection, theme.typography.body._web.fontFamily]);
     // Recognition status sits at the bottom-right of the rendered spread, not

@@ -4,9 +4,10 @@ import Svg, { Path } from 'react-native-svg';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import {
-  LEVEL_STARS, LEVEL_STAR_PALETTE, LEVEL_STAR_PATH,
+  LEVEL_STARS, LEVEL_STAR_PATH,
   levelStarsRank, levelStarsAvailableWidth, levelStarsCollapsed,
 } from './LevelStars.types';
+import { levelInk } from './wordColor';
 import type { LevelStarsProps } from './LevelStars.types';
 
 /**
@@ -15,17 +16,17 @@ import type { LevelStarsProps } from './LevelStars.types';
  * not the intrinsic star-row width; no external measurement callback is needed.
  * Without nativeLayout, auto collapse conservatively uses only that word width.
  * With nativeLayout, the row owner supplies same-space neighbor rectangles.
- * Native uses the reference SVG and filter-derived fills, without CSS glow.
+ * Native draws the same star and ink, without the web glow.
  */
 export function LevelStars({
-  rank, label, size = 'medium', collapse = 'auto', margin = LEVEL_STARS.margin, nativeLayout,
+  rank, label, page, size = 'medium', collapse = 'auto', margin = LEVEL_STARS.margin, nativeLayout,
 }: LevelStarsProps) {
   const [wordWidth, setWordWidth] = useState(0);
   const visualRank = levelStarsRank(rank);
   const metrics = LEVEL_STARS.sizes[size];
   const availableWidth = nativeLayout ? levelStarsAvailableWidth(nativeLayout, margin) : wordWidth;
   const collapsed = levelStarsCollapsed(collapse, visualRank * metrics.star, availableWidth);
-  const palette = LEVEL_STAR_PALETTE[visualRank - 1] ?? LEVEL_STAR_PALETTE[0];
+  const { color } = levelInk(visualRank, page);
 
   if (visualRank === 0) return null;
   return <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none"
@@ -34,12 +35,12 @@ export function LevelStars({
     <View style={[styles.row, {
       minWidth: (collapsed ? 1 : visualRank) * metrics.star + (collapsed ? metrics.count : 0),
     }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {collapsed ? <NativeText style={styles.count(metrics.star, metrics.count, palette.color)}>
+      {collapsed ? <NativeText style={styles.count(metrics.star, metrics.count, color)}>
         {visualRank}
       </NativeText> : null}
       {Array.from({ length: collapsed ? 1 : visualRank }, (_, index) =>
         <Svg key={index} width={metrics.star} height={metrics.star} viewBox="0 0 24 24"
-          fill={palette.color} opacity={LEVEL_STARS.opacity} accessible={false}
+          fill={color} accessible={false}
           style={{ transform: [{ translateY: -metrics.star / 2 }] }}>
           <Path d={LEVEL_STAR_PATH} />
         </Svg>)}
@@ -56,6 +57,6 @@ const styles = StyleSheet.create(theme => ({
   count: (star: number, count: number, color: string) => ({
     fontFamily: theme.typography.badge.fontFamily, fontWeight: LEVEL_STARS.countWeight,
     fontSize: count, lineHeight: star, includeFontPadding: false, color,
-    opacity: LEVEL_STARS.opacity, position: 'relative', top: -star / 2, flexShrink: 0,
+    position: 'relative', top: -star / 2, flexShrink: 0,
   }),
 }));

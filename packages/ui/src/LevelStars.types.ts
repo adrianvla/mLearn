@@ -20,6 +20,8 @@ export interface LevelStarsProps {
   readonly rank: number;
   /** Accessible description supplied by the caller, not a language-specific label. */
   readonly label: string;
+  /** The colour behind the word, which the level's ink reads against. */
+  readonly page: string;
   readonly size?: LevelStarsSize;
   readonly collapse?: LevelStarsCollapse;
   /** Minimum gap retained between adjacent star rows; v2 app default is 8 px. */
@@ -37,28 +39,13 @@ export interface LevelStarsProps {
 // These specialized adornment tokens are shared by both rendering boundaries.
 export const LEVEL_STARS = {
   maxRank: 7, bottom: -10, padding: 5, glow: 10, margin: 8,
-  baseColor: '#f00', opacity: 0.9, countWeight: '600',
-  /** Web: stroke width (in the 24-unit star box) of the word-ink rim under each star's fill, so stars keep
-   * their shape against a page of either lightness. Not in v2, whose stars only sat on dark pages. */
-  edge: 4,
+  countWeight: '600',
   sizes: {
     small: { star: 6, count: 7 },
     medium: { star: 10, count: 9 },
     large: { star: 14, count: 12 },
   },
 } as const;
-
-// Native colors are the measured sRGB output of the corresponding CSS filter
-// applied to #f00 (Chromium canvas, opaque interior pixel, before 0.9 opacity).
-export const LEVEL_STAR_PALETTE = [
-  { filter: 'hue-rotate(350deg) saturate(200%) brightness(170%)', color: '#ff0017' },
-  { filter: 'hue-rotate(214deg) saturate(200%) brightness(170%)', color: '#0092ff' },
-  { filter: 'hue-rotate(113.82deg) saturate(200%) brightness(150%)', color: '#00d300' },
-  { filter: 'hue-rotate(60deg) saturate(200%) brightness(170%)', color: '#ff5a00' },
-  { filter: 'hue-rotate(273deg) saturate(200%) brightness(170%)', color: '#ff00ff' },
-  { filter: 'hue-rotate(57deg) saturate(200%) brightness(500%)', color: '#ffe600' },
-  { filter: 'hue-rotate(57deg) saturate(0%) brightness(170%)', color: '#6e6e6e' },
-] as const;
 
 // Exact path from mlearn-ts/src/html/assets/icons/star.svg, not a font glyph.
 export const LEVEL_STAR_PATH = 'M9.15316 5.40838C10.4198 3.13613 11.0531 2 12 2C12.9469 2 13.5802 3.13612 14.8468 5.40837L15.1745 5.99623C15.5345 6.64193 15.7144 6.96479 15.9951 7.17781C16.2757 7.39083 16.6251 7.4699 17.3241 7.62805L17.9605 7.77203'

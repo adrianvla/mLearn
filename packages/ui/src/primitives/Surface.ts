@@ -1,6 +1,6 @@
 import type { ResolvedTheme, SurfaceMaterial, SurfaceRole } from '@mlearn/theme';
-import { webRole } from './DocumentSurface';
-import { byFlag, type Capability, type SurfaceLayer } from './Capability';
+import { webRole, type WordMaterial } from './DocumentSurface';
+import { byFlag, interactionFeedback, type Capability, type SurfaceLayer } from './Capability';
 import type { InteractionState } from './InteractionState';
 import { black, contrast, css, legibleOn, mix, parseHex, white } from './Contrast';
 
@@ -122,13 +122,17 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   }) };
 }
 
-/** The `word` role on a raw DOM word: the selection tint while its Inspector is open, otherwise the hover wash
- * under the pointer or a press, otherwise no fill; a press also sets the word in, as every pressed control is. */
-export function wordSurface(theme: ResolvedTheme, state: { readonly hovered: boolean; readonly pressed: boolean; readonly inspected: boolean }, media: boolean) {
-  const material = materialFor(theme, 'word', media);
-  const fill = state.inspected ? material.selected?.background : state.hovered || state.pressed ? material.hover?.background : undefined;
-  return { ...webRole('word'), background: fill ?? material.background, borderRadius: material.radius, border: 0,
-    boxShadow: state.pressed ? theme.pressed.shadow : undefined };
+/** The `word` role and its state looks as the plain values `wordSurface` draws. Over a page image, whose pixels may be
+ * any colour, hover takes the selection tint, since a neutral wash vanishes on white paper, and the ring is drawn
+ * inside the word, since its text region clips what lies outside. */
+export function wordMaterial(theme: ResolvedTheme, on: 'content' | 'media' | 'image'): WordMaterial {
+  const material = materialFor(theme, 'word', on === 'media');
+  const selected = material.selected?.background ?? material.background;
+  const { outlineWidth, outlineColor, outlineOffset } = interactionFeedback(theme,
+    { hovered: false, pressed: false, focused: true, disabled: false }).style._web!;
+  return { background: material.background, selected, radius: material.radius, pressed: theme.pressed.shadow,
+    hover: on === 'image' ? selected : material.hover?.background ?? material.background,
+    ring: { outlineWidth, outlineColor, outlineOffset: on === 'image' ? -outlineWidth : outlineOffset } };
 }
 
 /** For inline styles outside `StyleSheet.create`, which ignore `_web`: fill, outline and shape only.

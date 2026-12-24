@@ -9,5 +9,6 @@ function Word({ children }: { readonly children: ReactNode }) {
 
 export default {
   props: { rank: 3 },
-  render: (Component, props) => <DocumentInk Component={(inner: Record<string, unknown>) => <Word><Component {...inner} /></Word>} props={props} />,
+  render: (Component, props) => <DocumentInk Component={(inner: Record<string, unknown>) => <Word><Component {...inner} /></Word>} props={props}
+    display={values => ({ page: values.background })} />,
 } satisfies GalleryFixture;

@@ -14,7 +14,7 @@ const sameColor = (actual: string, hex: string | undefined) => hex !== undefined
   && channels(actual).every((value, index) => Math.abs(value - channels(hex)[index]) <= (index === 3 ? 0.01 : 0));
 const bare = 'rgba(0, 0, 0, 0)';
 
-test('an analyzed word shows a hover surface and stays marked while its Inspector is open, in both themes', { timeout: 60_000 }, async () => {
+test('an analyzed word, inline or in a document, shows a hover surface and stays marked while its Inspector is open, in both themes', { timeout: 60_000 }, async () => {
   // Given the real themed InlineWord and a panel that, like ContextPanel, holds the word's subscription while open.
   const bundle = await build({
     stdin: { loader: 'tsx', resolveDir: resolve('.'), contents: `
@@ -22,20 +22,25 @@ test('an analyzed word shows a hover surface and stays marked while its Inspecto
       import { createRoot } from 'react-dom/client';
       import { flushSync } from 'react-dom';
       import { InlineWord } from './packages/ui/src/InlineWord';
+      import { DocumentWord } from './packages/ui/src/Document';
+      import { wordMaterial } from './packages/ui/src/primitives/Surface';
       import { builtInThemes, resolveTheme } from './packages/theme/src/theme';
       function Panel({ anchor, onClose }) {
         useEffect(() => anchor.subscribe?.(() => {}), [anchor]);
         return <button onClick={onClose}>Close</button>;
       }
-      function App() {
+      function App({ inDocument }) {
         const [anchor, setAnchor] = useState(null);
-        return <p style={{ fontSize: 16 }}>Children <InlineWord text="walked" status="untracked" variant="body"
-          onActivate={setAnchor} /> home.{anchor ? <Panel anchor={anchor} onClose={() => setAnchor(null)} /> : null}</p>;
+        return <p style={{ fontSize: 16 }}>Children {inDocument
+          ? <DocumentWord text="walked" status="untracked" sourceStart={0} highlighted={false} onActivate={setAnchor}
+              display={{ color: window.__theme.colors.text, knownColor: window.__theme.feedback.success,
+                background: window.__theme.surfaceRoles.page.background, word: wordMaterial(window.__theme, 'content') }} />
+          : <InlineWord text="walked" status="untracked" variant="body" onActivate={setAnchor} />} home.{anchor ? <Panel anchor={anchor} onClose={() => setAnchor(null)} /> : null}</p>;
       }
       const root = createRoot(document.getElementById('root'));
-      window.renderWord = id => {
+      window.renderWord = (id, inDocument) => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
-        flushSync(() => root.render(<App key={id} />));
+        flushSync(() => root.render(<App key={id + inDocument} inDocument={inDocument} />));
       };
     ` },
     bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
@@ -66,9 +71,9 @@ test('an analyzed word shows a hover surface and stays marked while its Inspecto
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
-    for (const document of builtInThemes) {
+    for (const inDocument of [false, true]) for (const document of builtInThemes) {
       const theme = resolveTheme(document);
-      await page.evaluate(`renderWord(${JSON.stringify(document.id)})`);
+      await page.evaluate(`renderWord(${JSON.stringify(document.id)}, ${inDocument})`);
       const word = page.getByRole('button', { name: 'walked: untracked', exact: true });
       const fill = () => word.evaluate(element => getComputedStyle(element).backgroundColor);
       const close = page.getByRole('button', { name: 'Close', exact: true });

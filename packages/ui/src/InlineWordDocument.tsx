@@ -32,7 +32,7 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
     const content = <DocumentWordContent segments={readingSegments(text, presentation?.readings ?? [])}
         documentFlow={display} sourceStart={sourceStart} highlighted={highlighted} hiddenText={hiddenText} />;
     return <InlineWordElement text={text} status={status} onActivate={onActivate} documentFlow={display}
-        inspectionMode={display.inspectionMode}
+        inspectionMode={display.inspectionMode} material={display.word} page={display.background}
         level={hiddenText ? undefined : levelFor(presentation?.levels, display.inlineLevelScale)}
         starCollapse={display.starCollapse}
         color={hiddenText ? 'transparent' : tint ?? display.color} knownColor={hiddenText ? 'transparent' : tint ?? display.knownColor}

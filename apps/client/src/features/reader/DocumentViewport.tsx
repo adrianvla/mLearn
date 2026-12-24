@@ -12,7 +12,7 @@ import { useInlineLevelScale, useStarCollapse } from '../../bootstrap/ViewPrefer
 import DocumentCanvas, { type DocumentCanvasRef, type DocumentImageView } from './DocumentCanvas';
 import type { VisiblePassage } from './documentFlow';
 import { useSourceAnchor } from './useSourceAnchor';
-import { surface } from '@mlearn/ui/surface';
+import { surface, wordMaterial } from '@mlearn/ui/surface';
 
 /** Only this adapter turns WebView-local CSS pixels into native viewport
  * coordinates. Functions stay here; the DOM bridge carries rectangles/IDs.
@@ -94,7 +94,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             selection={selection} images={images}
             display={{ background: theme.surfaceRoles.page.background, color: theme.colors.text, knownColor: theme.feedback.success, coloring,
                 inlineLevelScale, starCollapse, inspectionMode,
-                selectionColor: theme.source.selection,
+                word: wordMaterial(theme, 'content'), selectionColor: theme.source.selection,
                 muted: theme.colors.muted, selection: theme.controls.selected,
                 fontFamily: theme.typography.body._web.fontFamily, textScale: theme.textScale, caption: theme.typography.detail }}
             dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,
@@ -121,7 +121,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 if (key === active.current) handlers.current.onThumbnail(resourceId, thumbnail);
             }}
             onNavigate={async (key, direction) => { if (key === active.current) handlers.current.onNavigate(direction); }} />,
-        [identity, window, batch, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.feedback.success,
+        [identity, window, batch, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.colors.accent, theme.radius, theme.feedback.success,
             theme.colors.muted, theme.controls.selected, theme.typography.body._web.fontFamily, theme.textScale]);
     return <View ref={container} style={styles.viewport}
         testID={renderedIdentity === identity ? 'reader-document-ready' : 'reader-document-loading'}

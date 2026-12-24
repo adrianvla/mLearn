@@ -131,11 +131,6 @@
       "count": 1
     }
   },
-  "packages/ui/src/LevelStars.types.ts": {
-    "mlearn/no-color-literal": {
-      "count": 8
-    }
-  },
   "packages/ui/src/LevelStars.web.tsx": {
     "mlearn/no-own-shadow": {
       "count": 1

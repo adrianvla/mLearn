@@ -4,8 +4,7 @@ import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web'
 import { PronunciationReading } from './PronunciationReading';
 import { isKnown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
-import { wordSurface } from './primitives/Surface';
-import { interactionFeedback } from './primitives/Capability';
+import { wordMaterial } from './primitives/Surface';
 
 export function InlineWordContent(props: InlineWordContentProps) {
     if (props.documentFlow) return <DocumentWordContent {...props} />;
@@ -22,8 +21,8 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
     const neutral = content ? theme.colors.text : theme.media.text;
     // A declared coloring owns word color (Knowledge only fades it); the status color is the uncolored fallback.
-    const color = coloring ? wordColor(coloring, presentation, status,
-        { text: neutral, page: content ? theme.colors.surface : theme.media.panel }) ?? neutral
+    const page = content ? theme.colors.surface : theme.media.panel;
+    const color = coloring ? wordColor(coloring, presentation, status, { text: neutral, page }) ?? neutral
         : isKnown(status) ? content ? theme.feedback.success : theme.media.success : neutral;
     return <span style={{
         display: level ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
@@ -45,18 +44,18 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     </ruby> : segment.contour ? <PronunciationReading key={index} contour={segment.contour}
         color={color}
         variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> : segment.text)}
-        {level ? <LevelStars rank={level.rank} collapse={starCollapse} label={level.label} /> : null}</span>;
+        {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}</span>;
 }
 
 export function InlineWordControl(props: InlineWordProps) {
-    if (props.documentFlow) return <InlineWordElement {...props} color={props.documentFlow.color} knownColor={props.documentFlow.knownColor} />;
+    if (props.documentFlow) return <InlineWordElement {...props} color={props.documentFlow.color} knownColor={props.documentFlow.knownColor}
+        material={props.documentFlow.word} page={props.documentFlow.background} />;
     return <ThemedWordControl {...props} />;
 }
 function ThemedWordControl(props: InlineWordProps) {
     const { theme } = useUnistyles();
-    return <InlineWordElement {...props} color={props.variant === 'body' ? theme.colors.text : theme.media.text}
-        knownColor={props.variant === 'body' ? theme.feedback.success : theme.media.success}
-        // The themed ring replaces the browser outline, and shows for keyboard focus only.
-        surface={state => ({ ...wordSurface(theme, state, props.variant !== 'body'), outlineStyle: 'none',
-            ...interactionFeedback(theme, { ...state, disabled: false }).style._web })} />;
+    const content = props.variant === 'body';
+    return <InlineWordElement {...props} color={content ? theme.colors.text : theme.media.text}
+        knownColor={content ? theme.feedback.success : theme.media.success}
+        material={wordMaterial(theme, content ? 'content' : 'media')} page={content ? theme.colors.surface : theme.media.panel} />;
 }

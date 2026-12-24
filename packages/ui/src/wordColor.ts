@@ -1,6 +1,7 @@
 import type { LinguisticPresentation, TextColoring } from '@mlearn/contracts';
+import { levelColors } from '@mlearn/theme/document';
 
-import { css, legibleOn, mix, parseHex as parse, type Rgb } from './primitives/Contrast';
+import { black, contrast, css, legibleOn, mix, parseHex as parse, white, type Rgb } from './primitives/Contrast';
 
 /** Whether a word is drawn as known. The "?" says where a state comes from, not how sure it is, so it does not matter here. */
 export const isKnown = (state: string | undefined) => state === 'known' || state === 'inferred_known';
@@ -49,4 +50,14 @@ export function wordColor(coloring: TextColoring, presentation: LinguisticPresen
     const shown = isKnown(status);
     const faded = shown ? mix(blend, neutral, 1 - coloring.knownFade) : blend;
     return css(legibleOn(mix(faded, neutral, coloring.ink), neutral, page));
+}
+
+/** One ink for a level's stars and digit: its colour, moved toward the page's opposite until it reads at 4.5:1.
+ * `glow` is light around the stars, so only a dark page has it; on a light one it is a grey smudge. */
+export function levelInk(rank: number, page: string): { readonly color: string; readonly glow: boolean } {
+    const own = levelColors[rank - 1] ?? levelColors[0];
+    const [ink, behind] = [parse(own), parse(page)];
+    if (!ink || !behind) return { color: own, glow: false };
+    const dark = contrast(white, behind) > contrast(black, behind);
+    return { color: css(legibleOn(ink, dark ? white : black, behind)), glow: dark };
 }
