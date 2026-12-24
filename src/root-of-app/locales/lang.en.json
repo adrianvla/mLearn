@@ -1157,6 +1157,7 @@
           "Title": "Install mLearn Reader Module"
         },
         "Voice": {
+          "UnavailableOnIntelMac": "Not available on Macs with an Intel processor, because the speech software it needs is no longer made for them.",
           "Description": "Installs speech recognition, text-to-speech, and voice cloning. Skips ~4 GB of dependencies if left unchecked.",
           "Title": "Install Voice & TTS Module"
         }

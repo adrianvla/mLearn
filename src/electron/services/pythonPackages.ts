@@ -20,6 +20,9 @@ const FIRST_PIP_WITH_UPLOAD_DATE = 26;
 
 const isAppleSilicon = process.platform === 'darwin' && process.arch === 'arm64';
 
+// torch has no build for Intel Macs since version 2.3, and Voice cannot run without it.
+export const isTorchAvailable = !(process.platform === 'darwin' && process.arch === 'x64');
+
 export type PythonModule = 'core' | 'language' | 'ocr' | 'llm' | 'voice';
 
 export interface PipGroup {
@@ -104,10 +107,10 @@ export function buildPipGroups(
   if (options.includeOCR) {
     groups.push({ module: 'ocr', requirements: [...config.ocr, ...languageModule({ includeOCR: true })] });
   }
-  if (options.includeLLM) {
+  if (options.includeLLM && isTorchAvailable) {
     groups.push({ module: 'llm', requirements: [...config.llm, ...languageModule({ includeLLM: true })] });
   }
-  if (options.includeVoice) {
+  if (options.includeVoice && isTorchAvailable) {
     groups.push({
       module: 'voice',
       requirements: [

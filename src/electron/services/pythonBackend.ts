@@ -27,7 +27,7 @@ import { getLanguageDataRoot } from './languageDataService';
 import { getCurrentWindow, getMainWindow } from './windowManager';
 import { getLogger, type LogLevel } from '../../shared/utils/logger';
 import { getPythonExecutableCandidates, getRuntimeRootFromExecutable, type PipCommand } from './pythonRuntimePaths';
-import { buildPipGroups, describePipFailures, installPipGroups, type PipGroup } from './pythonPackages';
+import { buildPipGroups, describePipFailures, installPipGroups, isTorchAvailable, type PipGroup } from './pythonPackages';
 import { probeMirrorCatalog } from './catalogMirrors';
 import { downloadFileWithProgress } from '../utils/downloadManager';
 
@@ -1084,7 +1084,6 @@ export async function findPython(): Promise<boolean> {
 
 async function installPackages(
   run: number,
-  options: InstallOptions,
   groups: PipGroup[],
   catalogEntry: RuntimeCatalogEntry,
   catalogVersion: string,
@@ -1140,7 +1139,7 @@ async function installPackages(
   let installed = !failedModules.includes('core');
   if (installed) {
     sendStatusUpdate('Verifying installation...');
-    installed = await verifyPythonInstallation(options.includeLLM && !failedModules.includes('llm'));
+    installed = await verifyPythonInstallation(groups.some(({ module }) => module === 'llm') && !failedModules.includes('llm'));
     if (run !== installRun) return;
   }
   installInProgress = false;
@@ -1287,7 +1286,7 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
       selectedPythonExecutablePath = getUserDataPythonExecutablePath();
       sendStatusUpdate('Extraction complete, installing libraries...');
 
-      void installPackages(run, options, pipGroups, catalogEntry, catalogVersion).catch((error) => {
+      void installPackages(run, pipGroups, catalogEntry, catalogVersion).catch((error) => {
         log.error('Package installation failed:', error);
         handleInstallerFailure('Installation failed', {
           detail: error instanceof Error ? error.message : 'Unknown error',
@@ -1433,6 +1432,7 @@ export function setupPythonBackendIPC(): void {
       inProgress: installInProgress,
       success: pythonSuccessInstall,
       options: pendingInstallOptions,
+      voiceUnavailable: !isTorchAvailable,
     } as InstallerState);
   });
 

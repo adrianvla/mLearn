@@ -1,4 +1,4 @@
-import { Component, createMemo, createSignal, Show } from 'solid-js';
+import { Component, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { useLanguage, useLocalization, useSettings } from '../../../context';
 import { getBridge } from '../../../../shared/bridges';
 import { getOcrRuntimeConfig } from '../../../../shared/languageFeatures';
@@ -36,6 +36,7 @@ type InstalledComponentGroup = {
   policySettingKey: PolicySettingKey;
   title: string;
   description: string;
+  unavailable?: boolean;
   enabled: () => boolean;
   toggle?: (value: boolean) => void;
   items: Array<{
@@ -119,6 +120,13 @@ export const ComponentsTab: Component = () => {
   } = useLanguage();
   const [runtimeInstalling, setRuntimeInstalling] = createSignal(false);
   const [runtimeInstallError, setRuntimeInstallError] = createSignal<string | null>(null);
+  const [voiceUnavailable, setVoiceUnavailable] = createSignal(false);
+
+  onMount(() => {
+    const { installer } = getBridge();
+    onCleanup(installer.onInstallerState((state) => setVoiceUnavailable(Boolean(state.voiceUnavailable))));
+    installer.requestInstallerState();
+  });
 
   const runtimeGroups = createMemo<InstalledComponentGroup[]>(() => {
     const installedLanguages = Object.values(langData);
@@ -215,8 +223,11 @@ export const ComponentsTab: Component = () => {
         key: 'voice',
         policySettingKey: 'voiceEnabled',
         title: t('mlearn.ComponentsTab.Groups.Voice.Title'),
-        description: t('mlearn.ComponentsTab.Groups.Voice.Description'),
-        enabled: () => settings.voiceEnabled,
+        description: t(voiceUnavailable()
+          ? 'mlearn.Installer.Components.Voice.UnavailableOnIntelMac'
+          : 'mlearn.ComponentsTab.Groups.Voice.Description'),
+        unavailable: voiceUnavailable(),
+        enabled: () => settings.voiceEnabled && !voiceUnavailable(),
         toggle: (v: boolean) => updateSettings({ voiceEnabled: v }),
         items: voiceItems,
       });
@@ -396,7 +407,7 @@ export const ComponentsTab: Component = () => {
                       <div class="components-tab__managed-toggle">
                         <ToggleSwitch
                           checked={group.enabled()}
-                          disabled={Boolean(getManagedSettingSource(group.policySettingKey))}
+                          disabled={group.unavailable || Boolean(getManagedSettingSource(group.policySettingKey))}
                           ariaLabel={`${group.title}: ${group.enabled()
                             ? t('mlearn.ComponentsTab.Enabled')
                             : t('mlearn.ComponentsTab.Disabled')}`}

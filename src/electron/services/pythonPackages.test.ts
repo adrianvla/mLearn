@@ -80,6 +80,15 @@ describe('pythonPackages', () => {
     expect(voice?.requirements).toContain('kokoro==0.9.4');
   });
 
+  it('leaves out the modules that need torch on Intel Macs, which torch no longer supports', async () => {
+    await loadOn('darwin', 'x64');
+
+    const groups = mod.buildPipGroups(ALL_MODULES, LANGUAGES, SHIPPED_REQUIREMENTS);
+
+    expect(groups.map((group) => group.module)).toEqual(['core', 'language', 'ocr']);
+    expect(groups.flatMap((group) => group.requirements).filter((requirement) => requirement.startsWith('torch'))).toEqual([]);
+  });
+
   it('installs the ready-made build of a package that otherwise needs a compiler', () => {
     const japanese: LanguageDataMap = {
       ja: { name: 'Japanese', runtime: { python: { packagesByComponent: { voice: ['misaki', 'pyopenjtalk'] } } } },

@@ -121,7 +121,9 @@ const WelcomeContent: Component = () => {
 
   const [includeLLM, setIncludeLLM] = createSignal(true);
   const [includeOCR, setIncludeOCR] = createSignal(true);
-  const [includeVoice, setIncludeVoice] = createSignal(true);
+  const [voiceSelected, setIncludeVoice] = createSignal(true);
+  const [voiceUnavailable, setVoiceUnavailable] = createSignal(false);
+  const includeVoice = () => voiceSelected() && !voiceUnavailable();
 
   const [selectedLanguage, setSelectedLanguage] = createSignal<string>(resolveInitialLanguageCode(settings.language, availableLanguageCodes()));
   const [selectedUILanguage, setSelectedUILanguage] = createSignal<string>(resolveInitialUILanguageCode(settings.uiLanguage, uiLanguageCodes));
@@ -442,6 +444,7 @@ const WelcomeContent: Component = () => {
     }));
 
     ipcCleanups.push(bridge.installer.onInstallerState((state: InstallerState) => {
+      setVoiceUnavailable(Boolean(state.voiceUnavailable));
       if (state.success) {
         installCompleted();
         return;
@@ -618,7 +621,10 @@ const WelcomeContent: Component = () => {
               checked={includeVoice()}
               onChange={setIncludeVoice}
               title={t('mlearn.Installer.Components.Voice.Title')}
-              description={t('mlearn.Installer.Components.Voice.Description')}
+              description={t(voiceUnavailable()
+                ? 'mlearn.Installer.Components.Voice.UnavailableOnIntelMac'
+                : 'mlearn.Installer.Components.Voice.Description')}
+              disabled={voiceUnavailable()}
             />
           </div>
         </Show>

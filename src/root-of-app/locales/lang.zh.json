@@ -1157,6 +1157,7 @@
           "Title": "安装 mLearn 阅读器模块"
         },
         "Voice": {
+          "UnavailableOnIntelMac": "在搭载 Intel 处理器的 Mac 上不可用，因为所需的语音软件已不再为其提供。",
           "Description": "安装语音识别、文本转语音和语音克隆。取消勾选可跳过约 4 GB 的依赖项。",
           "Title": "安装语音和 TTS 模块"
         }

@@ -1977,6 +1977,8 @@ export interface InstallerState {
   inProgress: boolean;
   success: boolean;
   options: InstallOptions;
+  /** Voice cannot be installed on this computer. */
+  voiceUnavailable?: boolean;
 }
 
 export interface PipProgress {

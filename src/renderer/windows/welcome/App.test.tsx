@@ -69,7 +69,7 @@ let testSettings: TestSettings;
 let testLanguages: LanguageRecord;
 let languageDataCatalog: () => LanguageDataStatus[];
 let setLanguageDataCatalog: (value: LanguageDataStatus[]) => LanguageDataStatus[];
-let installerStateHandler: ((state: { success?: boolean; inProgress?: boolean; waiting?: boolean; options?: { includeLLM?: boolean; includeOCR?: boolean; includeVoice?: boolean } }) => void) | undefined;
+let installerStateHandler: ((state: { success?: boolean; inProgress?: boolean; waiting?: boolean; voiceUnavailable?: boolean; options?: { includeLLM?: boolean; includeOCR?: boolean; includeVoice?: boolean } }) => void) | undefined;
 let settingsHandler: ((settings: TestSettings) => void) | undefined;
 let settingsSavedHandler: (() => void) | undefined;
 const saveSettingsMock = vi.fn();
@@ -368,6 +368,22 @@ describe('WelcomeApp', () => {
     });
     button.click();
     expect(updateSettingsMock).toHaveBeenCalledWith(expect.objectContaining({ voiceEnabled: false }));
+
+    dispose();
+  });
+
+  it('switches Voice off and says why where it cannot be installed', async () => {
+    const { default: WelcomeApp } = await import('./App');
+    const dispose = render(() => <WelcomeApp />, container);
+    settingsHandler?.({ ...testSettings, voiceEnabled: true });
+
+    installerStateHandler?.({ waiting: true, voiceUnavailable: true });
+
+    await vi.waitFor(() => {
+      expect(container.textContent).toContain('mlearn.Installer.Components.Voice.UnavailableOnIntelMac');
+    });
+    const voice = Array.from(container.querySelectorAll('label')).find((label) => label.textContent?.includes('Voice'));
+    expect(voice?.querySelector('input')?.checked).toBe(false);
 
     dispose();
   });

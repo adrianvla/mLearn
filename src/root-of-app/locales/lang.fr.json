@@ -1157,6 +1157,7 @@
           "Title": "Installer le module lecteur mLearn"
         },
         "Voice": {
+          "UnavailableOnIntelMac": "Non disponible sur les Mac à processeur Intel, car le logiciel vocal nécessaire n'est plus proposé pour eux.",
           "Description": "Installe la reconnaissance vocale, la synthèse vocale et le clonage de voix. Décochez pour ignorer ~4 Go de dépendances.",
           "Title": "Installer le module voix et TTS"
         }
