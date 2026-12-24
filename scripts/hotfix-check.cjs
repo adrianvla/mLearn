@@ -90,8 +90,8 @@ function loadApp(userData) {
   };
 }
 
-async function waitFor(description, test) {
-  const deadline = Date.now() + STEP_TIMEOUT_MS;
+async function waitFor(description, test, timeout = STEP_TIMEOUT_MS) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const result = await test();
     if (result) return result;
@@ -121,7 +121,7 @@ function isPortFree() {
 
 async function stopBackend(app) {
   app.backend.terminatePythonBackend();
-  await waitFor('the backend to stop', isPortFree);
+  await waitFor('the backend to stop', isPortFree, 60 * 1000);
 }
 
 function missingModules(app) {
@@ -234,7 +234,14 @@ async function start(userData, { voice, expectMissing, use }) {
   const missing = missingModules(app);
   if (expectMissing) check(missing.length === 1 && missing[0].includes(expectMissing), `the window names the missing module: ${missing}`);
   else check(missing.length === 0, `no module is missing ${missing.join(' ')}`);
-  if (use) await useBackend(app, userData);
+  if (use) {
+    await useBackend(app, userData);
+    // The app restarts the backend after the setup and after a change of language or modules.
+    const token = app.backend.getQuitToken();
+    app.backend.restartPythonBackend();
+    await waitFor('the backend to restart', async () => app.backend.getQuitToken() && app.backend.getQuitToken() !== token && isHealthy(), 3 * 60 * 1000);
+    check(true, 'the backend restarts');
+  }
   await stopBackend(app);
 }
 
