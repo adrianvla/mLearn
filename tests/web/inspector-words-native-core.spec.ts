@@ -157,6 +157,17 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await expect.poll(offCentre(stored), 'the card of the store stands over its pill').toBeLessThanOrEqual(2);
     // mLearn never asked Anki when this card is due, so it does not claim to know.
     await expect(panel.getByTestId('card-due')).toHaveCount(0);
+    await expect(panel.getByTestId('card-interval')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await closeInspector(page);
+
+    // Once the card was answered over there and its review came back, the panel says what that review tells.
+    anki.answerSent(149);
+    await client.pullAnki(english, 0);
+    await text.getByRole('button', { name: /^bridge: / }).click();
+    await stored.click();
+    await expect(panel.getByTestId('card-interval')).toHaveText('149d');
+    await expect(panel.getByTestId('card-due')).toHaveCount(0);
     // One panel shows at a time; the other pill replaces it.
     await card.click();
     await expect(panel).toHaveCount(1);
