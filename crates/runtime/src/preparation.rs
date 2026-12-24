@@ -14,12 +14,10 @@ fn dictionary_batch(words: Vec<Candidate>) -> Result<Vec<Met>, Failure> {
             "Dictionary batch requires one to six distinct targets".into(),
         ));
     }
-    let met = words.into_iter().map(|word| Met {
-        item: word.item,
-        seen: word.seen,
-        hints: word.hints,
-    });
-    Ok(met.collect())
+    let words = words.into_iter();
+    words
+        .map(|word| Met::from_outside(word.item, word.seen, word.hints))
+        .collect()
 }
 
 impl Runtime {

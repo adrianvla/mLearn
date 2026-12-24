@@ -13,6 +13,10 @@ use std::{
 const KEPT: usize = 2_048;
 /// As many as the packages answer in one call. A shorter answer is continued.
 const AT_ONCE: usize = 8;
+/// The client refuses a word of a text with more, so no text gives more.
+const MAX_NOTICED: usize = 16;
+/// A hint names its item, which has up to 512 bytes, and says something about it.
+const MAX_HINT_BYTES: usize = 1_024;
 
 /// An item as it was met: in this form and with this sound, and what its package noticed there.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -20,6 +24,25 @@ pub(super) struct Met {
     pub item: Dot,
     pub seen: Vec<Dot>,
     pub hints: Vec<String>,
+}
+
+impl Met {
+    /// A word that arrives from outside the core. Its `Dot`s bound their own length when they are parsed.
+    pub(super) fn from_outside(
+        item: Dot,
+        seen: Vec<Dot>,
+        hints: Vec<String>,
+    ) -> Result<Self, Failure> {
+        if seen.len() > MAX_NOTICED
+            || hints.len() > MAX_NOTICED
+            || hints.iter().any(|hint| hint.len() > MAX_HINT_BYTES)
+        {
+            return Err(Failure::Operation(
+                "A word came with more than a text can tell about it".into(),
+            ));
+        }
+        Ok(Self { item, seen, hints })
+    }
 }
 
 #[derive(Default)]

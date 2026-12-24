@@ -66,11 +66,7 @@ impl Runtime {
                 "Language package changed; inspect the current source again".into(),
             ));
         }
-        Ok(Met {
-            item: met.item.clone(),
-            seen: met.seen.clone(),
-            hints: met.hints.clone(),
-        })
+        Met::from_outside(met.item.clone(), met.seen.clone(), met.hints.clone())
     }
 
     pub(super) fn prepare_look_up(
@@ -291,6 +287,39 @@ mod tests {
         let look = json!({"type": "look_up", "met": query("still")});
         let known = json!([{"link": "tide:means/still>idea", "state": "known"}]);
         assert_eq!(send(&app, &look)["item"]["states"], known);
+    }
+
+    #[test]
+    fn a_word_from_outside_is_bounded_before_its_package_sees_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let app = open(folder.path());
+        let look = json!({"type": "look_up", "met": query("wave")});
+        let revision = send(&app, &look)["item"]["packageRevision"].clone();
+        let answers = |item: &str, seen: Vec<String>, hints: Vec<String>| {
+            let word = json!({"item": item, "seen": seen, "hints": hints, "link": null});
+            let met = json!({"packageId": "example.tide", "expectedRevision": null,
+                "item": item, "seen": seen, "hints": hints});
+            [
+                json!({"type": "target_summaries", "packageId": "example.tide",
+                    "packageRevision": revision, "words": [word]}),
+                json!({"type": "look_up", "met": met}),
+            ]
+            .map(|request| send(&app, &request)["type"].clone())
+        };
+        let wave = "tide:sign/wave";
+        let dots = |count: usize| (0..count).map(|n| format!("tide:form/{n}")).collect();
+        let hints = |count: usize, bytes: usize| vec!["h".repeat(bytes); count];
+        let refused = ["error", "error"];
+        assert_eq!(
+            answers(wave, dots(16), hints(16, 1_024)),
+            ["target_summaries", "item"]
+        );
+        assert_eq!(answers("", vec![], vec![]), refused);
+        assert_eq!(answers(&"w".repeat(513), vec![], vec![]), refused);
+        assert_eq!(answers(wave, vec!["w".repeat(513)], vec![]), refused);
+        assert_eq!(answers(wave, dots(17), vec![]), refused);
+        assert_eq!(answers(wave, vec![], hints(17, 1)), refused);
+        assert_eq!(answers(wave, vec![], hints(1, 1_025)), refused);
     }
 
     #[test]
