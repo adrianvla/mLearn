@@ -28,7 +28,7 @@ test('visible unsaved source words use canonical Practice and retain their exact
     // this harness has no decoder that could discover it from the identity-only file.
     await client.savePosition(opened.source.id, 0, 10_000);
     await attachRuntimeBrowserQa(page, backend.url);
-    const start = page.getByRole('button', { name: 'Practice words in this view', exact: true });
+    const start = page.getByRole('button', { name: 'Practise', exact: true });
     for (const theme of builtInThemes) {
       await client.saveTheme(theme, (await client.snapshot()).revision);
       await page.goto(`/watch?id=${opened.source.id}`);

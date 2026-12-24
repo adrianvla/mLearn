@@ -204,24 +204,23 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   </>;
   const vocabularyControls = <>
     <Row>
-      <Button label="Practise" accessibilityLabel={practice.retry ? 'Retry original Word Practice request' : 'Practice words in this view'}
-        size="compact" variant="secondary" tone="warning" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
+      <Button label={practice.retry ? 'Retry Practise' : 'Practise'} size="compact" variant="primary" busy={practice.pending} disabled={dictionaryPending || !resolvedCandidates.length && !practice.retry}
         onPress={() => void practice.start()} />
     </Row>
     <View style={styles.order}><Select label="Word order" size="compact" value={order}
       options={[{ value: 'subtitle', label: 'Subtitle order' }, { value: 'unknown', label: 'Unknown first' }]}
       onValueChange={value => setOrder(value === 'unknown' ? 'unknown' : 'subtitle')} /></View>
-    <Row>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Words shown"><Row>
       {([['all', 'All'], ['dictionary', 'Dictionary only'], ['hovered', 'Hovered words']] as const).map(([value, label]) =>
         <Button key={value} label={label} variant="pill" tone={filter === value ? 'info' : 'neutral'} size="compact"
-          accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} />)}
-    </Row>
+          accessibilityRole="radio" accessibilityState={{ checked: filter === value }} onPress={() => setFilter(value)} />)}
+    </Row></View>
     {practice.error ? <FailureNotice message={practice.error.message} detail={practice.error.detail} /> : null}
     {sourceFeedback}
     {dictionaryFeedback}
   </>;
   return <View>
-    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label="More" icon="transcript" actions={[
+    <Menu ref={node => { trigger.current = node; if (menuRef) menuRef.current = node; }} label="More" icon="transcript" variant="mediaSelect" selected={open} actions={[
       { id: 'transcript', label: 'Transcript', current: open && !vocabulary, disabled: !source.subtitleRevision,
         onPress: () => { onVocabularyChange(false); onOpenChange(true); } },
       { id: 'vocabulary', label: 'Vocabulary', current: open && vocabulary, disabled: !source.subtitleRevision,
@@ -230,7 +229,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     ]} />
     <Dialog open={open} onOpenChange={onOpenChange} title={vocabulary ? 'Vocabulary' : 'Transcript'} presentation="sidebar" modal={false}
     description={vocabulary ? dictionaryPending ? 'Loading words…'
-      : dictionaryError ? 'Words unavailable' : `${resolvedCandidates.length} words in this range`
+      : dictionaryError ? 'Words unavailable' : `${resolvedCandidates.length} ${resolvedCandidates.length === 1 ? 'word' : 'words'}`
       : undefined}
     floatingControls={floatingControls}
     focusTarget={() => trigger.current}>

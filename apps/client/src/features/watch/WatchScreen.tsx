@@ -4,7 +4,7 @@ import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useIsFocused, usePreventRemove } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import { AppShell, Row } from '@mlearn/ui/layout';
@@ -42,7 +42,7 @@ const inspectionTriggers = [
     { value: 'click', label: 'Click' }, { value: 'immediate', label: 'Hover' },
     { value: 'delayed', label: 'Delayed hover' }, { value: 'modifier', label: 'Shift + Hover' },
 ] as const;
-/** The top bar names the source, never its file: a title that is only the file name loses its extension. */
+/** The screen names the source, never its file: a title that is only the file name loses its extension. */
 function displayTitle(source: SourceWindow['source']) {
     const file = source.mediaPath.split(/[\\/]/).pop() ?? '';
     const extension = file.lastIndexOf('.');
@@ -95,8 +95,11 @@ function WatchWorkspace() {
     const capsule = web && formFactor !== 'desktop';
     const [subtitleInset, setSubtitleInset] = useState(128);
     const [subtitleHeight, setSubtitleHeight] = useState(0);
-    const [toolbarHeight, setToolbarHeight] = useState(64);
+    const [toolbarHeight, setToolbarHeight] = useState(0);
+    const [stageHeight, setStageHeight] = useState(0);
     const [overlayHeight, setOverlayHeight] = useState(0);
+    const [cardsTop, setCardsTop] = useState(0);
+    const { theme } = useUnistyles();
     const [window, setWindow] = useState<SourceWindow | null>(null);
     const [batch, setBatch] = useState<AnalysisBatch | null>(null);
     const [transcriptBatch, setTranscriptBatch] = useState<AnalysisBatch | null>(null);
@@ -153,7 +156,7 @@ function WatchWorkspace() {
     const captureEditor = useRef<MaterialEditorHandle>(null);
     const [subtitleCapture, setSubtitleCapture] = useState<SourceAnchor | null>(null);
     const [captureText, setCaptureText] = useState('');
-    // The golden player bar keeps one menu; capture, translator, sync and playback live in it.
+    // The golden player bar keeps one menu; the word lists, capture, sync and playback live in it.
     const moreTrigger = useRef<View>(null);
     const offsetTrigger = useRef<View>(null);
     const playbackOpener = useRef<'toolbar' | 'offset'>('toolbar');
@@ -169,6 +172,7 @@ function WatchWorkspace() {
     const [recorded, setRecorded] = useState<{ readonly title: string; readonly packageId: string } | null>(null);
     const [sourceReload, setSourceReload] = useState(0);
     const [analysisReload, setAnalysisReload] = useState(0);
+    const [analyzed, setAnalyzed] = useState<string | null>(null);
     const latest = useRef({
         position: 0, duration: 0
     });
@@ -342,6 +346,8 @@ function WatchWorkspace() {
     const subtitleOffset = window?.source.subtitleOffsetMs;
     const packageId = window?.source.packageId;
     const packageVersion = window?.source.packageVersion;
+    const analysisKey = JSON.stringify([id, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey,
+        analysisReload, sourceReload, momentReload]);
     useEffect(() => {
         const source = window?.source;
         const inView = routeFocused && !sourceCovered && source && batch?.sourceId === source.id
@@ -390,9 +396,9 @@ function WatchWorkspace() {
                 setBatch(null);
                 setAnalysisError(failure(e, 'Words in these subtitles couldn’t be analyzed.'));
             }
-        }).finally(() => { if (active) setAnalysisPending(false); });
+        }).finally(() => { if (active) { setAnalysisPending(false); setAnalyzed(analysisKey); } });
         return () => { active = false; setAnalysisPending(false); };
-    }, [host, id, ready, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey, analysisReload, sourceReload, momentReload, sourceCovered]);
+    }, [host, ready, analysisKey, sourceCovered]);
     async function persist(positionMs = latest.current.position, durationMs = latest.current.duration) {
         if (!host.available || !Number.isFinite(durationMs) || durationMs <= 0)
             return;
@@ -688,7 +694,8 @@ function WatchWorkspace() {
             onBeforeNavigate={pauseAndSave}
             onChanged={changedInspection} onClose={() => { setInspection(null); setReturnedSelection(null); }} />
     ) : null;
-    const overlayTop = insets.top + toolbarHeight + (web ? -2 : 8);
+    // Over the strip's lower edge, as in the pictures: the band's own padding brings the cards back under the strip.
+    const overlayTop = insets.top + toolbarHeight + (web && toolbarHeight ? -theme.spacing.small : theme.spacing.small);
     const renderSynchronizationControls = (focusTarget?: () => View | null) => window && synchronizationOpen && window.source.subtitleRevision ? (
         <MediaOverlay variant="synchronization" closeLabel="Hide synchronization"
             backdrop={sidebarInset > 0 ? 'surface' : 'source'}
@@ -751,7 +758,13 @@ function WatchWorkspace() {
                     </View> : null}
                     {window ? (
                         <Button label={window.source.subtitlePath ? 'Replace subtitles' : 'Open subtitles'}
-                            icon="subtitles" iconOnly size="compact" variant="media" recessive disabled={busy} onPress={() => void attach()} />
+                            icon="subtitles" iconOnly size="compact" variant="mediaSelect" disabled={busy} onPress={() => void attach()} />
+                    ) : null}
+                    {window && host.available ? (
+                        <Button label="Live word translator" icon="translatedSubtitles" iconOnly size="compact" variant="mediaSelect"
+                            disabled={!!liveWordsUnavailable} accessibilityHint={liveWordsUnavailable ?? undefined}
+                            accessibilityState={{ selected: liveWordsOpen && !liveWordsUnavailable }}
+                            onPress={() => setLiveWordsOpen(value => !value)} />
                     ) : null}
                     {window && host.available ? <>
                       <Dialog open={captureOpen} title="Capture source" focusTarget={() => moreTrigger.current}
@@ -769,9 +782,6 @@ function WatchWorkspace() {
                         } },
                         { id: 'capture', label: !cues.length ? 'Capture frame' : captureAnalysisPending ? 'Capture subtitle · Waiting for subtitle analysis…' : 'Capture subtitle',
                           disabled: cues.length > 0 && captureAnalysisPending, onPress: openCapture },
-                        { id: 'live-words', label: liveWordsUnavailable ? `Live word translator · ${liveWordsUnavailable}` : 'Live word translator',
-                          current: liveWordsOpen && !liveWordsUnavailable, disabled: !!liveWordsUnavailable,
-                          onPress: () => setLiveWordsOpen(value => !value) },
                         ...(window.source.subtitleRevision ? [{ id: 'synchronization', label: 'Subtitle synchronization',
                           current: synchronizationOpen, onPress: () => setSynchronizationOpen(value => !value) }] : []),
                         { id: 'together', label: 'Watch together', current: !!together.session && togetherShown,
@@ -868,7 +878,10 @@ function WatchWorkspace() {
         onHide={() => setTogetherShown(false)} onOpenCopy={() => router.push({ pathname: '/watch' })}
         onGoTo={sourceId => router.replace({ pathname: '/watch', params: { id: sourceId } })} /> : null;
     const overlayInset = showLiveWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
-    // A video or package that needs replacing is a notice in the top bar, above the picture.
+    const cardRoom = insets.top + toolbarHeight + stageHeight - overlayTop - cardsTop
+        - subtitleInset - theme.spacing.large - theme.spacing.small - (cues.length ? subtitleHeight : 0);
+    const title = window ? displayTitle(window.source) : recorded?.title;
+    // A video or package that needs replacing is a notice in the top strip, above the picture.
     const reselectVideo = () => {
         const packageId = window?.source.packageId ?? recorded?.packageId;
         router.replace({ pathname: '/watch', params: packageId ? { packageId } : {} });
@@ -894,22 +907,21 @@ function WatchWorkspace() {
     // repeats them all, and it floats with the playback status so the picture and subtitle never move.
     const readError = momentError ?? (analysisNotice ? null : analysisError);
     const momentFailure = readError ?? saveError;
-    const toolbarNotices = !!window && !!error || !!subtitleError || !!analysisNotice;
+    // On touch screens the way back leads the player's capsule, and a strip without anything in it takes no height.
+    const homeInStrip = !(capsule && window && host.available);
+    const stripUsed = homeInStrip || !web || opening || updating || !!returnedSelection
+        || !!window && !!error || !!subtitleError || !!analysisNotice;
     const statusShown = !window?.source.subtitlePath || (analysisPending && !batch && !sourceCovered) || !!momentFailure;
     return (
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
-            <View testID="watch-toolbar" style={[styles.toolbar, { top: insets.top, right: sidebarInset,
-                paddingLeft: Math.max(16, windowControls) }]} onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
+            <View testID="watch-toolbar" style={[styles.toolbar, stripUsed ? { paddingLeft: Math.max(16, windowControls) } : styles.emptyToolbar]}
+                onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
                 <Row>
-                    {/* Chrome over the video recedes until the learner reaches for it. */}
-                    {capsule && window && host.available ? null : <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive
-                        disabled={busy} onPress={() => router.dismissTo('/')} />}
-                    <View style={styles.title}><Text testID="watch-source-title" numberOfLines={1} variant="mediaTitle" tone="media" muted>
-                        {window ? displayTitle(window.source) : recorded?.title ?? 'Watch'}
-                    </Text></View>
+                    {homeInStrip ? <Button label="Home" icon="arrowLeft" size="compact" variant="media" recessive tooltip={title}
+                        disabled={busy} onPress={() => router.dismissTo('/')} /> : null}
                     {(opening || updating) && host.available ? (
-                        <Button label={opening ? 'Cancel opening' : 'Cancel source update'} variant="secondary"
+                        <Button label={opening ? 'Cancel opening' : 'Cancel source update'} variant="media" size="compact"
                             onPress={() => {
                                 if (opening) void cancelOpening();
                                 else setSourceReload(value => value + 1);
@@ -935,9 +947,10 @@ function WatchWorkspace() {
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
                 style={[styles.overlays(viewport.width - sidebarInset < 720),
                      { top: overlayTop, right: sidebarInset + 10 }]}>
-            {showLiveWords && batch ? <View style={styles.liveWords}>
+            {showLiveWords && batch ? <View style={styles.liveWords} onLayout={event => setCardsTop(event.nativeEvent.layout.y)}>
                 <LiveWordCards key={JSON.stringify([id, batch.subtitleRevision, batch.packageId, batch.packageVersion, batch.packageRevision])}
-                     client={host.client} batch={batch} source={window.source} cueKey={cueKey} focusFallback={moreTrigger}
+                     client={host.client} batch={batch} ready={analyzed === analysisKey && !analysisPending} room={cardRoom}
+                     source={window.source} cueKey={cueKey} focusFallback={moreTrigger}
                      onClose={() => setLiveWordsOpen(false)} onInspect={value => {
                         checkpoint();
                         inspect(value);
@@ -951,10 +964,10 @@ function WatchWorkspace() {
             </View> : null}
             </View> : null}
             {window && host.available ? <>
-                <View style={styles.stage(web && !toolbarNotices ? 0 : toolbarHeight)}>
-                    <MediaSurface key={window.source.id} uri={host.media.uri(window.source)}
+                <View style={styles.stage} onLayout={event => setStageHeight(event.nativeEvent.layout.height)}>
+                    <MediaSurface key={window.source.id} uri={host.media.uri(window.source)} centred={sidebarInset > 0}
                         controls={web ? sourceActions : undefined}
-                        leading={capsule ? <Button label="Home" icon="home" iconOnly variant="capsule" size="compact"
+                        leading={capsule ? <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" tooltip={title}
                             disabled={busy} onPress={() => router.dismissTo('/')} /> : undefined}
                         initialPositionMs={window.source.positionMs} playbackRate={window.source.playbackRate}
                         audioTrack={window.source.audioTrack} onAudioTracks={setPlayerAudioTracks}
@@ -964,7 +977,7 @@ function WatchWorkspace() {
                             setSubtitleInset(value.subtitleBottomInset);
                         }}
                         onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
-                    {cues.length ? <View pointerEvents="box-none" style={[styles.subtitle(toolbarHeight + overlayInset, subtitleInset), {
+                    {cues.length ? <View pointerEvents="box-none" style={[styles.subtitle(overlayInset, subtitleInset), {
                         opacity: sourceCovered || (!web && inspection) ? 0 : 1,
                     }]}>
                       <ScrollView testID="subtitle-window" accessibilityLabel="Subtitles"
@@ -995,7 +1008,7 @@ function WatchWorkspace() {
                     </View> : null}
                 </View>
                 <View pointerEvents="box-none"
-                    style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, statusShown ? styles.feedback : null]}>
+                    style={[styles.status(sidebarInset), { top: insets.top + toolbarHeight + 8 + overlayInset }, statusShown ? styles.feedback : null]}>
                     {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
                     {momentFailure ? <FailureNotice tone="media" message={momentFailure.message} detail={momentFailure.detail}>
@@ -1003,9 +1016,12 @@ function WatchWorkspace() {
                     </FailureNotice> : null}
                 </View>
                 {!transcriptOpen ? inspector : null}
-            </> : error ? <View style={styles.unopened(insets.top + toolbarHeight)}>
-                <View style={[styles.feedback, styles.unopenedNotice]}>{videoNotice}</View>
-            </View> : <View style={[styles.status, styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
+            </> : error ? <View style={styles.unopened}>
+                <View style={[styles.feedback, styles.unopenedNotice]}>
+                    {title ? <Text testID="watch-source-title" variant="mediaTitle" tone="media" accessibilityRole="header">{title}</Text> : null}
+                    {videoNotice}
+                </View>
+            </View> : <View style={[styles.status(0), styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
                 <Text tone="media" accessibilityLiveRegion="polite">Opening source…</Text>
             </View>}
         </View></TextColoringScope>
@@ -1030,28 +1046,28 @@ const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({
         flex: 1, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'stage')
     }), toolbar: {
-        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, ...surface(theme, 'stage'),
+        zIndex: 2, ...surface(theme, 'stage'),
         paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small, gap: theme.spacing.small,
-        _web: { paddingVertical: theme.spacing.tiny },
-    }, title: {
-        flex: 1, flexBasis: 120, minWidth: 0
-    }, stage: (toolbarHeight: number) => ({
-        flex: 1, minHeight: 240, paddingTop: toolbarHeight, ...surface(theme, 'stage')
-    }), unopened: (top: number) => ({
-        flex: 1, padding: theme.spacing.medium, paddingTop: top, alignItems: 'center', justifyContent: 'center', ...surface(theme, 'stage')
-    }), unopenedNotice: {
-        width: '100%', maxWidth: 480
-    }, subtitle: (toolbarHeight: number, controlsHeight: number) => ({
+    }, emptyToolbar: {
+        paddingVertical: 0
+    }, stage: {
+        flex: 1, minHeight: 240, ...surface(theme, 'stage')
+    }, unopened: {
+        flex: 1, padding: theme.spacing.medium, alignItems: 'center', justifyContent: 'center', ...surface(theme, 'stage')
+    }, unopenedNotice: {
+        width: '100%', maxWidth: 480, gap: theme.spacing.compact
+    }, subtitle: (overlayInset: number, controlsHeight: number) => ({
         position: 'absolute', left: theme.spacing.comfortable, right: theme.spacing.comfortable,
-        top: toolbarHeight + theme.spacing.small, bottom: controlsHeight + theme.spacing.large,
+        top: overlayInset + theme.spacing.small, bottom: controlsHeight + theme.spacing.large - theme.spacing.small,
         alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden'
     }), subtitleScroll: {
         width: '100%', maxHeight: '100%', flexGrow: 0, flexShrink: 1
     }, subtitleContent: {
-        alignItems: 'center', gap: theme.spacing.small
-    }, status: {
-        position: 'absolute', top: 80, left: theme.spacing.medium, right: theme.spacing.medium, gap: theme.spacing.small
-    }, feedback: {
+        // Readings stand a little above their line and a word's focus ring outside it; the scroll area would cut them off.
+        alignItems: 'center', gap: theme.spacing.small, paddingVertical: theme.spacing.small
+    }, status: (sidebarInset: number) => ({
+        position: 'absolute', left: theme.spacing.medium, right: sidebarInset + theme.spacing.medium, gap: theme.spacing.small
+    }), feedback: {
         padding: theme.spacing.compact, ...surface(theme, 'popover')
     }
 }));

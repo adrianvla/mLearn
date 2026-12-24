@@ -158,8 +158,7 @@ test.describe('Watch recovery and real-time inspection', () => {
     const { sourceId } = await watched(page, nativeCore, directory, 'zzkq vrrp');
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
     await expect(page.getByTestId('subtitle-window').getByTestId('annotated-text')).toBeVisible();
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Live word translator', exact: true }).click();
+    await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
     const overlay = page.getByTestId('live-word-cards');
     await expect(overlay.getByText('No words to look up in this line.', { exact: true })).toBeVisible();
   });

@@ -61,9 +61,8 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: More
     timeout: 60000
-- tapOn: More
 - tapOn:
-    id: menu-action-live-words
+    text: Live word translator
     enabled: true
 # Match the actual dictionary meaning/reading button, not only its panel.
 - extendedWaitUntil:

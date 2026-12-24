@@ -83,7 +83,8 @@ test('M01 Watch to Inspector to Knowledge with exact resume and recoverable fail
     // Close and reopen: the same source, position and claim come back.
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: `Continue ${opened.window.source.title}`, exact: true }).click();
-    await expect(page.getByTestId('watch-source-title')).toHaveText(opened.window.source.title);
+    await page.getByRole('button', { name: 'Home', exact: true }).hover();
+    await expect(page.getByTestId('tooltip')).toHaveText(opened.window.source.title);
     await expect.poll(async () => Number(await position.inputValue())).toBeGreaterThan(4);
     await expect(subtitlesWindow.getByRole('button', { name: /^children: / }).first()).toHaveAttribute('aria-label', after ?? '');
 

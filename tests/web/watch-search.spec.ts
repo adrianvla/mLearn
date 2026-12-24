@@ -383,7 +383,8 @@ for (const departure of ['Home', 'Back', 'Cancel source update'] as const) test(
       }, { handler, replacementPath });
       await (await openedDrop).finished();
       await expect(page).toHaveURL(new RegExp(`/watch\\?id=${replacement.window.source.id}`));
-      await expect(page.getByTestId('watch-source-title')).toHaveText(replacement.window.source.title);
+      await page.getByRole('button', { name: 'Home', exact: true }).hover();
+      await expect(page.getByTestId('tooltip')).toHaveText(replacement.window.source.title);
       await expect(page.locator('video')).toHaveAttribute('src', `${nativeCore.url}/unsupported-media/${replacement.window.source.id}`);
       await decodedVideo(page);
       await page.screenshot({ path: info.outputPath('watch-dropped-replacement-390.png') });

@@ -1,6 +1,6 @@
 import { isKnown } from '@mlearn/ui/word-color';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Candidate, AnalysisBatch, DictionaryResult, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
@@ -9,6 +9,7 @@ import { MediaOverlay } from '@mlearn/ui/media-overlay';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
 import type { Inspection } from '../inspector';
+import { meaningLine } from '../linguistic';
 import { cueAnchor, displayedText } from '../material';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -27,9 +28,13 @@ type Card = {
 const sameForm = (a: Candidate | undefined, b: Candidate) => JSON.stringify([a?.seen, a?.hints]) === JSON.stringify([b.seen, b.hints]);
 
 /** A bounded display history, never a second dictionary or Knowledge authority. */
-export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShown, focusFallback, onClose }: {
+export function LiveWordCards({ client, batch, ready, room, source, cueKey, onInspect, onShown, focusFallback, onClose }: {
     readonly client: RuntimeClient;
     readonly batch: AnalysisBatch;
+    /** False while the line is being analyzed: a look-up shares that language guest and would be refused. */
+    readonly ready: boolean;
+    /** The height free above the subtitle. Only cards that fit in it whole are shown. */
+    readonly room: number;
     readonly source: SourceRecord;
     readonly cueKey: string;
     readonly onInspect: (inspection: Inspection) => void;
@@ -38,18 +43,8 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
     readonly focusFallback: RefObject<View | null>;
     readonly onClose: () => void;
 }) {
-    const viewport = useWindowDimensions();
     const [cards, setCards] = useState<readonly Card[]>([]);
-    const [scrollWidth, setScrollWidth] = useState(320);
-    const cardWidth = Math.max(0, Math.min(300, scrollWidth - 20));
-    const scroll = useRef<ScrollView>(null);
-    const focusedColumn = useRef<number | null>(null);
-    useLayoutEffect(() => {
-        // Focus reveals the close control after the initial focus scroll.
-        // Reapply it against the resulting viewport and resized columns.
-        if (focusedColumn.current !== null)
-            scroll.current?.scrollTo({ x: focusedColumn.current * (cardWidth + 10), animated: false });
-    }, [scrollWidth, cardWidth]);
+    const [cardHeight, setCardHeight] = useState(0);
     const history = useRef<readonly Card[]>([]);
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<Failure | null>(null);
@@ -77,8 +72,13 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
         history.current = next;
         setCards(next);
     }
+    const wanted = JSON.stringify([batch.sourceId, batch.subtitleRevision, batch.packageRevision, cueKey, targetKey, reload]);
+    const latest = useRef(wanted); latest.current = wanted;
+    const [asked, setAsked] = useState<string | null>(null);
     useEffect(() => {
-        let active = true;
+        // A look-up stays valid while the same line is analyzed again; only another line or a retry replaces it.
+        if (!ready || asked === wanted) return;
+        setAsked(wanted);
         setPending(false);
         setError(null);
         if (!targets.length) return;
@@ -92,7 +92,6 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
             return !word || !retrying && retained.some(card => card.id === id && sameForm(card.alternatives[0], word)) ? [] : word;
         });
         function present(items: readonly DictionaryResult[]) {
-            if (!active) return;
             const current = targets.flatMap(id => {
                 const source = candidates.get(id);
                 const result = items.find(item => (item.state === 'available' ? item.summary.targetId : item.targetId) === id)
@@ -105,22 +104,22 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
         else {
             setPending(true);
             void client.inspectTargets(batch.sourceId, batch.subtitleRevision, batch.packageRevision, missing)
-                .then(value => { if (active) present(value.items); })
+                .then(value => { if (latest.current === wanted) present(value.items); })
                 .catch((cause: unknown) => {
-                    if (active) setError(failure(cause, 'Meanings for these words couldn’t be looked up.'));
-                }).finally(() => { if (active) setPending(false); });
+                    if (latest.current === wanted) setError(failure(cause, 'Meanings for these words couldn’t be looked up.'));
+                }).finally(() => { if (latest.current === wanted) setPending(false); });
         }
-        return () => { active = false; };
-    }, [client, batch.sourceId, batch.subtitleRevision, batch.packageRevision, cueKey, targetKey, reload]);
+    }, [client, ready, wanted, asked]);
     useEffect(() => {
         if (!cards.length) return;
         const timer = setTimeout(() => publish(history.current.filter(card => card.expiresAt > Date.now())),
             Math.max(0, Math.min(...cards.map(card => card.expiresAt)) - Date.now()));
         return () => clearTimeout(timer);
     }, [cards]);
-    useEffect(() => {
-        onShown(new Set(cards.flatMap(card => card.result.state === 'available' ? [card.id] : [])));
-    }, [cards, onShown]);
+    const fitting = cardHeight ? Math.max(1, Math.floor((room - gap) / (cardHeight + gap))) : cards.length;
+    const shown = cards.slice(0, fitting);
+    const shownKey = JSON.stringify(shown.flatMap(card => card.result.state === 'available' ? [card.id] : []));
+    useEffect(() => { onShown(new Set(JSON.parse(shownKey) as string[])); }, [shownKey, onShown]);
     useEffect(() => () => onShown(new Set()), [onShown]);
     const sourceIdentity = JSON.stringify([batch.sourceId, batch.subtitleRevision, batch.packageRevision]);
     const current = useRef<string | null>(sourceIdentity); current.current = sourceIdentity;
@@ -140,48 +139,35 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
         } catch (cause) { if (current.current === sourceIdentity) setError(failure(cause, 'This word couldn’t be opened.')); }
     }
     // An open translator always says what it is doing, so an empty line never looks like a broken one.
-    const empty = !cards.length && !pending && !error;
-    const rows = viewport.width < 720 && viewport.height < 650 ? 1 : 2;
+    const waiting = pending || asked !== wanted;
+    const empty = !cards.length && !waiting && !error;
     return <MediaOverlay testID="live-word-cards" variant="cards"
         closeLabel="Hide live word translator" onClose={onClose}>
-        <View style={[styles.content, pending || error || empty ? styles.feedback : null]}>
-            {empty ? <Text variant="caption" tone="media" accessibilityLiveRegion="polite">
-                {visible.size ? 'No words to look up in this line.' : 'No subtitle line on screen.'}</Text> : null}
-            {empty ? null : <ScrollView ref={scroll} horizontal style={styles.scroll} contentContainerStyle={styles.cards}
-                onLayout={event => setScrollWidth(event.nativeEvent.layout.width)}
-                keyboardShouldPersistTaps="handled">
-                {Array.from({ length: Math.ceil(cards.length / rows) }, (_, column) =>
-                    <View key={column} style={[styles.column, { width: cardWidth }]}
-                        onFocus={() => {
-                            focusedColumn.current = column;
-                            scroll.current?.scrollTo({ x: column * (cardWidth + 10), animated: false });
-                        }}
-                        onBlur={() => { focusedColumn.current = null; }}>
-                    {cards.slice(column * rows, (column + 1) * rows).map(card => card.result.state === 'available' ?
-                    <DictionaryCard key={card.id} meaning={card.result.summary.summary}
+        <View style={styles.column}>
+            {empty ? <View style={styles.feedback}><Text variant="caption" tone="media" accessibilityLiveRegion="polite">
+                {visible.size ? 'No words to look up in this line.' : 'No subtitle line on screen.'}</Text></View> : null}
+            {shown.map(card => card.result.state === 'available' ?
+                <View key={card.id} onLayout={event => setCardHeight(event.nativeEvent.layout.height)}>
+                    <DictionaryCard meaning={meaningLine(card.result.summary.summary)}
                         focusFallback={focusFallback}
                         reading={card.result.summary.sound ?? card.result.summary.title}
-                        onActivate={anchor => void inspect(card, anchor)} /> :
-                    <View key={card.id} style={styles.unavailable}>
-                        <FailureNotice tone="media" message={`No dictionary entry for ${card.sourceForm} right now.`} detail={card.result.message}>
-                          <Button label="Retry" accessibilityLabel="Retry dictionary entry" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
-                        </FailureNotice>
-                    </View>)}
-                    </View>)}
-            </ScrollView>}
-            {pending ? <Text variant="caption" tone="media" accessibilityLiveRegion="polite">Looking up dictionary meanings…</Text> : null}
-            {error ? <FailureNotice tone="media" message={error.message} detail={error.detail}>
-                <Button label="Retry" accessibilityLabel="Retry live word lookup" size="compact" variant="media" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
+                        onActivate={anchor => void inspect(card, anchor)} />
+                </View> :
+                <View key={card.id} style={styles.feedback}>
+                    <FailureNotice tone="media" message={`No dictionary entry for ${card.sourceForm} right now.`} detail={card.result.message}>
+                        <Button label="Retry" accessibilityLabel="Retry dictionary entry" size="compact" variant="media" onPress={() => setReload(value => value + 1)} />
+                    </FailureNotice>
+                </View>)}
+            {waiting && !cards.length && !error ? <View style={styles.feedback}>
+                <Text variant="caption" tone="media" accessibilityLiveRegion="polite">Looking up dictionary meanings…</Text></View> : null}
+            {error ? <View style={styles.feedback}><FailureNotice tone="media" message={error.message} detail={error.detail}>
+                <Button label="Retry" accessibilityLabel="Retry live word lookup" size="compact" variant="media" onPress={() => setReload(value => value + 1)} /></FailureNotice></View> : null}
         </View>
     </MediaOverlay>;
 }
 
+const gap = 10;
 const styles = StyleSheet.create(theme => ({
-    content: { minWidth: 0, gap: theme.spacing.tiny },
-    scroll: { flexGrow: 0, flexShrink: 1 },
-    cards: { flexDirection: 'row', gap: 10, paddingVertical: 10, paddingHorizontal: 10 },
-    column: { gap: 10 },
+    column: { alignSelf: 'flex-start', width: 300 + 2 * gap, maxWidth: '100%', gap, padding: gap },
     feedback: { padding: theme.spacing.small, ...surface(theme, 'popover') },
-    unavailable: { maxWidth: 300, gap: theme.spacing.tiny, padding: theme.spacing.small,
-        ...surface(theme, 'popover') },
 }));

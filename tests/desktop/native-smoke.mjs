@@ -328,18 +328,6 @@ try {
   }
   await resumeWatch();
   await until(()=>script('const v=document.querySelector("video");return v&&v.readyState>=2&&v.duration>=29'),'Decoded real H.264/AAC fixture');
-  const titleContrast=await script(`
-    const toolbar=document.querySelector('[data-testid="watch-toolbar"]');
-    const title=toolbar.querySelector('[data-testid="watch-source-title"]');
-    const background=getComputedStyle(toolbar).backgroundColor,color=getComputedStyle(title).color;
-    const channels=value=>value.match(/[\\d.]+/g).map(Number);
-    const luminance=rgb=>rgb.slice(0,3).map(value=>value/255).map(value=>value<=0.04045?value/12.92:((value+0.055)/1.055)**2.4)
-      .reduce((total,value,index)=>total+value*[0.2126,0.7152,0.0722][index],0);
-    const bg=channels(background),fg=channels(color),a=luminance(bg),b=luminance(fg);
-    return {background,color,opaque:bg.length===3||bg[3]===1,ratio:(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)};
-  `);
-  assert.ok(titleContrast.opaque&&titleContrast.ratio>=4.5,
-    `Source title must remain readable above bright video: ${JSON.stringify(titleContrast)}`);
   // Reject only a real rate write in this explicitly isolated profile. Position
   // checkpoints still commit; IPC and the native rejection remain genuine.
   assert.ok(process.env.XDG_DATA_HOME, 'Native failure checks require an isolated XDG_DATA_HOME');
@@ -400,7 +388,7 @@ try {
   assert.ok(inlineLayout.length > 0);
   assert.ok(inlineLayout.every(word=>word.height > 0 && word.height < word.viewport), JSON.stringify(inlineLayout));
   await observeSourceView('!!document.querySelector(\'[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])\')');
-  await watchAction('Live word translator');
+  await click('Live word translator');
   await observedSourceView('Live dictionary cards must come from the actual source analysis');
   const liveCards = await script(`return Array.from(document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])'),
     node=>({label:node.getAttribute('aria-label'),width:node.getBoundingClientRect().width}));`);
@@ -415,14 +403,10 @@ try {
   await click('Dictionary source, current');
   await closeInspector();
   await observeSourceView('!document.querySelector(\'[data-testid="live-word-cards"]\')');
-  await watchAction('Live word translator, current');
+  await click('Live word translator');
   await observedSourceView('The selected live dictionary action must close its cards');
-  await observeSourceView('document.querySelector(\'[data-testid="menu-action-live-words"]\')?.getAttribute("aria-label")==="Live word translator"');
-  await click('More');
-  await observedSourceView('The live dictionary menu must announce its unselected state');
-  await rpc('POST', `/session/${session}/actions`, { actions: [
-    { type: 'key', id: 'dismiss-watch-menu', actions: [{ type: 'keyDown', value: '\uE00C' }, { type: 'keyUp', value: '\uE00C' }] },
-  ] });
+  assert.equal(await script(`return document.querySelector('[aria-label="Live word translator"]').getAttribute('aria-pressed')`), 'false',
+    'A closed translator must announce that it is off');
   await click('Children: untracked');await text('child');await click('Inspect');await click('More actions');await click('Adjust knowledge');await click('Meaning');
   await click('Claim Meaning known');
   await until(()=>script('return document.querySelector(\'[aria-label="Claim Meaning known"]\')?.getAttribute("aria-pressed")==="true"'),'Meaning claimed known');await closeInspector();
@@ -1072,19 +1056,20 @@ try {
       return !!rail&&!!captions&&!!card&&captions.getBoundingClientRect().height>0&&
         captions.getBoundingClientRect().top>=rail.getBoundingClientRect().bottom;
     })()`);
-    await watchAction('Live word translator');await watchAction('Subtitle synchronization');
+    await click('Live word translator');await watchAction('Subtitle synchronization');
     await observedSourceView('Measured source overlays must not cover enlarged captions');
     await screenshot('native-japanese-enlarged-source-overlays');
     await observeSourceView(`(()=>{
       const panel=document.querySelector('[data-testid="live-word-cards"]');
       const cards=panel?.querySelectorAll('button:not([aria-label="Hide live word translator"])');
-      if(!cards||cards.length<2||document.activeElement!==cards[1])return false;
-      const card=cards[1].getBoundingClientRect(),bounds=panel.getBoundingClientRect();
-      return card.left>=bounds.left&&card.right<=bounds.right&&
+      const last=cards?.[cards.length-1];
+      if(!last||document.activeElement!==last)return false;
+      const card=last.getBoundingClientRect(),bounds=panel.getBoundingClientRect();
+      return card.left>=bounds.left&&card.right<=bounds.right&&card.bottom<=bounds.bottom&&
         !panel.querySelector('[aria-label="Hide live word translator"]').disabled;
     })()`);
-    await script(`document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])')[1].focus();return true;`);
-    await observedSourceView('Keyboard focus must reveal the auxiliary card and close control in the narrow rail');
+    await script(`Array.from(document.querySelectorAll('[data-testid="live-word-cards"] button:not([aria-label="Hide live word translator"])')).at(-1).focus();return true;`);
+    await observedSourceView('The last card shown must be whole and its focus must reveal the close control in the narrow rail');
     await screenshot('native-japanese-focused-auxiliary-card');
   } catch (error) {
     // The outer handler measures after the window is restored; keep the narrow state here.

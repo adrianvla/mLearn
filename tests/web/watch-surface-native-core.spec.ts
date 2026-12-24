@@ -1,0 +1,223 @@
+/// <reference types="node" />
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect, installPackage, execute, createVideo, type NativeCore } from './journeys/fixture';
+import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { builtInThemes } from '../../packages/theme/src/theme';
+
+const packageId = 'org.mlearn.english';
+const player = (page: Page) => page.getByLabel('Local video player', { exact: true });
+const line = (page: Page) => page.getByTestId('subtitle-window');
+const cards = (page: Page) => page.getByTestId('live-word-cards').getByRole('button', { name: / · / });
+
+async function box(target: Locator) {
+  const found = await target.boundingBox();
+  if (!found) throw new Error('The control is not laid out');
+  return found;
+}
+/** Two lines: the first until second 20, the second after it. */
+async function film(page: Page, nativeCore: NativeCore, directory: string) {
+  await installPackage(page);
+  const video = path.join(directory, 'Harbour.webm');
+  const subtitles = path.join(directory, 'Harbour.srt');
+  await createVideo(video);
+  await writeFile(subtitles, '1\n00:00:00,000 --> 00:00:20,000\ncat dog tree\n\n2\n00:00:20,000 --> 00:01:00,000\nbook house bird\n');
+  const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId });
+  await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
+  return opened.window.source.id as string;
+}
+async function open(page: Page, sourceId: string) {
+  await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+  await expect(line(page).getByRole('button', { name: /^cat: / })).toBeVisible();
+  await expect.poll(() => player(page).evaluate((video: HTMLVideoElement) => video.duration > 0)).toBe(true);
+}
+const seek = (page: Page, seconds: number) =>
+  player(page).evaluate((video: HTMLVideoElement, to) => { video.currentTime = to; }, seconds);
+const luminance = (target: Locator) => target.evaluate(node => {
+  const [red, green, blue, alpha = 1] = (getComputedStyle(node).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+  if (alpha < 0.5) throw new Error('This element paints no surface');
+  return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
+});
+
+test.describe('Watch as in its pictures', () => {
+  let directory = '';
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    directory = await mkdtemp(path.join(tmpdir(), 'mlearn-watch-surface-'));
+  });
+  test.afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
+
+  test('the picture starts under a strip that holds Home only, which tells the title @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, sourceId);
+    const strip = page.getByTestId('watch-toolbar');
+    const [stripBox, video, controls] = await Promise.all([box(strip), box(player(page)), box(page.getByTestId('media-controls'))]);
+    expect(video.y).toBeCloseTo(stripBox.y + stripBox.height, 0);
+    expect(video.y + video.height).toBeLessThanOrEqual(controls.y + 1);
+    expect(await player(page).evaluate(node => getComputedStyle(node).objectPosition)).toMatch(/ 0(%|px)$/);
+    await expect(strip).toHaveText('Home');
+    await strip.getByRole('button', { name: 'Home', exact: true }).hover();
+    await expect(page.getByTestId('tooltip')).toHaveText('Harbour');
+  });
+
+  // settings.md, HANDOVER: the notice was drawn over the picture, and the player made room a frame later.
+  test('a notice above the picture never covers it, not even when it is first drawn @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    expect(await execute(nativeCore, { type: 'remove_package', pluginId: packageId })).toMatchObject({ type: 'package_removed' });
+    await page.addInitScript(() => {
+      const seen: number[] = [];
+      Reflect.set(window, '__noticeOverlap', seen);
+      new MutationObserver(() => {
+        const notice = document.querySelector('[data-testid="watch-package-missing"]')?.getBoundingClientRect();
+        const video = document.querySelector('video')?.getBoundingClientRect();
+        if (notice && video) seen.push(Math.round(notice.bottom - video.top));
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    await expect(page.getByTestId('watch-package-missing')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (Reflect.get(window, '__noticeOverlap') as number[]).length)).toBeGreaterThan(0);
+    expect(Math.max(...await page.evaluate(() => Reflect.get(window, '__noticeOverlap') as number[]))).toBeLessThanOrEqual(1);
+  });
+
+  // inspector.md, Weaknesses 1: the one language guest refused the cards' question while it analyzed the line.
+  test('word cards ask for meanings only after the line is analyzed @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    await open(page, sourceId);
+    await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
+    await expect(cards(page)).toHaveCount(3);
+    const order: string[] = [];
+    let release = () => {};
+    const released = new Promise<void>(resolve => { release = () => { order.push('analyzed'); resolve(); }; });
+    let held = () => {};
+    const analyzing = new Promise<void>(resolve => { held = resolve; });
+    await page.route('**/invoke', async route => {
+      const body = route.request().postData() ?? '';
+      if (body.includes('inspect_targets')) order.push('asked');
+      if (body.includes('analyze_source')) { held(); await released; }
+      await route.fallback();
+    });
+    // A look-up queues behind the saved position, so one sent too early has arrived once that is done.
+    const saved = page.waitForResponse(response => response.request().postData()?.includes('save_position') ?? false);
+    await seek(page, 30);
+    await expect(line(page).getByText('book', { exact: true })).toBeVisible();
+    await analyzing;
+    await (await saved).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    release();
+    await expect(cards(page)).toHaveCount(6);
+    expect(order).toEqual(['analyzed', 'asked']);
+    await expect(page.getByRole('button', { name: 'Retry live word lookup', exact: true })).toHaveCount(0);
+  });
+
+  for (const [width, height] of [[1280, 900], [390, 844], [390, 520]] as const)
+    test(`word cards stand in one column above the subtitle, newest line first, at ${width}x${height} @watch`, async ({ page, nativeCore }) => {
+      const sourceId = await film(page, nativeCore, directory);
+      await page.setViewportSize({ width, height });
+      await open(page, sourceId);
+      await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
+      await expect(cards(page).first()).toBeVisible();
+      const first = await cards(page).first().getAttribute('aria-label');
+      await seek(page, 30);
+      await expect(line(page).getByText('book', { exact: true })).toBeVisible();
+      await expect.poll(() => cards(page).first().getAttribute('aria-label')).not.toBe(first);
+      if (height > 800) await expect(cards(page)).toHaveCount(6);
+      const places = async () => Promise.all((await cards(page).all()).map(box));
+      await page.mouse.move(width / 2, height - 5);
+      const rest = await places();
+      const subtitle = await box(line(page));
+      for (const [index, card] of rest.entries()) {
+        expect(card.x).toBe(rest[0].x);
+        expect(card.x + card.width).toBeLessThanOrEqual(width);
+        expect(card.y + card.height).toBeLessThanOrEqual(subtitle.y);
+        if (index) expect(card.y).toBeGreaterThanOrEqual(rest[index - 1].y + rest[index - 1].height);
+      }
+      // The band appears behind the cards, across the width, and they stand still.
+      const overlay = page.getByTestId('live-word-cards');
+      const band = () => overlay.evaluate(node => getComputedStyle(node.firstElementChild ?? node).backgroundColor);
+      expect(await band()).toBe('rgba(0, 0, 0, 0)');
+      await cards(page).first().hover();
+      await expect.poll(band).not.toBe('rgba(0, 0, 0, 0)');
+      expect(await places()).toEqual(rest);
+      expect((await box(overlay)).width).toBeGreaterThan(width - 40);
+      const close = overlay.getByRole('button', { name: 'Hide live word translator', exact: true });
+      expect((await box(close)).x + (await box(close)).width).toBeLessThanOrEqual(rest[0].x);
+      await close.click();
+      await expect(overlay).toHaveCount(0);
+    });
+
+  test('the player bar has its controls in order as quiet glyphs, the active one brighter @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, sourceId);
+    const bar = page.getByTestId('media-controls');
+    const offered = await page.evaluate(() => document.pictureInPictureEnabled);
+    const names = await bar.locator('button, [role="combobox"], input').evaluateAll(nodes => nodes
+      .map(node => ({ x: node.getBoundingClientRect().x, name: node.getAttribute('aria-label') ?? '' }))
+      .filter(item => item.name !== 'Playback position').sort((left, right) => left.x - right.x).map(item => item.name));
+    expect(names).toEqual(['Play', 'Mute', 'Volume', 'Playback rate: 1×', 'Replace subtitles', 'Live word translator', 'More',
+      ...offered ? ['Picture in picture'] : [], 'Fullscreen']);
+    const translator = bar.getByRole('button', { name: 'Live word translator', exact: true });
+    const ink = () => translator.locator('path').evaluate(node => getComputedStyle(node).stroke);
+    await page.mouse.move(640, 300);
+    const quiet = await ink();
+    await translator.click();
+    await page.mouse.move(640, 300);
+    await expect(translator).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(ink).not.toBe(quiet);
+    for (const name of ['Mute', 'Replace subtitles', 'Live word translator', 'More', 'Fullscreen'])
+      await expect(bar.getByRole('button', { name, exact: true })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  });
+
+  test('beside the open Vocabulary a notice stays on the film, and the panel can be closed under the subtitle offset @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, sourceId);
+    const choose = async (name: string) => {
+      await page.getByTestId('media-controls').getByRole('button', { name: 'More', exact: true }).click();
+      await page.getByRole('menuitem', { name, exact: true }).click();
+    };
+    await choose('Subtitle synchronization');
+    await choose('Vocabulary');
+    const vocabulary = page.getByRole('dialog', { name: 'Vocabulary', exact: true });
+    await expect(vocabulary).toBeVisible();
+    await page.route('**/invoke', route => route.request().postData()?.includes('save_position')
+      ? route.abort('internetdisconnected') : route.fallback());
+    await seek(page, 5);
+    const notice = page.getByRole('alert').filter({ hasText: 'Your place in this video wasn’t saved.' });
+    await expect(notice).toBeVisible();
+    const [picture, sentence] = await Promise.all([box(player(page)), box(notice)]);
+    expect.soft(sentence.x + sentence.width, 'the right end of the notice').toBeLessThanOrEqual(picture.x + picture.width);
+    await vocabulary.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 5000 });
+    await expect(vocabulary).toHaveCount(0);
+  });
+
+  test('menus and notice buttons over the film stay dark in the light theme @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    const client = createRuntimeBrowserClient(nativeCore);
+    const light = builtInThemes.find(theme => !theme.id.includes('dark'));
+    if (!light) throw new Error('There is no light theme');
+    await client.saveTheme({ ...light }, (await client.snapshot()).revision);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await open(page, sourceId);
+    const bar = page.getByTestId('media-controls');
+    await bar.getByRole('button', { name: 'More', exact: true }).click();
+    expect.soft(await luminance(page.getByTestId('menu-surface')), 'the menu').toBeLessThan(0.2);
+    await page.keyboard.press('Escape');
+    await bar.getByRole('combobox', { name: /^Playback rate/ }).click();
+    expect.soft(await luminance(page.getByTestId('select-surface')), 'the speed list').toBeLessThan(0.2);
+    await page.keyboard.press('Escape');
+
+    await page.route('**/invoke', route => route.request().postData()?.includes('save_position')
+      ? route.abort('internetdisconnected') : route.fallback());
+    await seek(page, 5);
+    const retry = page.getByRole('button', { name: 'Retry saving position', exact: true });
+    await expect(retry).toBeVisible();
+    // A media control is a white wash over the dark notice; a page control in the light theme is nearly opaque white.
+    const alpha = await retry.evaluate(node => Number(getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.[3] ?? 1));
+    expect.soft(alpha, 'the button of a notice').toBeLessThan(0.3);
+  });
+});

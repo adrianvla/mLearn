@@ -116,14 +116,9 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     }));
     expect(attached).toMatchObject({ type: 'source' });
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
-    const toggleTranslator = async () => {
-      await page.getByRole('button', { name: 'More', exact: true }).click();
-      // An open translator is announced as the current menu item.
-      await page.getByRole('menuitem', { name: /^Live word translator(, current)?$/ }).click();
-    };
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    await expect(page.getByRole('menuitem', { name: 'Live word translator', exact: true })).toBeEnabled();
-    await page.keyboard.press('Escape');
+    const translator = page.getByRole('button', { name: 'Live word translator', exact: true });
+    const toggleTranslator = () => translator.click();
+    await expect(translator).toBeEnabled();
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Subtitle synchronization', exact: true }).click();
     const synchronization = page.getByRole('button', { name: /^Subtitle offset:/ });
@@ -175,7 +170,11 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     await toggleTranslator();
     const overlay = page.getByTestId('live-word-cards');
     const cards = overlay.getByRole('button', { name: / · / });
-    await expect(cards).toHaveCount(4);
+    // At 320 px the notice about the video leaves room for three whole cards above the subtitle.
+    await expect(cards).toHaveCount(width === 320 ? 3 : 4);
+    const [lowest, subtitle] = await Promise.all([cards.last().boundingBox(), page.getByTestId('subtitle-window').boundingBox()]);
+    if (!lowest || !subtitle) throw new Error('Live word cards and subtitle are not laid out');
+    expect(lowest.y + lowest.height).toBeLessThanOrEqual(subtitle.y);
     if (width < 720) {
       const close = overlay.getByRole('button', { name: 'Hide live word translator', exact: true });
       await expect(close).toBeEnabled();
@@ -187,54 +186,7 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     expect(channels).toHaveLength(4);
     expect(channels?.[3]).toBeLessThanOrEqual(0.6);
     const last = cards.last();
-    const containedAfterFocus = last.evaluate(element => {
-      const overlay = element.closest('[data-testid="live-word-cards"]');
-      if (!overlay) throw new Error('Live word overlay is missing');
-      let scroller = element.parentElement;
-      while (scroller && scroller !== overlay
-        && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowX))
-        scroller = scroller.parentElement;
-      if (!scroller || scroller === overlay) throw new Error('Live word scroll owner is missing');
-      return new Promise<void>((resolve, reject) => {
-        const check = () => {
-          const close = overlay.querySelector('[aria-label="Hide live word translator"]');
-          const card = element.getBoundingClientRect();
-          const bounds = overlay.getBoundingClientRect();
-          if (document.activeElement === element && close && close.getAttribute('aria-disabled') !== 'true'
-            && !close.hasAttribute('disabled')
-            && card.left >= bounds.left && card.right <= bounds.right) {
-            cleanup();
-            resolve();
-          }
-        };
-        const observer = new ResizeObserver(check);
-        const timeout = window.setTimeout(() => {
-          cleanup();
-          const close = overlay.querySelector('[aria-label="Hide live word translator"]');
-          reject(new Error(`Focused card did not fit after close-control layout: ${JSON.stringify({
-            focused: document.activeElement === element,
-            closeDisabled: close?.getAttribute('aria-disabled'),
-            cardRight: element.getBoundingClientRect().right,
-            overlayRight: overlay.getBoundingClientRect().right,
-          })}`));
-        }, 5000);
-        const cleanup = () => {
-          window.clearTimeout(timeout);
-          observer.disconnect();
-          overlay.removeEventListener('scroll', check, true);
-          overlay.removeEventListener('focusin', check);
-        };
-        // Close disclosure resizes the actual scroll owner; its corrective
-        // scroll is asynchronous. Subscribe before focus, not for a fixed delay.
-        observer.observe(scroller);
-        observer.observe(element);
-        overlay.addEventListener('scroll', check, true);
-        overlay.addEventListener('focusin', check);
-        check();
-      });
-    });
     await last.focus();
-    await containedAfterFocus;
     await expect(overlay.getByRole('button', { name: 'Hide live word translator', exact: true })).toBeEnabled();
     await expect(overlay.getByRole('button', { name: 'Hide live word translator', exact: true }))
       .toBeInViewport({ ratio: 1 });

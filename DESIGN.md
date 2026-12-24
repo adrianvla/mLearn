@@ -941,16 +941,15 @@ punctuation and 44px touch controls. Align their source-box bottoms: Yoga's
 first-text baseline can otherwise align a neighbour to the ruby reading.
 
 `LiveWordTranslator.css` measures compact meaning/reading cards at 300x30px,
-20px horizontal inset, 10px gaps and a column-first two-row flow beneath window chrome.
+20px horizontal inset, 10px gaps, in one column beneath window chrome, newest line first.
 Cards use the shared glass material and actual dictionary summaries. A single
 source/revision/package-bound native batch supplies at most six distinct
 targets; bounded history expires after the reference's 30-second lifetime and
 is released on source/package/focus changes. Narrow layouts preserve reachable
 cards and controls rather than clipping the media or Inspector.
-Layout: Live word cards - the horizontal ScrollView owns column scrolling;
-the shared overlay owns close-control disclosure. After disclosure or viewport
-resize changes the scroll viewport, keep the focused column fully visible.
-Column width includes room for the scroll content's horizontal padding.
+Layout: Live word cards - only cards that fit whole above the subtitle are
+shown; nothing scrolls. The shared overlay owns the band and close control that
+appear on hover, and keeps their room at rest so the cards never move.
 
 `Button` owns action, selection, busy/disabled and icon-only states, including
 compact media and Knowledge variants. The selected reference's text ghost
@@ -1026,10 +1025,9 @@ families. Native minimum touch targets remain 44 logical pixels.
 Compact shell headers share navigation's bounded 35% viewport budget and can
 scroll independently when enlarged text exceeds it. A fixed header must not
 consume the source workspace; ordinary desktop headers remain stationary.
-Watch retains the approved black top rail so source identity stays readable over
-bright frames. A fresh loaded comparison supersedes the earlier two-column
-assumption: cards fill down two rows before starting the next 300px column,
-with scoped scrolling when that bounded history exceeds available width.
+Watch retains the approved black top rail with Home alone in it; Home's tooltip
+names the source, and the picture starts directly under the rail. Live word
+cards stand in one 300px column.
 Resting cards own their backing. The edited hovered image and reference CSS
 reveal the enclosing material and leading dismissal only on hover; keyboard
 focus must reveal the same controls, and touch keeps dismissal reachable.

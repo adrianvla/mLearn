@@ -85,10 +85,13 @@ test('a word card gives the meaning of the form in the text, as the Inspector do
   const vocabulary = page.getByTestId('reader-side-panel');
   const verb = 'use one\'s feet to advance, advance by steps';
   await installPackage(page, 'Japanese');
+  const showVocabulary = page.getByRole('button', { name: 'Show vocabulary', exact: true });
   await read(page, nativeCore, info, japanese, 'つまり明日は学校です。\n');
+  await showVocabulary.click();
   await expect(vocabulary.getByText('that is to say, that is, in other words, I mean, that (this, it) means', { exact: true })).toBeVisible();
   await installPackage(page, 'English');
   await read(page, nativeCore, info, english, 'She walked home.\n');
+  await showVocabulary.click();
   await expect.soft(vocabulary.getByText(verb, { exact: true })).toBeVisible();
 
   // Watch reads the same word cards, in the line on screen and in its Vocabulary.
@@ -100,22 +103,10 @@ test('a word card gives the meaning of the form in the text, as the Inspector do
   const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId: english });
   const sourceId = opened.window.source.id as string;
   await execute(nativeCore, { type: 'attach_subtitles', sourceId, path: subtitles });
-  // Watch looks words up while it analyzes the line, and the one language guest refuses whichever comes second.
-  // This test is about the meaning, so here the two take turns.
-  let turn = Promise.resolve();
-  await page.route('**/invoke', async route => {
-    if (!/inspect_targets|analyze_(source|transcript)/.test(route.request().postData() ?? '')) return route.fallback();
-    const before = turn;
-    let done = () => {};
-    turn = new Promise(resolve => { done = resolve; });
-    await before;
-    try { await route.fulfill({ response: await route.fetch() }); } finally { done(); }
-  });
   await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
   const line = page.getByTestId('subtitle-window');
   await expect(line.getByText('walked', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Live word translator', exact: true }).click();
+  await page.getByRole('button', { name: 'Live word translator', exact: true }).click();
   const live = page.getByTestId('live-word-cards');
   await expect.soft(live.getByText(/^use one's feet to advance/)).toBeVisible();
   // The next line has the same word in another form, so its card changes with it.
