@@ -64,12 +64,13 @@ function missingSurfaces(root) {
 
 // Runs in Chromium. A rendered card must show its component: text in a visible colour, an SVG
 // with real paint, an image or canvas, or a filled leaf (a bar, a dot). An invalid colour, a
-// missing child or an empty list draws nothing and is reported. A fixture that renders nothing
+// missing child or an empty list draws nothing and is reported, as is content that lies outside the stage, which clips it. A fixture that renders nothing
 // on web by design declares it (`empty` in its fixture), which marks the stage `gallery-stage-empty`.
 function emptyStages(root) {
   const transparent = color => color === 'none' || color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color);
-  const shows = element => {
+  const shows = (element, frame) => {
     const box = element.getBoundingClientRect();
+    if (box.bottom <= frame.top || box.top >= frame.bottom || box.right <= frame.left || box.left >= frame.right) return false;
     const style = getComputedStyle(element);
     if (box.width < 1 || box.height < 1 || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
     // An icon counts by its drawing as a whole: a flat line has no height of its own.
@@ -84,7 +85,8 @@ function emptyStages(root) {
   return [...root.querySelectorAll('[data-testid^="gallery-ok:"]')].flatMap(card => {
     const stage = card.querySelector('[data-testid^="gallery-stage"]');
     if (!stage || stage.dataset.testid === 'gallery-stage-empty') return [];
-    return [...stage.querySelectorAll('*')].some(shows) ? [] : [`${card.dataset.testid} ${card.firstElementChild.textContent}: renders nothing`];
+    const frame = stage.getBoundingClientRect();
+    return [...stage.querySelectorAll('*')].some(element => shows(element, frame)) ? [] : [`${card.dataset.testid} ${card.firstElementChild.textContent}: renders nothing`];
   });
 }
 
@@ -94,10 +96,11 @@ try {
     <svg width="20" height="20" fill="none"><path d="M0 0L20 20" stroke="Color"/></svg><span style="color:transparent">hidden</span><div></div></div></div>
     <div data-testid="gallery-ok:Drawn"><span>label</span><div data-testid="gallery-stage"><svg width="20" height="20" fill="none"><path d="M0 10L20 10" stroke="#888"/></svg></div></div>
     <div data-testid="gallery-ok:Bar"><span>label</span><div data-testid="gallery-stage"><div style="width:40px;height:4px;background:#888"></div></div></div>
+    <div data-testid="gallery-ok:Outside"><span>label</span><div data-testid="gallery-stage" style="position:relative;height:40px;overflow:hidden"><p style="position:absolute;top:-200px">Text</p></div></div>
     <div data-testid="gallery-ok:Native"><span>label</span><div data-testid="gallery-stage-empty"></div></div>`;
   await page.setContent(empty);
   const emptyExamples = await page.locator('body').evaluate(emptyStages);
-  if (JSON.stringify(emptyExamples) !== JSON.stringify(['gallery-ok:Example label: renders nothing']))
+  if (JSON.stringify(emptyExamples) !== JSON.stringify(['gallery-ok:Example label: renders nothing', 'gallery-ok:Outside label: renders nothing']))
     throw new Error(`Empty card examples: ${JSON.stringify(emptyExamples)}`);
   // Exercise the same browser check on allowed and forbidden examples. A
   // parent surface must not cover up a missing one on a nested target.

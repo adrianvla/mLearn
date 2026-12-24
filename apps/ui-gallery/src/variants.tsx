@@ -1,4 +1,4 @@
-import { Text } from '@mlearn/ui/text';
+import { Text, textOnMedia } from '@mlearn/ui/text';
 import type { PropMeta } from './catalog';
 import type { GalleryFixture } from './fixtures';
 
@@ -13,7 +13,7 @@ function humanize(name: string) {
 
 /** A media-tone variant is drawn over video or the media panel in the product, so it is staged there too. */
 const mediaValue = (value: unknown) => typeof value === 'string'
-  && (value === 'media' || value.startsWith('media') || value === 'capsule' || value === 'subtitle' || value === 'inspectionTitle');
+  && (value.startsWith('media') || value === 'capsule' || textOnMedia(value));
 export const stagedOnMedia = (props: Record<string, unknown>) => Object.values(props).some(mediaValue);
 
 /** A typed stand-in so a required prop never blocks rendering; a fixture replaces it. Text stand-ins take the
