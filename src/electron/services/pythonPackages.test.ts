@@ -110,6 +110,20 @@ describe('pythonPackages', () => {
     },
   );
 
+  it.each([
+    ['26.0.1', ['install', '--uploaded-prior-to', '2026-08-14T00:00:00Z', 'core-one']],
+    ['25.3', ['install', 'core-one']],
+  ])('freezes the package versions by date when pip %s allows it', async (pipVersion, expectedArgs) => {
+    const runtime = createTempDir('mlearn-python-packages-');
+    fs.mkdirSync(path.join(runtime.tmpDir, 'lib', 'python3.11', 'site-packages', `pip-${pipVersion}.dist-info`), { recursive: true });
+    mockSpawn.mockImplementation(() => makePip(0));
+
+    await mod.installPipGroups({ ...COMMAND, cwd: runtime.tmpDir }, [{ module: 'core', requirements: ['core-one'] }]);
+
+    expect(mockSpawn.mock.calls[0][1]).toEqual(expectedArgs);
+    runtime.cleanup();
+  });
+
   it('stops when the core packages fail, also when pip was killed', async () => {
     mockSpawn.mockImplementation(() => makePip(null));
 

@@ -13,6 +13,11 @@ import { readResourceFile, type PipCommand } from './pythonRuntimePaths';
 
 const log = getLogger('electron.pythonPackages');
 
+// The packages as they were when v2.9.11 was published, so that a later release of
+// one of the many unpinned packages cannot break an app that did not change.
+const PACKAGES_UPLOADED_BEFORE = '2026-08-14T00:00:00Z';
+const FIRST_PIP_WITH_UPLOAD_DATE = 26;
+
 const isAppleSilicon = process.platform === 'darwin' && process.arch === 'arm64';
 
 export type PythonModule = 'core' | 'language' | 'ocr' | 'llm' | 'voice';
@@ -124,9 +129,18 @@ function isInstalledWebPackage(requirement: string, sitePackagesDir: string | nu
   return Boolean(wheel && sitePackagesDir && fs.existsSync(path.join(sitePackagesDir, `${wheel[1]}.dist-info`, 'RECORD')));
 }
 
-function runPip(command: PipCommand, requirements: string[], callbacks: PipCallbacks): Promise<string | null> {
+function getUploadDateArgs(sitePackagesDir: string | null): string[] {
+  if (!sitePackagesDir || !fs.existsSync(sitePackagesDir)) return [];
+  const majorVersions = fs.readdirSync(sitePackagesDir)
+    .map((name) => Number(name.match(/^pip-(\d+)\..*\.dist-info$/)?.[1] ?? 0));
+  return Math.max(0, ...majorVersions) >= FIRST_PIP_WITH_UPLOAD_DATE
+    ? ['--uploaded-prior-to', PACKAGES_UPLOADED_BEFORE]
+    : [];
+}
+
+function runPip(command: PipCommand, packageArgs: string[], callbacks: PipCallbacks): Promise<string | null> {
   return new Promise((resolve) => {
-    const pipProcess = spawn(command.command, [...command.argsPrefix, 'install', ...requirements], {
+    const pipProcess = spawn(command.command, [...command.argsPrefix, 'install', ...packageArgs], {
       cwd: command.cwd,
     });
     callbacks.onProcess?.(pipProcess);
@@ -171,7 +185,7 @@ export async function installPipGroups(
     if (callbacks.isCancelled?.()) break;
     const missing = group.requirements.filter((requirement) => !isInstalledWebPackage(requirement, sitePackagesDir));
     const requirements = [...new Set([...installed, ...missing])];
-    const reason = await runPip(command, requirements, callbacks);
+    const reason = await runPip(command, [...getUploadDateArgs(sitePackagesDir), ...requirements], callbacks);
     if (reason === null) {
       installed = requirements;
       continue;
