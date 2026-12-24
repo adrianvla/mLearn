@@ -38,6 +38,18 @@ test('the chosen section is in the URL, so a reload reopens it @settings', async
   await expect(page.getByRole('heading', { name: 'Devices', exact: true })).toBeVisible();
 });
 
+// Critic r3 Settings: a search without a match was a dead end.
+for (const width of [1280, 390]) test(`a settings search without a match is cleared beside its message at ${width} @settings`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto('/settings');
+  const search = page.getByRole('textbox', { name: 'Search settings', exact: true });
+  await search.fill('harbour');
+  await expect(page.getByText('No matching settings.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear search', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(page.getByText('No matching settings.', { exact: true })).toHaveCount(0);
+});
+
 test('settings that fail to load say so with Retry instead of a silent preview @settings', async ({ page, nativeCore }) => {
   let down = true;
   await page.route(`${nativeCore.url}/invoke`, async route => {

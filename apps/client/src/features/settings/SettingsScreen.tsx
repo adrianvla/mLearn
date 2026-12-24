@@ -162,7 +162,8 @@ export function SettingsScreen() {
   const switchable = visible.some(item => item.value === section) ? visible : [current, ...visible];
   const searchField = <TextField label="Search settings" variant="search" value={search} maxLength={128}
     onChangeText={setSearch} placeholder="Search settings…" autoCorrect={false} />;
-  const noMatch = !visible.length ? <Text muted variant="caption" selectable={false}>No matching settings.</Text> : null;
+  const noMatch = !visible.length ? <Row><Text muted variant="caption" selectable={false}>No matching settings.</Text>
+    <Button label="Clear search" variant="secondary" size="compact" onPress={() => setSearch('')} /></Row> : null;
   const unavailable = !host.available ? <Text muted>{unavailableHere}</Text> : null;
 
   const leave = () => router.canGoBack() ? router.back() : router.replace('/');
