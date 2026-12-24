@@ -93,7 +93,7 @@ test('old source cleanup cannot cancel its replacement session',async()=>{
 test('source cancellation drops queued Inspector lookups without dropping durable writes',{timeout:5000},async()=>{
  for(const lookup of [
   (client:ReturnType<typeof createRuntimeClient>)=>client.lookUp(metItem),
-  (client:ReturnType<typeof createRuntimeClient>)=>client.inspectTargets('source','subtitles','a'.repeat(64),['target']),
+  (client:ReturnType<typeof createRuntimeClient>)=>client.inspectTargets('source','subtitles','a'.repeat(64),[{item:'target',seen:[],link:null}]),
  ]){
   let release!:()=>void;let entered!:()=>void;
   const gate=new Promise<void>(resolve=>{release=resolve;});
@@ -155,8 +155,8 @@ test('dictionary batches reject mismatched source and target identities',async()
  const client=createRuntimeClient({commandId:()=> 'dictionary',execute:async()=>JSON.stringify({type:'dictionary',
   batch:{sourceId:'source',subtitleRevision:'r',packageId:'p',packageVersion:'1',packageRevision:revision,
    items:[{state:'unavailable',targetId:'other',message:'Unavailable'}]}})});
- await assert.rejects(client.inspectTargets('source','r',revision,['target']),{code:'protocol'});
- await assert.rejects(client.inspectTargets('replacement','r',revision,['other']),{code:'protocol'});
+ await assert.rejects(client.inspectTargets('source','r',revision,[{item:'target',seen:[],link:null}]),{code:'protocol'});
+ await assert.rejects(client.inspectTargets('replacement','r',revision,[{item:'other',seen:[],link:null}]),{code:'protocol'});
 });
 test('optional source bases and nearby meaning eligibility remain typed bounded projections',()=>{
  const token={start:0,end:12,text:'a(reading)',candidates:[{item:'t',seen:[],link:null}],nearbyMeaning:false,

@@ -16,7 +16,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { AnnotatedText } from '../annotated-text';
 import type { Inspection } from '../inspector';
-import { cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type CaptureCandidate } from '../material';
+import { cueAnchor, displayedText, emptyMaterial, CaptureList, SourceCapture, useCandidateMeanings, useSourcePractice, type TextCandidate } from '../material';
 import { useRouter } from 'expo-router';
 import { divider } from '@mlearn/ui/surface';
 
@@ -156,24 +156,25 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         setNavigationError({ cueIndex: cue.index, failure: failure(cause, 'This line couldn’t be opened.') });
     }
   }
-  const captureCandidates: CaptureCandidate[] = [];
+  const captureCandidates: TextCandidate[] = [];
   const seen = new Set<string>();
   for (const analyzed of prepared?.cues ?? []) for (const token of analyzed.tokens) {
-    const targetId = token.candidates[0]?.item;
+    const word = token.candidates[0];
+    const targetId = word?.item;
     const status = prepared?.annotations.find(annotation => annotation.cueIndex === analyzed.cue.index
       && annotation.tokenStart === token.start)?.status ?? 'pending';
     if (!targetId || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(targetId) || captureCandidates.length >= 128
       || vocabulary && filter === 'hovered' && !token.candidates.some(word => hovered.has(word.item))) continue;
     seen.add(targetId);
     // The bulk action resolves each selected cue's native media time on demand.
-    captureCandidates.push({ key: targetId, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
+    captureCandidates.push({ key: targetId, word, knowledgeStatus: status, presentation: token.presentation, surface: token.text, resolveCuePosition: true, content: { ...emptyMaterial(source.packageId),
       targetId, packageRevision: prepared?.packageRevision ?? null, phrase: token.displayText ?? token.text, context: displayedText(analyzed.cue.text, analyzed.tokens),
       source: cueAnchor(source, analyzed.cue, token, Math.max(0, analyzed.cue.startMs - source.subtitleOffsetMs)) } });
   }
   // "Unknown first" orders, it does not hide: known words keep their place after the rest (stable sort).
   if (vocabulary && order === 'unknown') captureCandidates.sort((a, b) => Number(isKnown(a.knowledgeStatus)) - Number(isKnown(b.knowledgeStatus)));
-  const meanings = useCandidateMeanings(open && prepared ? ids => client.inspectTargets(source.id, prepared.subtitleRevision,
-    prepared.packageRevision, ids).then(batch => batch.items) : null,
+  const meanings = useCandidateMeanings(open && prepared ? words => client.inspectTargets(source.id, prepared.subtitleRevision,
+    prepared.packageRevision, words).then(batch => batch.items) : null,
     JSON.stringify([prepared?.sourceId, prepared?.subtitleRevision, prepared?.packageRevision]), captureCandidates);
   const dictionaryItems = meanings.items;
   const dictionaryPending = meanings.pending;

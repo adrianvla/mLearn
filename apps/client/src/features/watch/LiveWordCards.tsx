@@ -24,6 +24,8 @@ type Card = {
     readonly expiresAt: number;
 };
 
+const sameForm = (a: Candidate | undefined, b: Candidate) => JSON.stringify([a?.seen, a?.hints]) === JSON.stringify([b.seen, b.hints]);
+
 /** A bounded display history, never a second dictionary or Knowledge authority. */
 export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShown, focusFallback, onClose }: {
     readonly client: RuntimeClient;
@@ -84,7 +86,11 @@ export function LiveWordCards({ client, batch, source, cueKey, onInspect, onShow
         const retained = history.current.filter(card => card.expiresAt > now);
         const retrying = reload !== consumedReload.current;
         consumedReload.current = reload;
-        const missing = targets.filter(id => retrying || !retained.some(card => card.id === id));
+        const missing = targets.flatMap(id => {
+            const word = candidates.get(id)?.alternatives[0];
+            // A card of the same item in another form of the word has another meaning.
+            return !word || !retrying && retained.some(card => card.id === id && sameForm(card.alternatives[0], word)) ? [] : word;
+        });
         function present(items: readonly DictionaryResult[]) {
             if (!active) return;
             const current = targets.flatMap(id => {

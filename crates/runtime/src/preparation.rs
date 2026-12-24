@@ -2,8 +2,25 @@ use crate::{
     Runtime,
     execution::{Cancellation, Failure},
     guest::{GuestWork, LanguageAction, LanguageWork, Prepared},
+    items::Met,
 };
-use mlearn_core::{Request, Response};
+use mlearn_core::{Candidate, Request, Response};
+use std::collections::BTreeSet;
+
+fn dictionary_batch(words: Vec<Candidate>) -> Result<Vec<Met>, Failure> {
+    let distinct: BTreeSet<_> = words.iter().map(|word| &word.item).collect();
+    if words.is_empty() || words.len() > 6 || distinct.len() != words.len() {
+        return Err(Failure::Operation(
+            "Dictionary batch requires one to six distinct targets".into(),
+        ));
+    }
+    let met = words.into_iter().map(|word| Met {
+        item: word.item,
+        seen: word.seen,
+        hints: word.hints,
+    });
+    Ok(met.collect())
+}
 
 impl Runtime {
     pub(crate) fn prepare(&mut self, request: Request, epoch: u64) -> Result<Prepared, Failure> {
@@ -402,21 +419,9 @@ impl Runtime {
                 source_id,
                 subtitle_revision,
                 package_revision,
-                target_ids,
+                words,
             } => {
-                if target_ids.is_empty()
-                    || target_ids.len() > 6
-                    || target_ids.iter().any(|id| id.is_empty() || id.len() > 512)
-                    || target_ids
-                        .iter()
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .len()
-                        != target_ids.len()
-                {
-                    return Err(Failure::Operation(
-                        "Dictionary batch requires one to six distinct targets".into(),
-                    ));
-                }
+                let targets = dictionary_batch(words)?;
                 let source = self.source_record(&source_id)?;
                 let package = self
                     .installed
@@ -435,7 +440,7 @@ impl Runtime {
                     &package_id,
                     LanguageAction::Summaries {
                         source: Some(source),
-                        targets: target_ids,
+                        targets,
                     },
                     cancellation,
                 )
@@ -443,21 +448,9 @@ impl Runtime {
             Request::TargetSummaries {
                 package_id,
                 package_revision,
-                target_ids,
+                words,
             } => {
-                if target_ids.is_empty()
-                    || target_ids.len() > 6
-                    || target_ids.iter().any(|id| id.is_empty() || id.len() > 512)
-                    || target_ids
-                        .iter()
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .len()
-                        != target_ids.len()
-                {
-                    return Err(Failure::Operation(
-                        "Dictionary batch requires one to six distinct targets".into(),
-                    ));
-                }
+                let targets = dictionary_batch(words)?;
                 let package = self
                     .installed
                     .get(&package_id)
@@ -469,7 +462,7 @@ impl Runtime {
                     &package_id,
                     LanguageAction::Summaries {
                         source: None,
-                        targets: target_ids,
+                        targets,
                     },
                     cancellation,
                 )

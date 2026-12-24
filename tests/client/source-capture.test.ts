@@ -2,7 +2,7 @@
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AnalysisBatch, MaterialCreate, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import type { AnalysisBatch, Candidate, MaterialCreate, SourceAnchor, SourceRecord } from '@mlearn/contracts';
 import { captureSourcePage } from '../../apps/client/src/features/material/captureSource';
 import { cueAnchor, emptyMaterial } from '../../apps/client/src/features/material/content';
 import { prepareSourcePractice } from '../../apps/client/src/features/material/sourcePractice';
@@ -23,7 +23,7 @@ function fixture(count: number) {
   let offset = 0;
   const tokens = words.map(text => {
     const start = offset; offset += text.length + 1;
-    return { start, end: start + text.length, text, candidates: [{ item: text, seen: [], link: null }] };
+    return { start, end: start + text.length, text, candidates: [{ item: text, seen: [`form of ${text}`], hints: [`hint of ${text}`], link: null }] };
   });
   const batch: AnalysisBatch = {
     sourceId: source.id, subtitleRevision: 'subtitles', packageId: source.packageId,
@@ -32,17 +32,17 @@ function fixture(count: number) {
     cues: [{ cue: { index: 0, startMs: 1500, endMs: 4000, text: words.join(' ') }, tokens }],
   };
   const captured: MaterialCreate[][] = [];
-  const dictionary: string[][] = [];
+  const dictionary: Candidate[][] = [];
   let id = 0;
   const client: Parameters<typeof captureSourcePage>[0] = {
     async analyzeTranscript() { return batch; },
     async materialEligibility(targets) {
       return targets.map(target => ({ target, availability: { state: 'eligible' }, externalStorage: [] }));
     },
-    async inspectTargets(sourceId, subtitleRevision, packageRevision, targetIds) {
-      dictionary.push(targetIds);
+    async inspectTargets(sourceId, subtitleRevision, packageRevision, words) {
+      dictionary.push(words);
       return { sourceId, subtitleRevision, packageRevision, packageId: source.packageId, packageVersion: '1',
-        items: targetIds.map(targetId => ({ state: 'available', summary: {
+        items: words.map(({ item: targetId }) => ({ state: 'available', summary: {
           targetId, title: targetId, sound: null, summary: `meaning of ${targetId}`, presentation: null,
         } })) };
     },
@@ -68,6 +68,7 @@ test('whole-source capture batches eligible known words with canonical source an
   assert.equal(result.next, 0);
   assert.equal(result.done, false);
   assert.deepEqual(dictionary.map(group => group.length), [6, 6, 2]);
+  assert.deepEqual(dictionary[0]?.[0], { item: 'word0', seen: ['form of word0'], hints: ['hint of word0'], link: null });
   assert.deepEqual(committed, [6, 6, 2]);
   assert.equal(captured.flat().length, 14);
   const content = captured[0][0].content;
@@ -381,7 +382,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
               return JSON.stringify({ type: 'dictionary', batch: {
               sourceId: source.id, subtitleRevision: source.subtitleRevision, packageId: source.packageId,
               packageVersion: source.packageVersion, packageRevision: analysis.packageRevision,
-              items: request.targetIds.map(targetId => ({ state: 'available', summary: {
+              items: request.words.map(({ item: targetId }) => ({ state: 'available', summary: {
                 targetId, title: targetId, sound: 'reading ' + targetId, summary: 'meaning ' + targetId, presentation: null
               } }))
               } });

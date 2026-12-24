@@ -8,4 +8,4 @@ export { CardPanel, sameCard, type SavedCard } from './CardPanel';
 export { SourceCapture } from './SourceCapture';
 export { useSourcePractice } from './useSourcePractice';
 export { cueAnchor, displayedText, emptyMaterial } from './content';
-export { useCandidateMeanings, type MeaningLookup } from './useCandidateMeanings';
+export { useCandidateMeanings, type MeaningLookup, type TextCandidate } from './useCandidateMeanings';

@@ -147,7 +147,7 @@ async function start(page: Page, reviewReturn = false, analysisFails = false) {
                 links: [{ link: 'tokyo/reading', kind: 'spoken', ends: {} }], main: { reading: 'tokyo/reading>sound' },
                 senses: [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
-              packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
+              packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: targetId }) => ({ state: 'available',
                 summary: { targetId, title: targetId, sound: null, summary: 'Fixture meaning', presentation: null } })) });
             case 'material_eligibility': return JSON.stringify({ type: 'material_eligibility',
               items: [{ target: { packageId: 'package', targetId: 'tokyo' },

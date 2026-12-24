@@ -446,17 +446,16 @@ pub enum Request {
         subtitle_revision: String,
         #[serde(rename = "packageRevision")]
         package_revision: String,
-        #[serde(rename = "targetIds")]
-        target_ids: Vec<String>,
+        /// The words as the text gave them: the form that stands there decides the meaning.
+        words: Vec<crate::Candidate>,
     },
-    /// Nearby meanings for a bounded set of targets, independent of any source window.
+    /// Nearby meanings for a bounded set of words, independent of any source window.
     TargetSummaries {
         #[serde(rename = "packageId")]
         package_id: String,
         #[serde(rename = "packageRevision")]
         package_revision: String,
-        #[serde(rename = "targetIds")]
-        target_ids: Vec<String>,
+        words: Vec<crate::Candidate>,
     },
     Evidence {
         query: crate::EvidenceQuery,

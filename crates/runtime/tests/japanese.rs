@@ -1,8 +1,8 @@
 #[path = "support/words.rs"]
 mod words;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
-use serde_json::{Value, json};
+use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime};
+use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf};
 
 fn bundle() -> Vec<BundledPlugin> {
@@ -101,13 +101,12 @@ fn japanese_transcript_metadata_fits_the_existing_guest_budget() {
             text
         );
     }
-    assert!(
-        cues.iter()
-            .flat_map(|cue| cue["tokens"].as_array().unwrap())
-            .any(|token| token["presentation"]["contours"]
-                .as_array()
-                .is_some_and(|values| !values.is_empty()))
-    );
+    assert!(cues
+        .iter()
+        .flat_map(|cue| cue["tokens"].as_array().unwrap())
+        .any(|token| token["presentation"]["contours"]
+            .as_array()
+            .is_some_and(|values| !values.is_empty())));
 }
 #[test]
 fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
@@ -267,20 +266,16 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         .collect::<Vec<_>>();
     let yesterday = tokens.iter().find(|token| token["text"] == "昨日").unwrap();
     assert_eq!(yesterday["presentation"]["readings"][0]["text"], "きのう");
-    assert!(
-        yesterday["presentation"]["labels"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|label| label["label"] == "JLPT N5")
-    );
-    assert!(
-        yesterday["presentation"]["contours"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|contour| contour["reading"] == "きのう")
-    );
+    assert!(yesterday["presentation"]["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|label| label["label"] == "JLPT N5"));
+    assert!(yesterday["presentation"]["contours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|contour| contour["reading"] == "きのう"));
     if std::env::var_os("MLEARN_JAPANESE_SRT").is_none() {
         let alias_batch = call(
             &mut runtime,
@@ -323,7 +318,7 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
         &mut runtime,
         json!({"type":"inspect_targets","sourceId":id,
         "subtitleRevision":before["batch"]["subtitleRevision"],"packageRevision":before["batch"]["packageRevision"],
-        "targetIds":[target]}),
+        "words":[word]}),
     );
     assert_eq!(dictionary["batch"]["items"][0]["state"], "available");
     assert_eq!(
@@ -338,11 +333,9 @@ fn japanese_real_abi_claim_withdraw_restart_preserves_source_and_entries() {
     );
     let senses = item["senses"].as_array().unwrap();
     assert!(senses.iter().all(|sense| sense["definitions"] != json!([])));
-    assert!(
-        senses
-            .iter()
-            .any(|sense| sense["definitions"].to_string().contains("yesterday"))
-    );
+    assert!(senses
+        .iter()
+        .any(|sense| sense["definitions"].to_string().contains("yesterday")));
     let tap = words::tap("japanese-tap", package, &word, "known");
     let tapped = call(&mut runtime, tap.clone());
     assert_eq!(

@@ -406,7 +406,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
                   { heading: 'place', labels: ['place'], definitions: ['Tokyo metropolitan area'], notes: [] },
                 ] : [{ heading: 'noun', labels: ['noun'], definitions: ['Tokyo'], notes: [] }], attribution: 'Fixture dictionary' } } });
             case 'target_summaries': return JSON.stringify({ type: 'target_summaries', packageId: request.packageId,
-              packageRevision: request.packageRevision, items: (request.targetIds as string[]).map(targetId => ({ state: 'available',
+              packageRevision: request.packageRevision, items: (request.words as { item: string }[]).map(({ item: targetId }) => ({ state: 'available',
                 summary: { targetId, title: '東京', sound: 'とうきょう', summary: 'Tokyo', presentation: null } })) });
             case 'capture_materials': {
               if (!object(request.batch) || !Array.isArray(request.batch.commands)) throw new Error('Missing capture batch');

@@ -1,8 +1,8 @@
 #[path = "support/words.rs"]
 mod words;
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, catalog::Manifest};
-use serde_json::{Value, json};
+use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime};
+use serde_json::{json, Value};
 use std::{collections::BTreeMap, path::PathBuf};
 fn bundles() -> Vec<BundledPlugin> {
     bundles_for(&["org.mlearn.english"])
@@ -199,23 +199,18 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
     assert_eq!(words::state(found, &word), "untracked");
     let dictionary_request = json!({"type":"inspect_targets","sourceId":id,
         "subtitleRevision":before["batch"]["subtitleRevision"],"packageRevision":before["batch"]["packageRevision"],
-        "targetIds":[target,"missing"]});
+        "words":[word,{"item":"missing","seen":[],"link":null}]});
     let dictionary = call(&mut runtime, dictionary_request.clone());
     assert_eq!(dictionary["batch"]["items"][0]["state"], "available");
     assert_eq!(
         dictionary["batch"]["items"][0]["summary"]["targetId"],
         target
     );
-    assert_eq!(
-        dictionary["batch"]["items"][0]["summary"]["title"],
-        "child"
-    );
-    assert!(
-        !dictionary["batch"]["items"][0]["summary"]["summary"]
-            .as_str()
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(dictionary["batch"]["items"][0]["summary"]["title"], "child");
+    assert!(!dictionary["batch"]["items"][0]["summary"]["summary"]
+        .as_str()
+        .unwrap()
+        .is_empty());
     assert_eq!(dictionary["batch"]["items"][1]["state"], "unavailable");
     assert_eq!(dictionary["batch"]["items"][1]["targetId"], "missing");
     for invalid in [
@@ -231,12 +226,14 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         },
         {
             let mut request = dictionary_request.clone();
-            request["targetIds"] = json!([target, target]);
+            request["words"] = json!([word, word]);
             request
         },
         {
             let mut request = dictionary_request;
-            request["targetIds"] = json!(["a", "b", "c", "d", "e", "f", "g"]);
+            request["words"] = ["a", "b", "c", "d", "e", "f", "g"]
+                .map(|item| json!({"item": item, "seen": [], "link": null}))
+                .into();
             request
         },
     ] {
@@ -269,12 +266,10 @@ fn real_wasm_dictionary_source_restart_claim_projection_and_recovery() {
         restored["window"]["source"]["packageId"],
         "org.mlearn.english"
     );
-    assert!(
-        restored["window"]["source"]["subtitlePath"]
-            .as_str()
-            .unwrap()
-            .contains("imports")
-    );
+    assert!(restored["window"]["source"]["subtitlePath"]
+        .as_str()
+        .unwrap()
+        .contains("imports"));
     let persisted = call(&mut runtime, words::look_up("org.mlearn.english", &word));
     assert_eq!(words::state(&persisted["item"], &word), "known");
     // Unavailable source errors preserve the last saved record and its association.
@@ -643,14 +638,12 @@ fn two_sources_keep_independent_language_and_inspection_preferences_across_resta
         &mut runtime,
         json!({"type":"analyze_source","sourceId":ids[0],"positionMs":0}),
     );
-    assert!(
-        japanese["batch"]["cues"][0]["tokens"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|token| token["text"].as_str().unwrap().starts_with("度胸")
-                && !token["candidates"].as_array().unwrap().is_empty())
-    );
+    assert!(japanese["batch"]["cues"][0]["tokens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|token| token["text"].as_str().unwrap().starts_with("度胸")
+            && !token["candidates"].as_array().unwrap().is_empty()));
     call(
         &mut runtime,
         json!({"type":"set_inspection_trigger","sourceId":ids[0],"trigger":"delayed"}),

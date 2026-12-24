@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DictionaryResult } from '@mlearn/contracts';
+import type { Candidate, DictionaryResult } from '@mlearn/contracts';
 import { failure, type Failure } from '../failure';
 import type { CaptureCandidate } from './CaptureList';
 
-/** Looks up at most six targets; each source supplies its own scoped native read. */
-export type MeaningLookup = (targetIds: string[]) => Promise<readonly DictionaryResult[]>;
+/** A candidate that stands in a text, with the word as the text gave it: its form there decides the meaning. */
+export type TextCandidate = CaptureCandidate & { readonly word: Candidate };
+
+/** Looks up at most six words; each source supplies its own scoped native read. */
+export type MeaningLookup = (words: Candidate[]) => Promise<readonly DictionaryResult[]>;
 
 /**
  * Nearby meanings for a view's capture candidates, read in bounded batches. A changed scope replaces
@@ -12,8 +15,8 @@ export type MeaningLookup = (targetIds: string[]) => Promise<readonly Dictionary
  * stay shown while a grown candidate set waits for its read. A null lookup defers reading (the owner
  * is still analysing with the same native guest) without discarding what was loaded.
  */
-export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string, candidates: readonly CaptureCandidate[]) {
-  const identity = JSON.stringify([scope, candidates.map(candidate => candidate.key)]);
+export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string, candidates: readonly TextCandidate[]) {
+  const identity = JSON.stringify([scope, candidates.map(candidate => candidate.word)]);
   const [loaded, setLoaded] = useState<{ scope: string; identity: string; items: readonly DictionaryResult[] } | null>(null);
   // The identity/reload pair already read, so re-enabling a deferred lookup does not read it again.
   const read = useRef<string | null>(null);
@@ -30,9 +33,9 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
     setError(null);
     void (async () => {
       const items: DictionaryResult[] = [];
-      const keys = selected.map(candidate => candidate.key);
-      for (let offset = 0; offset < keys.length; offset += 6) {
-        const batch = await load(keys.slice(offset, offset + 6));
+      const words = selected.map(candidate => candidate.word);
+      for (let offset = 0; offset < words.length; offset += 6) {
+        const batch = await load(words.slice(offset, offset + 6));
         if (!active) return;
         items.push(...batch);
       }

@@ -46,7 +46,8 @@ export async function captureSourcePage(client: CaptureClient, source: SourceRec
     check();
     const eligible = group.filter(id => eligibility.some(item => item.target.targetId === id && item.availability.state === 'eligible'));
     if (!eligible.length) continue;
-    const dictionary = await client.inspectTargets(source.id, batch.subtitleRevision, batch.packageRevision, eligible);
+    const dictionary = await client.inspectTargets(source.id, batch.subtitleRevision, batch.packageRevision,
+      eligible.flatMap(id => candidates.get(id)?.token.candidates[0] ?? []));
     check();
     const commands = eligible.map(id => {
       const candidate = candidates.get(id);

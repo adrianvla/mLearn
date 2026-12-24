@@ -1,5 +1,5 @@
 import { isRelatedPage, isWatchResponse } from './watchProtocol';
-import type { DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, MetItem } from '@mlearn/contracts';
+import type { Candidate, DeviceCommand, DeviceStatus, Shown, Tap, Meeting, TapKind, MetItem } from '@mlearn/contracts';
 import { createMaterialClient } from './materialClient';
 import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
@@ -317,17 +317,17 @@ export function createRuntimeClient(transport: Transport) {
     async analyzeTranscript(sourceId:string,afterIndex:number|null,query:string){const r=await watch({type:'analyze_transcript',sourceId,afterIndex,query});if(r.type!=='analysis')throw new RuntimeError('protocol','Missing transcript analysis');return r.batch;},
     async describeLanguage(packageId:string){const r=await watch({type:'describe_language',packageId});if(r.type!=='language')throw new RuntimeError('protocol','Missing language description');return r.description;},
     async lookUp(met:MetItem){const r=await watch({type:'look_up',met});if(r.type!=='item'||r.item.packageId!==met.packageId||met.expectedRevision!==null&&r.item.packageRevision!==met.expectedRevision)throw new RuntimeError('protocol','Mismatched looked-up word');return r.item;},
-    async inspectTargets(sourceId:string,subtitleRevision:string,packageRevision:string,targetIds:string[]){
-      const r=await watch({type:'inspect_targets',sourceId,subtitleRevision,packageRevision,targetIds});
+    async inspectTargets(sourceId:string,subtitleRevision:string,packageRevision:string,words:Candidate[]){
+      const r=await watch({type:'inspect_targets',sourceId,subtitleRevision,packageRevision,words});
       if(r.type!=='dictionary'||r.batch.sourceId!==sourceId||r.batch.subtitleRevision!==subtitleRevision||r.batch.packageRevision!==packageRevision
-        ||r.batch.items.length!==targetIds.length||r.batch.items.some((item,index)=>(item.state==='available'?item.summary.targetId:item.targetId)!==targetIds[index]))
+        ||r.batch.items.length!==words.length||r.batch.items.some((item,index)=>(item.state==='available'?item.summary.targetId:item.targetId)!==words[index]?.item))
         throw new RuntimeError('protocol','Mismatched dictionary batch');
       return r.batch;
     },
-    async targetSummaries(packageId:string,packageRevision:string,targetIds:string[]){
-      const r=await watch({type:'target_summaries',packageId,packageRevision,targetIds});
+    async targetSummaries(packageId:string,packageRevision:string,words:Candidate[]){
+      const r=await watch({type:'target_summaries',packageId,packageRevision,words});
       if(r.type!=='target_summaries'||r.packageId!==packageId||r.packageRevision!==packageRevision
-        ||r.items.length!==targetIds.length||r.items.some((item,index)=>(item.state==='available'?item.summary.targetId:item.targetId)!==targetIds[index]))
+        ||r.items.length!==words.length||r.items.some((item,index)=>(item.state==='available'?item.summary.targetId:item.targetId)!==words[index]?.item))
         throw new RuntimeError('protocol','Mismatched dictionary batch');
       return r.items;
     },

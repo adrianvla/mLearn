@@ -1,9 +1,10 @@
 /// <reference types="node" />
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
-import { test, expect, installPackage, type NativeCore } from './journeys/fixture';
+import { test, expect, createVideo, execute, installPackage, type NativeCore } from './journeys/fixture';
 import { fakeAnki } from './journeys/anki';
 import { closeInspector } from './inspector-knowledge';
 
@@ -75,6 +76,51 @@ test('the form in the text names the word, and its first sense is told whole @in
   await expect(page.getByRole('dialog', { name: 'giraffe', exact: true })).toHaveCount(1);
   await expect(shows('noun')).toBeVisible();
   await expect(inspector.getByText(/tallest living quadruped/)).toHaveCount(1);
+});
+
+test('a word card gives the meaning of the form in the text, as the Inspector does @inspector @reader @watch @material', async ({ page, nativeCore }, info) => {
+  test.setTimeout(240_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const vocabulary = page.getByTestId('reader-side-panel');
+  const verb = 'use one\'s feet to advance, advance by steps';
+  await installPackage(page, 'Japanese');
+  await read(page, nativeCore, info, japanese, 'つまり明日は学校です。\n');
+  await expect(vocabulary.getByText('that is to say, that is, in other words, I mean, that (this, it) means', { exact: true })).toBeVisible();
+  await installPackage(page, 'English');
+  await read(page, nativeCore, info, english, 'She walked home.\n');
+  await expect.soft(vocabulary.getByText(verb, { exact: true })).toBeVisible();
+
+  // Watch reads the same word cards, in the line on screen and in its Vocabulary.
+  await mkdir(info.outputDir, { recursive: true });
+  const video = path.join(info.outputDir, 'Harbour.webm');
+  const subtitles = path.join(info.outputDir, 'Harbour.srt');
+  await createVideo(video);
+  await writeFile(subtitles, '1\n00:00:00,000 --> 00:00:04,000\nShe walked home.\n\n2\n00:00:04,000 --> 00:10:00,000\nThe walk ended.\n');
+  const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId: english });
+  const sourceId = opened.window.source.id as string;
+  await execute(nativeCore, { type: 'attach_subtitles', sourceId, path: subtitles });
+  await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+  const line = page.getByTestId('subtitle-window');
+  await expect(line.getByText('walked', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Live word translator', exact: true }).click();
+  const live = page.getByTestId('live-word-cards');
+  await expect.soft(live.getByText(/^use one's feet to advance/)).toBeVisible();
+  // The next line has the same word in another form, so its card changes with it. The look-up waits here for the
+  // analysis of that line: both need the one language guest, and it refuses the one that comes second.
+  const analyzed = page.waitForResponse(response => response.request().postData()?.includes('analyze_source') ?? false);
+  await page.route('**/invoke', async route => {
+    if (route.request().postData()?.includes('inspect_targets')) await analyzed;
+    await route.fallback();
+  });
+  await page.getByLabel('Local video player', { exact: true }).evaluate((player: HTMLVideoElement) => { player.currentTime = 5; });
+  await expect(line.getByText('walk', { exact: true })).toBeVisible();
+  await expect.soft(live.getByText('the act of traveling by foot', { exact: true })).toBeVisible();
+  await expect.soft(live.getByText(/^use one's feet to advance/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Vocabulary', exact: true }).click();
+  await expect.soft(page.getByRole('dialog', { name: 'Vocabulary', exact: true }).getByText(/^use one's feet to advance/)).toBeVisible();
 });
 
 test('the other entries of a word are listed at rest and open in place @inspector @reader', async ({ page, nativeCore }, info) => {

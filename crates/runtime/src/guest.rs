@@ -66,7 +66,7 @@ pub(super) enum LanguageAction {
     /// package revision alone scopes the result.
     Summaries {
         source: Option<SourceRecord>,
-        targets: Vec<String>,
+        targets: Vec<crate::items::Met>,
     },
     PostprocessOcr(mlearn_core::OcrPage),
     Analyze(AnalysisInput),
@@ -171,13 +171,13 @@ impl GuestWork {
                         let mut items = Vec::new();
                         for target in targets {
                             work.cancellation.check()?;
-                            items.push(match work.item(target) {
-                                Ok(item) => DictionaryResult::Available {
-                                    summary: item.as_ref().into(),
+                            items.push(match work.items(std::slice::from_ref(target)) {
+                                Ok(found) => DictionaryResult::Available {
+                                    summary: found[0].as_ref().into(),
                                 },
                                 Err(Failure::Cancelled) => return Err(Failure::Cancelled),
                                 Err(error) => DictionaryResult::Unavailable {
-                                    target_id: target.clone(),
+                                    target_id: target.item.to_string(),
                                     message: error.to_string().chars().take(256).collect(),
                                 },
                             });
