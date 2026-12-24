@@ -2,7 +2,6 @@ import type { ThemeDocument } from '@mlearn/contracts';
 import { documentSurfaces } from './document';
 import quartz from '../../../resources/themes/quartz.json';
 import darkQuartz from '../../../resources/themes/dark-quartz.json';
-import retiredBuiltIns from '../../../resources/themes/retired-built-ins.json';
 
 export const builtInThemes: readonly ThemeDocument[] = [quartz, darkQuartz];
 export const initialTheme: ThemeDocument = quartz;
@@ -12,25 +11,8 @@ export function systemTheme(scheme: string | null | undefined): ThemeDocument {
   return scheme === 'dark' ? darkQuartz : quartz;
 }
 
-// Import boundary for whole documents saved before the reference-parity rewrite.
-// ID alone is not authority: same-ID user palettes, radii and extensions remain
-// custom. Resolve untouched old presentation, never rewrite learner preferences.
-// Remove these fingerprints only after a native schema migration records
-// built-in/custom identity and no supported profile needs whole-document import.
-export function resolveBuiltInTheme(document: ThemeDocument): ThemeDocument {
-  const retired = retiredBuiltIns.find(preset =>
-    document.id === preset.id && document.name === preset.name && document.radius === preset.radius
-    && Object.keys(document.extensions).length === 0
-    && (['background', 'surface', 'text', 'muted', 'accent', 'onAccent', 'border'] as const)
-      .every(key => document.colors[key] === preset.colors[key]));
-  const replacement = retired && builtInThemes.find(preset => preset.id === retired.replacementId);
-  return replacement ? { ...document, id: replacement.id, name: replacement.name,
-    colors: { ...replacement.colors }, radius: replacement.radius } : document;
-}
-
 /** Rendering-only projection. Rust is authoritative for accepting and storing theme documents. */
-export function resolveTheme(saved: ThemeDocument) {
-  const document = resolveBuiltInTheme(saved);
+export function resolveTheme(document: ThemeDocument) {
   const rgb = Number.parseInt(document.colors.surface.slice(1, 7), 16);
   const lightSurface = 0.2126 * (rgb >> 16) + 0.7152 * ((rgb >> 8) & 255) + 0.0722 * (rgb & 255) >= 128;
   const builtInPalette = builtInThemes.some(preset => document.id === preset.id

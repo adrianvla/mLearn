@@ -12,7 +12,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { Dialog } from '@mlearn/ui/dialog';
 import { SegmentedControl } from '@mlearn/ui/segmented-control';
 import { applyTheme } from '@mlearn/theme/runtime';
-import { builtInThemes, initialTheme, parseThemePreview, resolveBuiltInTheme } from '@mlearn/theme';
+import { builtInThemes, initialTheme, parseThemePreview } from '@mlearn/theme';
 import { Select } from '@mlearn/ui/select';
 import { Icon, type IconName } from '@mlearn/ui/icon';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
@@ -142,7 +142,7 @@ export function SettingsScreen() {
   }
   const installed = snapshot?.installedPlugins.find((plugin) => plugin.id === 'example.hello');
   const canSave = host.available && snapshot !== null && !busy;
-  const displayedTheme = resolveBuiltInTheme(snapshot?.theme ?? previewTheme);
+  const displayedTheme = snapshot?.theme ?? previewTheme;
   const selectedPreset = builtInThemes.find(preset =>
     preset.id === displayedTheme.id && preset.name === displayedTheme.name
     && preset.schemaVersion === displayedTheme.schemaVersion && preset.radius === displayedTheme.radius

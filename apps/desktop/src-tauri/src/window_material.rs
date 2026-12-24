@@ -1,5 +1,5 @@
 //! Native window materials follow accepted preferences, never renderer input.
-use mlearn_core::{Response, Snapshot, ThemeColors, ThemeDocument};
+use mlearn_core::{Response, Snapshot, ThemeDocument};
 use mlearn_runtime::RuntimeExecutor;
 use serde::Deserialize;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -11,16 +11,6 @@ const EVENT: &str = "window-material-changed";
 #[path = "window_acrylic.rs"]
 mod acrylic;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RetiredTheme {
-    id: String,
-    name: String,
-    colors: ThemeColors,
-    radius: u32,
-    replacement_id: String,
-}
-
 static PRESETS: LazyLock<Result<[ThemeDocument; 2], serde_json::Error>> = LazyLock::new(|| {
     Ok([
         serde_json::from_str(include_str!("../../../../resources/themes/quartz.json"))?,
@@ -28,11 +18,6 @@ static PRESETS: LazyLock<Result<[ThemeDocument; 2], serde_json::Error>> = LazyLo
             "../../../../resources/themes/dark-quartz.json"
         ))?,
     ])
-});
-static RETIRED: LazyLock<Result<Vec<RetiredTheme>, serde_json::Error>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(
-        "../../../../resources/themes/retired-built-ins.json"
-    ))
 });
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,21 +36,10 @@ fn rgb(value: &str) -> Result<[u8; 3], String> {
 
 fn appearance(theme: &ThemeDocument) -> Result<Appearance, String> {
     let presets = PRESETS.as_ref().map_err(|error| error.to_string())?;
-    let retired = RETIRED.as_ref().map_err(|error| error.to_string())?;
     // Only the shipped translucent palettes opt in. An opaque Slate document or
     // a customized/independently authored palette does not inherit an OS effect.
     let preset = presets.iter().find(|preset| preset.id == theme.id);
-    let translucent = preset.is_some_and(|preset| {
-        preset.colors == theme.colors
-            || retired.iter().any(|old| {
-                old.id == theme.id
-                    && old.name == theme.name
-                    && old.radius == theme.radius
-                    && old.colors == theme.colors
-                    && old.replacement_id == preset.id
-                    && theme.extensions.is_empty()
-            })
-    });
+    let translucent = preset.is_some_and(|preset| preset.colors == theme.colors);
     let surface = rgb(&theme.colors.surface)?;
     let luminance =
         2126 * u32::from(surface[0]) + 7152 * u32::from(surface[1]) + 722 * u32::from(surface[2]);
@@ -341,26 +315,6 @@ mod tests {
         assert!(!appearance(&slate).unwrap().translucent);
         assert!(appearance(&slate).unwrap().dark);
         assert!(!appearance(&presets[0]).unwrap().dark);
-    }
-
-    #[test]
-    fn historical_quartz_startup_and_customization_share_the_import_fingerprints() {
-        for old in RETIRED.as_ref().unwrap() {
-            let document = ThemeDocument {
-                id: old.id.clone(),
-                name: old.name.clone(),
-                colors: old.colors.clone(),
-                radius: old.radius,
-                ..Default::default()
-            };
-            assert_eq!(
-                appearance(&document).unwrap().translucent,
-                old.id == "mlearn.quartz"
-            );
-            let mut customized = document;
-            customized.radius += 1;
-            assert!(!appearance(&customized).unwrap().translucent);
-        }
     }
 
     #[test]
