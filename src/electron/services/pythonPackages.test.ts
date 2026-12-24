@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanguageDataMap } from '../../shared/types';
+import { createTempDir } from '../../../test/helpers/tempDir';
 
 const mockSpawn = vi.fn();
 vi.mock('child_process', () => ({ spawn: mockSpawn }));
@@ -21,6 +22,7 @@ const LANGUAGES: LanguageDataMap = {
 };
 const ALL_MODULES = { includeLLM: true, includeOCR: true, includeVoice: true };
 const SHIPPED_REQUIREMENTS = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/root-of-app/pip_requirements.json'), 'utf-8'));
+const WEB_PACKAGE = 'https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl';
 const COMMAND = { command: '/runtime/bin/pip3', argsPrefix: [], cwd: '/runtime' };
 
 function makePip(exitCode: number | null, stderr = '') {
@@ -91,6 +93,22 @@ describe('pythonPackages', () => {
     expect(mockSpawn.mock.calls.at(-1)?.[1]).toEqual(['install', 'core-one', 'aa-core', 'llm-one', 'voice-one', 'aa-voice']);
     expect(mod.describePipFailures(failures)).toBe('OCR reader support could not be installed: No matching distribution found for aa-ocr');
   });
+
+  it.each([[true, ['install', 'spacy']], [false, ['install', 'spacy', WEB_PACKAGE]]])(
+    'loads a package from its web address only when it is missing (installed: %s)',
+    async (installed, expectedArgs) => {
+      const runtime = createTempDir('mlearn-python-packages-');
+      const distInfo = path.join(runtime.tmpDir, 'lib', 'python3.11', 'site-packages', 'es_core_news_sm-3.8.0.dist-info');
+      fs.mkdirSync(distInfo, { recursive: true });
+      if (installed) fs.writeFileSync(path.join(distInfo, 'RECORD'), '');
+      mockSpawn.mockImplementation(() => makePip(0));
+
+      await mod.installPipGroups({ ...COMMAND, cwd: runtime.tmpDir }, [{ module: 'language', requirements: ['spacy', WEB_PACKAGE] }]);
+
+      expect(mockSpawn.mock.calls[0][1]).toEqual(expectedArgs);
+      runtime.cleanup();
+    },
+  );
 
   it('stops when the core packages fail, also when pip was killed', async () => {
     mockSpawn.mockImplementation(() => makePip(null));

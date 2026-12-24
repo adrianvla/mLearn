@@ -2,10 +2,13 @@
  * Python packages: which ones each module needs, and installing them with pip.
  */
 
+import fs from 'fs';
+import path from 'path';
 import { spawn, type ChildProcess } from 'child_process';
 import type { InstallOptions, LanguageDataMap, PipRequirementsConfig } from '../../shared/types';
 import { getLanguagePythonRequirementsForInstall } from '../../shared/languageFeatures';
 import { getLogger } from '../../shared/utils/logger';
+import { isWindows } from '../utils/platform';
 import { readResourceFile, type PipCommand } from './pythonRuntimePaths';
 
 const log = getLogger('electron.pythonPackages');
@@ -106,6 +109,21 @@ export function buildPipGroups(
   return groups.filter((group) => group.requirements.length > 0);
 }
 
+function getSitePackagesDir(runtimeRoot: string): string | null {
+  if (isWindows) return path.join(runtimeRoot, 'Lib', 'site-packages');
+  const libDir = path.join(runtimeRoot, 'lib');
+  if (!fs.existsSync(libDir)) return null;
+  const pythonDir = fs.readdirSync(libDir).find((name) => /^python3\.\d+$/.test(name));
+  return pythonDir ? path.join(libDir, pythonDir, 'site-packages') : null;
+}
+
+/** pip downloads a package given as a web address again on every call, even when it is installed. */
+function isInstalledWebPackage(requirement: string, sitePackagesDir: string | null): boolean {
+  const wheel = requirement.match(/^https?:\/\/.*\/([^/-]+-[^/-]+)-[^/]*\.whl$/);
+  // pip writes RECORD last, so it is missing when an installation was interrupted.
+  return Boolean(wheel && sitePackagesDir && fs.existsSync(path.join(sitePackagesDir, `${wheel[1]}.dist-info`, 'RECORD')));
+}
+
 function runPip(command: PipCommand, requirements: string[], callbacks: PipCallbacks): Promise<string | null> {
   return new Promise((resolve) => {
     const pipProcess = spawn(command.command, [...command.argsPrefix, 'install', ...requirements], {
@@ -147,10 +165,12 @@ export async function installPipGroups(
   callbacks: PipCallbacks = {},
 ): Promise<PipFailure[]> {
   const failures: PipFailure[] = [];
+  const sitePackagesDir = getSitePackagesDir(command.cwd);
   let installed: string[] = [];
   for (const group of groups) {
     if (callbacks.isCancelled?.()) break;
-    const requirements = [...new Set([...installed, ...group.requirements])];
+    const missing = group.requirements.filter((requirement) => !isInstalledWebPackage(requirement, sitePackagesDir));
+    const requirements = [...new Set([...installed, ...missing])];
     const reason = await runPip(command, requirements, callbacks);
     if (reason === null) {
       installed = requirements;
