@@ -125,8 +125,9 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
     await page.setViewportSize({ width: 390, height: 900 });
     await page.goto(`/reader?id=${encodeURIComponent(document.source.id)}`);
     await expect(page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true })).toBeVisible();
+    const retried = () => page.evaluate(() => window.document.documentElement.dataset.retried === 'yes');
     await page.route(`${backend.url}/invoke`, async route => {
-      if (rejectCheckpoints && isCheckpoint(route.request())) {
+      if (rejectCheckpoints && isCheckpoint(route.request()) && !await retried()) {
         failedCheckpoints += 1;
         await route.abort('failed');
       } else await route.continue();
@@ -157,12 +158,16 @@ test('Reader keeps failed checkpoint recovery before saved-Material departure @r
     await expect(inspector.getByRole('alert')).toBeVisible();
     expect(sourceAfterFailure.appearance.fontSize).toBe(original);
 
-    // Explicit recovery saves the same dirty source before departure is retried.
-    rejectCheckpoints = false;
+    // Explicit recovery saves the same dirty source before departure is retried. Saving works again
+    // from the click on, because a save the Reader starts by itself would leave nothing to retry.
     await closeInspector(page);
+    const retry = page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true });
+    await retry.evaluate(button => button.addEventListener('click',
+      () => { window.document.documentElement.dataset.retried = 'yes'; }, { capture: true, once: true }));
     const persisted = page.waitForResponse(response => isCheckpoint(response.request()));
-    await page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true }).click();
+    await retry.click();
     await (await persisted).finished();
+    rejectCheckpoints = false;
     await expect(page.getByTestId('reader-status').getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
     expect((await client.resumeDocument(document.source.id)).source.appearance.fontSize).toBe(original + 2);
     await page.getByTestId(/^reader-document-/).getByRole('button', { name: 'Children: untracked', exact: true }).click();
