@@ -10,17 +10,21 @@ const packageId = 'org.mlearn.english';
 const practice = (client: RuntimeClient, materialId: MaterialId) =>
   client.review(client.prepareReviewStart({ kind: 'practice', items: [{ materialId, source: null }] }));
 
+/** Answers the card in every direction it is asked. */
 async function record(client: RuntimeClient, initial: ReviewSession, quality: AttemptQuality) {
-  const encounter = initial.encounter;
-  if (!encounter) throw new Error('The package did not admit the captured exercise');
-  const revealed = await client.review(client.prepareReviewMutation(initial, { kind: 'reveal', encounterId: encounter.id }));
-  const { session } = await client.review(client.prepareReviewMutation(revealed.session, {
-    kind: 'submit', response: {
-      encounterId: encounter.id,
-      grades: encounter.targets.map(target => ({ targetId: target.id, quality, method: 'remembered', easy: false })),
-    },
-  }));
-  expect(session.state).toBe('complete');
+  let session = initial;
+  while (session.state !== 'complete') {
+    if (!session.encounter) session = (await client.review(client.prepareReviewMutation(session, { kind: 'next' }))).session;
+    const encounter = session.encounter;
+    if (!encounter) throw new Error('The package did not admit the captured exercise');
+    const revealed = await client.review(client.prepareReviewMutation(session, { kind: 'reveal', encounterId: encounter.id }));
+    session = (await client.review(client.prepareReviewMutation(revealed.session, {
+      kind: 'submit', response: {
+        encounterId: encounter.id,
+        grades: encounter.targets.map(target => ({ targetId: target.id, quality, method: 'remembered', easy: false })),
+      },
+    }))).session;
+  }
 }
 
 test('M13 Plan compares a gap, continued reading and deferral without changing admitted work @m13 @plan @reader @review @inspector', async ({ page, nativeCore }, info) => {

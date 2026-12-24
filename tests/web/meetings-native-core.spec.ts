@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { closeInspector } from './inspector-knowledge';
+import { openNativeConversation } from './messenger-native-fixture';
 import { createVideo, expect, installPackage, test } from './journeys/fixture';
 
 const english = 'org.mlearn.english';
@@ -97,4 +98,30 @@ test('a page that was read leaves its words once, also when the reader is closed
   expect(new Set(meetings.map(event => event.from.id)).size).toBe(meetings.length);
   const [looked] = meetings.filter(event => event.acts.length);
   expect(looked.occ.length).toBeGreaterThan(5);
+});
+
+test('a reply that was read leaves its words once, and what the learner wrote leaves nothing @messenger @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Give an example with children and a zebra.');
+  await composer.press('Enter');
+  const analysis = page.getByRole('button', { name: 'Show analysis', exact: true }).last();
+  await expect(analysis).toBeEnabled();
+  await analysis.click();
+  await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+  await closeInspector(page);
+  await page.getByRole('button', { name: 'Home', exact: true }).first().click();
+  await expect.poll(() => met(nativeCore.profile).length).toBe(1);
+  const [reply] = met(nativeCore.profile);
+  expect(reply.at).toBe('messenger');
+  expect(JSON.stringify(reply.occ)).toContain('wordnet:child');
+  expect(JSON.stringify(reply.occ)).not.toContain('zebra');
+  expect(reply.acts.filter(act => act.open)).toHaveLength(1);
+  expect(reply.aid.map(aid => aid.what)).toContain('inspector');
+  const word = await client.lookUp({ packageId: english, expectedRevision: null, item: 'wordnet:child', seen: [] });
+  expect(word.states).toEqual([]);
 });
