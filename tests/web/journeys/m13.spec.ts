@@ -39,7 +39,7 @@ test('M13 Plan compares a gap, continued reading and deferral without changing a
   // No observed opportunity. Deferring must not invent a task or start an empty Review.
   await page.goto(`/plan?packageId=${packageId}`);
   await expect(panel.getByText('Nothing to do right now', { exact: true })).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Open activity' })).toHaveCount(0);
+  await expect(panel.getByRole('button')).toHaveCount(0);
   expect(await client.reviewSessions()).toHaveLength(0);
 
   const book = await client.openDocument(resolve('tests/fixtures/reader/continuity.txt'), packageId);

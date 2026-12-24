@@ -125,9 +125,8 @@ export function NextAction({ client, packageId, outcomeId, goalRevision }: {
       <Text variant={selected.action.kind === 'defer' ? 'body' : 'listTitle'} muted={selected.action.kind === 'defer'}
         accessibilityLiveRegion="polite">{labels[selected.action.kind]}</Text>
       {'title' in selected.action ? <Text variant="caption" muted>{selected.action.title}</Text> : null}
-      <Row>
-        {selected.action.kind !== 'defer' ? <Button label="Open activity" disabled={starting}
-          onPress={() => void start(selected.action)} /> : null}
+      {selected.action.kind === 'defer' ? null : <Row>
+        <Button label="Open activity" disabled={starting} onPress={() => void start(selected.action)} />
         <Dialog open={details} onOpenChange={setDetails} title="Runtime Inspector"
           trigger={<Button label="Why this action?" variant="quiet" />}>
           <OptionEvidence option={selected} dailyMinutes={decision.dailyMinutes} />
@@ -146,7 +145,7 @@ export function NextAction({ client, packageId, outcomeId, goalRevision }: {
             { label: 'Versions', value: `Predictor ${decision.predictorVersion} · Policy ${decision.policyVersion}` },
           ]} />
         </Dialog>
-      </Row>
+      </Row>}
     </> : null}
   </Panel>;
 }
