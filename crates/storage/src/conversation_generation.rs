@@ -282,6 +282,19 @@ pub(super) fn invalidate_contact(db: &Connection, key: &ContactId) -> Result<(),
     )
 }
 
+/// Replies made with the previous revision of this contact stay valid for the new one.
+pub(super) fn advance_contact(
+    db: &Connection,
+    key: &ContactId,
+    revision: u32,
+) -> Result<(), StorageError> {
+    db.execute(
+        "UPDATE conversation_generation_contacts SET revision=?2 WHERE contact_id=?1 AND revision=?2-1",
+        params![key.0, revision],
+    )?;
+    Ok(())
+}
+
 pub(super) fn invalidate_conversation(
     db: &Connection,
     key: &ConversationId,

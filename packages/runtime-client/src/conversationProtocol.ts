@@ -20,7 +20,8 @@ const unique = (items: unknown[], key: string) =>
 
 export function isContact(v: unknown): v is Contact {
   return object(v) && id(v.id) && uint(v.revision) && text(v.name, 256) && v.name.trim().length > 0
-    && text(v.description) && typeof v.archived === 'boolean' && text(v.voice, 256);
+    && text(v.description) && typeof v.archived === 'boolean' && text(v.voice, 256)
+    && nullable(v.picture, id);
 }
 export function isConversation(v: unknown): v is Conversation {
   return object(v) && id(v.id) && uint(v.revision) && member(v.kind, ['direct', 'thread', 'room'])
@@ -77,7 +78,9 @@ export function isConversationResult(v: unknown): v is ConversationResult {
         || !list(p.previews, 30, row => object(row) && id(row.conversationId) && id(row.messageId)
           && text(row.text, 640) && time(row.createdAtMs)
           && member(row.status, ['pending', 'partial', 'complete', 'failed', 'cancelled', 'interrupted', 'invalidated', 'deleted']))
-        || !unique(p.previews, 'conversationId')) return false;
+        || !unique(p.previews, 'conversationId')
+        || !list(p.pictures, 240, row => object(row) && id(row.contactId) && id(row.picture))
+        || !unique(p.pictures, 'contactId')) return false;
       const items = p.items;
       return p.previews.every(row => object(row) && items.some(item => isConversation(item) && item.id === row.conversationId));
     }

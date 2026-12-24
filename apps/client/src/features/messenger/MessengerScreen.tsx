@@ -3,13 +3,15 @@ import { FlatList, Platform, ScrollView, View, useWindowDimensions, type ViewTok
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useIsFocused, usePreventRemove } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { Contact, Conversation, ConversationMessage } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
+import { Avatar } from '@mlearn/ui/avatar';
 import { Button } from '@mlearn/ui/button';
 import { CapsuleDivider, ControlCapsule, useCapsuleClearance } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Dialog } from '@mlearn/ui/dialog';
+import { Icon } from '@mlearn/ui/icon';
 import { AppShell, Row } from '@mlearn/ui/layout';
 import { Menu } from '@mlearn/ui/menu';
 import { Select } from '@mlearn/ui/select';
@@ -27,6 +29,7 @@ import { Inspector, type Inspection } from '../inspector';
 import { ActionFeedback, ContactEditor, ConversationEditor, ProviderDialog, RuntimeTrace } from './MessengerDialogs';
 import { MessageActions, ReplyRecovery } from './MessageActions';
 import { messageAnchor, shouldSendComposer, supersededReplies } from './messageFlow';
+import { useContactPictures } from './useContactPictures';
 import { useMessenger } from './useMessenger';
 import { ConversationSource } from './ConversationSource';
 import { CallPanel } from './CallPanel';
@@ -59,8 +62,21 @@ export function MessengerScreen() {
     windowControlsWidth={windowControlsWidth} speech={host.speech} />;
 }
 
-const historyLabel = (kind: Conversation['kind']) => kind === 'room' ? 'Shared history' : kind === 'thread' ? 'Separate history' : 'Conversation';
-const conversationSubtitle = (value: Conversation) => [value.purpose, historyLabel(value.kind)].filter(Boolean).join(' · ');
+const historyLabel: Record<Conversation['kind'], string> = {
+  room: 'Shared history', thread: 'Separate history', direct: 'Direct history',
+};
+const conversationSubtitle = (value: Conversation) => `${value.purpose.trim() || 'Conversation'} · ${historyLabel[value.kind]}`;
+
+/** What the AI provider did the last time it was asked; nothing until it was asked. */
+function Connection({ answered, wide, onCheck }: { readonly answered: boolean | null; readonly wide: boolean; readonly onCheck: () => void }) {
+  const { theme } = useUnistyles();
+  if (answered === null) return null;
+  return <View style={styles.connection(wide)} accessibilityLiveRegion="polite">
+    {answered ? <Icon name="check" size={16} color={theme.feedback.success} /> : null}
+    <Text muted variant="caption" numberOfLines={1}>{answered ? 'Connected' : 'Not connected'}</Text>
+    {answered ? null : <Button label={wide ? 'Check provider' : 'Check'} accessibilityLabel="Check provider" variant="link" size="compact" onPress={onCheck} />}
+  </View>;
+}
 
 export function MessengerWorkspace({ client, initialId = '', focusMessageId, focusSequence, windowControlsWidth = 0,
   materialId, proposalId, reviewSessionId, reviewEncounterId, speech }: {
@@ -84,7 +100,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   // Touch: the way back is at the thumb, in the list's capsule and beside the composer.
   const touch = useFormFactor() !== 'desktop';
   const clearance = useCapsuleClearance();
-  const [tab, setTab] = useState<'chats' | 'people'>('chats');
+  const [tab, setTab] = useState<'chats' | 'contacts'>('chats');
   const [filter, setFilter] = useState('all');
   const [rail, setRail] = useState(!initialId);
   const [directPerson, setDirectPerson] = useState<Contact | null>(null);
@@ -122,6 +138,12 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
     }));
   }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis]);
   const chat = messenger.conversation;
+  const pictureIds = new Map([...messenger.pictures.map(item => [item.contactId, item.picture] as const),
+    ...[...messenger.contacts, ...messenger.participants].map(contact => [contact.id, contact.picture] as const)]);
+  const portraits = useContactPictures([...pictureIds.values()].filter(id => id !== null));
+  const pictureOf = (contactId: string) => portraits.get(pictureIds.get(contactId) ?? '') ?? null;
+  const media = runtime.available ? runtime.authoredMedia : null;
+  const language = messenger.languages.find(item => item.id === chat?.packageId)?.displayName;
   const replaced = supersededReplies(messenger.messages);
   // A replaced attempt that produced no text has nothing to read; its retry is the reply shown.
   const shown = messenger.messages.filter(message => !replaced.has(message.id) || message.text);
@@ -240,8 +262,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const details = chat ? <ConversationEditor key={`details:${chat.id}`} actions={actions} conversation={chat}
     people={[...messenger.participants, ...messenger.contacts.filter(contact => !messenger.participants.some(person => person.id === contact.id))]}
     languages={messenger.languages} onSaved={openCreated}
-    trigger={<Button label="Conversation details" icon="settings" iconOnly={wide} variant="quiet" size="compact" disabled={messenger.busy} />} /> : null;
-  const composerField = chat ? <TextField testID="conversation-composer" label="Message" placeholder="Message…" variant="composer" multiline value={messenger.draft?.text ?? ''}
+    trigger={<Button label="Conversation details" icon="settings" variant="quiet" size="compact" disabled={messenger.busy} />} /> : null;
+  const composerField = chat ? <TextField testID="conversation-composer" label="Message" placeholder={language && wide ? `Message in ${language}…` : 'Message…'} variant="composer" multiline value={messenger.draft?.text ?? ''}
             trailing={active ? <Button label="Stop" icon="stop" iconOnly variant="quiet" size="compact"
               disabled={messenger.busy} onPress={stop} />
               : <Button label="Send" icon="send" iconOnly variant="quiet" size="compact" tooltip={sendBlocked ?? 'Send'}
@@ -262,23 +284,23 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
       <View style={styles.railHeader}><Row>
         {touch ? null : <Button label="Home" icon="arrowLeft" iconOnly variant="quiet" size="compact" disabled={messenger.busy}
           onPress={() => router.dismissTo('/')} />}
-        <View style={styles.grow}><Text variant="heading">{tab === 'chats' ? 'Chats' : 'People'}</Text></View>
+        <View style={styles.grow}><Text variant="heading">{tab === 'chats' ? 'Chats' : 'Contacts'}</Text></View>
         {tab === 'chats' ? <ConversationEditor key={`new:${messenger.id}`} actions={actions} conversation={null}
           people={messenger.contacts} languages={messenger.languages} onSaved={openCreated}
           trigger={<Button label="New Thread" icon="plus" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />} />
-          : <ContactEditor actions={actions} contact={null} onSaved={messenger.contactChanged}
-            trigger={<Button label="New person" icon="plus" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />} />}
+          : <ContactEditor actions={actions} contact={null} picture={null} media={media} onSaved={messenger.contactChanged}
+            trigger={<Button label="New contact" icon="plus" iconOnly variant="quiet" size="compact" disabled={messenger.busy} />} />}
       </Row></View>
       <View style={styles.railControls}>
-        <TextField testID="conversation-search" label={tab === 'chats' ? 'Search conversations and history' : 'Search People'} variant="search"
+        <TextField testID="conversation-search" label={tab === 'chats' ? 'Search conversations and history' : 'Search contacts'} variant="search"
           placeholder="Search" value={messenger.listQuery} onChangeText={messenger.setListQuery} maxLength={256} />
-        {touch ? null : <SegmentedControl value={tab} options={[{ value: 'chats', label: 'Chats' }, { value: 'people', label: 'People' }]}
-          onValueChange={value => setTab(value === 'people' ? 'people' : 'chats')} />}
+        {touch ? null : <SegmentedControl value={tab} options={[{ value: 'chats', label: 'Chats' }, { value: 'contacts', label: 'Contacts' }]}
+          onValueChange={value => setTab(value === 'contacts' ? 'contacts' : 'chats')} />}
         {tab === 'chats' ? <Select label="Conversation filter" value={filter} onValueChange={setFilter}
           options={[{ value: 'all', label: 'All conversations' }, { value: 'room', label: 'Shared history' },
             { value: 'thread', label: 'Separate history' }, { value: 'direct', label: 'Direct conversations' }]} />
-          : <Select label="People filter" value={messenger.archived ? 'archived' : 'active'} onValueChange={value => messenger.setArchived(value === 'archived')}
-            options={[{ value: 'active', label: 'Active People' }, { value: 'archived', label: 'Archived People' }]} />}
+          : <Select label="Contact filter" value={messenger.archived ? 'archived' : 'active'} onValueChange={value => messenger.setArchived(value === 'archived')}
+            options={[{ value: 'active', label: 'Active contacts' }, { value: 'archived', label: 'Archived contacts' }]} />}
         <ActionFeedback actions={actions} origin={!wide && messenger.origin === 'composer' ? 'composer' : 'rail'} />
         {messenger.error && messenger.origin === 'rail' ? <Button label="Retry loading lists" variant="quiet" size="compact"
           onPress={messenger.refreshLists} /> : null}
@@ -288,7 +310,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           {chats.map(value => {
             const preview = messenger.previews.find(item => item.conversationId === value.id);
             return <Button key={value.id} label={value.title}
-              icon={value.participants.length > 1 ? 'people' : 'person'}
+              leading={<Avatar pictures={value.participants.map(pictureOf)} />}
               description={conversationSubtitle(value)}
               detail={preview ? conversationPreviewText(preview) : undefined}
               meta={preview ? new Date(preview.createdAtMs).toLocaleDateString([], { month: 'short', day: 'numeric' }) : undefined}
@@ -305,7 +327,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         </> : <>
           {messenger.contacts.map(contact => <View key={contact.id} style={styles.person}>
             <View style={styles.grow}><ContactEditor key={`${contact.id}:${contact.revision}`} actions={actions} contact={contact} onSaved={messenger.contactChanged}
-              trigger={<Button label={contact.name} icon="person" detail={contact.description} variant="navigation" size="row" disabled={messenger.busy} />} /></View>
+              picture={pictureOf(contact.id)} media={media}
+              trigger={<Button label={contact.name} leading={<Avatar pictures={[pictureOf(contact.id)]} />} detail={contact.description} variant="navigation" size="row" disabled={messenger.busy} />} /></View>
             <Row>
               {!contact.archived ? <Dialog open={directPerson?.id === contact.id}
                 onOpenChange={value => { if (!messenger.busy) { setDirectPerson(value ? contact : null); if (value) setDirectLanguage(messenger.languages[0]?.id ?? ''); } }}
@@ -320,41 +343,47 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 actions={[{ id: 'archive', label: contact.archived ? 'Restore' : 'Archive', onPress: () => archive(contact) }]} />
             </Row>
           </View>)}
-          {messenger.listsReady && !messenger.contacts.length ? <View style={styles.listEmpty}><Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching People.'
-            : messenger.archived ? 'No archived People.' : 'No People yet. Add one with +.'}</Text>
+          {messenger.listsReady && !messenger.contacts.length ? <View style={styles.listEmpty}><Text muted variant="caption">{messenger.listQuery.trim() ? 'No matching contacts.'
+            : messenger.archived ? 'No archived contacts.' : 'No contacts yet.'}</Text>
             {messenger.listQuery.trim() ? <Button label="Clear search" variant="secondary" size="compact"
               onPress={() => messenger.setListQuery('')} /> : null}</View> : null}
           <ActionFeedback actions={actions} origin="people" />
         </>}
-        {(tab === 'people' ? messenger.contactNext : messenger.chatNext) ? <Button label={tab === 'people' ? 'More People' : 'More conversations'}
+        {(tab === 'contacts' ? messenger.contactNext : messenger.chatNext) ? <Button label={tab === 'contacts' ? 'More contacts' : 'More conversations'}
           variant="quiet" size="compact" disabled={messenger.busy}
-          onPress={() => void messenger.act({ origin: 'rail', run: () => messenger.moreLists(tab === 'people') })} /> : null}
+          onPress={() => void messenger.act({ origin: 'rail', run: () => messenger.moreLists(tab === 'contacts') })} /> : null}
       </ScrollView>
       {touch ? <ControlCapsule label="Destinations">
         <Button label="Home" icon="home" iconOnly variant="capsule" size="compact" disabled={messenger.busy}
           onPress={() => router.dismissTo('/')} />
         <CapsuleDivider />
         <Button label="Chats" variant="capsule" size="compact" accessibilityState={{ selected: tab === 'chats' }} onPress={() => setTab('chats')} />
-        <Button label="People" variant="capsule" size="compact" accessibilityState={{ selected: tab === 'people' }} onPress={() => setTab('people')} />
+        <Button label="Contacts" variant="capsule" size="compact" accessibilityState={{ selected: tab === 'contacts' }} onPress={() => setTab('contacts')} />
       </ControlCapsule> : null}
     </View> : null}
     {wide || !rail ? <View style={styles.main}>
       <View style={styles.header(wide ? 0 : windowControlsWidth)}>
         {/* Touch seats this beside the composer; it stays here while there is no composer to sit beside. */}
-        {!wide && (!touch || !chat || calling) ? <Button label="Chats and People" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
-        <View style={styles.grow}><Text variant="section" numberOfLines={1}>{chat?.title ?? 'Messenger'}</Text>
-          {chat ? <Text muted variant="caption" numberOfLines={1}>{conversationSubtitle(chat)}</Text> : null}</View>
+        {!wide && (!touch || !chat || calling) ? <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
+        {chat ? <Avatar pictures={chat.participants.map(pictureOf)} size={32} /> : null}
+        <View style={styles.heading(wide)}>
+          <View style={styles.name}><Text variant="section" numberOfLines={1}>{chat?.title ?? 'Messenger'}</Text></View>
+          {chat ? <View style={styles.about(wide)}>
+            {wide || messenger.answered !== false
+              ? <View style={styles.kind}><Text muted variant="caption" numberOfLines={1}>{conversationSubtitle(chat)}</Text></View> : null}
+            <Connection answered={messenger.answered} wide={wide} onCheck={() => { setToolsOpen(true); setProviderOpen(true); }} />
+          </View> : null}
+        </View>
         {chat ? <Button label={calling ? 'End call' : 'Call'} icon="phone" iconOnly variant="quiet" size="compact"
           accessibilityState={{ selected: calling }} disabled={messenger.busy && !calling} onPress={() => setCalling(value => !value)} /> : null}
-        {chat && wide ? details : null}
         <Button label="Conversation actions" icon="more" iconOnly variant="quiet" size="compact"
           accessibilityState={{ expanded: toolsOpen }} onPress={() => setToolsOpen(value => !value)} />
       </View>
       <View style={[styles.tools, !toolsOpen && styles.closedTools]}>
         <Row>
-        {chat && !wide ? details : null}
+        {details}
         <ProviderDialog client={client} open={providerOpen}
-          onOpenChange={value => { setProviderOpen(value); if (!value) messenger.providerChanged(); }} />
+          onOpenChange={setProviderOpen} onChanged={messenger.providerChanged} />
         {developerMode ? <RuntimeTrace key={`trace:${messenger.id}`} client={client} generationId={selectedTrace} openRevision={traceOpenRevision} /> : null}
         {chat?.kind === 'thread' ? <Button label="Discard Thread" variant="quiet" tone="negative" size="compact"
           disabled={messenger.busy || active} onPress={discard} /> : null}
@@ -418,7 +447,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               && value.messageRevision === message.revision && value.contentRevision === message.contentRevision);
             return <View ref={node => { if (node) rows.current.set(message.id, node); else rows.current.delete(message.id); }}
               style={[styles.messageRow, message.role === 'user' && styles.authoredRow]}>
-              {message.role === 'assistant' ? <Text muted variant="caption">{messenger.participants.find(contact => contact.id === message.participantId)?.name
+              {message.role === 'assistant' ? <Text muted variant="sidebarTitle">{messenger.participants.find(contact => contact.id === message.participantId)?.name
                 ?? (message.participantId ? message.participantId : 'Assistant')}</Text> : null}
               {message.text || message.status === 'deleted' || message.status === 'pending' ? <View style={[styles.bubble, message.role === 'user' && styles.authoredBubble]}>
                 {message.status === 'deleted' ? <Text muted>Message deleted</Text>
@@ -443,34 +472,36 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 ? `Interrupted after about ${Math.round(100 * message.delivery.deliveredChars / Math.max(1, [...message.text].length))}% of the reply`
                 : 'Spoken in full'}</Text> : null}
               {message.integratedFrom ? <Text muted variant="detail">Added from practice</Text> : null}
-              <View style={styles.meta}><Row><Text muted variant="detail">{new Date(message.createdAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              <View style={styles.meta(message.role === 'user')}><Text muted variant="detail">{new Date(message.createdAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 {message.status !== 'complete' && (message.text || message.status !== 'pending')
                   && !(message.status === 'failed' && retryable(message)) ? ` · ${messageStatusLabel(message.status)}` : ''}</Text>
-                {message.status === 'complete' ? <Button
-                  label={shownAnalysis.has(message.id) ? 'Hide analysis' : 'Show analysis'} variant="quiet" size="compact"
-                  disabled={!analyzed} accessibilityState={{ expanded: shownAnalysis.has(message.id) }}
+                {message.status === 'complete' && message.role === 'assistant' ? <Button
+                  label={shownAnalysis.has(message.id) ? 'Hide analysis' : 'Show analysis'} variant="link" size="compact"
+                  disabled={!analyzed} accessibilityHint={analyzed ? undefined
+                    : messenger.analysisError ? 'These words couldn’t be analyzed.' : 'The words are being analyzed.'}
+                  accessibilityState={{ expanded: shownAnalysis.has(message.id) }}
                   onPress={() => setShownAnalysis(previous => {
                     const present = new Set(messenger.messages.map(value => value.id));
                     const next = new Set([...previous].filter(id => present.has(id)));
                     if (next.has(message.id)) next.delete(message.id); else next.add(message.id);
                     return next;
                   })} /> : null}
-                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} tone="content"
+                {message.status === 'complete' && message.participantId ? <PronunciationPlayback client={client} tone="content" recessive
                   speech={runtime.available ? runtime.speech : undefined} text={message.text}
                   labels={{ play: 'Replay message', stop: 'Stop replay', preparing: 'Preparing replay…' }}
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
                 <MessageActions key={`${message.id}:${message.revision}`} actions={actions} message={message} conversation={chat}
                   packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
-                  onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></Row></View>
+                  onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></View>
               {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}
               <ActionFeedback actions={actions} origin={`message:${message.id}`} />
               {retryable(message) ? <ReplyRecovery actions={actions} message={message} conversation={chat}
                 detail={messenger.generation?.assistantMessageId === message.id ? messenger.generation.error : null} /> : null}
             </View>;
           }} />
-        {messenger.analysisError ? <FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>
-          <Button label="Retry message analysis" variant="quiet" size="compact" onPress={messenger.retryAnalysis} /></FailureNotice> : null}
+        {messenger.analysisError ? <View style={styles.notice}><FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>
+          <Button label="Retry message analysis" variant="secondary" size="compact" onPress={messenger.retryAnalysis} /></FailureNotice></View> : null}
         {calling ? <CallPanel client={client} speech={speech} conversation={chat} participants={messenger.participants}
           speaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View style={styles.composer}>
           {!following || messenger.historyQuery ? <Button label="Latest" variant="secondary" size="compact"
@@ -478,18 +509,20 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           {messenger.draft?.replyTo ? <Row><View style={styles.grow}><Text variant="caption" numberOfLines={1}>
             {replyingTo?.text ? `Replying to “${replyingTo.text}”` : 'Replying to an earlier message'}</Text></View>
             <Button label="Cancel reply" variant="quiet" size="compact" onPress={() => messenger.changeDraft(messenger.draft?.text ?? '', null)} /></Row> : null}
-          {chat.participants.length > 1 ? <Select label="Responding participant" value={participantId} onValueChange={setParticipantId}
-            options={[...(chat.kind === 'room' ? [{ value: 'scene', label: 'Whoever the scene calls for' }] : []),
-              ...chat.participants.filter(id => !chat.absent.includes(id))
-                .map(id => ({ value: id, label: messenger.participants.find(contact => contact.id === id)?.name ?? id }))]} /> : null}
           {touch && !wide ? <View style={styles.composerRow}>
             <ControlCapsule label="Conversation" placement="inline">
-              <Button label="Chats and People" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={() => setRail(true)} />
+              <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={() => setRail(true)} />
             </ControlCapsule>
             <View style={styles.grow}>{composerField}</View>
           </View> : composerField}
           <ActionFeedback actions={actions} origin="composer" />
-          <Text muted variant="caption">This is AI and can make mistakes.</Text>
+          <View style={styles.belowField(wide)}>
+            <View style={styles.shrink}><Text muted variant="caption">This is AI and can make mistakes. Please double-check responses.</Text></View>
+            {chat.participants.length > 1 ? <Select label="Responding participant" variant="status" value={participantId} onValueChange={setParticipantId}
+              options={[...(chat.kind === 'room' ? [{ value: 'scene', label: 'Whoever the scene calls for' }] : []),
+                ...chat.participants.filter(id => !chat.absent.includes(id))
+                  .map(id => ({ value: id, label: messenger.participants.find(contact => contact.id === id)?.name ?? id }))]} /> : null}
+          </View>
         </View>}
       </> : !messenger.pending ? <View style={styles.empty}>
         <ActionFeedback actions={actions} origin="history" />
@@ -515,8 +548,16 @@ const styles = StyleSheet.create(theme => ({
   railList: { gap: theme.spacing.tiny, paddingHorizontal: theme.spacing.small, paddingBottom: theme.spacing.medium },
   person: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small },
   listEmpty: { gap: theme.spacing.small, alignItems: 'flex-start', paddingHorizontal: theme.spacing.small },
-  // Compact controls extend their hit area past their box; this keeps it off the bubble above.
-  meta: { paddingTop: theme.spacing.small },
+  // The time stands at the bubble's outer edge, on the writer's side.
+  meta: (authored: boolean) => ({ flexDirection: authored ? 'row-reverse' : 'row', flexWrap: 'wrap', alignItems: 'center',
+    maxWidth: '100%', gap: theme.spacing.tiny, paddingHorizontal: theme.spacing.tiny }),
+  heading: (wide: boolean) => ({ flex: 1, minWidth: 0, ...(wide ? { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.large } : {}) }),
+  name: { flexShrink: 1, minWidth: 0 },
+  about: (wide: boolean) => ({ flexDirection: 'row', alignItems: 'center', minWidth: 0, gap: theme.spacing.small, ...(wide ? { flexGrow: 1, flexShrink: 2 } : {}) }),
+  kind: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  // Under the name, a touch target reaches past its line instead of making the header taller.
+  connection: (wide: boolean) => ({ flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: theme.spacing.tiny,
+    ...(wide ? {} : { marginVertical: -theme.spacing.compact }) }),
   main: { flex: 1, minWidth: 0, minHeight: 0 },
   grow: { flex: 1, minWidth: 0 },
   header: (controls: number) => ({ minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.spacing.comfortable,
@@ -525,14 +566,17 @@ const styles = StyleSheet.create(theme => ({
   tools: { paddingHorizontal: theme.spacing.comfortable, paddingVertical: theme.spacing.small, gap: theme.spacing.small },
   closedTools: { display: 'none' },
   scroll: { flex: 1, minHeight: 0 },
-  history: { padding: theme.spacing.comfortable, gap: theme.spacing.comfortable },
+  history: { padding: theme.spacing.comfortable, gap: theme.spacing.tiny },
+  notice: { paddingHorizontal: theme.spacing.comfortable, paddingVertical: theme.spacing.small },
   historyTools: { gap: theme.spacing.small },
-  messageRow: { alignItems: 'flex-start', gap: theme.spacing.tiny, paddingBottom: theme.spacing.medium },
+  messageRow: { alignItems: 'flex-start', gap: theme.spacing.tiny },
   authoredRow: { alignItems: 'flex-end' },
   bubble: { maxWidth: '92%', minWidth: 0, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
     ...surface(theme, 'message', { tail: 'start' }) },
   authoredBubble: surface(theme, 'authoredMessage', { tail: 'end' }),
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: theme.spacing.small },
+  belowField: (wide: boolean) => ({ gap: theme.spacing.small, ...(wide ? { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } : { alignItems: 'flex-start' }) }),
+  shrink: { flexShrink: 1, minWidth: 0 },
   composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, ...divider(theme, 'top') },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: theme.spacing.large,
     gap: theme.spacing.small, ...surface(theme, 'bar') },

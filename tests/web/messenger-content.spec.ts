@@ -2,18 +2,18 @@
 import { expect } from '@playwright/test';
 import { test, openNativeConversation } from './messenger-native-fixture';
 
-test('People edits archive restoration and direct reuse preserve the existing history @messenger', async ({ page, nativeCore }) => {
+test('Contacts edits archive restoration and direct reuse preserve the existing history @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep our conversation');
   await page.getByRole('textbox', { name: 'Message', exact: true }).press('Enter');
   await expect(page.getByTestId('conversation-history').getByText('Children walked home.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
   await page.getByRole('button', { name: 'Coach', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Edit person', exact: true });
+  const editor = page.getByRole('dialog', { name: 'Edit contact', exact: true });
   await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Tutor');
   await editor.getByRole('textbox', { name: 'Description', exact: true }).fill('Practice short English replies.');
-  await editor.getByRole('button', { name: 'Save person', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save contact', exact: true }).click();
   await expect(editor).toBeHidden();
   const history = page.getByTestId('conversation-history');
   await expect(history.getByText('Tutor', { exact: true })).toBeVisible();
@@ -29,14 +29,14 @@ test('People edits archive restoration and direct reuse preserve the existing hi
   await page.getByTestId('menu-action-archive').click();
   await expect(history.getByText(/· Reply out of date$/)).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Tutor', exact: true })).toHaveCount(0);
-  await page.getByRole('combobox', { name: /^People filter/ }).click();
-  await page.getByRole('option', { name: 'Archived People', exact: true }).click();
+  await page.getByRole('combobox', { name: /^Contact filter/ }).click();
+  await page.getByRole('option', { name: 'Archived contacts', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Tutor', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'More for Tutor', exact: true }).click();
   await expect(page.getByTestId('menu-action-archive')).toHaveText('Restore');
   await page.getByTestId('menu-action-archive').click();
-  await page.getByRole('combobox', { name: /^People filter/ }).click();
-  await page.getByRole('option', { name: 'Active People', exact: true }).click();
+  await page.getByRole('combobox', { name: /^Contact filter/ }).click();
+  await page.getByRole('option', { name: 'Active contacts', exact: true }).click();
   await page.getByRole('button', { name: 'Message', exact: true }).click();
   await page.getByRole('button', { name: 'Open conversation', exact: true }).click();
   await page.getByRole('button', { name: 'Chats', exact: true }).click();
@@ -47,15 +47,15 @@ test('People edits archive restoration and direct reuse preserve the existing hi
   expect(nativeCore.metadata().providerRequests).toBe(2);
 });
 
-test('temporary Thread participant changes draft restart and discard retain independent People @messenger', async ({ page, nativeCore }) => {
+test('temporary Thread participant changes draft restart and discard retain independent contacts @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
-  await page.getByRole('button', { name: 'People', exact: true }).click();
-  await page.getByRole('button', { name: 'New person', exact: true }).click();
-  const person = page.getByRole('dialog', { name: 'New person', exact: true });
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await page.getByRole('button', { name: 'New contact', exact: true }).click();
+  const person = page.getByRole('dialog', { name: 'New contact', exact: true });
   await person.getByRole('textbox', { name: 'Name', exact: true }).fill('Partner');
   await person.getByRole('textbox', { name: 'Description', exact: true }).fill('Discuss an everyday task.');
-  await person.getByRole('button', { name: 'Save person', exact: true }).click();
+  await person.getByRole('button', { name: 'Save contact', exact: true }).click();
   await expect(person).toBeHidden();
   await page.getByRole('button', { name: 'Chats', exact: true }).click();
   await page.getByRole('button', { name: 'New Thread', exact: true }).click();
@@ -74,6 +74,7 @@ test('temporary Thread participant changes draft restart and discard retain inde
     return typeof payload.args?.request === 'string'
       && JSON.parse(payload.args.request).command?.action === 'save_draft';
   });
+  await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   await page.getByRole('button', { name: 'Conversation details', exact: true }).click();
   expect(JSON.parse((await (await savedDraft).json()).value)).toMatchObject({
     type: 'conversation', result: { kind: 'draft', draft: { text: 'Unsaved trip question' } },
@@ -87,14 +88,14 @@ test('temporary Thread participant changes draft restart and discard retain inde
   await page.reload();
   await page.getByRole('button', { name: 'Trip practice', exact: true }).click();
   await expect(composer).toHaveValue('Unsaved trip question');
+  await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   await page.getByRole('button', { name: 'Conversation details', exact: true }).click();
   await expect(details.getByRole('button', { name: 'Remove Partner', exact: true })).toBeVisible();
   await expect(details.getByRole('button', { name: 'Remove Coach', exact: true })).toHaveCount(0);
   await details.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
   await page.getByRole('button', { name: 'Discard Thread', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Trip practice', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Coach', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Partner', exact: true })).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(0);

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { ConversationAnalysisBatch, Contact, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
+import type { ConversationAnalysisBatch, Contact, ContactPicture, Conversation, ConversationDraft, ConversationGeneration, ConversationMessage, ConversationPreview, ConversationTurn, MessageReference, PluginSummary } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { mergeMessagePage, visibleMessageBatch } from './messageFlow';
 import { failure, type Failure } from '../failure';
 
-type Action = { readonly origin: string; readonly run: () => Promise<void> };
+/** `refused` says what the runtime did not accept, when sending the same again cannot help. */
+type Action = { readonly origin: string; readonly refused?: string; readonly run: () => Promise<void> };
 
 export function useMessenger(client: RuntimeClient, initialId: string, focusSequence?: number) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [participants, setParticipants] = useState<Contact[]>([]);
   const [chats, setChats] = useState<Conversation[]>([]);
   const [previews, setPreviews] = useState<ConversationPreview[]>([]);
+  const [pictures, setPictures] = useState<ContactPicture[]>([]);
   const [contactNext, setContactNext] = useState<string | null>(null);
   const [chatNext, setChatNext] = useState<string | null>(null);
   const [languages, setLanguages] = useState<PluginSummary[]>([]);
@@ -20,6 +22,8 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [older, setOlder] = useState<number | null>(null);
   const [draft, setDraftState] = useState<ConversationDraft | null>(null);
   const [generation, setGeneration] = useState<ConversationGeneration | null>(null);
+  // Whether the AI provider answered the last time it was asked; null until it was asked with its present settings.
+  const [answered, setAnswered] = useState<boolean | null>(null);
   const [analysis, setAnalysis] = useState<ConversationAnalysisBatch | null>(null);
   const [analysisError, setAnalysisError] = useState<Failure | null>(null);
   const [visible, setVisible] = useState<string[]>([]);
@@ -69,7 +73,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         if (!active) return;
         setContacts(people.items); setContactNext(people.next);
         setChats(conversations.items); setChatNext(conversations.next);
-        setPreviews(conversations.previews);
+        setPreviews(conversations.previews); setPictures(conversations.pictures);
         setListsReady(true);
       }).catch(cause => { if (active) { setOrigin('rail'); setError(failure(cause, 'Your conversations couldn’t be loaded.')); } });
     return () => { active = false; ++listEpoch.current; };
@@ -114,6 +118,10 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     // Conversation loading has its own first page; searching explicitly replaces it.
   }, [client, id, historyQuery, historyAttempt, Boolean(conversation)]);
 
+  useEffect(() => {
+    if (generation?.status === 'complete') setAnswered(true);
+    else if (generation?.status === 'failed') setAnswered(false);
+  }, [generation?.id, generation?.status]);
   const activeGenerationId = generation && ['pending', 'streaming'].includes(generation.status) ? generation.id
     : messages.find(message => ['pending', 'partial'].includes(message.status))?.generationId;
   useEffect(() => {
@@ -224,6 +232,8 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       if (scope.current !== owned) return;
       if (cause instanceof RuntimeError && cause.code === 'provider_unavailable') {
         setError(failure(cause, 'No AI provider is set up.')); setNeedsProvider(true);
+      } else if (action.refused && cause instanceof RuntimeError && cause.code === 'invalid_conversation') {
+        setError(failure(cause, action.refused));
       } else { setError(failure(cause, 'This action didn’t finish.')); setRetry(action); }
     } finally {
       if (runningAction.current === owned) runningAction.current = null;
@@ -314,11 +324,12 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     setVisible(previous => JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids);
   }, []);
   return {
-    contacts, participants, chats, previews, contactNext, chatNext, languages, conversation, messages, older, draft, generation,
+    contacts, participants, chats, previews, pictures, answered, contactNext, chatNext, languages, conversation, messages, older, draft, generation,
     analysis, analysisError, pending, busy, error, origin, retry, needsProvider, id, listQuery, setListQuery, listsReady, archived, setArchived,
     historyQuery, setHistoryQuery, select, send, say, changeDraft, persistDraft, act, refreshCurrent, setVisibleMessages,
     retryAnalysis: () => setAnalysisAttempt(value => value + 1),
-    providerChanged: () => { if (needsProvider) { setNeedsProvider(false); setError(null); } },
+    follow: setGeneration,
+    providerChanged: () => { setAnswered(null); if (needsProvider) { setNeedsProvider(false); setError(null); } },
     refreshLists: () => setListAttempt(value => value + 1),
     async contactChanged(contact: Contact) {
       if (!conversation?.participants.includes(contact.id)) {
@@ -389,7 +400,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         if (owned === listEpoch.current) { setContacts(page.items); setContactNext(page.next); }
       } else if (!people && chatNext) {
         const page = await client.conversations(query, chatNext);
-        if (owned === listEpoch.current) { setChats(page.items); setPreviews(page.previews); setChatNext(page.next); }
+        if (owned === listEpoch.current) { setChats(page.items); setPreviews(page.previews); setPictures(page.pictures); setChatNext(page.next); }
       }
     },
   };

@@ -2,7 +2,7 @@ export { MaterialScreen } from './MaterialScreen';
 export { MaterialEditor, type MaterialEditorHandle } from './MaterialEditor';
 export { MaterialProposalReview } from './MaterialProposalReview';
 export { AttachmentPlayer } from './AttachmentPlayer';
-export type { MaterialMediaHost } from './media';
+export { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from './media';
 export { CaptureList, UnavailableFlashcard, type CaptureCandidate } from './CaptureList';
 export { CardPanel, sameCard, type SavedCard } from './CardPanel';
 export { SourceCapture } from './SourceCapture';

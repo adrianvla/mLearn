@@ -8,6 +8,15 @@ use mlearn_core::*;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+fn conversation_failure(error: mlearn_storage::StorageError) -> Failure {
+    let code = if matches!(error, mlearn_storage::StorageError::Conflict) {
+        "conflict"
+    } else {
+        "invalid_conversation"
+    };
+    Failure::Protocol(code, error.to_string())
+}
+
 #[cfg(test)]
 #[path = "conversation_tests.rs"]
 mod tests;
@@ -97,16 +106,47 @@ impl Runtime {
         if let ConversationCommand::GenerateMaterial { command } = command {
             self.validate_material_generation_basis(&command.basis)?;
         }
+        if let ConversationCommand::SaveContact {
+            picture: Some(import),
+            ..
+        } = command
+        {
+            return self.save_contact_picture(command, import);
+        }
         self.store
             .conversation_command(command, credential_ready)
-            .map_err(|error| {
-                let code = if matches!(error, mlearn_storage::StorageError::Conflict) {
-                    "conflict"
-                } else {
-                    "invalid_conversation"
-                };
-                Failure::Protocol(code, error.to_string())
-            })
+            .map_err(conversation_failure)
+    }
+
+    fn save_contact_picture(
+        &mut self,
+        command: &ConversationCommand,
+        import: &MaterialMediaImport,
+    ) -> Result<ConversationResult, Failure> {
+        if import.kind != MaterialMediaKind::Image {
+            return Err(Failure::Protocol(
+                "invalid_conversation",
+                "A contact picture must be an image".into(),
+            ));
+        }
+        let prepared = self
+            .prepare_media_files(std::slice::from_ref(import))
+            .map_err(|error| match error {
+                Failure::Operation(message) => Failure::Protocol("invalid_conversation", message),
+                error => error,
+            })?;
+        let picture = &prepared.media[0].media;
+        let result = if u64::from(picture.byte_length) > CONTACT_PICTURE_BYTES {
+            Err(Failure::Protocol(
+                "invalid_conversation",
+                "A contact picture may be at most 8 MiB".into(),
+            ))
+        } else {
+            self.store
+                .save_contact_picture(command, picture)
+                .map_err(conversation_failure)
+        };
+        self.finish_media_write(prepared, result)
     }
 
     fn conversation_analysis_input(

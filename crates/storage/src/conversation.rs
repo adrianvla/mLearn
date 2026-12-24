@@ -1,7 +1,12 @@
-use crate::{ProfileStore, StorageError, conversation_read::*};
+use crate::{
+    ProfileStore, StorageError,
+    conversation_read::*,
+    material_media::{read_media, register_media},
+};
 use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 
 pub(super) fn persist_conversation(
     db: &Connection,
@@ -74,6 +79,24 @@ impl ProfileStore {
         command: &ConversationCommand,
         session_credential_ready: bool,
     ) -> Result<ConversationResult, StorageError> {
+        self.conversation_write(command, session_credential_ready, None)
+    }
+
+    /// Saves a contact together with the picture the runtime prepared for it.
+    pub fn save_contact_picture(
+        &mut self,
+        command: &ConversationCommand,
+        picture: &AuthoredMedia,
+    ) -> Result<ConversationResult, StorageError> {
+        self.conversation_write(command, false, Some(picture))
+    }
+
+    fn conversation_write(
+        &mut self,
+        command: &ConversationCommand,
+        session_credential_ready: bool,
+        picture: Option<&AuthoredMedia>,
+    ) -> Result<ConversationResult, StorageError> {
         if matches!(
             command,
             ConversationCommand::SetSessionCredential { .. }
@@ -121,7 +144,7 @@ impl ProfileStore {
                 return refresh(&tx, result, session_credential_ready);
             }
         }
-        let result = execute(&tx, command, session_credential_ready)?;
+        let result = execute(&tx, command, session_credential_ready, picture)?;
         if let Some(key) = command_id {
             let mut receipt = result.clone();
             if let ConversationResult::ProviderSettings { settings } = &mut receipt {
@@ -182,6 +205,7 @@ fn execute(
     db: &Connection,
     command: &ConversationCommand,
     ready: bool,
+    prepared: Option<&AuthoredMedia>,
 ) -> Result<ConversationResult, StorageError> {
     use ConversationCommand as C;
     use ConversationResult as R;
@@ -222,9 +246,24 @@ fn execute(
         C::SaveContact {
             contact: value,
             expected_revision,
+            picture,
             ..
         } => {
-            validate_contact(value)?;
+            let mut saved = value.clone();
+            match (picture, prepared) {
+                (Some(_), Some(media)) => {
+                    register_media(db, media)?;
+                    saved.picture = Some(media.id.clone());
+                }
+                (None, None) => {}
+                _ => return Err(invalid("A contact picture needs its prepared file")),
+            }
+            validate_contact(&saved)?;
+            if let Some(picture) = &saved.picture
+                && read_media(db, picture)?.kind != MaterialMediaKind::Image
+            {
+                return Err(invalid("A contact picture must be an image"));
+            }
             let previous: Option<u32> = db
                 .query_row(
                     "SELECT json_extract(data,'$.revision') FROM conversation_contacts WHERE id=?1",
@@ -235,10 +274,19 @@ fn execute(
             if previous.unwrap_or(0) != *expected_revision || value.revision != *expected_revision {
                 return Err(StorageError::Conflict);
             }
-            let mut saved = value.clone();
+            let same_person = previous.is_some() && {
+                let mut before = contact(db, &saved.id)?;
+                before.picture = saved.picture.clone();
+                before == saved
+            };
             saved.revision = next(*expected_revision)?;
             db.execute("INSERT INTO conversation_contacts VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data", params![saved.id.0, serde_json::to_string(&saved)?])?;
-            crate::conversation_generation::invalidate_contact(db, &saved.id)?;
+            // A picture is not part of what a reply was made from.
+            if same_person {
+                crate::conversation_generation::advance_contact(db, &saved.id, saved.revision)?;
+            } else {
+                crate::conversation_generation::invalidate_contact(db, &saved.id)?;
+            }
             R::Contact { contact: saved }
         }
         C::ListConversations { after, query } => {
@@ -273,10 +321,23 @@ fn execute(
             } else {
                 None
             };
+            let mut pictures: Vec<ContactPicture> = Vec::new();
+            let mut seen = BTreeSet::new();
+            for key in items.iter().flat_map(|item| &item.participants) {
+                if seen.insert(&key.0)
+                    && let Some(picture) = contact(db, key)?.picture
+                {
+                    pictures.push(ContactPicture {
+                        contact_id: key.clone(),
+                        picture,
+                    });
+                }
+            }
             R::Conversations {
                 page: ConversationPage {
                     items,
                     previews,
+                    pictures,
                     next,
                 },
             }
@@ -600,6 +661,7 @@ pub(super) fn assistant(db: &Connection) -> Result<ContactId, StorageError> {
             description: "Software assistant for contextual language explanations.".into(),
             archived: false,
             voice: String::new(),
+            picture: None,
         };
         db.execute(
             "INSERT INTO conversation_contacts VALUES(?1,?2)",

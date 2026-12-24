@@ -11,6 +11,7 @@ pub fn person(store: &mut ProfileStore, key: &str) -> Contact {
         ConversationCommand::SaveContact {
             command_id: format!("person-{key}"),
             expected_revision: 0,
+            picture: None,
             contact: Contact {
                 id: ContactId(key.into()),
                 revision: 0,
@@ -18,6 +19,7 @@ pub fn person(store: &mut ProfileStore, key: &str) -> Contact {
                 description: "Actual participant".into(),
                 archived: false,
                 voice: String::new(),
+                picture: None,
             },
         },
     ) {

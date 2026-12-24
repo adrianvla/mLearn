@@ -9,7 +9,7 @@ import { closeInspector } from '../inspector-knowledge';
 // generation, read older history while new content arrives and reopen with the provider
 // unavailable. Inspect the actual prompt/tool response without exposing secrets. Source-based
 // explanation returns to the same reading/video context.
-test('M07 People, conversation, capture, stop/retry, history, offline reopen, runtime inspection and explanation @messenger @inspector @material @review @reader @home @settings', async ({ page, nativeCore }, info) => {
+test('M07 contacts, conversation, capture, stop/retry, history, offline reopen, runtime inspection and explanation @messenger @inspector @material @review @reader @home @settings', async ({ page, nativeCore }, info) => {
   test.setTimeout(300_000);
   page.setDefaultTimeout(20_000);
   const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
@@ -17,7 +17,7 @@ test('M07 People, conversation, capture, stop/retry, history, offline reopen, ru
   await openMessenger(page, nativeCore, ['Coach']);
 
   // Start a conversation from the contact, independent of any existing chat.
-  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
   await page.getByRole('button', { name: 'Message', exact: true }).click();
   await page.getByRole('button', { name: 'Open conversation', exact: true }).click();
   const history = page.getByTestId('conversation-history');

@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { Contact, Conversation, ConversationProviderSettings, ConversationTracePage, PluginSummary } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
+import { Avatar } from '@mlearn/ui/avatar';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Row } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
@@ -12,9 +13,10 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
 import { divider } from '@mlearn/ui/surface';
 
-type Action = { readonly origin: string; readonly run: () => Promise<void> };
+type Action = { readonly origin: string; readonly refused?: string; readonly run: () => Promise<void> };
 type Actions = {
   readonly client: RuntimeClient;
   readonly busy: boolean;
@@ -34,38 +36,73 @@ export function ActionFeedback({ actions, origin }: { readonly actions: Actions;
       disabled={actions.busy} onPress={() => { if (actions.retry) void actions.act(actions.retry); }} /> : null}</FailureNotice>;
 }
 
-export function ContactEditor({ actions, contact, trigger, onSaved }: {
+export function ContactEditor({ actions, contact, picture, media, trigger, onSaved }: {
   readonly actions: Actions; readonly contact: Contact | null; readonly trigger: ReactElement;
+  /** The saved picture, ready to draw. */
+  readonly picture: string | null;
+  readonly media: Pick<MaterialMediaHost, 'pick'> | null;
   readonly onSaved: (contact: Contact) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(contact?.name ?? '');
   const [description, setDescription] = useState(contact?.description ?? '');
   const [voice, setVoice] = useState(contact?.voice ?? '');
+  const [removed, setRemoved] = useState(false);
+  const [picked, setPicked] = useState<StagedMedia | null>(null);
+  const staged = useRef<StagedMedia | null>(null);
   const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  function stage(next: StagedMedia | null) {
+    if (staged.current) releaseStaged(staged.current);
+    staged.current = next; setPicked(next);
+  }
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; if (staged.current) releaseStaged(staged.current); };
+  }, []);
+  function choose() {
+    if (!media) return;
+    void actions.act({ origin: 'contact-editor', run: async () => {
+      const file = await media.pick('image');
+      if (!file) return;
+      const next = stageFile(file.path, file.name, file.kind, null, file.release);
+      if (!alive.current) { releaseStaged(next); return; }
+      stage(next); setRemoved(false);
+    } });
+  }
   function save() {
     const command = actions.client.prepareConversationContact({
       ...(contact ?? {}), name, description, voice: voice.trim(), archived: contact?.archived ?? false,
-    });
-    void actions.act({ origin: 'contact-editor', run: async () => {
-      const saved = await actions.client.saveConversationContact(command);
-      if (alive.current) { await onSaved(saved); setOpen(false); }
-    } });
+      picture: removed ? null : contact?.picture ?? null,
+    }, picked ? mediaImportOf(picked) : undefined);
+    void actions.act({ origin: 'contact-editor',
+      refused: picked ? 'This picture couldn’t be used. Choose a PNG, JPEG or WebP up to 8 MB.' : undefined, run: async () => {
+        const saved = await actions.client.saveConversationContact(command);
+        if (alive.current) { stage(null); await onSaved(saved); setOpen(false); }
+      } });
   }
+  const kept = !removed && !picked && contact?.picture;
   return <Dialog open={open} onOpenChange={value => {
     if (actions.busy) return;
-    if (value) { setName(contact?.name ?? ''); setDescription(contact?.description ?? ''); setVoice(contact?.voice ?? ''); }
+    if (value) { setName(contact?.name ?? ''); setDescription(contact?.description ?? ''); setVoice(contact?.voice ?? ''); setRemoved(false); }
+    else stage(null);
     setOpen(value);
   }}
-    title={contact ? 'Edit person' : 'New person'}
+    title={contact ? 'Edit contact' : 'New contact'}
     trigger={trigger}>
+    {media ? <Row>
+      <Avatar pictures={[kept ? picture : null]} />
+      <Button label={kept || picked ? 'Change picture' : 'Choose picture'} variant="secondary" size="compact"
+        disabled={actions.busy} onPress={choose} />
+      {picked ? <Text muted variant="caption" numberOfLines={1}>{picked.name}</Text> : null}
+      {kept || picked ? <Button label="Remove picture" variant="quiet" size="compact" disabled={actions.busy}
+        onPress={() => { stage(null); setRemoved(true); }} /> : null}
+    </Row> : null}
     <TextField testID="conversation-person-name" label="Name" value={name} onChangeText={setName} maxLength={256} editable={!actions.busy} />
     <TextField testID="conversation-person-description" label="Description" value={description} onChangeText={setDescription} multiline maxLength={8192} editable={!actions.busy} />
     <TextField testID="conversation-person-voice" label="Voice" placeholder="Default voice" value={voice} onChangeText={setVoice}
       autoCapitalize="none" autoCorrect={false} maxLength={256} editable={!actions.busy} />
     <ActionFeedback actions={actions} origin="contact-editor" />
-    <Button label="Save person" disabled={!name.trim() || actions.busy} onPress={save} />
+    <Button label="Save contact" disabled={!name.trim() || actions.busy} onPress={save} />
   </Dialog>;
 }
 
@@ -93,7 +130,7 @@ export function ConversationEditor({ actions, conversation, people, languages, o
     if (!open) return;
     actions.client.conversationContacts(query).then(page => {
       if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); setPeopleError(null); }
-    }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'People couldn’t be loaded.')); });
+    }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'Contacts couldn’t be loaded.')); });
     return () => { if (peopleEpoch.current === owned) peopleEpoch.current++; };
   }, [actions.client, query, open]);
   function save() {
@@ -114,7 +151,7 @@ export function ConversationEditor({ actions, conversation, people, languages, o
     }
   }
   const missing = !title.trim() ? 'Add a title.' : !packageId ? 'Choose a language.'
-    : !participants.length ? available.length ? 'Add at least one person.' : 'Add a person under People first.' : null;
+    : !participants.length ? available.length ? 'Add at least one contact.' : 'Add someone under Contacts first.' : null;
   return <Dialog open={open} onOpenChange={value => {
     if (actions.busy) return;
     if (value) {
@@ -150,17 +187,17 @@ export function ConversationEditor({ actions, conversation, people, languages, o
         <Button label="Remove" accessibilityLabel={`Remove ${available.find(person => person.id === id)?.name ?? id}`}
           variant="quiet" size="compact" disabled={actions.busy} onPress={() => setParticipants(previous => previous.filter(value => value !== id))} />
       </Row>)}
-      <TextField label="Search People" variant="search" value={query} onChangeText={setQuery} maxLength={256} />
+      <TextField label="Search contacts" variant="search" value={query} onChangeText={setQuery} maxLength={256} />
       {available.filter(person => !participants.includes(person.id)).map(person => <Button key={person.id}
         label={person.name} detail={person.description} variant="navigation" size="compact"
         disabled={participants.length >= 8 || actions.busy}
         onPress={() => setParticipants(previous => [...previous, person.id])} />)}
       {peopleError ? <FailureNotice message={peopleError.message} detail={peopleError.detail} /> : null}
-      {next ? <Button label="More People" variant="quiet" onPress={() => {
+      {next ? <Button label="More contacts" variant="quiet" onPress={() => {
         const owned = peopleEpoch.current;
         void actions.client.conversationContacts(query, false, next).then(page => {
           if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); }
-        }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'People couldn’t be loaded.')); });
+        }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'Contacts couldn’t be loaded.')); });
       }} /> : null}
     </> : null}
     <ActionFeedback actions={actions} origin="conversation-editor" />
@@ -169,8 +206,9 @@ export function ConversationEditor({ actions, conversation, people, languages, o
   </Dialog>;
 }
 
-export function ProviderDialog({ client, open, onOpenChange }: {
+export function ProviderDialog({ client, open, onOpenChange, onChanged }: {
   readonly client: RuntimeClient; readonly open: boolean; readonly onOpenChange: (open: boolean) => void;
+  readonly onChanged: () => void;
 }) {
   const [settings, setSettings] = useState<ConversationProviderSettings | null>(null);
   const [endpoint, setEndpoint] = useState('');
@@ -200,7 +238,7 @@ export function ProviderDialog({ client, open, onOpenChange }: {
     setBusy(true); setError(null);
     try {
       const value = await client.saveConversationProvider(command);
-      if (owned === epoch.current) { pending.current = null; setSettings(value); }
+      if (owned === epoch.current) { pending.current = null; setSettings(value); onChanged(); }
     } catch (cause) {
       if (owned === epoch.current) {
         // These native validation failures precede admission. Unknown transport
@@ -217,7 +255,7 @@ export function ProviderDialog({ client, open, onOpenChange }: {
     setCredential(''); setBusy(true); setKeyError(null);
     try {
       const ready = await client.setConversationSessionCredential(key);
-      setSettings(previous => previous && ({ ...previous, sessionCredentialReady: ready }));
+      setSettings(previous => previous && ({ ...previous, sessionCredentialReady: ready })); onChanged();
     } catch { setKeyError({ message: 'The session key wasn’t updated. Enter it again to retry.', detail: null }); }
     finally { setBusy(false); }
   }

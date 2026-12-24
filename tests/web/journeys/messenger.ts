@@ -5,13 +5,13 @@ export async function openMessenger(page: Page, native: NativeCore, people: read
   await installPackage(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
-  await page.getByRole('button', { name: 'People', exact: true }).click();
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
   for (const name of people) {
-    await page.getByRole('button', { name: 'New person', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'New person', exact: true });
+    await page.getByRole('button', { name: 'New contact', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'New contact', exact: true });
     await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
     await dialog.getByRole('textbox', { name: 'Description', exact: true }).fill(`${name} answers briefly in English.`);
-    await dialog.getByRole('button', { name: 'Save person', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save contact', exact: true }).click();
     await expect(dialog).toBeHidden();
   }
   await page.getByRole('button', { name: 'Chats', exact: true }).click();

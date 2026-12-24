@@ -193,6 +193,23 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
   let mode = 'complete', held = null, providerRequests = 0;
   const providerEvents = new EventEmitter();
   const counts = new Map();
+  /** The file the next native picker hands over, and the picked files the app has let go of. */
+  let nextPick = null;
+  const releasedPicks = [];
+  // The desktop host's part of authored media: the runtime names the file, the host reads its bytes.
+  const hostMedia = {
+    async authored_media_uri({ id }) {
+      const reply = JSON.parse(await invoke('runtime_execute', { request: JSON.stringify({ type: 'material_media', id }) }));
+      if (reply.type !== 'material_media') throw new Error(reply.message ?? 'Authored media is unavailable');
+      return `data:${reply.location.media.mimeType};base64,${await readFile(reply.location.path, 'base64')}`;
+    },
+    async pick_authored_media({ kind }) {
+      const file = nextPick;
+      nextPick = null;
+      return file && { path: file, name: path.basename(file), kind };
+    },
+    async release_media_capture({ path: file }) { releasedPicks.push(file); return null; },
+  };
   const allowed = new Set(['http://127.0.0.1:4173', 'http://localhost:4173']);
   const server = createServer(async (request, response) => {
     const origin = request.headers.origin;
@@ -217,7 +234,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
         } else if (['begin_bounded_read', 'cancel_bounded_read', 'cancel_source_open'].includes(value.command)) {
           counts.set(value.command, (counts.get(value.command) ?? 0) + 1);
         }
-        const result = await invoke(value.command, value.args);
+        const result = Object.hasOwn(hostMedia, value.command)
+          ? await hostMedia[value.command](value.args) : await invoke(value.command, value.args);
         if (!response.destroyed) {
           response.writeHead(200, { 'Content-Type': 'application/json' });
           response.end(JSON.stringify({ value: result }));
@@ -266,6 +284,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       mode = value;
     },
     catalogRelease(pluginId, version) { release = { pluginId, version }; },
+    pickNext(file) { nextPick = path.resolve(file); },
+    releasedPicks,
     pluginCalls: () => core.calls,
     catalogMode(value) {
       if (!['complete', 'hold', 'fail'].includes(value)) throw new Error('Unknown catalog fixture mode');

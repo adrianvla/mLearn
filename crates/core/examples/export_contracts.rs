@@ -17,6 +17,7 @@ fn main() {
         ContactPage::decl(),
         Conversation::decl(),
         ConversationPreview::decl(),
+        ContactPicture::decl(),
         ConversationPage::decl(),
         ConversationDraft::decl(),
         MessageReference::decl(),

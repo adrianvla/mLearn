@@ -53,6 +53,7 @@ fn explanation_admission_replays_one_actual_turn_and_reuses_edited_software_iden
         ConversationCommand::SaveContact {
             command_id: "edit-assistant".into(),
             expected_revision: assistant.revision,
+            picture: None,
             contact: assistant.clone(),
         },
     );
@@ -80,16 +81,18 @@ fn explanation_admission_replays_one_actual_turn_and_reuses_edited_software_iden
     // Then no second user turn is invented, and changed payload/archived identity is refused.
     let owner = store.read_conversation(&first.conversation_id).unwrap();
     assert_eq!(page(&mut store, &owner).items.len(), 2);
-    assert!(store
-        .conversation_command(
-            &ConversationCommand::Explain {
-                command_id: "explain".into(),
-                source: source.clone(),
-                instruction: "different payload".into(),
-            },
-            false
-        )
-        .is_err());
+    assert!(
+        store
+            .conversation_command(
+                &ConversationCommand::Explain {
+                    command_id: "explain".into(),
+                    source: source.clone(),
+                    instruction: "different payload".into(),
+                },
+                false
+            )
+            .is_err()
+    );
     assistant.revision = reused.participants[0].revision;
     assistant.archived = true;
     run(
@@ -97,19 +100,22 @@ fn explanation_admission_replays_one_actual_turn_and_reuses_edited_software_iden
         ConversationCommand::SaveContact {
             command_id: "archive-assistant".into(),
             expected_revision: assistant.revision,
+            picture: None,
             contact: assistant,
         },
     );
-    assert!(store
-        .conversation_command(
-            &ConversationCommand::Explain {
-                command_id: "archived-explanation".into(),
-                source,
-                instruction: "Explain".into(),
-            },
-            false
-        )
-        .is_err());
+    assert!(
+        store
+            .conversation_command(
+                &ConversationCommand::Explain {
+                    command_id: "archived-explanation".into(),
+                    source,
+                    instruction: "Explain".into(),
+                },
+                false
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -182,6 +188,7 @@ fn identities_archive_restore_and_direct_conversations_reuse_after_reopen() {
         ConversationCommand::SaveContact {
             command_id: "archive".into(),
             expected_revision: 1,
+            picture: None,
             contact,
         },
     );
@@ -238,6 +245,7 @@ fn identities_archive_restore_and_direct_conversations_reuse_after_reopen() {
         ConversationCommand::SaveContact {
             command_id: "restore".into(),
             expected_revision: 2,
+            picture: None,
             contact,
         },
     );
@@ -420,10 +428,12 @@ fn bounded_pages_literal_search_and_trace_chunks_reconstruct_actual_content() {
         other => panic!("{other:?}"),
     };
     assert_eq!(second.items.len(), 6);
-    assert!(first
-        .items
-        .iter()
-        .all(|a| second.items.iter().all(|b| a.id != b.id)));
+    assert!(
+        first
+            .items
+            .iter()
+            .all(|a| second.items.iter().all(|b| a.id != b.id))
+    );
     let mut after = None;
     let mut prompt = String::new();
     let mut request = String::new();
@@ -565,9 +575,11 @@ fn corrupt_rows_and_oversized_inputs_fail_without_partial_admission() {
     let (dir, mut store, owner) = fixture();
     let mut oversized = turn(&owner, "oversized");
     oversized.text = "x".repeat(CONVERSATION_TEXT_BYTES + 1);
-    assert!(store
-        .conversation_command(&ConversationCommand::SendTurn { turn: oversized }, false)
-        .is_err());
+    assert!(
+        store
+            .conversation_command(&ConversationCommand::SendTurn { turn: oversized }, false)
+            .is_err()
+    );
     assert!(page(&mut store, &owner).items.is_empty());
     let generation = send(&mut store, &owner, "corrupt");
     let db = Connection::open(dir.path().join("profile.sqlite")).unwrap();
@@ -582,22 +594,26 @@ fn corrupt_rows_and_oversized_inputs_fail_without_partial_admission() {
         store.read_conversation_message(&generation.user_message_id),
         Err(StorageError::Invalid(_))
     ));
-    assert!(store
-        .conversation_generation_context(&generation.id)
-        .is_err());
+    assert!(
+        store
+            .conversation_generation_context(&generation.id)
+            .is_err()
+    );
     db.execute(
         "UPDATE conversation_contacts SET data='not json' WHERE id='person'",
         [],
     )
     .unwrap();
-    assert!(store
-        .conversation_command(
-            &ConversationCommand::GetContact {
-                id: ContactId("person".into())
-            },
-            false
-        )
-        .is_err());
+    assert!(
+        store
+            .conversation_command(
+                &ConversationCommand::GetContact {
+                    id: ContactId("person".into())
+                },
+                false
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -618,14 +634,16 @@ fn provider_configuration_and_runtime_only_actions_never_persist_credentials() {
     }
     let secret = "never-store-this-token";
     // When credential dispatch is attempted at the content boundary and then reopened.
-    assert!(store
-        .conversation_command(
-            &ConversationCommand::SetSessionCredential {
-                credential: Some(secret.into())
-            },
-            false
-        )
-        .is_err());
+    assert!(
+        store
+            .conversation_command(
+                &ConversationCommand::SetSessionCredential {
+                    credential: Some(secret.into())
+                },
+                false
+            )
+            .is_err()
+    );
     drop(store);
     let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
     // Then only configuration survives, and readiness reflects this new session.
@@ -649,4 +667,119 @@ fn provider_configuration_and_runtime_only_actions_never_persist_credentials() {
         )
         .unwrap();
     assert!(!receipt.contains("true"));
+}
+
+fn portrait(key: &str) -> AuthoredMedia {
+    AuthoredMedia {
+        id: AuthoredMediaId(key.into()),
+        kind: MaterialMediaKind::Image,
+        name: "portrait.png".into(),
+        mime_type: "image/png".into(),
+        byte_length: 12,
+    }
+}
+
+fn replies(
+    store: &mut ProfileStore,
+    owner: &Conversation,
+) -> Vec<(u32, ConversationContentStatus)> {
+    page(store, owner)
+        .items
+        .iter()
+        .map(|item| (item.revision, item.status))
+        .collect()
+}
+
+#[test]
+fn a_picture_stays_with_its_contact_and_leaves_the_history_as_it_is() {
+    let (dir, mut store, thread) = fixture();
+    let finished = send(&mut store, &thread, "finished");
+    finish(&mut store, &finished);
+    let owner = store.read_conversation(&thread.id).unwrap();
+    let active = send(&mut store, &owner, "active");
+    let before = replies(&mut store, &thread);
+    let person = person_get(&mut store);
+    let save = ConversationCommand::SaveContact {
+        command_id: "portrait".into(),
+        expected_revision: person.revision,
+        contact: person.clone(),
+        picture: Some(MaterialMediaImport {
+            path: "/picked/portrait.png".into(),
+            kind: MaterialMediaKind::Image,
+            name: "portrait.png".into(),
+            segment: None,
+            audio_binding: None,
+        }),
+    };
+    assert!(store.conversation_command(&save, false).is_err());
+    let image = portrait("media-portrait");
+    store.save_contact_picture(&save, &image).unwrap();
+    assert_eq!(replies(&mut store, &thread), before);
+    store.conversation_generation_context(&active.id).unwrap();
+    drop(store);
+
+    let mut store = ProfileStore::open(&dir.path().join("profile.sqlite")).unwrap();
+    let saved = person_get(&mut store);
+    assert_eq!(saved.picture, Some(image.id.clone()));
+    let listed = match run(
+        &mut store,
+        ConversationCommand::ListConversations {
+            after: None,
+            query: String::new(),
+        },
+    ) {
+        ConversationResult::Conversations { page } => page.pictures,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].contact_id, saved.id);
+    assert_eq!(listed[0].picture, image.id);
+    assert!(store.unreferenced_authored_media(8).unwrap().is_empty());
+    assert!(matches!(
+        store.forget_authored_media(&image.id),
+        Err(StorageError::Conflict)
+    ));
+
+    run(
+        &mut store,
+        ConversationCommand::SaveContact {
+            command_id: "no-portrait".into(),
+            expected_revision: saved.revision,
+            picture: None,
+            contact: Contact {
+                picture: None,
+                ..saved
+            },
+        },
+    );
+    assert_eq!(person_get(&mut store).picture, None);
+    assert_eq!(store.unreferenced_authored_media(8).unwrap(), vec![image]);
+}
+
+#[test]
+fn a_contact_cannot_name_a_picture_that_is_missing_or_no_image() {
+    let (_dir, mut store, _thread) = fixture();
+    let mut sound = portrait("media-sound");
+    sound.kind = MaterialMediaKind::Audio;
+    store.register_authored_media(&sound).unwrap();
+    let person = person_get(&mut store);
+    for key in ["media-unknown", "media-sound"] {
+        assert!(
+            store
+                .conversation_command(
+                    &ConversationCommand::SaveContact {
+                        command_id: format!("wrong-{key}"),
+                        expected_revision: person.revision,
+                        picture: None,
+                        contact: Contact {
+                            picture: Some(AuthoredMediaId(key.into())),
+                            ..person.clone()
+                        },
+                    },
+                    false,
+                )
+                .is_err()
+        );
+    }
+    assert_eq!(person_get(&mut store), person);
 }

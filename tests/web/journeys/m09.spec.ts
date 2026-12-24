@@ -12,7 +12,7 @@ test('M09 Rooms keep shared history, witness-limited memory and the canon bounda
 
   // Task-focused practice: a Thread works with no scene or world setup.
   await createConversation(page, 'Cafe practice', 'Separate history', ['Ana']);
-  await expect(page.getByText('Separate history', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Conversation · Separate history', { exact: true }).first()).toBeVisible();
   await sendMessage(page, 'Hello Ana');
 
   // The same person joins a persistent Room with Ben.
@@ -34,6 +34,7 @@ test('M09 Rooms keep shared history, witness-limited memory and the canon bounda
   await scene.getByRole('button', { name: 'Close', exact: true }).click();
 
   // Ben is away: he cannot answer and does not witness what is said meanwhile.
+  await tools(page);
   await page.getByRole('button', { name: 'Conversation details', exact: true }).click();
   const details = page.getByRole('dialog', { name: 'Conversation details', exact: true });
   await details.getByRole('button', { name: 'Ben is away', exact: true }).click();
@@ -56,6 +57,7 @@ test('M09 Rooms keep shared history, witness-limited memory and the canon bounda
   await trace.getByRole('button', { name: 'Close', exact: true }).click();
 
   // Ben returns; his memory excludes what happened while he was away.
+  await tools(page);
   await page.getByRole('button', { name: 'Conversation details', exact: true }).click();
   await details.getByRole('button', { name: 'Ben is away', exact: true }).click();
   await details.getByRole('button', { name: 'Save conversation', exact: true }).click();

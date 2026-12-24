@@ -9,7 +9,8 @@ use std::borrow::Cow;
 // Private, retained Review admissions own their required media independently
 // of the authored Material, including after removal of the final card reference.
 const MEDIA_REFERENCED: &str = "EXISTS(SELECT 1 FROM material_assets r WHERE r.media_id=a.id)
-    OR EXISTS(SELECT 1 FROM review_work w WHERE json_extract(w.admission,'$.probe.requiredMedia')=a.id)";
+    OR EXISTS(SELECT 1 FROM review_work w WHERE json_extract(w.admission,'$.probe.requiredMedia')=a.id)
+    OR EXISTS(SELECT 1 FROM conversation_contacts c WHERE json_extract(c.data,'$.picture')=a.id)";
 
 /// How many media files one Material holds.
 pub(crate) const ATTACHMENTS: usize = 8;

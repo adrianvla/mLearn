@@ -1,6 +1,6 @@
 //! Bounded conversation content. Network, credentials, source validation and
 //! linguistic analysis belong to the native runtime, not the content store.
-use crate::{AnalyzedToken, SourceAnchor};
+use crate::{AnalyzedToken, AuthoredMediaId, MaterialMediaImport, SourceAnchor};
 use serde::{Deserialize, Serialize};
 
 pub const CONVERSATION_LIST_LIMIT: usize = 30;
@@ -8,6 +8,7 @@ pub const CONVERSATION_MESSAGE_LIMIT: usize = 40;
 pub const CONVERSATION_TEXT_BYTES: usize = 8192;
 pub const CONVERSATION_CONTEXT_BYTES: usize = 65536;
 pub const CONVERSATION_PARTICIPANT_LIMIT: usize = 8;
+pub const CONTACT_PICTURE_BYTES: u64 = 8 * 1024 * 1024;
 pub const CONVERSATION_EXPLANATION_CONTACT_ID: &str = "mlearn.software-assistant";
 pub const ROOM_CANON_LIMIT: usize = 16;
 pub const ROOM_CANON_TEXT_BYTES: usize = 600;
@@ -106,6 +107,8 @@ pub struct Contact {
     /// Persistent speaking voice for this person; empty uses the provider default.
     #[serde(default)]
     pub voice: String,
+    #[serde(default)]
+    pub picture: Option<AuthoredMediaId>,
 }
 record!(ContactPage { items: Vec<Contact>, next: Option<ContactId> });
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -131,9 +134,14 @@ record!(ConversationPreview {
     created_at_ms: f64,
     status: ConversationContentStatus,
 });
+record!(ContactPicture {
+    contact_id: ContactId,
+    picture: AuthoredMediaId,
+});
 record!(ConversationPage {
     items: Vec<Conversation>,
     previews: Vec<ConversationPreview>,
+    pictures: Vec<ContactPicture>,
     next: Option<ConversationId>,
 });
 record!(ConversationDraft {
@@ -323,6 +331,9 @@ pub enum ConversationCommand {
         command_id: String,
         contact: Contact,
         expected_revision: u32,
+        /// A picked file that becomes the contact's picture with this save.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        picture: Option<MaterialMediaImport>,
     },
     ListConversations {
         after: Option<ConversationId>,

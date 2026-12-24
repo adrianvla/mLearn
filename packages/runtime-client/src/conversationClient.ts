@@ -1,5 +1,5 @@
 import type { Contact, Conversation, ConversationCommand, ConversationWorld, ConversationDraft, ConversationGeneration,
-  ConversationResult, ConversationRetry, ConversationTurn, MessageReference, Request, SourceAnchor } from '@mlearn/contracts';
+  ConversationResult, ConversationRetry, ConversationTurn, MaterialMediaImport, MessageReference, Request, SourceAnchor } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 import { encodedBytes } from './materialProtocol';
 import { isConversationResponse } from './conversationProtocol';
@@ -42,9 +42,11 @@ export function createConversationClient(request: (request: Request) => Promise<
       if (r.kind !== 'contact' || r.contact.id !== id) throw malformed();
       return r.contact;
     },
-    prepareConversationContact(contact: Omit<Contact, 'id' | 'revision'> & Partial<Pick<Contact, 'id' | 'revision'>>): Command<'save_contact'> {
+    prepareConversationContact(contact: Omit<Contact, 'id' | 'revision'> & Partial<Pick<Contact, 'id' | 'revision'>>,
+      picture?: MaterialMediaImport): Command<'save_contact'> {
       const value = { ...contact, id: contact.id ?? identity(), revision: contact.revision ?? 0 };
-      return { action: 'save_contact', commandId: identity(), contact: structuredClone(value), expectedRevision: value.revision };
+      return { action: 'save_contact', commandId: identity(), contact: structuredClone(value), expectedRevision: value.revision,
+        ...(picture ? { picture } : {}) };
     },
     async saveConversationContact(command: Command<'save_contact'>) {
       const r = await read(command);

@@ -25,19 +25,19 @@ test('Messenger directory search preserves touch targets and compact desktop lay
     await expect(editor).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(editor).toBeHidden();
-    await page.getByRole('button', { name: 'People', exact: true }).click();
-    await page.getByRole('button', { name: 'New person', exact: true }).click();
-    const person = page.getByRole('dialog', { name: 'New person', exact: true });
+    await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await page.getByRole('button', { name: 'New contact', exact: true }).click();
+    const person = page.getByRole('dialog', { name: 'New contact', exact: true });
     await person.getByRole('textbox', { name: 'Name', exact: true }).fill('Reading partner');
     await person.getByRole('textbox', { name: 'Description', exact: true }).fill('Discuss the current book.');
-    await person.getByRole('button', { name: 'Save person', exact: true }).click();
+    await person.getByRole('button', { name: 'Save contact', exact: true }).click();
     await expect(person).toBeHidden();
     for (const width of [390, 1080]) {
       await page.setViewportSize({ width, height: 844 });
-      for (const tab of ['Chats', 'People']) {
+      for (const tab of ['Chats', 'Contacts']) {
         await page.getByRole('button', { name: tab, exact: true }).click();
         const search = page.getByRole('textbox', {
-          name: tab === 'Chats' ? 'Search conversations and history' : 'Search People', exact: true,
+          name: tab === 'Chats' ? 'Search conversations and history' : 'Search contacts', exact: true,
         });
         await search.fill('query');
         await expect(search).toHaveValue('query');
@@ -50,7 +50,7 @@ test('Messenger directory search preserves touch targets and compact desktop lay
         if (width >= 720) expect(bounds.height).toBeLessThan(44);
         await search.fill('');
         await expect(search).toHaveAttribute('placeholder', 'Search');
-        if (tab === 'People') {
+        if (tab === 'Contacts') {
           const savedPerson = page.getByRole('button', { name: 'Reading partner', exact: true });
           await expect(savedPerson).toBeVisible();
           await expect(savedPerson).toContainText('Discuss the current book.');
@@ -144,16 +144,16 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await messengerActivity.focus();
     await expect(messengerActivity).toBeFocused();
     await messengerActivity.click();
-    await expect(page.getByRole('button', { name: 'People', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Contacts', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     await page.getByRole('button', { name: 'Conversation', exact: true }).click();
     await page.setViewportSize({ width: 1212, height: 872 });
-    await page.getByRole('button', { name: 'People', exact: true }).click();
-    await page.getByRole('button', { name: 'New person', exact: true }).click();
-    const person = page.getByRole('dialog', { name: 'New person', exact: true });
+    await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await page.getByRole('button', { name: 'New contact', exact: true }).click();
+    const person = page.getByRole('dialog', { name: 'New contact', exact: true });
     await person.getByRole('textbox', { name: 'Name', exact: true }).fill('Coach');
     await person.getByRole('textbox', { name: 'Description', exact: true }).fill('Give a short reply in English.');
-    await person.getByRole('button', { name: 'Save person', exact: true }).click();
+    await person.getByRole('button', { name: 'Save contact', exact: true }).click();
     await expect(person).toBeHidden();
     await page.getByRole('button', { name: 'Message', exact: true }).click();
     await page.getByRole('button', { name: 'Open conversation', exact: true }).click();
@@ -270,7 +270,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     await page.setViewportSize({ width: 1212, height: 872 });
     await closeInspector(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    const narrowBack = await page.getByRole('button', { name: 'Chats and People', exact: true }).boundingBox();
+    const narrowBack = await page.getByRole('button', { name: 'Chats and contacts', exact: true }).boundingBox();
     if (!narrowBack) throw new Error('Narrow conversation navigation has no visible bounds');
     expect(narrowBack.x).toBeGreaterThanOrEqual(80);
     await expect(composer).toBeInViewport();
@@ -291,7 +291,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
     const restorationReceipts = [];
     for (const width of [1212, 390]) {
       await page.setViewportSize({ width, height: 872 });
-      if (width === 390) await page.getByRole('button', { name: 'Chats and People', exact: true }).click();
+      if (width === 390) await page.getByRole('button', { name: 'Chats and contacts', exact: true }).click();
       await page.getByRole('button', { name: 'Home', exact: true }).click();
       await page.getByRole('button', { name: 'Material', exact: true }).click();
       const materialSearch = page.getByRole('textbox', { name: 'Search Material', exact: true });
@@ -314,7 +314,7 @@ test('normal Messenger UI consumes actual native content and prepared language o
         return request.type === 'conversation' && request.command.action === 'save_draft'
           && request.command.draft.conversationId === coach.id && request.command.draft.text === messageDraft;
       });
-      if (width === 390) await page.getByRole('button', { name: 'Chats and People', exact: true }).click();
+      if (width === 390) await page.getByRole('button', { name: 'Chats and contacts', exact: true }).click();
       await page.getByRole('button', { name: 'Home', exact: true }).click();
       const savedDraft = JSON.parse((await (await persisted).json()).value);
       await page.getByRole('button', { name: 'Material', exact: true }).click();

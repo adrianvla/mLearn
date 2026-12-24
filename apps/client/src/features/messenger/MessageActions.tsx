@@ -20,6 +20,7 @@ type Actions = {
   readonly retry: { readonly origin: string; readonly run: () => Promise<void> } | null;
   readonly act: (action: { readonly origin: string; readonly run: () => Promise<void> }) => Promise<void>;
   readonly refreshCurrent: () => Promise<void>;
+  readonly follow: (generation: ConversationGeneration) => void;
 };
 type Reply = { readonly actions: Actions; readonly message: ConversationMessage; readonly conversation: Conversation };
 
@@ -38,7 +39,7 @@ function retryResponse({ actions, message, conversation }: Reply) {
       retry = actions.client.prepareConversationRetry(generation, current);
     }
     if (!previous) return;
-    await actions.client.retryConversationGeneration(retry, previous);
+    actions.follow(await actions.client.retryConversationGeneration(retry, previous));
     await actions.refreshCurrent();
   } });
 }
@@ -81,7 +82,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
     <Dialog open={open} onOpenChange={value => { setOpen(value); setCopyFailed(false); setFeedback(''); }}
       title={message.role === 'user' ? 'Your message' : 'Message'}
       description={messageStatusLabel(message.status) ?? undefined}
-      trigger={<Button label="Message actions" icon="more" iconOnly variant="quiet" size="compact" disabled={actions.busy} />}>
+      trigger={<Button label="Message actions" icon="more" iconOnly variant="quiet" size="compact" recessive disabled={actions.busy} />}>
       {message.text ? <Text selectable>{message.text}</Text> : null}
       <Row>
         <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}

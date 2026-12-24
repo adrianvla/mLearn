@@ -50,6 +50,7 @@ fn seed(runtime: &RuntimeExecutor, endpoint: &str) {
         ConversationCommand::SaveContact {
             command_id: "native-person".into(),
             expected_revision: 0,
+            picture: None,
             contact: Contact {
                 id: ContactId("person".into()),
                 revision: 0,
@@ -57,6 +58,7 @@ fn seed(runtime: &RuntimeExecutor, endpoint: &str) {
                 description: "Answer the actual question.".into(),
                 archived: false,
                 voice: String::new(),
+                picture: None,
             },
         },
     );
@@ -557,4 +559,77 @@ fn editing_an_external_message_origin_stops_its_pending_explanation() {
     );
     wait(finished);
     server.join().unwrap();
+}
+
+fn picture(path: &std::path::Path) -> ConversationCommand {
+    ConversationCommand::SaveContact {
+        command_id: format!("picture-{}", path.display())
+            .chars()
+            .rev()
+            .take(64)
+            .collect(),
+        expected_revision: 0,
+        contact: Contact {
+            id: ContactId("pictured".into()),
+            revision: 0,
+            name: "Pictured".into(),
+            description: String::new(),
+            archived: false,
+            voice: String::new(),
+            picture: None,
+        },
+        picture: Some(MaterialMediaImport {
+            path: path.to_string_lossy().into_owned(),
+            kind: MaterialMediaKind::Image,
+            name: "portrait.png".into(),
+            segment: None,
+            audio_binding: None,
+        }),
+    }
+}
+
+#[test]
+fn a_picked_picture_is_copied_into_the_profile_and_a_refused_one_leaves_nothing() {
+    let picked = tempfile::tempdir().unwrap();
+    let profile = tempfile::tempdir().unwrap();
+    let mut runtime = Runtime::open(
+        profile.path(),
+        CodePolicy::DesktopDownloaded,
+        None,
+        Vec::new(),
+    )
+    .unwrap();
+    let png = b"\x89PNG\r\n\x1a\nportrait";
+    let large = picked.path().join("large.png");
+    let mut file = std::fs::File::create(&large).unwrap();
+    std::io::Write::write_all(&mut file, png).unwrap();
+    file.set_len(CONTACT_PICTURE_BYTES + 1).unwrap();
+    let text = picked.path().join("text.png");
+    std::fs::write(&text, "no image").unwrap();
+    for refused in [&large, &text] {
+        assert!(
+            runtime
+                .conversation_content(&picture(refused), false)
+                .is_err()
+        );
+    }
+    let authored = profile.path().join("authored");
+    assert_eq!(std::fs::read_dir(&authored).unwrap().count(), 0);
+
+    let small = picked.path().join("small.png");
+    std::fs::write(&small, png).unwrap();
+    let ConversationResult::Contact { contact } = runtime
+        .conversation_content(&picture(&small), false)
+        .unwrap()
+    else {
+        panic!("Expected the saved contact")
+    };
+    std::fs::remove_file(&small).unwrap();
+    let id = contact.picture.unwrap();
+    let copies: Vec<_> = std::fs::read_dir(&authored)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(copies, [authored.join(format!("{}.png", id.0))]);
+    assert_eq!(std::fs::read(&copies[0]).unwrap(), png);
 }

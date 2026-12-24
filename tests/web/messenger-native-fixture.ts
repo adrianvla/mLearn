@@ -31,12 +31,12 @@ export async function openNativeConversation(page: Page, native: NativeCore, nam
   await expect(page.getByLabel(/^English.* installed$/)).toBeVisible();
   await page.goto('/');
   await page.getByRole('button', { name: 'Conversation', exact: true }).click();
-  await page.getByRole('button', { name: 'People', exact: true }).click();
-  await page.getByRole('button', { name: 'New person', exact: true }).click();
-  const person = page.getByRole('dialog', { name: 'New person', exact: true });
+  await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+  await page.getByRole('button', { name: 'New contact', exact: true }).click();
+  const person = page.getByRole('dialog', { name: 'New contact', exact: true });
   await person.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
   await person.getByRole('textbox', { name: 'Description', exact: true }).fill('Give a short reply in English.');
-  await person.getByRole('button', { name: 'Save person', exact: true }).click();
+  await person.getByRole('button', { name: 'Save contact', exact: true }).click();
   await expect(person).toBeHidden();
   await page.getByRole('button', { name: 'Message', exact: true }).click();
   await page.getByRole('button', { name: 'Open conversation', exact: true }).click();

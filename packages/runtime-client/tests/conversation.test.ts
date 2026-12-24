@@ -7,7 +7,7 @@ import { RuntimeError } from '../src/errors.ts';
 import { createRuntimeClient } from '../src/client.ts';
 
 const revision = 'a'.repeat(64);
-const contact: Contact = { id: 'person', revision: 1, name: 'Person', description: '', archived: false, voice: '' };
+const contact: Contact = { id: 'person', revision: 1, name: 'Person', description: '', archived: false, voice: '', picture: null };
 const conversation: Conversation = { id: 'chat', revision: 4, kind: 'direct', title: 'Person',
   purpose: '', packageId: 'language', participants: [contact.id], discarded: false, absent: [] };
 const message: ConversationMessage = { id: 'message', conversationId: conversation.id, sequence: 1, revision: 1,
@@ -91,8 +91,9 @@ test('conversation previews are bounded native rows belonging to the returned pa
   const preview = { conversationId: conversation.id, messageId: message.id, text: message.text,
     createdAtMs: message.createdAtMs, status: message.status };
   let previews = [preview];
+  let pictures: unknown[] = [{ contactId: contact.id, picture: 'media-portrait' }];
   const client = createConversationClient(async () => ({
-    type: 'conversation', result: { kind: 'conversations', page: { items: [conversation], previews, next: null } },
+    type: 'conversation', result: { kind: 'conversations', page: { items: [conversation], previews, pictures, next: null } },
   }), () => 'unused');
   assert.deepEqual((await client.conversations()).previews, previews);
   previews = [{ ...preview, conversationId: 'foreign' }];
@@ -100,6 +101,9 @@ test('conversation previews are bounded native rows belonging to the returned pa
   previews = [preview, preview];
   await assert.rejects(client.conversations(), protocolError);
   previews = [{ ...preview, text: '🌱'.repeat(161) }];
+  await assert.rejects(client.conversations(), protocolError);
+  previews = [preview];
+  pictures = [...pictures, ...pictures];
   await assert.rejects(client.conversations(), protocolError);
 });
 

@@ -44,7 +44,7 @@ for (const { width, departure } of [
   try {
     const held = once(events, 'held', { signal: AbortSignal.timeout(5000) });
     if (departure === 'Home') await Promise.all([
-      held, page.getByRole('button', { name: 'Chats and People', exact: true }).click(),
+      held, page.getByRole('button', { name: 'Chats and contacts', exact: true }).click(),
     ]);
     await Promise.all([held, departure === 'Back' ? page.goBack() : page.getByRole('button', { name: 'Home', exact: true }).click()]);
     await expect(page).toHaveURL(/\/messenger/);

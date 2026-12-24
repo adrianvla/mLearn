@@ -42,7 +42,7 @@ const bundleButtons = () => build({
               label={selected ? 'Selected' : 'Other'} meta="Dec 21" description="Conversation"
               accessibilityState={{ selected }} onPress={() => {}} />)}
             <SegmentedControl value="chats" onValueChange={() => {}}
-              options={[{ value: 'chats', label: 'Chats' }, { value: 'people', label: 'People' }]} />
+              options={[{ value: 'chats', label: 'Chats' }, { value: 'contacts', label: 'Contacts' }]} />
           </InteractionStateOverride>
         </div>));
       };
@@ -132,7 +132,7 @@ test('hovered list rows and segments stay below the selection and keep their sec
           `${theme} ${state} ${name}: secondary ${contrast(opaque(probe.ink), fill(probe)).toFixed(2)}:1`);
       }
       // Hover answers the pointer, yet an unselected choice never looks more selected than the selected one.
-      for (const [other, selected] of [['Other', 'Selected'], ['People', 'Chats']]) {
+      for (const [other, selected] of [['Other', 'Selected'], ['Contacts', 'Chats']]) {
         const hovered = find(theme, 'hover', other);
         assert.ok(lift(hovered) > lift(find(theme, 'rest', other)), `${theme} ${other}: hover shows`);
         assert.ok(lift(hovered) < lift(find(theme, 'rest', selected)), `${theme} ${other}: hover ${lift(hovered).toFixed(3)} stays below selected ${lift(find(theme, 'rest', selected)).toFixed(3)}`);

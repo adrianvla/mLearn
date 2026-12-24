@@ -655,8 +655,8 @@ messages. History search expands only when requested. Shared Dialog, Button,
 TextField and Select own these controls and their focus/portal behavior.
 
 The rail rows require actual bounded native latest-message/date projections,
-not invented previews or a renderer history scan. Absent authored avatars must
-not be replaced with unrelated artwork. Chats/People selection follows the
+not invented previews or a renderer history scan. A contact without a picture
+shows the neutral people icon, never unrelated artwork. Chats/Contacts selection follows the
 reference's filled segmented region rather than independent outlined buttons.
 These contracts require fresh matched captures; their documentation is not a
 visual-parity pass.

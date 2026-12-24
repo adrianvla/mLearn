@@ -15,8 +15,8 @@ name: Native Messenger persists content and copies the actual generated message
     element: Conversation
     direction: DOWN
 - tapOn: Conversation
-- tapOn: People
-- tapOn: New person
+- tapOn: Contacts
+- tapOn: New contact
 - runFlow:
     file: messenger/type-field.yaml
     env:
@@ -27,7 +27,7 @@ name: Native Messenger persists content and copies the actual generated message
     env:
       FIELD: conversation-person-description
       VALUE: Practice English.
-- tapOn: Save person
+- tapOn: Save contact
 - extendedWaitUntil:
     notVisible:
       id: conversation-person-name
@@ -168,9 +168,7 @@ name: Native Messenger persists content and copies the actual generated message
     timeout: 15000
 - assertVisible: ${REPLY_TEXT}
 - takeScreenshot: messenger-native-restarted
-- tapOn:
-    text: Show analysis
-    index: 1
+- tapOn: Show analysis
 - tapOn: "Children: .*"
 - tapOn: Explain
 - extendedWaitUntil:

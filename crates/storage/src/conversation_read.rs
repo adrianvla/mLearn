@@ -1,6 +1,6 @@
-use crate::{StorageError, document_validation::json};
+use crate::{document_validation::json, StorageError};
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
 pub(super) fn content_revision(text: &str) -> String {
@@ -16,7 +16,10 @@ pub(super) fn now_ms() -> Result<f64, StorageError> {
 
 impl crate::ProfileStore {
     /// An existing transcript is an offline continuation, not permission to send.
-    pub fn recent_conversation_for_language(&self, package_id: &str) -> Result<Option<Conversation>, StorageError> {
+    pub fn recent_conversation_for_language(
+        &self,
+        package_id: &str,
+    ) -> Result<Option<Conversation>, StorageError> {
         let key = self.connection.query_row(
             "WITH recent AS MATERIALIZED (
                 SELECT rowid AS touched,conversation_id,data FROM conversation_messages ORDER BY rowid DESC LIMIT 32
@@ -27,7 +30,9 @@ impl crate::ProfileStore {
              ORDER BY r.touched DESC LIMIT 1",
             [package_id], |row| Ok(ConversationId(row.get(0)?)),
         ).optional()?;
-        key.as_ref().map(|id| conversation(&self.connection, id)).transpose()
+        key.as_ref()
+            .map(|id| conversation(&self.connection, id))
+            .transpose()
     }
 
     pub fn read_conversation_message(
@@ -111,6 +116,9 @@ pub(super) fn validate_contact(value: &Contact) -> Result<(), StorageError> {
     text(&value.description, 8192)?;
     if value.name.trim().is_empty() {
         return Err(invalid("Contact name is required"));
+    }
+    if let Some(picture) = &value.picture {
+        id(&picture.0)?;
     }
     Ok(())
 }
