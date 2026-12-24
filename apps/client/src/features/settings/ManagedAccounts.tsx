@@ -4,6 +4,7 @@ import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { Facts, Section, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { Switch } from '@mlearn/ui/switch';
 import { Button } from '@mlearn/ui/button';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Dialog } from '@mlearn/ui/dialog';
 import { Text } from '@mlearn/ui/text';
 import { SettingField } from '@mlearn/ui/text-field';
@@ -21,13 +22,15 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
   const [busy, setBusy] = useState<ManagedAction['kind'] | null>('list');
   const [error, setError] = useState<Failed | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
+    setBusy('list'); setError(null);
     client.managed().then(value => { if (active) setAccounts(value); },
       () => { if (active) setError({ at: 'list', message: 'Accounts couldn’t be loaded.' }); })
       .finally(() => { if (active) setBusy(null); });
     return () => { active = false; };
-  }, [client]);
+  }, [client, reload]);
 
   async function apply(action: ManagedAction, at: string) {
     setBusy(action.kind); setError(null); setLeaving(null);
@@ -47,7 +50,9 @@ export function ManagedAccounts({ client }: { client: RuntimeClient }) {
   const errorAt = (at: string) => error?.at === at ? <Text accessibilityRole="alert">{error.message}</Text> : null;
 
   return <>
-    {errorAt('list')}
+    {error?.at === 'list' ? <FailureNotice message={error.message}>
+      <Button label="Retry" accessibilityLabel="Retry loading accounts" variant="secondary" onPress={() => setReload(value => value + 1)} />
+    </FailureNotice> : null}
     {accounts.map(account => <Section key={account.id} title={account.institution}>
       <Facts facts={[
         { label: 'Account', value: `Learner · ${account.issuer}` },

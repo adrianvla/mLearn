@@ -41,15 +41,16 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   }
   const check = () => act('check', async () => { const value = await client.checkAnki(); if (alive.current) setStatus(value); },
     'The connection couldn’t be checked.');
+  const load = () => act('load', async () => {
+    const value = await client.ankiSettings();
+    if (!alive.current) return;
+    setSettings(value); setForm(value);
+    const peer = await client.checkAnki();
+    if (alive.current) setStatus(peer);
+  }, 'Anki settings couldn’t be loaded.');
   useEffect(() => {
     alive.current = true;
-    void act('load', async () => {
-      const value = await client.ankiSettings();
-      if (!alive.current) return;
-      setSettings(value); setForm(value);
-      const peer = await client.checkAnki();
-      if (alive.current) setStatus(peer);
-    }, 'Anki settings couldn’t be loaded.');
+    void load();
     return () => { alive.current = false; };
   }, [client]);
 
@@ -105,7 +106,9 @@ export function AnkiConnection({ client, packages }: { readonly client: RuntimeC
   const sendReason = busy !== null ? null : unready ?? (settings?.noteType ? null : 'Enter a note type first.');
 
   return <View style={styles.root}>
-    {notice('load')}
+    {error?.target === 'load' ? <FailureNotice message={error.failure.message} detail={error.failure.detail}>
+      <Button label="Retry" accessibilityLabel="Retry loading Anki settings" variant="secondary" onPress={() => void load()} />
+    </FailureNotice> : null}
     {form ? <View style={styles.form}>
       <View>{fields.map(({ key, label }) => key === 'deck' && connected && peer.decks.length
         ? <SettingRow key={key} label={label}>

@@ -3,6 +3,7 @@ import type { DeviceCommand, DeviceConflict, DeviceStatus } from '@mlearn/contra
 import { Button } from '@mlearn/ui/button';
 import { Row, Section, SettingActions, SettingRow } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { SettingField } from '@mlearn/ui/text-field';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 
@@ -37,15 +38,19 @@ export function Devices({ client }: { client: RuntimeClient }) {
   const [otherVersion, setOtherVersion] = useState(false);
   // An invitation the other device closed without pairing: its PIN was used (wrong) or it expired.
   const [spent, setSpent] = useState(false);
+  const [unread, setUnread] = useState(false);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
+    setUnread(false);
     void client.devices({ kind: 'status' }).then(s => { if (active) setState(s); })
-      .catch(() => { if (active) setFailed(true); });
+      .catch(() => { if (active) setUnread(true); });
     return () => { active = false; void client.devices({ kind: 'cancel' }).catch(() => {
       // The native invitation also expires independently on host teardown.
     }); };
-  }, [client]);
+  }, [client, reload]);
   const open = state?.port ?? null;
+  const connecting = !!address && (!!peer || pin.length === 8);
   useEffect(() => {
     if (open === null) return;
     let active = true;
@@ -83,6 +88,9 @@ export function Devices({ client }: { client: RuntimeClient }) {
   }
   return <>
     <Section title="Local sync">
+      {!state && unread ? <FailureNotice message="Devices couldn’t be loaded.">
+        <Button label="Retry" accessibilityLabel="Retry loading devices" variant="secondary" onPress={() => setReload(value => value + 1)} />
+      </FailureNotice> : null}
       {otherVersion ? <Text accessibilityRole="alert">The other device has a different version of mLearn. Update both, then try again.</Text>
         : spent ? <Text accessibilityRole="alert">That PIN was used or has expired. Show a new PIN to try again.</Text>
         : failed || state?.failed ? <Text accessibilityRole="alert">Connection failed. Check both devices and try again.</Text> : null}
@@ -93,7 +101,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
         <SettingActions><Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></SettingActions>
       </> : state ? <>
         <SettingRow label={state.name} description={<Text muted variant="detail">Knowledge, Material and Review</Text>}>
-          <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
+          <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} variant={connecting ? 'secondary' : undefined} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
         </SettingRow>
         <SettingRow label="Other device">
           <Button label="Find nearby" busy={busy === 'discover'} disabled={busy !== null} variant="secondary" onPress={() => void run({ kind: 'discover' })} />
@@ -103,7 +111,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
         <SettingField label="Address and port" value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
         {!peer ? <SettingField label="Pairing PIN" value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
         <SettingActions>
-          {address && (peer || pin.length === 8) ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy !== null}
+          {connecting ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy !== null}
             onPress={() => void run({ kind: 'connect', address: address.trim(), peer, pin: peer ? null : pin })} /> : null}
           {peer ? <Button label="Pair a different device" variant="secondary" onPress={() => setPeer(null)} /> : null}
         </SettingActions>

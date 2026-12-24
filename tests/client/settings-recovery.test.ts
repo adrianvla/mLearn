@@ -39,8 +39,8 @@ async function mount(contents: string) {
             export const StyleSheet = { create: () => ({}) };
             ${failureNoticeStub}
             export const Text = ({ children, accessibilityRole, testID }) => <span role={accessibilityRole} data-testid={testID}>{children}</span>;
-            export const Button = ({ label, accessibilityLabel, accessibilityHint, disabled, onPress }) =>
-              <button aria-label={accessibilityLabel ?? label} title={accessibilityHint} disabled={disabled} onClick={onPress}>{label}</button>;
+            export const Button = ({ label, accessibilityLabel, accessibilityHint, disabled, variant, onPress }) =>
+              <button aria-label={accessibilityLabel ?? label} title={accessibilityHint} data-variant={variant ?? 'primary'} disabled={disabled} onClick={onPress}>{label}</button>;
             export const TextField = ({ label, value, onChangeText, editable }) =>
               <input aria-label={label} value={value} disabled={editable === false} onChange={event => onChangeText(event.target.value)} />;
             export const SettingField = TextField;
@@ -260,6 +260,58 @@ test('Devices says which version problem stopped a sync and how far a clock is o
     await expect(page.getByText('iPhone', { exact: true })).toBeVisible();
     await expect(page.getByText('Its clock is 2 h 15 min behind', { exact: true })).toBeVisible();
     await expect(page.getByText(/ab12cd34|UTC/)).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('a Settings page that could not be read says so with Retry, and Retry reads it', { timeout: 60000 }, async () => {
+  const pages = [
+    { name: 'Devices', message: 'Devices couldn’t be loaded.', retry: 'Retry loading devices', loaded: 'Show pairing PIN', source: `
+      import { Devices } from './apps/client/src/features/settings/Devices';
+      const status = { name: 'Desk', port: null, address: null, pin: null, failed: false, otherVersion: false, nearby: [], peers: [], relay: null, conflicts: [], warnLimit: false };
+      const client = { devices: async () => { if (window.broken) throw new Error('status'); return status; } };
+      createRoot(document.getElementById('root')).render(<Devices client={client} />);` },
+    { name: 'Institutions', message: 'Accounts couldn’t be loaded.', retry: 'Retry loading accounts', loaded: 'Connect', source: `
+      import { ManagedAccounts } from './apps/client/src/features/settings/ManagedAccounts';
+      const client = { managed: async () => { if (window.broken) throw new Error('list'); return []; } };
+      createRoot(document.getElementById('root')).render(<ManagedAccounts client={client} />);` },
+    { name: 'Anki', message: 'Anki settings couldn’t be loaded.', retry: 'Retry loading Anki settings', loaded: 'Check again', source: `
+      import { AnkiConnection } from './apps/client/src/features/exchange/AnkiConnection';
+      const settings = { revision: 1, endpoint: 'http://127.0.0.1:9', deck: 'Vocabulary', noteType: 'Basic', phraseField: 'Front', soundField: '', meaningField: 'Back' };
+      const client = {
+        ankiSettings: async () => { if (window.broken) throw new Error('settings'); return settings; },
+        checkAnki: async () => ({ peer: { state: 'unavailable', reason: 'not_running' }, linked: 0 }),
+      };
+      createRoot(document.getElementById('root')).render(<AnkiConnection client={client} packages={[{ value: 'en', label: 'English' }]} />);` },
+  ];
+  for (const { name, message, retry, loaded, source } of pages) {
+    const { page, errors, close } = await mount(`window.broken = true;${source}`);
+    try {
+      await expect(page.getByRole('alert'), name).toHaveText(message);
+      const again = page.getByRole('button', { name: retry, exact: true });
+      await expect(again, name).toBeEnabled();
+      await page.evaluate(() => Reflect.set(window, 'broken', false));
+      await again.click();
+      await expect(page.getByRole('button', { name: loaded, exact: true }), name).toBeVisible();
+      await expect(page.getByText(message, { exact: true }), name).toHaveCount(0);
+      assert.deepEqual(errors, [], name);
+    } finally { await close(); }
+  }
+});
+
+test('devices: with an address and a PIN entered, pairing with them is the one primary action', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { Devices } from './apps/client/src/features/settings/Devices';
+    const status = { name: 'Desk', port: null, address: null, pin: null, failed: false, otherVersion: false, nearby: [], peers: [], relay: null, conflicts: [], warnLimit: false };
+    createRoot(document.getElementById('root')).render(<Devices client={{ devices: async () => status }} />);
+  `);
+  try {
+    const show = page.getByRole('button', { name: 'Show pairing PIN', exact: true });
+    await expect(show).toHaveAttribute('data-variant', 'primary');
+    await page.getByRole('textbox', { name: 'Address and port', exact: true }).fill('192.168.1.2:4100');
+    await page.getByRole('textbox', { name: 'Pairing PIN', exact: true }).fill('12345678');
+    await expect(page.getByRole('button', { name: 'Pair and sync', exact: true })).toHaveAttribute('data-variant', 'primary');
+    await expect(show).toHaveAttribute('data-variant', 'secondary');
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });
