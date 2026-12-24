@@ -7,14 +7,16 @@ use ring::{
     aead,
     rand::{SecureRandom, SystemRandom},
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 use std::{
+    collections::HashMap,
     io,
     net::SocketAddr,
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -27,6 +29,92 @@ const SOFT_PEER_LIMIT: usize = 5;
 /// The longest wait for one message. A first sync of a long history has many of them.
 const STEP: Duration = Duration::from_secs(30);
 pub(crate) type Profile = Arc<Mutex<Runtime>>;
+
+const HELLO_BYTES: usize = 1024;
+const NAME_CHARS: usize = 64;
+const MINUTE_MS: i64 = 60_000;
+/// A clock can be wrong by any amount; beyond a century the size says nothing more.
+const MOST_MINUTES: i64 = 100 * 366 * 24 * 60;
+
+/// The first sealed message each way. That it opens confirms the key.
+#[derive(Serialize, Deserialize)]
+struct Hello {
+    name: String,
+    /// The sender's clock, in milliseconds.
+    t: i64,
+}
+
+/// What a paired device last said about itself. It lives as long as the app runs.
+#[derive(Clone)]
+struct Told {
+    name: String,
+    clock_ahead: Option<i32>,
+}
+type Met = Arc<Mutex<HashMap<String, Told>>>;
+
+impl Told {
+    /// A key that fits opened the message, so what is not a greeting comes from another version.
+    fn read(bytes: &[u8], now: i64) -> io::Result<Self> {
+        if bytes.len() > HELLO_BYTES {
+            return Err(invalid());
+        }
+        let hello: Hello = serde_json::from_slice(bytes)
+            .map_err(|error| io::Error::new(io::ErrorKind::Unsupported, error))?;
+        let name = readable(&hello.name);
+        if name.is_empty() {
+            return Err(invalid());
+        }
+        let most = MOST_MINUTES * MINUTE_MS;
+        let ahead = hello.t.saturating_sub(now).clamp(-most, most);
+        // Below a minute nobody answers on one device and then on the other.
+        let clock_ahead = (ahead.abs() >= MINUTE_MS)
+            .then(|| (ahead + ahead.signum() * MINUTE_MS / 2) / MINUTE_MS)
+            .and_then(|minutes| i32::try_from(minutes).ok());
+        Ok(Self { name, clock_ahead })
+    }
+}
+
+fn readable(name: &str) -> String {
+    let shown = name.chars().filter(|c| !c.is_control()).take(NAME_CHARS);
+    shown.collect::<String>().trim().to_owned()
+}
+
+fn now_ms() -> io::Result<i64> {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?;
+    i64::try_from(since.as_millis()).map_err(io::Error::other)
+}
+
+/// What the system calls this device.
+fn system_name() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| {
+        let given = if cfg!(target_os = "macos") {
+            std::process::Command::new("/usr/sbin/scutil")
+                .args(["--get", "ComputerName"])
+                .output()
+                .ok()
+                .and_then(|out| String::from_utf8(out.stdout).ok())
+        } else if cfg!(windows) {
+            std::env::var("COMPUTERNAME").ok()
+        } else if cfg!(target_os = "linux") {
+            std::fs::read_to_string("/etc/hostname").ok()
+        } else {
+            None
+        };
+        let given = readable(&given.unwrap_or_default());
+        if !given.is_empty() {
+            given
+        } else if cfg!(target_os = "ios") {
+            "iPhone or iPad".into()
+        } else if cfg!(target_os = "android") {
+            "Android device".into()
+        } else {
+            "Computer".into()
+        }
+    })
+}
 
 struct Beacon(ServiceDaemon, Option<String>);
 impl Drop for Beacon {
@@ -159,6 +247,7 @@ impl Channel {
 
 async fn exchange(
     runtime: &Profile,
+    met: &Met,
     mut socket: TcpStream,
     client: bool,
     peer: Option<String>,
@@ -199,10 +288,12 @@ async fn exchange(
         outgoing: client as u64,
         incoming: (!client) as u64,
     };
-    channel.send(b"confirm".to_vec()).await?;
-    if channel.read().await? != b"confirm" {
-        return Err(invalid());
-    }
+    let hello = Hello {
+        name: system_name().to_owned(),
+        t: now_ms()?,
+    };
+    channel.send(serde_json::to_vec(&hello)?).await?;
+    let told = Told::read(&channel.read().await?, now_ms()?)?;
     let id = if let Some(id) = peer {
         id
     } else {
@@ -217,6 +308,7 @@ async fn exchange(
             .map_err(io::Error::other)?;
         id
     };
+    met.lock().map_err(|_| invalid())?.insert(id.clone(), told);
     transfer(runtime, &mut channel, &id, client).await
 }
 
@@ -309,7 +401,10 @@ fn admit(runtime: &Profile, peer: &str, value: &Value) -> io::Result<()> {
 }
 
 #[derive(Default)]
-pub(crate) struct Devices(Mutex<Option<Invitation>>);
+pub(crate) struct Devices {
+    invitation: Mutex<Option<Invitation>>,
+    met: Met,
+}
 struct Invitation {
     port: u16,
     pin: Option<String>,
@@ -318,7 +413,7 @@ struct Invitation {
 }
 impl Drop for Devices {
     fn drop(&mut self) {
-        if let Ok(Some(invite)) = self.0.get_mut().map(Option::take) {
+        if let Ok(Some(invite)) = self.invitation.get_mut().map(Option::take) {
             let _ = invite.cancel.send(());
             let _ = invite.worker.join();
         }
@@ -328,6 +423,10 @@ fn network() -> io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
+}
+fn refused(status: &mut DeviceStatus, error: &io::Error) {
+    status.failed = true;
+    status.other_version = error.kind() == io::ErrorKind::Unsupported;
 }
 impl Devices {
     pub(crate) fn execute(
@@ -344,16 +443,13 @@ impl Devices {
             })
     }
     fn handle(&self, runtime: &Profile, command: DeviceCommand) -> io::Result<DeviceStatus> {
-        let mut slot = self.0.try_lock().map_err(|_| invalid())?;
+        let mut slot = self.invitation.try_lock().map_err(|_| invalid())?;
         let mut status = DeviceStatus::default();
         if slot.as_ref().is_some_and(|i| i.worker.is_finished()) {
-            status.failed = slot
-                .take()
-                .ok_or_else(invalid)?
-                .worker
-                .join()
-                .map_err(|_| invalid())?
-                .is_err();
+            let ended = slot.take().ok_or_else(invalid)?.worker.join();
+            if let Err(error) = ended.map_err(|_| invalid())? {
+                refused(&mut status, &error);
+            }
         }
         match command {
             DeviceCommand::Status => {}
@@ -365,10 +461,11 @@ impl Devices {
             }
             _ if slot.is_some() => return Err(invalid()),
             DeviceCommand::Discover => status.nearby = discover()?,
-            DeviceCommand::Unpair { peer } => profile(runtime)?
-                .store
-                .unpair_device(&peer)
-                .map_err(io::Error::other)?,
+            DeviceCommand::Unpair { peer } => {
+                let unpaired = profile(runtime)?.store.unpair_device(&peer);
+                unpaired.map_err(io::Error::other)?;
+                self.met.lock().map_err(|_| invalid())?.remove(&peer);
+            }
             DeviceCommand::SetRelay { address } => {
                 let address = address
                     .map(|a| a.trim().to_owned())
@@ -397,10 +494,16 @@ impl Devices {
                 if !local(&addr) {
                     return Err(invalid());
                 }
-                network()?.block_on(async {
+                let done = network()?.block_on(async {
                     let socket = timeout(STEP, TcpStream::connect(addr)).await??;
-                    exchange(runtime, socket, true, peer, pin).await
-                })?;
+                    exchange(runtime, &self.met, socket, true, peer, pin).await
+                });
+                match done {
+                    Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+                        refused(&mut status, &error);
+                    }
+                    done => done?,
+                }
             }
             DeviceCommand::Receive { peer } => {
                 let listener = std::net::TcpListener::bind("0.0.0.0:0")?;
@@ -418,6 +521,7 @@ impl Devices {
                 let code = pin.clone();
                 let (cancel, stopped) = tokio::sync::oneshot::channel();
                 let runtime = Arc::clone(runtime);
+                let met = Arc::clone(&self.met);
                 let worker = std::thread::Builder::new().spawn(move || network()?.block_on(async {
                     let listener = tokio::net::TcpListener::from_std(listener)?;
                     let _beacon = advertise(port);
@@ -426,7 +530,7 @@ impl Devices {
                         result = async {
                             let (socket,addr) = timeout(Duration::from_secs(120), listener.accept()).await??;
                             if !local(&addr) { return Err(invalid()); }
-                            exchange(&runtime,socket,false,peer,code).await
+                            exchange(&runtime,&met,socket,false,peer,code).await
                         } => result
                     }
                 }))?;
@@ -443,10 +547,18 @@ impl Devices {
             status.address = Some(SocketAddr::new(lan_address(), i.port).to_string());
             status.pin.clone_from(&i.pin);
         }
+        status.name = system_name().to_owned();
         status.peers = profile(runtime)?
             .store
             .device_peers()
             .map_err(io::Error::other)?;
+        let met = self.met.lock().map_err(|_| invalid())?;
+        for peer in &mut status.peers {
+            if let Some(told) = met.get(&peer.id) {
+                peer.name = Some(told.name.clone());
+                peer.clock_ahead = told.clock_ahead;
+            }
+        }
         status.relay = profile(runtime)?
             .store
             .device_relay()
@@ -459,3 +571,7 @@ impl Devices {
         Ok(status)
     }
 }
+
+#[cfg(test)]
+#[path = "devices_tests.rs"]
+mod tests;

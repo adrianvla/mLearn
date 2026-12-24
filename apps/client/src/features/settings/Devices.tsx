@@ -3,7 +3,7 @@ import type { DeviceCommand, DeviceConflict, DeviceStatus } from '@mlearn/contra
 import { Button } from '@mlearn/ui/button';
 import { Row, Section, SettingRow } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
-import { TextField } from '@mlearn/ui/text-field';
+import { SettingField } from '@mlearn/ui/text-field';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 
 const conflictKind: Record<DeviceConflict['kind'], string> = {
@@ -16,6 +16,15 @@ const conflictReason: Record<DeviceConflict['reason'], string> = {
   newer: 'Made by a newer version of mLearn. Kept until you update mLearn on this device',
 };
 
+/** The runtime tells times in UTC; the learner reads them by their own clock. */
+const localTime = (at: string) => new Date(`${at.replace(' ', 'T')}Z`).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+/** Between answers given apart the clocks decide, so a device whose clock is off says by how much. */
+function clockText(ahead: number) {
+  const minutes = Math.abs(ahead);
+  const parts = [[Math.floor(minutes / 1440), 'd'], [Math.floor(minutes / 60) % 24, 'h'], [minutes % 60, 'min']] as const;
+  return `Its clock is ${parts.filter(([count]) => count).slice(0, 2).map(([count, unit]) => `${count} ${unit}`).join(' ')} ${ahead > 0 ? 'ahead' : 'behind'}`;
+}
+
 export function Devices({ client }: { client: RuntimeClient }) {
   const [state, setState] = useState<DeviceStatus>();
   const [address, setAddress] = useState('');
@@ -25,6 +34,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
   const [busy, setBusy] = useState<DeviceCommand['kind'] | null>(null);
   const [searched, setSearched] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [otherVersion, setOtherVersion] = useState(false);
   // An invitation the other device closed without pairing: its PIN was used (wrong) or it expired.
   const [spent, setSpent] = useState(false);
   useEffect(() => {
@@ -45,6 +55,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
         if (!active) return;
         // A pairing that went through adds a peer or records its sync; anything else closed unused.
         const paired = s.peers.some(p => state?.peers.find(o => o.id === p.id)?.lastSync !== p.lastSync);
+        setOtherVersion(s.otherVersion);
         if (state?.address && !s.address && !paired) setSpent(true);
         setState(s);
       }).catch(() => { if (active) setFailed(true); });
@@ -55,10 +66,12 @@ export function Devices({ client }: { client: RuntimeClient }) {
     setBusy(command.kind);
     setFailed(false);
     setSpent(false);
+    setOtherVersion(false);
     setSearched(false);
     try {
       const next = await client.devices(command);
       setState(next);
+      setOtherVersion(next.otherVersion);
       if (command.kind === 'discover') setSearched(true);
       if (command.kind === 'set_relay') setRelay(null);
       if (command.kind === 'connect' || command.kind === 'unpair') {
@@ -70,7 +83,8 @@ export function Devices({ client }: { client: RuntimeClient }) {
   }
   return <>
     <Section title="Local sync">
-      {spent ? <Text accessibilityRole="alert">That PIN was used or has expired. Show a new PIN to try again.</Text>
+      {otherVersion ? <Text accessibilityRole="alert">The other device has a different version of mLearn. Update both, then try again.</Text>
+        : spent ? <Text accessibilityRole="alert">That PIN was used or has expired. Show a new PIN to try again.</Text>
         : failed || state?.failed ? <Text accessibilityRole="alert">Connection failed. Check both devices and try again.</Text> : null}
       {state?.address ? <>
         <SettingRow label={state.address} description={<Text muted variant="detail">Open for two minutes</Text>}>
@@ -78,7 +92,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
         </SettingRow>
         <Row><Button label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => void run({ kind: 'cancel' })} /></Row>
       </> : state ? <>
-        <SettingRow label="On this device" description={<Text muted variant="detail">Knowledge, Material and Review</Text>}>
+        <SettingRow label={state.name} description={<Text muted variant="detail">Knowledge, Material and Review</Text>}>
           <Button label={peer ? 'Allow sync' : 'Show pairing PIN'} disabled={busy !== null} onPress={() => void run({ kind: 'receive', peer })} />
         </SettingRow>
         <SettingRow label="Other device">
@@ -86,8 +100,8 @@ export function Devices({ client }: { client: RuntimeClient }) {
         </SettingRow>
         {searched && !state.nearby.length ? <Text muted variant="detail">No devices found nearby. Enter the other device’s address.</Text> : null}
         {state.nearby.map(a => <Button key={a} label={a} variant="secondary" onPress={() => setAddress(a)} />)}
-        <TextField label="Address and port" value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
-        {!peer ? <TextField label="Pairing PIN" value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
+        <SettingField label="Address and port" value={address} onChangeText={setAddress} maxLength={64} autoCorrect={false} />
+        {!peer ? <SettingField label="Pairing PIN" value={pin} onChangeText={setPin} maxLength={8} keyboardType="number-pad" secureTextEntry /> : null}
         <Row>
           {address && (peer || pin.length === 8) ? <Button label={peer ? 'Sync now' : 'Pair and sync'} disabled={busy !== null}
             onPress={() => void run({ kind: 'connect', address: address.trim(), peer, pin: peer ? null : pin })} /> : null}
@@ -97,8 +111,11 @@ export function Devices({ client }: { client: RuntimeClient }) {
     </Section>
     {state?.peers.length ? <Section title="Paired devices">
       {state.warnLimit ? <Text>More than five devices are paired. Unpair any you no longer use.</Text> : null}
-      {state.peers.map(p => <SettingRow key={p.id} label={`Device ${p.id.slice(0, 8)}`}
-        description={<Text muted variant="detail">{p.lastSync ? `Last sync ${p.lastSync} UTC` : 'Not synced yet'}</Text>}>
+      {state.peers.map(p => <SettingRow key={p.id} label={p.name ?? 'Paired device'}
+        description={<>
+          <Text muted variant="detail">{p.lastSync ? `Last sync ${localTime(p.lastSync)}` : 'Not synced yet'}</Text>
+          {p.clockAhead === null ? null : <Text variant="detail">{clockText(p.clockAhead)}</Text>}
+        </>}>
         {!state.address ? <Row>
           <Button label={peer === p.id ? 'Selected' : 'Select'} variant="secondary" disabled={busy !== null}
             accessibilityState={{ selected: peer === p.id }} onPress={() => setPeer(p.id)} />
@@ -107,7 +124,7 @@ export function Devices({ client }: { client: RuntimeClient }) {
       </SettingRow>)}
     </Section> : null}
     {state ? <Section title="Relay">
-      <TextField label="Relay address" value={relay ?? state.relay ?? ''} onChangeText={setRelay} maxLength={256}
+      <SettingField label="Relay address" value={relay ?? state.relay ?? ''} onChangeText={setRelay} maxLength={256}
         autoCorrect={false} autoCapitalize="none" placeholder="host:port"
         help="Optional. A relay you run; it stores encrypted changes for your paired devices." />
       <Row>
@@ -118,9 +135,9 @@ export function Devices({ client }: { client: RuntimeClient }) {
       </Row>
       {state.relay && relay === null && !state.peers.length ? <Text muted variant="detail">Pair a device first.</Text> : null}
     </Section> : null}
-    {state?.conflicts.length ? <Section title="Sync conflicts">
+    {state?.conflicts.length ? <Section title="Changes not used">
       {state.conflicts.map((c, index) => <SettingRow key={`${c.at}-${index}`} label={conflictKind[c.kind]}
-        description={<Text muted variant="detail">{`${conflictReason[c.reason]} · ${c.at} UTC`}</Text>} />)}
+        description={<Text muted variant="detail">{`${conflictReason[c.reason]} · ${localTime(c.at)}`}</Text>} />)}
     </Section> : null}
   </>;
 }

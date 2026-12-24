@@ -101,9 +101,26 @@ export type WatchTogetherCommand = { "action": "create", sourceId: string, } | {
 
 export type DeviceCommand = { "kind": "status" } | { "kind": "discover" } | { "kind": "receive", peer: string | null, } | { "kind": "connect", address: string, peer: string | null, pin: string | null, } | { "kind": "cancel" } | { "kind": "unpair", peer: string, } | { "kind": "set_relay", address: string | null, } | { "kind": "relay_sync" };
 
-export type DevicePeer = { id: string, lastSync: string | null, };
+export type DevicePeer = { id: string,
+/**
+ * What the other device called itself when the two last spoke directly since the app started.
+ */
+name: string | null, lastSync: string | null,
+/**
+ * How far its clock was ahead of this one, in minutes; None while they agree. Between
+ * answers given apart, the clocks decide which one counts.
+ */
+clockAhead: number | null, };
 
-export type DeviceStatus = { peers: Array<DevicePeer>, conflicts: Array<DeviceConflict>, nearby: Array<string>, port: number | null, address: string | null, relay: string | null, pin: string | null, failed: boolean, warnLimit: boolean, };
+export type DeviceStatus = {
+/**
+ * What the system calls this device.
+ */
+name: string, peers: Array<DevicePeer>, conflicts: Array<DeviceConflict>, nearby: Array<string>, port: number | null, address: string | null, relay: string | null, pin: string | null, failed: boolean,
+/**
+ * It failed because the other device speaks another version of the exchange.
+ */
+otherVersion: boolean, warnLimit: boolean, };
 
 export type DeviceConflictKind = "knowledge" | "material" | "review" | "other";
 

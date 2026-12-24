@@ -303,6 +303,8 @@ impl ProfileStore {
                 Ok(DevicePeer {
                     id: r.get(0)?,
                     last_sync: r.get(1)?,
+                    name: None,
+                    clock_ahead: None,
                 })
             })?
             .collect::<Result<_, _>>()?)

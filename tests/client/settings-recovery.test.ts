@@ -43,6 +43,9 @@ async function mount(contents: string) {
               <button aria-label={accessibilityLabel ?? label} title={accessibilityHint} disabled={disabled} onClick={onPress}>{label}</button>;
             export const TextField = ({ label, value, onChangeText, editable }) =>
               <input aria-label={label} value={value} disabled={editable === false} onChange={event => onChangeText(event.target.value)} />;
+            export const SettingField = TextField;
+            export const Switch = ({ label, value, disabled, onValueChange }) =>
+              <input type="checkbox" role="switch" aria-label={label} checked={value} disabled={disabled} onChange={() => onValueChange(!value)} />;
             export const Select = ({ label, value, options, disabled, onValueChange }) => <select aria-label={label}
               value={value} disabled={disabled} onChange={event => onValueChange(event.target.value)}>
               <option value="" />{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -230,6 +233,32 @@ test('a failed package install is reported once, in its package row, with one Re
     await expect(row.getByRole('alert')).toHaveText('This language package wasn’t installed.');
     await expect(row.getByRole('button', { name: 'Retry installation', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Install English', exact: true })).toHaveCount(0);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('Devices says which version problem stopped a sync and how far a clock is off, never an identifier', { timeout: 30000 }, async () => {
+  const { page, errors, close } = await mount(`
+    import { Devices } from './apps/client/src/features/settings/Devices';
+    const id = 'ab12cd34'.repeat(8);
+    const status = { name: 'MacBook Air', peers: [{ id, name: null, lastSync: null, clockAhead: null }], conflicts: [], nearby: [],
+      port: null, address: null, relay: null, pin: null, failed: false, otherVersion: false, warnLimit: false };
+    const told = { ...status, peers: [{ id, name: 'iPhone', lastSync: '2026-12-24 15:51:16', clockAhead: -135 }] };
+    const client = { devices: async command => command.kind === 'connect' ? { ...status, failed: true, otherVersion: true }
+      : command.kind === 'discover' ? told : status };
+    createRoot(document.getElementById('root')).render(<Devices client={client} />);
+  `);
+  try {
+    await expect(page.getByText('Paired device', { exact: true })).toBeVisible();
+    await page.getByLabel('Address and port').fill('127.0.0.1:5000');
+    await page.getByRole('textbox', { name: 'Pairing PIN' }).fill('12345678');
+    await page.getByRole('button', { name: 'Pair and sync', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText('The other device has a different version of mLearn. Update both, then try again.');
+    await page.getByRole('button', { name: 'Find nearby', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByText('iPhone', { exact: true })).toBeVisible();
+    await expect(page.getByText('Its clock is 2 h 15 min behind', { exact: true })).toBeVisible();
+    await expect(page.getByText(/ab12cd34|UTC/)).toHaveCount(0);
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

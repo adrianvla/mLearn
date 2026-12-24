@@ -179,9 +179,9 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     ]);
     // The desktop's offline edit lost to the removal, so both devices list it instead of dropping it silently.
     await phone.goto('/settings?section=devices');
-    await expect(phone.getByText('Sync conflicts', { exact: true })).toBeVisible();
+    await expect(phone.getByText('Changes not used', { exact: true })).toBeVisible();
     await expect(phone.getByText(/^Changed on both devices; the newer change was kept · /)).toHaveCount(1);
-    await phone.getByText('Sync conflicts', { exact: true }).scrollIntoViewIfNeeded();
+    await phone.getByText('Changes not used', { exact: true }).scrollIntoViewIfNeeded();
     await phone.screenshot({ path: info.outputPath('devices-conflicts-phone.png') });
     expect((await a.devices({ kind: 'status' })).conflicts.map(c => [c.kind, c.reason])).toEqual([['material', 'superseded']]);
 

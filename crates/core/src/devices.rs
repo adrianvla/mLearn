@@ -19,13 +19,20 @@ pub enum DeviceCommand {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct DevicePeer {
     pub id: String,
+    /// What the other device called itself when the two last spoke directly since the app started.
+    pub name: Option<String>,
     pub last_sync: Option<String>,
+    /// How far its clock was ahead of this one, in minutes; None while they agree. Between
+    /// answers given apart, the clocks decide which one counts.
+    pub clock_ahead: Option<i32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct DeviceStatus {
+    /// What the system calls this device.
+    pub name: String,
     pub peers: Vec<DevicePeer>,
     pub conflicts: Vec<DeviceConflict>,
     pub nearby: Vec<String>,
@@ -34,6 +41,8 @@ pub struct DeviceStatus {
     pub relay: Option<String>,
     pub pin: Option<String>,
     pub failed: bool,
+    /// It failed because the other device speaks another version of the exchange.
+    pub other_version: bool,
     pub warn_limit: bool,
 }
 
