@@ -57,7 +57,7 @@ test('the form in the text names the word, and its first sense is told whole @in
   await closeInspector(page);
 
   await installPackage(page, 'English');
-  const walk = await read(page, nativeCore, info, english, 'She walked home.\n');
+  const walk = await read(page, nativeCore, info, english, 'She walked past a giraffe.\n');
   await walk.getByRole('button', { name: 'walked: untracked', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'walk', exact: true })).toHaveCount(1);
   await expect.soft(shows('In text: walked')).toBeVisible();
@@ -68,6 +68,13 @@ test('the form in the text names the word, and its first sense is told whole @in
   await expect(inspector.getByTestId('knowledge-state')).toHaveText('Known');
   const word = { packageId: english, item: 'wordnet:walk', expectedRevision: null, seen: [], hints: ['class/walk/v'] };
   expect((await client.lookUp(word)).states).toContainEqual({ link: 'en:written/walk/v01904930>sense', state: 'known' });
+  await closeInspector(page);
+
+  // One definition stays one meaning, whatever its punctuation, so it is said once and whole.
+  await walk.getByRole('button', { name: /^giraffe: / }).click();
+  await expect(page.getByRole('dialog', { name: 'giraffe', exact: true })).toHaveCount(1);
+  await expect(shows('noun')).toBeVisible();
+  await expect(inspector.getByText(/tallest living quadruped/)).toHaveCount(1);
 });
 
 test('the other entries of a word are listed at rest and open in place @inspector @reader', async ({ page, nativeCore }, info) => {

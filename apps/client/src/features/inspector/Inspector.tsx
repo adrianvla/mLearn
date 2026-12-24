@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { Pronunciation, meaningLine, readable, shortMeanings } from '../linguistic';
+import { Pronunciation, meaningLine, readable } from '../linguistic';
 import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { SourceActions } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
@@ -452,7 +452,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 {entry.senses?.length ? <View style={styles.dictionary}>
                     {entry.senses.map((sense, senseIndex) => {
                         const tags = sense.labels.length ? sense.labels : sense.heading ? [sense.heading] : [];
-                        const meanings = sense.definitions.flatMap(shortMeanings);
+                        const meanings = sense.definitions.map(readable);
                         const line = meanings.join(', ');
                         return <View key={senseIndex} style={styles.sense}>
                             {tags.length ? <Row tight>{tags.map(tag => <Badge key={tag} label={tag} tone="media" selectable

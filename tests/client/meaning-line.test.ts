@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { meaningLine, readable, shortMeanings } from '../../apps/client/src/features/linguistic/meaning';
+import { meaningLine, readable } from '../../apps/client/src/features/linguistic/meaning';
 
 test('all short meanings stand on one line, joined by commas', () => {
   assert.equal(meaningLine('that is to say; that is; in other words'), 'that is to say, that is, in other words');
@@ -9,9 +9,9 @@ test('all short meanings stand on one line, joined by commas', () => {
 });
 
 test('quoted usage examples are no meanings, unless there is nothing else', () => {
-  assert.deepEqual(shortMeanings('a young person of either sex; "she writes books for children"; "they\'re just kids"'),
-    ['a young person of either sex']);
-  assert.deepEqual(shortMeanings('"only an example"'), ['"only an example"']);
+  assert.equal(meaningLine('a young person of either sex; "she writes books for children"; "they\'re just kids"'),
+    'a young person of either sex');
+  assert.equal(meaningLine('"only an example"'), '"only an example"');
 });
 
 test('dictionary quote markup reads as typographic quotes', () => {
