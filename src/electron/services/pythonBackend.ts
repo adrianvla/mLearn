@@ -1261,8 +1261,9 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
         const percent = progress.expectedBytes > 0
           ? Math.round(progress.progress * 100)
           : 0;
-        sendStatusUpdate(`Downloading Python... ${percent}%`);
+        if (run === installRun) sendStatusUpdate(`Downloading Python... ${percent}%`);
       });
+      if (run !== installRun) return;
 
       // Verify sha256 integrity
       const actualSha = computeSha256(downloadPath);
@@ -1282,6 +1283,7 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
     try {
       fs.mkdirSync(extractPath, { recursive: true });
       await extractFile(downloadPath, extractPath);
+      if (run !== installRun) return;
       selectedPythonExecutablePath = getUserDataPythonExecutablePath();
       sendStatusUpdate('Extraction complete, installing libraries...');
 
@@ -1301,6 +1303,7 @@ export async function startPythonInstall(options: InstallOptions): Promise<void>
     }
   } catch (error) {
     log.error('Download failed:', error);
+    if (run !== installRun) return;
     handleInstallerFailure('Download failed', {
       detail: error instanceof Error ? error.message : 'Unknown error',
       emitNetworkError: true,
@@ -1409,6 +1412,7 @@ export function setupPythonBackendIPC(): void {
   });
 
   ipcMain.on(IPC_CHANNELS.CANCEL_INSTALL, () => {
+    installRun += 1;
     if (activePipProcess) {
       activePipProcess.kill('SIGTERM');
       activePipProcess = null;

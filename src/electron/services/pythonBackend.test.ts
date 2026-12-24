@@ -1221,6 +1221,48 @@ describe('pythonBackend', () => {
       });
     });
 
+    it('does not report a cancelled installation as a failed one', async () => {
+      const mockWebContents = { send: vi.fn() };
+      mockGetCurrentWindow.mockReturnValue({ webContents: mockWebContents });
+      mockTarExtract.mockImplementationOnce(async (options: { cwd: string }) => {
+        const binDir = path.join(options.cwd, 'python-runtime', 'bin');
+        fs.mkdirSync(binDir, { recursive: true });
+        fs.writeFileSync(path.join(binDir, 'pip3'), '');
+        fs.writeFileSync(path.join(binDir, 'python3'), '');
+      });
+      let pipClose: ((code: number | null) => void) | undefined;
+      mockSpawn.mockReturnValue({
+        stdout: { on: vi.fn() },
+        stderr: { on: vi.fn() },
+        on: vi.fn((event: string, handler: (code: number | null) => void) => { if (event === 'close') pipClose = handler; }),
+        kill: vi.fn(),
+        killed: false,
+      });
+      mod.setupPythonBackendIPC();
+      await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: false });
+
+      mockIpcListeners.get('cancel-install')?.at(-1)?.({});
+      pipClose?.(null);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockSpawn).toHaveBeenCalledOnce();
+      expect(mockWebContents.send.mock.calls.map((call) => call[0])).not.toContain('installer-network-error');
+    });
+
+    it('does not go on with the installation when it was cancelled during the download', async () => {
+      mod.setupPythonBackendIPC();
+      const download = mockDownloadFileWithProgress.getMockImplementation()!;
+      mockDownloadFileWithProgress.mockImplementationOnce(async (...args) => {
+        await download(...args);
+        mockIpcListeners.get('cancel-install')?.at(-1)?.({});
+      });
+
+      await mod.startPythonInstall({ includeLLM: false, includeOCR: false, includeVoice: false });
+
+      expect(mockTarExtract).not.toHaveBeenCalled();
+      expect(mockSpawn).not.toHaveBeenCalled();
+    });
+
     it('verifies a freshly installed per-user runtime instead of a previously selected dev runtime', async () => {
       const repoRoot = path.join(tempDir.tmpDir, 'repo');
       const repoEnvBin = path.join(repoRoot, 'dist-electron', 'env', 'bin');
