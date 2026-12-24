@@ -148,7 +148,9 @@ async function install(userData, scenario) {
   )));
   check(result.channel === app.IPC_CHANNELS.LANGUAGE_DATA_INSTALLED, `language data installed ${JSON.stringify(result.args[0].error ?? '')}`);
   const packageErrors = app.sent.filter(({ args }) => /could not be installed|import checks failed/.test(String(args[0])));
-  check(packageErrors.length === 0, `language packages installed and loadable ${JSON.stringify(packageErrors)}`);
+  // Reading Japanese images needs torch, which no longer exists for Intel Macs.
+  const expected = isIntelMac && language === 'ja' ? /^ERROR: Python requirement import checks failed: FAIL:manga_ocr: [^\n]*$/ : /^$/;
+  check(packageErrors.every(({ args }) => expected.test(args[0])), `language packages installed and loadable ${JSON.stringify(packageErrors)}`);
 
   await app.settings.saveSettings({
     ...app.settings.loadSettings(),
@@ -185,7 +187,8 @@ function checkImports(userData, language, voice) {
   const imports = ['import fastapi, uvicorn, numpy', 'import paddle', 'import paddleocr', 'import cv2'];
   if (!isIntelMac) imports.push('import torch, transformers');
   if (language === 'ja') {
-    imports.push('import sudachipy', 'import rapidocr', 'import onnxruntime', 'import manga_ocr');
+    imports.push('import sudachipy', 'import rapidocr', 'import onnxruntime');
+    if (!isIntelMac) imports.push('import manga_ocr');
   }
   if (language === 'es') imports.push('import es_core_news_sm; assert len(es_core_news_sm.load()("Hola mundo")) == 2');
   if (voice && !isIntelMac) {

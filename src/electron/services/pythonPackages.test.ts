@@ -89,6 +89,17 @@ describe('pythonPackages', () => {
     expect(groups.flatMap((group) => group.requirements).filter((requirement) => requirement.startsWith('torch'))).toEqual([]);
   });
 
+  it('keeps the reader installable on Intel Macs with what still exists for them', async () => {
+    const languages: LanguageDataMap = {
+      aa: { name: 'Alpha', runtime: { python: { packagesByComponent: { ocr: ['paddlepaddle==3.2.2', 'paddleocr>=2.7.3', 'manga-ocr'] } } } },
+    };
+    const readerPackages = () => mod.buildPipGroups(ALL_MODULES, languages, CONFIG).find((group) => group.module === 'ocr')?.requirements;
+
+    expect(readerPackages()).toEqual(['manga-ocr', 'paddleocr>=2.7.3', 'paddlepaddle==3.2.2']);
+    await loadOn('darwin', 'x64');
+    expect(readerPackages()).toEqual(['paddleocr>=2.7.3', 'paddlepaddle==3.0.0']);
+  });
+
   it('installs the ready-made build of a package that otherwise needs a compiler', () => {
     const japanese: LanguageDataMap = {
       ja: { name: 'Japanese', runtime: { python: { packagesByComponent: { voice: ['misaki', 'pyopenjtalk'] } } } },

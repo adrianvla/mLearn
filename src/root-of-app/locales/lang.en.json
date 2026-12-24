@@ -1153,6 +1153,7 @@
           "Title": "Install mLearn Explain AI Module"
         },
         "Reader": {
+          "LimitedOnIntelMac": "On Macs with an Intel processor, text in images cannot be recognized for every language, because some of the software for it is no longer made for them.",
           "Description": "Installs OCR capabilities for reading manga/images. Skips ~2 GB of dependencies if left unchecked.",
           "Title": "Install mLearn Reader Module"
         },

@@ -46,7 +46,11 @@ interface PipCallbacks {
 const READY_MADE_BUILDS: Readonly<Record<string, string>> = {
   // pyopenjtalk-prebuilt is built for numpy 1 and does not load with the numpy this app uses.
   pyopenjtalk: 'pyopenjtalk-plus',
+  // The last version with a build for Intel Macs.
+  ...(isTorchAvailable ? {} : { 'paddlepaddle==3.2.2': 'paddlepaddle==3.0.0' }),
 };
+
+const PACKAGES_THAT_NEED_TORCH = new Set(['manga-ocr']);
 
 const MODULE_NAMES: Readonly<Record<PythonModule, string>> = {
   core: 'Python backend',
@@ -124,7 +128,9 @@ export function buildPipGroups(
   return groups
     .map(({ module, requirements }) => ({
       module,
-      requirements: requirements.map((requirement) => READY_MADE_BUILDS[requirement] ?? requirement),
+      requirements: requirements
+        .filter((requirement) => isTorchAvailable || !PACKAGES_THAT_NEED_TORCH.has(requirement))
+        .map((requirement) => READY_MADE_BUILDS[requirement] ?? requirement),
     }))
     .filter((group) => group.requirements.length > 0);
 }

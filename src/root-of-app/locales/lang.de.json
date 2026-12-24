@@ -1153,6 +1153,7 @@
           "Title": "mLearn Explain KI-Modul installieren"
         },
         "Reader": {
+          "LimitedOnIntelMac": "Auf Macs mit Intel-Prozessor kann Text in Bildern nicht für jede Sprache erkannt werden, weil ein Teil der Software dafür nicht mehr angeboten wird.",
           "Description": "Installiert OCR zum Lesen von Manga/Bildern. Deaktivieren, um ~2 GB Abhängigkeiten zu überspringen.",
           "Title": "mLearn Reader-Modul installieren"
         },

@@ -1153,6 +1153,7 @@
           "Title": "安装 mLearn 解释 AI 模块"
         },
         "Reader": {
+          "LimitedOnIntelMac": "在搭载 Intel 处理器的 Mac 上，由于部分所需软件已不再提供，并非所有语言都能识别图片中的文字。",
           "Description": "安装用于阅读漫画/图片的 OCR 功能。取消勾选可跳过约 2 GB 的依赖项。",
           "Title": "安装 mLearn 阅读器模块"
         },

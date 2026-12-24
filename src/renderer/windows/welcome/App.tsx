@@ -615,7 +615,9 @@ const WelcomeContent: Component = () => {
               checked={includeOCR()}
               onChange={setIncludeOCR}
               title={t('mlearn.Installer.Components.Reader.Title')}
-              description={t('mlearn.Installer.Components.Reader.Description')}
+              description={voiceUnavailable()
+                ? `${t('mlearn.Installer.Components.Reader.Description')} ${t('mlearn.Installer.Components.Reader.LimitedOnIntelMac')}`
+                : t('mlearn.Installer.Components.Reader.Description')}
             />
             <CheckboxCard
               checked={includeVoice()}
