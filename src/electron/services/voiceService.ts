@@ -11,7 +11,7 @@ import { ipcMain, app } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as http from 'http';
-import { execFile, spawn, type ChildProcess } from 'child_process';
+import { execFile, type ChildProcess } from 'child_process';
 import { IPC_CHANNELS, API_ENDPOINTS } from '../../shared/constants';
 import { limitConsecutiveDots, stripBracketedTtsAnnotations } from '../../shared/utils/textUtils';
 import type {
