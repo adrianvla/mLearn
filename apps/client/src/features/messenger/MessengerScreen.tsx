@@ -97,7 +97,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const wide = width >= 760;
-  // Touch: the way back is at the thumb, in the list's capsule and beside the composer.
+  // Touch: the list's destinations are at the thumb, in its capsule.
   const touch = useFormFactor() !== 'desktop';
   const clearance = useCapsuleClearance();
   const [tab, setTab] = useState<'chats' | 'contacts'>('chats');
@@ -241,6 +241,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
     }) });
     setLoadingOlder(false);
   }
+  const heldAtTail = following && !messenger.historyQuery && !focusMessageId;
   const active = messenger.messages.some(message => ['pending', 'partial'].includes(message.status));
   async function respondent() {
     if (!chat) return null;
@@ -363,8 +364,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
     </View> : null}
     {wide || !rail ? <View style={styles.main}>
       <View style={styles.header(wide ? 0 : windowControlsWidth)}>
-        {/* Touch seats this beside the composer; it stays here while there is no composer to sit beside. */}
-        {!wide && (!touch || !chat || calling) ? <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
+        {!wide ? <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
         {chat ? <Avatar pictures={chat.participants.map(pictureOf)} size={32} /> : null}
         <View style={styles.heading(wide)}>
           <View style={styles.name}><Text variant="section" numberOfLines={1}>{chat?.title ?? 'Messenger'}</Text></View>
@@ -406,7 +406,13 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           keyboardShouldPersistTaps="handled" onViewableItemsChanged={visibleChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 1 }}
           maintainVisibleContentPosition={Platform.OS === 'web' ? undefined : { minIndexForVisible: 0 }}
-          onLayout={event => { position.current.viewport = event.nativeEvent.layout.height; }}
+          onLayout={event => {
+            const { height } = event.nativeEvent.layout;
+            const resized = position.current.viewport !== height;
+            position.current.viewport = height;
+            // A notice or a taller composer takes its room here; the newest message stays in view above it.
+            if (resized && heldAtTail) toTail();
+          }}
           onScroll={event => {
             const y = event.nativeEvent.contentOffset.y;
             const tail = event.nativeEvent.contentSize.height - event.nativeEvent.layoutMeasurement.height;
@@ -431,7 +437,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             const previous = prepend.current; position.current.height = height;
             if (previous) {
               restorePrepend();
-            } else if (following && !messenger.historyQuery && !focusMessageId) {
+            } else if (heldAtTail) {
               // FlatList.scrollToEnd estimates unmeasured variable-height rows;
               // content-size callbacks already supply the real layout extent.
               toTail();
@@ -509,12 +515,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
           {messenger.draft?.replyTo ? <Row><View style={styles.grow}><Text variant="caption" numberOfLines={1}>
             {replyingTo?.text ? `Replying to “${replyingTo.text}”` : 'Replying to an earlier message'}</Text></View>
             <Button label="Cancel reply" variant="quiet" size="compact" onPress={() => messenger.changeDraft(messenger.draft?.text ?? '', null)} /></Row> : null}
-          {touch && !wide ? <View style={styles.composerRow}>
-            <ControlCapsule label="Conversation" placement="inline">
-              <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="capsule" size="compact" onPress={() => setRail(true)} />
-            </ControlCapsule>
-            <View style={styles.grow}>{composerField}</View>
-          </View> : composerField}
+          {composerField}
           <ActionFeedback actions={actions} origin="composer" />
           <View style={styles.belowField(wide)}>
             <View style={styles.shrink}><Text muted variant="caption">This is AI and can make mistakes. Please double-check responses.</Text></View>
@@ -574,7 +575,6 @@ const styles = StyleSheet.create(theme => ({
   bubble: { maxWidth: '92%', minWidth: 0, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
     ...surface(theme, 'message', { tail: 'start' }) },
   authoredBubble: surface(theme, 'authoredMessage', { tail: 'end' }),
-  composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: theme.spacing.small },
   belowField: (wide: boolean) => ({ gap: theme.spacing.small, ...(wide ? { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } : { alignItems: 'flex-start' }) }),
   shrink: { flexShrink: 1, minWidth: 0 },
   composer: { gap: theme.spacing.small, padding: theme.spacing.comfortable, ...divider(theme, 'top') },

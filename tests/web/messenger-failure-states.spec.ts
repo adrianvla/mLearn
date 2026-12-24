@@ -51,6 +51,67 @@ test('a failed reply offers Retry beside it after reopening and leaves no empty 
   await expect(history.getByText('Coach', { exact: true })).toHaveCount(1);
 });
 
+for (const width of [1280, 390]) {
+test(`a failed reply keeps its sentence and Retry in view when the words cannot be analyzed either, at ${width}px @messenger`, async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('How was your walk?');
+  await composer.press('Enter');
+  const history = page.getByTestId('conversation-history');
+  await expect(history.getByRole('button', { name: 'Show analysis', exact: true })).toBeEnabled();
+  nativeCore.providerMode('fail');
+  await expect(composer).toHaveValue('');
+  await composer.fill('Will this reply arrive?');
+  await composer.press('Enter');
+  await expect(history.getByText(failedReply, { exact: true })).toBeVisible();
+  // The analysis fails after the history was drawn, so its notice takes room from messages already in view.
+  let refuse = () => {};
+  const refused = new Promise<void>(resolve => { refuse = resolve; });
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    const request = route.request().postDataJSON()?.args?.request;
+    if (typeof request !== 'string' || JSON.parse(request).command?.action !== 'analyze_visible_messages') { await route.fallback(); return; }
+    await refused;
+    await route.abort('failed');
+  });
+  // Lower than the messages are tall, as a longer conversation is on any screen.
+  await page.setViewportSize({ width, height: 520 });
+  await page.goto('/messenger');
+  await page.getByRole('button', { name: 'Coach', exact: true }).click();
+  const sentence = history.getByText(failedReply, { exact: true });
+  const retry = history.getByRole('button', { name: 'Retry response', exact: true });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  refuse();
+  await expect(page.getByText('Words in these messages couldn’t be analyzed.', { exact: true })).toBeVisible();
+  await expect(sentence).toBeInViewport({ ratio: 1 });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await page.unrouteAll({ behavior: 'wait' });
+});
+}
+
+test('on a phone the way back is in the header and the message field has the full width @messenger', async ({ page, nativeCore, browser }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    const phone = await context.newPage();
+    await attachRuntimeBrowserQa(phone, nativeCore.url);
+    await phone.goto('/messenger');
+    await phone.getByRole('button', { name: 'Coach', exact: true }).click();
+    const back = phone.getByRole('button', { name: 'Chats and contacts', exact: true });
+    await expect(back).toHaveCount(1);
+    const [button, history, field] = await Promise.all([back.boundingBox(),
+      phone.getByTestId('conversation-history').boundingBox(),
+      phone.getByRole('textbox', { name: 'Message', exact: true }).boundingBox()]);
+    expect(button!.y + button!.height).toBeLessThanOrEqual(history!.y);
+    expect(Math.min(button!.width, button!.height)).toBeGreaterThanOrEqual(44);
+    // Send stands inside the field, at its right end.
+    expect(field!.x).toBeLessThan(40);
+    await back.click();
+    await expect(phone.getByRole('button', { name: 'New Thread', exact: true })).toBeVisible();
+  } finally { await context.close(); }
+});
+
 test('reopening a long conversation lands on the latest reply and keeps a new send in view @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
   await openNativeConversation(page, nativeCore);
