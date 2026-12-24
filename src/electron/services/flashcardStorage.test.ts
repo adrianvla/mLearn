@@ -332,6 +332,22 @@ describe('flashcardStorage', () => {
       expect(store.version).toBe(3);
     });
 
+    it.each([['cut off', '{"version":3,"flashcards":{"card-1":{"id":"card-1"'], ['of an unknown shape', '{"cards":[]}']])(
+      'keeps a copy of a file that is %s, because the next save replaces it',
+      async (_label, content) => {
+        const filePath = path.join(tempDir.tmpDir, 'flashcards.json');
+        fs.writeFileSync(filePath, content);
+
+        const store = await loadFlashcards();
+        await loadFlashcards();
+        await saveFlashcards(store);
+
+        const copies = fs.readdirSync(tempDir.tmpDir).filter((name) => name.startsWith('flashcards-unreadable-'));
+        expect(copies).toHaveLength(1);
+        expect(fs.readFileSync(path.join(tempDir.tmpDir, copies[0]), 'utf-8')).toBe(content);
+      },
+    );
+
     it('returns default store when JSON root is not an object', async () => {
       fs.writeFileSync(path.join(tempDir.tmpDir, 'flashcards.json'), '"just a string"');
 
