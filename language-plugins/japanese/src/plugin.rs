@@ -129,8 +129,8 @@ struct FoundEntry {
     spelled: Vec<String>,
     /// The dictionary has the spelling of the text.
     has_form: bool,
-    /// It can be words of several classes.
-    several: bool,
+    /// The classes of the text analyzer it can be.
+    classes: Vec<String>,
 }
 
 fn found_entries(
@@ -188,7 +188,7 @@ fn found_entries(
                         reading: candidate.reading,
                         spelled,
                         has_form,
-                        several: candidate.classes.len() > 1,
+                        classes: candidate.classes,
                     }),
                 }
             }
@@ -350,13 +350,29 @@ fn analyze(text: &str) -> Result<Vec<Token>, String> {
     })
 }
 
+fn has_word(surface: &str, classes: &[&str]) -> Result<bool, String> {
+    ENGINE.with(|owner| {
+        let owner = owner.borrow();
+        let engine = owner.as_ref().ok_or("Japanese engine not initialized")?;
+        let found = engine.has_word(surface, classes);
+        found.map_err(|error| error.to_string())
+    })
+}
+
 fn handle(call: Call) -> Result<Output, String> {
     if calls::NAMES.contains(&call.capability.as_str()) {
         let keys = |prefix: &str, after: Option<&str>, limit: usize| {
             mlearn_language_sdk::resource_keys("lexicon.sqlite", prefix, after, limit)
         };
         let (mut analyze, lookup) = (analyze, remembering());
-        return calls::handle(&call.capability, call.input, &mut analyze, &lookup, &keys);
+        return calls::handle(
+            &call.capability,
+            call.input,
+            &mut analyze,
+            &has_word,
+            &lookup,
+            &keys,
+        );
     }
     let answer = match call.capability.as_str() {
         "image.ocr.profile.v1" => Ok(ocr::profile()),

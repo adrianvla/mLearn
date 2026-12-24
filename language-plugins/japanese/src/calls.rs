@@ -76,6 +76,7 @@ pub(super) fn handle(
     call: &str,
     value: Value,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+    has_word: &impl Fn(&str, &[&str]) -> Result<bool, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
     keys: &impl Fn(&str, Option<&str>, usize) -> Result<ResourceKeyPage, String>,
 ) -> Result<Output, String> {
@@ -85,7 +86,7 @@ pub(super) fn handle(
             .and_then(|request| find(request, lookup, keys))
             .and_then(|answer| output(&answer)),
         "read" => input(value)
-            .and_then(|request| read::read(&request, analyze, lookup))
+            .and_then(|request| read::read(&request, analyze, has_word, lookup))
             .and_then(|answer| output(&answer)),
         "ask" => input(value)
             .and_then(|request| ask::ask(&request, analyze, lookup))

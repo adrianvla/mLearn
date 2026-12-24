@@ -204,7 +204,8 @@ fn title(
 }
 
 /// The meanings of the form that was met come first: one that was met itself, then those that are
-/// written and read like it, and of these the ones of its class.
+/// written like it, and of these the ones of its class. How it is read does not count, because the
+/// analyzer guesses that.
 fn order_senses(
     target: &Dot,
     entry: &mut DictionaryEntry,
@@ -222,16 +223,9 @@ fn order_senses(
     let mut order = Vec::with_capacity(entry.senses.len());
     for sense in entry.senses.drain(..) {
         let met = dot(&["sense", owner, &meaning_id(&sense.pos, &sense.glosses)])?;
-        let read_so = title.sounds.is_empty()
-            || sense.readings.is_empty()
-            || sense
-                .readings
-                .iter()
-                .any(|reading| title.sounds.contains(&hiragana(reading)));
         let place = (
             !seen.contains(&met),
             is_known && !written_with(&sense, &title.form, is_sound),
-            !read_so,
             title
                 .class
                 .is_some_and(|class| !parts::is_class(&sense, class)),

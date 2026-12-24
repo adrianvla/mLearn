@@ -11,9 +11,11 @@ mod plugin;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sudachi::analysis::stateful_tokenizer::StatefulTokenizer;
+use sudachi::analysis::stateless_tokenizer::DictionaryAccess;
 use sudachi::config::ConfigBuilder;
 use sudachi::dic::dictionary::JapaneseDictionary;
 use sudachi::dic::storage::{Storage, SudachiDicData};
+use sudachi::dic::subset::InfoSubset;
 use sudachi::prelude::{Mode, MorphemeList, SudachiError};
 use thiserror::Error;
 
@@ -103,10 +105,9 @@ impl JapaneseEngine {
         self.tokenizer.do_tokenize()?;
         self.result.collect_results(&mut self.tokenizer)?;
         let spans = self.result.input().yomigana().to_vec();
-        let mut tokens: Vec<Token> = self
-            .result
-            .iter()
-            .map(|m| Token {
+        let mut tokens = Vec::with_capacity(self.result.len());
+        for m in self.result.iter() {
+            tokens.push(Token {
                 start: m.begin(),
                 end: m.end(),
                 surface: m.surface().to_string(),
@@ -116,8 +117,8 @@ impl JapaneseEngine {
                 reading: m.reading_form().to_owned(),
                 pos: m.part_of_speech().to_vec(),
                 oov: m.is_oov(),
-            })
-            .collect();
+            });
+        }
         for span in &spans {
             merge_authored_run(&mut tokens, text, span, &spans);
         }
@@ -128,6 +129,21 @@ impl JapaneseEngine {
             }
         }
         Ok(tokens)
+    }
+
+    /// Whether the dictionary has a word with this written form in one of these classes.
+    pub fn has_word(&self, surface: &str, classes: &[&str]) -> Result<bool, EngineError> {
+        let dictionary = self.tokenizer.dict();
+        let lexicon = dictionary.lexicon();
+        let found = lexicon.lookup(surface.as_bytes(), 0);
+        for entry in found.filter(|entry| entry.end == surface.len()) {
+            let word = lexicon.get_word_info_subset(entry.word_id, InfoSubset::POS_ID)?;
+            let class = dictionary.grammar().pos_list[usize::from(word.pos_id())].first();
+            if class.is_some_and(|class| classes.contains(&class.as_str())) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 

@@ -6,7 +6,7 @@ use mlearn_core::{
     package::{Found, FoundItem, ReadPage, ReadRequest},
 };
 use mlearn_language_sdk::serde_json::{self, Value};
-use std::rc::Rc;
+use std::{collections::BTreeMap, rc::Rc};
 
 const MAX_PIECES: usize = 16;
 const MAX_PIECE_BYTES: usize = 2048;
@@ -16,6 +16,7 @@ const MAX_WORDS: usize = 512;
 pub(super) fn read(
     request: &ReadRequest,
     analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+    has_word: &impl Fn(&str, &[&str]) -> Result<bool, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<ReadPage, String> {
     let bytes: usize = request.content.iter().map(|piece| piece.v.len()).sum();
@@ -39,18 +40,29 @@ pub(super) fn read(
         if words > MAX_WORDS {
             return Err("Too many words at once".into());
         }
-        found.push(piece_of(&piece.v, &tokens, lookup)?);
+        found.push(piece_of(&piece.v, &tokens, has_word, lookup)?);
     }
     Ok(ReadPage { found })
+}
+
+/// The analyzer said the same about both, wherever they stand.
+fn is_same(one: &Token, other: &Token) -> bool {
+    (&one.surface, &one.display_text, one.oov) == (&other.surface, &other.display_text, other.oov)
+        && (&one.lemma, &one.normalized) == (&other.lemma, &other.normalized)
+        && (&one.reading, &one.pos) == (&other.reading, &other.pos)
 }
 
 fn piece_of(
     text: &str,
     tokens: &[Token],
+    has_word: &impl Fn(&str, &[&str]) -> Result<bool, String>,
     lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
 ) -> Result<Vec<Found>, String> {
-    let mut out = Vec::with_capacity(tokens.len());
+    let mut out: Vec<Found> = Vec::with_capacity(tokens.len());
+    // A sentence has the same small words again and again. This keeps a long one inside the budget.
+    let mut known: BTreeMap<&str, (&Token, Option<usize>)> = BTreeMap::new();
     let mut end = 0;
+    let mut before: Option<&Token> = None;
     for token in tokens {
         // One sign can stand for several words. The added ones have no place of their own.
         if token.start == token.end {
@@ -60,6 +72,21 @@ fn piece_of(
             return Err("The analyzer returned a place outside the text".into());
         }
         end = token.end;
+        let follows = before.replace(token);
+        let follows = follows.filter(|before| before.end == token.start);
+        let place = |at: usize| u32::try_from(at).map_err(|error| error.to_string());
+        let places = vec![(place(token.start)?, place(token.end)?)];
+        match known.get(token.surface.as_str()) {
+            Some((same, at)) if parts::stands_alone(token) && is_same(same, token) => {
+                if let Some(at) = *at {
+                    let again = out[at].clone();
+                    out.push(Found { places, ..again });
+                }
+                continue;
+            }
+            _ => {}
+        }
+        known.insert(&token.surface, (token, None));
         let entries = found_entries(token, lookup)?;
         let presentation = presentation::token(token, &entries, lookup)?
             .map(serde_json::from_value)
@@ -68,31 +95,28 @@ fn piece_of(
         if entries.is_empty() && presentation.is_none() {
             continue;
         }
-        let class = parts::known_class(token);
+        // The spelling in the text, not the one the analyzer would prefer.
+        let form = links::form_dot(&token.lemma)?;
         let items = entries
             .into_iter()
             .map(|found| {
                 let item = Dot::parse(&found.id).map_err(|error| error.to_string())?;
-                // The spelling in the text, not the one the analyzer would prefer.
-                let dots = vec![
-                    links::form_dot(&token.lemma)?,
-                    links::sound_dot(&found.reading)?,
-                ];
+                let dots = vec![form.clone(), links::sound_dot(&found.reading)?];
                 let mut hints = Vec::new();
                 if !found.has_form {
                     hints.push(links::spelled_hint(&item, &token.lemma));
                 }
-                if let Some(class) = class.filter(|_| found.several) {
+                if let Some(class) = parts::known_class(token, follows, &found.classes, has_word)? {
                     hints.push(links::class_hint(&item, class));
                 }
                 Ok(FoundItem { item, dots, hints })
             })
             .collect::<Result<_, String>>()?;
-        let place = |at: usize| u32::try_from(at).map_err(|error| error.to_string());
+        known.insert(&token.surface, (token, Some(out.len())));
         let category = token.pos.first().map_or("", String::as_str);
         out.push(Found {
             items,
-            places: vec![(place(token.start)?, place(token.end)?)],
+            places,
             of: Vec::new(),
             clean: token.display_text.clone(),
             content: !token.oov
@@ -110,6 +134,10 @@ fn piece_of(
 mod tests {
     use super::*;
     use mlearn_language_sdk::serde_json::json;
+
+    fn no_word(_: &str, _: &[&str]) -> Result<bool, String> {
+        Ok(false)
+    }
 
     fn token(surface: &str, start: usize, lemma: &str, normalized: &str) -> Token {
         Token {
@@ -137,7 +165,7 @@ mod tests {
             }))
         };
         let mut analyze = |_: &str| Ok(vec![token("逢っ", 3, "逢う", "会う")]);
-        let page = read(&request, &mut analyze, &lookup).unwrap();
+        let page = read(&request, &mut analyze, &no_word, &lookup).unwrap();
         let [found] = page.found[0].as_slice() else {
             panic!("one word")
         };
@@ -169,7 +197,7 @@ mod tests {
         };
         let mut analyze = |_: &str| Ok(vec![guts.clone(), added.clone()]);
         let request = serde_json::from_value(content).unwrap();
-        let page = read(&request, &mut analyze, &lookup).unwrap();
+        let page = read(&request, &mut analyze, &no_word, &lookup).unwrap();
         assert_eq!(page.found[0].len(), 1);
         assert_eq!(page.found[0][0].places, [(0, 12)]);
         assert_eq!(page.found[0][0].items[0].item.as_str(), "jmdict:1040280");
@@ -179,7 +207,8 @@ mod tests {
     fn too_much_or_another_channel_is_refused() {
         let refused = |content: Value| {
             let request = serde_json::from_value(json!({"content": content})).unwrap();
-            read(&request, &mut |_: &str| Ok(vec![]), &|_: &str| Ok(None)).unwrap_err()
+            let analyze = &mut |_: &str| Ok(vec![]);
+            read(&request, analyze, &no_word, &|_: &str| Ok(None)).unwrap_err()
         };
         assert_eq!(
             refused(json!([{"ch": "text", "v": "あ".repeat(700)}])),

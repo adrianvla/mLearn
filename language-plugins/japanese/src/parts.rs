@@ -100,12 +100,47 @@ pub(super) fn class(category: &str) -> Option<&'static str> {
     })
 }
 
-/// The class a word has in its text. The analyzer marks a word that can also be another one there,
-/// such as 副詞可能, and then nothing is known.
-pub(super) fn known_class(token: &Token) -> Option<&'static str> {
-    let unsure = token.pos.iter().any(|part| part.ends_with("可能"));
-    let category = token.pos.first().filter(|_| !unsure)?;
-    class(category)
+/// Whether what is known about a word does not depend on the one before it.
+pub(super) fn stands_alone(token: &Token) -> bool {
+    token.pos.first().is_none_or(|class| class != "接尾辞")
+}
+
+/// The class a word has in its text, if the text decided between the classes of its entry. The
+/// analyzer gives a word with one class that class everywhere. It marks a word that can also be
+/// another one, such as 副詞可能. In both cases nothing is known.
+///
+/// A suffix is certain after a counter or the stem of a verb, such as 六年目 and やり方. After a noun it
+/// is often a piece of a word that the analyzer cut, such as 同級生.
+pub(super) fn known_class(
+    token: &Token,
+    before: Option<&Token>,
+    of_entry: &[String],
+    has_word: &impl Fn(&str, &[&str]) -> Result<bool, String>,
+) -> Result<Option<&'static str>, String> {
+    let own = token.pos.first().map_or("", String::as_str);
+    // A verb with the same written form is another word.
+    let others = of_entry.iter().map(String::as_str);
+    let others: Vec<_> = others
+        .filter(|class| *class != own && *class != "動詞")
+        .collect();
+    if others.is_empty() {
+        return Ok(None);
+    }
+    let decided = match own {
+        "接尾辞" => before.is_some_and(|before| {
+            let mut parts = before.pos.iter();
+            let is_verb = before.pos.first().is_some_and(|class| class == "動詞");
+            parts.any(|part| part.starts_with("助数詞") || is_verb && part.starts_with("連用形"))
+        }),
+        "副詞" | "形状詞" | "助詞" => {
+            !token.pos.iter().any(|part| part.ends_with("可能"))
+                && has_word(&token.surface, &others)?
+        }
+        // A noun is what the analyzer falls back to, also for pronouns and names. An interjection
+        // or an auxiliary is often only a piece of a word that it cut in the wrong place.
+        _ => false,
+    };
+    Ok(class(own).filter(|_| decided))
 }
 
 /// The melodies' own tags of these classes.

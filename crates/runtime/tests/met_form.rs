@@ -272,6 +272,79 @@ fn one_melody_is_shown_when_it_is_known_and_otherwise_all() {
     }
 }
 
+/// The analyzer has one class for 一番, an adverb, and gives it in every text, and it calls a noun what
+/// it knows nothing else about. That is no reason to change the order of the dictionary. For 結構 it
+/// has several classes, and the text decides. Most sentences are from 婦人手紙範例文 and 坊っちゃん.
+#[test]
+fn only_a_class_that_the_text_decided_changes_the_order_of_the_meanings() {
+    let mut japanese = Package::new(JAPANESE);
+    let first = |item: &Value| item["senses"][0]["definitions"][0].clone();
+    let best = japanese.first("今日は一番だ。", "一番");
+    assert_eq!(first(&best), "number one");
+    assert_eq!(
+        tapped(&best, JAPANESE).0,
+        "ja:written/1165970/一番/4f959599e03f"
+    );
+    assert_eq!(best["senses"], japanese.by_name("jmdict:1165970")["senses"]);
+
+    for (text, word, expected) in [
+        ("あまり気の毒だから来た。", "あまり", "(not) very"),
+        ("ただ行くばかりである。", "ただ", "only"),
+        ("大変な遠くへ行かねばならない。", "大変", "immense"),
+        ("大変疲れた。", "大変", "very"),
+        ("貴女のお気に召したのを選んで下さい。", "貴女", "you"),
+        ("悩みも段々薄らいだ。", "段々", "gradually"),
+        (
+            "母も京二も皆元気です。",
+            "京",
+            "imperial capital (esp. Kyoto)",
+        ),
+        ("六年目になる。", "目", "ordinal number suffix"),
+        ("笑い方をした。", "方", "method of"),
+        ("同級生の一人が来た。", "生", "life"),
+        ("今でも相続が出来るはずだ。", "はず", "should (be)"),
+    ] {
+        assert_eq!(first(&japanese.first(text, word)), expected, "{text}");
+    }
+
+    let labels = |item: &Value| item["senses"][0]["labels"].to_string();
+    let good = japanese.first("結構です。", "結構");
+    let quite = japanese.first("結構いい。", "結構");
+    assert!(labels(&good).contains("な adjective"), "{}", labels(&good));
+    assert!(labels(&quite).contains("adverb"), "{}", labels(&quite));
+}
+
+/// This sentence of 坊っちゃん took nearly all that one call may use before a package gave hints.
+#[test]
+fn a_long_sentence_is_still_read_in_one_call() {
+    let text = "自分で床の間へかけて、いい出来じゃありませんかと云うから、そうかなと好加減に挨拶をすると、\
+        華山には二人ある、一人は何とか華山で、一人は何とか華山ですが、この幅はその何とか華山の方だと、\
+        くだらない講釈をしたあとで、どうです、あなたなら十五円にしておきます。";
+    let mut japanese = Package::new(JAPANESE);
+    let page = call(&mut japanese.runtime, &words::read(JAPANESE, text));
+    let found = page["output"]["found"][0].as_array().unwrap();
+    let of = |word: &str| -> Vec<&Value> {
+        let place = |found: &&Value| {
+            let at = |end: usize| found["places"][0][end].as_u64().unwrap() as usize;
+            &text[at(0)..at(1)] == word
+        };
+        found.iter().filter(place).collect()
+    };
+    // A word that comes again is told the same, in its own place.
+    let mountains = of("華山");
+    assert_eq!(mountains.len(), 4);
+    let starts: BTreeSet<_> = mountains
+        .iter()
+        .map(|found| found["places"].to_string())
+        .collect();
+    assert_eq!(starts.len(), 4);
+    assert!(
+        mountains
+            .iter()
+            .all(|found| found["items"] == mountains[0]["items"])
+    );
+}
+
 /// The history is kept under these names.
 #[test]
 fn links_keep_their_names() {

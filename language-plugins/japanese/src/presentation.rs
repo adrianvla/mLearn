@@ -678,7 +678,7 @@ mod tests {
             reading: reading.into(),
             spelled: spelled.iter().map(ToString::to_string).collect(),
             has_form: true,
-            several: false,
+            classes: Vec::new(),
         };
         let entries = [
             found("つまり", &["つまり", "詰まり"]),
