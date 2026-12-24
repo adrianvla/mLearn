@@ -19,7 +19,7 @@ import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
 import { RatingMatrix } from './RatingMatrix';
-import { cardHeightShare, tabletWidth } from './rating';
+import { cardHeightShare, ratingLabel, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
@@ -644,8 +644,7 @@ function ReviewWorkspace({ client, media, speech }: {
               </Row>)}
             </Stack> : null}
             {encounter.correction ? <Row>
-              <Text accessibilityLiveRegion="polite">Correcting an earlier answer</Text>
-              <Button label="Keep this answer" variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
+              <Button label={`Keep ${ratingLabel(encounter.kept ?? [])}`} variant="quiet" size="compact" disabled={blocked} onPress={() => void mutate({ kind: 'next' }).then(advance)} />
             </Row> : null}
             {encounter.conditions.assistance.length ? <Text testID="review-assistance" variant="caption" muted>Assisted · {[...new Set(encounter.conditions.assistance
               .map(kind => assistanceReason(kind, session.mode)))].join(' · ')}</Text> : null}

@@ -106,7 +106,7 @@ name: Finite Review commits undoes and resumes the original attempt
     timeout: 60000
 - tapOn: Undo
 - extendedWaitUntil:
-    visible: Correcting an earlier answer
+    visible: 'Keep .*'
     timeout: 60000
 # Going back shows the answer again and takes nothing away.
 - assertVisible: '1 / 1'
@@ -130,7 +130,7 @@ name: Finite Review commits undoes and resumes the original attempt
 # Continuing a paused session resumes it.
 - tapOn: 'Continue Review: .*'
 - extendedWaitUntil:
-    visible: Correcting an earlier answer
+    visible: 'Keep .*'
     timeout: 60000
 - assertVisible: '1 / 1'
 - assertNotVisible: Reveal

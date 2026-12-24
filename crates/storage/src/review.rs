@@ -1,4 +1,4 @@
-use crate::review_event::Writing;
+use crate::review_event::{Writing, shown};
 use crate::{
     ProfileStore, StorageError, review_admission, review_read,
     review_receipts::{commit, identity, receipt},
@@ -20,7 +20,14 @@ impl ProfileStore {
         &self,
         command: &ReviewCommand,
     ) -> Result<Option<ReviewCommit>, StorageError> {
-        receipt(&self.connection, command)
+        receipt(&self.connection, command)?
+            .map(|commit| self.shown(commit))
+            .transpose()
+    }
+
+    pub(crate) fn shown(&self, mut commit: ReviewCommit) -> Result<ReviewCommit, StorageError> {
+        commit.session = shown(&self.connection, &self.names, commit.session)?;
+        Ok(commit)
     }
 
     pub fn review_start(
@@ -36,7 +43,8 @@ impl ProfileStore {
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if let Some(value) = receipt(&tx, &command)? {
-            return Ok(value);
+            drop(tx);
+            return self.shown(value);
         }
         let maximum = match &start.mode {
             ReviewMode::Continuous => 1,
@@ -275,7 +283,8 @@ impl ProfileStore {
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if let Some(value) = receipt(&tx, command)? {
-            return Ok(value);
+            drop(tx);
+            return self.shown(value);
         }
         let (_, id) = identity(command);
         let mut session = review_read::session(&tx, id)?;
@@ -335,6 +344,6 @@ impl ProfileStore {
         }
         let result = commit(&tx, command, &session)?;
         tx.commit()?;
-        Ok(result)
+        self.shown(result)
     }
 }

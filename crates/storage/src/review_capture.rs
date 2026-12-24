@@ -108,7 +108,8 @@ impl ProfileStore {
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         if let Some(receipt) = review_receipts::receipt(&tx, command)? {
-            return Ok(receipt);
+            drop(tx);
+            return self.shown(receipt);
         }
         let (mut session, admission) = snapshot(&tx, command)?;
         let ReviewCommand::CaptureResponse {

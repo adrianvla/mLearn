@@ -202,6 +202,7 @@ function encounter(value: unknown): value is ReviewEncounter {
     'supplied', 'requiredMedia', 'source', 'conditions', 'correction'];
   if (object(value) && Object.hasOwn(value, 'task')) fields.push('task');
   if (object(value) && Object.hasOwn(value, 'capture')) fields.push('capture');
+  if (object(value) && Object.hasOwn(value, 'kept')) fields.push('kept');
   if (object(value) && Object.hasOwn(value, 'targetId')) fields.push('targetId');
   else fields.push('materialId', 'materialRevision');
   if (!record(value, fields)
@@ -215,7 +216,8 @@ function encounter(value: unknown): value is ReviewEncounter {
     || typeof value.correction !== 'boolean'
     || !isReviewConditions(value.conditions)
     || value.task !== undefined && !task(value.task)
-    || value.capture !== undefined && !isReviewCapture(value.capture)) return false;
+    || value.capture !== undefined && !isReviewCapture(value.capture)
+    || value.correction !== (value.kept !== undefined) || value.kept !== undefined && !list(value.kept, 32, isReviewGrade)) return false;
   const conditions = value.conditions;
   if (conditions.revealed !== (value.answer !== null)
     || value.correction && !conditions.revealed

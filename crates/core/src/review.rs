@@ -329,7 +329,12 @@ record!(ReviewEncounter {
     task: Option<ReviewTask>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    capture: Option<ReviewCapture>
+    capture: Option<ReviewCapture>,
+    /// While an answer is corrected: what it counts as now. It is read from the history for
+    /// every reply and never stored with the card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    kept: Option<Vec<ReviewGrade>>
 });
 
 record!(ReviewSession {

@@ -2,7 +2,7 @@
 //! correcting it are events of their own.
 use crate::{
     StorageError,
-    events::{Clock, Names, explain, record},
+    events::{self, Clock, Names, explain, record},
 };
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
@@ -38,6 +38,30 @@ fn answer_id(db: &Connection, encounter: &ReviewEncounterId) -> Result<EventId, 
         |r| r.get(0),
     )?;
     Ok(EventId::parse(&id)?)
+}
+
+/// The session as the learner sees it: a card that is corrected says what its answer counts as now.
+pub(crate) fn shown(
+    db: &Connection,
+    names: &Names,
+    mut session: ReviewSession,
+) -> Result<ReviewSession, StorageError> {
+    if let Some(encounter) = session.encounter.as_mut().filter(|shown| shown.correction) {
+        let parts = events::given(db, names, &answer_id(db, &encounter.id)?)?;
+        let grade = |(got, raw): (Got, Option<serde_json::Value>)| {
+            let mut grade: ReviewGrade = serde_json::from_value(raw?).ok()?;
+            grade.quality = match got {
+                Got::Right => Some(AttemptQuality::Fluent),
+                Got::Shaky | Got::Part => Some(AttemptQuality::Struggled),
+                Got::Wrong => Some(AttemptQuality::Missed),
+                Got::Skip | Got::Unjudged => None,
+            };
+            grade.easy &= got == Got::Right;
+            Some(grade)
+        };
+        encounter.kept = Some(parts.into_iter().filter_map(grade).collect());
+    }
+    Ok(session)
 }
 
 /// What the card was like when its answer was shown.

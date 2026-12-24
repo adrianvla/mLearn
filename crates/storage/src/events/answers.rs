@@ -45,6 +45,25 @@ fn quality(settled: &Settled) -> Option<u8> {
     settled.parts.iter().filter_map(rank).min()
 }
 
+/// What each part of an answer counts as now, and what was sent for it. Nothing for an answer
+/// that was taken back.
+pub(crate) fn given(
+    db: &Connection,
+    names: &Names,
+    id: &EventId,
+) -> Result<Vec<(Got, Option<serde_json::Value>)>, StorageError> {
+    let Some(event) = read(db, id)? else {
+        return Ok(Vec::new());
+    };
+    let mut records = views::changes(db, id)?;
+    records.push(Record {
+        id: id.clone(),
+        event,
+    });
+    let parts = settled(id, &names.links, &records).map_or_else(Vec::new, |settled| settled.parts);
+    Ok(parts.into_iter().map(|part| (part.got, part.raw)).collect())
+}
+
 fn write(db: &Connection, names: &Names, id: &EventId) -> Result<Option<Card>, StorageError> {
     let Some(event) = read(db, id)? else {
         return Ok(None);

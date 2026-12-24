@@ -118,7 +118,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     const wrong = helped[2] ? 1 : 2;
     expect(helped[wrong]).toBe(false);
     const before = await opened(5);
-    const correcting = page.getByText('Correcting an earlier answer', { exact: true });
+    const correcting = page.getByRole('button', { name: /^Keep / });
     for (let earlier = 4; earlier >= wrong; earlier--) {
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       await expect.poll(async () => asked((await session())?.encounter)).toBe(tested[earlier]);

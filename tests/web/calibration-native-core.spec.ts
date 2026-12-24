@@ -104,7 +104,7 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     expect(await client.calibrationCandidates(query)).toEqual([]);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByTestId('review-answer')).toBeVisible();
-    await expect(page.getByText('Correcting an earlier answer', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Keep / })).toBeVisible();
     expect(await client.reviewSession(started.id)).toMatchObject({ completed: 1, encounter: { correction: true } });
     // Going back shows the answer again and changes nothing about it.
     expect(await client.calibrationCandidates(query)).toEqual([]);

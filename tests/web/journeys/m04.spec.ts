@@ -169,7 +169,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await expect.poll(async () => (await client.reviewSession(started.id)).completed).toBe(1);
 
     // Undo returns to the rated item and takes nothing away; the correction replaces, not doubles, the response.
-    const correcting = page.getByText('Correcting an earlier answer', { exact: true });
+    const correcting = page.getByRole('button', { name: /^Keep / });
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(correcting).toBeVisible();
     expect((await client.reviewSession(started.id)).completed).toBe(1);

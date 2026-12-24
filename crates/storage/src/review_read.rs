@@ -1,4 +1,4 @@
-use crate::{ProfileStore, StorageError, material_read::read_material};
+use crate::{ProfileStore, StorageError, material_read::read_material, review_event::shown};
 use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -97,7 +97,8 @@ impl ProfileStore {
     }
 
     pub fn review_session(&self, id: &ReviewSessionId) -> Result<ReviewSession, StorageError> {
-        session(&self.connection, id)
+        let session = session(&self.connection, id)?;
+        shown(&self.connection, &self.names, session)
     }
 
     pub fn review_sessions(&self) -> Result<Vec<ReviewSession>, StorageError> {
@@ -105,7 +106,7 @@ impl ProfileStore {
             .connection
             .prepare("SELECT projection FROM review_sessions ORDER BY touched DESC,id LIMIT 32")?;
         stmt.query_map([], |r| r.get::<_, String>(0))?
-            .map(|v| Ok(serde_json::from_str(&v?)?))
+            .map(|v| shown(&self.connection, &self.names, serde_json::from_str(&v?)?))
             .collect()
     }
 

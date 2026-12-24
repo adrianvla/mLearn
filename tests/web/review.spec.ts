@@ -152,7 +152,7 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
               if (command.kind === 'resume') value.state = 'active';
               if (command.kind === 'delivery' && value.encounter) value.encounter.conditions.delivery = command.delivery;
               if (command.kind === 'submit') {
-                if (value.encounter) answered.push(value.encounter);
+                if (value.encounter) answered.push({ ...value.encounter, kept: command.response.grades });
                 value.encounter = null; value.completed++; value.canUndo = true;
                 if (value.total !== null && value.completed === value.total) value.state = 'complete';
               }
@@ -168,7 +168,11 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
                 if (!shown?.correction) suspended = shown;
                 value.encounter = { ...earlier, correction: true }; value.state = 'active'; value.canUndo = index > 0;
               }
-              if (command.kind === 'correct') resume(value);
+              if (command.kind === 'correct') {
+                const corrected = answered.find(item => item.id === command.response.encounterId);
+                if (corrected) corrected.kept = command.response.grades;
+                resume(value);
+              }
             }
             if (!state.session) return failure('Missing fixture session');
             receipts.set(identity.commandId, { revision: state.session.revision });
@@ -552,7 +556,7 @@ test('Adjust preserves exceptions and untested outcomes; failed saves retry iden
   ]);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toHaveText('Courage');
-  await expect(page.getByText('Correcting an earlier answer', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Keep / })).toBeVisible();
   // Going back takes nothing away: the answer still counts until it is corrected.
   await expect(page.getByText('1 reviewed', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Struggled', exact: true }).click();

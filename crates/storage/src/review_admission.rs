@@ -237,6 +237,7 @@ pub(crate) fn next(
                 limitations: task.limitations.clone(),
             }),
             capture: None,
+            kept: None,
         };
         db.execute(
             "INSERT INTO review_encounters(id,session_id,work_id,projection) VALUES(?1,?2,?3,?4)",

@@ -23,6 +23,11 @@ export type RatingResult = {
   readonly grades: ReviewGrade[] | null;
   readonly handled: boolean;
 };
+/** What an answer counts as, in the words of the buttons that give it. */
+export function ratingLabel(grades: readonly ReviewGrade[]): string {
+  const given = ratingActions.filter(action => grades.some(grade => grade.quality === action.quality && grade.easy === action.easy));
+  return given.length ? given.map(action => action.label).join(' · ') : 'Untested';
+}
 export function initialRating(expanded = false): RatingState {
   return { expanded, pending: null, drafts: {} };
 }

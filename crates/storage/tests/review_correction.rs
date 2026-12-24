@@ -223,3 +223,58 @@ fn a_slip_several_answers_back_is_corrected_and_the_learner_is_back_where_they_w
         .unwrap();
     assert_eq!(events, 5, "four answers and one correction");
 }
+
+#[test]
+fn going_back_says_what_the_answer_counts_as_and_stores_nothing_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let item = admission(&mut store, "one");
+    let session = start(&mut store, "s", &[item], ReviewMode::Finite { limit: 1 });
+    let session = reveal(&mut store, &session, "reveal");
+    let mut easy = response(&session, Some(AttemptQuality::Fluent));
+    easy.grades[0].easy = true;
+    let submit = ReviewCommand::Submit {
+        mutation: mutation(&session, "submit"),
+        response: easy.clone(),
+    };
+    let mut session = store.review_apply(&submit, 102).unwrap().session;
+    let kept = |session: &ReviewSession| {
+        let grades = session.encounter.as_ref().unwrap().kept.as_ref().unwrap();
+        let grades = grades.iter().map(|grade| (grade.quality, grade.easy));
+        grades.collect::<Vec<_>>()
+    };
+    let given = |quality, easy| vec![(quality, easy)];
+    let rest = easy.grades.len() - 1;
+    let mut expected = given(Some(AttemptQuality::Fluent), true);
+    expected.extend(vec![(Some(AttemptQuality::Fluent), false); rest]);
+    for (step, quality) in [Some(AttemptQuality::Struggled), None].into_iter().enumerate() {
+        let undo = ReviewCommand::Undo {
+            mutation: mutation(&session, &format!("back-{step}")),
+        };
+        session = store.review_apply(&undo, 200).unwrap().session;
+        assert_eq!(kept(&session), expected);
+        // The same after a restart, in the list, and when the command is only repeated.
+        store = ProfileStore::open(&path).unwrap();
+        assert_eq!(store.review_session(&session.id).unwrap(), session);
+        assert_eq!(store.review_sessions().unwrap()[0], session);
+        assert_eq!(store.review_apply(&undo, 201).unwrap().session, session);
+        let db = rusqlite::Connection::open(&path).unwrap();
+        let stored = "SELECT (SELECT group_concat(projection) FROM review_sessions)
+            ||(SELECT group_concat(projection) FROM review_encounters)";
+        let stored: String = db.query_row(stored, [], |r| r.get(0)).unwrap();
+        assert!(!stored.contains("kept"));
+        let correct = ReviewCommand::Correct {
+            mutation: mutation(&session, &format!("correct-{step}")),
+            response: response(&session, quality),
+        };
+        session = store.review_apply(&correct, 300).unwrap().session;
+        expected = vec![(quality, false); easy.grades.len()];
+    }
+    // An answer that was taken back counts as nothing.
+    let undo = ReviewCommand::Undo {
+        mutation: mutation(&session, "back-last"),
+    };
+    let session = store.review_apply(&undo, 400).unwrap().session;
+    assert_eq!(kept(&session), []);
+}
