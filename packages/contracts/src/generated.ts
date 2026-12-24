@@ -579,7 +579,11 @@ export type MaterialEligibility = { target: MaterialTarget, availability: Captur
 /**
  * External flashcard stores that already hold this target, whatever its local state.
  */
-externalStorage: Array<ExternalStorageRef>, };
+externalStorage: Array<ExternalStorageRef>,
+/**
+ * When the saved card is asked next. Missing until an answer has scheduled it.
+ */
+schedule?: ReviewSchedule, };
 
 export type ExternalStorageRef = { providerId: string, label: string, };
 

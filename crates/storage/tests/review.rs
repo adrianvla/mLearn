@@ -324,3 +324,25 @@ fn what_is_opened_after_the_answer_was_shown_is_no_help() {
     assert_eq!(known("before"), KnowledgeState::Known);
     assert_eq!(known("after"), KnowledgeState::Untracked);
 }
+
+#[test]
+fn a_saved_card_says_when_it_is_asked_next_once_it_was_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let item = admission(&mut store, "card");
+    let next = |store: &ProfileStore| {
+        let target = MaterialTarget {
+            package_id: "package".into(),
+            target_id: "stable".into(),
+        };
+        store.capture_eligibility(&[target]).unwrap()[0]
+            .schedule
+            .clone()
+    };
+    assert_eq!(next(&store), None);
+    let (session, _) = one_card(&mut store, &item, "card", 100);
+    let session = reveal(&mut store, &session, "card-reveal");
+    submit(&mut store, &session, "card-submit");
+    assert_eq!(next(&store), schedule(&store, &item));
+    assert_eq!(next(&store).unwrap().interval_seconds, 86_400);
+}

@@ -1,6 +1,6 @@
-use crate::{material_read::read_material, ProfileStore, StorageError};
+use crate::{ProfileStore, StorageError, material_read::read_material};
 use mlearn_core::*;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub(crate) fn session(
     db: &Connection,
@@ -27,6 +27,21 @@ pub(crate) fn schedule(
             params![material_id.0, admission.probe.id],
             |r| r.get(0),
         )
+        .optional()?;
+    json.map(|v| Ok(serde_json::from_str(&v)?)).transpose()
+}
+
+/// The schedule of the question of a saved card that comes first.
+pub(crate) fn next_schedule(
+    db: &Connection,
+    material: &str,
+) -> Result<Option<ReviewSchedule>, StorageError> {
+    let json: Option<String> = db
+        .prepare_cached(
+            "SELECT document FROM review_schedules WHERE material_id=?1
+             ORDER BY json_extract(document,'$.dueAt'),probe_id LIMIT 1",
+        )?
+        .query_row([material], |r| r.get(0))
         .optional()?;
     json.map(|v| Ok(serde_json::from_str(&v)?)).transpose()
 }

@@ -141,6 +141,10 @@ pub struct MaterialEligibility {
     /// External flashcard stores that already hold this target, whatever its local state.
     #[serde(default)]
     pub external_storage: Vec<ExternalStorageRef>,
+    /// When the saved card is asked next. Missing until an answer has scheduled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub schedule: Option<crate::ReviewSchedule>,
 }
 
 /// A connected external storage provider holding a target. Providers are data, not

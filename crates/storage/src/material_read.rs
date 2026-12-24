@@ -1,9 +1,9 @@
-use crate::{material_media::read_media, material_validation::bounded, ProfileStore, StorageError};
+use crate::{ProfileStore, StorageError, material_media::read_media, material_validation::bounded};
 use mlearn_core::{
     CaptureAvailability, Material, MaterialContent, MaterialEligibility, MaterialId, MaterialPage,
     MaterialQuery, MaterialTarget,
 };
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub(crate) fn read_material(db: &Connection, id: &MaterialId) -> Result<Material, StorageError> {
     let row: Option<(u32, bool, String)> = db
@@ -66,6 +66,10 @@ pub(crate) fn eligibility(
             .collect(),
         None => Vec::new(),
     };
+    let schedule = match &existing {
+        Some(id) => crate::review_read::next_schedule(db, id)?,
+        None => None,
+    };
     let availability = match existing {
         Some(id) => CaptureAvailability::Existing {
             material_id: MaterialId(id),
@@ -83,6 +87,7 @@ pub(crate) fn eligibility(
         target: target.clone(),
         availability,
         external_storage,
+        schedule,
     })
 }
 
