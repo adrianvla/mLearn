@@ -3,6 +3,11 @@ import fs from 'fs';
 import path from 'path';
 import { createTempDir, type TempDir } from '../../../test/helpers/tempDir';
 
+// Voice is left out on Intel Macs; these tests are about the computers that have it.
+vi.hoisted(() => {
+  if (process.platform === 'darwin') Object.defineProperty(process, 'arch', { value: 'arm64' });
+});
+
 const mockSpawn = vi.fn();
 let tempDir: TempDir;
 

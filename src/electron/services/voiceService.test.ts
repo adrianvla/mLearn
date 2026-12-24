@@ -4,6 +4,11 @@ import { createTempDir } from '../../../test/helpers/tempDir';
 import type { TempDir } from '../../../test/helpers/tempDir';
 import type { VoiceModelStatus } from '../../shared/types';
 
+// Voice is left out on Intel Macs; these tests are about the computers that have it.
+vi.hoisted(() => {
+  if (process.platform === 'darwin') Object.defineProperty(process, 'arch', { value: 'arm64' });
+});
+
 const handleHandlers = new Map<string, (...args: unknown[]) => unknown>();
 const onHandlers = new Map<string, (...args: unknown[]) => void>();
 

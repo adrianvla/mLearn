@@ -5,6 +5,11 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 
+// Voice is left out on Intel Macs; these tests are about the computers that have it.
+vi.hoisted(() => {
+  if (process.platform === 'darwin') Object.defineProperty(process, 'arch', { value: 'arm64' });
+});
+
 const mockIpcListeners = new Map<string, ((...args: unknown[]) => void)[]>();
 
 vi.mock('electron', () => ({
