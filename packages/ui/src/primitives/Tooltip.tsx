@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useId, useRef, useState, type PropsWithChildren, type RefObject } from 'react';
-import { View, useWindowDimensions, type PointerEvent } from 'react-native';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type PropsWithChildren, type RefObject } from 'react';
+import { View, useWindowDimensions, type PointerEvent, type Text as NativeText } from 'react-native';
 import { Portal, PortalHost } from '@rn-primitives/portal';
 import { StyleSheet } from 'react-native-unistyles';
 import { surface } from './Surface';
 import { Text } from './Text';
 
 type Bounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+/** Where a hint may go: beside its control, inside `area` (the window when null), around what is kept clear. */
+type Surroundings = { readonly control: Bounds; readonly area: Bounds | null; readonly kept: readonly (Bounds & Pick<Kept, 'free'>)[] };
 // Long enough that passing over a toolbar does not flash hints; the delay is the behavior.
 const hoverDelay = 500;
 // A touch has no pointer to leave the control: its reason stays long enough to read, then goes.
@@ -13,14 +15,37 @@ const touchDuration = 4000;
 // One hint shows at a time: opening another closes it, since a touch elsewhere never leaves the first control.
 let closeShown = () => {};
 
-const HintHost = createContext<string | undefined>(undefined);
+/** What a hint leaves free, the most important first: `always` the way out of a failure and the line being looked up,
+ * then a panel's `header` with its headword and Close, last a `sentence` the hint only repeats. */
+const weight = { always: 1000, header: 30, sentence: 1 } as const;
+export type Kept = { readonly target: RefObject<View | NativeText | null>; readonly free: keyof typeof weight };
+type Layer = { readonly host?: string; readonly within?: RefObject<View | null>; readonly footer: number; readonly kept: Set<Kept> };
+const HintLayerContext = createContext<Layer>({ footer: 0, kept: new Set() });
 
 /** A dialog or the Inspector mounts above the app root, where hints are drawn otherwise: it wraps its content in
- * this layer, inside its full-window overlay, so hints of the controls in it show over it. */
-export function HintLayer({ children }: PropsWithChildren) {
+ * this layer, inside its full-window overlay, so hints of the controls in it show over it. A panel beside a source
+ * passes itself as `within`: its hints stay in it, above its footer, so they never reach the source. */
+export function HintLayer({ within, footer = 0, kept, children }: PropsWithChildren<{
+  readonly within?: RefObject<View | null>; readonly footer?: number; readonly kept?: readonly Kept[] }>) {
   const host = useId();
-  return <HintHost.Provider value={host}>{children}<PortalHost name={host} /></HintHost.Provider>;
+  const layer = useMemo<Layer>(() => ({ host, within, footer, kept: new Set(kept) }), [host, within, footer, kept]);
+  return <HintLayerContext.Provider value={layer}>{children}<PortalHost name={host} /></HintLayerContext.Provider>;
 }
+
+/** Keeps an element clear of the hints of its layer. */
+export function useKeptFromHints(target: Kept['target'], free: Kept['free']) {
+  const { kept } = useContext(HintLayerContext);
+  useEffect(() => {
+    const entry = { target, free };
+    kept.add(entry);
+    return () => { kept.delete(entry); };
+  }, [kept, target, free]);
+}
+
+const measured = (target: Kept['target']) => new Promise<Bounds | null>(resolve => {
+  if (target.current) target.current.measureInWindow((x, y, width, height) => resolve({ x, y, width, height }));
+  else resolve(null);
+});
 
 /** The one hint owner: names a control under a mouse pointer and, when the control is
  * unavailable, says why, to a touch as well. Screen readers get the same text through the
@@ -28,13 +53,15 @@ export function HintLayer({ children }: PropsWithChildren) {
  */
 export function useTooltip(target: RefObject<View | null>, title: string | undefined, detail?: string) {
   const id = useId();
-  const host = useContext(HintHost);
-  const [anchor, setAnchor] = useState<Bounds | null>(null);
+  const layer = useContext(HintLayerContext);
+  const [surroundings, setSurroundings] = useState<Surroundings | null>(null);
+  const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hide = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    setAnchor(null);
+    request.current += 1;
+    setSurroundings(null);
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => { if (!title) hide(); }, [title]);
@@ -42,7 +69,14 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
   const show = () => {
     closeShown();
     closeShown = hide;
-    target.current?.measureInWindow((x, y, width, height) => setAnchor({ x, y, width, height }));
+    const ticket = ++request.current;
+    const entries = [...layer.kept];
+    void Promise.all([measured(target), layer.within ? measured(layer.within) : null,
+      ...entries.map(entry => measured(entry.target))]).then(([control, area, ...boxes]) => {
+      if (!control || ticket !== request.current) return;
+      setSurroundings({ control, area: area && { ...area, height: area.height - layer.footer },
+        kept: boxes.flatMap((box, index) => box && box.width && box.height ? [{ ...box, free: entries[index].free }] : []) });
+    });
   };
   return {
     handlers: {
@@ -62,18 +96,40 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
         timer.current = setTimeout(hide, touchDuration);
       },
     },
-    tooltip: anchor ? <Portal name={`tooltip${id}`} hostName={host}><Bubble title={title} detail={detail} anchor={anchor} /></Portal> : null,
+    tooltip: surroundings ? <Portal name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} surroundings={surroundings} /></Portal> : null,
   };
 }
 
-function Bubble({ title, detail, anchor }: { readonly title: string; readonly detail?: string; readonly anchor: Bounds }) {
+const gap = 6;
+const margin = 8;
+const grown = (box: Bounds, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by });
+const shared = (a: Bounds, b: Bounds) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x))
+  * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+
+/** The place nearest to the control, below it first, that covers neither the control nor what is kept clear. Where
+ * no place is free of everything, the least important gives way first, and a tight fit beats covering. */
+function place(size: { readonly width: number; readonly height: number }, { control, area, kept }: Surroundings,
+  window: { readonly width: number; readonly height: number }) {
+  const { x, y, width, height } = area ?? { x: 0, y: 0, ...window };
+  const within = (value: number, from: number, to: number) => Math.max(from, Math.min(value, to));
+  const beside = (start: number, end: number, length: number) => [gap, 0].flatMap(space => [end + space, start - length - space]);
+  const tops = [control.y + control.height + gap, control.y - gap - size.height,
+    ...kept.flatMap(box => beside(box.y, box.y + box.height, size.height))];
+  const lefts = [control.x + control.width / 2 - size.width / 2, ...kept.flatMap(box => beside(box.x, box.x + box.width, size.width))];
+  const cost = (box: Bounds) => shared(box, control) * weight.always
+    + kept.reduce((sum, other) => sum + shared(box, other) * weight[other.free]
+      + (other.free === 'sentence' ? 0 : shared(box, grown(other, gap))), 0);
+  const distance = (box: Bounds) => Math.hypot(box.x + box.width / 2 - control.x - control.width / 2,
+    box.y + box.height / 2 - control.y - control.height / 2);
+  return tops.flatMap(top => lefts.map(left => ({ ...size,
+    x: within(left, x + margin, x + width - size.width - margin), y: within(top, y + margin, y + height - size.height - margin) })))
+    .reduce((best, next) => (cost(next) - cost(best) || distance(next) - distance(best)) < 0 ? next : best);
+}
+
+function Bubble({ title, detail, surroundings }: { readonly title: string; readonly detail?: string; readonly surroundings: Surroundings }) {
   const window = useWindowDimensions();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const gap = 6;
-  const margin = 8;
-  const left = size ? Math.max(margin, Math.min(window.width - size.width - margin, anchor.x + anchor.width / 2 - size.width / 2)) : anchor.x;
-  const below = anchor.y + anchor.height + gap;
-  const top = size && below + size.height > window.height - margin ? Math.max(margin, anchor.y - gap - size.height) : below;
+  const { x: left, y: top } = size ? place(size, surroundings, window) : surroundings.control;
   return <View pointerEvents="none" aria-hidden testID="tooltip" style={[styles.bubble, { left, top, opacity: size ? 1 : 0 }]}
     onLayout={event => {
       const { width, height } = event.nativeEvent.layout;

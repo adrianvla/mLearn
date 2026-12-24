@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { View, type Text as NativeText } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from './Button';
 import { Text } from './primitives/Text';
+import { useKeptFromHints } from './primitives/Tooltip';
 
 export interface FailureNoticeProps {
   /** One plain sentence naming what did not happen. */
@@ -19,9 +20,13 @@ export interface FailureNoticeProps {
 
 export function FailureNotice({ message, detail, tone = 'content', size = 'default', children, testID }: FailureNoticeProps) {
   const [open, setOpen] = useState(false);
+  const sentence = useRef<NativeText>(null);
+  const recovery = useRef<View>(null);
+  useKeptFromHints(sentence, 'sentence');
+  useKeptFromHints(recovery, 'always');
   return <View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
-    <Text tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
-    {children || detail ? <View style={styles.actions}>
+    <Text ref={sentence} tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
+    {children || detail ? <View ref={recovery} style={styles.actions}>
       {children}
       {detail ? <Button label="Details" variant="disclosure" size="compact" surface={tone} iconPosition="leading"
         icon={open ? 'chevronDown' : 'chevronRight'} accessibilityState={{ expanded: open }}
@@ -34,5 +39,6 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.compact, minWidth: 0 },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
+  // As wide as its buttons: what lies beside them is free for a hint.
+  actions: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
 }));

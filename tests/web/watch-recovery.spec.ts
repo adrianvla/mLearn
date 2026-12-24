@@ -220,20 +220,21 @@ test.describe('Watch recovery and real-time inspection', () => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(20_000);
     const { sourceId } = await watched(page, nativeCore, directory);
-    const inspector = await failedLookup(page, sourceId);
-    const actions = ['Known', 'Flashcard', 'Explain', 'More actions'].map(name => inspector.getByRole('button', { name, exact: true }));
-    const places = await Promise.all(actions.map(async action => (await action.boundingBox())?.x ?? NaN));
-    expect(places).toEqual([...places].sort((left, right) => left - right));
-    for (const name of ['Known', 'Flashcard', 'Inspect']) {
-      const control = inspector.getByRole('button', { name, exact: true });
-      await expect(control).toBeDisabled();
-      const box = await control.boundingBox();
-      if (!box) throw new Error(`${name} is not laid out`);
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await expect(page.getByTestId('tooltip')).toHaveText(`${name}This entry couldn’t be looked up.`);
-      await expect.poll(() => onTop(page.getByTestId('tooltip')), `${name}: the reason is visible`).toBe(true);
-      await page.mouse.move(2, 2);
-      await expect(page.getByTestId('tooltip')).toHaveCount(0);
+    const inspector = page.getByTestId('inspector-panel');
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await failedLookup(page, sourceId);
+      const actions = ['Known', 'Flashcard', 'Explain', 'More actions'].map(name => inspector.getByRole('button', { name, exact: true }));
+      const places = await Promise.all(actions.map(async action => (await action.boundingBox())?.x ?? NaN));
+      expect(places).toEqual([...places].sort((left, right) => left - right));
+      for (const name of ['Known', 'Flashcard', 'Inspect']) {
+        const control = inspector.getByRole('button', { name, exact: true });
+        await expect(control).toBeDisabled();
+        await control.hover();
+        await expectReason(page, name);
+        await page.mouse.move(2, 2);
+        await expect(page.getByTestId('tooltip')).toHaveCount(0);
+      }
     }
     await page.unrouteAll({ behavior: 'wait' });
     await attachNativeCore(page, nativeCore);
@@ -250,12 +251,11 @@ test.describe('Watch recovery and real-time inspection', () => {
       const { sourceId } = await watched(page, nativeCore, directory);
       await page.setViewportSize({ width: 390, height: 844 });
       const inspector = await failedLookup(page, sourceId);
-      for (const name of ['Flashcard', 'Inspect']) {
+      for (const name of ['Known', 'Flashcard', 'Inspect']) {
         const box = await inspector.getByRole('button', { name, exact: true }).boundingBox();
         if (!box) throw new Error(`${name} is not laid out`);
         await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-        await expect(page.getByTestId('tooltip')).toHaveText(`${name}This entry couldn’t be looked up.`);
-        await expect.poll(() => onTop(page.getByTestId('tooltip')), `${name}: the reason is visible`).toBe(true);
+        await expectReason(page, name);
       }
     });
   });
@@ -267,6 +267,28 @@ const onTop = (hint: Locator) => hint.evaluate(node => {
   const { x, y, width, height } = node.getBoundingClientRect();
   return [0.1, 0.5, 0.9].every(part => node.contains(document.elementFromPoint(x + width * part, y + height / 2)));
 });
+
+/** The reason shows on top, and leaves free the line that is looked up and the way out of the failure. */
+async function expectReason(page: Page, name: string) {
+  const hint = page.getByTestId('tooltip');
+  await expect(hint).toHaveText(`${name}This entry couldn’t be looked up.`);
+  await expect.poll(() => onTop(hint), `${name}: the reason is visible`).toBe(true);
+  const inspector = page.getByTestId('inspector-panel');
+  const covered = async () => {
+    const box = await hint.boundingBox();
+    if (!box) return ['the hint is not laid out'];
+    const kept = { subtitle: page.getByTestId('subtitle-window'), 'source line in the panel': inspector.getByText('cat dog book house', { exact: true }),
+      'Retry lookup': inspector.getByRole('button', { name: 'Retry lookup', exact: true }) };
+    const names: string[] = [];
+    for (const [label, target] of Object.entries(kept)) {
+      const other = await target.count() ? await target.boundingBox() : null;
+      if (other && box.x < other.x + other.width && other.x < box.x + box.width
+        && box.y < other.y + other.height && other.y < box.y + box.height) names.push(label);
+    }
+    return names;
+  };
+  await expect.poll(covered, `${name} at ${page.viewportSize()?.width}: what its reason covers`).toEqual([]);
+}
 
 async function failedLookup(page: Page, sourceId: string) {
   await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);

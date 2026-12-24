@@ -10,7 +10,7 @@ import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
 import { fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
-import { HintLayer } from './primitives/Tooltip';
+import { HintLayer, type Kept } from './primitives/Tooltip';
 import { useFormFactor } from './primitives/FormFactor';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
@@ -53,7 +53,12 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const titleTarget = useRef<NativeText>(null);
     // The slot re-attaches this ref on every commit; setting state only on a change keeps a native panel from re-rendering itself forever.
     const portalNode = useRef<HTMLElement | null>(null);
+    const panel = useRef<View>(null);
+    const header = useRef<View>(null);
+    const sourceLine = useRef<NativeText>(null);
+    const [kept] = useState<readonly Kept[]>([{ target: sourceLine, free: 'always' }, { target: header, free: 'header' }]);
     const contentRef = useCallback((node: View | null) => {
+        panel.current = node;
         const next = Platform.OS === 'web' && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement ? node : null;
         if (portalNode.current === next) return;
         portalNode.current = next;
@@ -124,7 +129,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <HintLayer><Primitive.Content asChild onOpenAutoFocus={event => {
+                        <HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
                         }} onEscapeKeyDown={event => {
                             if (popover && onPopoverClose) {
@@ -159,7 +164,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                             ]}>
                                 <BackdropLayer style={styles.material(anchored ? 'dense' : 'opaque', drawer)} />
                                 {drawer ? <SheetGrabber expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
-                                <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
+                                <View ref={header} style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
                                                 <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={2} variant="inspectionTitle" tone="media">{title}</Text>
@@ -183,7 +188,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
                                         setBodyExtent({ viewport: layoutMeasurement.height, content: contentSize.height, offset: contentOffset.y });
                                     }}>
-                                    {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
+                                    {(!(anchored || trayBelow || trayAbove) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
                                 {moreBelow ? <BackdropLayer testID="inspector-more-below" style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
