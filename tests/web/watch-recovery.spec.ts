@@ -184,6 +184,37 @@ test.describe('Watch recovery and real-time inspection', () => {
     expect(subtitleAfter).toEqual(subtitleBefore);
   });
 
+  // Critic r3 Watch: one outage gave four sentences, and two of them pushed the picture down.
+  test('a runtime lost while seeking shows one notice, leaves the picture in place and recovers @watch @inspector', async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(20_000);
+    const { sourceId } = await watched(page, nativeCore, directory);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    await page.getByTestId('subtitle-window').getByText('cat', { exact: true }).click();
+    await expect(page.getByTestId('inspector-panel').getByRole('button', { name: 'Capture cat', exact: true })).toBeVisible();
+    const player = page.getByLabel('Local video player', { exact: true });
+    await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.duration > 0)).toBe(true);
+    const before = await player.boundingBox();
+    const offline = (route: Route) => route.abort('internetdisconnected');
+    await page.route('**/invoke', offline);
+    const lost = ['source_window', 'begin_bounded_read', 'save_position', 'snapshot'].map(type =>
+      page.waitForEvent('requestfailed', request => request.postData()?.includes(type) ?? false));
+    await player.evaluate((video: HTMLVideoElement) => { video.currentTime = 5; });
+    await Promise.all(lost);
+    // An open Inspector hides the page behind it from the accessibility tree, so the notices are read from the DOM.
+    const notices = page.locator('[role="alert"]');
+    await expect(notices).toHaveText(['Subtitles for this moment couldn’t be loaded.']);
+    expect(await player.boundingBox()).toEqual(before);
+    await page.unroute('**/invoke', offline);
+    await page.keyboard.press('Escape');
+    const saved = page.waitForResponse(response => response.request().postData()?.includes('save_position') ?? false);
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    expect((await saved).ok()).toBe(true);
+    await expect(notices).toHaveCount(0);
+    await expect(page.getByTestId('subtitle-window').getByRole('button', { name: /^cat/ })).toBeVisible();
+  });
+
   // Critic r3 Watch: the footer lost Flashcard after a failed lookup, and Inspect was off without a reason.
   test('a failed lookup keeps the footer whole and says why its actions are off @watch @inspector', async ({ page, nativeCore }) => {
     test.setTimeout(120_000);

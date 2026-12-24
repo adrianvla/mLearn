@@ -123,6 +123,8 @@ function WatchWorkspace() {
     selectedSource.current = returnedSelection;
     const [error, setError] = useState<(Failure & { readonly subtitles?: true }) | null>(null);
     const [analysisError, setAnalysisError] = useState<Failure | null>(null);
+    const [momentError, setMomentError] = useState<Failure | null>(null);
+    const [momentReload, setMomentReload] = useState(0);
     const [analysisPending, setAnalysisPending] = useState(false);
     const analysisStarted = useRef(0);
     useLayoutEffect(() => {
@@ -233,7 +235,8 @@ function WatchWorkspace() {
         void host.client.snapshot().then(snapshot => {
             if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
         }).catch((cause: unknown) => {
-            if (active) setPlaybackError(failure(cause, 'Playback settings couldn’t be loaded.'));
+            // Read only to explain a failed analysis, whose own notice already offers Retry.
+            if (active && playbackOpen) setPlaybackError(failure(cause, 'Playback settings couldn’t be loaded.'));
         });
         return () => { active = false; };
     }, [host, playbackOpen, analysisError]);
@@ -250,6 +253,7 @@ function WatchWorkspace() {
         setUpdating(false);
         setWindow(previous => previous?.source.id === id ? previous : null);
         setBatch(null);
+        setMomentError(null);
         setInspection(null);
         setReturnedSelection(null);
         setTranscriptOpen(false);
@@ -356,14 +360,16 @@ function WatchWorkspace() {
         void host.client.sourceWindow(id, latest.current.position).then(w => {
             if (active && current?.isCurrent() && w.source.id === source.id &&
                 w.source.subtitleRevision === source.subtitleRevision &&
-                w.source.packageId === source.packageId && w.source.packageVersion === source.packageVersion)
+                w.source.packageId === source.packageId && w.source.packageVersion === source.packageVersion) {
                 setWindow(w);
+                setMomentError(null);
+            }
         }).catch(e => {
             if (active && current?.isCurrent() && e.code !== 'cancelled')
-                setError(failure(e, 'Subtitles for this moment couldn’t be loaded.'));
+                setMomentError(failure(e, 'Subtitles for this moment couldn’t be loaded.'));
         });
         return () => { active = false; };
-    }, [host, id, ready, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey, sourceReload, sourceCovered]);
+    }, [host, id, ready, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey, sourceReload, momentReload, sourceCovered]);
     useEffect(() => {
         if (!host.available || !ready || !window || !subtitleRevision || sourceCovered)
             return;
@@ -386,7 +392,7 @@ function WatchWorkspace() {
             }
         }).finally(() => { if (active) setAnalysisPending(false); });
         return () => { active = false; setAnalysisPending(false); };
-    }, [host, id, ready, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey, analysisReload, sourceReload, sourceCovered]);
+    }, [host, id, ready, subtitleRevision, subtitleOffset, packageId, packageVersion, bucket, cueKey, analysisReload, sourceReload, momentReload, sourceCovered]);
     async function persist(positionMs = latest.current.position, durationMs = latest.current.duration) {
         if (!host.available || !Number.isFinite(durationMs) || durationMs <= 0)
             return;
@@ -402,6 +408,13 @@ function WatchWorkspace() {
                 setSaveError(failure(e, 'Your place in this video wasn’t saved.'));
             throw e;
         }
+    }
+    function retryMoment() {
+        setMomentError(null);
+        setAnalysisError(null);
+        setSaveError(null);
+        setMomentReload(value => value + 1);
+        if (saveFailed.current) void persist().catch(() => {});
     }
     function progress(positionMs: number, durationMs: number, checkpoint: boolean) {
         if (activeSource.current !== id || !session.current?.isCurrent())
@@ -855,7 +868,7 @@ function WatchWorkspace() {
         onHide={() => setTogetherShown(false)} onOpenCopy={() => router.push({ pathname: '/watch' })}
         onGoTo={sourceId => router.replace({ pathname: '/watch', params: { id: sourceId } })} /> : null;
     const overlayInset = showLiveWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
-    // Each failure offers what can fix it, and sits in the top bar above the picture, never over it.
+    // A video or package that needs replacing is a notice in the top bar, above the picture.
     const reselectVideo = () => {
         const packageId = window?.source.packageId ?? recorded?.packageId;
         router.replace({ pathname: '/watch', params: packageId ? { packageId } : {} });
@@ -876,12 +889,13 @@ function WatchWorkspace() {
             <Button label="Use installed language version" variant="secondary" disabled={busy}
                 onPress={() => void changeSource(client => client.setSourceLanguage(id, window.source.packageId), true)} />
             <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
-        </FailureNotice>
-        : <FailureNotice tone="media" message={analysisError.message} detail={analysisError.detail}>
-            <Button label="Retry" accessibilityLabel="Retry analysis" variant="secondary" onPress={() => setAnalysisReload(v => v + 1)} />
-        </FailureNotice>;
+        </FailureNotice> : null;
+    // One outage fails every read and save of the moment at once: the first failure speaks for all of them, its Retry
+    // repeats them all, and it floats with the playback status so the picture and subtitle never move.
+    const readError = momentError ?? (analysisNotice ? null : analysisError);
+    const momentFailure = readError ?? saveError;
     const toolbarNotices = !!window && !!error || !!subtitleError || !!analysisNotice;
-    const statusShown = !window?.source.subtitlePath || (analysisPending && !batch && !sourceCovered) || !!saveError;
+    const statusShown = !window?.source.subtitlePath || (analysisPending && !batch && !sourceCovered) || !!momentFailure;
     return (
         <TextColoringScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
@@ -984,9 +998,8 @@ function WatchWorkspace() {
                     style={[styles.status, { top: insets.top + toolbarHeight + 8 + overlayInset }, statusShown ? styles.feedback : null]}>
                     {!window.source.subtitlePath ? <Text tone="media">No subtitles</Text> : null}
                     {analysisPending && !batch && !sourceCovered ? <Text tone="media" accessibilityLiveRegion="polite">Analyzing subtitles…</Text> : null}
-                    {/* Saving fails mid-session: the notice floats with the other playback status so the picture and subtitle never move. */}
-                    {saveError ? <FailureNotice tone="media" message={saveError.message} detail={saveError.detail}>
-                        <Button label="Retry" accessibilityLabel="Retry saving position" variant="secondary" onPress={() => void persist().catch(() => {})} />
+                    {momentFailure ? <FailureNotice tone="media" message={momentFailure.message} detail={momentFailure.detail}>
+                        <Button label="Retry" accessibilityLabel={readError ? undefined : 'Retry saving position'} variant="secondary" onPress={retryMoment} />
                     </FailureNotice> : null}
                 </View>
                 {!transcriptOpen ? inspector : null}
