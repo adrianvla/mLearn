@@ -127,13 +127,14 @@ test('Word Sync preserves actual calibrated responses through restart and Undo @
     await expect(page.getByTestId('review-answer')).toBeVisible();
     await page.getByRole('button', { name: 'Worked out', exact: true }).click();
     const workedOutCorrection = correctionCommitted();
-    await page.getByRole('button', { name: /^(All )?Missed$/ }).click();
+    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await workedOutCorrection;
     await expect(page.getByTestId('review-answer')).toHaveCount(0);
-    // An answer that was worked out is no clear evidence, so the state rests on the learner's word again.
+    // A right answer that was worked out is no clear evidence, so the state rests on the learner's word again.
     const workedOut = await after();
     expect(workedOut.state).toBe('known');
-    expect(workedOut.answer).toMatchObject({ undone: false, corrected: true, now: false, what: { worked: true } });
+    expect(workedOut.answer).toMatchObject({ undone: false, corrected: true, now: false,
+      what: { got: 'right', judge: 'self', worked: true } });
     expect(workedOut.said?.now).toBe(true);
     // It was still answered without help, so Word Sync has measured the word and does not offer it again.
     expect(await client.calibrationCandidates(query)).toEqual([]);
