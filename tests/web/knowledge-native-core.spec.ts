@@ -109,7 +109,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const capability = await colouringAbility(client, packageId);
     await expect(page.getByText(`${first.page.count.toLocaleString('en-US')} entries`, { exact: true })).toBeVisible();
     for (const entry of entries) {
-      const status = entry.main[capability.id] ? 'untracked' : 'unavailable';
+      const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
@@ -149,7 +149,7 @@ test('bounded Knowledge browsing captures source-free Material and preserves cla
     const next = second.page.items.flatMap(item => item.kind === 'target' ? [item.target] : []);
     expect(new Set([...entries, ...next].map(entry => entry.summary.targetId)).size).toBe(48);
     for (const entry of next) {
-      const status = entry.main[capability.id] ? 'untracked' : 'unavailable';
+      const status = Object.keys(entry.main).length ? 'untracked' : 'unavailable';
       await expect(page.getByTestId(`knowledge-target-${entry.summary.targetId}`)
         .getByRole('button', { name: `${entry.summary.title}: ${status}`, exact: true })).toBeAttached();
     }
