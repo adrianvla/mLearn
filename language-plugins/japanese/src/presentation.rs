@@ -315,10 +315,12 @@ pub(super) fn token(
         // Sudachi can retain kana even when JMdict has an equivalent written
         // form. Only admitted lexical alternatives and their restricted pairs
         // establish that join; matching a reading alone across words does not.
-        for entry in entries
+        // The first of them is the entry the word is shown as; a level or melody of another word
+        // read the same way is not this word's.
+        let shown = entries
             .iter()
-            .filter(|entry| hiragana(&entry.reading) == reading)
-        {
+            .find(|entry| hiragana(&entry.reading) == reading);
+        for entry in shown {
             let others = entry.spelled.iter().filter(|form| *form != written);
             forms.extend(others.cloned());
         }
@@ -353,8 +355,8 @@ pub(super) fn token(
     Ok(value)
 }
 
-/// The melodies and levels of a reading, of the usual spelling first. A spelling that was met can
-/// have none of its own, such as つまり for 詰まり.
+/// The melodies and levels of a reading, of the usual spelling first. A spelling can have none of
+/// its own, such as つまり for 詰まり or いる for 居る: then the entry's other spellings with this reading tell.
 fn supplemental(
     title: &Title,
     entry: &DictionaryEntry,
@@ -364,12 +366,12 @@ fn supplemental(
     let mut forms = vec![title.usual.as_str()];
     if title.form != title.usual {
         forms.push(&title.form);
-        let same = entry
-            .variants
-            .iter()
-            .map(|variant| variant.written.as_str());
-        forms.extend(same.filter(|form| *form != title.usual && *form != title.form));
     }
+    let same = entry
+        .variants
+        .iter()
+        .map(|variant| variant.written.as_str());
+    forms.extend(same.filter(|form| *form != title.usual && *form != title.form));
     let mut out = Supplemental::default();
     for form in forms {
         let is_read_so = |variant: &super::DictionaryVariant| {
@@ -739,5 +741,68 @@ mod tests {
         assert_eq!(value["readings"], json!([]));
         assert_eq!(value["contours"].as_array().unwrap().len(), 1);
         assert_eq!(value["contours"][0]["reading"], "つまり");
+    }
+    #[test]
+    fn a_kana_word_shows_the_level_and_melody_of_its_first_entry_only() {
+        let token = Token {
+            start: 0,
+            end: 6,
+            surface: "いる".into(),
+            display_text: None,
+            lemma: "いる".into(),
+            normalized: "居る".into(),
+            reading: "イル".into(),
+            pos: ["動詞", "非自立可能", "*", "*", "*"]
+                .map(String::from)
+                .to_vec(),
+            oov: false,
+        };
+        let found = |id: &str, spelled: &str| FoundEntry {
+            id: id.into(),
+            reading: "いる".into(),
+            spelled: vec![spelled.into()],
+            has_form: true,
+            classes: Vec::new(),
+        };
+        let entries = [found("jmdict:1", "居る"), found("jmdict:2", "射る")];
+        let value = super::token(&token, &entries, &|requested| {
+            Ok(if requested == key("居る", "いる") {
+                Some(Rc::new(json!({"accent":[{"drop":0,"pos":[]}],"jlpt":[5]})))
+            } else if requested == key("射る", "いる") {
+                Some(Rc::new(json!({"accent":[{"drop":1,"pos":[]}],"jlpt":[1]})))
+            } else {
+                None
+            })
+        })
+        .unwrap()
+        .unwrap();
+        let labels = value["labels"].as_array().unwrap().iter();
+        assert_eq!(
+            labels.map(|label| &label["label"]).collect::<Vec<_>>(),
+            ["JLPT N5"]
+        );
+        assert_eq!(value["contours"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn an_entry_usually_in_kana_has_the_level_and_melody_of_its_own_other_spelling() {
+        let source = json!({"targetId": "jmdict:1", "headword": "居る", "senses": [],
+            "variants": [{"written": "居る", "reading": "いる"}, {"written": "いる", "reading": "いる"},
+                {"written": "居る", "reading": "おる"}]});
+        let title = Title {
+            form: "いる".into(),
+            usual: "いる".into(),
+            class: None,
+            sounds: BTreeSet::new(),
+        };
+        let source = DictionaryEntry::deserialize(&source).unwrap();
+        let value = entry(&title, &source, &|requested| {
+            Ok((requested == key("居る", "いる"))
+                .then(|| Rc::new(json!({"accent":[{"drop":0,"pos":[]}],"jlpt":[5]}))))
+        })
+        .unwrap()
+        .0
+        .unwrap();
+        assert_eq!(value["labels"][0]["label"], "JLPT N5");
+        assert_eq!(value["contours"].as_array().unwrap().len(), 1);
     }
 }
