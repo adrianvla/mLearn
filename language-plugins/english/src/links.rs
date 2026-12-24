@@ -141,6 +141,17 @@ struct Meaning {
 }
 
 /// The most frequent meanings, after the ones that were just met, and whether there are more.
+/// Whether this release still has the word. A name of another kind is left to `inspect`.
+pub(super) fn exists(
+    item: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<bool, String> {
+    match item.as_str().strip_prefix(WORD) {
+        Some(word) => Ok(lookup(&format!("lemma/{word}"))?.is_some()),
+        None => Ok(true),
+    }
+}
+
 fn meanings(
     word: &str,
     seen: &[Dot],

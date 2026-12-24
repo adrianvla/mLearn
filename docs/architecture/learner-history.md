@@ -123,7 +123,7 @@ old link keeps its state, and each half is Untracked until the learner meets it.
 never changes its meaning and is never used again.
 
 A question on a saved item without a dictionary entry gets a link named after that item.
-Its definition holds no text, so that erasing the item leaves nothing behind.
+Its definition holds only the name of the item, so that erasing the item leaves nothing behind.
 
 ## Tables
 

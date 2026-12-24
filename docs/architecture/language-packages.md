@@ -42,7 +42,8 @@ What a package has to keep to:
 - **One link is one ability.** Reading a word, hearing it, its melody and writing it are separate links, and so is each spelling and each meaning.
 - **A list entry names its main links without explaining them.** It leaves `links` empty, except for a link with an older name, which the app has to learn. The full entry explains all of them.
 - **A list says what cannot be asked.** `listed.unasked` names the abilities that `ask` would leave out, for example when a word stands in its own meaning. Word Sync, assessments and practice from a list pass over them. The helper `unasked` uses the same rule as `ask`.
-- **A question explains its links.** `links` gives each link it asks about in the words of the package, also when the card shows the learner's own. The app keeps them with the answer.
+- **A question explains its links.** `links` gives each link it asks about in the words of the package, also when the card shows the learner's own. The app keeps them with the answer and never erases them, so for the learner's own card they hold only its name (`without_text`).
+- **A word may be gone in the next release.** A saved card about it is then asked as the learner's own.
 - **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.
 - Names, level scales, readings and labels come from the package, so the app itself uses neutral names, for example "level marks".
 - Unknown namespaced fields are preserved through storage and export but carry no authority.

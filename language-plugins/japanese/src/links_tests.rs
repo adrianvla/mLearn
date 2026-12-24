@@ -59,7 +59,7 @@ fn met(seen: &[&str]) -> Item {
         total: None,
     };
     description().check().unwrap();
-    page.check(&description()).unwrap();
+    page.check(&description(), false).unwrap();
     page.items.into_iter().next().unwrap()
 }
 

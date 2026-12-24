@@ -96,7 +96,7 @@ fn report(what: &str, mut times: Vec<f64>) {
     times.sort_by(f64::total_cmp);
     let at = |share: f64| times[((times.len() - 1) as f64 * share) as usize];
     println!(
-        "{what}: {} saves, half under {:.1} ms, 99% under {:.1} ms, slowest {:.1} ms",
+        "{what}: {} times, half under {:.1} ms, 99% under {:.1} ms, slowest {:.1} ms",
         times.len(),
         at(0.5),
         at(0.99),
@@ -151,6 +151,14 @@ fn main() {
 
     let since = Instant::now();
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+    let meaning = format!("{ENGLISH}:meaning");
+    let ability = package::Ability {
+        id: meaning.clone(),
+        label: "Meaning".into(),
+        kind: "written".into(),
+        end: End::parse("sense").unwrap(),
+    };
+    store.keep_abilities(ENGLISH, &[ability]).unwrap();
     let begin = 1_400_000_000_000_i64;
     let mut dice = 7_u64;
     let mut roll = |below: usize| {
@@ -176,6 +184,27 @@ fn main() {
                 LinkEnd::parse(&format!("en:other/{}>sense", roll(6_000))).unwrap(),
             ),
         };
+        let meant = Event::Def(Def {
+            pkg: ENGLISH.into(),
+            rel: "1".into(),
+            kind: "written".into(),
+            ends: ["form", "sense"]
+                .map(|end| {
+                    let shown = Shown {
+                        ch: "text".into(),
+                        v: "a word".into(),
+                        span: None,
+                    };
+                    let meaning = EndMeaning {
+                        dot: Dot::parse(&format!("{}/{end}", on.link)).unwrap(),
+                        shown: vec![shown],
+                    };
+                    (End::parse(end).unwrap(), meaning)
+                })
+                .into(),
+            link: on.link.clone(),
+            place: None,
+        });
         let got = if roll(8) == 0 { Got::Wrong } else { Got::Right };
         let make = |stamp| {
             Event::Answer(Answer {
@@ -215,7 +244,7 @@ fn main() {
             z: 60,
         };
         store
-            .record_event(&EventId::of("seed", &[&n.to_string()]), at, &[], make)
+            .record_event(&EventId::of("seed", &[&n.to_string()]), at, &[meant], make)
             .unwrap();
     }
     drop(store);
@@ -281,5 +310,19 @@ fn main() {
     }
     report("taps", taps);
     report("meetings of 60 words", meetings);
+    for (what, ability) in [("all", None), ("one ability", Some(&meaning))] {
+        let query = json!({"scope": null, "capability": ability, "after": null});
+        let mut times = Vec::new();
+        for _ in 0..20 {
+            let since = Instant::now();
+            let page = send(&app, &json!({"type": "progress", "query": query}));
+            times.push(since.elapsed().as_secs_f64() * 1e3);
+            assert!(
+                page["page"]["attempts"].as_u64().unwrap() as usize > answers / 2,
+                "{page}"
+            );
+        }
+        report(&format!("Progress, {what}"), times);
+    }
     println!("memory at the end {} MB; heaviest link {heavy}", memory());
 }

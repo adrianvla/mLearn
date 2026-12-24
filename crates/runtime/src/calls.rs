@@ -8,7 +8,7 @@ use mlearn_core::{
         ReadPage, ReadRequest,
     },
 };
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{de::DeserializeOwned, Serialize};
 
 fn broken(refused: &Refused) -> Failure {
     Failure::Operation(format!(
@@ -41,7 +41,9 @@ impl LanguageWork {
         request: &LinksRequest,
     ) -> Result<LinksPage, Failure> {
         let page: LinksPage = self.call("links", request)?;
-        page.check(language).map_err(|refused| broken(&refused))?;
+        let in_list = matches!(request, LinksRequest::Page { .. });
+        page.check(language, in_list)
+            .map_err(|refused| broken(&refused))?;
         for item in &page.items {
             let title = item.shown.first().map_or("", |shown| &shown.v);
             let package = &self.package.manifest.id;
@@ -64,7 +66,8 @@ impl LanguageWork {
 
     pub(super) fn ask(&self, request: &AskRequest) -> Result<AskPage, Failure> {
         let page: AskPage = self.call("ask", request)?;
-        page.check(request).map_err(|refused| broken(&refused))?;
+        page.check(&*self.language()?, request)
+            .map_err(|refused| broken(&refused))?;
         Ok(page)
     }
 

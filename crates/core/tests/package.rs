@@ -63,7 +63,7 @@ fn a_language_without_writing_goes_through_all_five_calls_into_a_state() {
     let language: Description = parsed(language());
     language.check().expect("a language");
     let page: LinksPage = parsed(wave());
-    page.check(&language).expect("links");
+    page.check(&language, false).expect("links");
 
     // One sign on the hands with a pause inside it, and a mark at a moment with no length.
     let request: ReadRequest = parsed(json!({"content": [
@@ -74,7 +74,9 @@ fn a_language_without_writing_goes_through_all_five_calls_into_a_state() {
     read.check(&language, &request).expect("what was there");
 
     let asked: AskPage = parsed(json!({"questions": [question()], "leftOut": []}));
-    asked.check(&ask_everything()).expect("a question");
+    asked
+        .check(&language, &ask_everything())
+        .expect("a question");
     let result: CheckResult =
         parsed(json!({"parts": [{"id": "idea", "got": "right", "reason": "same"}]}));
     result.check(["idea"]).expect("a verdict");
@@ -139,7 +141,7 @@ fn links_that_do_not_fit_their_language_are_refused() {
     let broken = |change: fn(&mut Value)| {
         let mut value = wave();
         change(&mut value["items"][0]);
-        parsed::<LinksPage>(value).check(&language)
+        parsed::<LinksPage>(value).check(&language, false)
     };
     refused(
         broken(|i| {
@@ -181,15 +183,49 @@ fn a_question_never_gives_away_what_it_asks_and_nothing_is_dropped_silently() {
     given["gives"] = json!({"tide:wave=sea>idea": "all"});
     let page: AskPage = parsed(json!({"questions": [given], "leftOut": []}));
     refused(
-        page.check(&ask_everything()),
+        page.check(&parsed(language()), &ask_everything()),
         "a question does not give away what it asks",
     );
 
     let page: AskPage = parsed(json!({"questions": [], "leftOut": []}));
     refused(
-        page.check(&ask_everything()),
+        page.check(&parsed(language()), &ask_everything()),
         "a link that cannot be asked is named as left out",
     );
     let page: AskPage = parsed(json!({"questions": [], "leftOut": ["tide:wave=sea>idea"]}));
-    page.check(&ask_everything()).expect("said openly");
+    page.check(&parsed(language()), &ask_everything())
+        .expect("said openly");
+}
+
+/// What a question says about its links is stored with the answer. If it could not be stored, the
+/// learner would be stuck on that card.
+#[test]
+fn a_question_whose_answer_could_not_be_stored_is_refused() {
+    let broken = |change: fn(&mut Value)| {
+        let mut question = question();
+        change(&mut question["links"][0]);
+        let page: AskPage = parsed(json!({"questions": [question], "leftOut": []}));
+        page.check(&parsed(language()), &ask_everything())
+    };
+    refused(
+        broken(|link| link["kind"] = json!("other")),
+        "a link has a declared kind",
+    );
+    refused(
+        broken(|link| link["ends"]["idea"]["shown"] = json!([])),
+        "an end can be shown",
+    );
+}
+
+#[test]
+fn only_the_list_may_name_a_main_link_without_explaining_it() {
+    let mut value = wave();
+    value["items"][0]["links"] = json!([]);
+    value["total"] = json!(1);
+    let page: LinksPage = parsed(value);
+    page.check(&parsed(language()), true).expect("a list");
+    refused(
+        page.check(&parsed(language()), false),
+        "a main link belongs to its item and its ability",
+    );
 }

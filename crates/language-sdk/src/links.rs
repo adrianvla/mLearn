@@ -1,12 +1,13 @@
 //! Names, links and questions that work the same in every language. A package says what its links
 //! are; this shows one end, asks for the other, and works out what that gives away.
 use mlearn_core::{
-    ChoiceOption, ResponseSpec, choice_mix,
+    choice_mix,
     history::{Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Share, Shown},
     package::{
         Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink,
         Options, OwnContent, Question,
     },
+    ChoiceOption, ResponseSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -130,6 +131,18 @@ pub fn own_links(
         )?);
     }
     Ok(links)
+}
+
+/// The links of the learner's own card for the history. They name the card and hold none of its
+/// text, because a definition is never erased.
+#[must_use]
+pub fn without_text(links: &[ItemLink], card: &str) -> Vec<ItemLink> {
+    let mut links = links.to_vec();
+    let ends = links.iter_mut().flat_map(|link| link.ends.values_mut());
+    for shown in ends.flat_map(|end| &mut end.shown) {
+        shown.v = card.into();
+    }
+    links
 }
 
 /// What the questions are about, and how the language reads.

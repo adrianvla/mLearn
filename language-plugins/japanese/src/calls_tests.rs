@@ -58,6 +58,7 @@ fn call(name: &str, value: Value) -> Value {
 }
 
 fn links(value: Value) -> LinksPage {
+    let in_list = value["of"] == "page";
     let language: Description = input(call("describe", Value::Null)).unwrap();
     language.check().unwrap();
     language
@@ -67,7 +68,7 @@ fn links(value: Value) -> LinksPage {
         .validate(super::super::PACKAGE)
         .unwrap();
     let page: LinksPage = input(call("links", value)).unwrap();
-    page.check(&language).unwrap();
+    page.check(&language, in_list).unwrap();
     page
 }
 

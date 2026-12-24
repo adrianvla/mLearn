@@ -80,7 +80,8 @@ fn analyze(text: &str) -> Result<Vec<Token>, String> {
 fn asked(request: Value) -> AskPage {
     let request: AskRequest = serde_json::from_value(request).unwrap();
     let page = ask(&request, &mut analyze, &lookup).unwrap();
-    page.check(&request).unwrap();
+    page.check(&crate::plugin::calls::describe().unwrap(), &request)
+        .unwrap();
     page
 }
 
@@ -118,8 +119,7 @@ fn what_gives_another_part_away_is_another_question() {
 #[test]
 fn a_card_saved_in_another_form_tests_the_word_and_keeps_its_form() {
     let card = |phrase: &str| {
-        let own =
-            json!({"id": "m1", "form": phrase, "sound": "", "meaning": "ate", "audio": null});
+        let own = json!({"id": "m1", "form": phrase, "sound": "", "meaning": "ate", "audio": null});
         asked(json!({"item": "jmdict:8", "own": own, "links": []}))
     };
     let page = card("食べた");
@@ -239,8 +239,7 @@ fn an_edited_card_keeps_its_links_and_a_recording_can_be_asked() {
 
 #[test]
 fn the_learners_words_replace_the_dictionary_and_the_link_stays_the_same() {
-    let own =
-        json!({"id": "m1", "form": "橋", "sound": "", "meaning": "Bruecke", "audio": null});
+    let own = json!({"id": "m1", "form": "橋", "sound": "", "meaning": "Bruecke", "audio": null});
     let mine = asked(json!({"item": "jmdict:1", "own": own, "links": [], "options": null}));
     let plain = asked(json!({"item": "jmdict:1", "own": null, "links": [], "options": null}));
     assert_eq!(parts(&mine.questions[0]), parts(&plain.questions[0]));
@@ -298,4 +297,24 @@ fn seeded_choices_put_the_answer_in_every_position() {
         })
         .collect();
     assert_eq!(positions, BTreeSet::from([0, 1, 2, 3]));
+}
+
+/// A definition is never erased, so it holds nothing the learner wrote.
+#[test]
+fn a_saved_word_the_dictionary_no_longer_has_is_asked_as_the_learners_own_card() {
+    let own =
+        json!({"id": "m1", "form": "橋", "sound": "", "meaning": "what I noted", "audio": null});
+    let page = asked(json!({"item": "jmdict:404", "own": own, "links": [], "options": null}));
+    let shown = |shown: &[mlearn_core::history::Shown]| shown[0].v.clone();
+    assert!(page
+        .questions
+        .iter()
+        .any(|question| shown(&question.answer) == "what I noted"));
+    for question in &page.questions {
+        assert!(!question.links.is_empty());
+        for link in &question.links {
+            assert!(link.link.to_string().starts_with("ja:own/m1/"));
+            assert!(link.ends.values().all(|end| shown(&end.shown) == "m1"));
+        }
+    }
 }

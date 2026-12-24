@@ -47,7 +47,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
         }
     }
     if package.is_some() || query.capability.is_some() {
-        // Few links have many answers, so what each is about is looked up once.
+        // Few links have many answers, and every answered link has one state.
         let mut about = Vec::new();
         for (column, value) in [("package", &package), ("id", &query.capability)] {
             if let Some(value) = value {
@@ -57,7 +57,7 @@ fn scope(db: &Connection, query: &ProgressQuery) -> Result<Scope, StorageError> 
             }
         }
         parts.push(format!(
-            "res.link IN (SELECT every.link FROM (SELECT DISTINCT link FROM result) every
+            "res.link IN (SELECT every.link FROM state every
                WHERE EXISTS(SELECT 1 {} WHERE {}))",
             events::abilities_sql("every.link"),
             about.join(" AND ")

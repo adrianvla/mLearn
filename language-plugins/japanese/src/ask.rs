@@ -61,7 +61,7 @@ fn material(
     let only_own = || -> Result<_, String> {
         let (links, main) = links::own(own.ok_or("Nothing to ask about")?)?;
         Ok(Material {
-            meant: links.clone(),
+            meant: shared::without_text(&links, own.map_or("", |own| &own.id)),
             links,
             main,
             attribution: OWN_CARD.to_owned(),
@@ -70,6 +70,10 @@ fn material(
     let Some(target) = &request.item else {
         return only_own();
     };
+    // The dictionary may have dropped the word since it was saved.
+    if own.is_some() && !links::exists(target, lookup)? {
+        return only_own();
+    }
     let seen = own
         .map(|own| links::form_dot(own.form.trim()))
         .transpose()?;

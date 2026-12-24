@@ -448,7 +448,14 @@ impl ReviewWork {
                 };
                 let revision = package.revision()?;
                 // Scheduled Review is rated by the learner.
-                let questions = work.card_questions(&due.material)?.into_iter();
+                // One card that cannot be asked does not hold up the others.
+                let questions = match work.card_questions(&due.material) {
+                    Ok(questions) => questions.into_iter(),
+                    Err(error) => {
+                        unavailable.get_or_insert(error);
+                        continue;
+                    }
+                };
                 for questions::Asked { probe, meant, .. } in
                     questions.filter(questions::Asked::is_self_rated)
                 {

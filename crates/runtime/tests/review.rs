@@ -436,3 +436,73 @@ fn review_source_return_uses_admitted_anchor_after_material_source_edit() {
     assert_eq!(returned["window"]["source"]["positionMs"], 1500);
     assert_eq!(returned["window"]["source"]["id"], source_id);
 }
+
+/// Both cards were saved with a word their dictionary had. An update can take it away.
+#[test]
+fn a_card_that_cannot_be_asked_does_not_hold_up_review() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut runtime = open(directory.path(), true);
+    let mut ids = [
+        create(&mut runtime, "first", "children", "young people"),
+        create(&mut runtime, "second", "trees", "woody plants"),
+        create(&mut runtime, "third", "houses", "buildings"),
+    ]
+    .map(|material| material["id"].as_str().unwrap().to_owned());
+    ids.sort();
+    drop(runtime);
+    let profile = rusqlite::Connection::open(directory.path().join("profile.sqlite3")).unwrap();
+    for (id, item) in [
+        (&ids[0], "not-of-this-package:1"),
+        (&ids[1], "wordnet:gone"),
+    ] {
+        let changed = profile.execute(
+            "UPDATE materials SET content=json_set(content,'$.targetId',?2) WHERE id=?1",
+            [id.as_str(), item],
+        );
+        assert_eq!(changed.unwrap(), 1);
+    }
+    drop(profile);
+
+    let mut runtime = open(directory.path(), true);
+    let started = call(
+        &mut runtime,
+        json!({"type":"review","command":{"kind":"start","start":{
+            "commandId":"start","sessionId":"goes-on","mode":{"kind":"finite","limit":9}
+        }}}),
+    );
+    // The word that is gone is asked in the learner's own words; only the first card is passed over.
+    let session = &started["commit"]["session"];
+    assert_eq!(session["encounter"]["materialId"], json!(ids[1]));
+    let mut asked = std::collections::BTreeSet::new();
+    let mut session = session.clone();
+    while session["state"] != "complete" {
+        asked.insert(
+            session["encounter"]["materialId"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+        let encounter = json!({"encounterId": session["encounter"]["id"]});
+        let step = asked.len() * 100 + session["revision"].as_u64().unwrap() as usize;
+        let shown = mutate(
+            &mut runtime,
+            &session,
+            &format!("show-{step}"),
+            "reveal",
+            encounter,
+        );
+        let answer = json!({"response": response(&shown)});
+        session = mutate(
+            &mut runtime,
+            &shown,
+            &format!("answer-{step}"),
+            "submit",
+            answer,
+        );
+        if session["state"] != "complete" {
+            let next = format!("next-{step}");
+            session = mutate(&mut runtime, &session, &next, "next", json!({}));
+        }
+    }
+    assert_eq!(asked.into_iter().collect::<Vec<_>>(), ids[1..]);
+}

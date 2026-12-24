@@ -48,14 +48,16 @@ fn call<T: DeserializeOwned>(name: &str, value: Value) -> T {
 fn found(value: Value) -> LinksPage {
     let language: Description = call("describe", Value::Null);
     language.check().unwrap();
+    let in_list = value["of"] == "page";
     let page: LinksPage = call("links", value);
-    page.check(&language).unwrap();
+    page.check(&language, in_list).unwrap();
     page
 }
 
 fn asked(value: Value) -> AskPage {
     let page: AskPage = call("ask", value.clone());
-    page.check(&input(value).unwrap()).unwrap();
+    let language: Description = call("describe", Value::Null);
+    page.check(&language, &input(value).unwrap()).unwrap();
     page
 }
 
@@ -339,4 +341,25 @@ fn a_question_says_what_its_links_mean_in_the_words_of_the_dictionary() {
             .iter()
             .any(|one| shown(&one.answer) || shown(&one.cue))
     );
+}
+
+/// A definition is never erased, so it holds nothing the learner wrote.
+#[test]
+fn a_saved_word_the_dictionary_no_longer_has_is_asked_as_the_learners_own_card() {
+    let own =
+        json!({"id": "m1", "form": "gone", "sound": "", "meaning": "what I noted", "audio": null});
+    let page = asked(json!({"item": "wordnet:gone", "own": own, "links": [], "options": null}));
+    let shown = |shown: &[mlearn_core::history::Shown]| shown[0].v.clone();
+    assert!(
+        page.questions
+            .iter()
+            .any(|question| shown(&question.answer) == "what I noted")
+    );
+    for question in &page.questions {
+        assert!(!question.links.is_empty());
+        for link in &question.links {
+            assert!(link.link.to_string().starts_with("en:own/m1/"));
+            assert!(link.ends.values().all(|end| shown(&end.shown) == "m1"));
+        }
+    }
 }

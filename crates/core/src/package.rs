@@ -202,6 +202,23 @@ record!(
 );
 
 impl ItemLink {
+    /// Whether it fits its language, and can be kept with an answer or a tap about it.
+    fn check(&self, language: &Description) -> Result<(), Refused> {
+        let kind = language
+            .kind(&self.kind)
+            .ok_or(Refused::Rule("a link has a declared kind"))?;
+        rule(
+            kind.ends.len() == self.ends.len()
+                && kind.ends.iter().all(|end| self.ends.contains_key(&end.end)),
+            "a link has exactly the ends of its kind",
+        )?;
+        rule(
+            !self.same_as.contains(&self.link) && !self.split_from.contains(&self.link),
+            "a link is not its own older name",
+        )?;
+        self.definition("package", "release").check()
+    }
+
     /// The event that keeps what the link meant when it was used.
     #[must_use]
     pub fn definition(&self, package: &str, release: &str) -> Event {
@@ -288,10 +305,11 @@ record!(LinksPage {
 });
 
 impl LinksPage {
-    pub fn check(&self, language: &Description) -> Result<(), Refused> {
+    /// The request says whether these are entries of the whole list, never the answer.
+    pub fn check(&self, language: &Description, in_list: bool) -> Result<(), Refused> {
         rule(self.items.len() <= MAX_ITEMS, "too many items on a page")?;
         for item in &self.items {
-            item.check(language, self.total.is_some())?;
+            item.check(language, in_list)?;
         }
         let fraction = |value: &Option<f64>| value.is_none_or(|value| (0.0..=1.0).contains(&value));
         rule(
@@ -336,18 +354,7 @@ impl Item {
             "an item has at most five groups",
         )?;
         for link in &self.links {
-            let kind = language
-                .kind(&link.kind)
-                .ok_or(Refused::Rule("a link has a declared kind"))?;
-            rule(
-                kind.ends.len() == link.ends.len()
-                    && kind.ends.iter().all(|end| link.ends.contains_key(&end.end)),
-                "a link has exactly the ends of its kind",
-            )?;
-            rule(
-                !link.same_as.contains(&link.link) && !link.split_from.contains(&link.link),
-                "a link is not its own older name",
-            )?;
+            link.check(language)?;
         }
         for (ability, main) in &self.main {
             let ability = language
@@ -506,14 +513,14 @@ record!(AskPage {
 });
 
 impl AskPage {
-    pub fn check(&self, request: &AskRequest) -> Result<(), Refused> {
+    pub fn check(&self, language: &Description, request: &AskRequest) -> Result<(), Refused> {
         rule(self.questions.len() <= MAX_QUESTIONS, "too many questions")?;
         rule(
             distinct(self.questions.iter().map(|question| &question.task)),
             "every question has its own name",
         )?;
         for question in &self.questions {
-            question.check()?;
+            question.check(language)?;
         }
         let asked: BTreeSet<_> = self
             .questions
@@ -533,7 +540,7 @@ impl AskPage {
 }
 
 impl Question {
-    fn check(&self) -> Result<(), Refused> {
+    fn check(&self, language: &Description) -> Result<(), Refused> {
         rule(!self.cue.is_empty(), "a question shows or plays something")?;
         rule(!self.parts.is_empty(), "a question asks something")?;
         rule(
@@ -548,6 +555,9 @@ impl Question {
                 }),
             "a question says what its links mean",
         )?;
+        for link in &self.links {
+            link.check(language)?;
+        }
         self.response
             .validate()
             .map_err(|_| Refused::Rule("a question can be answered"))?;

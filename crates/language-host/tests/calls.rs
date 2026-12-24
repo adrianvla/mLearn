@@ -27,7 +27,7 @@ fn a_language_without_writing_works_through_the_real_host() {
     let language: Description = tide.call("describe", Value::Null);
     language.check().expect("a language");
     let list: LinksPage = tide.call("links", json!({"of": "page", "after": null, "limit": 64}));
-    list.check(&language).expect("signs");
+    list.check(&language, true).expect("signs");
     assert_eq!((list.items.len(), list.total), (3, Some(3)));
 
     // "boat" is made in two halves around "wave"; then the hands stop, and "wave" comes again.
@@ -56,8 +56,8 @@ fn a_language_without_writing_works_through_the_real_host() {
     let ask = json!({"item": sign("wave"), "own": null, "links": [understand],
         "options": {"seed": 3, "others": [sign("boat"), sign("still")]}});
     let page: AskPage = tide.call("ask", ask.clone());
-    page.check(&serde_json::from_value(ask).expect("a request"))
-        .expect("a question");
+    let request = serde_json::from_value(ask).expect("a request");
+    page.check(&language, &request).expect("a question");
     let question = &page.questions[0];
     assert_eq!(
         (question.cue[0].ch.as_str(), question.answer[0].ch.as_str()),
@@ -68,7 +68,9 @@ fn a_language_without_writing_works_through_the_real_host() {
         let response = json!({"chose": {"options": [], "chosen": chosen}});
         let input = json!({"task": question.task, "response": response});
         let result: CheckResult = tide.call("check", input);
-        result.check(question.parts.iter().map(|part| part.id.as_str())).expect("a verdict");
+        result
+            .check(question.parts.iter().map(|part| part.id.as_str()))
+            .expect("a verdict");
         if result.parts[0].got != Got::Right {
             continue;
         }

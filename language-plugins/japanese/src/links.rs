@@ -477,6 +477,20 @@ pub(super) fn count(
     Ok(all.min(ENOUGH_LINKS))
 }
 
+/// Whether this release still has the entry. A name of another kind is left to `inspect`.
+pub(super) fn exists(
+    target: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<bool, String> {
+    let name = target.as_str();
+    let key = match (name.strip_prefix("jmdict:"), name.strip_prefix("kanjidic:")) {
+        (Some(sequence), _) => format!("entry/{sequence}"),
+        (_, Some(character)) => format!("character/{character}"),
+        _ => return Ok(true),
+    };
+    Ok(lookup(&key)?.is_some())
+}
+
 /// One item with its links. `seen` puts the form that was just met first.
 pub(super) fn inspect(
     target: &Dot,

@@ -1,18 +1,18 @@
 //! The five calls of the package contract.
-use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates};
+use super::{catalog, grammar, links, morphology::candidates, ATTRIBUTION};
 use mlearn_core::{
-    Capability, CollectionDescription,
     history::Dot,
     package::{
         AskPage, AskRequest, Bridge, BridgeKind, Description, Found, FoundItem, Item, LinksPage,
         LinksRequest, ReadPage, ReadRequest,
     },
+    Capability, CollectionDescription,
 };
 use mlearn_language_sdk::{
-    Output, ResourceKeyPage,
     links::{self as shared, Subject, TEXT},
     output,
     serde_json::{self, Value},
+    Output, ResourceKeyPage,
 };
 use serde::de::DeserializeOwned;
 use std::{
@@ -333,6 +333,8 @@ fn ask(
     let own = request.own.as_ref();
     let dictionary = match &request.item {
         Some(item) if item.as_str() == grammar::TARGET => return grammar::ask(request),
+        // The dictionary may have dropped the word since it was saved.
+        Some(item) if own.is_some() && !links::exists(item, lookup)? => None,
         Some(item) => {
             let phrase = own.map(|own| own.form.trim());
             let seen = phrase.map(links::form_dot).transpose()?;
@@ -368,8 +370,9 @@ fn ask(
                 ("written", ["form", "sense"]),
                 ("heard", ["sound", "sense"]),
             ];
-            let own = shared::own_links(links::NAME, own, &kinds)?;
-            (own.clone(), own, "Your own card".to_owned())
+            let links = shared::own_links(links::NAME, own, &kinds)?;
+            let meant = shared::without_text(&links, &own.id);
+            (links, meant, "Your own card".to_owned())
         }
         (None, None) => return Err("Nothing to ask about".into()),
     };
