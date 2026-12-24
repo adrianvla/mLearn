@@ -10,8 +10,8 @@ export interface FailureNoticeProps {
   /** Raw platform/runtime text, shown only behind the Details disclosure. */
   readonly detail?: string | null;
   readonly tone?: 'content' | 'media';
-  /** Inside a row, no larger than the row's own title. */
-  readonly size?: 'default' | 'row';
+  /** `row`: inside a row, no larger than the row's own title. `bar`: in a toolbar, on one line with its recovery. */
+  readonly size?: 'default' | 'row' | 'bar';
   /** The one recovery action beside the message. */
   readonly children?: ReactNode;
   readonly testID?: string;
@@ -19,8 +19,8 @@ export interface FailureNoticeProps {
 
 export function FailureNotice({ message, detail, tone = 'content', size = 'default', children, testID }: FailureNoticeProps) {
   const [open, setOpen] = useState(false);
-  return <View style={styles.root} testID={testID}>
-    <Text tone={tone} variant={size === 'row' ? 'caption' : undefined} accessibilityRole="alert">{message}</Text>
+  return <View style={[styles.root, size === 'bar' && styles.bar]} testID={testID}>
+    <Text tone={tone} variant={size === 'default' ? undefined : 'caption'} accessibilityRole="alert">{message}</Text>
     {children || detail ? <View style={styles.actions}>
       {children}
       {detail ? <Button label="Details" variant="disclosure" size="compact" surface={tone} iconPosition="leading"
@@ -33,5 +33,6 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
 
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.compact, minWidth: 0 },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
 }));

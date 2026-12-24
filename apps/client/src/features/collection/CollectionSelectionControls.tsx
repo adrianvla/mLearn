@@ -4,13 +4,12 @@ import { StyleSheet } from 'react-native-unistyles';
 import type { PluginSummary } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Dialog } from '@mlearn/ui/dialog';
-import { Row, Stack } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import type { useCollectionSelection } from './useCollectionSelection';
 import type { CollectionBulkActions } from './useCollectionBulkActions';
-import { CollectionBulkBar, CollectionBulkStatus } from './CollectionBulkActions';
+import { CollectionBulkBar, CollectionBulkConfirmation, CollectionBulkStatus } from './CollectionBulkActions';
 
 type SelectionState = ReturnType<typeof useCollectionSelection>;
 
@@ -26,7 +25,7 @@ export function CollectionSelectionToggle({ state }: { readonly state: Selection
 /**
  * The selection bar: count, language, bulk actions and the screen's own selection
  * actions (children). It lives in the screen header, so it stays in view while the
- * list scrolls, and a pending update changes its count in place instead of adding rows.
+ * list scrolls: a pending update and a failed change with its Retry take the count's place.
  */
 export function CollectionSelectionBar({ state, bulk, count, ready, surface, scope, packages, children }: {
   readonly state: SelectionState;
@@ -45,18 +44,26 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
     ? value.materialCount === 0 : value.targetCount === 0);
   const language = (id: string | null) => id === null ? 'All languages'
     : packages.find(value => value.id === id)?.displayName ?? id;
-  return <View style={styles.bar}>
-    <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? 'Updating…' : `${state.count} selected`}</Text>
+  const retry = state.attempt && !state.pending ? <Button label="Retry" accessibilityLabel="Retry selection" variant="secondary"
+    size="compact" onPress={state.retry} /> : null;
+  // The dialogs stay outside the wrapping row: even closed, each would take a gap in it.
+  return <View><View style={styles.bar}>
+    {state.error ? <FailureNotice size="bar" message={state.error.message} detail={state.error.detail}>{retry}</FailureNotice> : <>
+      <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? 'Updating…' : `${state.count} selected`}</Text>
+      {retry}
+    </>}
     {/* The selection's language is named only when it differs from the language picker beside the list. */}
     {state.selection && state.selection.packageId !== scope
       ? <Text variant="caption" muted>{language(state.selection.packageId)}</Text> : null}
-    <CollectionBulkBar bulk={bulk} surface={surface} menuRef={actions} additionalActions={[
+    <CollectionBulkBar bulk={bulk} surface={surface} retrying={retry !== null} menuRef={actions} additionalActions={[
       { id: 'matching', label: `Select all ${count.toLocaleString()} matching`, disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
       { id: 'clear', label: 'Clear selection', disabled: !state.selection || state.blocked, onPress: () => void state.clear() },
       { id: 'saved', label: 'Saved selections', disabled: state.pending || !retained.length, onPress: () => setSavedOpen(true) },
       { id: 'refresh-selection', label: 'Refresh selections', disabled: state.pending, onPress: () => void state.refresh() },
     ]} />
     {children}
+    </View>
+    <CollectionBulkConfirmation bulk={bulk} />
     <Dialog open={savedOpen && state.enabled} onOpenChange={setSavedOpen} title="Saved selections"
       focusTarget={() => actions.current}>
       <Select label="Retained selection" size="compact"
@@ -69,19 +76,12 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
   </View>;
 }
 
-/** Selection failures and bulk change results, shown with the collection below the bar. */
+/** Bulk change results, shown with the collection below the bar. */
 export function CollectionSelectionStatus({ state, bulk }: {
   readonly state: SelectionState;
   readonly bulk: CollectionBulkActions;
 }) {
-  if (!state.enabled) return null;
-  const retry = state.attempt && !state.pending ? <Button label="Retry selection" variant="secondary"
-    size="compact" onPress={state.retry} /> : null;
-  return <Stack>
-    {state.error ? <FailureNotice message={state.error.message} detail={state.error.detail}>{retry}</FailureNotice>
-      : retry ? <Row>{retry}</Row> : null}
-    <CollectionBulkStatus bulk={bulk} />
-  </Stack>;
+  return state.enabled ? <CollectionBulkStatus bulk={bulk} /> : null;
 }
 
 const styles = StyleSheet.create(theme => ({

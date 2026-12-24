@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { test, expect } from '@playwright/test';
+import { test, expect, type Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import type { Material } from '@mlearn/contracts';
@@ -154,6 +154,47 @@ test('a failed selection change with room for more selections offers Retry, not 
     await page.unroute(`${backend.url}/invoke`);
     await page.getByRole('button', { name: 'Retry selection', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Select failure-1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  } finally {
+    await backend.close();
+  }
+});
+
+// Critic r3 management: at 390 the message was above the list, 1,290 px from the button that failed.
+test('a failed selection change is reported in view of the item that failed on a narrow screen @collection @material', async ({ page }, info) => {
+  const backend = await startRuntimeBrowserQa({ profile: info.outputPath('selection-narrow-profile') });
+  const client = createRuntimeClient({
+    commandId: randomUUID,
+    execute: request => backend.invoke('runtime_execute', { request }),
+  });
+  try {
+    await attachRuntimeBrowserQa(page, backend.url);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/settings?section=languages');
+    await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
+    await page.getByRole('button', { name: /^Install .*English/ }).click();
+    await expect(page.getByLabel(/^English.* installed$/)).toBeVisible();
+    for (let index = 0; index < 8; index++)
+      await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase: `narrow-${index}` }));
+    await page.goto('/materials');
+    await page.getByRole('button', { name: 'Select items', exact: true }).click();
+    await expectSelectionReady(page);
+    const failing = (route: Route) => route.request().postData()?.includes('create_collection_selection')
+      ? route.fulfill({ status: 500, json: { error: { code: 'operation_failed', message: 'database is locked' } } }) : route.fallback();
+    await page.route(`${backend.url}/invoke`, failing);
+    // When: the last item of the scrolled list is selected and the write fails.
+    const last = page.getByRole('button', { name: /^Select narrow-/ }).last();
+    await last.scrollIntoViewIfNeeded();
+    const place = await last.boundingBox();
+    await last.click();
+    // Then: the sentence and its Retry are on screen without scrolling back.
+    await expect(page.getByText('Your selection wasn’t changed.', { exact: true })).toBeInViewport({ ratio: 1 });
+    const retry = page.getByRole('button', { name: 'Retry selection', exact: true });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    expect(await last.boundingBox(), 'the list stays where it was').toEqual(place);
+    await page.unroute(`${backend.url}/invoke`, failing);
+    await retry.click();
+    await expect(last).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('alert')).toHaveCount(0);
   } finally {
     await backend.close();

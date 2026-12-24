@@ -11,17 +11,18 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { TextField } from '@mlearn/ui/text-field';
 import { bulkFields, bulkLabel, type CollectionBulkActions } from './useCollectionBulkActions';
 
-/** The bulk actions in the selection bar, and the confirmation they open. */
-export function CollectionBulkBar({ bulk, surface, additionalActions = [], menuRef }: {
+/** The bulk actions in the selection bar; `CollectionBulkConfirmation` is what they open. */
+export function CollectionBulkBar({ bulk, surface, retrying, additionalActions = [], menuRef }: {
   readonly bulk: CollectionBulkActions;
   readonly surface: 'knowledge' | 'material';
+  /** A failed selection change waits for its Retry: that stands in for the bulk action, which is off until then. */
+  readonly retrying: boolean;
   readonly additionalActions?: ComponentProps<typeof Menu>['actions'];
   readonly menuRef?: Ref<View>;
 }) {
-  const { disabled, proposal, triggers } = bulk;
-  const proposedCount = proposal ? proposal.selection.targetCount + proposal.selection.materialCount : 0;
+  const { disabled, triggers } = bulk;
   return <>
-    {surface === 'knowledge' ? <Button label="Add to Material" accessibilityLabel="Add selected to Material" variant="secondary" size="compact" disabled={disabled}
+    {retrying ? null : surface === 'knowledge' ? <Button label="Add to Material" accessibilityLabel="Add selected to Material" variant="secondary" size="compact" disabled={disabled}
       ref={node => { triggers.current.add = node; }} onPress={() => bulk.propose({ kind: 'add', distinct: bulk.distinct })} />
       : <Button label="Edit selected" variant="secondary" size="compact" disabled={disabled}
         ref={node => { triggers.current.edit = node; }}
@@ -43,30 +44,36 @@ export function CollectionBulkBar({ bulk, surface, additionalActions = [], menuR
         { id: 'refresh', label: 'Refresh changes', disabled: bulk.loading, onPress: bulk.refresh },
         ...additionalActions,
       ]} />
-    <Dialog open={proposal !== null} onOpenChange={open => { if (!open) bulk.setProposal(null); }}
-      title={proposal ? `${bulkLabel(proposal.action)}: ${proposedCount} items` : 'Bulk change'}
-      description="Selected items only. Changed or unavailable items are reported."
-      focusTarget={() => bulk.confirmation.current}>
-      {proposal?.action.kind === 'add' ? <Text>
-        The installed package supplies each target's default sense. These entries have no source association.
-        {proposal.action.distinct ? ' A distinct copy is created even when Material already exists.' : ' Exact matches are reused; other matching entries are reported as duplicates.'}
-      </Text> : null}
-      {proposal?.action.kind === 'edit' ? <>
-        <Select label="Replace field" value={bulk.field} options={bulkFields} onValueChange={value => {
-          const selected = bulkFields.find(option => option.value === value);
-          if (selected) { bulk.setField(selected.value); bulk.setReplacement(''); }
-        }} />
-        <TextField label={bulk.field === 'examples' ? 'Replacement examples (one per line)' : 'Replacement text'}
-          multiline value={bulk.replacement} onChangeText={bulk.setReplacement}
-          maxLength={bulk.field === 'phrase' || bulk.field === 'sound' ? 2048 : 32768} />
-        <Text variant="caption">This replaces the chosen field on every selected item. Empty text clears that field.</Text>
-      </> : null}
-      {proposal?.action.kind === 'exclude' ? <Text>Keeps Knowledge and learner evidence.</Text> : null}
-      {proposal?.action.kind === 'remove' ? <Text>Deletes authored content. No undo. Active reviews and learner evidence are kept.</Text> : null}
-      <Row><Button label="Cancel change" variant="secondary" onPress={() => bulk.setProposal(null)} />
-        <Button label="Apply bulk change" tone={proposal?.action.kind === 'remove' ? 'negative' : 'neutral'} onPress={bulk.apply} /></Row>
-    </Dialog>
   </>;
+}
+
+/** Confirms a proposed bulk change. */
+export function CollectionBulkConfirmation({ bulk }: { readonly bulk: CollectionBulkActions }) {
+  const { proposal } = bulk;
+  const proposedCount = proposal ? proposal.selection.targetCount + proposal.selection.materialCount : 0;
+  return <Dialog open={proposal !== null} onOpenChange={open => { if (!open) bulk.setProposal(null); }}
+    title={proposal ? `${bulkLabel(proposal.action)}: ${proposedCount} items` : 'Bulk change'}
+    description="Selected items only. Changed or unavailable items are reported."
+    focusTarget={() => bulk.confirmation.current}>
+    {proposal?.action.kind === 'add' ? <Text>
+      The installed package supplies each target's default sense. These entries have no source association.
+      {proposal.action.distinct ? ' A distinct copy is created even when Material already exists.' : ' Exact matches are reused; other matching entries are reported as duplicates.'}
+    </Text> : null}
+    {proposal?.action.kind === 'edit' ? <>
+      <Select label="Replace field" value={bulk.field} options={bulkFields} onValueChange={value => {
+        const selected = bulkFields.find(option => option.value === value);
+        if (selected) { bulk.setField(selected.value); bulk.setReplacement(''); }
+      }} />
+      <TextField label={bulk.field === 'examples' ? 'Replacement examples (one per line)' : 'Replacement text'}
+        multiline value={bulk.replacement} onChangeText={bulk.setReplacement}
+        maxLength={bulk.field === 'phrase' || bulk.field === 'sound' ? 2048 : 32768} />
+      <Text variant="caption">This replaces the chosen field on every selected item. Empty text clears that field.</Text>
+    </> : null}
+    {proposal?.action.kind === 'exclude' ? <Text>Keeps Knowledge and learner evidence.</Text> : null}
+    {proposal?.action.kind === 'remove' ? <Text>Deletes authored content. No undo. Active reviews and learner evidence are kept.</Text> : null}
+    <Row><Button label="Cancel change" variant="secondary" onPress={() => bulk.setProposal(null)} />
+      <Button label="Apply bulk change" tone={proposal?.action.kind === 'remove' ? 'negative' : 'neutral'} onPress={bulk.apply} /></Row>
+  </Dialog>;
 }
 
 /** Progress, failures and results of bulk changes, shown with the collection below the selection bar. */
