@@ -147,8 +147,8 @@ export function inlineSurface(theme: ResolvedTheme, role: SurfaceRole, options: 
 export type PillTone = 'neutral' | 'info' | 'positive' | 'negative' | 'warning';
 export type PillMaterial =
   | { readonly tone: PillTone; readonly palette?: 'content' | 'media'; readonly hovered?: boolean }
-  /** A package-supplied hue: a translucent tint of it over a dark floor, so a bright parent cannot wash it out. */
-  | { readonly hue: string }
+  /** A package-supplied hue: a translucent tint of it over the theme's floor, so the parent cannot wash it out. */
+  | { readonly hue: string; readonly palette?: 'content' | 'media' }
   | { readonly quiet: 'content' | 'media' | 'metadata' };
 
 /** The tinted material of state pills, readings and badges: a sheen from the tone's top to its surface. */
@@ -160,7 +160,7 @@ export function pill(theme: ResolvedTheme, material: PillMaterial) {
       : material.quiet === 'media' ? theme.media.badge : theme.controls.surface };
   }
   if ('hue' in material) {
-    const { hue, floor } = hueLayers(theme, material.hue);
+    const { hue, floor } = hueLayers(theme, material.hue, material.palette);
     const tint = (alpha: number) => `rgba(${hue.map(Math.round).join(',')},${alpha})`;
     // Opaque under its tint: the page never shows through, so `hueInk` can certify the label on the pill itself.
     return { borderRadius: role.radius, backgroundColor: css(mix(hue, floor, hueTint.middle)),
@@ -176,18 +176,19 @@ export function pill(theme: ResolvedTheme, material: PillMaterial) {
 }
 
 const hueTint = { top: 0.32, middle: 0.25, bottom: 0.18 };
-const hueLayers = (theme: ResolvedTheme, hue: string) => {
-  const floor = parseHex(theme.surfaceRoles.pill.background) ?? black;
+const hueLayers = (theme: ResolvedTheme, hue: string, palette: 'content' | 'media' = 'content') => {
+  const floor = parseHex(materialFor(theme, 'pill', palette === 'media').background) ?? black;
   return { hue: parseHex(hue) ?? floor, floor };
 };
 
-/** The label ink for a package hue's pill: the hue lifted toward white, then on toward white or black (whichever the
- * pill favours) until it reads at 4.5:1 on the pill's weakest point of its tint gradient. */
-export function hueInk(theme: ResolvedTheme, color: string) {
-  const { hue, floor } = hueLayers(theme, color);
+/** The label ink for a package hue's pill: the hue, lifted toward white on a dark pill, then on toward white or black
+ * (whichever the pill favours) until it reads at 4.5:1 on the pill's weakest point of its tint gradient. */
+export function hueInk(theme: ResolvedTheme, color: string, palette?: 'content' | 'media') {
+  const { hue, floor } = hueLayers(theme, color, palette);
   const [top, bottom] = [mix(hue, floor, hueTint.top), mix(hue, floor, hueTint.bottom)];
   const toward = contrast(white, top) >= contrast(black, top) ? white : black;
-  return css(legibleOn(mix(hue, white, 0.7), toward, toward === white ? top : bottom));
+  const weakest = contrast(toward, top) <= contrast(toward, bottom) ? top : bottom;
+  return css(legibleOn(toward === white ? mix(hue, white, 0.7) : hue, toward, weakest));
 }
 
 /** A role's corner radius alone, for a hit area or clip that must follow the surface it covers. */

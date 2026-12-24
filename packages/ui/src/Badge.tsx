@@ -16,12 +16,13 @@ export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'c
   readonly size?: 'default' | 'compact';
 }) {
   const { theme } = useUnistyles();
-  const pill = state ? theme.pills[state] : variant === 'reading' ? theme.pills.neutral : null;
-  const material = color ? pillMaterial(theme, { hue: color })
-    : pill ? pillMaterial(theme, { tone: state ?? 'neutral' })
+  const pills = tone === 'media' ? theme.media.pills : theme.pills;
+  const pill = state ? pills[state] : variant === 'reading' ? pills.neutral : null;
+  const material = color ? pillMaterial(theme, { hue: color, palette: tone })
+    : pill ? pillMaterial(theme, { tone: state ?? 'neutral', palette: tone })
     : pillMaterial(theme, { quiet: variant === 'partOfSpeech' ? 'metadata' : tone === 'media' ? 'media' : 'content' });
   // Package hues are valid hex colors, not contrast-certified ink: the ink keeps the hue but reads at 4.5:1 on its pill.
-  const foreground = color ? hueInk(theme, color) : (pill ? pill.text
+  const foreground = color ? hueInk(theme, color, tone) : (pill ? pill.text
     : variant === 'label' && tone === 'content' ? theme.colors.text : theme.media.text);
   return <View style={[styles.root(variant, size === 'compact'), styles.material(material)]}>
     <NativeText selectable={selectable} style={[styles.label(variant, size === 'compact'), { color: foreground }]}>{label}</NativeText>

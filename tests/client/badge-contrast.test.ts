@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, expect, type Page } from '@playwright/test';
+import { pill } from '../../packages/ui/src/primitives/Surface';
+import { contrast, parseHex } from '../../packages/ui/src/primitives/Contrast';
+import { builtInThemes, resolveTheme } from '../../packages/theme/src/theme';
 
 /** Each label's ink against every rendered pixel of its pill's middle band, inks hidden for one screenshot:
  * gradients and the page showing through are measured as drawn. */
@@ -116,5 +119,19 @@ test('package-colored labels remain readable on content and media surfaces in bo
     assert.ok(r > g && r > b, 'The package hue remains visible in its label surface');
   } finally {
     await browser.close();
+  }
+});
+
+test('neutral pills and package labels are light on light pages, and dark on media in every theme', () => {
+  const channels = (color: string) => (parseHex(color) ?? color.match(/\d+/g)!.map(Number)) as number[];
+  const bright = (color: string) => channels(color).reduce((sum, value) => sum + value, 0) / 3 > 128;
+  for (const document of builtInThemes) {
+    const theme = resolveTheme(document);
+    const light = theme.shell.light;
+    assert.equal(bright(pill(theme, { tone: 'neutral' }).backgroundColor), light, `${document.id}: neutral`);
+    assert.equal(bright(pill(theme, { hue: '#0A7D00' }).backgroundColor), light, `${document.id}: package label`);
+    assert.equal(bright(pill(theme, { hue: '#0A7D00', palette: 'media' }).backgroundColor), false, `${document.id}: package label on media`);
+    for (const fill of [theme.pills.neutral.surface, theme.pills.neutral.top])
+      assert.ok(contrast(channels(theme.pills.neutral.text), channels(fill)) >= 4.5, `${document.id}: neutral ink`);
   }
 });

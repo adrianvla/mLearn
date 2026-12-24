@@ -80,12 +80,12 @@ const styles = StyleSheet.create(theme => ({
     word: (pill: boolean, compact: boolean) => ({
         maxWidth: '100%', flexDirection: 'row', alignItems: 'stretch',
         ...(pill ? {
-            ...pillMaterial(theme, { tone: 'neutral' }),
+            ...pillMaterial(theme, { tone: 'neutral', palette: 'media' }),
             paddingHorizontal: compact ? 10 : theme.spacing.small, paddingVertical: compact ? 5 : theme.spacing.tiny,
         } : {}),
         _web: {
             display: 'inline-flex', verticalAlign: 'baseline',
-            ...(pill ? pillMaterial(theme, { tone: 'neutral' })._web : {}),
+            ...(pill ? pillMaterial(theme, { tone: 'neutral', palette: 'media' })._web : {}),
         },
     }),
     unit: { position: 'relative', flexShrink: 1 },

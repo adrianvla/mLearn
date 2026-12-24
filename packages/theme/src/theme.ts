@@ -151,7 +151,8 @@ export function resolveTheme(document: ThemeDocument) {
       badge: textRole(15, 20, '600'),
     },
     pills: {
-      ...mediaPills,
+      neutral: lightSurface ? { text: '#3A3B42', surface: '#E1E2E6', top: '#EFF0F3' }
+        : mediaPills.neutral,
       info: lightSurface ? { text: '#176AC0', surface: '#DFF4FF', top: '#EDF8FF' }
         : mediaPills.info,
       negative: lightSurface ? { text: '#B4233F', surface: '#FCE4EA', top: '#FFF0F3' }
@@ -215,7 +216,7 @@ interface BaseTheme {
   readonly controls: { readonly field: string; readonly hover: string; readonly selected: string; readonly outline: string;
     readonly quiet: string; readonly backdrop: string; readonly choiceHover: string; readonly selectedHover: string };
   readonly source: { readonly selection: string };
-  readonly shell: { readonly canvas: string; readonly windowTint?: string; readonly windowFilter?: string };
+  readonly shell: { readonly light: boolean; readonly canvas: string; readonly windowTint?: string; readonly windowFilter?: string };
   readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
     readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
@@ -279,9 +280,10 @@ function surfaceRoles(theme: BaseTheme) {
     message: { background: theme.surfaces.secondary, border: theme.colors.border, radius: theme.radius * 2 },
     /** The learner's own message. */
     authoredMessage: { background: theme.surfaces.authored, border: theme.colors.border, radius: theme.radius * 2 },
-    /** Tinted state pills, readings and badges: the background is the dark floor under a package hue,
-     * the shadow the top sheen; tone fills come from `theme.pills`. */
-    pill: { background: '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' },
+    /** Tinted state pills, readings and badges: the background is the floor under a package hue, light on a light
+     * page and always dark on media; the shadow is the top sheen, and tone fills come from `theme.pills`. */
+    pill: { background: theme.shell.light ? '#FFFFFF' : '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D',
+      media: { background: '#000000', radius: theme.radius, shadow: 'inset 0 1px 0 #FFFFFF0D' } },
     /** Translucent media material for large panels over a source: the Inspector, media overlays. */
     overlay: { ...media, background: theme.media.panel, radius: theme.radius + 4, shadow: lifted,
       // A dimmed card over video becomes dense under the pointer or focus, so its text reads at 4.5:1 on any frame.
