@@ -72,7 +72,7 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
     }],
   }))).session;
   await page.goto(`/review?sessionId=${typed.id}`);
-  await page.getByRole('textbox', { name: 'Your response', exact: true }).fill('did not walk');
+  await page.getByRole('textbox', { name: 'Your response', exact: true }).fill('did not folded');
   await page.getByRole('button', { name: 'Check response', exact: true }).click();
   await page.getByRole('button', { name: 'Reveal', exact: true }).click();
   await expect(page.getByTestId('review-answer')).toBeVisible();
@@ -103,6 +103,6 @@ test('M11 source practice, Word Sync on another scope, resume, grammar tasks and
   await expect(listed).toContainText('The state comes from this');
   const checked = await client.evidence({ link: testedLink(validated.encounter).link, after: null });
   expect(checked.state).toBe('inferred_unknown');
-  expect(checked.items).toMatchObject([{ now: true, what: { kind: 'answered', got: 'wrong', judge: 'check', response: 'did not walk' } }]);
+  expect(checked.items).toMatchObject([{ now: true, what: { kind: 'answered', got: 'wrong', judge: 'check', response: 'did not folded' } }]);
   await page.screenshot({ path: info.outputPath('m11-evidence.png') });
 });
