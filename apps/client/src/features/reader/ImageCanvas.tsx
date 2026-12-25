@@ -27,12 +27,14 @@ type Drag = { readonly resourceId: string; readonly pointer: number; readonly x:
 /** Original pixels and source-local geometry live in this narrow rendering
  * boundary. Native OCR, package interpretation and Knowledge never run here.
  */
-export default function ImageCanvas({ ref, identity, sourceIdentity, pages, settings, cropMode, magnifier, selection, display,
+export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, pages, settings, cropMode, magnifier, selection, display,
     onReady, onImage, onInspect, onMeasured, onCrop, onMagnifierActive, onImageError, onThumbnail, onNavigate }: {
     readonly ref?: Ref<ImageCanvasRef>;
     readonly dom?: DOMProps;
     readonly identity: string;
     readonly sourceIdentity: string;
+    /** Goes up when the same pages were read again and must be decoded anew. */
+    readonly pictures: number;
     readonly pages: readonly ImageCanvasPage[];
     readonly settings: ImageReaderSettings;
     readonly cropMode: boolean;
@@ -64,7 +66,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
     const measurement = useRef<HTMLCanvasElement | null>(null);
     const imageCallbacks = useRef({ onImage, onImageError, identity });
     imageCallbacks.current = { onImage, onImageError, identity };
-    const pixelKey = JSON.stringify([sourceIdentity, pages.map(page => page.resourceId)]);
+    const pixelKey = JSON.stringify([sourceIdentity, pictures, pages.map(page => page.resourceId)]);
     useEffect(() => {
         let live = true;
         // Pixel data crosses the bridge once per visible source, never again

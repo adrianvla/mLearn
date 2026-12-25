@@ -14,6 +14,8 @@ declare global { interface Window {
   __imageImportControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageUriControl: { available: boolean };
+  /** What arrives broken: a picture that is none, or no answer to a word lookup. */
+  __imageFaults?: { picture?: boolean; lookup?: boolean };
   __imageUnsaved?: string[];
   __imageProviders?: OcrProvider[];
   /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
@@ -250,6 +252,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           if (command === 'image_page_uri') {
             requests.push({ type: command, resourceId: args.resourceId, crop: args.crop ?? null });
             if (!imageUriControl.available) throw new Error('fixture-original-unavailable');
+            if (window.__imageFaults?.picture) return 'data:image/png;base64,AAAA';
             const uri = originals.get(String(args.resourceId));
             if (!uri) throw new Error('Unknown original image');
             if (object(args.crop)) {
@@ -383,6 +386,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
               return JSON.stringify({ type: 'ocr_page', page: saved });
             }
             case 'analyze_ocr': {
+              if (window.__imageFaults?.lookup) throw new Error('fixture-lookup-unavailable');
               const original = recognized.get(String(request.resourceId));
               if (!original) throw new Error('Missing immutable recognition');
               const ids = request.regionIds;
@@ -888,7 +892,7 @@ test('opening an unrecognized page recognizes it in place and a learner stop wai
   await working.getByRole('button', { name: 'Recognizing…', exact: true }).click();
   await page.evaluate(() => { window.__imageOcrControl.hold = false; window.__imageOcrControl.release?.(); });
   await page.evaluate(() => window.__imageOcrControl.finished);
-  const notice = page.getByTestId('reader-recognition-notice');
+  const notice = page.getByTestId('reader-status-notice');
   await expect(notice.getByRole('alert')).toHaveText('Text recognition stopped.');
   const recognitions = () => page.evaluate(() => window.__imageReaderRequests.filter(request => request.type === 'recognize_image').length);
   expect(await recognitions()).toBe(1);
@@ -903,7 +907,7 @@ test(`recognition retry resolves native ${failure} state without resurrecting or
   await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; });
   await page.addInitScript(failure => { window.__imageOcrInitial = { fail: failure }; }, failure);
   await start(page, false, null, false, false, initialTheme, 'untracked', false);
-  const notice = page.getByTestId('reader-recognition-notice');
+  const notice = page.getByTestId('reader-status-notice');
   await expect(notice.getByRole('alert')).toHaveText('Text recognition didn’t finish.');
   await notice.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
@@ -983,6 +987,76 @@ test('an odd last page in Double Page stands alone and whole, on a wide and a na
     expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height + 1);
     await page.screenshot({ path: testInfo.outputPath(`reader-odd-last-page-dark-${width}.png`) });
   }
+test('a page picture that cannot be drawn says so, and Retry reads it again @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, true, null, false, false, darkQuartz());
+  await page.evaluate(() => { window.__imageFaults = { picture: true }; });
+  await page.getByRole('button', { name: 'Open images', exact: true }).click();
+  const failure = page.getByTestId('reader-page-failure');
+  await expect(failure.getByRole('alert')).toHaveText('This page couldn’t be shown.');
+  await expect(page.getByTestId('reader-page-opening')).toHaveCount(0);
+  await page.evaluate(() => { window.__imageFaults = {}; });
+  await failure.getByRole('button', { name: 'Retry showing this page', exact: true }).click();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
+test('a failed word lookup on a page is said while Vocabulary is closed, and Retry brings the words @reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => { window.__imageFaults = { lookup: true }; });
+  await start(page, false, null, false, false, darkQuartz(), 'untracked', false);
+  const notice = page.getByTestId('reader-status-notice');
+  await expect(notice.getByRole('alert')).toHaveText('Words on this page couldn’t be looked up.');
+  await page.evaluate(() => { window.__imageFaults = {}; });
+  await notice.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+for (const touch of [false, true]) {
+test.describe(touch ? 'on a touch screen' : 'with a pointer', () => {
+  test.use({ hasTouch: touch, isMobile: touch, viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 900 } });
+  test('a failed recognition stands beside the page, not over it @reader @ocr', async ({ page }, testInfo) => {
+    await page.addInitScript(() => { window.__imageUnsaved = ['image-0']; window.__imageOcrInitial = { fail: 'cancelled' }; });
+    await start(page, false, null, false, false, initialTheme, 'untracked', false);
+    const notice = page.getByTestId('reader-status-notice');
+    await expect(notice.getByRole('alert')).toHaveText('Text recognition didn’t finish.');
+    const shown = page.getByRole('img', { name: 'Page 1', exact: true });
+    await expect.poll(async () => {
+      const [text, picture] = [await notice.boundingBox(), await shown.boundingBox()];
+      return !!text && !!picture && picture.y + picture.height <= text.y;
+    }).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`reader-recognition-failed-${touch ? 390 : 1280}.png`) });
+    await notice.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(notice).toHaveCount(0);
+  });
+});
+}
+
+test('an open strip control is not faint, and the open page in the rail keeps its mark @reader', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, false, null, false, false, darkQuartz());
+  const options = page.getByRole('button', { name: 'View options', exact: true });
+  const ink = () => options.getByText('View options', { exact: true }).evaluate(node => getComputedStyle(node).color);
+  const rest = await ink();
+  await options.click();
+  await expect(options).toHaveAttribute('aria-expanded', 'true');
+  await page.mouse.move(640, 450);
+  await expect.poll(ink).not.toBe(rest);
+  await options.click();
+  const open = page.getByTestId('reader-page-rail').getByRole('button', { name: /^Page 1(,|$)/ });
+  const look = () => open.evaluate(node => { const style = getComputedStyle(node); return { edge: style.borderTopColor, shadow: style.boxShadow, filter: style.filter }; });
+  await page.mouse.move(640, 450);
+  const resting = await look();
+  await open.hover();
+  await expect.poll(async () => (await look()).shadow).not.toBe(resting.shadow);
+  const hovered = await look();
+  expect(hovered.edge).toBe(resting.edge);
+  await page.screenshot({ path: testInfo.outputPath('reader-rail-hover-dark-1280.png') });
+  await page.mouse.down();
+  await expect.poll(async () => (await look()).filter).not.toBe(hovered.filter);
+  expect((await look()).edge).toBe(resting.edge);
+  await page.mouse.up();
 });
 
 for (const width of [1280, 390]) {
@@ -992,7 +1066,6 @@ test(`recognition that isn't available here is reported in the status strip with
   await start(page, false, null, false, false, initialTheme, 'untracked', false);
   const notice = page.getByTestId('reader-status-notice');
   await expect(notice.getByRole('alert')).toHaveText('Text recognition isn’t available on this device.');
-  await expect(page.getByTestId('reader-recognition-notice')).toHaveCount(0);
   await notice.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?section=components/);
 });

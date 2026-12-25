@@ -22,7 +22,7 @@ import { blockKey, blockPosition, documentAnchor } from './documentFlow';
 import { DocumentViewport } from './DocumentViewport';
 import { useReader } from './useReader';
 import { useImageReader } from './useImageReader';
-import { ImageViewport, type PageNotice } from './ImageViewport';
+import { ImageViewport } from './ImageViewport';
 import { imageAnchor, imageContext } from './imageFlow';
 import { ImageRecognition } from './ImageRecognition';
 import { SourceEntryScreen } from '../source-entry';
@@ -70,7 +70,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const insets = useSafeAreaInsets();
     // Touch: the book fills the screen and its controls are one capsule in the page's bottom margin.
     const touch = useFormFactor() !== 'desktop';
-    const clearance = useCapsuleClearance();
+    const capsule = useCapsuleClearance();
+    const [noticeHeight, setNoticeHeight] = useState(0);
     const wide = viewport.width >= 900 * theme.textScale;
     const roomy = viewport.width >= 1200 * theme.textScale;
     const [inspection, setInspection] = useState<Inspection | null>(null);
@@ -253,26 +254,28 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // Recognition that isn't set up is a state of the reader, reported in the strip; it never covers the page.
     const recognitionSetup = imageMode && imageReader.recognition === 'not_installed' ? notices.recognitionNotInstalled
         : imageMode && imageReader.recognition === 'unavailable' ? notices.recognitionUnavailable : null;
-    const recognitionNotice: PageNotice | null = imageReader.recognition === 'failed' ? { message: notices.recognitionFailed.message, action: 'Retry', onAction: imageReader.retry }
-        : imageReader.recognition === 'stopped' ? { message: notices.recognitionStopped.message, action: 'Retry', onAction: imageReader.retry }
-        : null;
+    const imageLookupFailed = imageMode && imageReader.pages.some(item => item.lookupFailed);
     // While the shown spread is being recognized the strip reports only that
-    // progress; a page notice returns once recognition settles.
+    // progress; a failure returns once recognition settles.
     const languageUpdated = !!source && reader.languages.some(plugin => plugin.id === source.packageId && plugin.version !== source.packageVersion);
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
         : recognitionSetup ? { ...recognitionSetup, onAction: recognitionSettings }
+        : imageMode && imageReader.recognition === 'failed' ? { ...notices.recognitionFailed, onAction: imageReader.retry }
+        : imageMode && imageReader.recognition === 'stopped' ? { ...notices.recognitionStopped, onAction: imageReader.retry }
+        : imageLookupFailed ? { ...notices.lookupFailed, onAction: imageReader.retryLookup }
         : !imageMode && reader.analysisError && source && languageUpdated ? { ...notices.languageUpdated, detail: reader.analysisError, onAction: () => void reader.setLanguage(source.packageId), onRetry: reader.retryAnalysis }
         : !imageMode && reader.analysisError ? { ...notices.lookupFailed, onAction: reader.retryAnalysis }
         : null;
+    // A failure stays until it is resolved, so what is read keeps clear of it.
+    const clearance = capsule + (strip ? noticeHeight + theme.spacing.small : 0);
     const languageControls = source ? <ReaderOptionsPanel client={client} source={source} reader={reader} imageMode={imageMode}
         focused={focused} onClose={null} onInspect={() => setInspection(null)}
         onTogglePdf={() => { setInspection(null); setImageView(!imageMode); }}
         onLocate={hit => { if (imageMode) imageReader.cancel(); return reader.locate(hit.anchor); }}
         onReturn={point => imageMode ? imageReader.navigate(point) : reader.navigate(point)}
         onOpenDocument={() => void depart(() => router.push({ pathname: '/reader', params: { packageId: source.packageId } }))} /> : null;
-    const imageLookupFailed = imageMode && imageReader.pages.some(item => item.lookupFailed);
     const recognizedWithoutWords = imageMode && !analyzing && !imageReader.pending && !words.length
         && imageReader.pages.some(item => item.page?.regions.some(region => !region.readingOf && region.text.trim()));
     const vocabularyPanel = source ? <View style={panel === 'vocabulary' ? undefined : styles.hidden}><VocabularyPanel client={client} source={source} words={words} hovered={hovered}
@@ -402,8 +405,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 {sourceWindow && focused && imageMode && imageReader.settings ? <ImageViewport source={sourceWindow.source}
                     pages={imageReader.pages} settings={imageReader.settings} returned={highlighted ?? reader.returned} cropMode={cropMode}
                     magnifier={magnifier} inspectionMode={inspectionMode}
-                    recognizing={imageReader.working} waiting={imageReader.waiting} inset={wide ? theme.spacing.medium : 0} notice={recognitionNotice} debug={developerMode} onCancelRecognition={imageReader.stop}
-                    onRetry={imageReader.retry}
+                    recognizing={imageReader.working} waiting={imageReader.waiting} inset={wide ? theme.spacing.medium : 0} pictures={imageReader.pictures} debug={developerMode} onCancelRecognition={imageReader.stop}
+                    onRetry={imageReader.rereadPictures}
                     onDismissInspection={uncoverPage}
                     onThumbnail={(resourceId, thumbnail) => setThumbnails(previous => previous[resourceId]?.uri === thumbnail.uri
                         ? previous : { ...previous, [resourceId]: thumbnail })}
@@ -454,7 +457,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 {vocabularyPanel}{sidePanel}{recognitionPanel}
             </ScrollView> : null}
         </View>
-        {touch ? <ReaderCapsule toolbar={toolbar} strip={statusStrip} /> : <ReaderStatusStrip {...statusStrip} />}
+        {touch ? <ReaderCapsule toolbar={toolbar} strip={statusStrip} onNoticeHeight={setNoticeHeight} /> : <ReaderStatusStrip {...statusStrip} />}
         {inspection && source && host.available ? <Inspector inspection={inspection} packageId={source.packageId} client={client}
             onBeforeNavigate={reader.persist} onExplaining={value => { explaining.current = value; }}
             onChanged={async () => {

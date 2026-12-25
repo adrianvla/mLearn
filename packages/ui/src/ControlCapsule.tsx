@@ -24,10 +24,12 @@ export function useCapsuleClearance() {
  * actions of the current activity, within reach of the thumb. Pointer layouts keep their toolbars.
  * It leaves while the software keyboard is up.
  */
-export function ControlCapsule({ label, children, notice, fill = false, testID = 'control-capsule' }: PropsWithChildren<{
+export function ControlCapsule({ label, children, notice, onNoticeHeight, fill = false, testID = 'control-capsule' }: PropsWithChildren<{
   readonly label: string;
   /** State or recovery for the capsule's own actions, shown directly above it. */
   readonly notice?: ReactNode;
+  /** For a screen that keeps its content clear of the notice as well. */
+  readonly onNoticeHeight?: (height: number) => void;
   /** Use the available width instead of the width of the controls. */
   readonly fill?: boolean;
   readonly testID?: string;
@@ -42,7 +44,7 @@ export function ControlCapsule({ label, children, notice, fill = false, testID =
   if (keyboard) return null;
   return <View pointerEvents="box-none" style={[styles.dock, { bottom: Math.max(insets.bottom, edge),
     paddingLeft: Math.max(insets.left, edge), paddingRight: Math.max(insets.right, edge) }]}>
-    {notice ? <View style={styles.notice}><BackdropLayer style={styles.noticeMaterial} />{notice}</View> : null}
+    {notice ? <View style={styles.notice} onLayout={event => onNoticeHeight?.(event.nativeEvent.layout.height)}><BackdropLayer style={styles.noticeMaterial} />{notice}</View> : null}
     <View accessibilityRole="toolbar" accessibilityLabel={label} testID={testID} style={styles.pill(fill)}>
       <BackdropLayer style={styles.material} />
       {children}
@@ -66,8 +68,9 @@ const styles = StyleSheet.create(theme => ({
     ...surface(theme, 'overlay', { layer: 'container', capsule: true }), _web: { overflow: 'visible' } }),
   material: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', capsule: true }) },
   notice: { maxWidth: 560, paddingVertical: theme.spacing.small, paddingHorizontal: theme.spacing.compact, overflow: 'hidden',
-    ...surface(theme, 'overlay', { layer: 'container' }) },
-  noticeMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop' }) },
+    ...surface(theme, 'overlay', { layer: 'container', fill: 'dense' }) },
+  // Dense: its sentence stands over a page of any colour.
+  noticeMaterial: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...surface(theme, 'overlay', { layer: 'backdrop', fill: 'dense' }) },
   divider: { height: 24, marginHorizontal: theme.spacing.tiny, ...divider(theme, 'left', 'media') },
   label: { minWidth: 44, paddingHorizontal: theme.spacing.tiny, alignItems: 'center', flexShrink: 1 },
 }));

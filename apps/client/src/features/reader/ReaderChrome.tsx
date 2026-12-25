@@ -206,13 +206,14 @@ export function ReaderStatusStrip({ position, status, inspectionMode, onInspecti
  * Vocabulary stay one tap away; the rarer choices are in More, and a state or failure of the page
  * shows directly above the capsule.
  */
-export function ReaderCapsule({ toolbar, strip }: {
+export function ReaderCapsule({ toolbar, strip, onNoticeHeight }: {
     readonly toolbar: Parameters<typeof ReaderToolbar>[0];
     readonly strip: Parameters<typeof ReaderStatusStrip>[0];
+    readonly onNoticeHeight: (height: number) => void;
 }) {
     const unit = toolbar.imageMode ? 'page' : 'passage';
     const { notice, crop } = strip;
-    return <ControlCapsule label="Reader controls" testID="reader-toolbar" notice={notice
+    return <ControlCapsule label="Reader controls" testID="reader-toolbar" onNoticeHeight={onNoticeHeight} notice={notice
         ? <FailureNotice tone="media" message={notice.message} detail={notice.detail} testID="reader-status-notice">
             {notice.action ? <Button label={noticeActionLabel(notice.action)}
                 variant="media" size="compact" onPress={notice.onAction} /> : null}

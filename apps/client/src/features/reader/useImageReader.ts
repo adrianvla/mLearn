@@ -57,6 +57,9 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
     const [stopped, setStopped] = useState(false);
     const stopping = useRef(false);
     const [notice, setNotice] = useState<ImageReaderNotice | null>(null);
+    // A picture that arrived but could not be drawn is read from the source again; the count tells the canvas to draw anew.
+    const reread = useRef(false);
+    const [pictures, setPictures] = useState(0);
     const [reload, setReload] = useState(0);
     const [pageReload, setPageReload] = useState(0);
     const scope = useRef<object | null>(null);
@@ -165,7 +168,8 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
         if (!host || !source || !enabled || !settings || !indices.length || !owner) return;
         let live = true;
         setPending(true); setNotice(null); failedTurn.current = null;
-        const previous = preparedPages.current ?? currentPages.current;
+        const again = reread.current; reread.current = false;
+        const previous = again ? [] : preparedPages.current ?? currentPages.current;
         preparedPages.current = null;
         void (async () => {
             // Cancel the departing spread's recognition; the new spread does not wait for it.
@@ -191,6 +195,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             const loaded = await whenReleased(running, read);
             if (!live || scope.current !== owner) return;
             setPages(loaded);
+            if (again) setPictures(value => value + 1);
             for (const item of loaded) {
                 if (item.page && !item.batch) void receive(item.page, item.page === frozen);
             }
@@ -348,6 +353,7 @@ export function useImageReader(host: ImageHost | null, source: DocumentRecord | 
             else if (settings) { attempted.current = new Set(); setPageReload(value => value + 1); }
             else setReload(value => value + 1);
         },
-        retryPage: (item: ImageReaderPage) => { if (item.page) void receive(item.page, item.page === frozen); },
+        pictures, rereadPictures: () => { reread.current = true; setPageReload(value => value + 1); },
+        retryLookup: () => { for (const item of pages) if (item.lookupFailed && item.page) void receive(item.page, item.page === frozen); },
     };
 }
