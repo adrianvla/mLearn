@@ -9,6 +9,9 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+/// The origin of a proposal job, in the id only this runtime gives it. Material shows it; it is no chat.
+pub(crate) const PROPOSALS: &str = "material-thread-";
+
 #[derive(Serialize, Deserialize)]
 struct Batch {
     command_id: String,
@@ -128,7 +131,7 @@ pub(super) fn admit(
     let participant = assistant(db)?;
     let digest = format!("{:x}", Sha256::digest(command.command_id.as_bytes()));
     let owner = Conversation {
-        id: ConversationId(format!("material-thread-{digest}")), revision: 1,
+        id: ConversationId(format!("{PROPOSALS}{digest}")), revision: 1,
         kind: ConversationKind::Thread, title: "Material proposals".into(),
         purpose: "Propose source-grounded authored Material as newline-delimited JSON for explicit learner review. No tools or learner assessment.".into(),
         package_id: seed.package_id, participants: vec![participant.clone()], discarded: false,

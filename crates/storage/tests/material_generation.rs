@@ -341,3 +341,27 @@ fn changed_material_and_cancelled_work_cannot_publish_proposal_drafts() {
         .unwrap();
     assert!(store.collect_material_generation(&cancelled.id).is_err());
 }
+
+#[test]
+fn a_generation_of_proposals_is_no_chat_and_stays_with_material() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let generation = admit(
+        &mut store,
+        MaterialGenerationBasis::Source { source: source() },
+    );
+    let listed = store
+        .conversation_command(
+            &ConversationCommand::ListConversations {
+                after: None,
+                query: String::new(),
+            },
+            false,
+        )
+        .unwrap();
+    let ConversationResult::Conversations { page } = listed else {
+        panic!("Expected conversations: {listed:?}")
+    };
+    assert!(page.items.is_empty(), "{:?}", page.items);
+    assert!(store.material_generation(&generation.id).is_ok());
+}

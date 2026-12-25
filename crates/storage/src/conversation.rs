@@ -296,10 +296,10 @@ fn execute(
             }
             // Keep the timestamp's original JSON number; SQL double-to-JSON
             // conversion otherwise rounds fractional milliseconds.
-            let mut stmt = db.prepare("SELECT id, (SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=conversations.id ORDER BY m.sequence DESC LIMIT 1) FROM conversations WHERE json_extract(data,'$.discarded')=0 AND substr(id,1,length(?3))<>?3 AND (?1 IS NULL OR id>?1) AND (instr(lower(json_extract(data,'$.title')||' '||json_extract(data,'$.purpose')),lower(?2))>0 OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id AND json_extract(m.data,'$.status')='complete' AND instr(lower(json_extract(m.data,'$.text')),lower(?2))>0)) ORDER BY id LIMIT 31")?;
+            let mut stmt = db.prepare("SELECT id, (SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=conversations.id ORDER BY m.sequence DESC LIMIT 1) FROM conversations WHERE json_extract(data,'$.discarded')=0 AND substr(id,1,length(?3))<>?3 AND substr(id,1,length(?4))<>?4 AND (?1 IS NULL OR id>?1) AND (instr(lower(json_extract(data,'$.title')||' '||json_extract(data,'$.purpose')),lower(?2))>0 OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id AND json_extract(m.data,'$.status')='complete' AND instr(lower(json_extract(m.data,'$.text')),lower(?2))>0)) ORDER BY id LIMIT 31")?;
             let keys = stmt
                 .query_map(
-                    params![after.as_ref().map(|v| &v.0), query, EXPLANATION],
+                    params![after.as_ref().map(|v| &v.0), query, EXPLANATION, crate::material_generation::PROPOSALS],
                     |r| {
                         Ok((
                             ConversationId(crate::document_validation::json(r, 0, 128)?),
