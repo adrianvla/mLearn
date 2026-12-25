@@ -11,6 +11,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { personName } from './conversationPreview';
 import { divider } from '@mlearn/ui/surface';
 
 export function SceneDialog({ client, conversation }: { readonly client: RuntimeClient; readonly conversation: Conversation }) {
@@ -135,7 +136,7 @@ export function MemoryDialog({ client, conversation, people }: {
       .catch(cause => { if (active) setError(failure(cause, 'This memory couldn’t be read.')); });
     return () => { active = false; };
   }, [client, conversation.id, personId, open, attempt]);
-  const name = (id: string | null) => people.find(person => person.id === id)?.name ?? 'You';
+  const name = (id: string | null) => id ? personName(id, people, conversation) : 'Contact';
   return <Dialog open={open} onOpenChange={setOpen} title="What people remember"
     trigger={<Button label="What people remember" variant="quiet" size="compact" />}>
     <Select label="Person" value={personId} onValueChange={setPersonId}

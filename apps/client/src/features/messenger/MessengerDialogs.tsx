@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import type { Contact, Conversation, ConversationTracePage, PluginSummary } from '@mlearn/contracts';
@@ -13,6 +13,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { languageOptions, personName } from './conversationPreview';
 import { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
 import { divider } from '@mlearn/ui/surface';
 
@@ -34,6 +35,14 @@ export function ActionFeedback({ actions, origin }: { readonly actions: Actions;
       onPress={actions.setUpProvider} />
       : actions.retry?.origin === origin ? <Button label="Retry action" size="compact" variant="secondary"
       disabled={actions.busy} onPress={() => { if (actions.retry) void actions.act(actions.retry); }} /> : null}</FailureNotice>;
+}
+
+/** What could not be loaded, and the retry that loads exactly that. */
+export function LoadFailure({ failure: problem, retry, onRetry }: {
+  readonly failure: Failure; readonly retry: string; readonly onRetry: () => void;
+}) {
+  return <FailureNotice message={problem.message} detail={problem.detail}>
+    <Button label="Retry" accessibilityLabel={retry} size="compact" variant="secondary" onPress={onRetry} /></FailureNotice>;
 }
 
 export function ContactEditor({ actions, contact, picture, media, trigger, onSaved }: {
@@ -106,20 +115,27 @@ export function ContactEditor({ actions, contact, picture, media, trigger, onSav
   </Dialog>;
 }
 
-export function ConversationEditor({ actions, conversation, people, languages, onSaved, trigger }: {
+export function ConversationEditor({ actions, conversation, people, languages, languageNotice, onSaved, trigger }: {
   readonly actions: Actions; readonly conversation: Conversation | null; readonly people: readonly Contact[];
   readonly languages: readonly PluginSummary[]; readonly trigger: ReactElement;
+  /** Why no conversation can be started, with the way out; it takes the place of the form. */
+  readonly languageNotice?: (close: () => void) => ReactNode;
   readonly onSaved: (conversation: Conversation) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(conversation?.title ?? '');
   const [purpose, setPurpose] = useState(conversation?.purpose ?? '');
-  const [packageId, setPackageId] = useState(conversation?.packageId ?? languages[0]?.id ?? '');
+  const [chosenPackage, setPackageId] = useState(conversation?.packageId ?? '');
+  const packageId = chosenPackage || (languages[0]?.id ?? '');
   const [participants, setParticipants] = useState<string[]>(conversation?.participants ?? []);
   const [kind, setKind] = useState<'thread' | 'room'>(conversation?.kind === 'room' ? 'room' : 'thread');
   const [absent, setAbsent] = useState<string[]>(conversation?.absent ?? []);
   const [available, setAvailable] = useState<Contact[]>([...people]);
+  // Whoever was found by an earlier search keeps their name among the participants.
+  const [picked, setPicked] = useState<Contact[]>([]);
+  const nameOf = (id: string) => personName(id, [...available, ...people, ...picked], conversation ?? undefined);
   const [query, setQuery] = useState('');
+  const [peopleAttempt, setPeopleAttempt] = useState(0);
   const [next, setNext] = useState<string | null>(null);
   const [peopleError, setPeopleError] = useState<Failure | null>(null);
   const alive = useRef(true);
@@ -132,7 +148,7 @@ export function ConversationEditor({ actions, conversation, people, languages, o
       if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); setPeopleError(null); }
     }).catch(cause => { if (peopleEpoch.current === owned) setPeopleError(failure(cause, 'Contacts couldn’t be loaded.')); });
     return () => { if (peopleEpoch.current === owned) peopleEpoch.current++; };
-  }, [actions.client, query, open]);
+  }, [actions.client, query, open, peopleAttempt]);
   function save() {
     const value = { title, purpose, packageId, participants, kind };
     if (conversation) {
@@ -152,18 +168,20 @@ export function ConversationEditor({ actions, conversation, people, languages, o
   }
   const missing = !title.trim() ? 'Add a title.' : !packageId ? 'Choose a language.'
     : !participants.length ? available.length ? 'Add at least one contact.' : 'Add someone under Contacts first.' : null;
-  return <Dialog open={open} onOpenChange={value => {
+  function change(value: boolean) {
     if (actions.busy) return;
     if (value) {
       setTitle(conversation?.title ?? ''); setPurpose(conversation?.purpose ?? '');
-      setPackageId(conversation?.packageId ?? languages[0]?.id ?? '');
+      setPackageId(conversation?.packageId ?? ''); setPicked([]);
       setParticipants(conversation?.participants ?? []); setAvailable([...people]); setQuery('');
       setKind(conversation?.kind === 'room' ? 'room' : 'thread'); setAbsent(conversation?.absent ?? []);
     }
     setOpen(value);
-  }}
-    title={conversation ? 'Conversation details' : 'New conversation'}
-    trigger={trigger}>
+  }
+  const blocked = conversation ? null : languageNotice?.(() => setOpen(false));
+  const dialog = { open, onOpenChange: change, title: conversation ? 'Conversation details' : 'New conversation', trigger };
+  if (blocked) return <Dialog {...dialog}>{blocked}</Dialog>;
+  return <Dialog {...dialog}>
     {!conversation ? <SegmentedControl value={kind} onValueChange={value => setKind(value === 'room' ? 'room' : 'thread')}
       options={[{ value: 'thread', label: 'Separate history' }, { value: 'room', label: 'Shared history' }]} /> : null}
     <Text variant="caption" muted>{conversation?.kind === 'direct' ? 'Keeps the same person and language.'
@@ -173,27 +191,25 @@ export function ConversationEditor({ actions, conversation, people, languages, o
     <TextField label="Purpose" value={purpose} onChangeText={setPurpose} maxLength={4096} editable={!actions.busy} multiline />
     <Select label="Conversation language" value={packageId} onValueChange={setPackageId}
       disabled={Boolean(conversation) || actions.busy}
-      options={[...languages.map(language => ({ value: language.id, label: language.displayName ?? language.id })),
-        ...(conversation && !languages.some(language => language.id === conversation.packageId)
-          ? [{ value: conversation.packageId, label: conversation.packageId }] : [])]} />
+      options={languageOptions(languages, conversation?.packageId)} />
     {conversation?.kind !== 'direct' ? <>
       <Text variant="caption">Participants ({participants.length}/8)</Text>
       {participants.map(id => <Row key={id}>
-        <Text>{available.find(person => person.id === id)?.name ?? people.find(person => person.id === id)?.name ?? id}</Text>
+        <Text>{nameOf(id)}</Text>
         {conversation?.kind === 'room' ? <Button label="Away" size="compact" variant="secondary"
-          accessibilityLabel={`${available.find(person => person.id === id)?.name ?? people.find(person => person.id === id)?.name ?? id} is away`}
+          accessibilityLabel={`${nameOf(id)} is away`}
           accessibilityState={{ selected: absent.includes(id) }} disabled={actions.busy}
           onPress={() => setAbsent(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id])} /> : null}
-        <Button label="Remove" accessibilityLabel={`Remove ${available.find(person => person.id === id)?.name ?? id}`}
+        <Button label="Remove" accessibilityLabel={`Remove ${nameOf(id)}`}
           variant="quiet" size="compact" disabled={actions.busy} onPress={() => setParticipants(previous => previous.filter(value => value !== id))} />
       </Row>)}
       <TextField label="Search contacts" variant="search" value={query} onChangeText={setQuery} maxLength={256} />
-      {available.filter(person => !participants.includes(person.id)).map(person => <Button key={person.id}
+      {peopleError ? <LoadFailure failure={peopleError} retry="Retry loading contacts" onRetry={() => setPeopleAttempt(value => value + 1)} />
+        : available.filter(person => !participants.includes(person.id)).map(person => <Button key={person.id}
         label={person.name} detail={person.description} variant="navigation" size="compact"
         disabled={participants.length >= 8 || actions.busy}
-        onPress={() => setParticipants(previous => [...previous, person.id])} />)}
-      {peopleError ? <FailureNotice message={peopleError.message} detail={peopleError.detail} /> : null}
-      {next ? <Button label="More contacts" variant="quiet" onPress={() => {
+        onPress={() => { setParticipants(previous => [...previous, person.id]); setPicked(previous => [...previous, person]); }} />)}
+      {next && !peopleError ? <Button label="More contacts" variant="quiet" onPress={() => {
         const owned = peopleEpoch.current;
         void actions.client.conversationContacts(query, false, next).then(page => {
           if (peopleEpoch.current === owned) { setAvailable(page.items); setNext(page.next); }

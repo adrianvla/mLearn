@@ -8,7 +8,10 @@ import { failure, type Failure } from '../failure';
 /** `refused` says what the runtime did not accept, when sending the same again cannot help. */
 type Action = { readonly origin: string; readonly refused?: string; readonly run: () => Promise<void> };
 
-export function useMessenger(client: RuntimeClient, initialId: string, focusSequence?: number) {
+/** What this screen loads by itself. Each keeps its own failure until the same load succeeds. */
+export type Loaded = 'languages' | 'lists' | 'conversation' | 'people' | 'history';
+
+export function useMessenger(client: RuntimeClient, initialId: string, focusSequence: number | undefined, focused: boolean) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [participants, setParticipants] = useState<Contact[]>([]);
   const [chats, setChats] = useState<Conversation[]>([]);
@@ -16,7 +19,9 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [pictures, setPictures] = useState<ContactPicture[]>([]);
   const [contactNext, setContactNext] = useState<string | null>(null);
   const [chatNext, setChatNext] = useState<string | null>(null);
-  const [languages, setLanguages] = useState<PluginSummary[]>([]);
+  // Null until they were read, so that none installed is told apart from not known yet.
+  const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
+  const [lost, setLost] = useState<Partial<Record<Loaded, Failure>>>({});
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [older, setOlder] = useState<number | null>(null);
@@ -39,7 +44,9 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const [listsReady, setListsReady] = useState(false);
   const [archived, setArchived] = useState(false);
   const [historyQuery, setHistoryQuery] = useState('');
+  const [languageAttempt, setLanguageAttempt] = useState(0);
   const [listAttempt, setListAttempt] = useState(0);
+  const [peopleAttempt, setPeopleAttempt] = useState(0);
   const [historyAttempt, setHistoryAttempt] = useState(0);
   const [openAttempt, setOpenAttempt] = useState(0);
   const [generationAttempt, setGenerationAttempt] = useState(0);
@@ -56,14 +63,19 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   const participantEpoch = useRef(0);
   const followingTail = useRef(true);
   const searched = useRef({ id: initialId, query: '', attempt: 0 });
+  const settle = useCallback((part: Loaded, problem?: Failure) => {
+    setLost(previous => previous[part] === problem ? previous : { ...previous, [part]: problem });
+  }, []);
   useEffect(() => { setId(initialId); }, [initialId]);
+  // Read again whenever the learner comes back: they may have been away to install a language.
   useEffect(() => {
+    if (!focused) return;
     let active = true;
     client.snapshot().then(value => {
-      if (active) setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
-    }).catch(cause => { if (active) { setOrigin('rail'); setError(failure(cause, 'Your languages couldn’t be loaded.')); } });
+      if (active) { setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'))); settle('languages'); }
+    }).catch(cause => { if (active) settle('languages', failure(cause, 'Your languages couldn’t be loaded.')); });
     return () => { active = false; };
-  }, [client]);
+  }, [client, focused, languageAttempt, settle]);
   useEffect(() => {
     let active = true;
     ++listEpoch.current;
@@ -74,16 +86,17 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         setContacts(people.items); setContactNext(people.next);
         setChats(conversations.items); setChatNext(conversations.next);
         setPreviews(conversations.previews); setPictures(conversations.pictures);
-        setListsReady(true);
-      }).catch(cause => { if (active) { setOrigin('rail'); setError(failure(cause, 'Your conversations couldn’t be loaded.')); } });
+        setListsReady(true); settle('lists');
+      }).catch(cause => { if (active) settle('lists', failure(cause, 'Your conversations couldn’t be loaded.')); });
     return () => { active = false; ++listEpoch.current; };
-  }, [client, listQuery, archived, listAttempt]);
+  }, [client, listQuery, archived, listAttempt, settle]);
   useEffect(() => {
     const owned = ++scope.current;
     setPending(Boolean(id)); setConversation(null); setMessages([]); setOlder(null);
     setDraftState(null); workingDraft.current = null; savedDraft.current = null; draftCommand.current = null;
     rejectedDraft.current = false;
     setGeneration(null); setAnalysis(null); setVisible([]); setError(null); setRetry(null); setNeedsProvider(false);
+    settle('conversation'); settle('people'); settle('history');
     if (!id) { setBusy(false); return; }
     setBusy(false);
     searched.current = { id, query: '', attempt: historyAttempt };
@@ -92,19 +105,19 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
         if (scope.current !== owned) return;
         setConversation(chat); setMessages([...page.items].reverse()); setOlder(page.next);
         workingDraft.current = restored; savedDraft.current = restored; setDraftState(restored);
-      }).catch(cause => { if (scope.current === owned) { setOrigin('history'); setError(failure(cause, 'This conversation couldn’t be opened.')); } })
+      }).catch(cause => { if (scope.current === owned) settle('conversation', failure(cause, 'This conversation couldn’t be opened.')); })
       .finally(() => { if (scope.current === owned) setPending(false); });
     return () => { if (scope.current === owned) scope.current++; };
-  }, [client, id, focusSequence, openAttempt]);
+  }, [client, id, focusSequence, openAttempt, settle]);
   const participantIdentity = JSON.stringify(conversation?.participants ?? []);
   useEffect(() => {
     const owned = ++participantEpoch.current;
     setParticipants([]);
     if (conversation) Promise.all(conversation.participants.map(personId => client.conversationContact(personId)))
-      .then(value => { if (participantEpoch.current === owned) setParticipants(value); })
-      .catch(cause => { if (participantEpoch.current === owned) { setOrigin('header'); setError(failure(cause, 'People in this conversation couldn’t be loaded.')); } });
+      .then(value => { if (participantEpoch.current === owned) { setParticipants(value); settle('people'); } })
+      .catch(cause => { if (participantEpoch.current === owned) settle('people', failure(cause, 'People in this conversation couldn’t be loaded.')); });
     return () => { if (participantEpoch.current === owned) participantEpoch.current++; };
-  }, [client, id, participantIdentity]);
+  }, [client, id, participantIdentity, peopleAttempt, settle]);
   useEffect(() => {
     if (!id || !conversation) return;
     if (searched.current.id === id && searched.current.query === historyQuery && searched.current.attempt === historyAttempt) return;
@@ -112,11 +125,12 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     const owned = scope.current;
     let active = true;
     client.conversationMessages(id, null, historyQuery).then(page => {
-      if (active && scope.current === owned) { setMessages([...page.items].reverse()); setOlder(page.next); }
-    }).catch(cause => { if (active && scope.current === owned) { setOrigin('history'); setError(failure(cause, 'Messages matching this search couldn’t be loaded.')); } });
+      if (active && scope.current === owned) { setMessages([...page.items].reverse()); setOlder(page.next); settle('history'); }
+    }).catch(cause => { if (active && scope.current === owned) settle('history', failure(cause, historyQuery
+      ? 'Messages matching this search couldn’t be loaded.' : 'These messages couldn’t be loaded.')); });
     return () => { active = false; };
     // Conversation loading has its own first page; searching explicitly replaces it.
-  }, [client, id, historyQuery, historyAttempt, Boolean(conversation)]);
+  }, [client, id, historyQuery, historyAttempt, Boolean(conversation), settle]);
 
   useEffect(() => {
     if (generation?.status === 'complete') setAnswered(true);
@@ -324,13 +338,18 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
     setVisible(previous => JSON.stringify(previous) === JSON.stringify(ids) ? previous : ids);
   }, []);
   return {
-    contacts, participants, chats, previews, pictures, answered, contactNext, chatNext, languages, conversation, messages, older, draft, generation,
+    contacts, participants, chats, previews, pictures, answered, contactNext, chatNext, languages, lost, conversation, messages, older, draft, generation,
     analysis, analysisError, pending, busy, error, origin, retry, needsProvider, id, listQuery, setListQuery, listsReady, archived, setArchived,
     historyQuery, setHistoryQuery, select, send, say, changeDraft, persistDraft, act, refreshCurrent, setVisibleMessages,
     retryAnalysis: () => setAnalysisAttempt(value => value + 1),
     follow: setGeneration,
     providerChanged: () => { setAnswered(null); if (needsProvider) { setNeedsProvider(false); setError(null); } },
     refreshLists: () => setListAttempt(value => value + 1),
+    /** Loads one part again; its failure stays in view until that has worked. */
+    reload(part: Loaded) {
+      const again = { languages: setLanguageAttempt, lists: setListAttempt, conversation: setOpenAttempt, people: setPeopleAttempt, history: setHistoryAttempt }[part];
+      again(value => value + 1);
+    },
     async contactChanged(contact: Contact) {
       if (!conversation?.participants.includes(contact.id)) {
         setListAttempt(value => value + 1);
@@ -353,7 +372,7 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       }
       const currentGeneration = generation ? await client.conversationGeneration(generation.id) : null;
       if (scope.current !== owned || participantEpoch.current !== participantLoad) return;
-      setParticipants(people);
+      setParticipants(people); settle('people');
       setMessages(previous => previous.map(message => {
         const current = changed.get(message.id);
         return current && current.revision >= message.revision ? current : message;
@@ -370,7 +389,6 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
       setId(''); setHistoryQuery('');
     },
     latest: () => { followingTail.current = true; setHistoryQuery(''); setHistoryAttempt(value => value + 1); },
-    reload: () => setOpenAttempt(value => value + 1),
     saveDraftOnBlur() {
       // The owning action must recover its save/send/clear receipt first.
       // A blur write here could race it using the pre-clear draft revision.

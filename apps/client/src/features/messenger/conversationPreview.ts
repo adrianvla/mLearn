@@ -1,4 +1,4 @@
-import type { ConversationContentStatus, ConversationPreview } from '@mlearn/contracts';
+import type { Contact, Conversation, ConversationContentStatus, ConversationPreview, PluginSummary } from '@mlearn/contracts';
 
 // A reply that did not complete names what happened in plain words, never the stored status.
 const unfinished: Record<Exclude<ConversationContentStatus, 'complete'>, string> = {
@@ -18,4 +18,15 @@ export function messageStatusLabel(status: ConversationContentStatus): string | 
 export function conversationPreviewText(preview: ConversationPreview): string {
   if (preview.status === 'complete') return preview.text;
   return `${unfinished[preview.status]}${preview.text ? ` \u00b7 ${preview.text}` : ''}`;
+}
+
+/** The name of someone in a conversation, never their id. A direct conversation carries the name of its one person. */
+export function personName(id: string, known: readonly Pick<Contact, 'id' | 'name'>[], chat?: Pick<Conversation, 'kind' | 'title'>): string {
+  return known.find(person => person.id === id)?.name ?? (chat?.kind === 'direct' ? chat.title : 'Contact');
+}
+
+/** The languages to choose from by name; a conversation keeps its place when its own language is gone. */
+export function languageOptions(languages: readonly PluginSummary[], kept?: string) {
+  return [...languages.map(language => ({ value: language.id, label: language.displayName ?? 'Unnamed language' })),
+    ...(kept && !languages.some(language => language.id === kept) ? [{ value: kept, label: 'Language not installed' }] : [])];
 }

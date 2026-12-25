@@ -2,7 +2,8 @@
 import { expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
-import { test, openNativeConversation } from './messenger-native-fixture';
+import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { test, loseRequests, openNativeConversation, withoutProvider } from './messenger-native-fixture';
 
 const failedReply = 'This reply couldn’t be generated.';
 
@@ -150,6 +151,9 @@ test('a failed copy says so inside the message dialog, offers no futile retry an
   const before = await meta.boundingBox();
   await history.getByRole('button', { name: 'Message actions', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Your message', exact: true });
+  await expect(dialog.getByRole('button', { name: 'Explain', exact: true })).toBeEnabled();
+  // Everything a copy could take here is the same text, so one action copies it.
+  await expect(dialog.getByRole('button', { name: /^Copy/ })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Copy message', exact: true }).click();
   await expect(dialog.getByText('This message couldn’t be copied. Select its text above to copy it.', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Retry action', exact: true })).toHaveCount(0);
@@ -194,5 +198,241 @@ test('an empty chat list offers Start a conversation beside its message at every
     }
   } finally {
     await backend.close();
+  }
+});
+
+for (const [part, sentence, lost] of [
+  ['lists', 'Your conversations couldn’t be loaded.', 'list_conversations'],
+  ['languages', 'Your languages couldn’t be loaded.', 'snapshot'],
+] as const) {
+test(`the ${part} failure offers a retry that loads the ${part}, and then goes away @messenger`, async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
+  const restore = await loseRequests(page, nativeCore, request => request.type === lost || request.command?.action === lost);
+  await page.goto('/messenger');
+  const failure = page.getByText(sentence, { exact: true });
+  await expect(failure).toBeVisible();
+  await restore();
+  await page.getByRole('button', { name: /^Retry loading/ }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Retry loading/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Coach', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /^Conversation language: English/ })).toBeVisible();
+});
+}
+
+test('a lost search in a conversation says so in view, shows no message as a match, and recovers @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Where did they go?');
+  await composer.press('Enter');
+  const history = page.getByTestId('conversation-history');
+  const [question, reply] = [history.getByText('Where did they go?', { exact: true }), history.getByText('Children walked home.', { exact: true })];
+  await expect(reply).toBeVisible();
+  await expect(composer).toHaveValue('');
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await page.getByRole('button', { name: 'Conversation actions', exact: true }).click();
+  const searched = (request: { command?: { action?: string; query?: string } }) => request.command?.action === 'read_messages' && !!request.command.query;
+  let restore = await loseRequests(page, nativeCore, searched);
+  const search = page.getByRole('textbox', { name: 'Search this history', exact: true });
+  await search.fill('walked');
+  const failure = page.getByText('Messages matching this search couldn’t be loaded.', { exact: true });
+  await expect(failure).toBeInViewport({ ratio: 1 });
+  await expect(question).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
+  await restore();
+  await page.getByRole('button', { name: 'Retry search', exact: true }).click();
+  await expect(reply).toBeVisible();
+  await expect(question).toHaveCount(0);
+  await expect(failure).toHaveCount(0);
+  // The next search that works leaves nothing of the failure before it.
+  restore = await loseRequests(page, nativeCore, searched);
+  await search.fill('home');
+  await expect(failure).toBeInViewport({ ratio: 1 });
+  await restore();
+  await search.fill('zebra');
+  await expect(page.getByText('No messages in this view.', { exact: true })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
+test('people that cannot be loaded keep their name above a reply, and a retry brings them back @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Where did they go?');
+  await composer.press('Enter');
+  const history = page.getByTestId('conversation-history');
+  await expect(history.getByText('Children walked home.', { exact: true })).toBeVisible();
+  const failure = page.getByText('People in this conversation couldn’t be loaded.', { exact: true });
+  // First only the people of this conversation are lost, then every way to learn a name but the header's.
+  for (const actions of [['get_contact'], ['get_contact', 'list_contacts']]) {
+    const restore = await loseRequests(page, nativeCore, request => actions.includes(request.command?.action ?? ''));
+    await page.goto('/messenger');
+    if (actions.length === 1) await page.getByRole('button', { name: 'Coach', exact: true }).click();
+    else {
+      const chat = (await createRuntimeBrowserClient(nativeCore).conversations()).items.find(item => item.title === 'Coach')!;
+      await page.goto(`/messenger?id=${chat.id}`);
+    }
+    await expect(failure).toBeInViewport({ ratio: 1 });
+    await expect(history.getByText('Children walked home.', { exact: true })).toBeVisible();
+    await expect(history.getByText('Coach', { exact: true })).toBeVisible();
+    await expect(history).not.toContainText(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    await restore();
+    await page.getByRole('button', { name: 'Retry loading people', exact: true }).click();
+    await expect(failure).toHaveCount(0);
+  }
+});
+
+test('contacts that cannot be loaded for a new conversation come back with a retry beside their sentence @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
+  const restore = await loseRequests(page, nativeCore, request => request.command?.action === 'list_contacts');
+  await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New conversation', exact: true });
+  const failure = dialog.getByText('Contacts couldn’t be loaded.', { exact: true });
+  await expect(failure).toBeVisible();
+  await restore();
+  await dialog.getByRole('button', { name: 'Retry loading contacts', exact: true }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Coach', exact: true })).toBeVisible();
+});
+
+test('someone chosen for a conversation keeps their name while others are searched for @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
+  const client = createRuntimeBrowserClient(nativeCore);
+  // More people than one page of contacts holds, and the last of them is found by a search.
+  for (let index = 0; index < 31; index++) await client.saveConversationContact(client.prepareConversationContact(
+    { id: `a-${String(index).padStart(2, '0')}`, name: `Guest ${index}`, description: '', voice: '', archived: false, picture: null }));
+  await client.saveConversationContact(client.prepareConversationContact(
+    { id: 'z-last', name: 'Zoe', description: '', voice: '', archived: false, picture: null }));
+  await page.goto('/messenger');
+  await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'New conversation', exact: true });
+  const search = dialog.getByRole('textbox', { name: 'Search contacts', exact: true });
+  await search.fill('Zoe');
+  await dialog.getByRole('button', { name: 'Zoe', exact: true }).click();
+  await search.fill('Guest 3');
+  await expect(dialog.getByRole('button', { name: 'Guest 30', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Remove Zoe', exact: true })).toBeVisible();
+  await expect(dialog.getByText('z-last')).toHaveCount(0);
+});
+
+test('an empty contact list offers to add someone beside its message @messenger', async ({ page }) => {
+  const backend = await startRuntimeBrowserQa({ profile: `.mlearn/m03-m07/m07-messenger/no-contacts-${randomUUID()}` });
+  try {
+    await attachRuntimeBrowserQa(page, backend.url);
+    await page.goto('/messenger');
+    await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+    await expect(page.getByText('No contacts yet.', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add a contact', exact: true }).click({ timeout: 5_000 });
+    const person = page.getByRole('dialog', { name: 'New contact', exact: true });
+    await person.getByRole('textbox', { name: 'Name', exact: true }).fill('Coach');
+    await person.getByRole('button', { name: 'Save contact', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Coach', exact: true })).toBeVisible();
+  } finally { await backend.close(); }
+});
+
+test('without a language the ways to start a chat say why and lead to one, and it is there on the way back @messenger', async ({ page }) => {
+  test.setTimeout(90_000);
+  const backend = await startRuntimeBrowserQa({ profile: `.mlearn/m03-m07/m07-messenger/no-language-${randomUUID()}` });
+  try {
+    await attachRuntimeBrowserQa(page, backend.url);
+    const client = createRuntimeBrowserClient(backend);
+    await client.saveConversationContact(client.prepareConversationContact(
+      { name: 'Coach', description: '', voice: '', archived: false, picture: null }));
+    await page.goto('/messenger');
+    await page.getByRole('button', { name: 'Contacts', exact: true }).click();
+    const reason = 'Install a language package to start a conversation.';
+    await page.getByRole('button', { name: 'Message', exact: true }).click();
+    const message = page.getByRole('dialog', { name: 'Message Coach', exact: true });
+    await expect(message.getByText(reason, { exact: true })).toBeVisible();
+    await expect(message.getByRole('button', { name: 'Get language packages', exact: true })).toBeVisible();
+    await message.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+    const thread = page.getByRole('dialog', { name: 'New conversation', exact: true });
+    await expect(thread.getByText(reason, { exact: true })).toBeVisible();
+    await thread.getByRole('button', { name: 'Get language packages', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\?section=languages/);
+    await page.getByRole('button', { name: 'Check for packages', exact: true }).click();
+    await page.getByRole('button', { name: /^Install .*English/ }).click();
+    await expect(page.getByLabel(/^English.* installed$/)).toBeVisible();
+    await page.goBack();
+    await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+    await expect(thread.getByRole('combobox', { name: /^Conversation language: English/ })).toBeVisible();
+    await expect(thread.getByText(reason, { exact: true })).toHaveCount(0);
+  } finally { await backend.close(); }
+});
+
+test('Set up provider beside Explain opens the provider in place, and the conversation is still there afterwards @messenger @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Where did they go?');
+  await composer.press('Enter');
+  const analysis = page.getByRole('button', { name: 'Show analysis', exact: true }).last();
+  await expect(analysis).toBeEnabled();
+  await analysis.click();
+  await withoutProvider(page, nativeCore);
+  const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
+  const history = page.getByTestId('conversation-history');
+
+  await page.getByRole('button', { name: 'Message actions', exact: true }).last().click();
+  const message = page.getByRole('dialog', { name: 'Message', exact: true });
+  await message.getByRole('button', { name: 'Explain', exact: true }).click();
+  await message.getByRole('button', { name: 'Set up provider', exact: true }).click();
+  await expect(provider).toBeVisible();
+  await provider.getByRole('button', { name: 'Close', exact: true }).click();
+  await message.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(history.getByText('Where did they go?', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Children: untracked', exact: true }).click();
+  const inspector = page.getByTestId('inspector-panel');
+  await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Set up provider', exact: true }).click();
+  await provider.getByRole('textbox', { name: 'Chat completions endpoint', exact: true }).fill(`${nativeCore.url}/v1`);
+  await provider.getByRole('textbox', { name: 'Model', exact: true }).fill('fixture-local');
+  await provider.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+  // Once there is a provider, nothing asks for one any more.
+  await expect(page.getByText('Explanations need a text provider, and none is set up.', { exact: true })).toHaveCount(0);
+  await provider.getByRole('button', { name: 'Close', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
+  await expect(page.getByTestId('explanation-panel')).toBeVisible();
+  await expect(history.getByText('Where did they go?', { exact: true })).toBeVisible();
+});
+
+test('the explanation beside a conversation leaves the message field and Send free, also while the field grows @messenger @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Where did they go?');
+  await composer.press('Enter');
+  const analysis = page.getByRole('button', { name: 'Show analysis', exact: true }).last();
+  await expect(analysis).toBeEnabled();
+  await analysis.click();
+  const panel = page.getByTestId('explanation-panel');
+  const word = page.getByRole('button', { name: 'Children: untracked', exact: true });
+  const apart = async () => {
+    const [shown, ...free] = await Promise.all([panel, word, composer, page.getByRole('button', { name: 'Send', exact: true })].map(item => item.boundingBox()));
+    return free.map(box => shown!.x + shown!.width <= box!.x || box!.x + box!.width <= shown!.x
+      || shown!.y + shown!.height <= box!.y || box!.y + box!.height <= shown!.y);
+  };
+  for (const width of [1100, 1280, 1440, 1728]) {
+    await page.setViewportSize({ width, height: 900 });
+    await word.click();
+    await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
+    await expect(panel.getByText('Generated on this device', { exact: true })).toBeVisible();
+    await expect.poll(apart, { message: `${width}px` }).toEqual([true, true, true]);
+    await composer.fill(Array.from({ length: 6 }, (_, line) => `Line ${line}`).join('\n'));
+    await expect.poll(apart, { message: `${width}px, six lines` }).toEqual([true, true, true]);
+    await composer.fill('');
+    await panel.getByRole('button', { name: 'Close Explanation', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
   }
 });

@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page, type Route } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 
@@ -21,6 +21,34 @@ export const test = base.extend<{ nativeCore: NativeCore }>({
     }
   },
 });
+
+type NativeRequest = { readonly type: string; readonly command?: { readonly action?: string; readonly query?: string } };
+/** Loses the native requests `wanted` names, as a dropped connection does, until the returned function restores them. */
+export async function loseRequests(page: Page, native: Pick<NativeCore, 'url'>, wanted: (request: NativeRequest) => boolean) {
+  const lose = async (route: Route) => {
+    const request = route.request().postDataJSON()?.args?.request;
+    if (typeof request === 'string' && wanted(JSON.parse(request))) await route.abort('failed');
+    else await route.fallback();
+  };
+  await page.route(`${native.url}/invoke`, lose);
+  return () => page.unroute(`${native.url}/invoke`, lose);
+}
+
+/** Reads the provider settings as a profile without a provider has them, until settings are saved. The runtime never
+ * stores empty ones, and a reply to explain needs a provider first. */
+export async function withoutProvider(page: Page, native: Pick<NativeCore, 'url'>) {
+  let saved = false;
+  await page.route(`${native.url}/invoke`, async route => {
+    const request = route.request().postDataJSON()?.args?.request;
+    const action = typeof request === 'string' ? JSON.parse(request).command?.action : null;
+    if (action === 'save_provider_settings') saved = true;
+    if (action !== 'read_provider_settings' || saved) { await route.fallback(); return; }
+    const response = await route.fetch();
+    const reply = JSON.parse((await response.json()).value);
+    Object.assign(reply.result.settings, { endpoint: '', model: '' });
+    await route.fulfill({ response, json: { value: JSON.stringify(reply) } });
+  });
+}
 
 /** Normal user actions; no native content/SQLite state is mocked or injected. */
 export async function openNativeConversation(page: Page, native: NativeCore, name = 'Coach', { withProvider = true } = {}) {
