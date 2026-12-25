@@ -39,7 +39,7 @@ export function FailureNotice({ message, detail, tone = 'content', size = 'defau
 
 const styles = StyleSheet.create(theme => ({
   root: { gap: theme.spacing.compact, minWidth: 0 },
-  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flexShrink: 1 },
   // As wide as its buttons: what lies beside them is free for a hint.
   actions: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.spacing.small },
 }));
