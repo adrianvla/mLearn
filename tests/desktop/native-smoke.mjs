@@ -145,8 +145,8 @@ async function launch() {
   await click('Settings');
   await recordEvents();
 }
+// Developer Mode is a saved switch: the first run turns it on once, and it must still be on after a restart.
 async function openDeveloperSettings() {
-  await click('Developer Mode');
   await click('Developer');
   await text('Reload settings');
 }
@@ -210,6 +210,7 @@ try {
   await launch();
   await assertStyled('quartz', 'rgb(17, 20, 24)');
   await screenshot('initial-quartz');
+  await click('Developer Mode');
   await openDeveloperSettings();
   // React Native Web omits aria-disabled on enabled controls.
   await observeSourceView(`!!document.querySelector('[aria-label="Run hello"]:not([aria-disabled="true"]):not(:disabled)')`);
