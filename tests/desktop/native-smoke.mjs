@@ -1002,7 +1002,10 @@ try {
   assert.equal(contourStyle.color,contourStyle.sourceColor,'Late-mounted contour glyphs must use the active content palette');
   assert.ok(contourStyle.height > 0 && contourStyle.height < contourStyle.viewport,JSON.stringify(contourStyle));
   const yesterday = await script('return document.querySelector(\'[data-testid="dialog-surface"] button[aria-label^="昨日:"]\').getAttribute("aria-label");');
-  await click(yesterday);await text('JLPT N5');
+  // Transcript's cards show the level too, so only the Inspector's own readings tell that its entry has arrived.
+  await observeSourceView('document.querySelectorAll(\'[data-testid="inspector-panel"] [data-testid="pronunciation-reading"]\').length>=2');
+  await click(yesterday);
+  await observedSourceView('The Inspector must show both pitch patterns of the word');await text('JLPT N5');
   const pronunciations = await script(`return Array.from(document.querySelectorAll('[data-testid="inspector-panel"] [data-testid="pronunciation-reading"]'),
     node=>({label:node.getAttribute('aria-label'),width:node.getBoundingClientRect().width,height:node.getBoundingClientRect().height}));`);
   assert.ok(pronunciations.length >= 2 && pronunciations.every(value=>value.width > 0 && value.height > 0),JSON.stringify(pronunciations));
