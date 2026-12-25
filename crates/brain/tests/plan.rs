@@ -206,7 +206,7 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     let heard = brain.chance(&link("w19/heard>m"), at + DAY);
     assert!(heard.why.answers < 1e-9);
     for name in ["w19/heard>m", "w18/heard>m", "w1/read>m"] {
-        let remembers = |brain: &Brain| brain.chance(&link(name), at + DAY).remembers;
+        let remembers = |brain: &Brain| brain.chance(&link(name), at + DAY).manages;
         assert!(remembers(&brain) <= remembers(&before), "{name}");
     }
 
@@ -236,6 +236,16 @@ fn only_real_answers_travel_and_only_one_step() {
     assert!(
         chance(9).works_out == 0.0,
         "w9 would need a guess about w10"
+    );
+    let mut alone = map();
+    alone.routes.clear();
+    let mut without = Brain::new(&alone);
+    without.take_all(&device.records);
+    let same = without.chance(&link("w10/read>m"), START + DAY);
+    assert_eq!(
+        (chance(10).manages, chance(10).between),
+        (same.manages, same.between),
+        "what leads there explains, and is no part of the chance"
     );
 }
 
@@ -574,10 +584,7 @@ fn parts_worked_out_together_leave_memory_alone_too() {
     let after = device.brain();
     for name in ["w18/heard>m", "w19/heard>m", "w17/heard>m"] {
         let chance = |brain: &Brain| brain.chance(&link(name), at + DAY);
-        assert!(
-            chance(&after).remembers <= chance(&before).remembers,
-            "{name}"
-        );
+        assert!(chance(&after).manages <= chance(&before).manages, "{name}");
         assert!(chance(&after).why.answers < 1e-9);
     }
 }
@@ -745,7 +752,7 @@ fn working_something_out_raises_no_memory_at_any_time() {
             "w50/read>m",
             "w1/heard>m",
         ] {
-            let remembers = |brain: &Brain| brain.chance(&link(name), at + days * DAY).remembers;
+            let remembers = |brain: &Brain| brain.chance(&link(name), at + days * DAY).manages;
             let (was, is) = (remembers(&before), remembers(&after));
             assert!(is <= was, "{name} after {days} days: {was} to {is}");
         }
@@ -883,7 +890,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
     let (last, before) = device.records.split_last().expect("three answers");
     let mut brain = Brain::new(&map);
     brain.take_all(before);
-    let remembers = |brain: &Brain| brain.chance(&link("a/weak>m"), START).remembers;
+    let remembers = |brain: &Brain| brain.chance(&link("a/weak>m"), START).manages;
     let was = remembers(&brain);
     brain.take(last);
     assert!(

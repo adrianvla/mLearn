@@ -14,11 +14,13 @@ use std::{
     sync::Arc,
 };
 
-/// Three ways to forecast. Each counts by how well it has forecast this learner so far.
+/// Three ways to forecast. The chance comes from the first two, each counting by how well it
+/// has forecast this learner so far. The one with links between items is what the learning from
+/// an answer starts from, and what the chooser looks at.
 pub(crate) const PLAIN: usize = 0;
 pub(crate) const PERSONAL: usize = 1;
 pub(crate) const LINKED: usize = 2;
-const START: [f64; 3] = [0.2, 0.6, 0.2];
+const START: [f64; 2] = [0.25, 0.75];
 /// How much of an older forecast's success still counts after one more.
 const MEMORY: f64 = 0.998;
 
@@ -75,7 +77,7 @@ pub(crate) struct State {
     pub own: Vec<Option<Own>>,
     pub habits: Habits,
     pub pauses: Pauses,
-    fit: [f64; 3],
+    fit: [f64; 2],
     /// Right and all first answers.
     pub firsts: (f64, f64),
     /// The usual logarithm of the answer time, and how many it rests on.
@@ -109,7 +111,8 @@ impl State {
         }
     }
 
-    pub fn trust(&self) -> [f64; 3] {
+    /// How much the plain curve and the personal numbers count.
+    pub fn trust(&self) -> [f64; 2] {
         let best = self.fit.iter().copied().fold(f64::MIN, f64::max);
         let raw = self.fit.map(|fit| crate::math::exp(fit - best));
         let total: f64 = raw.iter().sum();

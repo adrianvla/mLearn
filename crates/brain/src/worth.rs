@@ -76,6 +76,7 @@ impl State {
             let remembers = |own: Option<&Own>, elapsed: Option<Elapsed>| {
                 self.remembers(index, *link, own, elapsed).0
             };
+            // Links between items count here: what can be worked out needs asking less.
             let manages = view.manages(LINKED);
             // What was shown a moment ago is not gained again by asking once more.
             let fresh = own.map_or(0.0, |_| exp(-since));

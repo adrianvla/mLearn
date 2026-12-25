@@ -95,19 +95,16 @@ fn main() {
         let chance = brain.chance(&word, now);
         let state = Standing::of(&statements(&word, &Lineage::default(), records)).state();
         println!(
-            "| {day} | {what} | {} | {:.0}% | {:.0}% | {:.0}% | {:.0} to {:.0}% |",
+            "| {day} | {what} | {} | {:.0}% | {:.0} to {:.0}% | {:.0}% |",
             state.name(),
             100.0 * chance.manages,
-            100.0 * chance.remembers,
-            100.0 * chance.works_out,
             100.0 * chance.between.0,
             100.0 * chance.between.1,
+            100.0 * chance.works_out,
         );
     };
-    println!(
-        "| Day | What happened | State | Manages | Remembers | Works out | Probably between |"
-    );
-    println!("|---|---|---|---|---|---|---|");
+    println!("| Day | What happened | State | Manages | Probably between | Works out |");
+    println!("|---|---|---|---|---|---|");
     show("nothing yet", 0, &brain, &records);
     for (at, (what, day, mut event)) in story(&id(7)).into_iter().enumerate() {
         if at == 9 {

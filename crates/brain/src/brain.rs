@@ -46,29 +46,28 @@ pub struct Brain {
     copies: Vec<(usize, State)>,
 }
 
-/// How likely a link is managed now.
+/// How likely a link is managed now, from the answers about it and how this learner learns.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chance {
-    /// Remembered or worked out.
     pub manages: f64,
-    pub remembers: f64,
-    /// If it is not remembered.
-    pub works_out: f64,
     /// Where the chance would lie two times out of three.
     pub between: (f64, f64),
+    /// How likely it could be worked out from other links if it does not come. It explains
+    /// and helps to choose, and is no part of the chance.
+    pub works_out: f64,
     pub why: Why,
 }
 
-/// What the chance rests on.
+/// What the chance rests on, and what could lead to the link.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Why {
     /// How many whole answers about this very link. 0: only what is usual for the learner.
     pub answers: f64,
     pub misses: f64,
-    /// The answered links it could be worked out from.
+    /// The answered links it could be worked out from. No part of the chance.
     pub through: Vec<LinkEnd>,
-    /// How much the plain curve, the personal numbers and the links between items count.
-    pub trust: [f64; 3],
+    /// How much the plain curve and the personal numbers count.
+    pub trust: [f64; 2],
 }
 
 impl Brain {
@@ -217,7 +216,7 @@ impl Brain {
         }
     }
 
-    /// The chance that a checked answer is right.
+    /// The chance that a checked answer is right. Links between items have no part in it.
     #[must_use]
     pub fn right(&self, ask: &Ask, now: i64) -> f64 {
         let trust = self.state.trust();
@@ -228,7 +227,8 @@ impl Brain {
             .sum()
     }
 
-    /// The same under the plain curve, the personal numbers, and with links between items.
+    /// The same under the plain curve, under the personal numbers, and with links between items
+    /// added to those. The last one is for comparing only.
     #[must_use]
     pub fn each(&self, ask: &Ask, now: i64) -> [f64; 3] {
         let tree = self.index.tree(ask);
@@ -247,16 +247,13 @@ impl Brain {
         let trust = self.state.trust();
         let own = self.state.record(id);
         let answers = own.map_or(0.0, |own| own.weight);
-        let combined =
-            |remembers: f64| remembers + trust[LINKED] * (1.0 - remembers) * view.works_out;
-        let remembers = trust[PLAIN] * view.plain + (1.0 - trust[PLAIN]) * view.remembers;
+        let manages = trust[PLAIN] * view.plain + trust[PERSONAL] * view.remembers;
         let error = libm::sqrt(view.doubt + view.pause_doubt() + 1.0 / (1.0 + answers));
-        let shifted = |by: f64| combined(chance(logit(remembers) + by));
+        let shifted = |by: f64| chance(logit(manages) + by);
         Chance {
-            manages: combined(remembers),
-            remembers,
-            works_out: view.works_out,
+            manages,
             between: (shifted(-error), shifted(error)),
+            works_out: view.works_out,
             why: Why {
                 answers,
                 misses: own.map_or(0.0, |own| own.misses),
