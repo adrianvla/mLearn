@@ -1,9 +1,9 @@
 //! The chances for one link and for a whole need, from the state as it is.
-use crate::habits::{Number, Pull};
+use crate::habits::{Number, Pull, USUAL_FADED, USUAL_RECORD};
 use crate::index::{Index, LinkId, Tree};
-use crate::math::{chance, days, logit, sane};
+use crate::math::{chance, days, ln, logit, sane};
 use crate::pause::{Elapsed, Shares};
-use crate::state::{PERSONAL, PLAIN, State};
+use crate::state::{Own, PERSONAL, PLAIN, State};
 use mlearn_core::history::Share;
 
 /// The chances for one link, before any help.
@@ -74,10 +74,22 @@ impl State {
         link: LinkId,
         now: i64,
     ) -> (f64, Pull, Option<(Elapsed, Shares)>, f64) {
+        let own = self.record(link);
+        let elapsed = own.map(|own| self.pauses.between(own.last, now));
+        self.remembers(index, link, own, elapsed)
+    }
+
+    /// The same for a record as it is, or as it would be.
+    pub fn remembers(
+        &self,
+        index: &Index,
+        link: LinkId,
+        own: Option<&Own>,
+        elapsed: Option<Elapsed>,
+    ) -> (f64, Pull, Option<(Elapsed, Shares)>, f64) {
         let info = index.links.get(link);
         let kind = info.map_or(0, |info| info.kind);
         let at = |number| self.habits.at(number);
-        let own = self.record(link);
         let known = own.map_or(0.0, |own| own.weight.min(1.0));
         let mut pull = Vec::with_capacity(6);
         if known < 1.0 {
@@ -86,34 +98,53 @@ impl State {
                 pull.push((at(Number::Order(kind)), (1.0 - known) * (0.5 - rank)));
             }
         }
-        let Some(own) = own else {
-            let (chance, doubt) = self.settle(&pull);
+        let (Some(own), Some(elapsed)) = (own, elapsed) else {
+            let (chance, doubt) = self.settle(&pull, 0.0);
             let pull = scaled(&pull, chance * (1.0 - chance));
             return (chance, pull, None, doubt);
         };
-        let elapsed = self.pauses.between(own.last, now);
         let left = elapsed.days.map(|days| own.curve.after(days));
-        let average: f64 = elapsed.shares.iter().zip(left).map(|(s, l)| s * l).sum();
-        let slope = at(Number::Slope(kind));
+        let average = |each: Shares| -> f64 {
+            let shares = elapsed.shares.iter().zip(each);
+            shares.map(|(share, each)| share * each).sum()
+        };
+        let faded = elapsed.days.map(|days| ln(1.0 + days) - USUAL_FADED);
+        let record = logit(average(left)) - USUAL_RECORD;
         pull.extend([
             (at(Number::Memory(kind)), known),
+            (at(Number::AllMemory), known),
+            (at(Number::AllFading), -known * average(faded)),
             (at(Number::OwnWord), -known * own.said),
             (at(Number::Haste), -known * own.haste),
-            (slope, known * logit(average)),
+            (at(Number::Slope(kind)), known * record),
+            (at(Number::Fading(kind)), -known * average(faded)),
         ]);
-        let (result, doubt) = self.settle(&pull);
+        // What the record says beyond the personal numbers, and what the pause may have taught.
+        let taught = elapsed.taught().map(|taught| known * taught);
+        let given = known * USUAL_RECORD + average(taught);
+        let (result, doubt) = self.settle(&pull, given);
         let steep = self.habits.get(Number::Slope(kind)) * known;
-        let base = self.habits.sum(&pull) - steep * logit(average);
-        let each = left.map(|left| chance(base + steep * logit(left)));
+        let fading = self.habits.get(Number::Fading(kind)) + self.habits.get(Number::AllFading);
+        let fading = fading * known;
+        let base = self.habits.sum(&pull) + known * USUAL_RECORD - steep * record
+            + fading * average(faded);
+        let mut each = elapsed.shares;
+        for (at, chance_here) in each.iter_mut().enumerate() {
+            let record = logit(left[at]) - USUAL_RECORD;
+            *chance_here = chance(base + steep * record - fading * faded[at] + taught[at]);
+        }
         let pull = scaled(&pull, result * (1.0 - result));
         (result, pull, Some((elapsed, each)), doubt)
     }
 
     /// The less the numbers are known, the closer to the middle.
-    fn settle(&self, pull: &Pull) -> (f64, f64) {
+    fn settle(&self, pull: &Pull, given: f64) -> (f64, f64) {
         let doubt = self.habits.doubt(pull);
         let soften = libm::sqrt(1.0 + std::f64::consts::PI * doubt / 8.0);
-        (sane(chance(self.habits.sum(pull) / soften)), doubt)
+        (
+            sane(chance((self.habits.sum(pull) + given) / soften)),
+            doubt,
+        )
     }
 
     /// Only links the learner really answered count, and only one step away.

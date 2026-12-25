@@ -1,5 +1,8 @@
 //! What made-up learners, the models and the judge agree on. The learners are written
 //! without seeing a model; the models are written without seeing the hidden worlds.
+#[allow(dead_code, reason = "each program compares its own choice of them")]
+pub mod models;
+
 use mlearn_brain::{Ask, Goal, Map, Probe, Setting};
 use mlearn_core::history::{LinkEnd, Record};
 use std::collections::BTreeMap;

@@ -9,7 +9,10 @@ use crate::proof::Proof;
 use crate::trouble::weight;
 use crate::view::{View, known};
 use mlearn_core::history::{Judge, Share};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// Three ways to forecast. Each counts by how well it has forecast this learner so far.
 pub(crate) const PLAIN: usize = 0;
@@ -60,6 +63,10 @@ pub(crate) struct TaskTally {
     pub links: BTreeSet<LinkId>,
 }
 
+/// How often an answer says nothing about what the learner knows, so that one does not
+/// decide what a whole pause did.
+const SLIP: f64 = 0.1;
+
 /// How long the numbers are kept apart to show how they changed, in milliseconds.
 const CHAPTER: i64 = 28 * 86_400_000;
 
@@ -79,7 +86,7 @@ pub(crate) struct State {
     pub bad_tasks: BTreeSet<String>,
     pub last_task: BTreeMap<LinkId, String>,
     /// The personal numbers as they were at the end of each chapter.
-    pub earlier: Vec<(i64, Vec<(f64, f64)>)>,
+    pub earlier: Vec<(i64, Arc<Habits>)>,
     /// Pairs the learner says they mix up.
     pub told_mixed: BTreeSet<(LinkId, LinkId)>,
 }
@@ -124,7 +131,7 @@ impl State {
             let chapter = |at: i64| at.div_euclid(CHAPTER);
             let last = self.pauses.last().unwrap_or(evidence.at);
             if chapter(last) < chapter(evidence.at) {
-                self.earlier.push((last, self.habits.saved()));
+                self.earlier.push((last, Arc::new(self.habits.clone())));
             }
             self.pauses.answered(evidence.at);
         }
@@ -134,7 +141,7 @@ impl State {
         for asked in &evidence.made {
             for ((of, slip), speaks) in &mut self.swaps {
                 if of == asked && matches!(slip, Slip::Made(..)) {
-                    *speaks += weight(false, 0.0);
+                    *speaks += weight(false, index.luck(*asked));
                 }
             }
         }
@@ -185,7 +192,8 @@ impl State {
             };
             let likely = each.map(|remembers| {
                 let manages = remembers + (1.0 - remembers) * view.works_out;
-                let right = sane(self.with(trial, views, *link, manages));
+                let right = self.with(trial, views, *link, manages);
+                let right = sane((1.0 - SLIP) * right + SLIP * 0.5);
                 trial.right * right + (1.0 - trial.right) * (1.0 - right)
             });
             self.pauses.learn(elapsed, likely);
@@ -223,7 +231,16 @@ impl State {
             expected = sane(rated);
         }
         let pull: Pull = total.into_iter().filter(|(_, x)| *x != 0.0).collect();
-        self.habits.learn(&pull, expected, trial.right);
+        let paused: f64 = views
+            .iter()
+            .map(|(link, view)| {
+                let swing =
+                    self.with(trial, views, *link, 1.0) - self.with(trial, views, *link, 0.0);
+                let steep = swing * view.remembers * (1.0 - view.remembers);
+                steep * steep * view.pause_doubt()
+            })
+            .sum();
+        self.habits.learn(&pull, expected, trial.right, paused);
     }
 
     /// How much faster than usual for this learner, in steps of e. Never a reproach.

@@ -1,16 +1,17 @@
 //! What to ask next, if anything. Everything is measured in study minutes: how many this
-//! encounter saves until the goal is reached, against how many it takes now.
+//! encounter saves until the goal, minus the minutes it takes and those the interruption
+//! costs. Interrupting pays only if waiting a day would cost more.
 use crate::brain::Brain;
-use crate::effort::Effort;
 use crate::given::{Goal, Probe, Setting};
 use crate::index::LinkId;
 use crate::math::days;
+use crate::worth::Worth;
 use mlearn_core::history::{LinkEnd, Need, PickOption};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
 pub const RULE: &str = "study-minutes/1";
-/// Without a day to be ready by, a link should last this long.
+/// Without a day to be ready by, a link is wanted for this long.
 const LASTING: f64 = 365.0;
 /// Values this close are the same for all that can be known, so chance may decide.
 const SAME: f64 = 0.01;
@@ -36,16 +37,17 @@ pub const NOTHING: &str = "nothing";
 struct Encounter {
     ask: Vec<usize>,
     saves: f64,
-    takes: f64,
+    interruption: f64,
+    minutes: f64,
 }
 
 impl Encounter {
     fn gain(&self) -> f64 {
-        self.saves - self.takes
+        self.saves - self.minutes - self.interruption
     }
 
     fn rate(&self) -> f64 {
-        self.gain() / self.takes.max(1e-9)
+        self.gain() / (self.interruption + self.minutes).max(1e-9)
     }
 }
 
@@ -144,64 +146,65 @@ impl Brain {
         setting: &Setting,
         now: i64,
     ) -> Option<Encounter> {
-        let mut each: Vec<(usize, BTreeMap<LinkId, f64>)> = group
+        let mut each: Vec<(usize, Saved)> = group
             .iter()
             .map(|&at| (at, self.saved(&probes[at], wanted, now)))
             .collect();
-        let total = |saved: &BTreeMap<LinkId, f64>| saved.values().sum::<f64>();
-        let gain =
-            |(at, saved): &(usize, BTreeMap<LinkId, f64>)| total(saved) - probes[*at].minutes;
-        each.sort_by(|a, b| gain(b).total_cmp(&gain(a)).then(a.0.cmp(&b.0)));
+        let total = |saved: &Saved| saved.values().map(|worth| worth.saves).sum::<f64>();
+        let rate = |(at, saved): &(usize, Saved)| total(saved) / probes[*at].minutes.max(1e-9);
+        each.sort_by(|a, b| rate(b).total_cmp(&rate(a)).then(a.0.cmp(&b.0)));
         let mut ask: Vec<usize> = Vec::new();
-        let mut saved: BTreeMap<LinkId, f64> = BTreeMap::new();
-        let mut takes = setting.interruption;
+        let mut saved = Saved::new();
+        let mut minutes = 0.0;
         for (at, more) in each {
             if ask.iter().any(|&other| spoils(&probes[at], &probes[other])) {
                 continue;
             }
+            let has = |link| saved.get(link).map_or(0.0, |worth: &Worth| worth.saves);
             let adds: f64 = more
                 .iter()
-                .map(|(link, minutes)| (minutes - saved.get(link).unwrap_or(&0.0)).max(0.0))
+                .map(|(link, worth)| (worth.saves - has(link)).max(0.0))
                 .sum();
-            if ask.is_empty() || adds > probes[at].minutes {
+            if adds > probes[at].minutes {
                 ask.push(at);
-                takes += probes[at].minutes;
-                for (link, minutes) in more {
-                    let entry = saved.entry(link).or_default();
-                    *entry = entry.max(minutes);
+                minutes += probes[at].minutes;
+                for (link, worth) in more {
+                    let best = saved.entry(link).or_insert(worth);
+                    if worth.saves > best.saves {
+                        *best = worth;
+                    }
                 }
             }
         }
         ask.sort_unstable();
-        (!ask.is_empty()).then(|| Encounter {
+        let waiting: f64 = saved.values().map(|worth| worth.waiting).sum();
+        let is_urgent = setting.interruption <= 0.0 || waiting > setting.interruption;
+        (is_urgent && !ask.is_empty()).then(|| Encounter {
             ask,
             saves: total(&saved),
-            takes,
+            interruption: setting.interruption,
+            minutes,
         })
     }
 
-    /// The study minutes one probe saves for each of its links.
-    fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> BTreeMap<LinkId, f64> {
+    /// The minutes one probe saves for each of its links.
+    fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
         let tree = self.index.tree(&probe.ask);
-        let forecasts = self
-            .state
-            .outlook(&self.index, &tree, probe.ask.options, now);
-        let mut saved = BTreeMap::new();
-        for outlook in forecasts {
-            let Some(effort) = wanted.effort(outlook.link) else {
-                continue;
-            };
-            let unknown = effort.unknown();
-            let left = |curve: Option<_>| curve.map_or(unknown, |curve| effort.left(curve));
-            let before = outlook.known * left(outlook.before) + (1.0 - outlook.known) * unknown;
-            let after = |curve: Option<_>, share: f64| share * left(curve) + (1.0 - share) * before;
-            let expected = outlook.right * after(outlook.if_right, outlook.share_right)
-                + (1.0 - outlook.right) * after(outlook.if_wrong, outlook.share_wrong);
-            saved.insert(outlook.link, (before - expected) * probe.minutes);
-        }
-        saved
+        let span = |link| wanted.span(link);
+        let worth = self.state.worth(&self.index, &tree, now, &span);
+        let minutes = |worth: Worth| Worth {
+            saves: worth.saves * probe.minutes,
+            waiting: worth.waiting * probe.minutes,
+        };
+        worth
+            .into_iter()
+            .map(|(link, worth)| (link, minutes(worth)))
+            .collect()
     }
 }
+
+/// The minutes saved for each link.
+type Saved = BTreeMap<LinkId, Worth>;
 
 /// Whether one probe gives away something the other one asks.
 fn spoils(one: &Probe, other: &Probe) -> bool {
@@ -217,41 +220,32 @@ fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
 }
 
-/// What the goals need, and for how long. Without a goal, everything should last.
-struct Wanted {
-    lasting: Effort,
-    dated: Vec<Effort>,
-    links: Option<HashMap<LinkId, usize>>,
-}
+/// Which links the goals want, and for how many days. Without a goal, everything should last.
+struct Wanted(Option<HashMap<LinkId, f64>>);
 
 impl Wanted {
     fn new(brain: &Brain, goals: &[Goal], now: i64) -> Self {
-        let mut wanted = Self {
-            lasting: Effort::until(LASTING),
-            dated: Vec::new(),
-            links: (!goals.is_empty()).then(HashMap::new),
-        };
+        if goals.is_empty() {
+            return Self(None);
+        }
+        let mut spans: HashMap<LinkId, f64> = HashMap::new();
         let open = goals
             .iter()
             .filter(|goal| goal.by.is_none_or(|by| by > now));
-        let mut open: Vec<&Goal> = open.collect();
-        open.sort_by_key(|goal| goal.by.unwrap_or(i64::MAX));
         for goal in open {
-            let effort = Effort::until(goal.by.map_or(LASTING, |by| days(now, by)));
-            wanted.dated.push(effort);
-            let at = wanted.dated.len() - 1;
-            let links = goal.links.iter().filter_map(|link| brain.index.find(link));
-            if let Some(map) = &mut wanted.links {
-                map.extend(links.map(|link| (link, at)));
+            let span = goal.by.map_or(LASTING, |by| days(now, by));
+            for link in goal.links.iter().filter_map(|link| brain.index.find(link)) {
+                let soonest = spans.entry(link).or_insert(span);
+                *soonest = soonest.min(span);
             }
         }
-        wanted
+        Self(Some(spans))
     }
 
-    fn effort(&self, link: LinkId) -> Option<&Effort> {
-        match &self.links {
-            Some(links) => links.get(&link).map(|&at| &self.dated[at]),
-            None => Some(&self.lasting),
+    fn span(&self, link: LinkId) -> Option<f64> {
+        match &self.0 {
+            Some(spans) => spans.get(&link).copied(),
+            None => Some(LASTING),
         }
     }
 }

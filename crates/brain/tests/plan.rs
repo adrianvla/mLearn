@@ -436,7 +436,7 @@ fn moving_a_deadline_away_restores_the_choice_and_never_changes_a_chance() {
 fn chance_decides_only_between_equals_and_can_be_repeated() {
     let brain = Device::default().brain();
     let twins = [
-        probe("w59/read>m", "w59"),
+        probe("w0/read>m", "w0"),
         probe("x/new>m", "x"),
         probe("y/new>m", "y"),
     ];

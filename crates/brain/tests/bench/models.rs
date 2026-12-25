@@ -2,7 +2,9 @@
 use super::{Chooser, Forecaster};
 use mlearn_brain::{Ask, Brain, Goal, Map, Probe, Setting};
 use mlearn_core::history::{Event, Got, LinkEnd, Record};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 /// Right or wrong for every link an answer names, as it was saved.
 fn results(record: &Record) -> Vec<(LinkEnd, f64)> {
@@ -155,17 +157,26 @@ impl Forecaster for Model {
     }
 }
 
+/// The chance of a right answer to a question at a moment.
+type Forecast = Rc<dyn Fn(&Ask, i64) -> f64>;
+
 pub struct Study {
-    brain: Brain,
+    brain: Rc<RefCell<Brain>>,
     turn: u64,
 }
 
 impl Study {
     pub fn new(map: &Map) -> Self {
         Self {
-            brain: Brain::new(map),
+            brain: Rc::new(RefCell::new(Brain::new(map))),
             turn: 0,
         }
+    }
+
+    /// The forecast it works from.
+    pub fn right(&self) -> Forecast {
+        let brain = Rc::clone(&self.brain);
+        Rc::new(move |ask, now| brain.borrow().right(ask, now))
     }
 }
 
@@ -174,11 +185,12 @@ impl Chooser for Study {
         "library"
     }
     fn take(&mut self, record: &Record) {
-        self.brain.take(record);
+        self.brain.borrow_mut().take(record);
         self.turn += 1;
     }
     fn choose(&mut self, probes: &[Probe], goals: &[Goal], at: &Setting, now: i64) -> Vec<usize> {
-        self.brain.next(probes, goals, at, now, self.turn).ask
+        let brain = self.brain.borrow();
+        brain.next(probes, goals, at, now, self.turn).ask
     }
 }
 

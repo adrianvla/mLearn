@@ -78,6 +78,8 @@ pub(crate) struct Index {
     pub routes: Vec<Way>,
     pub links: Vec<Info>,
     ids: HashMap<LinkEnd, LinkId>,
+    /// How many links of each kind the package lists.
+    alike: Vec<u32>,
 }
 
 impl Index {
@@ -95,12 +97,15 @@ impl Index {
             routes: Vec::new(),
             links: Vec::new(),
             ids: HashMap::new(),
+            alike: Vec::new(),
         };
+        index.alike = vec![0; index.kinds.len()];
         for (name, ability) in &map.links {
             let id = index.id(name);
             let kind = index.kinds.iter().position(|kind| *kind == ability.kind);
             let info = &mut index.links[id];
             info.kind = kind.unwrap_or(0);
+            index.alike[info.kind] += 1;
             info.about = Some(ability.about.clone());
             info.rank = ability.rank.map(|rank| rank.clamp(0.0, 1.0));
         }
@@ -136,6 +141,16 @@ impl Index {
         });
         self.ids.insert(first, self.links.len() - 1);
         self.links.len() - 1
+    }
+
+    /// How likely a wrong answer belongs to one certain other link of the same kind by luck.
+    pub fn luck(&self, link: LinkId) -> f64 {
+        let kind = self.links[link].kind;
+        let others = self
+            .alike
+            .get(kind)
+            .map_or(1, |count| count.saturating_sub(1));
+        1.0 / f64::from(others.max(2))
     }
 
     pub fn find(&self, name: &LinkEnd) -> Option<LinkId> {

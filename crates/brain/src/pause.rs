@@ -3,8 +3,17 @@
 //! and the first answers afterwards settle it.
 use crate::math::{days, exp, ln};
 
-/// How much faster than the clock time may have counted.
-const PACES: [f64; 8] = [0.0, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0];
+/// How much faster than the clock time may have counted, each four times the one before.
+const PACES: [f64; 12] = [
+    0.0, 0.0, 0.0, 0.0, 0.25, 1.0, 4.0, 16.0, 64.0, 256.0, 1024.0, 4096.0,
+];
+/// Living with a language also teaches: how much better every link holds afterwards, in log-odds.
+const TAUGHT: [f64; PACES.len()] = [3.0, 1.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+/// In the first ones the language was used: most of the time before the pause is made up for.
+const USED: usize = 3;
+const MADE_UP: f64 = 0.1;
+/// The one where time counts as it is.
+const PLAIN: f64 = 5.0;
 /// Pauses remembered one by one, the longest. The time in all others counts as it is.
 const KEPT: usize = 4;
 
@@ -19,18 +28,22 @@ struct Pause {
 
 /// The longer the pause, the less is known about it. There is no length where that starts.
 fn before(days: f64) -> Shares {
-    let width = 0.02 + 1.5 * days / (days + 60.0);
-    let mut shares = PACES.map(|pace| {
-        let steps = if pace == 0.0 {
-            -4.0
-        } else {
-            ln(pace) / std::f64::consts::LN_2
-        };
-        exp(-0.5 * (steps / width) * (steps / width))
+    let width = 0.02 + 3.0 * days / (days + 60.0);
+    let mut step = -PLAIN;
+    let mut shares = PACES.map(|_| {
+        let share = exp(-0.5 * (step / width) * (step / width));
+        step += 1.0;
+        share
     });
     let total: f64 = shares.iter().sum();
     shares.iter_mut().for_each(|share| *share /= total);
     shares
+}
+
+/// The middle of values that lie far apart, so that an unlikely one does not decide it.
+fn middle(shares: &Shares, days: Shares) -> f64 {
+    let each = shares.iter().zip(days);
+    exp(each.map(|(share, days)| share * ln(days + 1.0)).sum()) - 1.0
 }
 
 #[derive(Clone, Debug, Default)]
@@ -49,9 +62,34 @@ pub(crate) struct Elapsed {
 }
 
 impl Elapsed {
+    /// So many days that count as they are.
+    pub fn known(days: f64) -> Self {
+        Self {
+            shares: before(0.0),
+            days: [days; PACES.len()],
+            pause: None,
+        }
+    }
+
+    /// The same, some ordinary days later.
+    pub fn later(&self, more: f64) -> Self {
+        Self {
+            days: self.days.map(|days| days + more),
+            ..*self
+        }
+    }
+
+    /// What the pause may have taught, for each pace. Nothing without a pause.
+    pub fn taught(&self) -> Shares {
+        if self.pause.is_some() {
+            TAUGHT
+        } else {
+            [0.0; PACES.len()]
+        }
+    }
+
     pub fn average(&self) -> f64 {
-        let each = self.shares.iter().zip(self.days);
-        each.map(|(share, days)| share * days).sum()
+        middle(&self.shares, self.days)
     }
 }
 
@@ -92,18 +130,22 @@ impl Pauses {
         for pause in &pauses {
             rest -= days(pause.from, pause.to);
             if Some(pause.from) != longest.map(|longest| longest.from) {
-                let shares = pause.shares.iter().zip(PACES);
-                let pace: f64 = shares.map(|(share, pace)| share * pace).sum();
-                rest += pace * days(pause.from, pause.to);
+                let length = days(pause.from, pause.to);
+                rest += middle(&pause.shares, PACES.map(|pace| pace * length));
             }
         }
         let rest = rest.max(0.0);
         match longest {
-            Some(pause) => Elapsed {
-                shares: pause.shares,
-                days: PACES.map(|pace| rest + pace * days(pause.from, pause.to)),
-                pause: Some(pause.from),
-            },
+            Some(pause) => {
+                let length = days(pause.from, pause.to);
+                let mut each = PACES.map(|pace| rest + pace * length);
+                each[..USED].fill(rest * MADE_UP);
+                Elapsed {
+                    shares: pause.shares,
+                    days: each,
+                    pause: Some(pause.from),
+                }
+            }
             None => Elapsed {
                 shares: before(0.0),
                 days: [rest; PACES.len()],
@@ -132,8 +174,7 @@ impl Pauses {
             .iter()
             .max_by_key(|pause| (pause.to - pause.from, pause.from))?;
         let length = days(longest.from, longest.to);
-        let shares = longest.shares.iter().zip(PACES);
-        let pace: f64 = shares.map(|(share, pace)| share * pace).sum();
-        Some((longest.from, length, pace * length))
+        let counted = middle(&longest.shares, PACES.map(|pace| pace * length));
+        Some((longest.from, length, counted))
     }
 }

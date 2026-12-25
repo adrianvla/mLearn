@@ -8,14 +8,12 @@ use std::collections::BTreeMap;
 
 /// How often a real mix-up shows itself when the link is missed.
 const SHOWS: f64 = 0.6;
-/// How often a made answer happens to be another known one.
-const BY_LUCK: f64 = 0.02;
 /// How likely any two links are mixed up before anything was seen.
-const RARE: f64 = 0.01;
+const RARE: f64 = 0.005;
 
 /// What a miss says for a mix-up with something that could have been given instead.
 pub(crate) fn weight(given: bool, luck: f64) -> f64 {
-    let luck = luck.clamp(BY_LUCK, 0.5);
+    let luck = luck.min(0.5);
     if given {
         ln(SHOWS / luck)
     } else {

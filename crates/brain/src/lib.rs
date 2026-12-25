@@ -7,7 +7,6 @@ mod asked;
 mod brain;
 mod choose;
 mod curve;
-mod effort;
 mod evidence;
 mod given;
 mod habits;
@@ -19,6 +18,7 @@ mod proof;
 mod state;
 mod trouble;
 mod view;
+mod worth;
 
 pub use brain::{Brain, Chance, Why};
 pub use choose::{Choice, NOTHING, RULE};

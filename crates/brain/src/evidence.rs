@@ -299,7 +299,7 @@ fn slips(
             .iter()
             .map(|shown| {
                 let slip = Slip::Made(shown.ch.clone(), shown.v.clone());
-                (asked, slip, weight(true, 0.0))
+                (asked, slip, weight(true, index.luck(asked)))
             })
             .collect(),
         None => Vec::new(),

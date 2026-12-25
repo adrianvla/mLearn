@@ -1,0 +1,107 @@
+//! What asking something saves later. Whenever a wanted link is needed and does not come, it
+//! costs about as long as the question itself. Asking pays by how much less often that happens.
+use crate::curve::{Curve, Grade};
+use crate::index::{Index, LinkId, Tree};
+use crate::math::exp;
+use crate::pause::Elapsed;
+use crate::state::{LINKED, Own, State, Tally};
+
+/// How often a wanted link is needed before its day, or in a year without one.
+const NEEDED: f64 = 52.0;
+/// The time until then in four stretches: the middle of each, and its share.
+const STRETCHES: [(f64, f64); 4] = [(0.025, 0.05), (0.125, 0.15), (0.35, 0.3), (0.75, 0.5)];
+
+/// In questions, each as long as the one that is asked.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Worth {
+    /// Saved until the goal, against never asking.
+    pub saves: f64,
+    /// Lost by asking a day later.
+    pub waiting: f64,
+}
+
+impl Own {
+    /// This link after one checked answer.
+    fn after(own: Option<&Self>, grade: Grade, elapsed: f64, now: i64) -> Self {
+        match own.filter(|own| own.weight > 0.0) {
+            Some(own) => Self {
+                curve: own.curve.answered(grade, elapsed),
+                last: now,
+                weight: own.weight + 1.0,
+                said: 0.0,
+                haste: 0.0,
+                ..*own
+            },
+            None => Self {
+                plain: Curve::first(grade),
+                plain_last: now,
+                curve: Curve::first(grade),
+                last: now,
+                weight: 1.0,
+                misses: 0.0,
+                recent: Tally::default(),
+                said: 0.0,
+                haste: 0.0,
+            },
+        }
+    }
+}
+
+impl State {
+    /// For each link of a question that is wanted for `span` days. The same learner is compared
+    /// with and without the question. What they manage now, it only makes last longer. What
+    /// they do not manage would not have come back by itself, so the answer is all they get.
+    /// Something hard pays only after a few answers, so a question is worth the best average
+    /// of the short plan it starts.
+    pub fn worth(
+        &self,
+        index: &Index,
+        tree: &Tree,
+        now: i64,
+        span: &dyn Fn(LinkId) -> Option<f64>,
+    ) -> Vec<(LinkId, Worth)> {
+        let views = self.views(index, tree, now);
+        let each = views.iter().filter_map(|(link, view)| {
+            let span = span(*link)?.max(1.0);
+            let own = self.record(*link);
+            let elapsed = own.map(|own| self.pauses.between(own.last, now));
+            let since = elapsed.as_ref().map_or(0.0, Elapsed::average);
+            // This answer, and two more right ones after a day and three.
+            let [good, miss] = [Grade::Good, Grade::Miss].map(|grade| {
+                let first = Own::after(own, grade, since, now);
+                let second = Own::after(Some(&first), Grade::Good, 1.0, now);
+                let third = Own::after(Some(&second), Grade::Good, 3.0, now);
+                [first, second, third]
+            });
+            let remembers = |own: Option<&Own>, elapsed: Option<Elapsed>| {
+                self.remembers(index, *link, own, elapsed).0
+            };
+            let manages = view.manages(LINKED);
+            // What was shown a moment ago is not gained again by asking once more.
+            let fresh = own.map_or(0.0, |_| exp(-since));
+            let better = |step: usize, days: f64| -> f64 {
+                let later = elapsed.as_ref().map(|elapsed| elapsed.later(days));
+                let without = remembers(own, later);
+                let lasts = (without / view.remembers).min(1.0);
+                let taught = fresh * without;
+                let days = Some(Elapsed::known(days));
+                let right = remembers(Some(&good[step]), days) - lasts;
+                let wrong = remembers(Some(&miss[step]), days) - taught;
+                manages * right.max(0.0) + (1.0 - manages) * wrong.max(0.0)
+            };
+            let after = |step: usize| -> f64 {
+                let stretches = STRETCHES.iter();
+                stretches
+                    .map(|(middle, share)| share * better(step, middle * span))
+                    .sum()
+            };
+            let saves = after(0).max(after(1) / 2.0).max(after(2) / 3.0);
+            let worth = Worth {
+                saves: NEEDED * saves,
+                waiting: NEEDED / span * better(0, 0.5),
+            };
+            Some((*link, worth))
+        });
+        each.collect()
+    }
+}
