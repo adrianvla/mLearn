@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host  # noqa: E402
 
-# Left out: they have no basic form that a dictionary could give.
+# Left out, like numbers in digits: they have no basic form that a dictionary could give.
 NOT_WORDS = {"PUNCT", "SYM", "X"}
 NAMES = "PROPN"
 
@@ -94,7 +94,8 @@ def basic_form(found: list[host.Found], entry: host.Found, text: bytes) -> str |
     if not ending:
         return None
     start, cut = entry.places[0][0], last.places[-1][0]
-    return text[start:cut].decode() + ending[0][0].lower()
+    before = text[start:cut].decode()
+    return before + (ending[0][0] if before.endswith("-") else ending[0][0].lower())
 
 
 def lookup(database: sqlite3.Connection, form: str) -> str | None:
@@ -118,7 +119,7 @@ def main(path: Path, limit: int | None) -> None:
         inside = {at for entry in entries if not entry.names for at in entry.parts}
         whole = [e for at, e in enumerate(entries) if e in words and at not in inside]
         for word in one.words.values():
-            if word.kind in NOT_WORDS:
+            if word.kind in NOT_WORDS or not any(letter.isalpha() for letter in word.form):
                 continue
             total[word.kind] += 1
             entry = next((e for e in whole if word.place in e.places), None)

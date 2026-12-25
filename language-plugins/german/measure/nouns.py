@@ -33,16 +33,22 @@ def noun_ids(database: sqlite3.Connection, word: str) -> list[str]:
 
 def linked(item: dict, kind: str) -> set[str]:
     return {
-        shown["v"]
+        variant
         for link in item["links"]
         if link["kind"] == kind
         for shown in link["ends"][kind]["shown"]
+        for variant in variants(shown["v"])
     }
+
+
+def variants(value: str) -> set[str]:
+    """`Kerle / Kerls (like Kerl)`: the values without the reason."""
+    return set(value.split(" (", 1)[0].split(" / "))
 
 
 def facts(item: dict, label: str) -> set[str]:
     values = [fact["values"] for fact in item.get("facts", []) if fact["label"].lower() == label]
-    return {value for some in values for value in some}
+    return {variant for some in values for value in some for variant in variants(value)}
 
 
 def verdict(given: set[str], wanted: set[str]) -> str:
