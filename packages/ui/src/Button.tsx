@@ -63,7 +63,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   const row = variant === 'navigation' && size === 'row';
   const name = props.accessibilityLabel ?? label;
   const iconSize = row ? 40 : variant === 'pill' && size === 'compact' ? 16 : variant === 'mediaSync' || variant === 'mediaClose' ? 20 : !iconOnly && (variant === 'select' || variant === 'mediaSelect' || variant === 'status') ? 14 : size === 'default' && variant !== 'navigation' || variant === 'capsule' ? 20 : 18;
-  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered && !selected;
+  const muted = (recessive || variant === 'status' || variant === 'mediaSelect') && !hovered && !held && !selected;
   const foreground = buttonForeground(theme, variant, tone, { selected, surface, muted });
   const checked = selected && !icon && variant !== 'mediaSelect' && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const tip = tooltipContent(interaction.state, { name, tooltip, iconOnly, hint: props.accessibilityHint });

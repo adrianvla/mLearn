@@ -2,7 +2,8 @@ import { Image, Platform, Pressable, View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Text } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
-import { indicator, surface } from './primitives/Surface';
+import { compose, interactionFeedback, pressMotion } from './primitives/Capability';
+import { indicator, surface, surfaceInteraction } from './primitives/Surface';
 import type { SourceThumbnail } from './InlineWordDocument';
 export type { SourceThumbnail } from './InlineWordDocument';
 
@@ -19,16 +20,14 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
   readonly onPress: () => void;
 }) {
   const interaction = useInteractionState(disabled);
-  const { hovered, focused, pressed, disabled: blocked } = interaction.state;
+  const { hovered, pressed, focused, disabled: blocked } = interaction.state;
   const counter = page ?? ordinal;
   const label = page === null ? `Read ${Array.from(text.slice(0, 160)).slice(0, 80).join('')}`
     : `Page ${page + 1}${marked ? ', text recognized' : ''}`;
   return <Pressable accessibilityRole="button" accessibilityLabel={label}
     {...(Platform.OS === 'web' ? { 'aria-pressed': selected } : {})}
     accessibilityState={{ selected, disabled: blocked }} disabled={blocked} onPress={onPress} {...interaction.handlers}
-    style={[styles.preview, selected && styles.selected,
-      !blocked && (hovered || pressed) && styles.hover, focused && styles.focus,
-      blocked && styles.disabled]}>
+    style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}>
     {thumbnail ? <View style={styles.frame}><Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors /></View>
       : <View style={styles.copy}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
@@ -57,8 +56,8 @@ const styles = StyleSheet.create(theme => ({
   mark: { position: 'absolute', top: theme.spacing.tiny, right: theme.spacing.tiny,
     width: 8, height: 8, ...indicator(theme, 'accent', { round: true }) },
   selected: surface(theme, 'card', { state: 'selected' }),
-  hover: surface(theme, 'card', { state: 'hover' }),
-  focus: { _web: { outlineWidth: 2, outlineStyle: 'solid',
-    outlineColor: theme.colors.accent, outlineOffset: -2 } },
-  disabled: { opacity: 0.5 },
+  interaction: (selected: boolean, hovered: boolean, pressed: boolean, focused: boolean, disabled: boolean) => {
+    const state = { hovered, pressed, focused, disabled };
+    return compose(surfaceInteraction(theme, state, { role: 'card', selected }).style, pressMotion(state).style, interactionFeedback(theme, state).style);
+  },
 }));

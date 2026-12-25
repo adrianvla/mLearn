@@ -1,5 +1,5 @@
 import type { LinguisticPresentation, TextColoring } from '@mlearn/contracts';
-import { levelColors } from '@mlearn/theme/document';
+import { levelColors, washAlpha } from '@mlearn/theme/document';
 
 import { black, contrast, css, legibleOn, mix, parseHex as parse, white, type Rgb } from './primitives/Contrast';
 
@@ -52,12 +52,15 @@ export function wordColor(coloring: TextColoring, presentation: LinguisticPresen
     return css(legibleOn(mix(faded, neutral, coloring.ink), neutral, page));
 }
 
-/** One ink for a level's stars and digit: its colour, moved toward the page's opposite until it reads at 4.5:1.
+/** One ink for a level's stars and digit: its colour, moved toward the page's opposite until it reads at 4.5:1,
+ * also while the word is washed under the pointer.
  * `glow` is light around the stars, so only a dark page has it; on a light one it is a grey smudge. */
 export function levelInk(rank: number, page: string): { readonly color: string; readonly glow: boolean } {
     const own = levelColors[rank - 1] ?? levelColors[0];
     const [ink, behind] = [parse(own), parse(page)];
     if (!ink || !behind) return { color: own, glow: false };
     const dark = contrast(white, behind) > contrast(black, behind);
-    return { color: css(legibleOn(ink, dark ? white : black, behind)), glow: dark };
+    const toward = dark ? white : black;
+    const washed = mix(behind, toward, 1 - Number.parseInt(dark ? washAlpha.dark : washAlpha.light, 16) / 255);
+    return { color: css(legibleOn(ink, toward, washed)), glow: dark };
 }

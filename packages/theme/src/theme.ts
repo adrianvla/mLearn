@@ -1,5 +1,5 @@
 import type { ThemeDocument } from '@mlearn/contracts';
-import { documentSurfaces } from './document';
+import { documentSurfaces, washAlpha } from './document';
 import quartz from '../../../resources/themes/quartz.json';
 import darkQuartz from '../../../resources/themes/dark-quartz.json';
 
@@ -62,7 +62,7 @@ export function resolveTheme(document: ThemeDocument) {
       outline: lightSurface ? '#00000040' : '#FFFFFF40',
       backdrop: 'blur(8px)',
       // The quiet role's hover wash: the text ink at low alpha, so it shows on light and dark pages alike.
-      quiet: `${document.colors.text.slice(0, 7)}${lightSurface ? '1A' : '24'}`,
+      quiet: `${document.colors.text.slice(0, 7)}${lightSurface ? washAlpha.light : washAlpha.dark}`,
       // One height for every control that can share a row (buttons, selects, fields), so siblings align.
       // Buttons never fall below the 44 px hit target; compact only describes the dense search input.
       height: { regular: 36, compact: 32, touch: 44 },
@@ -217,7 +217,7 @@ export interface SurfaceMaterial {
   readonly hover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
   readonly selected?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>> & { readonly borderWidth?: number };
   /** A selected surface under the pointer, where the plain hover would fall below the selection. */
-  readonly selectedHover?: Partial<Pick<SurfaceMaterial, 'background' | 'border'>>;
+  readonly selectedHover?: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>>;
 }
 export type SurfaceRole = keyof ReturnType<typeof surfaceRoles>;
 
@@ -257,7 +257,9 @@ function surfaceRoles(theme: BaseTheme) {
     /** A selectable or grouped item on a page: activity, source row, panel, source preview. Its corner is the 12 px previews keep. */
     card: { background: theme.surfaces.glass, border: theme.colors.border, radius: theme.radius + 4,
       fills: { opaque: theme.colors.surface }, hover: { background: theme.surfaces.secondary, border: theme.controls.outline, shadow: lifted },
-      selected: { border: theme.colors.accent, borderWidth: 2 } },
+      selected: { border: theme.colors.accent, borderWidth: 2 },
+      // Under the pointer the selection keeps its outline and gains a halo.
+      selectedHover: { border: theme.colors.accent, shadow: `0 0 0 3px ${theme.colors.accent.slice(0, 7)}59` } },
     /** A quiet grouping inside a card or pane: tiles, fact lists, previews, notices. */
     inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius,
       media: { background: theme.media.footer, border: theme.media.border, radius: theme.radius } },

@@ -86,11 +86,12 @@ export function surface(theme: ResolvedTheme, role: SurfaceRole, options: Surfac
 }
 
 /** Only what a role's hover or selection changes, layered over the surface's own style. */
-export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected' | 'selectedHover', media = false) {
+export function surfaceState(theme: ResolvedTheme, role: SurfaceRole, state: 'hover' | 'selected' | 'selectedHover', media = false): SurfaceStateStyle {
   const material = materialFor(theme, role, media);
-  const change = material[state] ?? {};
+  const change: Partial<Pick<SurfaceMaterial, 'background' | 'border' | 'shadow'>> = material[state] ?? {};
   return { ...(change.background === undefined ? {} : { backgroundColor: change.background }),
-    ...(change.border === undefined ? {} : { borderColor: change.border }) };
+    ...(change.border === undefined ? {} : { borderColor: change.border }),
+    ...(change.shadow === undefined ? {} : { _web: { boxShadow: change.shadow } }) };
 }
 
 export type SurfaceStateStyle = { readonly backgroundColor?: string; readonly borderColor?: string;
