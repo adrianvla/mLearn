@@ -436,3 +436,45 @@ test('the explanation beside a conversation leaves the message field and Send fr
     await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
   }
 });
+
+test('an explanation goes with its word when a longer reply pushes the messages up, and stays while the learner scrolls @messenger @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true }), history = page.getByTestId('conversation-history');
+  for (let turn = 1; turn <= 5; turn += 1) {
+    await composer.fill('Where did they go?');
+    await composer.press('Enter');
+    await expect(page.getByRole('button', { name: 'Show analysis', exact: true })).toHaveCount(turn);
+    await expect(composer).toBeEnabled();
+  }
+  await page.getByRole('button', { name: 'Show analysis', exact: true }).last().click();
+  const word = page.getByRole('button', { name: 'Children: untracked', exact: true }), panel = page.getByTestId('explanation-panel');
+  for (const width of [1280, 1440, 1728]) {
+    await page.setViewportSize({ width, height: 700 });
+    await word.click();
+    await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
+    await expect(panel.getByText('Generated on this device', { exact: true })).toBeVisible();
+    const before = (await word.boundingBox())!.y;
+    await composer.fill(Array.from({ length: 5 }, (_, line) => `Line ${line}`).join('\n'));
+    await expect.poll(async () => before - (await word.boundingBox())!.y, { message: `${width}px: the messages move up` }).toBeGreaterThan(40);
+    await expect.poll(async () => {
+      const [shown, ...free] = await Promise.all([panel, word, composer].map(item => item.boundingBox()));
+      return free.map(box => shown!.x + shown!.width <= box!.x || box!.x + box!.width <= shown!.x
+        || shown!.y + shown!.height <= box!.y || box!.y + box!.height <= shown!.y);
+    }, { message: `${width}px: word and field stay free` }).toEqual([true, true]);
+    const placed = await panel.boundingBox(), at = (await word.boundingBox())!.y, room = (await history.boundingBox())!;
+    await page.mouse.move(room.x + room.width - 8, room.y + 8);
+    await page.mouse.wheel(0, -80);
+    await expect.poll(async () => (await word.boundingBox())!.y - at).toBeGreaterThan(20);
+    // "Latest" makes the area of the field taller, which is no longer reply either.
+    await expect(page.getByRole('button', { name: 'Latest', exact: true })).toBeVisible();
+    expect(await panel.boundingBox()).toEqual(placed);
+    await page.mouse.wheel(0, 400);
+    await expect(page.getByRole('button', { name: 'Latest', exact: true })).toHaveCount(0);
+    await composer.fill('');
+    await panel.getByRole('button', { name: 'Close Explanation', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('inspector-panel')).toHaveCount(0);
+  }
+});

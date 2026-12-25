@@ -83,16 +83,39 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         return () => { live = false; };
     }, [floating, anchor, width, height]);
     // What stays free beside the line is followed while the panel is open: a field grows with what is written in it.
+    // That pushes the source up, a moment later, so the line is read again with every such move. When the learner
+    // scrolls instead, the panel keeps its place, also if a control appears beside the field.
     const [keep, setKeep] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
     useLayoutEffect(() => {
         const area = floating ? anchor.keepFree?.() : null;
         if (!area) { setKeep(null); return; }
-        let live = true;
-        const measure = () => area.measureInWindow((x, y, width, height) => { if (live) setKeep({ x, y, width, height }); });
+        let live = true, size = '', typed = false, pushed = false;
+        const followLine = () => { if (pushed) anchor.measure(measured => { if (live) setLine(lineOf(measured)); }); };
+        const measure = () => area.measureInWindow((x, y, width, height) => {
+            if (!live) return;
+            setKeep({ x, y, width, height });
+            const next = `${width} ${height}`;
+            pushed ||= typed && size !== next;
+            size = next;
+            followLine();
+        });
         measure();
-        const observer = typeof HTMLElement !== 'undefined' && area instanceof HTMLElement ? new ResizeObserver(measure) : null;
-        if (observer && area instanceof HTMLElement) observer.observe(area);
-        return () => { live = false; observer?.disconnect(); };
+        if (typeof HTMLElement === 'undefined' || !(area instanceof HTMLElement)) return () => { live = false; };
+        const observer = new ResizeObserver(measure);
+        observer.observe(area);
+        const page = area.ownerDocument, own = ['wheel', 'touchmove', 'pointerdown'];
+        const rest = (event: Event) => { if (!(event.target instanceof Node && area.contains(event.target))) typed = pushed = false; };
+        const write = () => { typed = true; };
+        area.addEventListener('input', write);
+        page.addEventListener('scroll', followLine, true);
+        for (const move of own) page.addEventListener(move, rest, { capture: true, passive: true });
+        return () => {
+            live = false;
+            observer.disconnect();
+            area.removeEventListener('input', write);
+            page.removeEventListener('scroll', followLine, true);
+            for (const move of own) page.removeEventListener(move, rest, { capture: true });
+        };
     }, [floating, anchor, width, height]);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
