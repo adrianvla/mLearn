@@ -45,7 +45,7 @@ export function MediaOverlay({ children, controls, onClose, closeLabel, variant,
         onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}
         onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
         onPointerCancel={interaction.handlers.onPressOut}>
-        {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(band, backdrop)} /> : null}
+        {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.material(band, backdrop, !cards && revealed)} /> : null}
         {close}
         <View pointerEvents={band ? 'auto' : 'box-none'} style={styles.content(cards)}>
             {!cards ? <View style={styles.controls}>{controls}</View> : null}
@@ -59,9 +59,10 @@ const styles = StyleSheet.create(theme => ({
         flexDirection: 'row', alignItems: cards ? 'flex-end' : 'center', maxWidth: '100%',
         ...(band ? surface(theme, 'overlay', { layer: 'container', outline: false, flat: true }) : { backgroundColor: 'transparent' }),
     }),
-    material: (band: boolean, backdrop: 'source' | 'surface') => ({
+    // In use, the synchronization capsule is as dense as a card under the pointer: its value reads on any frame.
+    material: (band: boolean, backdrop: 'source' | 'surface', dense: boolean) => ({
         position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        ...(band ? surface(theme, 'overlay', { layer: 'backdrop', ...(backdrop === 'surface' && theme.shell.light ? { fill: 'opaque' } : {}) })
+        ...(band ? surface(theme, 'overlay', { layer: 'backdrop', ...(backdrop === 'surface' && theme.shell.light ? { fill: 'opaque' } : dense ? { state: 'hover' } : {}) })
             : { backgroundColor: 'transparent' }),
     }),
     content: (cards: boolean) => ({

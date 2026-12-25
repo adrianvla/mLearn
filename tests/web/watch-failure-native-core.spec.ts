@@ -220,7 +220,8 @@ test('a setting that was not saved reads on a white film @watch', async ({ page,
   await broken(page);
   await page.getByRole('button', { name: 'Align next subtitle', exact: true }).click();
   await expect(retries(page)).toHaveCount(1);
-  for (const target of [alerts(page), retries(page)]) expect.soft(await worstContrast(page, target)).toBeGreaterThanOrEqual(4.5);
+  for (const target of [alerts(page), retries(page), page.getByRole('button', { name: /^Subtitle offset/ })])
+    expect.soft(await worstContrast(page, target)).toBeGreaterThanOrEqual(4.5);
 });
 
 test('a subtitle hidden behind Transcript takes no click and no focus and is not read out @watch @inspector', async ({ page, nativeCore }) => {
