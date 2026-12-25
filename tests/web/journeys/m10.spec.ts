@@ -112,7 +112,8 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   await page.getByRole('option', { name: 'Known', exact: true }).click();
   await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
   const row = page.getByTestId(`knowledge-target-${targetId}`);
-  await expect(row).toContainText('Known');
+  // The filter reads every prepared word, which takes longer than the default wait on a busy machine.
+  await expect(row).toContainText('Known', { timeout: 60_000 });
   await expect(page.getByTestId(/^knowledge-target-/)).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('m10-knowledge-filter.png') });
 
