@@ -6,11 +6,11 @@ import { View, useWindowDimensions } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
-import { useInteractionState } from '@mlearn/ui/interaction-state';
+import { useInteractionState, type InteractionState } from '@mlearn/ui/interaction-state';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { MediaPlayerProps, PlaybackState } from './MediaPlayer.types';
-import { surface } from '@mlearn/ui/surface';
+import { interactionFeedback, surface } from '@mlearn/ui/surface';
 function timeLabel(seconds: number) {
     const whole = Math.max(0, Math.floor(seconds));
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
@@ -28,17 +28,20 @@ function MediaRange({ label, value, maximum, onChange, valueText, compact = fals
     readonly touch?: boolean;
 }) {
     const interaction = useInteractionState(!maximum);
-    const focused = interaction.state.focused;
+    const { state, handlers } = interaction;
+    const active = state.hovered || state.pressed;
     const ratio = maximum ? Math.min(1, Math.max(0, value / maximum)) : 0;
-    return <View style={[styles.range(compact, touch), focused && styles.rangeFocus]}>
-        <View style={styles.track(compact)}><View style={[styles.filledTrack(compact), { width: `${ratio * 100}%` }]} /></View>
+    return <View style={[styles.range(compact, touch), styles.feedback(state)]}>
+        <View style={styles.track(compact, active)}><View style={[styles.filledTrack(compact, active), { width: `${ratio * 100}%` }]} /></View>
         {/* The thumb travels inside its track: offset by its own width so 0 and 100% stay within the ends. */}
         <View pointerEvents="none" style={styles.thumbLane(compact)}>
-            <View style={[styles.thumb(compact), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
+            <View style={[styles.thumb(compact, active, state.pressed), { left: `${ratio * 100}%`, marginLeft: -ratio * thumbWidth(compact) }]} />
         </View>
         <input type="range" aria-label={label} min={0} max={maximum} step="any"
             value={value} disabled={!maximum} aria-valuetext={valueText}
-            onFocus={interaction.handlers.onFocus} onBlur={interaction.handlers.onBlur}
+            onFocus={handlers.onFocus} onBlur={handlers.onBlur}
+            onPointerEnter={event => { if (event.pointerType !== 'touch') handlers.onHoverIn(); }} onPointerLeave={handlers.onHoverOut}
+            onPointerDown={handlers.onPressIn} onPointerUp={handlers.onPressOut} onPointerCancel={handlers.onPressOut}
             onChange={event => onChange(Number(event.currentTarget.value))}
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%',
                 margin: 0, opacity: 0, cursor: 'pointer' }} />
@@ -308,19 +311,20 @@ const styles = StyleSheet.create(theme => ({
     controlRow: (stacked: boolean) => ({ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
         gap: stacked ? 0 : 4, paddingHorizontal: stacked ? 0 : 8 }),
     spacer: { flex: 1 },
-    range: (compact: boolean, touch: boolean) => ({ height: compact ? 32 : touch ? 44 : 12, width: compact ? 96 : '100%',
-        justifyContent: 'center', paddingHorizontal: compact ? 0 : 3, marginRight: compact ? 8 : 0 }),
-    rangeFocus: { borderRadius: 3, borderWidth: 1, borderColor: theme.media.text },
+    range: (compact: boolean, touch: boolean) => ({ height: compact ? 32 : touch ? 44 : 12, width: compact ? 96 : undefined,
+        // The position spans the window: its focus ring needs the edge free.
+        justifyContent: 'center', marginLeft: compact ? 0 : 4, marginRight: compact ? 8 : 4 }),
+    feedback: (state: InteractionState) => ({ borderRadius: theme.radius, ...interactionFeedback(theme, state).style }),
     // The volume fader (Watch golden): a recessed outlined well with a quiet inset level and a
     // slim thumb standing just proud of the well.
-    track: (compact: boolean) => ({ height: compact ? 24 : 4, borderWidth: 1, borderColor: theme.media.border,
+    track: (compact: boolean, active: boolean) => ({ height: compact ? 24 : 4, borderWidth: 1, borderColor: active ? theme.media.muted : theme.media.border,
         borderRadius: compact ? theme.radius : 0, overflow: 'hidden', padding: compact ? 2 : 0,
         backgroundColor: compact ? theme.media.footer : theme.media.badge }),
-    filledTrack: (compact: boolean) => ({ height: '100%', borderRadius: compact ? theme.radius - 2 : 0,
-        backgroundColor: compact ? theme.media.badge : theme.media.muted }),
-    thumbLane: (compact: boolean) => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: compact ? 2 : 3, right: compact ? 2 : 3 }),
-    thumb: (compact: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 28 : 6,
-        borderWidth: 1, borderColor: theme.media.muted,
-        backgroundColor: compact ? theme.media.border : theme.media.badge,
+    filledTrack: (compact: boolean, active: boolean) => ({ height: '100%', borderRadius: compact ? theme.radius - 2 : 0,
+        backgroundColor: compact ? active ? theme.media.metadata : theme.media.badge : active ? theme.media.text : theme.media.muted }),
+    thumbLane: (compact: boolean) => ({ position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', left: compact ? 2 : 0, right: compact ? 2 : 0 }),
+    thumb: (compact: boolean, active: boolean, pressed: boolean) => ({ position: 'absolute', width: thumbWidth(compact), height: compact ? 28 : 6,
+        borderWidth: 1, borderColor: active ? theme.media.text : theme.media.muted,
+        backgroundColor: pressed ? theme.media.text : active ? theme.media.muted : compact ? theme.media.border : theme.media.badge,
         borderRadius: compact ? 3 : 1 }),
 }));

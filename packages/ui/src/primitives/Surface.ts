@@ -5,6 +5,7 @@ import type { InteractionState } from './InteractionState';
 import { black, contrast, css, legibleOn, mix, parseHex, white } from './Contrast';
 
 export type { SurfaceRole } from '@mlearn/theme';
+export { interactionFeedback };
 export type SurfaceEdge = 'top' | 'bottom' | 'left' | 'right';
 
 export interface SurfaceOptions {

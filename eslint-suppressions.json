@@ -69,7 +69,7 @@
   },
   "apps/client/src/host/MediaPlayer.web.tsx": {
     "mlearn/no-own-surface": {
-      "count": 13
+      "count": 11
     }
   },
   "packages/ui/src/ActivityCard.tsx": {
