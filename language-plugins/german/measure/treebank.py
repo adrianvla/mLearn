@@ -5,6 +5,10 @@ Usage: python3 -I language-plugins/german/measure/treebank.py FILE.conllu [LIMIT
 The treebanks write the basic form of a verb in two pieces without its prefix (`fand ... statt` is
 `finden`). Both are joined here first, so that `stattfinden` is the right answer for both pieces.
 The same words are also looked up without any context: the most usual analysis of the form.
+
+"Conventions accepted" is a second number. It also accepts what the treebanks themselves write in
+different ways, and nothing else: capitals, `ß` for `ss`, `erst` for `erste`, and for an adjective that
+is a participle either the verb or the adjective. The rules were fixed on the development parts.
 """
 from collections import Counter
 from dataclasses import dataclass
@@ -104,11 +108,38 @@ def lookup(database: sqlite3.Connection, form: str) -> str | None:
     return row[0].decode().split("/", 1)[0] if row else None
 
 
+def participle_of(database: sqlite3.Connection, form: str, verb: str) -> bool:
+    key = "form/" + form.lower().replace("ß", "ss")
+    row = database.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()
+    lines = [line.split("\t") for line in row[0].decode().splitlines()] if row else []
+    return any(
+        fields[0].split("/")[:2] == [verb, "verb"] and {"pp", "ppr"} & set(fields[2].split())
+        for fields in lines
+    )
+
+
+def by_convention(database: sqlite3.Connection, answer: str, word: Word) -> bool:
+    def plain(text: str) -> str:
+        return text.lower().replace("ß", "ss")
+
+    for basic in word.basic:
+        if plain(answer) == plain(basic):
+            return True
+        if word.kind == "ADJ" and (
+            answer == basic.lower() + "e"
+            or participle_of(database, answer, basic)
+            or participle_of(database, basic, answer)
+        ):
+            return True
+    return False
+
+
 def main(path: Path, limit: int | None) -> None:
     every = list(sentences(path))[:limit]
     found, errors = host.read([one.text for one in every])
     database = sqlite3.connect(f"file:{host.LEXICON}?mode=ro", uri=True)
     right, simple, total, any_case = Counter(), Counter(), Counter(), 0
+    accepted, simple_accepted = Counter(), Counter()
     mistakes, silent = Counter(), Counter()
     pairs_there = pairs_right = joined_there = joined_right = 0
     missed, wrong = [], []
@@ -126,7 +157,10 @@ def main(path: Path, limit: int | None) -> None:
             answer = basic_form(entries, entry, text) if entry else None
             right[word.kind] += answer in word.basic
             any_case += (answer or "").lower() in {basic.lower() for basic in word.basic}
-            simple[word.kind] += lookup(database, word.form) in word.basic
+            looked_up = lookup(database, word.form)
+            simple[word.kind] += looked_up in word.basic
+            accepted[word.kind] += bool(answer) and by_convention(database, answer, word)
+            simple_accepted[word.kind] += bool(looked_up) and by_convention(database, looked_up, word)
             if answer is None:
                 silent[word.form, word.kind] += 1
             elif answer not in word.basic:
@@ -161,6 +195,10 @@ def main(path: Path, limit: int | None) -> None:
         "basic form without names": share(right.total() - right[NAMES], words - named),
         "plain lookup": share(simple.total(), words),
         "plain lookup without names": share(simple.total() - simple[NAMES], words - named),
+        "conventions accepted, without names": share(accepted.total() - accepted[NAMES], words - named),
+        "plain lookup, conventions accepted, without names": share(
+            simple_accepted.total() - simple_accepted[NAMES], words - named
+        ),
         "by kind": {kind: [share(right[kind], n), share(simple[kind], n)] for kind, n in total.most_common()},
         "two pieces, found and right": share(pairs_right, pairs_there),
         "two pieces, joined ones that are right": share(joined_right, joined_there),
