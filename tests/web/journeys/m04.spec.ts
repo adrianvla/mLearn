@@ -21,7 +21,7 @@ function tone(): Buffer {
 }
 
 // PLAN M04 Review (audio probe): Material with authored audio bound to its phrase is reviewed as a
-// listening encounter on the real runtime; where the host cannot play it, recovery stays plain.
+// listening encounter on the real runtime; where its recording cannot be read, recovery stays plain.
 test('M04 authored audio probe is presented as a listening encounter in Review @review @material @home', async ({ page, nativeCore }, info) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(20_000);
@@ -41,6 +41,9 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     const stored = (await client.materials({ after: null, query: 'harbour', sourceId: null, includeExcluded: true })).items;
     expect(stored.flatMap(item => item.content.attachments.map(attachment => attachment.audioBinding?.phrase ?? null)))
       .toEqual(['harbour']);
+    let readable = false;
+    await page.route('**/invoke', route => !readable && route.request().postData()?.includes('authored_media_uri')
+      ? route.abort('internetdisconnected') : route.fallback());
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
@@ -73,12 +76,16 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     expect(session.encounter?.direction, `presented: ${seen.join(', ')} of ${session.total}`).toBe('audio');
     expect(session.encounter?.requiredMedia).not.toBeNull();
     await expect(page.getByText('Authored audio', { exact: true })).toBeVisible();
-    // This browser host never fabricates native media playback (see tools/runtime-browser-qa.mjs),
-    // so the recording cannot play here: the failure is one plain sentence with Retry, and any
-    // raw detail stays behind Details. Actual playback is checked in the native desktop app.
+    // A recording that cannot be read is one plain sentence with Retry; raw detail stays behind Details.
+    // Actual playback is checked in the native desktop app.
     await expect(page.getByText('This audio couldn’t be played.', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Retry audio', exact: true })).toBeVisible();
+    const retry = page.getByRole('button', { name: 'Retry audio', exact: true });
+    await expect(retry).toBeVisible();
     expect(await page.locator('body').innerText()).not.toMatch(/unsupported-media|HTTP|Failed to fetch|MEDIA_ERR/);
+    readable = true;
+    await retry.click();
+    await expect(page.getByRole('button', { name: 'Stop audio', exact: true })).toBeVisible();
+    await expect(page.getByText('This audio couldn’t be played.', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('m04-audio-probe.png') });
   } finally {
     await rm(directory, { recursive: true, force: true });
