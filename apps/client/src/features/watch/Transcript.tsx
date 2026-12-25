@@ -28,7 +28,7 @@ export function cueTime(milliseconds: number) {
 
 /** Bounded source navigation. Cue text/timestamps are never rewritten for display. */
 export function Transcript({ client, source, open, onOpenChange, onSeek, analysis, onAnalysis, onInspect, hovered,
-  vocabulary, onVocabularyChange, onFailing, onRetry, floatingControls, menuRef, moreActions = [], children }: PropsWithChildren<{
+  vocabulary, onVocabularyChange, onFailing, onRetry, analyzingLine, floatingControls, menuRef, moreActions = [], children }: PropsWithChildren<{
   client: RuntimeClient;
   source: SourceRecord;
   open: boolean;
@@ -44,6 +44,8 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   onFailing: (failing: boolean) => void;
   /** Repeats what failed beside this sidebar; its Retry is the only one shown. */
   onRetry: () => void;
+  /** While the line on the film is analyzed: a look-up shares that language guest and would be refused. */
+  analyzingLine: boolean;
   floatingControls?: (focusTarget: () => View | null) => ReactNode;
   /** The player's one menu also carries the source's other actions. */
   menuRef?: RefObject<View | null>;
@@ -177,12 +179,13 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   }
   // "Unknown first" orders, it does not hide: known words keep their place after the rest (stable sort).
   if (vocabulary && order === 'unknown') captureCandidates.sort((a, b) => Number(isKnown(a.knowledgeStatus)) - Number(isKnown(b.knowledgeStatus)));
-  const meanings = useCandidateMeanings(open && prepared ? words => client.inspectTargets(source.id, prepared.subtitleRevision,
+  const meanings = useCandidateMeanings(open && prepared && !analyzingLine ? words => client.inspectTargets(source.id, prepared.subtitleRevision,
     prepared.packageRevision, words).then(batch => batch.items) : null,
     JSON.stringify([prepared?.sourceId, prepared?.subtitleRevision, prepared?.packageRevision]), captureCandidates);
   const dictionaryItems = meanings.items;
-  const dictionaryPending = meanings.pending;
   const dictionaryError = meanings.error;
+  const dictionaryPending = meanings.pending
+    || !!prepared && analyzingLine && !dictionaryError && !dictionaryItems.length && captureCandidates.length > 0;
   const resolvedCandidates = captureCandidates.flatMap(candidate => meanings.resolve(candidate) ?? []);
   visibleWords.current = new Set(resolvedCandidates.map(candidate => candidate.key));
   const practice = useSourcePractice(client, resolvedCandidates, identity, sessionId => {

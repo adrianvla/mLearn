@@ -198,6 +198,34 @@ for (const [size, use] of [['1280x900', { viewport: { width: 1280, height: 900 }
     });
   });
 
+test('after an outage one Retry brings the words back, although the line on the film is analyzed again too @watch @material', async ({ page, nativeCore }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page, await film(page, nativeCore, directory));
+  const mended = await broken(page);
+  await choose(page, 'Vocabulary');
+  const sidebar = page.getByRole('dialog', { name: 'Vocabulary', exact: true });
+  await expect(sidebar.getByRole('alert')).toBeVisible();
+  await mended();
+  // Given: a look-up that is sent before the line is done meets its analysis, and the language guest refuses it.
+  let started = () => {}, lineDone = false;
+  const lineStarted = new Promise<void>(resolve => { started = resolve; });
+  await page.route('**/invoke', async route => {
+    const body = route.request().postData() ?? '';
+    if (body.includes('analyze_source')) {
+      started();
+      const response = await route.fetch();
+      lineDone = true;
+      await route.fulfill({ response });
+    } else if (body.includes('inspect_targets') && !lineDone) {
+      await lineStarted;
+      await route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } });
+    } else await route.fallback();
+  });
+  await retries(page).click();
+  await expect(sidebar.getByText('6 words', { exact: true })).toBeVisible();
+  await expect(alerts(page)).toHaveCount(0);
+});
+
 test('beside the open Vocabulary the offset answers under its capsule too @watch', async ({ page, nativeCore }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await open(page, await film(page, nativeCore, directory));

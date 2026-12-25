@@ -835,6 +835,7 @@ function WatchWorkspace() {
                       ]} key={`${id}:${window.source.subtitleRevision}`} client={host.client}
                         source={window.source} open={transcriptOpen} vocabulary={vocabulary} onVocabularyChange={setVocabulary}
                         onFailing={setSidebarFailing} onRetry={retryMoment}
+                        analyzingLine={ready && !!subtitleRevision && !sourceCovered && (analysisPending || analyzed !== analysisKey)}
                         floatingControls={sidebarInset > 0 && synchronizationOpen && window.source.subtitleRevision ? focusTarget => <View
                           style={styles.sidebarSynchronization(overlayTop)}>{renderSynchronizationControls(focusTarget)}{capsuleNotice}</View> : undefined}
                         analysis={transcriptBatch} onAnalysis={setTranscriptBatch} onInspect={inspect} hovered={hovered}

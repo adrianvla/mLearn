@@ -51,7 +51,7 @@ export function useCandidateMeanings(lookup: MeaningLookup | null, scope: string
     items,
     error: failed,
     pending: enabled && !failed && loaded?.identity !== identity,
-    retry: () => setReload(value => value + 1),
+    retry: () => { setError(null); setReload(value => value + 1); },
     resolve(candidate: CaptureCandidate): CaptureCandidate | null {
       const entry = items.find(item => item.state === 'available' && item.summary.targetId === candidate.key);
       if (entry?.state !== 'available') return null;
