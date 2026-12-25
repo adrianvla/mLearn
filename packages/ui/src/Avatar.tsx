@@ -11,11 +11,13 @@ export function Avatar({ pictures, size = 44 }: {
   readonly size?: number;
 }) {
   const { theme } = useUnistyles();
+  // Read on every render, with pictures too: the hook follows a changed theme only once a value was read from it.
+  const neutral = theme.colors.muted;
   const shown = pictures.some(Boolean) ? pictures.slice(0, 2) : [null];
   return <View testID="avatar" aria-hidden style={styles.circle(size)}>
     {shown.map((picture, index) => <View key={index} style={styles.part}>
       {picture ? <Image source={{ uri: picture }} resizeMode="cover" style={styles.picture} />
-        : <Icon name="people" size={size / (shown.length + 1)} color={theme.colors.muted} />}
+        : <Icon name="people" size={size / (shown.length + 1)} color={neutral} />}
     </View>)}
   </View>;
 }
