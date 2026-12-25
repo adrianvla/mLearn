@@ -15,8 +15,9 @@ use std::{
 };
 
 /// Three ways to forecast. The chance comes from the first two, each counting by how well it
-/// has forecast this learner so far. The one with links between items is what the learning from
-/// an answer starts from, and what the chooser looks at.
+/// has forecast this learner so far, and what feeds it is learned as if there were no links
+/// between items. The third adds those: from it the learner's routes are learned, and the
+/// chooser looks at it.
 pub(crate) const PLAIN: usize = 0;
 pub(crate) const PERSONAL: usize = 1;
 pub(crate) const LINKED: usize = 2;
@@ -167,7 +168,7 @@ impl State {
             }
             return;
         }
-        let chances = [PLAIN, PERSONAL, LINKED]
+        let chances = [PLAIN, PERSONAL]
             .map(|model| self.trial_chance(trial, &|link| known(&views, link, model)));
         if trial.judge != Judge::Learner && trial.right.fract() == 0.0 {
             for (fit, chance) in self.fit.iter_mut().zip(chances) {
@@ -184,7 +185,7 @@ impl State {
             .map(|(link, view)| (*link, self.proof(trial, &views, *link, view)))
             .collect();
         self.learn_pause(trial, &views);
-        self.learn_habits(trial, &views, chances[LINKED]);
+        self.learn_habits(trial, &views);
         let haste = self.haste(trial);
         for (link, proof) in proofs {
             self.move_own(link, trial, &proof, haste, at);
@@ -204,8 +205,7 @@ impl State {
                 continue;
             };
             let likely = each.map(|remembers| {
-                let manages = remembers + (1.0 - remembers) * view.works_out;
-                let right = self.with(trial, views, *link, manages);
+                let right = self.with(trial, views, *link, remembers, PERSONAL);
                 let right = sane((1.0 - SLIP) * right + SLIP * 0.5);
                 trial.right * right + (1.0 - trial.right) * (1.0 - right)
             });
@@ -218,52 +218,75 @@ impl State {
         for (_, view) in views {
             if view.works_out > 0.0 {
                 let expected = sane(view.works_out);
-                self.habits.learn_only(&view.route_pull, expected, 1.0);
+                self.habits
+                    .learn_routes(&view.route_pull, expected, 1.0, 0.0);
             }
         }
     }
 
-    fn learn_habits(&mut self, trial: &Trial, views: &[(LinkId, View)], right: f64) {
-        let mut total: BTreeMap<usize, f64> = BTreeMap::new();
+    fn learn_habits(&mut self, trial: &Trial, views: &[(LinkId, View)]) {
+        let own = self.lesson(trial, views, PERSONAL);
+        let has_routes = views.iter().any(|(_, view)| !view.route_pull.is_empty());
+        let linked = has_routes.then(|| {
+            let linked = self.lesson(trial, views, LINKED);
+            // What the memory may explain as well says less about the routes.
+            let unclear = linked.unclear + self.habits.doubt(&linked.memory);
+            (linked, unclear)
+        });
+        self.habits
+            .learn(&own.memory, own.expected, trial.right, own.unclear);
+        if let Some((linked, unclear)) = linked {
+            self.habits
+                .learn_routes(&linked.routes, linked.expected, trial.right, unclear);
+        }
+    }
+
+    /// How one of the forecasts for this answer changes with each personal number.
+    fn lesson(&self, trial: &Trial, views: &[(LinkId, View)], model: usize) -> Lesson {
+        let right = self.trial_chance(trial, &|link| known(views, link, model));
+        let swing = |link: LinkId| {
+            self.with(trial, views, link, 1.0, model) - self.with(trial, views, link, 0.0, model)
+        };
+        let mut memory: BTreeMap<usize, f64> = BTreeMap::new();
+        let mut routes: BTreeMap<usize, f64> = BTreeMap::new();
+        let mut unclear = 0.0;
         for (link, view) in views {
-            let swing = self.with(trial, views, *link, 1.0) - self.with(trial, views, *link, 0.0);
+            let swing = swing(*link);
+            let works_out = if model == LINKED { view.works_out } else { 0.0 };
             for (at, x) in &view.pull {
-                *total.entry(*at).or_default() += swing * (1.0 - view.works_out) * x;
+                *memory.entry(*at).or_default() += swing * (1.0 - works_out) * x;
             }
             for (at, x) in &view.route_pull {
-                *total.entry(*at).or_default() += swing * (1.0 - view.remembers) * x;
+                *routes.entry(*at).or_default() += swing * (1.0 - view.remembers) * x;
             }
+            let steep = swing * view.remembers * (1.0 - view.remembers);
+            unclear += steep * steep * view.pause_doubt();
         }
         if trial.tree.open().len() == 1 && is_part_helped(&trial.tree) {
             let help = chance(self.habits.get(Number::PartHelp));
-            let manages: f64 = views
-                .iter()
-                .map(|(_, view)| view)
-                .map(|view| view.manages(LINKED))
-                .sum();
+            let manages: f64 = views.iter().map(|(_, view)| view.manages(model)).sum();
             let at = self.habits.at(Number::PartHelp);
-            *total.entry(at).or_default() += (1.0 - manages) * help * (1.0 - help);
+            *memory.entry(at).or_default() += (1.0 - manages) * help * (1.0 - help);
         }
         let mut expected = right;
         if trial.judge == Judge::Learner {
             let rated = chance(logit(right) + self.habits.get(Number::Generous));
             let steep = rated * (1.0 - rated) / (right * (1.0 - right));
-            total.values_mut().for_each(|x| *x *= steep);
+            let each = memory.values_mut().chain(routes.values_mut());
+            each.for_each(|x| *x *= steep);
             let at = self.habits.at(Number::Generous);
-            total.insert(at, rated * (1.0 - rated));
+            memory.insert(at, rated * (1.0 - rated));
             expected = sane(rated);
         }
-        let pull: Pull = total.into_iter().filter(|(_, x)| *x != 0.0).collect();
-        let paused: f64 = views
-            .iter()
-            .map(|(link, view)| {
-                let swing =
-                    self.with(trial, views, *link, 1.0) - self.with(trial, views, *link, 0.0);
-                let steep = swing * view.remembers * (1.0 - view.remembers);
-                steep * steep * view.pause_doubt()
-            })
-            .sum();
-        self.habits.learn(&pull, expected, trial.right, paused);
+        let pull = |total: BTreeMap<usize, f64>| -> Pull {
+            total.into_iter().filter(|(_, x)| *x != 0.0).collect()
+        };
+        Lesson {
+            memory: pull(memory),
+            routes: pull(routes),
+            expected,
+            unclear,
+        }
     }
 
     /// How much faster than usual for this learner, in steps of e. Never a reproach.
@@ -319,6 +342,15 @@ impl State {
         own.recent.add(proof.miss, proof.expected);
         self.own[link] = Some(own);
     }
+}
+
+/// What an answer can say about the personal numbers.
+struct Lesson {
+    memory: Pull,
+    routes: Pull,
+    expected: f64,
+    /// What an unknown pause may explain instead, a variance.
+    unclear: f64,
 }
 
 fn is_part_helped(tree: &Tree) -> bool {

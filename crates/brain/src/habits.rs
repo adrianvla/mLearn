@@ -135,26 +135,24 @@ impl Habits {
             .max(0.0)
     }
 
-    /// Moves only the numbers it is about. What else is believed stays exactly as it was.
-    pub fn learn_only(&mut self, pull: &Pull, expected: f64, right: f64) {
+    /// Moves only the numbers of the routes. Nothing ever ties them to the others, so what is
+    /// believed about memory stays exactly as it was. `unclear` as in `learn`.
+    pub fn learn_routes(&mut self, routes: &Pull, expected: f64, right: f64, unclear: f64) {
         let size = self.mean.len();
         let shared: Vec<f64> = (0..size)
             .map(|at| {
-                let cells = pull.iter();
+                let cells = routes.iter();
                 cells.map(|(to, x)| self.spread[at * size + to] * x).sum()
             })
             .collect();
-        let noise = expected * (1.0 - expected);
-        let total = noise + pull.iter().map(|(at, x)| shared[*at] * x).sum::<f64>();
-        let is_about = |at: usize| pull.iter().any(|(of, _)| *of == at);
-        for at in (0..size).filter(|&at| is_about(at)) {
+        let noise = expected * (1.0 - expected) + unclear;
+        let total = noise + routes.iter().map(|(at, x)| shared[*at] * x).sum::<f64>();
+        for at in self.at(Number::Route(0))..size {
             let gain = shared[at] / total;
             self.mean[at] += gain * (right - expected);
-            for (to, shared) in shared.iter().enumerate() {
-                self.spread[at * size + to] -= gain * shared;
-                if !is_about(to) {
-                    self.spread[to * size + at] -= gain * shared;
-                }
+            let row = &mut self.spread[at * size..(at + 1) * size];
+            for (cell, shared) in row.iter_mut().zip(&shared) {
+                *cell -= gain * shared;
             }
         }
     }

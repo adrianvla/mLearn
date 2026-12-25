@@ -216,7 +216,7 @@ impl Brain {
         }
     }
 
-    /// The chance that a checked answer is right. Links between items have no part in it.
+    /// The chance that a checked answer is right: the same as if no link between items were known.
     #[must_use]
     pub fn right(&self, ask: &Ask, now: i64) -> f64 {
         let trust = self.state.trust();

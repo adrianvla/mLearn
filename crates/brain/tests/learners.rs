@@ -16,7 +16,8 @@ mod scores;
 use bench::Learner;
 use judge::Case;
 use learners::Player;
-use mlearn_core::history::LinkEnd;
+use mlearn_brain::{Ask, Brain, Trait};
+use mlearn_core::history::{Event, LinkEnd};
 
 const WORKERS: usize = 4;
 
@@ -53,4 +54,46 @@ fn of_kind(player: &Player, kinds: &[&str]) -> Vec<LinkEnd> {
     let links = player.map().links.iter();
     let mine = links.filter(|(_, ability)| kinds.contains(&ability.kind.as_str()));
     mine.map(|(link, _)| link.clone()).collect()
+}
+
+#[test]
+fn links_between_items_change_no_chance_of_any_answer() {
+    let cast = learners::cast();
+    let routes = spread(cast.len(), |at| {
+        let (world, kind) = cast[at];
+        let mut player = Player::new(world, kind, 1, learners::USUAL);
+        let map = player.map().clone();
+        let mut alone = map.clone();
+        alone.routes.clear();
+        let (mut brain, mut without) = (Brain::new(&map), Brain::new(&alone));
+        for record in player.past() {
+            if let Event::Answer(answer) = &record.event {
+                let now = record.event.moment(|_| true);
+                for part in &answer.parts {
+                    let ask = Ask::before(answer, part);
+                    let bits = |brain: &Brain| {
+                        let chance = |link: &LinkEnd| {
+                            let chance = brain.chance(link, now);
+                            let (from, to) = chance.between;
+                            [chance.manages, from, to].map(f64::to_bits)
+                        };
+                        let links = part.need.uses().into_iter();
+                        let links: Vec<_> = links.map(|link| chance(&link.of)).collect();
+                        (brain.right(&ask, now).to_bits(), links)
+                    };
+                    assert_eq!(bits(&brain), bits(&without), "{world:?} {kind:?}");
+                }
+            }
+            brain.take(&record);
+            without.take(&record);
+        }
+        let habits = |brain: &Brain| brain.learning().now;
+        let learned = habits(&brain).into_iter();
+        let (routes, others): (Vec<_>, Vec<_>) =
+            learned.partition(|habit| habit.about == Trait::WorksOut);
+        assert_eq!(others, habits(&without), "{world:?} {kind:?}");
+        let start = Brain::new(&map).learning().now;
+        routes.iter().any(|habit| !start.contains(habit))
+    });
+    assert!(routes.contains(&true), "the routes are still learned");
 }

@@ -2,7 +2,7 @@
 use crate::evidence::Trial;
 use crate::index::LinkId;
 use crate::math::sane;
-use crate::state::{LINKED, State};
+use crate::state::{PERSONAL, State};
 use crate::view::{View, known};
 use mlearn_core::history::Way;
 
@@ -20,17 +20,25 @@ impl State {
     }
 
     /// The chance of a right answer if one link were certainly managed, or certainly not.
-    pub fn with(&self, trial: &Trial, views: &[(LinkId, View)], link: LinkId, is: f64) -> f64 {
+    pub fn with(
+        &self,
+        trial: &Trial,
+        views: &[(LinkId, View)],
+        link: LinkId,
+        is: f64,
+        model: usize,
+    ) -> f64 {
         self.right(&trial.tree, trial.options, &|other| {
             if other == link {
                 is
             } else {
-                known(views, other, LINKED)
+                known(views, other, model)
             }
         })
     }
 
     /// What the answer says about one of its links. A miss falls mostly on the shakiest one.
+    /// Whether it could have been worked out does not matter here: links stay out of memory.
     pub fn proof(
         &self,
         trial: &Trial,
@@ -38,16 +46,15 @@ impl State {
         link: LinkId,
         view: &View,
     ) -> Proof {
-        let manages = view.manages(LINKED);
-        let total = sane(self.with(trial, views, link, manages));
-        let sure = self.with(trial, views, link, 1.0);
+        let manages = view.manages(PERSONAL);
+        let total = sane(self.with(trial, views, link, manages, PERSONAL));
+        let sure = self.with(trial, views, link, 1.0, PERSONAL);
         let expected = ((1.0 - total) - manages * (1.0 - sure)).max(0.0);
         let when_right = (manages * sure / total).min(1.0);
         let when_wrong = (manages * (1.0 - sure) / (1.0 - total)).min(1.0);
-        let remembered = view.remembers / manages;
         let recalled = match trial.way {
             Some(Way::Worked | Way::Lucky) => 0.0,
-            Some(Way::Recalled) | None => when_right * remembered,
+            Some(Way::Recalled) | None => when_right,
         };
         if trial.right >= 1.0 {
             Proof {
