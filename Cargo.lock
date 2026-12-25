@@ -3336,6 +3336,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlearn-brain"
+version = "3.0.0-dev.0"
+dependencies = [
+ "mlearn-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "mlearn-core"
 version = "3.0.0-dev.0"
 dependencies = [
