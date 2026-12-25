@@ -22,6 +22,7 @@ type Actions = {
   readonly act: (action: { readonly origin: string; readonly run: () => Promise<void> }) => Promise<void>;
   readonly refreshCurrent: () => Promise<void>;
   readonly follow: (generation: ConversationGeneration) => void;
+  readonly providerChanged: () => void;
 };
 type Reply = { readonly actions: Actions; readonly message: ConversationMessage; readonly conversation: Conversation };
 
@@ -53,9 +54,11 @@ export function ReplyRecovery({ actions, message, conversation, detail }: Reply 
     ? <FailureNotice message="This reply couldn’t be generated." detail={detail}>{retry}</FailureNotice> : retry;
 }
 
-export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, onReply, onTrace }: Reply & {
+export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, keepFree, onReply, onTrace }: Reply & {
   /** The message on screen, which its explanation leaves uncovered. */
   readonly row: () => View | null;
+  /** What it leaves free as well: the field below the messages. */
+  readonly keepFree: () => View | null;
   readonly packageVersion: string | null; readonly retryable: boolean;
   readonly onReply: () => void; readonly onTrace?: () => void;
 }) {
@@ -82,12 +85,27 @@ export function MessageActions({ actions, message, conversation, packageVersion,
     ? messageAnchor(message, conversation.packageId, packageVersion, { start: 0, end: new TextEncoder().encode(message.text).length })
     : null;
   const trigger = useRef<View>(null);
-  const place = useRef(row);
-  place.current = row;
+  const place = useRef({ row, keepFree });
+  place.current = { row, keepFree };
   const anchor = useMemo<TextAnchor>(() => ({ x: 0, y: 0, width: 0, height: 0,
-    measure: publish => place.current()?.measureInWindow((x, y, width, height) => publish({ x, y, width, height })),
+    measure: publish => place.current.row()?.measureInWindow((x, y, width, height) => publish({ x, y, width, height })),
+    keepFree: () => place.current.keepFree(),
     restoreFocus: () => trigger.current?.focus() }), []);
   const explanation = useExplanation({ client: actions.client, source, onOpen: () => setOpen(false) });
+  const main = <>
+    <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}
+      onPress={() => { onReply(); setOpen(false); }} />
+    {/* Copying changes nothing to retry: a refused clipboard stays refused, so the
+        failure stays in this dialog and points to the selectable text above. */}
+    {message.text ? <Button label="Copy message" variant="secondary" disabled={actions.busy} onPress={() => {
+      setCopyFailed(false); setFeedback('');
+      (host.available ? host.copyText(message.text) : Promise.reject(new Error(host.reason))).then(
+        () => { if (alive.current) setFeedback('Copied.'); },
+        () => { if (alive.current) setCopyFailed(true); });
+    }} /> : null}
+    {mutable ? <Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} /> : null}
+  </>;
+  const remove = mutable ? <Button label="Delete message" variant="quiet" tone="negative" size="compact" disabled={actions.busy} onPress={() => edit(true)} /> : null;
   return <View>
     {explanation.open && source ? <ExplanationPanel client={actions.client} explanation={explanation} source={source} anchor={anchor} /> : null}
     <Dialog open={open} onOpenChange={value => { setOpen(value); setCopyFailed(false); setFeedback(''); }}
@@ -96,20 +114,8 @@ export function MessageActions({ actions, message, conversation, packageVersion,
       focusTarget={() => explanation.isOpen() ? null : trigger.current}
       trigger={<Button ref={trigger} label="Message actions" icon="more" iconOnly variant="quiet" size="compact" recessive disabled={actions.busy} />}>
       {message.text ? <Text selectable>{message.text}</Text> : null}
-      <Row>
-        <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}
-          onPress={() => { onReply(); setOpen(false); }} />
-        {mutable ? <><Button label="Edit message" variant="secondary" disabled={actions.busy} onPress={() => setEditing(true)} />
-          <Button label="Delete message" variant="quiet" tone="negative" disabled={actions.busy} onPress={() => edit(true)} /></> : null}
-        {/* Copying changes nothing to retry: a refused clipboard stays refused, so the
-            failure stays in this dialog and points to the selectable text above. */}
-        {message.text ? <Button label="Copy message" variant="secondary" disabled={actions.busy} onPress={() => {
-          setCopyFailed(false); setFeedback('');
-          (host.available ? host.copyText(message.text) : Promise.reject(new Error(host.reason))).then(
-            () => { if (alive.current) setFeedback('Copied.'); },
-            () => { if (alive.current) setCopyFailed(true); });
-        }} /> : null}
-      </Row>
+      {source ? <SourceActions client={actions.client} source={source} explanation={explanation} copied={message.text} last={remove}
+        onProviderChanged={actions.providerChanged}>{main}</SourceActions> : <><Row>{main}</Row>{remove ? <Row>{remove}</Row> : null}</>}
       {editing ? <>
         <TextField label="Message text" value={text} onChangeText={setText} multiline editable={!actions.busy} maxLength={8192} />
         <Row><Button label="Save message" disabled={actions.busy || !text.trim()} onPress={() => edit(false)} />
@@ -118,8 +124,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
       {message.generationId && onTrace ? <Button label="Inspect execution" variant="secondary" onPress={() => { onTrace(); setOpen(false); }} /> : null}
       {retryable ? <Button label="Retry response" disabled={actions.busy}
         onPress={() => retryResponse({ actions, message, conversation })} /> : null}
-      {source ? <SourceActions client={actions.client} source={source} explanation={explanation} />
-        : message.status === 'complete' ? <Text muted variant="caption">Analysis required</Text> : null}
+      {!source && message.status === 'complete' ? <Text muted variant="caption">Analysis required</Text> : null}
       <ActionFeedback actions={actions} origin={origin} />
       {copyFailed ? <FailureNotice message="This message couldn’t be copied. Select its text above to copy it." /> : null}
       {feedback ? <Text variant="caption" muted accessibilityLiveRegion="polite">{feedback}</Text> : null}

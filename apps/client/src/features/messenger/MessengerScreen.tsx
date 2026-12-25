@@ -26,7 +26,8 @@ import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { Inspector, type Inspection } from '../inspector';
-import { ActionFeedback, ContactEditor, ConversationEditor, ProviderDialog, RuntimeTrace } from './MessengerDialogs';
+import { ProviderDialog } from '../provider';
+import { ActionFeedback, ContactEditor, ConversationEditor, RuntimeTrace } from './MessengerDialogs';
 import { MessageActions, ReplyRecovery } from './MessageActions';
 import { messageAnchor, shouldSendComposer, supersededReplies } from './messageFlow';
 import { useContactPictures } from './useContactPictures';
@@ -117,6 +118,9 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   messenger.setFollowing(following);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const list = useRef<FlatList<ConversationMessage>>(null);
+  // An explanation leaves the field and Send free while the learner writes.
+  const composer = useRef<View>(null);
+  const keepFree = () => composer.current;
   const position = useRef({ y: 0, height: 0, viewport: 0 });
   // The tail scroll this screen last issued; its scroll event is not the learner leaving the tail.
   const requested = useRef<{ readonly offset: number; readonly height: number } | null>(null);
@@ -470,7 +474,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                       { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor }));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
                     setInspection({ sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
-                      anchor: wide ? { ...anchor, region: { x: railWidth, width: width - railWidth } } : anchor,
+                      anchor: { ...anchor, keepFree, ...(wide ? { region: { x: railWidth, width: width - railWidth } } : {}) },
                       // The message stays in view above the Inspector, so its sentence is not repeated there.
                       context: sourceAnchor.text, packageRevision: messenger.analysis.packageRevision });
                   }} />}
@@ -500,7 +504,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
                 <MessageActions key={`${message.id}:${message.revision}`} actions={actions} message={message} conversation={chat}
                   packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
-                  row={() => rows.current.get(message.id) ?? null}
+                  row={() => rows.current.get(message.id) ?? null} keepFree={keepFree}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
                   onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></View>
               {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}
@@ -512,7 +516,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {messenger.analysisError ? <View style={styles.notice}><FailureNotice message={messenger.analysisError.message} detail={messenger.analysisError.detail}>
           <Button label="Retry message analysis" variant="secondary" size="compact" onPress={messenger.retryAnalysis} /></FailureNotice></View> : null}
         {calling ? <CallPanel client={client} speech={speech} conversation={chat} participants={messenger.participants}
-          speaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View style={styles.composer}>
+          speaker={respondent} say={messenger.say} refresh={messenger.refreshCurrent} onEnd={() => setCalling(false)} /> : <View ref={composer} style={styles.composer}>
           {!following || messenger.historyQuery ? <Button label="Latest" variant="secondary" size="compact"
             onPress={() => { setFollowing(true); messenger.latest(); toTail(); }} /> : null}
           {messenger.draft?.replyTo ? <Row><View style={styles.grow}><Text variant="caption" numberOfLines={1}>
@@ -534,7 +538,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
       </View> : null}
     </View> : null}
     {inspection && chat ? <Inspector inspection={inspection} packageId={chat.packageId} client={client}
-      onBeforeNavigate={messenger.persistDraft}
+      onBeforeNavigate={messenger.persistDraft} onProviderChanged={messenger.providerChanged}
       onChanged={async () => { messenger.retryAnalysis(); }} onClose={() => setInspection(null)} /> : null}
     {materialId || proposalId || reviewSessionId && reviewEncounterId ? <ConversationSource client={client}
       materialId={materialId} proposalId={proposalId} reviewSessionId={reviewSessionId} reviewEncounterId={reviewEncounterId}

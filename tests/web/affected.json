@@ -6,6 +6,7 @@
   "apps/client/src/features/inspector": ["@inspector"],
   "apps/client/src/features/explanation": ["@inspector", "@messenger", "@reader", "@watch"],
   "apps/client/src/features/messenger": ["@messenger"],
+  "apps/client/src/features/provider": ["@messenger", "@inspector", "@reader", "@watch"],
   "apps/client/src/features/review": ["@review", "@practice"],
   "apps/client/src/features/review-media": ["@review", "@practice"],
   "apps/client/src/features/knowledge": ["@knowledge"],

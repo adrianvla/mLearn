@@ -34,6 +34,8 @@ export function useExplanation({ client, source, onOpen }: {
   const [pending, setPending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
+  // A failure the panel has shown is not said a second time beside the action once the panel is closed.
+  const [read, setRead] = useState(false);
   // Explain needs a text provider; without one it says so beside the action instead of opening a doomed panel.
   const [providerMissing, setProviderMissing] = useState(false);
   const [providerEndpoint, setProviderEndpoint] = useState<string | null>(null);
@@ -49,10 +51,15 @@ export function useExplanation({ client, source, onOpen }: {
   function setShown(value: boolean) {
     shown.current = value;
     setOpen(value);
+    if (value) setRead(true);
+  }
+  function fail(problem: Failure) {
+    setError(problem);
+    setRead(shown.current);
   }
   function report(cause: unknown, message = 'This explanation didn’t finish.') {
-    if (mounted.current) setError(failure(cause, message));
-    else console.error(`Explanation cleanup failed; its saved Thread remains available in Chats: ${cause instanceof Error ? cause.message : String(cause)}`);
+    if (mounted.current) fail(failure(cause, message));
+    else console.error(`Explanation cleanup failed; what was written stays stored: ${cause instanceof Error ? cause.message : String(cause)}`);
   }
   const stopFailed = (cause: unknown) => report(cause, 'The explanation couldn’t be stopped.');
   function resolveAdmission(flight: Flight): Promise<ConversationGeneration> {
@@ -134,13 +141,13 @@ export function useExplanation({ client, source, onOpen }: {
       ]);
       if (flight.cancelled || !mounted.current || active.current !== flight) return;
       const message = page.items.find(item => item.id === admitted.assistantMessageId);
-      if (!message) throw new Error('The saved explanation response is unavailable. Open its Thread in Chats.');
+      if (!message) throw new Error('The saved explanation response is unavailable.');
       flight.generation = current;
       setGeneration(current);
       setAnswer(message.text);
       if (!running(current)) {
         if (current.status !== 'complete' && current.status !== 'cancelled')
-          setError({ message: 'This explanation didn’t finish.', detail: current.error ?? null });
+          fail({ message: 'This explanation didn’t finish.', detail: current.error ?? null });
         return;
       }
       // This is bounded progress sampling across the common native command
@@ -245,7 +252,7 @@ export function useExplanation({ client, source, onOpen }: {
   }
   const state = stopping ? 'stopping' as const : pending ? 'writing' as const : error ? 'failed' as const
     : generation?.status === 'cancelled' ? 'stopped' as const : generation?.status === 'complete' ? 'complete' as const : 'writing' as const;
-  return { source, open, isOpen: () => shown.current, state, answer, error, providerMissing, providerEndpoint,
+  return { source, open, isOpen: () => shown.current, state, answer, error, missed: read ? null : error, providerMissing, providerEndpoint,
     show, stop, retry,
     close() { setShown(false); stop(); },
     ask(question: string) { instruction.current = question; void request(); },

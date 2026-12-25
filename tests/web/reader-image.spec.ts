@@ -1419,7 +1419,8 @@ test(`Explain without a text provider says so beside the action instead of openi
   await expect(page.getByRole('dialog', { name: /^AI Explanation/ })).toHaveCount(0);
   await expect(footer.getByRole('button', { name: /Retry/ })).toHaveCount(0);
   await footer.getByRole('button', { name: 'Set up provider', exact: true }).click();
-  await expect(page).toHaveURL(/\/messenger/);
+  await expect(page.getByRole('dialog', { name: 'Conversation provider', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/reader/);
 });
 
 test(`a failed capture keeps the Inspector footer in place and retries beside it at ${width}px @reader @inspector @material`, async ({ page }) => {

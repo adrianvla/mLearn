@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native-unistyles';
-import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import type { SourceAnchor } from '@mlearn/contracts';
@@ -10,13 +10,14 @@ import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { MaterialProposalReview } from '../material';
+import { ProviderDialog } from '../provider';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
 import { contextParts } from './answer';
 import type { Explanation } from './useExplanation';
 
 /** What can be done with a source's own text. The caller shows the panel of the explanation it hands in. */
-export function SourceActions({ client, source, explanation, tone = 'content', explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, compact = false, menuActions = [], menuTrigger }: {
+export function SourceActions({ client, source, explanation, tone = 'content', explanationDisabledReason, disabled = false, onReturnToSource, onOpenMaterial, compact = false, menuActions = [], menuTrigger, copied, children, last, onProviderChanged }: {
   readonly client: RuntimeClient;
   readonly source: SourceAnchor;
   /** Null where this source cannot be explained, with the reason. */
@@ -29,6 +30,14 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   readonly menuActions?: ComponentProps<typeof Menu>['actions'];
   /** The caller's handle on the More menu, so a dialog it opens can return focus there. */
   readonly menuTrigger?: RefObject<View | null>;
+  /** Text the caller's own copy action takes, so no second action copies the same. */
+  readonly copied?: string;
+  /** The caller's own main actions, in one row with Explain; not in a compact row. */
+  readonly children?: ReactNode;
+  /** The caller's rarest action, after the quiet ones. */
+  readonly last?: ReactNode;
+  /** The text provider was set up from here. */
+  readonly onProviderChanged?: () => void;
   readonly onReturnToSource?: () => void;
   readonly onOpenMaterial?: (id: string) => void;
 }) {
@@ -36,6 +45,8 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   const narrow = useWindowDimensions().width < 720;
   const router = useRouter();
   const [proposalsOpen, setProposalsOpen] = useState(false);
+  const [providerOpen, setProviderOpen] = useState(false);
+  const explainTrigger = useRef<View>(null);
   const ownTrigger = useRef<View>(null);
   const proposalTrigger = menuTrigger ?? ownTrigger;
   const [feedback, setFeedback] = useState('');
@@ -46,8 +57,10 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   const sourceIdentity = JSON.stringify(source);
   useEffect(() => { setFeedback(''); setCopyFailure(null); }, [sourceIdentity]);
   const { selected } = contextParts(source.text, source.locator.selectionStart, source.locator.selectionEnd);
-  const variant = tone === 'media' ? 'pill' : 'quiet';
-  const error = copyFailure?.error ?? explanation?.error;
+  // Each copy takes a text no other copy here takes.
+  const copies = [{ id: 'copy-selected', label: 'Copy selected text', text: selected }, { id: 'copy-context', label: 'Copy context', text: source.text }]
+    .filter((item, index, all) => item.text && item.text !== copied && all.findIndex(other => other.text === item.text) === index);
+  const error = copyFailure?.error ?? explanation?.missed;
 
   async function copy(text: string) {
     try {
@@ -58,26 +71,25 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
       if (mounted.current) { setFeedback(''); setCopyFailure({ text, error: failure(cause, 'The text wasn’t copied.') }); }
     }
   }
-  const actions = <>
-    <Row tight={compact}>
-      <Button label="Explain" variant={variant} size={tone === 'media' && !narrow ? 'default' : 'compact'}
-        tone={tone === 'media' ? 'info' : undefined} surface={tone} icon={tone === 'media' ? 'lightbulb' : undefined}
+  const main = <Row tight={compact}>
+      {compact ? null : children}
+      <Button ref={explainTrigger} label="Explain" variant={tone === 'media' ? 'pill' : 'secondary'} size={tone === 'media' && narrow ? 'compact' : 'default'}
+        tone={tone === 'media' ? 'info' : undefined} surface={tone} icon="lightbulb"
         disabled={disabled || !selected || !explanation || !!explanationDisabledReason} onPress={() => void explanation?.show()} />
-      {compact ? <>
       {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
-      <Menu ref={proposalTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
-        { id: 'copy-selected', label: 'Copy selected text', disabled: !selected, onPress: () => void copy(selected) },
-        { id: 'copy-context', label: 'Copy context', disabled: !source.text, onPress: () => void copy(source.text) },
-        { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} />
-      </> : <>
-      <Button label="Copy selected text" variant={variant} size="compact" disabled={disabled || !selected}
-        onPress={() => void copy(selected)} />
-      <Button label="Copy context" variant={variant} size="compact" disabled={disabled || !source.text}
-        onPress={() => void copy(source.text)} />
-      <Button ref={proposalTrigger} label="Propose Material" variant={variant} size="compact" disabled={disabled || !selected}
+      {compact ? <Menu ref={proposalTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
+        ...copies.map(({ id, label, text }) => ({ id, label, onPress: () => void copy(text) })),
+        { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} /> : null}
+    </Row>;
+  const actions = <>
+    {compact ? main : <View style={styles.rows}>{main}<Row>
+      {copies.map(({ id, label, text }) => <Button key={id} label={label} variant="quiet" size="compact" disabled={disabled} onPress={() => void copy(text)} />)}
+      <Button ref={proposalTrigger} label="Propose Material" variant="quiet" size="compact" disabled={disabled || !selected}
         onPress={() => setProposalsOpen(true)} />
-      </>}
-    </Row>
+      {last}
+    </Row></View>}
+    <ProviderDialog client={client} open={providerOpen} onOpenChange={setProviderOpen} focusTarget={() => explainTrigger.current}
+      onChanged={() => { explanation?.dismissProvider(); onProviderChanged?.(); }} />
     <MaterialProposalReview client={client} open={proposalsOpen} onOpenChange={setProposalsOpen}
       focusTarget={() => proposalTrigger.current} seed={null} source={source}
       onOpenMaterial={onOpenMaterial ?? (id => router.navigate({ pathname: '/materials', params: { id } }))}
@@ -88,7 +100,7 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
       {explanation?.providerMissing ? <Row>
         <Text tone={tone} variant="caption" accessibilityLiveRegion="polite">Explanations need a text provider, and none is set up.</Text>
         <Button label="Set up provider" variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
-          onPress={() => { explanation.dismissProvider(); router.push('../messenger'); }} />
+          onPress={() => setProviderOpen(true)} />
       </Row> : null}
       {error ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>
         {copyFailure ? <Button label="Copy again" variant={tone === 'media' ? 'media' : 'secondary'} size="compact"
@@ -100,7 +112,8 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   return compact ? actions : <View style={styles.root}>{actions}</View>;
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(theme => ({
   root: { flexShrink: 1, maxWidth: '100%' },
+  rows: { gap: theme.spacing.small },
   notices: { flexBasis: '100%', minWidth: 0 },
-});
+}));

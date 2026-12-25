@@ -48,6 +48,8 @@ type InspectorProps = {
     /** The explanation took this panel's place, beside a source that stays in use, or gave it back. */
     onExplaining?: (explaining: boolean) => void;
     readOnlySourceReason?: string;
+    /** The text provider was set up from here. */
+    onProviderChanged?: () => void;
 };
 const knowledgeUnread = 'Knowledge couldn’t be loaded.';
 const StateLabel = ({ state }: { readonly state: KnowledgeLabel | null }) => state
@@ -61,7 +63,7 @@ export function Inspector(props: InspectorProps) {
         inspection.sourceAnchor, inspection.sourceForm, inspection.context, inspection.words,
         inspection.initialTargetId])} {...props} />;
 }
-function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason }: InspectorProps) {
+function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason, onProviderChanged }: InspectorProps) {
     const router = useRouter();
     const host = useRuntime();
     const explanation = useExplanation({ client, source: inspection.sourceAnchor });
@@ -341,7 +343,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 onPress: () => setShowSource(value => !value) }] : [])];
         return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} explanation={explanation} tone="media" compact
             disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
-            onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} />
+            onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} onProviderChanged={onProviderChanged} />
             : <Menu ref={moreTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={busy} actions={actions} />;
     };
     // Known is an action, never the word's state: it asserts the word known, and once the learner has claimed that

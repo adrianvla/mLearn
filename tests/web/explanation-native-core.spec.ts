@@ -114,6 +114,27 @@ test(`an explanation keeps its place while written, stopped, finished, failed an
 });
 }
 
+test('a failure read in the explanation is not said again in the Inspector it gives back, and stays to be tried again @reader @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(90_000);
+  page.setDefaultTimeout(20_000);
+  await installPackage(page);
+  const client = await useProvider(nativeCore);
+  const { source } = await client.openDocument(path.resolve('tests/fixtures/reader/continuity.txt'), english);
+  await page.goto(`/reader?id=${source.id}`);
+  await page.getByRole('button', { name: /^Children: / }).first().click();
+  nativeCore.providerMode('fail');
+  await explain(page);
+  const failure = 'This explanation didn’t finish.';
+  await expect(status(page)).toContainText(failure);
+  await panel(page).getByRole('button', { name: 'Close Explanation', exact: true }).click();
+  await expect(inspector(page).getByRole('button', { name: 'Explain', exact: true })).toBeVisible();
+  await expect(inspector(page).getByText(failure, { exact: true })).toHaveCount(0);
+  nativeCore.providerMode('complete');
+  await explain(page);
+  await status(page).getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(status(page)).toContainText('Generated on this device');
+});
+
 test('the source beside an explanation stays in use, and another word takes its place @reader @inspector', async ({ page, nativeCore }) => {
   test.setTimeout(90_000);
   page.setDefaultTimeout(20_000);
@@ -196,7 +217,6 @@ test('an explanation in Watch ends above the subtitle it is about while the film
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-explained-film-'));
   try {
     await installPackage(page);
-    await useProvider(nativeCore);
     const video = path.join(directory, 'Harbour.webm');
     const subtitles = path.join(directory, 'Harbour.srt');
     await createVideo(video);
@@ -208,6 +228,15 @@ test('an explanation in Watch ends above the subtitle it is about while the film
     await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
     const word = page.getByTestId('subtitle-window').getByRole('button', { name: /^cat: / });
     await word.click();
+    // Without a provider the film stays, and the provider is set up over it.
+    await inspector(page).getByRole('button', { name: 'Explain', exact: true }).click();
+    await inspector(page).getByRole('button', { name: 'Set up provider', exact: true }).click();
+    const provider = page.getByRole('dialog', { name: 'Conversation provider', exact: true });
+    await provider.getByRole('textbox', { name: 'Chat completions endpoint', exact: true }).fill(`${nativeCore.url}/v1`);
+    await provider.getByRole('textbox', { name: 'Model', exact: true }).fill('fixture-local');
+    await provider.getByRole('button', { name: 'Save endpoint and model', exact: true }).click();
+    await expect(inspector(page).getByRole('button', { name: 'Set up provider', exact: true, includeHidden: true })).toHaveCount(0);
+    await provider.getByRole('button', { name: 'Close', exact: true }).click();
     await explain(page);
     await expect(panel(page).locator('[data-marked]')).toHaveText('cat');
     const [shown, line] = await Promise.all([box(panel(page)), box(word)]);
