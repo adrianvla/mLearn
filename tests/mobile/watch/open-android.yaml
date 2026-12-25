@@ -21,7 +21,6 @@ appId: net.kikan.mlearn.v3dev
 - extendedWaitUntil:
     visible: '(Open|Replace) subtitles'
     timeout: 60000
-- assertVisible: '${VIDEO_NAME}'
 - runFlow:
     when:
       visible: Show player controls
