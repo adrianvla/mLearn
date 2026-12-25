@@ -169,7 +169,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     const targetId = word?.item;
     const status = prepared?.annotations.find(annotation => annotation.cueIndex === analyzed.cue.index
       && annotation.tokenStart === token.start)?.status ?? 'pending';
-    if (!targetId || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(targetId) || captureCandidates.length >= 128
+    if (!targetId || token.notStudied || vocabulary && filter === 'dictionary' && token.nearbyMeaning === false || seen.has(targetId) || captureCandidates.length >= 128
       || vocabulary && filter === 'hovered' && !token.candidates.some(word => hovered.has(word.item))) continue;
     seen.add(targetId);
     // The bulk action resolves each selected cue's native media time on demand.

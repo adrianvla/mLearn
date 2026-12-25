@@ -76,7 +76,8 @@ CLASSES = {
     "形容詞": lambda p: p.startswith("adjective (keiyoushi)") or p == "auxiliary adjective",
     "形状詞": lambda p: "na-adjective" in p or "adjectival nouns" in p,
     "副詞": lambda p: "adverb" in p,
-    "助詞": lambda p: "particle" in p,
+    # Not every phrase with the word: 喪 is one of the "nouns which may take the genitive case particle 'no'".
+    "助詞": lambda p: p == "particle",
     "助動詞": lambda p: "auxiliary" in p,
     # JMdict files some adnominals (同じ) as nouns acting prenominally.
     "連体詞": lambda p: "pre-noun adjectival" in p or "acting prenominally" in p,
@@ -87,8 +88,33 @@ CLASSES = {
 }
 
 
-def classes(pos: list[str]) -> list[str]:
-    return [name for name, matches in CLASSES.items() if any(matches(p) for p in pos)]
+def classes(senses: list[list[str]]) -> list[str]:
+    pos = [p for sense in senses for p in sense]
+    found = [name for name, matches in CLASSES.items() if any(matches(p) for p in pos)]
+    # One meaning that is both is a particle that joins, such as て in 食べて.
+    if any({"particle", "conjunction"} <= set(sense) for sense in senses):
+        found.append("接続助詞")
+    return found
+
+
+# Parts of speech whose words take endings.
+INFLECTED = ("Godan verb", "Ichidan verb", "Yodan verb", "Nidan verb", "Kuru verb", "suru verb", "su verb",
+             "irregular", "verb unspecified", "adjective (keiyoushi)", "auxiliary", "copula",
+             "'ku' adjective", "'shiku' adjective", "'kari' adjective")
+
+
+def news_class(entry, senses) -> int | None:
+    """The newspaper class of an entry, nf01 to nf48, if it says how often the word is met.
+
+    The newspaper list counts every ending on its own: 食べる is there without 食べた and 食べて. It also
+    counts every spelling on its own, so そば is not in the count of 側. Neither number is one of the word.
+    """
+    if any(p.startswith(INFLECTED) for sense in senses for p in sense["pos"]):
+        return None
+    if entry.find("k_ele") is not None and senses[0].get("kana"):
+        return None
+    marks = [p.text for tag in ("k_ele/ke_pri", "r_ele/re_pri") for p in entry.findall(tag)]
+    return min((int(mark[2:]) for mark in marks if mark.startswith("nf")), default=None)
 
 
 def hiragana(text: str) -> str:
@@ -232,6 +258,8 @@ def prepare_index(
                 }
                 if rare:
                     record["rare"] = rare
+                if news := news_class(entry, senses):
+                    record["news"] = news
                 limits = [sense.get("forms", []) + sense.get("readings", []) for sense in senses]
                 full_definition = "\n".join(
                     ("[" + ", ".join(only) + "] " if only else "") + "; ".join(sense["glosses"])
@@ -253,7 +281,7 @@ def prepare_index(
                         if not applicable:
                             continue
                         value = {"id": target, "reading": reading,
-                                 "classes": classes([p for s in applicable for p in s["pos"]])}
+                                 "classes": classes([s["pos"] for s in applicable])}
                         matches[(form, reading)] = value
                 spelled = {}
                 for form, reading in matches:

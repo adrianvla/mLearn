@@ -683,6 +683,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(0)],
                 next: Some("next".into()),
                 total: 4,
@@ -719,6 +720,7 @@ fn selecting_an_incomplete_catalog_or_page_cursor_does_not_freeze_a_prefix() {
             1,
             Some("next"),
             &CollectionCatalogPage {
+                left_out: 0,
                 items: (1..4).map(target).collect(),
                 next: None,
                 total: 4,
@@ -819,6 +821,7 @@ fn catalog(store: &mut ProfileStore, count: u32) {
                 offset,
                 cursor.as_deref(),
                 &CollectionCatalogPage {
+                    left_out: 0,
                     items: (offset..end).map(target).collect(),
                     next: (end < count).then(|| format!("fixture/{end}")),
                     total: count,
@@ -930,6 +933,7 @@ fn saved_material_remains_readable_while_catalog_filters_are_preparing() {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(0)],
                 next: Some("fixture/1".into()),
                 total: 4,
@@ -989,6 +993,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(0)],
                 next: Some("lemma/漢字:2".into()),
                 total: 2,
@@ -1020,6 +1025,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
                     1,
                     Some("lemma/漢字:2"),
                     &CollectionCatalogPage {
+                        left_out: 0,
                         items: vec![invalid],
                         next: None,
                         total: 2,
@@ -1044,6 +1050,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             1,
             Some("wrong/cursor"),
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(1)],
                 next: None,
                 total: 2
@@ -1058,6 +1065,7 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
             1,
             Some("lemma/漢字:2"),
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(1)],
                 next: None,
                 total: 2,
@@ -1098,6 +1106,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(0)],
                 next: Some("fixture/1".into()),
                 total: 2,
@@ -1123,6 +1132,7 @@ fn metadata_only_catalog_targets_resume_without_implicit_knowledge() {
             1,
             Some("fixture/1"),
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![metadata.clone()],
                 next: None,
                 total: 2,
@@ -1195,6 +1205,7 @@ fn catalog_extension_fields_preserve_native_byte_bounded_contract_after_reopen()
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![expected.clone()],
                 next: None,
                 total: 1,
@@ -1241,6 +1252,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![both.clone(), target(1)],
                 next: None,
                 total: 2,
@@ -1296,6 +1308,7 @@ fn level_filters_use_all_source_memberships_not_only_inline_display() {
                 0,
                 None,
                 &CollectionCatalogPage {
+                    left_out: 0,
                     items: vec![invalid],
                     next: None,
                     total: 1
@@ -1319,6 +1332,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         .begin_collection_catalog(PACKAGE, "revision-one", &description(), 3)
         .unwrap();
     let first = CollectionCatalogPage {
+        left_out: 0,
         items: vec![target(0)],
         next: Some("opaque/甲:7".into()),
         total: 3,
@@ -1327,6 +1341,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         .put_collection_catalog_page(PACKAGE, "revision-one", 0, None, &first)
         .unwrap();
     let stalled = CollectionCatalogPage {
+        left_out: 0,
         items: vec![target(1)],
         next: first.next.clone(),
         total: 3,
@@ -1353,6 +1368,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
         (1, first.next.clone())
     );
     let second = CollectionCatalogPage {
+        left_out: 0,
         items: vec![target(1)],
         next: Some("opaque/乙:19".into()),
         total: 3,
@@ -1367,6 +1383,7 @@ fn opaque_catalog_progress_rejects_stalls_and_replayed_pages_atomically() {
             2,
             second.next.as_deref(),
             &CollectionCatalogPage {
+                left_out: 0,
                 items: vec![target(2)],
                 next: None,
                 total: 3,
@@ -2056,6 +2073,7 @@ fn text_search_lists_the_exact_label_first_and_pages_every_match_once() {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items,
                 next: None,
                 total: 30,

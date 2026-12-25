@@ -21,7 +21,11 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         "linguistic/3:箸はし" => Some(json!({"accent":[],"jlpt":[5]})),
         "entry/9999999" => Some(word(9999999, "ＪＭｄｉｃｔ")),
         "character/20000" => Some(json!({"literal":"𠀀","codepoint":"20000","groups":[],"nameReadings":[]})),
-        "entry/1" => Some(word(1, "橋")),
+        "entry/1" => {
+            let mut bridge = word(1, "橋");
+            bridge["news"] = json!(2);
+            Some(bridge)
+        }
         "entry/2" => Some(word(2, "箸")),
         "entry/3" => Some(json!({"targetId": "jmdict:3", "headword": "嘴",
             "variants": [{"written": "くちばし", "reading": "くちばし"}, {"written": "はし", "reading": "はし"},
@@ -124,7 +128,10 @@ fn the_whole_list_is_reached_page_by_page() {
             .level,
         "N1"
     );
-    assert_eq!(listed(2).kind, "org.mlearn.japanese:source-metadata");
+    let not_studied: Vec<_> = seen.iter().map(|item| item.not_studied).collect();
+    assert_eq!(not_studied, [false, false, true, false, false]);
+    let per_million: Vec<_> = seen.iter().map(|item| item.per_million).collect();
+    assert_eq!(per_million, [Some(79.0), None, None, None, None]);
     assert_eq!(listed(4).kind, "org.mlearn.japanese:character");
     for at in [2, 3] {
         assert!(seen[at].main.is_empty());
@@ -245,7 +252,8 @@ fn the_app_accepts_the_whole_description() {
 fn a_list_keeps_the_same_of_an_item_as_its_full_entry_says() {
     let kept = |item: &mlearn_core::package::Item| {
         let summary = mlearn_core::ItemSummary::from(item);
-        (summary, item.main.clone(), item.listed.clone())
+        let studied = (item.not_studied, item.per_million);
+        (summary, item.main.clone(), item.listed.clone(), studied)
     };
     let (mut after, mut seen) = (None, 0);
     loop {

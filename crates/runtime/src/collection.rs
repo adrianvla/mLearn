@@ -244,6 +244,7 @@ impl Transfer {
                 .map_err(|error| Failure::Operation(error.to_string()))?;
             let next = offset
                 .checked_add(count)
+                .and_then(|next| next.checked_add(page.left_out))
                 .ok_or_else(|| Failure::Operation("Catalog progress overflow".into()))?;
             self.publish(runtime, &package, &revision, |runtime, status| {
                 runtime
@@ -451,7 +452,8 @@ fn catalog_page(
     if total == 0 && (!page.items.is_empty() || page.next.is_some()) {
         return Err(Failure::Operation("Invalid package catalog window".into()));
     }
-    let listed = page.items.iter().map(|item| {
+    let studied = page.items.iter().filter(|item| !item.not_studied);
+    let listed = studied.map(|item| {
         let listed = item
             .listed
             .clone()
@@ -466,8 +468,12 @@ fn catalog_page(
             extensions: std::collections::BTreeMap::new(),
         })
     });
+    let items = listed.collect::<Result<Vec<_>, Failure>>()?;
+    let left_out = u32::try_from(page.items.len() - items.len())
+        .map_err(|error| Failure::Operation(error.to_string()))?;
     Ok(CollectionCatalogPage {
-        items: listed.collect::<Result<_, Failure>>()?,
+        items,
+        left_out,
         next: page.next,
         total,
     })
@@ -699,6 +705,7 @@ mod tests {
                     0,
                     None,
                     &CollectionCatalogPage {
+                        left_out: 0,
                         items: vec![target.clone()],
                         next: None,
                         total: 1,
@@ -839,6 +846,7 @@ mod tests {
                     0,
                     None,
                     &CollectionCatalogPage {
+                        left_out: 0,
                         items: vec![target],
                         next: None,
                         total: 1,

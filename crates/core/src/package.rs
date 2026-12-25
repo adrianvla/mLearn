@@ -277,6 +277,13 @@ record!(
         presentation: Option<LinguisticPresentation>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         facts: Vec<Fact>,
+        /// It is nothing to study by itself, such as an ending. A text still shows it and it can be
+        /// looked up, but no list, count, goal or question is about it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        not_studied: bool,
+        /// How often it is met: times per million words of running text. Missing: not known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        per_million: Option<f64>,
         attribution: String,
     }
 );
@@ -344,6 +351,11 @@ impl Item {
         rule(
             self.facts.len() <= MAX_FACTS && self.facts.iter().all(filled),
             "an item has a few facts, each with a value",
+        )?;
+        let possible = |times: f64| times > 0.0 && times <= 1_000_000.0;
+        rule(
+            self.per_million.is_none_or(possible),
+            "an item is met more than never and at most a million times in a million words",
         )?;
         rule(
             distinct(self.links.iter().map(|link| &link.link)),

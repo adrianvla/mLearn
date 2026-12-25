@@ -151,6 +151,7 @@ pub fn catalog(store: &mut ProfileStore) {
             0,
             None,
             &CollectionCatalogPage {
+                left_out: 0,
                 items,
                 next: None,
                 total: 20,

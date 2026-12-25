@@ -57,7 +57,7 @@ export function isPackageInstallStatus(v: unknown, maximumBytes = 272629760): v 
  }
 }
 function candidate(v: unknown): boolean { return object(v) && string(v.item) && list(v.seen,16,string) && (v.hints===undefined||list(v.hints,16,string)) && optionalString(v.link); }
-function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.candidates,128,candidate) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)); }
+function token(v: unknown): boolean { return object(v) && integer(v.start) && integer(v.end) && Number(v.end)>Number(v.start) && string(v.text) && list(v.candidates,128,candidate) && (v.nearbyMeaning===undefined||optionalBoolean(v.nearbyMeaning)) && (v.notStudied===undefined||typeof v.notStudied==='boolean'); }
 export function isAnalyzedToken(value: unknown): value is AnalyzedToken {
  return token(value)&&object(value)&&typeof value.text==='string'&&presentation(value.presentation,value.text);
 }

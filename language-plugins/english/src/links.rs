@@ -319,6 +319,8 @@ fn build(
         .into_iter()
         .collect();
     let unasked = shared::unasked(&links, &main, &[], &super::calls::visible);
+    let word = item.as_str().trim_start_matches(WORD);
+    let per_million = lookup(&format!("frequency/{word}"))?.and_then(|value| value.as_f64());
     Ok(Item {
         item: item.clone(),
         label: groups
@@ -350,6 +352,9 @@ fn build(
             .collect(),
         presentation: None,
         facts: Vec::new(),
+        // WordNet has no endings, and lists a form only where it is a word too, such as "men".
+        not_studied: false,
+        per_million,
         attribution: ATTRIBUTION.into(),
     })
 }

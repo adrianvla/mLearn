@@ -154,6 +154,7 @@ impl LanguageWork {
                         display_text: None,
                         presentation: None,
                         nearby_meaning: None,
+                        not_studied: false,
                     }]);
                 }
             }

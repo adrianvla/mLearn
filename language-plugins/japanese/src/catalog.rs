@@ -21,12 +21,6 @@ pub(super) fn description() -> CollectionDescription {
                 color: None,
                 attribution: characters::ATTRIBUTION.into(),
             },
-            LinguisticLabel {
-                id: format!("{PACKAGE}:source-metadata"),
-                label: "Source metadata".into(),
-                color: None,
-                attribution: ATTRIBUTION.into(),
-            },
         ],
         scopes: vec![
             LinguisticLabel {

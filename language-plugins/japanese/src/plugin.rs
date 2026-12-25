@@ -19,6 +19,8 @@ mod calls;
 mod catalog;
 #[path = "characters.rs"]
 mod characters;
+#[path = "frequency.rs"]
+mod frequency;
 #[path = "links.rs"]
 mod links;
 #[path = "ocr.rs"]
@@ -197,6 +199,10 @@ fn found_entries(
     if targets.len() > 128 {
         return Err("Too many lexical alternatives".into());
     }
+    // The analyzer also tells apart particles that are written the same: て in 食べて joins, and is not
+    // the て that quotes somebody.
+    let kind = token.pos.get(1);
+    targets.sort_by_key(|found| !kind.is_some_and(|kind| found.classes.contains(kind)));
     Ok(targets)
 }
 
@@ -210,6 +216,9 @@ struct DictionaryEntry {
     /// Rare, outdated, irregular and search-only forms.
     #[serde(default)]
     rare: Vec<String>,
+    /// How frequent it is in newspapers, as a class from 1. Missing: the dictionary does not say.
+    #[serde(default)]
+    news: Option<usize>,
 }
 #[derive(Deserialize)]
 struct DictionaryVariant {
@@ -533,6 +542,35 @@ mod tests {
         let mut oov = token();
         oov.oov = true;
         assert!(candidates(&oov, &lookup).unwrap().is_empty());
+    }
+    #[test]
+    fn a_joining_particle_is_not_the_one_that_quotes() {
+        let joining = Token {
+            surface: "て".into(),
+            lemma: "て".into(),
+            normalized: "て".into(),
+            reading: "テ".into(),
+            pos: vec!["助詞".into(), "接続助詞".into()],
+            ..token()
+        };
+        let lookup = |_: &str| {
+            Ok(Some(Rc::new(json!([
+                {"id":"jmdict:2086960","reading":"て","classes":["助詞"]},
+                {"id":"jmdict:2654270","reading":"て","classes":["助詞","接続詞","接続助詞"]}
+            ]))))
+        };
+        assert_eq!(
+            candidates(&joining, &lookup).unwrap(),
+            ["jmdict:2654270", "jmdict:2086960"]
+        );
+        let quoting = Token {
+            pos: vec!["助詞".into(), "副助詞".into()],
+            ..joining
+        };
+        assert_eq!(
+            candidates(&quoting, &lookup).unwrap(),
+            ["jmdict:2086960", "jmdict:2654270"]
+        );
     }
     #[test]
     fn keiyoushi_excludes_same_reading_taru_homographs() {

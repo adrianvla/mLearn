@@ -42,6 +42,8 @@ What a package has to keep to:
 - **One link is one ability.** Reading a word, hearing it, its melody and writing it are separate links, and so is each spelling and each meaning.
 - **A list entry names its main links without explaining them.** It leaves `links` empty, except for a link with an older name, which the app has to learn. The full entry explains all of them.
 - **A list says what cannot be asked.** `listed.unasked` names the abilities that `ask` would leave out, for example when a word stands in its own meaning. Word Sync, assessments and practice from a list pass over them. The helper `unasked` uses the same rule as `ask`.
+- **A package says what is no word to study.** `notStudied` on an item, such as a particle or an ending. The app then leaves it out of every list, count, goal, draw and bulk capture. It stays in the text, opens in the Inspector, and what was met is saved.
+- **How often an item is met has one unit.** `perMillion` is times per million words of running text. A package that only has ranks or classes turns them into this unit and says how in its source. Without data the field is missing; a package never guesses.
 - **A question explains its links.** `links` gives each link it asks about in the words of the package, also when the card shows the learner's own. The app keeps them with the answer and never erases them, so for the learner's own card they hold only its name (`without_text`).
 - **A word may be gone in the next release.** A saved card about it is then asked as the learner's own.
 - **A form is not another word.** A card saved as an inflected form is asked about the word it belongs to and keeps showing its own form.

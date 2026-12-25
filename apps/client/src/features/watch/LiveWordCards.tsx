@@ -55,7 +55,7 @@ export function LiveWordCards({ client, batch, ready, room, source, cueKey, onIn
     for (const cue of batch.cues) {
         if (!visible.has(cue.cue.index)) continue;
         for (const token of cue.tokens) {
-            if (token.nearbyMeaning === false || batch.annotations.some(annotation =>
+            if (token.nearbyMeaning === false || token.notStudied || batch.annotations.some(annotation =>
                 annotation.cueIndex === cue.cue.index && annotation.tokenStart === token.start
                 && (isKnown(annotation.status)))) continue;
             // One card per lexical group, not six homographs crowding out the
