@@ -19,8 +19,6 @@ mod calls;
 mod catalog;
 #[path = "characters.rs"]
 mod characters;
-#[path = "frequency.rs"]
-mod frequency;
 #[path = "links.rs"]
 mod links;
 #[path = "ocr.rs"]
@@ -43,6 +41,7 @@ const SOURCE_METADATA_TARGET: &str = "jmdict:9999999";
 const ATTRIBUTION: &str = concat!(
     "JMdict (2026-10-17), James William Breen / EDRDG, CC-BY-SA-4.0. https://www.edrdg.org/edrdg/licence.html\n",
     "Pitch: Uros Ozvatic / Kanjium, repackaged by toasted-nutbread; CC-BY-SA-4.0. https://github.com/mifunetoshiro/kanjium ; https://creativecommons.org/licenses/by-sa/4.0/\n",
+    "Word counts: four years of the Mainichi Shimbun, counted by Alexandre Girardi; public domain. https://github.com/stephenmk/wordfreq\n",
     "JLPT vocabulary list: mLearn reference 1788f9c7. Not an official syllabus."
 );
 
@@ -216,9 +215,10 @@ struct DictionaryEntry {
     /// Rare, outdated, irregular and search-only forms.
     #[serde(default)]
     rare: Vec<String>,
-    /// How frequent it is in newspapers, as a class from 1. Missing: the dictionary does not say.
+    /// How often it is met in a newspaper, in times per million words. Missing: it could not be told
+    /// from other entries, or was not there. That does not mean that it is rare.
     #[serde(default)]
-    news: Option<usize>,
+    per_million: Option<f64>,
 }
 #[derive(Deserialize)]
 struct DictionaryVariant {

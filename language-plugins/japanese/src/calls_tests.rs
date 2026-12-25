@@ -23,7 +23,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
         "character/20000" => Some(json!({"literal":"𠀀","codepoint":"20000","groups":[],"nameReadings":[]})),
         "entry/1" => {
             let mut bridge = word(1, "橋");
-            bridge["news"] = json!(2);
+            bridge["perMillion"] = json!(79.0);
             Some(bridge)
         }
         "entry/2" => Some(word(2, "箸")),

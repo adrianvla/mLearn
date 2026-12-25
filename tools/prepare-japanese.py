@@ -18,6 +18,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 from japanese_characters import prepare_characters
+from japanese_frequency import Entries, read_counts, verified
 
 ROOT = Path(__file__).resolve().parent.parent
 PIN_PATH = ROOT / "language-plugins/japanese/data-pin.json"
@@ -97,26 +98,6 @@ def classes(senses: list[list[str]]) -> list[str]:
     return found
 
 
-# Parts of speech whose words take endings.
-INFLECTED = ("Godan verb", "Ichidan verb", "Yodan verb", "Nidan verb", "Kuru verb", "suru verb", "su verb",
-             "irregular", "verb unspecified", "adjective (keiyoushi)", "auxiliary", "copula",
-             "'ku' adjective", "'shiku' adjective", "'kari' adjective")
-
-
-def news_class(entry, senses) -> int | None:
-    """The newspaper class of an entry, nf01 to nf48, if it says how often the word is met.
-
-    The newspaper list counts every ending on its own: 食べる is there without 食べた and 食べて. It also
-    counts every spelling on its own, so そば is not in the count of 側. Neither number is one of the word.
-    """
-    if any(p.startswith(INFLECTED) for sense in senses for p in sense["pos"]):
-        return None
-    if entry.find("k_ele") is not None and senses[0].get("kana"):
-        return None
-    marks = [p.text for tag in ("k_ele/ke_pri", "r_ele/re_pri") for p in entry.findall(tag)]
-    return min((int(mark[2:]) for mark in marks if mark.startswith("nf")), default=None)
-
-
 def hiragana(text: str) -> str:
     return "".join(chr(ord(c) - 0x60) if "\u30a1" <= c <= "\u30f6" else c for c in text)
 
@@ -176,6 +157,7 @@ def prepare_index(
     enrichment=None,
     *,
     character_archives: tuple[Path, Path],
+    newspaper: tuple[list[str], list[str]],
 ) -> None:
     supplemented = {
         reading_key(written, reading)
@@ -198,6 +180,7 @@ def prepare_index(
         )
         db.execute("CREATE TABLE candidates(form TEXT NOT NULL, target TEXT NOT NULL, value BLOB NOT NULL)")
         entries = 0
+        known = Entries()
         # A pinned, bounded gzip member; ElementTree handles only its internal DTD
         # entities and never resolves external resources. The source hash is checked
         # before parsing, so arbitrary XML is not a preparation input.
@@ -258,8 +241,7 @@ def prepare_index(
                 }
                 if rare:
                     record["rare"] = rare
-                if news := news_class(entry, senses):
-                    record["news"] = news
+                known.add(seq, entry, senses, rare)
                 limits = [sense.get("forms", []) + sense.get("readings", []) for sense in senses]
                 full_definition = "\n".join(
                     ("[" + ", ".join(only) + "] " if only else "") + "; ".join(sense["glosses"])
@@ -303,6 +285,10 @@ def prepare_index(
                 entries += 1
                 entry.clear()
                 root.clear()
+        for seq, times in known.per_million(*read_counts(*newspaper)).items():
+            key = ("entry/" + seq,)
+            record = opened(db.execute("SELECT value FROM resource_entries WHERE key=?", key).fetchone()[0])
+            db.execute("UPDATE resource_entries SET value=? WHERE key=?", (stored(record | {"perMillion": times}), *key))
         db.execute("CREATE INDEX candidate_form ON candidates(form,target)")
         current = None
         values = []
@@ -329,7 +315,7 @@ def prepare_index(
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
             "provenance": {
                 "jmdict": PIN["jmdict"], "importArtifact": ENRICHMENT_PIN["artifact"],
-                "kanjidic2": PIN["kanjidic2"], "kradfile": PIN["kradfile"],
+                "kanjidic2": PIN["kanjidic2"], "kradfile": PIN["kradfile"], "newspaper": PIN["newspaper"],
                 "sources": {key: ENRICHMENT_PIN[key] for key in ("referenceRevision", "pitch", "levels")},
             },
             "entries": entries, "forms": form_count,
@@ -381,6 +367,7 @@ def main() -> None:
     enrichment = enrichment_source()
     recipe = hashlib.sha256(
         Path(__file__).read_bytes() + Path(__file__).with_name("japanese_characters.py").read_bytes()
+        + Path(__file__).with_name("japanese_frequency.py").read_bytes()
         + PIN_PATH.read_bytes() + ENRICHMENT_PIN_PATH.read_bytes()
     ).hexdigest()
     receipt = DESTINATION / "lexicon.recipe.json"
@@ -389,7 +376,7 @@ def main() -> None:
         assets = ROOT / "language-plugins/japanese/assets"
         prepare_index(archive, lexical, enrichment, character_archives=(
             assets / PIN["kanjidic2"]["artifactPath"], assets / PIN["kradfile"]["artifactPath"],
-        ))
+        ), newspaper=tuple(verified(CACHE / PIN["newspaper"][part]["file"], PIN["newspaper"][part]) for part in ("words", "types")))
         receipt.write_text(json.dumps({"recipe": recipe, "sha256": digest(lexical)}))
     sudachi = PIN["sudachi"]
     dictionary = DESTINATION / "system.dic"

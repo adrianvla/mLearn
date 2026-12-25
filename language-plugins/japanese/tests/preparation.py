@@ -26,11 +26,11 @@ XML = """<?xml version="1.0"?>
 <sense><stagk>生物</stagk><stagr>せいぶつ</stagr><pos>noun (common) (futsuumeishi)</pos><gloss>living thing</gloss></sense>
 <sense><stagk>生き物</stagk><stagr>いきもの</stagr><gloss>creature</gloss></sense>
 </entry>
-<entry><ent_seq>1379440</ent_seq><k_ele><keb>生物</keb><ke_pri>nf12</ke_pri></k_ele>
-<r_ele><reb>なまもの</reb><re_pri>nf30</re_pri></r_ele>
+<entry><ent_seq>1379440</ent_seq><k_ele><keb>生物</keb></k_ele>
+<r_ele><reb>なまもの</reb></r_ele>
 <sense><pos>noun (common) (futsuumeishi)</pos><gloss>raw food</gloss></sense>
 </entry>
-<entry><ent_seq>1198180</ent_seq><k_ele><keb>会う</keb><ke_pri>ichi1</ke_pri><ke_pri>nf07</ke_pri></k_ele><k_ele><keb>遭う</keb><ke_pri>nf31</ke_pri></k_ele>
+<entry><ent_seq>1198180</ent_seq><k_ele><keb>会う</keb></k_ele><k_ele><keb>遭う</keb></k_ele>
 <k_ele><keb>遇う</keb><ke_inf>rarely used kanji form</ke_inf></k_ele>
 <r_ele><reb>あう</reb></r_ele>
 <sense><pos>Godan verb with 'u' ending</pos><gloss>to meet</gloss></sense>
@@ -40,9 +40,34 @@ XML = """<?xml version="1.0"?>
 <entry><ent_seq>1579110</ent_seq><k_ele><keb>今日</keb></k_ele>
 <r_ele><reb>きょう</reb><re_inf>gikun (meaning as reading) or jukujikun (special kanji reading)</re_inf></r_ele>
 <sense><pos>noun (common) (futsuumeishi)</pos><lsource xml:lang="por">hoje</lsource><gloss>today</gloss></sense>
+</entry>
+<entry><ent_seq>1259290</ent_seq><k_ele><keb>見る</keb><ke_pri>ichi1</ke_pri></k_ele>
+<r_ele><reb>みる</reb><re_pri>ichi1</re_pri></r_ele>
+<sense><pos>Ichidan verb</pos><gloss>to see</gloss></sense>
+</entry>
+<entry><ent_seq>1365450</ent_seq><k_ele><keb>診る</keb><ke_pri>ichi1</ke_pri></k_ele>
+<r_ele><reb>みる</reb><re_pri>ichi1</re_pri></r_ele>
+<sense><pos>Ichidan verb</pos><gloss>to examine (medically)</gloss></sense>
+</entry>
+<entry><ent_seq>1392570</ent_seq><k_ele><keb>前</keb><ke_pri>ichi1</ke_pri></k_ele>
+<r_ele><reb>ぜん</reb><re_pri>ichi1</re_pri></r_ele>
+<sense><pos>prefix</pos><gloss>former</gloss></sense>
+<sense><pos>noun (common) (futsuumeishi)</pos><gloss>before</gloss></sense>
+</entry>
+<entry><ent_seq>1392580</ent_seq><k_ele><keb>前</keb><ke_pri>ichi1</ke_pri></k_ele>
+<r_ele><reb>まえ</reb><re_pri>ichi1</re_pri></r_ele>
+<sense><pos>noun (common) (futsuumeishi)</pos><gloss>in front (of)</gloss></sense>
 </entry></JMdict>"""
 ASSETS = ROOT / "language-plugins/japanese/assets"
 CHARACTERS = (ASSETS / recipe.PIN["kanjidic2"]["artifactPath"], ASSETS / recipe.PIN["kradfile"]["artifactPath"])
+
+# A newspaper of 300 words and 40 signs, in the format of the pinned list.
+NEWSPAPER = (
+    ["##  a line without a word", "会っ+会う+270\t30", "遭う+271\t10", "生物+1\t20", "今日+1\t10", "見+見る+102\t40", "見る+103\t10",
+     "診る+103\t2", "みる+103\t8", "前+22\t20", "前+1\t49", "まえ+1\t1", "の+419\t100", "。+468\t40"],
+    ["1\t名詞", "22\t名詞\t接頭", "102\t動詞\t一段\t連用形", "103\t動詞\t一段\t見出し形", "270\t動詞\t五段・ワ行\t連用タ接続",
+     "271\t動詞\t五段・ワ行\t見出し形", "419\t助詞\t格助詞", "468\t記号\t句点"],
+)
 
 ENRICHMENT = {"pitch": [["会う", "あう", [{"position": 1, "tags": []}]]], "levels": []}
 
@@ -60,7 +85,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     with gzip.open(source, "wb") as output:
         output.write(XML.encode())
     first = root / "first.sqlite"
-    recipe.prepare_index(source, first, ENRICHMENT, character_archives=CHARACTERS)
+    recipe.prepare_index(source, first, ENRICHMENT, character_archives=CHARACTERS, newspaper=NEWSPAPER)
     with sqlite3.connect(first) as db:
         def value(key):
             data = db.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()[0]
@@ -83,9 +108,14 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         # What JMdict says about use reaches the package; what it does not say is left out.
         meet = value("entry/1198180")
         assert meet["rare"] == ["遇う"]
-        assert "news" not in meet, "the class of a verb counts one of its endings"
-        assert "news" not in value("entry/1379430"), "nothing is made up"
-        assert value("entry/1379440")["news"] == 12, "the most frequent form counts"
+        assert meet["perMillion"] == 133000, "every form and spelling of a word counts"
+        assert value("entry/1579110")["perMillion"] == 33300
+        for ambiguous in ("1379430", "1379440"):
+            assert "perMillion" not in value("entry/" + ambiguous), "生物 can be either, so it is neither"
+        seen, examined = (value("entry/" + seq)["perMillion"] for seq in ("1259290", "1365450"))
+        assert (seen, examined) == (193000, 6670), "みる goes to the word that is far more frequent"
+        for shared in ("1392570", "1392580"):
+            assert "perMillion" not in value("entry/" + shared), "前 is まえ or ぜん, and nothing says which"
         assert set(meet["senses"][0]) == {"pos", "glosses"}
         assert value("entry/1379430")["senses"][0]["forms"] == ["生物"]
         accident = meet["senses"][1]
@@ -94,7 +124,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         assert "rare" not in today, "a special reading is not a rare one"
         assert today["senses"][0]["origin"] == [["por", "hoje"]]
     second = root / "second.sqlite"
-    recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS)
+    recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS, newspaper=NEWSPAPER)
     assert recipe.digest(first) == recipe.digest(second), "Identical pin/recipe must rebuild byte-identically"
     with sqlite3.connect(root / "linguistic.sqlite") as db:
         db.execute("CREATE TABLE resource_entries(key TEXT PRIMARY KEY,value BLOB NOT NULL) WITHOUT ROWID")
@@ -126,7 +156,7 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     )
     with gzip.open(source, "wb") as output:
         output.write(reordered.encode())
-    recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS)
+    recipe.prepare_index(source, second, ENRICHMENT, character_archives=CHARACTERS, newspaper=NEWSPAPER)
     with sqlite3.connect(second) as db:
         entry = recipe.opened(db.execute("SELECT value FROM resource_entries WHERE key='entry/1379430'").fetchone()[0])
         assert entry["targetId"] == "jmdict:1379430"

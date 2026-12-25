@@ -23,6 +23,12 @@ timestamp/hash/size pin, rebuild the index, and verify entry identity and
 restriction regression tests before publishing a new authenticated package.
 The moving daily URL must never silently replace the pinned source.
 
+## Word counts
+
+`data-pin.json` also pins a list of the words in four years of the Mainichi Shimbun with their counts,
+made by Alexandre Girardi in 1998. He released it as public domain; his statement is in the pinned
+`wordfreq.README`. Only the rate of an entry derived from it is in the index.
+
 ## Character source inputs
 
 `data-pin.json` also pins KANJIDIC2 and KRADFILE for offline character-resource

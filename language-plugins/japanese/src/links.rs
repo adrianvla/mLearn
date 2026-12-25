@@ -1,7 +1,7 @@
 //! The links of an entry: from a written form to its sound, from a sound to its melody, and from
 //! each of the first two to a meaning. Every spelling keeps its own links.
 use super::{
-    characters, frequency, hiragana, page, parts, presentation, validate_entry, DictionaryEntry,
+    characters, hiragana, page, parts, presentation, validate_entry, DictionaryEntry,
     DictionarySense, Page, Title, ATTRIBUTION, PACKAGE,
 };
 use mlearn_core::{
@@ -636,7 +636,8 @@ fn build(
     let about_the_file = target.as_str() == super::SOURCE_METADATA_TARGET;
     // Before the meanings are ordered for this text: an entry is a word, or none, everywhere.
     let not_studied = about_the_file || parts::only_attaches(&entry.senses);
-    let per_million = entry.news.and_then(frequency::per_million);
+    // The newspaper does not count what only attaches.
+    let per_million = entry.per_million.filter(|_| !not_studied);
     let title = title(target, &entry, seen, hints)?;
     order_senses(target, &mut entry, &title, seen)?;
     let links = if about_the_file {

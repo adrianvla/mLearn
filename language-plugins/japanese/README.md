@@ -48,11 +48,12 @@ written-form/reading restriction is retained. These Japanese semantics belong
 only to this package. Other languages can use different versioned resources and
 algorithms through the same SDK without importing v2 or modifying the core.
 
-An entry has `news`, the newspaper class JMdict gives it (1 to 48), only where that class is about
-the whole word. The newspaper list counts each inflected form and each spelling on its own, so verbs,
-adjectives and words usually written in kana have none. `src/frequency.rs` turns the class into times
-per million words; `python3 tools/measure-japanese-frequency.py` computes that table from the pinned
-list and fails if the source has other numbers. A missing number does not mean that a word is rare.
+An entry has `perMillion` where the counts of four years of the Mainichi Shimbun name it: times per
+million words of running text. That list, by Alexandre Girardi, is in the public domain, is pinned in
+`data-pin.json` and is fetched by `npm run prepare:language-data`. It gives the dictionary form and
+the type of each word, but no reading. `tools/japanese_frequency.py` says when a count belongs to an
+entry. Where a spelling can be several entries, such as 入る, none of them has a number. A missing
+number does not mean that a word is rare, and the numbers are those of a newspaper of the 1990s.
 
 The optional readings, labels and normalized contours sent to the UI are
 bounded **display projections**, not a universal linguistic model or a
