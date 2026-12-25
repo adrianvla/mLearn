@@ -15,8 +15,10 @@ mod index;
 mod learning;
 mod math;
 mod pause;
+mod proof;
 mod state;
 mod trouble;
+mod view;
 
 pub use brain::{Brain, Chance, Why};
 pub use choose::{Choice, NOTHING, RULE};

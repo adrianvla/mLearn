@@ -3,7 +3,8 @@ use crate::evidence::{Evidence, read};
 use crate::given::{Ask, Map};
 use crate::index::{Index, LinkId, UNHEARD};
 use crate::math::{chance, logit};
-use crate::state::{LINKED, PERSONAL, PLAIN, State, known};
+use crate::state::{LINKED, PERSONAL, PLAIN, State};
+use crate::view::known;
 use mlearn_core::history::{Def, Event, EventId, LinkEnd, Record};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
