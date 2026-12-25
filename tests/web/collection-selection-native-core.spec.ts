@@ -180,18 +180,21 @@ test('a failed selection change is reported in view of the item that failed on a
     await page.getByRole('button', { name: 'Select items', exact: true }).click();
     await expectSelectionReady(page);
     const failing = (route: Route) => route.request().postData()?.includes('create_collection_selection')
-      ? route.fulfill({ status: 500, json: { error: { code: 'operation_failed', message: 'database is locked' } } }) : route.fallback();
+      ? route.abort('internetdisconnected') : route.fallback();
     await page.route(`${backend.url}/invoke`, failing);
     // When: the last item of the scrolled list is selected and the write fails.
     const last = page.getByRole('button', { name: /^Select narrow-/ }).last();
     await last.scrollIntoViewIfNeeded();
     const place = await last.boundingBox();
+    const menu = page.getByRole('button', { name: 'Selection actions', exact: true });
+    const line = (await menu.boundingBox())?.y;
     await last.click();
     // Then: the sentence and its Retry are on screen without scrolling back.
     await expect(page.getByText('Your selection wasn’t changed.', { exact: true })).toBeInViewport({ ratio: 1 });
     const retry = page.getByRole('button', { name: 'Retry selection', exact: true });
     await expect(retry).toBeInViewport({ ratio: 1 });
     expect(await last.boundingBox(), 'the list stays where it was').toEqual(place);
+    expect((await menu.boundingBox())?.y, 'the bar keeps its one line').toBe(line);
     await page.unroute(`${backend.url}/invoke`, failing);
     await retry.click();
     await expect(last).toHaveAttribute('aria-pressed', 'true');
