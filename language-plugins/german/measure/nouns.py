@@ -89,7 +89,8 @@ def main(path: Path) -> None:
             result = verdict(given, wanted[what]) if found else "noun is missing"
             origin = "worked out" if worked_out - stored else "stored"
             counts[f"{what}, {row['group']}"][result] += 1
-            counts[f"{what}, {origin}"][result] += 1
+            if given:
+                counts[f"{what}, {origin}"][result] += 1
             if result != "right":
                 details.append([what, row["group"], row["word"], result, sorted(given), sorted(wanted[what])])
     lines = {
