@@ -65,7 +65,9 @@ usual. The codes are separated by blanks:
 - verb: `inf`, `izu` (*aufzustehen*), `pp`, `ppr` (*stehend*), `imp-s`, `imp-p`, or tense, mood, person and
   number: `pi3s` (present indicative), `ti1p` (past indicative), `pk3s` (Konjunktiv I), `tk3s` (II). A form
   of a verb with a separable prefix that is written together only at the end of a clause ends in `+`,
-  such as `pi3s+` for *umfährt* of *um·fahren*. It is never listed in two words.
+  such as `pi3s+` for *umfährt* of *um·fahren*. It is never listed in two words, except where the verb
+  without its prefix is no word: *strengt* has the line of `anstrengen/verb/sep` with `pi3s-`. A code that
+  ends in `-` counts only if the prefix stands at the end of the clause; without it the line is dropped.
 - pronoun, article: person or gender, case, number, such as `3ms-dat`, `f-ns`; other words: `-`
 
 **An entry**, fields left out when empty:
