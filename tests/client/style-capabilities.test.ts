@@ -124,6 +124,21 @@ test('a known word drawn on media reads at 4.5:1 on every media backdrop in ever
   }
 });
 
+test('every part of an explanation reads at 4.5:1 on its own card, with a black or a white page behind the glass', () => {
+  for (const document of builtInThemes) {
+    const resolved = resolveTheme(document);
+    for (const part of ['translation', 'meaning', 'grammar'] as const) {
+      const card = resolved.surfaceRoles[part];
+      for (const page of [over(resolved.surfaceRoles.overlay.fills.dense, [0, 0, 0]), brightOverlay(resolved)]) {
+        const shown = over(card.background, page);
+        const inner = over(resolved.surfaceRoles.inset.media.background, shown);
+        for (const [ink, ground] of [[card.border, shown], [resolved.media.text, shown], [resolved.media.muted, inner]] as const)
+          assert.ok(contrast(parseHex(ink) ?? [], ground) >= 4.5, `${document.id} ${part}: ${ink} on ${ground.map(Math.round)}`);
+      }
+    }
+  }
+});
+
 test('a disabled accent control takes the neutral control material; other roles keep theirs', () => {
   const disabled: InteractionState = { hovered: false, pressed: false, focused: false, disabled: true };
   const control = theme.surfaceRoles.control;

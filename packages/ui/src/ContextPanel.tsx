@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
@@ -8,15 +8,35 @@ import { Button } from './Button';
 import { DialogPortalContext } from './Dialog';
 import { revealScrollFocus } from './scrollFocus';
 import { BackdropLayer } from './primitives/BackdropLayer';
-import { fadeInto, surface } from './primitives/Surface';
+import { ControlGround } from './primitives/ControlGround';
+import { divider, fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
 import { HintLayer, type Kept } from './primitives/Tooltip';
 import { useFormFactor } from './primitives/FormFactor';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
-export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false }: PropsWithChildren<{
+import { floatingFrame } from './floatingFrame';
+
+/** Closes the panel on screen: a second one takes its place, they never stack. */
+let closeShown: (() => void) | null = null;
+
+const lineOf = ({ line, x, y, width, height }: TextBounds) => {
+    if (!line) return { x, y, width, height };
+    const left = Math.min(x, line.x), top = Math.min(y, line.y);
+    return { x: left, y: top, width: Math.max(x + width, line.x + line.width) - left,
+        height: Math.max(y + height, line.y + line.height) - top };
+};
+
+export function ContextPanel({ title, anchor, onClose, children, headerAction, footer, popover, popoverAnchor, onPopoverClose, sourceContext, alwaysShowContext = false, opaque = false, expanded = false, name = 'Inspector', floating = false, handsOver }: PropsWithChildren<{
     title: string;
+    /** What the panel is called in its controls and test ids. */
+    name?: 'Inspector' | 'Explanation';
+    /** Beside the source, which stays usable: a pointer window gets a fixed frame at its upper left, any other the sheet.
+     * Its size never follows its content. */
+    floating?: boolean;
+    /** Whether another panel takes this one's place as it closes; otherwise focus returns to the word. */
+    handsOver?: () => boolean;
     anchor: TextAnchor;
     onClose: () => void;
     headerAction?: ReactElement;
@@ -34,6 +54,15 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const window = useWindowDimensions();
     const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
     const { width, height } = viewport ?? window;
+    const id = name.toLowerCase();
+    const latestClose = useRef(onClose);
+    latestClose.current = onClose;
+    useEffect(() => {
+        const close = () => latestClose.current();
+        closeShown?.();
+        closeShown = close;
+        return () => { if (closeShown === close) closeShown = null; };
+    }, []);
     const { theme } = useUnistyles();
     // Bright content needs a denser backing, including message sources; it stays translucent.
     const solid = opaque || theme.shell.light;
@@ -45,6 +74,14 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const [panelHeight, setPanelHeight] = useState(0);
     // Where the word sits with the screens at rest.
     const [bounds, setBounds] = useState<TextBounds>(anchor);
+    // A floating panel is placed once for its word and window, and keeps that place while the source scrolls.
+    const [line, setLine] = useState(() => lineOf(anchor));
+    useLayoutEffect(() => {
+        if (!floating) return;
+        let live = true;
+        anchor.measure(measured => { if (live) setLine(lineOf(measured)); });
+        return () => { live = false; };
+    }, [floating, anchor, width, height]);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
     // Body content past the visible edge: a fade above the footer says there is more to scroll to.
@@ -94,7 +131,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const region = desktop ? anchor.region : undefined;
     const regionX = region?.x ?? 0;
     const regionWidth = Math.min(region?.width ?? width, width - regionX);
-    const panelWidth = Math.min(600, regionWidth - 24);
+    const frame = floating && desktop ? floatingFrame({ window: { width, height }, right: regionX + regionWidth, line, textScale: theme.textScale }) : null;
+    const panelWidth = frame ? frame.width : Math.min(600, regionWidth - 24);
     const above = Math.max(0, bounds.y - 24);
     const below = Math.max(0, height - bounds.y - bounds.height - 24);
     // Keep at least one readable body/action region when enlarged text leaves
@@ -117,7 +155,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // The tallest drawer still leaves the inspected word, with the spacing the lift keeps around it, in view.
     const drawerLimit = height - insets.top - Math.max(44,
         Math.min(height * 0.25, bounds.height + theme.spacing.small + theme.spacing.compact));
-    const maxHeight = anchored
+    const maxHeight = frame ? frame.height : anchored
         ? Math.min(preferredHeight, placeAbove ? above : below)
         : drawer ? tall ? drawerLimit : Math.min(drawerLimit, Math.max(height * 0.46, Math.min(readableHeight + insets.bottom, height * 0.7)))
         : trayBelow ? Math.min(trayHeight, belowRoom) : trayAbove ? Math.min(trayHeight, aboveRoom) : trayHeight;
@@ -141,15 +179,13 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         return () => { live = false; };
     }, [popoverShown, drawer, popoverAnchor, panelWidth, popoverWidth, theme.spacing.medium]);
     useLayoutEffect(() => () => setLift(0), [setLift]);
-    return (
-        <DialogPortalContext.Provider value={portal}><Primitive.Root open onOpenChange={open => { if (!open) onClose(); }}>
-            <Primitive.Portal>
-                <Primitive.Overlay asChild>
-                    <View style={styles.overlay} onLayout={event => {
+    const stage = <View pointerEvents={floating ? 'box-none' : 'auto'} style={styles.overlay} onLayout={event => {
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild onOpenAutoFocus={event => {
+                        <HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
+                            // The source beside the panel stays in use; only its own controls and Escape close it.
+                            onInteractOutside: (event: { preventDefault: () => void }) => event.preventDefault() } : {})} onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
                         }} onEscapeKeyDown={event => {
                             if (popover && onPopoverClose) {
@@ -158,20 +194,20 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                             }
                         }} onCloseAutoFocus={event => {
                             event.preventDefault();
-                            anchor.restoreFocus();
+                            if (!handsOver?.()) anchor.restoreFocus();
                         }}>
-                            <View ref={contentRef} testID="inspector-panel"
+                            <View ref={contentRef} testID={`${id}-panel`}
                                 onLayout={drawer ? event => setPanelHeight(event.nativeEvent.layout.height) : undefined} style={[
                                 styles.panel,
                                 {
                                     width: panelWidth,
                                     maxHeight,
                                     // The tall detent is a height, not a limit: short content still fills the drawer.
-                                    height: drawer && (raised || expanded) ? maxHeight : undefined,
+                                    height: floating || drawer && (raised || expanded) ? maxHeight : undefined,
                                     minHeight: popover ? Math.min(maxHeight,
                                         headerHeight + footerHeight + (desktop ? 240 : 340) * theme.textScale) : undefined,
                                 },
-                                anchored ? {
+                                frame ? { position: 'absolute', left: frame.left, top: frame.top } : anchored ? {
                                     position: 'absolute',
                                     left: Math.max(regionX + 12, Math.min(regionX + regionWidth - panelWidth - 12, bounds.x + bounds.width / 2 - panelWidth / 2)),
                                     ...(placeAbove
@@ -182,25 +218,25 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 } : { alignSelf: 'center', marginHorizontal: 'auto', marginBottom: 20 },
                                 drawer ? [styles.drawer, { paddingBottom: insets.bottom, paddingHorizontal: Math.max(0, (width - 640) / 2) }] : null,
                             ]}>
-                                <BackdropLayer style={styles.material(anchored ? 'dense' : 'opaque', drawer)} />
-                                {drawer ? <SheetGrabber expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
-                                <View ref={header} style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
+                                <BackdropLayer style={styles.material(anchored || frame ? 'dense' : 'opaque', drawer)} />
+                                {drawer ? <SheetGrabber name={name} expanded={tall} disabled={expanded || !!popover} onPress={() => setRaised(value => !value)} /> : null}
+                                <View ref={header} style={[styles.header, floating && styles.floatingHeader]} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
                                         <View style={styles.heading}>
                                             <Primitive.Title asChild>
-                                                <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={2} variant="inspectionTitle" tone="media">{title}</Text>
+                                                <Text ref={titleTarget} tabIndex={-1} selectable numberOfLines={floating ? 1 : 2} variant={floating ? 'listTitle' : 'inspectionTitle'} tone="media">{title}</Text>
                                             </Primitive.Title>
                                         </View>
-                                        <View style={styles.headerActions}>
+                                        <View style={[styles.headerActions, floating && styles.floatingActions]}>
                                             {/* Native Description renders Text even with asChild, swallowing the button on iOS. */}
-                                            {Platform.OS !== 'web' && headerAction ? headerAction :
+                                            {(floating || Platform.OS !== 'web') && headerAction ? headerAction :
                                                 <Primitive.Description asChild>
                                                     {headerAction ?? <Text tone="media" muted variant="caption">Inspect</Text>}
                                                 </Primitive.Description>}
                                             {/* Desktop dismisses by Escape or a click outside; touch sheets need a visible close. */}
-                                            {!desktop ? <Button label="Close Inspector" icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
+                                            {!desktop || floating ? <Button label={`Close ${name}`} icon="close" iconOnly variant="media" size="compact" onPress={onClose} /> : null}
                                         </View>
                                 </View>
-                                <ScrollView testID="inspector-body" onFocus={revealScrollFocus} style={[styles.scroll, tall && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}
+                                <ScrollView testID={`${id}-body`} onFocus={revealScrollFocus} style={[styles.scroll, (tall || floating) && styles.tallScroll]} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, floating && styles.floatingBody]}
                                     scrollEventThrottle={32}
                                     onLayout={event => { const viewport = event.nativeEvent.layout.height; setBodyExtent(extent => extent.viewport === viewport ? extent : { ...extent, viewport }); }}
                                     onContentSizeChange={(_, content) => setBodyExtent(extent => extent.content === content ? extent : { ...extent, content })}
@@ -212,12 +248,12 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
-                                {moreBelow ? <BackdropLayer testID="inspector-more-below" style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
-                                {footer ? <ScrollView testID="inspector-footer"
+                                {moreBelow ? <BackdropLayer testID={`${id}-more-below`} style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
+                                {footer ? <ScrollView testID={`${id}-footer`}
                                     onFocus={revealScrollFocus}
                                     onLayout={event => setFooterHeight(event.nativeEvent.layout.height)}
                                     style={[styles.footer, { maxHeight: Math.max(64, Math.min(maxHeight / 2, maxHeight - headerHeight - 64)) }]}
-                                    contentContainerStyle={[styles.footerContent, styles.footerWrap]} keyboardShouldPersistTaps="handled">
+                                    contentContainerStyle={[styles.footerContent, styles.footerWrap, floating && styles.floatingFooter]} keyboardShouldPersistTaps="handled">
                                     {footer}
                                 </ScrollView> : null}
                                 {/* The popover rises from the footer, so the title and gloss it qualifies stay in view above it. */}
@@ -229,10 +265,16 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                 </ScrollView> : null}
                             </View>
                         </Primitive.Content></HintLayer>
-                    </View>
-                </Primitive.Overlay>
-            </Primitive.Portal>
-        </Primitive.Root></DialogPortalContext.Provider>
+                    </View>;
+    return (
+        <DialogPortalContext.Provider value={portal}><ControlGround.Provider value={floating ? 'media' : 'content'}>
+            <Primitive.Root open modal={!floating} onOpenChange={open => { if (!open) onClose(); }}>
+                <Primitive.Portal>
+                    {/* Radix draws no overlay beside a panel that is not modal, and it clones its direct portal child. */}
+                    {floating ? <View pointerEvents="box-none">{stage}</View> : <Primitive.Overlay asChild>{stage}</Primitive.Overlay>}
+                </Primitive.Portal>
+            </Primitive.Root>
+        </ControlGround.Provider></DialogPortalContext.Provider>
     );
 }
 const styles = StyleSheet.create(theme => ({
@@ -253,6 +295,12 @@ const styles = StyleSheet.create(theme => ({
     }), header: {
         flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: theme.spacing.small, flexShrink: 0,
         paddingHorizontal: theme.spacing.medium, paddingTop: theme.spacing.medium, paddingBottom: theme.spacing.small
+    }, floatingHeader: {
+        flexWrap: 'nowrap', alignItems: 'center', paddingTop: theme.spacing.small, paddingBottom: theme.spacing.small, ...divider(theme, 'bottom', 'media')
+    }, floatingActions: {
+        marginTop: 0, gap: theme.spacing.tiny
+    }, floatingBody: {
+        paddingTop: theme.spacing.compact, paddingHorizontal: theme.spacing.compact
     }, heading: {
         flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%'
     }, headerActions: {
@@ -272,6 +320,8 @@ const styles = StyleSheet.create(theme => ({
         flexGrow: 0, flexShrink: 0, ...surface(theme, 'overlayBar', { edges: ['top'] })
     }, footerContent: {
         padding: theme.spacing.small, flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: theme.spacing.small
+    }, floatingFooter: {
+        paddingVertical: 0
     }, footerWrap: {
         flexWrap: 'wrap'
     }, popover: (opaque: boolean) => ({

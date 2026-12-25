@@ -4,19 +4,18 @@ import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web'
 import { PronunciationReading } from './PronunciationReading';
 import { isKnown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
-import { wordMaterial } from './primitives/Surface';
+import { markedWord, wordMaterial } from './primitives/Surface';
+import { rubyRole } from './readingSegments';
 
 export function InlineWordContent(props: InlineWordContentProps) {
     if (props.documentFlow) return <DocumentWordContent {...props} />;
     return <ThemedWordContent {...props} />;
 }
 
-function ThemedWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
+function ThemedWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse, marked = false }: InlineWordContentProps) {
     const { theme } = useUnistyles();
     const { _web: sourceWeb, ...source } = theme.typography[variant];
-    const { _web: rubyWeb, ...ruby } = theme.typography[
-        variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'
-    ];
+    const { _web: rubyWeb, ...ruby } = theme.typography[rubyRole(variant)];
     // A reading has its word's colour whether or not it carries a pitch contour.
     const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
     const neutral = content ? theme.colors.text : theme.media.text;
@@ -24,12 +23,13 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     const page = content ? theme.colors.surface : theme.media.panel;
     const color = coloring ? wordColor(coloring, presentation, status, { text: neutral, page }) ?? neutral
         : isKnown(status) ? content ? theme.feedback.success : theme.media.success : neutral;
-    return <span style={{
+    return <span data-marked={marked || undefined} style={{
         // A word with a reading brings its own line box, as a word in its button does; else its letters sink to the bottom of the text's.
         display: level || segments.some(segment => segment.reading) ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
         color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+        ...(marked ? markedWord(theme, content ? 'content' : 'media') : {}),
         // A close dark outline keeps subtitles legible over bright frames; the soft shadow lifts them.
         ...(variant === 'subtitle' ? { textShadow: [0, 0, 1].map(blur => `0 0 ${blur + 1.5}px ${theme.media.background}`)
             .concat(`0 1px 4px ${theme.media.background}`).join(', ') } : {}),
@@ -40,7 +40,7 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
             ...ruby, ...rubyWeb, display: 'block', maxWidth: '100%', lineHeight: `${ruby.lineHeight}px`,
         }}>
             {segment.contour ? <PronunciationReading contour={segment.contour} color={color}
-                variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> : segment.reading.text}
+                variant={rubyRole(variant)} /> : segment.reading.text}
         </rt><rp>)</rp>
     </ruby> : segment.contour ? <PronunciationReading key={index} contour={segment.contour}
         color={color}

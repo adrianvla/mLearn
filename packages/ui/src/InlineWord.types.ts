@@ -3,7 +3,9 @@ import type { InlineLevel, LinguisticPresentation, PronunciationContour, StarCol
 import type { LevelScaleChoice } from './levelFor';
 import type { WordMaterial } from './primitives/DocumentSurface';
 
-export type TextBounds = { x: number; y: number; width: number; height: number };
+type Box = { x: number; y: number; width: number; height: number };
+/** `line` is the whole line or column of the text the word stands in, where the renderer knows it. */
+export type TextBounds = Box & { line?: Box };
 export type TextAnchor = TextBounds & {
     measure: (publish: (bounds: TextBounds) => void) => void;
     subscribe?: (onLayout: () => void) => () => void;
@@ -49,7 +51,9 @@ export type InlineWordContentProps = {
         /** Authored ruby can span several independently actionable occurrences. */
         readonly content?: ReactNode;
     }[];
-    readonly variant?: 'subtitle' | 'body' | 'listTitle' | 'entryTitle' | 'inspectionTitle';
+    readonly variant?: 'subtitle' | 'body' | 'listTitle' | 'entryTitle' | 'inspectionTitle' | 'inspectionBody';
+    /** The word a panel is about, in text that is not itself a control. */
+    readonly marked?: boolean;
     readonly status?: string;
     /** The active package's coloring and this word's presentation; a resolved color replaces the status color. */
     readonly coloring?: TextColoring | null;

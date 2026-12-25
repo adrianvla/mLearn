@@ -4,12 +4,13 @@ import type {} from '@mlearn/theme/runtime';
 import { surface } from './Surface';
 
 /** The handle of a touch bottom sheet: a full touch target that switches the sheet between its two heights. */
-export function SheetGrabber({ expanded, disabled, onPress }: {
+export function SheetGrabber({ name, expanded, disabled, onPress }: {
+  readonly name: string;
   readonly expanded: boolean;
   readonly disabled: boolean;
   readonly onPress: () => void;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'Collapse Inspector' : 'Expand Inspector'}
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${expanded ? 'Collapse' : 'Expand'} ${name}`}
     accessibilityState={{ expanded }} disabled={disabled} onPress={onPress} style={styles.grabber}>
     <View style={styles.bar} />
   </Pressable>;

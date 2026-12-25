@@ -5,12 +5,13 @@ import type { InlineWordContentProps, InlineWordProps, TextBounds } from './Inli
 import { PronunciationReading } from './PronunciationReading';
 import { isKnown, isUnknown, spokenState, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
-import { surface, surfaceState } from './primitives/Surface';
+import { divider, surface, surfaceState } from './primitives/Surface';
+import { rubyRole } from './readingSegments';
 import { useInteractionState } from './primitives/InteractionState';
 import type { ResolvedTheme } from '@mlearn/theme';
 
 /** Native has no ruby primitive; each reading/source pair is one flow item. */
-export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse }: InlineWordContentProps) {
+export function InlineWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse, marked = false }: InlineWordContentProps) {
     const { theme } = useUnistyles();
     const content = variant === 'body' || variant === 'listTitle' || variant === 'entryTitle';
     const neutral = content ? theme.colors.text : theme.media.text;
@@ -18,13 +19,13 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
     const page = content ? theme.colors.surface : theme.media.panel;
     const computed = coloring ? wordColor(coloring, presentation, status, { text: neutral, page }) ?? neutral : undefined;
     const tint = computed ? { color: computed } : null;
-    return <View style={contentStyles.flow}>
+    return <View style={[contentStyles.flow, marked && contentStyles.marked(!content)]}>
         {segments.map((segment, index) => segment.reading ?
             <View key={index} accessible accessibilityLabel={`${segment.text}, ${segment.reading.text}`} style={contentStyles.ruby}>
                 {segment.contour ? <PronunciationReading contour={segment.contour}
                     color={computed ?? (isKnown(status) ? content ? theme.feedback.success : theme.media.success
                         : neutral)}
-                    variant={variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'} /> :
+                    variant={rubyRole(variant)} /> :
                     <NativeText style={[contentStyles.reading(variant, status), tint]}>{segment.reading.text}</NativeText>}
                 <NativeText style={[contentStyles.source(variant, status), tint]}>{segment.reading.base ?? segment.text}</NativeText>
             </View> :
@@ -39,6 +40,8 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
 
 const contentStyles = StyleSheet.create(theme => ({
     flow: { maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', flexShrink: 1 },
+    marked: (media: boolean) => ({ ...surfaceState(theme, 'word', 'selected', media), borderRadius: theme.surfaceRoles.word.radius,
+        ...divider(theme, 'bottom', 'translation') }),
     ruby: { maxWidth: '100%', alignItems: 'center', flexShrink: 1 },
     source: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
         ...theme.typography[variant],
@@ -49,7 +52,7 @@ const contentStyles = StyleSheet.create(theme => ({
         textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid',
     }),
     reading: (variant: NonNullable<InlineWordContentProps['variant']>, status?: string) => ({
-        ...theme.typography[variant === 'subtitle' ? 'subtitleRuby' : variant === 'inspectionTitle' ? 'inspectionRuby' : 'bodyRuby'],
+        ...theme.typography[rubyRole(variant)],
         color: wordInk(theme, variant, status),
     }),
 }));

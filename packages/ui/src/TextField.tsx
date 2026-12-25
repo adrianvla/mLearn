@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { surface, surfaceInteraction } from './primitives/Surface';
 import { compose, interactionFeedback } from './primitives/Capability';
+import { ControlGround } from './primitives/ControlGround';
 import { Text } from './primitives/Text';
 import { SettingRow } from './Layout';
 import { TextFieldAccessory } from './TextFieldAccessory';
@@ -37,6 +38,7 @@ export function SettingField({ help, ...props }: Omit<Props, 'variant' | 'multil
 
 export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, ...props }: Props) {
   const { theme } = useUnistyles();
+  const media = useContext(ControlGround) === 'media';
   const window = useWindowDimensions();
   // A touch device is laid out as narrow for control heights, whatever its width.
   const width = useFormFactor() === 'desktop' ? window.width : Math.min(window.width, 719);
@@ -44,7 +46,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
   const inputRef = useRef<TextInput>(null);
   const interaction = useInteractionState(props.editable === false);
   const { focused, hovered, pressed, disabled: blocked } = interaction.state;
-  const look = styles.state(hovered, pressed, blocked);
+  const look = styles.state(hovered, pressed, blocked, media);
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const compact = multiline && variant === 'default' && multilineSize === 'compact';
   const growing = variant === 'composer' || compact;
@@ -77,8 +79,8 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     inputAccessoryViewID={Platform.OS === 'ios' ? accessory : undefined}
     accessibilityLabel={label} accessibilityLabelledBy={variant === 'default' ? id : undefined}
     accessibilityHint={props.accessibilityHint ?? help}
-    placeholderTextColor={theme.colors.muted}
-    style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720),
+    placeholderTextColor={media ? theme.media.muted : theme.colors.muted}
+    style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720, media),
       boxed && look, boxed && focused && styles.focus]} />;
   return <View style={[styles.field, variant === 'setting' && styles.setting]}
     onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
@@ -86,7 +88,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     onPointerDown={interaction.handlers.onPressIn} onPointerUp={interaction.handlers.onPressOut}
     onPointerCancel={interaction.handlers.onPressOut}>
     {variant === 'search' ? <View style={[styles.search, look, focused && styles.focus]}><Icon name="search" size={18} color={theme.colors.muted} />{input}</View>
-      : variant === 'composer' ? <View style={[styles.composer, look, focused && styles.focus]}>{input}
+      : variant === 'composer' ? <View style={[styles.composer(media), look, focused && styles.focus]}>{input}
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}</View>
       : <>{variant === 'default' ? <View style={styles.label}><Text nativeID={id} variant="caption">{label}</Text>
         {help ? <Help text={help} /> : null}</View> : null}{input}</>}
@@ -100,25 +102,25 @@ const styles = StyleSheet.create((theme) => ({
   help: { padding: theme.spacing.tiny / 2, _web: { cursor: 'help' } },
   search: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.small, paddingHorizontal: theme.spacing.compact,
     ...surface(theme, 'control') },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', ...surface(theme, 'control') },
+  composer: (media: boolean) => ({ flexDirection: 'row', alignItems: 'flex-end', ...surface(theme, 'control', { media }) }),
   trailing: { padding: theme.spacing.tiny },
   // A field is already the lightest fill, so the control role's hover wash would not show; the card role's also changes the outline.
   // Pressed sets the field in; disabled fades it. Focus keeps the field's own ring below.
-  state: (hovered: boolean, pressed: boolean, disabled: boolean) => {
+  state: (hovered: boolean, pressed: boolean, disabled: boolean, media: boolean) => {
     const shown = { hovered, pressed, focused: false, disabled };
-    return compose(surfaceInteraction(theme, shown, { role: 'card' }).style, interactionFeedback(theme, shown).style);
+    return compose(surfaceInteraction(theme, shown, media ? { role: 'control', media } : { role: 'card' }).style, interactionFeedback(theme, shown).style);
   },
   // The ring sits on whichever element draws the field's border.
   focus: { _web: { outlineWidth: 2, outlineStyle: 'solid', outlineColor: theme.colors.accent, outlineOffset: 0 } },
-  input: (multiline: boolean, search: boolean, composer: boolean, compact: boolean, height: number | null, touchLayout: boolean) => {
+  input: (multiline: boolean, search: boolean, composer: boolean, compact: boolean, height: number | null, touchLayout: boolean, media: boolean) => {
     // Fields share the control height on pointer layouts; touch keeps the 44 pt target.
     const control = pointerLayout(touchLayout) ? theme.controls.height.regular : theme.controls.height.touch;
     const fieldPadding = Math.max(theme.spacing.tiny / 2, (control - theme.typography.body.lineHeight - 2) / 2);
     return { ...theme.typography[search ? 'caption' : 'body'], minWidth: 0, flex: search || composer ? 1 : undefined,
     minHeight: multiline && !composer ? compact ? control : 180 : composer ? 44 : control,
     maxHeight: composer ? 120 : compact ? 200 : undefined, height: (composer || compact) && height !== null ? Math.min(compact ? 200 : 120, height) : undefined,
-    ...(search || composer ? { borderWidth: 0, backgroundColor: 'transparent' } : surface(theme, 'control')),
-    color: theme.colors.text,
+    ...(search || composer ? { borderWidth: 0, backgroundColor: 'transparent' } : surface(theme, 'control', { media })),
+    color: media ? theme.media.text : theme.colors.text,
     paddingVertical: search ? theme.spacing.small : composer || multiline && !compact ? theme.spacing.compact : fieldPadding,
     paddingHorizontal: search ? 0 : theme.spacing.compact,
     textAlignVertical: multiline ? 'top' : 'center',

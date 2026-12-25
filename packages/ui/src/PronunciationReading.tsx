@@ -6,7 +6,7 @@ import type { PronunciationContour } from '@mlearn/contracts';
 import { Icon } from './Icon';
 import { pill as pillMaterial } from './primitives/Surface';
 
-type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionReading' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body' | 'listTitle' | 'entryTitle';
+type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionBodyRuby' | 'inspectionReading' | 'inspectionBody' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body' | 'listTitle' | 'entryTitle';
 
 /** Draw package-supplied display heights; no linguistic categories are interpreted. */
 export function PronunciationReading({ contour, variant = 'inspectionReading', pill = false, color, compact = false }: {
@@ -20,7 +20,7 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
     const textVariant = pill ? compact ? 'compactPill' : 'pronunciationPill' : variant;
     const { theme } = useUnistyles();
     const foreground = color ?? (variant === 'body' || variant === 'listTitle' || variant === 'entryTitle' ? theme.colors.text : variant === 'bodyRuby' ? theme.colors.muted
-        : variant === 'subtitle' ? theme.media.text : theme.media.muted);
+        : variant === 'subtitle' || variant === 'inspectionBody' ? theme.media.text : theme.media.muted);
     return <View testID="pronunciation-reading" style={styles.word(pill, compact)} accessible
         accessibilityLabel={`${contour.reading}. ${contour.label}`}>
         {contour.units.map((unit, index) => <View key={index} style={styles.unit}>

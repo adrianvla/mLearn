@@ -4,7 +4,7 @@ import type { SurfaceRole } from '@mlearn/theme';
 import { Text } from '@mlearn/ui/text';
 import { pill, surface, type PillTone, type SurfaceOptions } from '@mlearn/ui/surface';
 
-const mediaRoles: ReadonlySet<SurfaceRole> = new Set(['overlay', 'overlayBar', 'popover', 'stage']);
+const mediaRoles: ReadonlySet<SurfaceRole> = new Set(['overlay', 'overlayBar', 'popover', 'stage', 'translation', 'meaning', 'grammar']);
 const allEdges = ['top', 'bottom', 'left', 'right'] as const;
 const tones: readonly PillTone[] = ['neutral', 'info', 'positive', 'negative', 'warning'];
 

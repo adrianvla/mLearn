@@ -108,6 +108,13 @@ export function resolveTheme(document: ThemeDocument) {
       badge: '#FFFFFF20',
       metadata: '#565656',
       pills: mediaPills,
+      // An AI explanation says which part is which by colour: the ink outlines and names the card, the fill tints it.
+      // The fills also darken, so the inks keep 4.5:1 with a white page behind the glass.
+      explanation: {
+        translation: { ink: '#5BA6F0', fill: '#0A223A80' },
+        meaning: { ink: '#C792EA', fill: '#26123A80' },
+        grammar: { ink: '#72D64F', fill: '#12300A80' },
+      },
     },
     typography: {
       heading: textRole(20, 30, '600'),
@@ -125,6 +132,9 @@ export function resolveTheme(document: ThemeDocument) {
       inspectionTitle: textRole(32, 44),
       inspectionBody: textRole(20, 28),
       inspectionReading: textRole(18, 26),
+      inspectionBodyRuby: { ...textRole(9, 9), letterSpacing: 0.45 * document.textScale },
+      explanationHeading: { ...textRole(14, 20, '700'), letterSpacing: 0.4 * document.textScale, textTransform: 'uppercase' as const },
+      explanationTranslation: { ...textRole(16, 24), fontStyle: 'italic' as const },
       reviewCue: textRole(40, 56),
       reviewExample: textRole(24, 36),
       reviewFocused: textRole(20, 30),
@@ -220,6 +230,7 @@ interface BaseTheme {
   readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
     readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
+    readonly explanation: Readonly<Record<'translation' | 'meaning' | 'grammar', { readonly ink: string; readonly fill: string }>>;
     readonly badge: string; readonly footer: string; readonly actionHover: string; readonly hoverChrome: string; readonly metadata: string; readonly muted: string };
   readonly radius: number;
   readonly scrim: string;
@@ -248,7 +259,8 @@ function surfaceRoles(theme: BaseTheme) {
       fills: { opaque: theme.colors.surface }, hover: { background: theme.surfaces.secondary, border: theme.controls.outline, shadow: lifted },
       selected: { border: theme.colors.accent, borderWidth: 2 } },
     /** A quiet grouping inside a card or pane: tiles, fact lists, previews, notices. */
-    inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius },
+    inset: { background: theme.surfaces.card, border: theme.colors.border, radius: theme.radius,
+      media: { background: theme.media.footer, border: theme.media.border, radius: theme.radius } },
     /** Floats above its trigger on the content theme: menus, selects, dialogs. */
     raised: { background: theme.colors.surface, border: theme.colors.border, radius: theme.radius, shadow: floating,
       // Opened from a control over video: opaque and dark in both themes.
@@ -294,6 +306,10 @@ function surfaceRoles(theme: BaseTheme) {
       falloff: 'linear-gradient(180deg, #FFFFFF14 0%, #FFFFFF05 40%, #FFFFFF00 70%)' },
     /** A docked bar inside an overlay panel, such as the Inspector's action footer. */
     overlayBar: { background: theme.media.footer, border: theme.media.border, edged: true },
+    /** The parts of an AI explanation, each in its own colour, on the overlay. */
+    translation: { background: theme.media.explanation.translation.fill, border: theme.media.explanation.translation.ink, radius: theme.radius },
+    meaning: { background: theme.media.explanation.meaning.fill, border: theme.media.explanation.meaning.ink, radius: theme.radius },
+    grammar: { background: theme.media.explanation.grammar.fill, border: theme.media.explanation.grammar.ink, radius: theme.radius },
     /** The same media material for small floating chrome: tooltips, popovers, counters, status chips. */
     popover: { ...media, background: theme.media.chrome, radius: theme.radius / 2, shadow: floating,
       hover: { background: theme.media.hoverChrome } },

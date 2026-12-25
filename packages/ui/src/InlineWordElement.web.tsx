@@ -1,11 +1,22 @@
 // An inline HTML button is the web text-rendering boundary: it preserves
 // phrasing layout while providing browser keyboard activation and real focus.
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
+import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { isKnown, isUnknown, spokenState } from './wordColor';
 import { LevelStars } from './LevelStars.web';
 import { wordSurface, type WordMaterial } from './primitives/DocumentSurface';
 import { useInteractionState } from './primitives/InteractionState';
+
+/** The word, and the line or column of the text block it stands in. */
+function boundsOf(node: Element): TextBounds {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    let block = node.parentElement;
+    while (block && /^(inline|ruby|contents)/.test(getComputedStyle(block).display)) block = block.parentElement;
+    if (!block) return { x, y, width, height };
+    const text = block.getBoundingClientRect();
+    return { x, y, width, height, line: getComputedStyle(node).writingMode.startsWith('vertical')
+        ? { x, width, y: text.y, height: text.height } : { x: text.x, width: text.width, y, height } };
+}
 
 /** Static ruby is the same inline source boundary without button semantics. */
 export function DocumentWordContent(props: InlineWordContentProps) {
@@ -56,15 +67,11 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
     function activate() {
         const node = ref.current;
         if (node) {
-            const r = node.getBoundingClientRect();
             activation.current({
-                x: r.x, y: r.y, width: r.width, height: r.height,
+                ...boundsOf(node),
                 measure: publish => {
                     const current = ref.current;
-                    if (current) {
-                        const bounds = current.getBoundingClientRect();
-                        publish({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height });
-                    }
+                    if (current) publish(boundsOf(current));
                 },
                 subscribe: onLayout => {
                     const observer = new ResizeObserver(onLayout);

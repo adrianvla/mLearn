@@ -86,3 +86,9 @@ export function segmentContour(segment: ReadingSegment, contours: readonly Pronu
     if (units.map(unit => unit.text).join('') !== shown) return undefined;
     return { ...contour, reading: shown, units, followingHeight: to === whole.length ? contour.followingHeight : null };
 }
+
+/** The text role of a reading over a word drawn in `variant`. */
+export function rubyRole(variant: string) {
+    return variant === 'subtitle' ? 'subtitleRuby' as const : variant === 'inspectionTitle' ? 'inspectionRuby' as const
+        : variant === 'inspectionBody' ? 'inspectionBodyRuby' as const : 'bodyRuby' as const;
+}

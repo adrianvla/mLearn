@@ -141,6 +141,12 @@ export function wordMaterial(theme: ResolvedTheme, on: 'content' | 'media' | 'im
     ring: { outlineWidth, outlineColor, outlineOffset: on === 'image' ? -outlineWidth : outlineOffset } };
 }
 
+/** The word a panel is about, inside that panel's own text: the selection fill with an underline. */
+export function markedWord(theme: ResolvedTheme, on: 'content' | 'media') {
+  const { selected, radius } = wordMaterial(theme, on);
+  return { background: selected, borderRadius: radius, boxShadow: `inset 0 -2px 0 ${theme.media.explanation.translation.ink}` };
+}
+
 /** For inline styles outside `StyleSheet.create`, which ignore `_web`: fill, outline and shape only.
  * The component's stylesheet applies the same role for its web material. */
 export function inlineSurface(theme: ResolvedTheme, role: SurfaceRole, options: SurfaceOptions = {}) {
@@ -208,10 +214,11 @@ export function indicator(theme: ResolvedTheme, tone: IndicatorTone = 'accent', 
   return { backgroundColor: fill, ...(options.round ? { borderRadius: 999 } : {}) };
 }
 
-/** A rule between regions of one surface. `strong` is the 2 px muted marker that leads a section heading. */
-export function divider(theme: ResolvedTheme, edge: SurfaceEdge, tone: 'content' | 'media' | 'strong' = 'content') {
-  const color = tone === 'media' ? theme.media.border : tone === 'strong' ? theme.colors.muted : theme.colors.border;
-  const width = tone === 'strong' ? 2 : 1;
+/** A rule between regions of one surface. `strong` is the 2 px muted marker that leads a section heading,
+ * `grammar` the coloured edge of one grammar point, `translation` the line under the explained word. */
+export function divider(theme: ResolvedTheme, edge: SurfaceEdge, tone: 'content' | 'media' | 'strong' | 'grammar' | 'translation' = 'content') {
+  const color = tone === 'grammar' || tone === 'translation' ? theme.media.explanation[tone].ink : tone === 'media' ? theme.media.border : tone === 'strong' ? theme.colors.muted : theme.colors.border;
+  const width = tone === 'grammar' ? 3 : tone === 'strong' || tone === 'translation' ? 2 : 1;
   switch (edge) {
     case 'top': return { borderTopWidth: width, borderTopColor: color };
     case 'bottom': return { borderBottomWidth: width, borderBottomColor: color };
