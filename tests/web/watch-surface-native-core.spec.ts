@@ -64,6 +64,22 @@ test.describe('Watch as in its pictures', () => {
     await expect(page.getByTestId('tooltip')).toHaveText('Harbour');
   });
 
+  test('Home tells the title to a pointer that was there before the film opened @watch', async ({ page, nativeCore }) => {
+    const sourceId = await film(page, nativeCore, directory);
+    let release = () => {};
+    const released = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/invoke', async route => {
+      if (route.request().postData()?.includes('resume_source')) await released;
+      await route.fallback();
+    });
+    await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
+    await expect(page.getByText('Opening source…', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Home', exact: true }).hover();
+    release();
+    await expect(player(page)).toBeVisible();
+    await expect(page.getByTestId('tooltip')).toHaveText('Harbour');
+  });
+
   // settings.md, HANDOVER: the notice was drawn over the picture, and the player made room a frame later.
   test('a notice above the picture never covers it, not even when it is first drawn @watch', async ({ page, nativeCore }) => {
     const sourceId = await film(page, nativeCore, directory);

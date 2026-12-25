@@ -65,7 +65,6 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
     setSurroundings(null);
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  useEffect(() => { if (!title) hide(); }, [title]);
   const show = () => {
     closeShown();
     closeShown = hide;
@@ -85,7 +84,9 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
       show();
     }, hoverDelay);
   };
-  // A control may switch off under a resting pointer, which then never enters it: the reason comes all the same.
+  // A hint, or the reason a control switched off, may arrive under a resting pointer, which then never enters it.
+  const hinted = Boolean(title);
+  useEffect(() => { if (!hinted) hide(); else if (inside.current) showSoon(); }, [hinted]);
   useEffect(() => { if (detail && inside.current) showSoon(); }, [detail]);
   const resting = {
     onPointerEnter: (event: PointerEvent) => {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import type { TextColoring } from '@mlearn/contracts';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { ScopedTextColoring } from './textColoringContext';
+import { ScopedTextColoring, useScopedTextColoring } from './textColoringContext';
 
 // One description read per installed package, so the cache is bounded by installed
 // packages. Package installs, updates and removals clear it (forgetTextColoring);
@@ -37,8 +37,10 @@ export function TextColoringScope({ packageId, children }: PropsWithChildren<{
     readonly packageId: string | null | undefined;
 }>) {
     const coloring = useTextColoring(packageId);
-    // Without a package of its own, a scope keeps the enclosing surface's coloring.
-    return packageId ? <ScopedTextColoring.Provider value={coloring}>{children}</ScopedTextColoring.Provider> : <>{children}</>;
+    // Without a package of its own, a scope keeps the enclosing surface's coloring. It is always the same element: a
+    // source learns its package after it opens, and another element there would rebuild the whole screen inside.
+    const enclosing = useScopedTextColoring();
+    return <ScopedTextColoring.Provider value={packageId ? coloring : enclosing}>{children}</ScopedTextColoring.Provider>;
 }
 
 /** Installed packages changed: the next surface reads each description again. */
