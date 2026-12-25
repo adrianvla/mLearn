@@ -66,9 +66,12 @@ def main(arguments: list[str]) -> None:
         texts = [line for line in Path(file).read_text(encoding="utf-8").splitlines() if line.strip()]
         groups = list(host.batches(texts))
         full, answers = costs(texts, groups, host.OUTPUT / f"metrics-{name}-full.txt")
-        single, _ = costs(texts, [[at] for at in range(len(texts))], host.OUTPUT / f"metrics-{name}-single.txt")
+        lines = [[at] for at in range(len(texts))]
+        single, alone = costs(texts, lines, host.OUTPUT / f"metrics-{name}-single.txt")
         total, missing, refused = 0, Counter(), []
-        for group, answer in zip(groups, answers):
+        full["refused"] = sorted({answer["error"] for answer in answers if "error" in answer})
+        # Words are counted from the calls with one line, so that a refused full call hides nothing.
+        for group, answer in zip(lines, alone):
             if "error" in answer:
                 refused.append(answer["error"])
                 continue
@@ -79,11 +82,12 @@ def main(arguments: list[str]) -> None:
         report[name] = {
             "lines": len(texts),
             "words": total,
+            "lines refused": len(refused),
             "found": f"{1 - missing.total() / max(total, 1):.2%}",
             "missing with a capital": sum(n for word, n in missing.items() if word[0].isupper()),
             "missing without": sum(n for word, n in missing.items() if not word[0].isupper()),
             "most often missing": missing.most_common(40),
-            "refused": refused,
+            "reasons": sorted(set(refused)),
             "full calls": full,
             "one line for each call": single,
         }
