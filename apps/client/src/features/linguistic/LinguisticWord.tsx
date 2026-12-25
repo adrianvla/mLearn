@@ -24,6 +24,7 @@ export function LinguisticWord({ text, presentation, variant = 'body', activatio
     const readings = presentation?.readings.map(reading => reading.text).join('; ');
     const shown = segments.map(segment => segment.reading?.base ?? segment.text).join('');
     return <InlineWord {...activation} text={text} level={level} starCollapse={starCollapse} variant={variant === 'subtitle' ? 'subtitle' : 'body'}
+        running={variant === 'subtitle' || variant === 'body' || variant === 'inspectionBody'}
         accessibilityLabel={`${shown}: ${spokenState(activation.status)}${readings ? `. ${readings}` : ''}`}>
         {content}
     </InlineWord>;

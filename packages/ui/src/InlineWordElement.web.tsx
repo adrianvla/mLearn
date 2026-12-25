@@ -1,6 +1,6 @@
 // An inline HTML button is the web text-rendering boundary: it preserves
 // phrasing layout while providing browser keyboard activation and real focus.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { isKnown, isUnknown, spokenState } from './wordColor';
 import { LevelStars } from './LevelStars.web';
@@ -17,6 +17,11 @@ function boundsOf(node: Element): TextBounds {
     return { x, y, width, height, line: getComputedStyle(node).writingMode.startsWith('vertical')
         ? { x, width, y: text.y, height: text.height } : { x: text.x, width: text.width, y, height } };
 }
+
+/** Holds a word that is a box of its own in running text. A browser breaks the line after any such box, so the 、 or 。
+ * behind it could begin the next line. Where the text around the box does not wrap, the letters that meet decide
+ * instead: a closing mark stays with its word, and another word may still start a line. */
+export const WordInLine = ({ children }: PropsWithChildren) => <span style={{ whiteSpace: 'nowrap' }}>{children}</span>;
 
 /** Static ruby is the same inline source boundary without button semantics. */
 export function DocumentWordContent(props: InlineWordContentProps) {
@@ -41,7 +46,7 @@ export function DocumentWordContent(props: InlineWordContentProps) {
 }
 
 export function InlineWordElement({ text, children, accessibilityLabel, status, onActivate, inspectionMode = 'click',
-    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', material, page }: InlineWordProps & { readonly color: string; readonly knownColor: string; readonly material: WordMaterial;
+    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', running = false, material, page }: InlineWordProps & { readonly color: string; readonly knownColor: string; readonly material: WordMaterial;
         /** The colour behind the word, which its level ink reads against. */
         readonly page: string }) {
     const ref = useRef<HTMLButtonElement>(null);
@@ -98,7 +103,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
         activatedOnHover.current = true;
         activate();
     }
-    return <button
+    const word = <button
       ref={ref}
       type="button"
       aria-label={accessibilityLabel ?? `${text}: ${spokenState(status)}`}
@@ -151,8 +156,9 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
       style={{
         display: layout === 'tile' ? 'flex' : level ? 'inline-block' : 'inline', position: level && layout === 'inline' ? 'relative' : undefined,
         ...(layout === 'tile' ? { width: '100%', minHeight: 72, justifyContent: 'center', alignItems: 'center', padding: 8, boxSizing: 'border-box' } : { padding: documentFlow ? 0 : '0 1px', minHeight: documentFlow ? undefined : 44 }),
-        ...wordSurface(material, { ...interaction.state, inspected: inspections > 0 }), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: documentFlow ? 'var(--mlearn-word-line, inherit)' : 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
+        whiteSpace: running ? 'pre-wrap' : undefined, ...wordSurface(material, { ...interaction.state, inspected: inspections > 0 }), maxWidth: '100%', margin: 0, font: 'inherit', lineHeight: documentFlow ? 'var(--mlearn-word-line, inherit)' : 'inherit', cursor: 'pointer', color: isKnown(status) ? knownColor : color, textDecorationLine: isUnknown(status) || status === 'mixed' ? 'underline' : 'none', textDecorationStyle: status === 'mixed' ? 'dotted' : 'solid'
     }}>{layout === 'tile' ? <span style={{ display: 'inline-block', position: 'relative', maxWidth: '100%', overflowWrap: 'anywhere' }}>
         {children ?? text}{level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </span> : <>{children ?? text}{level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}</>}</button>;
+    return running && layout === 'inline' ? <WordInLine>{word}</WordInLine> : word;
 }

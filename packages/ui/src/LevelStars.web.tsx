@@ -88,7 +88,9 @@ export function LevelStars({ rank, label, page, size = 'medium', collapse = 'aut
     const word = root.current?.parentElement;
     if (!word || collapse !== 'auto') return;
     const previous = neighbour(word, 'previous'), next = neighbour(word, 'next');
-    const row = word.parentElement;
+    // The box that lays the word out: what only holds it in its line has no size to follow.
+    let row = word.parentElement;
+    while (row?.parentElement && getComputedStyle(row).display === 'inline') row = row.parentElement;
     const measure = () => {
       const bounds = rectangle(word, vertical);
       if (!bounds) return;

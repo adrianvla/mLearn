@@ -50,6 +50,7 @@
   "tests/web/journeys/m23.spec.ts": ["@m23"],
   "tests/web/messenger-native-fixture.ts": ["@messenger"],
   "tests/web/level-stars.ts": ["@messenger", "@reader"],
+  "tests/web/line-starts.ts": ["@messenger", "@reader", "@watch", "@inspector"],
   "tests/web/inspector-knowledge.ts": ["@inspector", "@knowledge"],
   "tests/web/words.ts": ["@inspector", "@knowledge", "@material", "@practice", "@review"],
   "tests/web/collection-actions.ts": ["@collection"],

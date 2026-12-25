@@ -1,6 +1,6 @@
 import { useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps } from './InlineWord.types';
-import { DocumentWordContent, InlineWordElement } from './InlineWordElement.web';
+import { DocumentWordContent, InlineWordElement, WordInLine } from './InlineWordElement.web';
 import { PronunciationReading } from './PronunciationReading';
 import { isKnown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
@@ -23,9 +23,11 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     const page = content ? theme.colors.surface : theme.media.panel;
     const color = coloring ? wordColor(coloring, presentation, status, { text: neutral, page }) ?? neutral
         : isKnown(status) ? content ? theme.feedback.success : theme.media.success : neutral;
-    return <span data-marked={marked || undefined} style={{
-        // A word with a reading brings its own line box, as a word in its button does; else its letters sink to the bottom of the text's.
-        display: level || segments.some(segment => segment.reading) ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
+    // A word with a reading brings its own line box, as a word in its button does; else its letters sink to the bottom of the text's.
+    const running = variant === 'body' || variant === 'subtitle' || variant === 'inspectionBody';
+    const box = !!level || segments.some(segment => segment.reading || running && segment.contour);
+    const word = <span data-marked={marked || undefined} style={{
+        display: box ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
         ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
         color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
@@ -46,6 +48,7 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
         color={color}
         variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> : segment.text)}
         {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}</span>;
+    return box && running ? <WordInLine>{word}</WordInLine> : word;
 }
 
 export function InlineWordControl(props: InlineWordProps) {

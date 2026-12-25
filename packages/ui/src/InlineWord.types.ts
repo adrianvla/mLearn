@@ -40,6 +40,8 @@ export type InlineWordProps = {
     readonly inspectionMode?: InspectionMode;
     readonly variant?: 'subtitle' | 'body';
     readonly layout?: 'inline' | 'tile';
+    /** The word stands among others in lines that wrap, not alone in a row or a tile. */
+    readonly running?: boolean;
     readonly onActivate: (anchor: TextAnchor) => void;
     readonly documentFlow?: InlineDocumentFlow;
     readonly level?: InlineLevel;
