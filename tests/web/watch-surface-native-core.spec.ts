@@ -1,40 +1,13 @@
 /// <reference types="node" />
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { Locator, Page } from '@playwright/test';
-import { test, expect, installPackage, execute, createVideo, type NativeCore } from './journeys/fixture';
+import type { Locator } from '@playwright/test';
+import { test, expect, execute } from './journeys/fixture';
+import { box, cards, film, line, open, packageId, player, seek } from './watch-film';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 
-const packageId = 'org.mlearn.english';
-const player = (page: Page) => page.getByLabel('Local video player', { exact: true });
-const line = (page: Page) => page.getByTestId('subtitle-window');
-const cards = (page: Page) => page.getByTestId('live-word-cards').getByRole('button', { name: / · / });
-
-async function box(target: Locator) {
-  const found = await target.boundingBox();
-  if (!found) throw new Error('The control is not laid out');
-  return found;
-}
-/** Two lines: the first until second 20, the second after it. */
-async function film(page: Page, nativeCore: NativeCore, directory: string) {
-  await installPackage(page);
-  const video = path.join(directory, 'Harbour.webm');
-  const subtitles = path.join(directory, 'Harbour.srt');
-  await createVideo(video);
-  await writeFile(subtitles, '1\n00:00:00,000 --> 00:00:20,000\ncat dog tree\n\n2\n00:00:20,000 --> 00:01:00,000\nbook house bird\n');
-  const opened = await execute(nativeCore, { type: 'open_source', path: video, packageId });
-  await execute(nativeCore, { type: 'attach_subtitles', sourceId: opened.window.source.id, path: subtitles });
-  return opened.window.source.id as string;
-}
-async function open(page: Page, sourceId: string) {
-  await page.goto(`/watch?id=${encodeURIComponent(sourceId)}`);
-  await expect(line(page).getByRole('button', { name: /^cat: / })).toBeVisible();
-  await expect.poll(() => player(page).evaluate((video: HTMLVideoElement) => video.duration > 0)).toBe(true);
-}
-const seek = (page: Page, seconds: number) =>
-  player(page).evaluate((video: HTMLVideoElement, to) => { video.currentTime = to; }, seconds);
 const luminance = (target: Locator) => target.evaluate(node => {
   const [red, green, blue, alpha = 1] = (getComputedStyle(node).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
   if (alpha < 0.5) throw new Error('This element paints no surface');
