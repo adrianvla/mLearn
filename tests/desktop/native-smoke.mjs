@@ -995,9 +995,9 @@ try {
   await watchAction('Transcript');
   await observedSourceView('Transcript must reuse structured Japanese metadata');
   const contourStyle = await script(`const word=document.querySelector('[data-testid="dialog-surface"] button[aria-label^="つまり:"]');
-    const glyph=word.querySelector('[data-testid="pronunciation-reading"] span');
+    const reading=word.querySelector('[data-testid="pronunciation-reading"]'),glyph=reading.querySelector('span');
     const rect=word.getBoundingClientRect();
-    return {color:getComputedStyle(glyph).color,sourceColor:getComputedStyle(word.querySelector('span')).color,
+    return {color:getComputedStyle(glyph).color,sourceColor:getComputedStyle(reading.parentElement).color,
       height:rect.height,viewport:innerHeight};`);
   assert.equal(contourStyle.color,contourStyle.sourceColor,'Late-mounted contour glyphs must use the active content palette');
   assert.ok(contourStyle.height > 0 && contourStyle.height < contourStyle.viewport,JSON.stringify(contourStyle));
