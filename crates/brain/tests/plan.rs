@@ -314,12 +314,19 @@ fn the_same_events_give_the_same_numbers_in_any_order() {
     let fixed = json!({"replace": {"rel": {"p": "1"}, "parts": [
         {"was": 1, "need": "w3/read>m", "got": "right", "judge": "self"}]}});
     device.change(at + 6, &slip, fixed);
+    let erased = device.answer(at + 7, &json!("w7/read>m"), "wrong");
+    device.change(at + 8, &erased, json!("erase"));
+    let helped = json!([{"what": "hint", "ms": 0, "gives": {"w8/read>m": "part"}}]);
+    let part = json!([{"need": "w8/read>m", "got": "right", "judge": "check"}]);
+    device.full(at + 9, part, helped, None);
 
     let numbers = |brain: &Brain| {
         let names = [
             "w3/read>m",
             "w5/heard>m",
             "w6/read>m",
+            "w7/read>m",
+            "w8/read>m",
             "new/kind>m",
             "other/kind>m",
         ];
