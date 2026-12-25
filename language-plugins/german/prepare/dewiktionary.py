@@ -1,0 +1,255 @@
+"""One row of the German Wiktionary extract to plain records: an entry, form-of rows or a variant."""
+import re
+
+import tagcodes
+from labels import asks_from_label, regions_of, sense_tags
+
+CLASSES = {"noun": "noun", "verb": "verb", "adj": "adjective", "adv": "adverb", "pron": "pronoun",
+           "prep": "preposition", "postp": "preposition", "conj": "conjunction", "particle": "particle",
+           "intj": "interjection", "num": "numeral", "det": "determiner", "prefix": "prefix", "suffix": "suffix"}
+GENDER_ARTICLE = {"masculine": "der", "feminine": "die", "neuter": "das"}
+FORM_PAGES = ("Konjugierte Form", "Deklinierte Form", "Komparativ", "Superlativ", "Partizip I", "Partizip II",
+              "Erweiterter Infinitiv")
+COMPOUND = re.compile(r"(?i)kompositum|zusammensetzung|zusammengesetzt|zusammenrückung|fugenelement")
+FADED = {"obsolete", "archaic", "dated", "outdated"}
+PERSON = re.compile(r"(\d)\. Person (Singular|Plural)")
+
+
+def word_class(row: dict) -> str | None:
+    pos = row.get("pos")
+    if pos == "abbrev":
+        return "contraction" if row.get("pos_title") == "Kontraktion" else "abbreviation"
+    if pos == "phrase" and " " not in row.get("word", ""):
+        return next((CLASSES[t] for t in row.get("tags", []) if t in CLASSES), None)
+    return CLASSES.get(pos)
+
+
+def sense_numbers(index: str) -> set[str]:
+    numbers = set()
+    for piece in re.split(r"[,;]\s*", index or ""):
+        piece = piece.strip()
+        match = re.fullmatch(r"(\d+)\s*[–-]\s*(\d+)", piece)
+        if match:
+            numbers.update(str(n) for n in range(int(match[1]), int(match[2]) + 1))
+        elif piece:
+            numbers.add(re.match(r"\d*", piece)[0] or piece)
+    return numbers
+
+
+def ipa_list(row: dict) -> list[str]:
+    found = []
+    for sound in row.get("sounds", []):
+        ipa = sound.get("ipa", "").strip("[]/ ")
+        if ipa and ipa not in found:
+            found.append(ipa)
+    return found[:2]
+
+
+def senses_from_translations(row: dict) -> list[dict]:
+    english = [t for t in row.get("translations", []) if t.get("lang_code") == "en" and t.get("word")]
+    senses = []
+    used = set()
+    for sense in row.get("senses", []):
+        number = sense.get("sense_index")
+        if not number:
+            continue
+        glosses = []
+        for position, translation in enumerate(english):
+            if number in sense_numbers(translation.get("sense_index", "")) and translation["word"] not in glosses:
+                glosses.append(translation["word"])
+                used.add(position)
+        if glosses:
+            labels = sense.get("tags", []) + sense.get("raw_tags", [])
+            senses.append({"glosses": glosses[:6], "tags": sense_tags(labels), "region": regions_of(labels), "source": "de"})
+    rest = [t["word"] for i, t in enumerate(english) if i not in used and not t.get("sense_index")]
+    if rest:
+        senses.append({"glosses": list(dict.fromkeys(rest))[:6], "tags": [], "region": [], "source": "de"})
+    return senses
+
+
+def german_asks(row: dict) -> list[dict]:
+    asks = []
+    lemma = row["word"]
+    for sense in row.get("senses", []):
+        labels = list(sense.get("raw_tags", []))
+        glosses = sense.get("glosses") or [""]
+        if glosses[0].startswith("("):
+            labels.append(glosses[0][1:glosses[0].find(")")])
+        for label in labels:
+            asks.extend(asks_from_label(label, lemma))
+        tags = set(sense.get("tags", []))
+        if "with-dative" in tags:
+            asks.append({"case": "dat"})
+        if "with-accusative" in tags:
+            asks.append({"case": "acc"})
+        if "reflexive" in tags and not any(a.get("reflexive") for a in asks):
+            asks.append({"reflexive": True})
+    return asks
+
+
+def noun_facts(row: dict) -> tuple[list[str], list[str]]:
+    genders = [GENDER_ARTICLE[t] for t in row.get("tags", []) if t in GENDER_ARTICLE]
+    plurals = []
+    for form in row.get("forms", []):
+        tags = set(form.get("tags", []))
+        if {"nominative", "plural"} <= tags and form["form"] not in plurals and not tags & tagcodes.SKIP_NOUN:
+            if form["form"] not in ("—", "-", "–"):
+                plurals.append(form["form"])
+        if {"nominative", "singular"} <= tags and form.get("article") in ("der", "die", "das") and form.get("article") not in genders:
+            genders.append(form["article"])
+    return genders, plurals
+
+
+def verb_facts(row: dict) -> dict:
+    tags = set(row.get("tags", []))
+    separable = True if "separable" in tags else False if "inseparable" in tags else None
+    prefix = None
+    auxiliary = []
+    for form in row.get("forms", []):
+        ftags = set(form.get("tags", []))
+        if {"auxiliary", "perfect"} <= ftags and not form.get("source") and form["form"] in ("haben", "sein"):
+            if form["form"] not in auxiliary:
+                auxiliary.append(form["form"])
+        if prefix is None and "present" in ftags and not form.get("source"):
+            words = form["form"].split()
+            if len(words) == 2 and row["word"].startswith(words[1]):
+                prefix, separable = words[1], True
+    if separable is None:
+        for form in row.get("forms", []):
+            ftags = form.get("tags", [])
+            if "separable" in ftags or "inseparable" in ftags:
+                separable = "separable" in ftags
+                break
+    return {"separable": separable, "prefix": prefix, "auxiliary": auxiliary}
+
+
+def table_forms(row: dict, cls: str, facts: dict) -> list[tuple[str, str]]:
+    forms = row.get("forms", [])
+    flexion = [f for f in forms if str(f.get("source", "")).startswith("Flexion:")]
+    chosen = flexion if flexion else [f for f in forms if not f.get("source")]
+    separable, prefix = bool(facts.get("separable")), facts.get("prefix")
+    if cls == "verb" and facts.get("separable") is not None:
+        other = "inseparable" if separable else "separable"
+        chosen = [f for f in chosen if other not in f.get("tags", [])]
+    out = []
+    participle = None
+    if cls == "verb":
+        for form in chosen:
+            tags = set(form.get("tags", []))
+            if tags & {"participle", "participle-2"} and tags & {"perfect", "past", "participle-2"} and " " not in form["form"]:
+                participle = form["form"]
+                break
+    for form in chosen:
+        out.extend(form_codes(cls, form["form"], set(form.get("tags", [])), form.get("pronouns", []),
+                              prefix, separable, participle))
+    return out
+
+
+def form_codes(cls, text, tags, pronouns, prefix, separable, participle=None) -> list[tuple[str, str]]:
+    """Shared by both sources. A declined participle on a verb page gets `pp-<ending>`."""
+    if cls == "noun":
+        return tagcodes.noun_forms(text, tags)
+    if cls == "verb":
+        if tags & {"positive", "comparative", "superlative"}:
+            if "positive" not in tags or not participle or "predicative" in tags:
+                return []
+            return [(word, "pp-" + code.split("-")[1]) for word, code in tagcodes.adjective_forms(text, tags)
+                    if word.startswith(participle) and word != participle]
+        return tagcodes.verb_forms(text, tags, pronouns, prefix, separable)
+    if cls == "adjective":
+        return tagcodes.adjective_forms(text, tags)
+    if cls in ("determiner", "pronoun", "numeral", "article"):
+        return tagcodes.determiner_forms(text, tags, cls == "pronoun")
+    return []
+
+
+def form_of_codes(cls: str, word: str, sense: dict) -> list[tuple[str, str]]:
+    tags = set(sense.get("tags", [])) - {"form-of", "active"}
+    gloss = (sense.get("glosses") or [""])[0]
+    if cls == "noun":
+        return tagcodes.noun_forms(word, tags)
+    if cls == "adjective":
+        if "Komparativ" in gloss:
+            tags.add("comparative")
+        if "Superlativ" in gloss:
+            tags.add("superlative")
+        for label, declension in (("starken", "strong"), ("schwachen", "weak"), ("gemischten", "mixed")):
+            if label in gloss:
+                tags.add(declension)
+        return tagcodes.adjective_forms(word, tags)
+    if cls == "verb":
+        person = PERSON.search(gloss)
+        if person:
+            tags.add({"1": "first-person", "2": "second-person", "3": "third-person"}[person[1]])
+            tags.add("singular" if person[2] == "Singular" else "plural")
+        if "Konjunktiv II" in gloss:
+            tags.add("subjunctive-ii")
+        elif "Konjunktiv I" in gloss:
+            tags.add("subjunctive-i")
+        if "Partizip I" in gloss and "Partizip II" not in gloss:
+            tags |= {"participle", "present"}
+        if "Partizip II" in gloss:
+            tags |= {"participle", "perfect"}
+        if "Nebensatz" in gloss:
+            tags.add("subordinate-clause")
+        if "Imperativ" in gloss:
+            tags.add("imperative")
+        return tagcodes.verb_forms(word, tags, [], None, "Nebensatz" in gloss)
+    if cls in ("determiner", "pronoun", "numeral"):
+        return tagcodes.determiner_forms(word, tags, cls == "pronoun")
+    return []
+
+
+def every_sense(senses: list[dict], tags: set[str]) -> bool:
+    return bool(senses) and all(tags & set(sense.get("tags", [])) for sense in senses)
+
+
+def parse(row: dict) -> list[tuple]:
+    """Records: ("entry", dict), ("formof", spelling, lemma, class, code), ("alt", spelling, target, kind, regions)."""
+    word = row.get("word", "")
+    if not word or row.get("lang_code") != "de":
+        return []
+    tags = set(row.get("tags", []))
+    if "alt-of" in tags:
+        out = []
+        for sense in row.get("senses", []):
+            for target in sense.get("alt_of", []):
+                kind = "old" if "obsolete" in tags or "archaic" in tags else "other"
+                out.append(("alt", word, target["word"], kind, regions_of(sense.get("tags", []))))
+        return out
+    cls = word_class(row)
+    if cls is None:
+        return []
+    if cls == "verb" and " " in word:
+        glosses = [gloss for sense in senses_from_translations(row) for gloss in sense["glosses"]]
+        return [("expression", {"name": word, "glosses": list(dict.fromkeys(glosses))[:4]})] if glosses else []
+    senses = row.get("senses", [])
+    if "form-of" in tags or any(page in str(row.get("pos_title", "")) for page in FORM_PAGES):
+        out = []
+        for sense in row.get("senses", []):
+            for target in sense.get("form_of", []):
+                for spelling, code in form_of_codes(cls, word, sense):
+                    out.append(("formof", spelling, target["word"], cls, code))
+        return out
+    entry = {"lemma": word, "class": cls, "source": "de", "ipa": ipa_list(row),
+             "senses": senses_from_translations(row), "asks": german_asks(row),
+             "label": row.get("raw_tags", []), "parts": [], "compound": False}
+    labels = [label for sense in row.get("senses", []) for label in sense.get("tags", []) + sense.get("raw_tags", [])]
+    entry["regionsBySense"] = [regions_of(s.get("tags", []) + s.get("raw_tags", [])) for s in row.get("senses", [])]
+    entry["obsolete"] = every_sense(senses, {"obsolete", "archaic"})
+    entry["faded"] = every_sense(senses, FADED)
+    facts = {}
+    if cls == "noun":
+        entry["gender"], entry["plural"] = noun_facts(row)
+        if "Pluraletantum" in labels or "plural-only" in labels:
+            entry["pluralOnly"] = True
+    if cls == "verb":
+        facts = verb_facts(row)
+        entry.update(facts)
+    texts = " ".join(row.get("etymology_texts", []))
+    links = [target for _, target in row.get("etymology_links", []) if target]
+    if links and (COMPOUND.search(texts) or cls == "verb"):
+        entry["parts"] = links
+        entry["compound"] = bool(COMPOUND.search(texts))
+    entry["forms"] = table_forms(row, cls, facts)
+    return [("entry", entry)]

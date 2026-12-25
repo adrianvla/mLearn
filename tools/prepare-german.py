@@ -3,6 +3,9 @@
 `acquire` fetches the sources named in `data-pin.json`. The Wiktionary extracts are far too large
 to keep, so they are read as a stream and only their German lines are written. A source that is
 not the pinned one is refused. `acquire --pin` records the identity of a source that has none yet.
+
+`build` turns the pinned sources into lexicon.sqlite and its report, offline. Its parts are the modules in
+language-plugins/german/prepare.
 """
 from pathlib import Path
 import gzip
@@ -136,8 +139,14 @@ def acquire(source: dict, may_pin: bool) -> None:
 
 
 def main(arguments: list[str]) -> None:
+    if arguments[:1] == ["build"]:
+        sys.path.insert(0, str(ROOT / "language-plugins/german/prepare"))
+        import lexicon
+
+        lexicon.main(arguments[1:])
+        return
     if not arguments or arguments[0] != "acquire":
-        raise SystemExit("usage: prepare-german.py acquire [--pin] [FILE ...]")
+        raise SystemExit("usage: prepare-german.py acquire [--pin] [FILE ...] | build")
     may_pin = "--pin" in arguments
     wanted = {name for name in arguments[1:] if name != "--pin"}
     pin = json.loads(PIN_PATH.read_text())
