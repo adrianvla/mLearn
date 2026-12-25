@@ -987,6 +987,8 @@ test('an odd last page in Double Page stands alone and whole, on a wide and a na
     expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height + 1);
     await page.screenshot({ path: testInfo.outputPath(`reader-odd-last-page-dark-${width}.png`) });
   }
+});
+
 test('a page picture that cannot be drawn says so, and Retry reads it again @reader', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await start(page, true, null, false, false, darkQuartz());
