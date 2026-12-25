@@ -137,6 +137,8 @@ pub struct CollectionTarget {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 pub struct CollectionCatalogPage {
     pub items: Vec<CollectionTarget>,
+    /// How many more the package listed here that are nothing to study.
+    pub left_out: u32,
     pub next: Option<String>,
     pub total: u32,
 }

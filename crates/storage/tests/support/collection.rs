@@ -49,6 +49,7 @@ pub fn catalog(store: &mut ProfileStore, count: u32) {
                 offset,
                 cursor.as_deref(),
                 &CollectionCatalogPage {
+                    left_out: 0,
                     items: (offset..end)
                         .map(|index| CollectionTarget {
                             unasked: vec![],

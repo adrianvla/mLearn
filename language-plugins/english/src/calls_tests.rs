@@ -9,6 +9,7 @@ fn lookup(key: &str) -> Result<Option<Value>, String> {
     Ok(match key {
         "metadata" => Some(json!({"schemaVersion": 1, "entries": 5, "lemmas": 3})),
         "lemma/walk" => Some(json!(["wn30:n:0002:walk", "wn30:v:0001:walk"])),
+        "frequency/walk" => Some(json!(312.0)),
         "lemma/step" => Some(json!(["wn30:n:0005:step"])),
         "sense/n:0005" => Some(
             json!({"pos": "noun", "definition": "the act of taking a step", "words": ["step"]}),
@@ -117,6 +118,8 @@ fn the_whole_list_and_the_neighbours_are_reached() {
         after = json!(next);
     }
     assert_eq!(items[0].listed.as_ref().unwrap().kind, grammar::kind().id);
+    let per_million: Vec<_> = items.iter().map(|item| item.per_million).collect();
+    assert_eq!(per_million, [None, None, None, Some(312.0)]);
     let ids: Vec<_> = items.iter().map(|item| item.item.as_str()).collect();
     assert_eq!(
         ids,

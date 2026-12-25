@@ -79,6 +79,32 @@ pub(super) fn labels<'a>(phrases: impl IntoIterator<Item = &'a String>) -> Vec<S
     labels
 }
 
+/// Whether an entry only attaches to other words, as a particle or an ending of a verb does. Its
+/// first meaning decides. A noun written the same, such as 筈 or 半面, keeps the entry a word, and so
+/// does a first meaning that is also a verb of its own. A suffix such as 的 is a word.
+pub(super) fn only_attaches(senses: &[DictionarySense]) -> bool {
+    let has = |sense: &DictionarySense, labels: &[&str]| {
+        let mut phrases = sense.pos.iter();
+        phrases.any(|phrase| labels.contains(&part(phrase).0))
+    };
+    let is_suffix = |sense: &DictionarySense| labels(&sense.pos) == ["suffix"];
+    let Some(first) = senses.iter().find(|sense| !is_suffix(sense)) else {
+        return false;
+    };
+    let attached = [
+        "particle",
+        "auxiliary",
+        "auxiliary verb",
+        "auxiliary adjective",
+        "copula",
+    ];
+    has(first, &attached)
+        && !has(first, &["transitive", "intransitive"])
+        && !senses
+            .iter()
+            .any(|sense| has(sense, &["noun"]) && !has(sense, &["suffix"]))
+}
+
 pub(super) fn is_class(sense: &DictionarySense, class: &str) -> bool {
     sense.pos.iter().any(|phrase| part(phrase).1 == class)
 }
@@ -168,6 +194,39 @@ pub(super) fn classes(senses: &[DictionarySense]) -> BTreeSet<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn particles_and_endings_only_attach_and_words_written_the_same_do_not() {
+        let entry = |senses: &[&[&str]]| {
+            let senses = senses.iter().map(|pos| DictionarySense {
+                pos: pos.iter().map(|&phrase| phrase.into()).collect(),
+                forms: Vec::new(),
+                readings: Vec::new(),
+                glosses: vec!["a meaning".into()],
+                kana: false,
+                usage: Vec::new(),
+                notes: Vec::new(),
+                origin: Vec::new(),
+            });
+            only_attaches(&senses.collect::<Vec<_>>())
+        };
+        let noun = "noun (common) (futsuumeishi)";
+        assert!(entry(&[&["particle", "conjunction"]]), "て");
+        assert!(entry(&[&["particle"], &["conjunction"]]), "で");
+        assert!(entry(&[&["auxiliary verb", "Ichidan verb"]]), "れる");
+        assert!(entry(&[&["suffix"], &["particle"]]), "さ");
+        assert!(!entry(&[&["auxiliary"], &[noun]]), "筈");
+        assert!(!entry(&[&["suffix"]]), "的");
+        assert!(!entry(&[&["conjunction"], &["particle"]]), "でも");
+        assert!(
+            !entry(&[&["Ichidan verb", "intransitive verb"], &["auxiliary verb"]]),
+            "居る"
+        );
+        assert!(
+            !entry(&[&["noun or participle which takes the aux. verb suru"]]),
+            "勉強"
+        );
+    }
 
     #[test]
     fn a_phrase_of_the_dictionary_becomes_a_short_label_once() {

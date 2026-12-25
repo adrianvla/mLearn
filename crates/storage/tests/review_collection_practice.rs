@@ -65,6 +65,7 @@ fn catalog_with(store: &mut ProfileStore, count: u32, unasked: &[u32]) {
                 offset,
                 cursor.as_deref(),
                 &CollectionCatalogPage {
+                    left_out: 0,
                     items: (offset..end)
                         .map(|index| CollectionTarget {
                             unasked: if unasked.contains(&index) {

@@ -1,7 +1,7 @@
 //! The links of an entry: from a written form to its sound, from a sound to its melody, and from
 //! each of the first two to a meaning. Every spelling keeps its own links.
 use super::{
-    characters, hiragana, page, parts, presentation, validate_entry, DictionaryEntry,
+    characters, frequency, hiragana, page, parts, presentation, validate_entry, DictionaryEntry,
     DictionarySense, Page, Title, ATTRIBUTION, PACKAGE,
 };
 use mlearn_core::{
@@ -525,6 +525,8 @@ fn item(
         senses: page.senses,
         presentation: page.presentation,
         facts: Vec::new(),
+        not_studied: false,
+        per_million: None,
         attribution: attribution.into(),
     })
 }
@@ -631,9 +633,13 @@ fn build(
     let record = lookup(&format!("entry/{sequence}"))?;
     let record = record.ok_or("This dictionary has no such entry")?;
     let mut entry = validate_entry(target.as_str(), &record)?;
+    let about_the_file = target.as_str() == super::SOURCE_METADATA_TARGET;
+    // Before the meanings are ordered for this text: an entry is a word, or none, everywhere.
+    let not_studied = about_the_file || parts::only_attaches(&entry.senses);
+    let per_million = entry.news.and_then(frequency::per_million);
     let title = title(target, &entry, seen, hints)?;
     order_senses(target, &mut entry, &title, seen)?;
-    let links = if target.as_str() == super::SOURCE_METADATA_TARGET {
+    let links = if about_the_file {
         Links {
             all: Vec::new(),
             more: false,
@@ -642,18 +648,18 @@ fn build(
         word_links(&entry, title.class, seen, brief, lookup)?
     };
     let (page, levels) = page(entry, title, lookup)?;
-    let kind = if target.as_str() == super::SOURCE_METADATA_TARGET {
-        "source-metadata"
-    } else {
-        "dictionary-entry"
-    };
-    item(
+    let word = item(
         target,
         page,
         links,
-        listed(kind, "jmdict", levels),
+        listed("dictionary-entry", "jmdict", levels),
         ATTRIBUTION,
-    )
+    )?;
+    Ok(Item {
+        not_studied,
+        per_million,
+        ..word
+    })
 }
 
 /// What a character is read as and means by itself. It is never the word written with it.

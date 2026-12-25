@@ -891,7 +891,7 @@ export type CollectionSelectionMembership = { item: CollectionItemId, selected: 
 
 export type Candidate = { item: Dot, seen: Array<Dot>, hints?: Array<string>, link: LinkEnd | null, };
 
-export type AnalyzedToken = { start: number, end: number, text: string, candidates: Array<Candidate>, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, };
+export type AnalyzedToken = { start: number, end: number, text: string, candidates: Array<Candidate>, displayText?: string, presentation?: LinguisticPresentation, nearbyMeaning?: boolean, notStudied?: boolean, };
 
 export type CueAnalysis = { cue: Cue, tokens: Array<AnalyzedToken>, };
 
@@ -994,7 +994,16 @@ main: { [key in string]?: LinkEnd },
 /**
  * Some links were left out, such as rare forms. They come when `seen` names them.
  */
-more?: boolean, senses?: Array<Meaning>, presentation?: LinguisticPresentation | null, facts?: Array<Fact>, attribution: string, };
+more?: boolean, senses?: Array<Meaning>, presentation?: LinguisticPresentation | null, facts?: Array<Fact>,
+/**
+ * It is nothing to study by itself, such as an ending. A text still shows it and it can be
+ * looked up, but no list, count, goal or question is about it.
+ */
+notStudied?: boolean,
+/**
+ * How often it is met: times per million words of running text. Missing: not known.
+ */
+perMillion?: number | null, attribution: string, };
 
 export type MetItem = { packageId: string,
 /**

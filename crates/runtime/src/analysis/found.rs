@@ -30,6 +30,7 @@ fn tokens(text: &str, found: &[Found]) -> Result<Vec<AnalyzedToken>, Failure> {
             display_text: None,
             presentation: None,
             nearby_meaning: None,
+            not_studied: false,
         })
     };
     let mut out = Vec::with_capacity(places.len() * 2);
@@ -84,7 +85,7 @@ impl LanguageWork {
     }
 
     /// Names the link behind the colour of each word: the first ability of the language, for the
-    /// form that is there.
+    /// form that is there. Its likeliest item says whether a word is something to study.
     pub(super) fn name_links(&self, analyses: &mut [Vec<AnalyzedToken>]) -> Result<(), Failure> {
         let met = |word: &Candidate| Met {
             item: word.item.clone(),
@@ -104,11 +105,14 @@ impl LanguageWork {
         let language = self.language()?;
         let first = language.abilities.first().map(|ability| &ability.id);
         for token in analyses.iter_mut().flatten() {
-            for word in &mut token.candidates {
+            for (place, word) in token.candidates.iter_mut().enumerate() {
                 let at = asked
                     .binary_search(&met(word))
                     .map_err(|_| wrong("A word is missing"))?;
                 word.link = first.and_then(|first| items[at].main.get(first)).cloned();
+                if place == 0 {
+                    token.not_studied = items[at].not_studied;
+                }
             }
         }
         Ok(())

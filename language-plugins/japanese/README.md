@@ -48,6 +48,12 @@ written-form/reading restriction is retained. These Japanese semantics belong
 only to this package. Other languages can use different versioned resources and
 algorithms through the same SDK without importing v2 or modifying the core.
 
+An entry has `news`, the newspaper class JMdict gives it (1 to 48), only where that class is about
+the whole word. The newspaper list counts each inflected form and each spelling on its own, so verbs,
+adjectives and words usually written in kana have none. `src/frequency.rs` turns the class into times
+per million words; `python3 tools/measure-japanese-frequency.py` computes that table from the pinned
+list and fails if the source has other numbers. A missing number does not mean that a word is rare.
+
 The optional readings, labels and normalized contours sent to the UI are
 bounded **display projections**, not a universal linguistic model or a
 replacement for package-owned data. Opaque versioned package fields remain

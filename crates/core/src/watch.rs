@@ -119,7 +119,8 @@ model!(Candidate { item:crate::history::Dot,seen:Vec<crate::history::Dot>,
     #[serde(default,skip_serializing_if="Vec::is_empty")] hints:Vec<String>,link:Option<crate::history::LinkEnd> });
 model!(AnalyzedToken { start:u32,end:u32,text:String,candidates:Vec<Candidate>,
     #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] display_text:Option<String>,
-    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] nearby_meaning:Option<bool> });
+    #[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] presentation:Option<LinguisticPresentation>,#[serde(default,skip_serializing_if="Option::is_none")] #[cfg_attr(feature="typescript",ts(optional))] nearby_meaning:Option<bool>,
+    #[serde(default,skip_serializing_if="std::ops::Not::not")] #[cfg_attr(feature="typescript",ts(optional,as="Option<bool>"))] not_studied:bool });
 model!(CueAnalysis { cue:Cue,tokens:Vec<AnalyzedToken> });
 model!(AnalysisBatch { source_id:String,subtitle_revision:String,package_id:String,package_version:String,package_revision:String,cues:Vec<CueAnalysis>,annotations:Vec<OccurrenceKnowledge> });
 model!(Meaning { heading:String,labels:Vec<String>,definitions:Vec<String>,notes:Vec<String> });

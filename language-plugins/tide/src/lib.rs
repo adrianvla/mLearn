@@ -5,8 +5,10 @@ use mlearn_core::{
     history::{Dot, Link, Shown},
     package::{
         Ability, AskRequest, Bridge, BridgeKind, Channel, Description, EndKind, Found, FoundItem,
-        Item, ItemLink, LinkKind, LinksPage, LinksRequest, ReadPage, ReadRequest, Situation, Unit,
+        Item, ItemLink, LinkKind, LinksPage, LinksRequest, Listed, ReadPage, ReadRequest,
+        Situation, Unit,
     },
+    Capability, CollectionDescription, LinguisticLabel,
 };
 use mlearn_language_sdk::{
     links::{self, Subject},
@@ -16,12 +18,14 @@ use mlearn_language_sdk::{
 
 const HANDS: &str = "hands";
 const PICTURE: &str = "picture";
-/// Each sign with the picture of what it means.
-const SIGNS: [(&str, &str); 3] = [
-    ("boat", "a-boat"),
-    ("still", "calm-water"),
-    ("wave", "the-sea"),
+/// Each sign with the picture of what it means, and how often it is met.
+const SIGNS: [(&str, &str, Option<f64>); 3] = [
+    ("boat", "a-boat", Some(120.0)),
+    ("still", "calm-water", None),
+    ("wave", "the-sea", None),
 ];
+/// Everybody stands still between two signs. Nobody has to learn that.
+const NOT_STUDIED: &str = "still";
 
 /// Signs whose link had another name in the first release.
 const OLDER: [(&str, &str); 1] = [("still", "tide:means/calm")];
@@ -34,7 +38,7 @@ fn abilities() -> Result<Vec<Ability>, String> {
     .into_iter()
     .map(|(id, label, end)| {
         Ok(Ability {
-            id: format!("tide:{id}"),
+            id: format!("example.tide:{id}"),
             label: label.into(),
             kind: "means".into(),
             end: links::end(end)?,
@@ -69,7 +73,10 @@ fn describe() -> Result<Description, String> {
         situations: vec![Situation {
             id: "tide:talk".into(),
             label: "Talk".into(),
-            ways: vec![vec!["tide:understand".into(), "tide:sign".into()]],
+            ways: vec![vec![
+                "example.tide:understand".into(),
+                "example.tide:sign".into(),
+            ]],
         }],
         bridges: vec![BridgeKind {
             id: "made-around".into(),
@@ -77,7 +84,25 @@ fn describe() -> Result<Description, String> {
         }],
         level_scales: None,
         text_coloring: None,
-        catalog: None,
+        catalog: Some(CollectionDescription {
+            capabilities: abilities()?
+                .into_iter()
+                .map(|ability| Capability {
+                    id: ability.id,
+                    label: ability.label,
+                })
+                .collect(),
+            calibration_capabilities: Some(vec!["example.tide:understand".into()]),
+            kinds: vec![LinguisticLabel {
+                id: "example.tide:gesture".into(),
+                label: "Sign".into(),
+                color: None,
+                attribution: "Invented for tests".into(),
+            }],
+            scopes: Vec::new(),
+            levels: Vec::new(),
+            outcomes: None,
+        }),
     })
 }
 
@@ -107,7 +132,7 @@ fn link(sign: &str, idea: &str) -> Result<ItemLink, String> {
 }
 
 fn item(dot: &Dot) -> Result<Item, String> {
-    for (sign, idea) in SIGNS {
+    for (sign, idea, per_million) in SIGNS {
         if sign_dot(sign)? == *dot {
             let links = vec![link(sign, idea)?];
             return Ok(Item {
@@ -119,10 +144,17 @@ fn item(dot: &Dot) -> Result<Item, String> {
                     .collect(),
                 links,
                 more: false,
-                listed: None,
+                listed: Some(Listed {
+                    kind: "example.tide:gesture".into(),
+                    scopes: Vec::new(),
+                    levels: Vec::new(),
+                    unasked: Vec::new(),
+                }),
                 senses: Vec::new(),
                 presentation: None,
                 facts: Vec::new(),
+                not_studied: sign == NOT_STUDIED,
+                per_million,
                 attribution: "Invented for tests".into(),
             });
         }
@@ -139,11 +171,11 @@ fn around(center: &Dot) -> Result<LinksPage, String> {
         _ => None,
     };
     let items: Vec<_> = other.iter().map(item).collect::<Result<_, _>>()?;
-    let from = item(center)?.main["tide:sign"].clone();
+    let from = item(center)?.main["example.tide:sign"].clone();
     let bridges = items.iter().map(|other| Bridge {
         kind: "made-around".into(),
         from: from.clone(),
-        to: other.main["tide:sign"].clone(),
+        to: other.main["example.tide:sign"].clone(),
         helps: None,
         confuses: None,
     });
@@ -159,7 +191,7 @@ fn find(request: LinksRequest) -> Result<LinksPage, String> {
     let (items, total) = match request {
         LinksRequest::Items { items, .. } => (items, None),
         LinksRequest::Page { .. } => {
-            let all = SIGNS.map(|(sign, _)| sign_dot(sign));
+            let all = SIGNS.map(|(sign, ..)| sign_dot(sign));
             (all.into_iter().collect::<Result<_, _>>()?, Some(3))
         }
         LinksRequest::Around { item, .. } => return around(&item),

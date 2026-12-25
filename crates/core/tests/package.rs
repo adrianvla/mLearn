@@ -163,6 +163,23 @@ fn links_that_do_not_fit_their_language_are_refused() {
 }
 
 #[test]
+fn a_frequency_is_a_possible_number_or_missing() {
+    let language: Description = parsed(language());
+    let with = |times: f64| {
+        let mut value = wave();
+        value["items"][0]["perMillion"] = json!(times);
+        parsed::<LinksPage>(value).check(&language, false)
+    };
+    with(0.26).expect("a rare sign");
+    for impossible in [0.0, -1.0, 1_000_001.0] {
+        refused(
+            with(impossible),
+            "an item is met more than never and at most a million times in a million words",
+        );
+    }
+}
+
+#[test]
 fn a_place_in_text_never_cuts_a_character() {
     let mut value = language();
     value["channels"][0] = json!({"id": "text", "label": "Text", "unit": "text"});

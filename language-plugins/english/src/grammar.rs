@@ -91,6 +91,8 @@ pub(super) fn item() -> Result<Item, String> {
             values: vec![REFERENCE.into()],
             attribution: REFERENCE.into(),
         }],
+        not_studied: false,
+        per_million: None,
         attribution: ATTRIBUTION.into(),
     })
 }

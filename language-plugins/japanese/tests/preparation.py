@@ -26,11 +26,11 @@ XML = """<?xml version="1.0"?>
 <sense><stagk>生物</stagk><stagr>せいぶつ</stagr><pos>noun (common) (futsuumeishi)</pos><gloss>living thing</gloss></sense>
 <sense><stagk>生き物</stagk><stagr>いきもの</stagr><gloss>creature</gloss></sense>
 </entry>
-<entry><ent_seq>1379440</ent_seq><k_ele><keb>生物</keb></k_ele>
-<r_ele><reb>なまもの</reb></r_ele>
+<entry><ent_seq>1379440</ent_seq><k_ele><keb>生物</keb><ke_pri>nf12</ke_pri></k_ele>
+<r_ele><reb>なまもの</reb><re_pri>nf30</re_pri></r_ele>
 <sense><pos>noun (common) (futsuumeishi)</pos><gloss>raw food</gloss></sense>
 </entry>
-<entry><ent_seq>1198180</ent_seq><k_ele><keb>会う</keb></k_ele><k_ele><keb>遭う</keb></k_ele>
+<entry><ent_seq>1198180</ent_seq><k_ele><keb>会う</keb><ke_pri>ichi1</ke_pri><ke_pri>nf07</ke_pri></k_ele><k_ele><keb>遭う</keb><ke_pri>nf31</ke_pri></k_ele>
 <k_ele><keb>遇う</keb><ke_inf>rarely used kanji form</ke_inf></k_ele>
 <r_ele><reb>あう</reb></r_ele>
 <sense><pos>Godan verb with 'u' ending</pos><gloss>to meet</gloss></sense>
@@ -46,10 +46,13 @@ CHARACTERS = (ASSETS / recipe.PIN["kanjidic2"]["artifactPath"], ASSETS / recipe.
 
 ENRICHMENT = {"pitch": [["会う", "あう", [{"position": 1, "tags": []}]]], "levels": []}
 
-assert "連体詞" in recipe.classes(["noun or verb acting prenominally"])
-assert "連体詞" not in recipe.classes(["adverb (fukushi)"])
-assert "形容詞" in recipe.classes(["adjective (keiyoushi) - yoi/ii class"])
-assert "形容詞" not in recipe.classes(["'taru' adjective", "adverb taking the 'to' particle"])
+assert "連体詞" in recipe.classes([["noun or verb acting prenominally"]])
+assert "連体詞" not in recipe.classes([["adverb (fukushi)"]])
+assert "形容詞" in recipe.classes([["adjective (keiyoushi) - yoi/ii class"]])
+assert "形容詞" not in recipe.classes([["'taru' adjective", "adverb taking the 'to' particle"]])
+assert "助詞" not in recipe.classes([["nouns which may take the genitive case particle 'no'"]])
+assert recipe.classes([["particle", "conjunction"]]) == ["助詞", "接続詞", "接続助詞"]
+assert recipe.classes([["particle"], ["conjunction"]]) == ["助詞", "接続詞"]
 
 with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
     root = Path(temporary)
@@ -80,6 +83,9 @@ with tempfile.TemporaryDirectory(prefix="japanese-preparation-") as temporary:
         # What JMdict says about use reaches the package; what it does not say is left out.
         meet = value("entry/1198180")
         assert meet["rare"] == ["遇う"]
+        assert "news" not in meet, "the class of a verb counts one of its endings"
+        assert "news" not in value("entry/1379430"), "nothing is made up"
+        assert value("entry/1379440")["news"] == 12, "the most frequent form counts"
         assert set(meet["senses"][0]) == {"pos", "glosses"}
         assert value("entry/1379430")["senses"][0]["forms"] == ["生物"]
         accident = meet["senses"][1]

@@ -26,6 +26,30 @@ def verified_archive(path: Path) -> bool:
             and hashlib.sha256(path.read_bytes()).hexdigest() == expected)
 
 
+# WordNet counts how often each sense was tagged in SemCor. 186 of its texts have a tag on every noun,
+# verb, adjective and adverb, and 166 more only on verbs (https://www.cs.cmu.edu/~nschneid/sem-corpora.html).
+# Each text is a sample of the Brown Corpus, which has 1,014,000 words in 500 samples
+# (https://aclanthology.org/H93-1061.pdf). So the words of the texts, tagged or not, are about:
+words_of_a_text: Final = 1_014_000 / 500
+all_tagged: Final = 186 * words_of_a_text
+verbs_tagged: Final = (186 + 166) * words_of_a_text
+# One sense of each of these also stands for every name of a person, a group or a place. How often the
+# word itself is met is therefore not known.
+stand_for_names: Final = {'person', 'group', 'location'}
+
+
+def frequencies(cntlist: str) -> dict[str, float]:
+    """How often each word is met, in times per million words of running text."""
+    found: dict[str, float] = {}
+    for line in cntlist.splitlines():
+        count, key, _ = line.split()
+        lemma, sense = key.split('%')
+        if lemma not in stand_for_names:
+            words = verbs_tagged if sense[0] == '2' else all_tagged
+            found[lemma] = found.get(lemma, 0) + int(count) * 1_000_000 / words
+    return {lemma: float(f'{value:.3g}') for lemma, value in found.items()}
+
+
 def acquire_archive(archive: Path, existing: Path, offline: bool) -> None:
     """Stage each source beside the cache and publish only verified bytes."""
     archive.parent.mkdir(parents=True, exist_ok=True)
@@ -115,6 +139,8 @@ if __name__ == '__main__':
     previous=db.execute('SELECT value FROM resource_entries WHERE key=?',(key,)).fetchone()
     merged=list(dict.fromkeys((json.loads(previous[0]) if previous else [])+values[1:]))
     db.execute('INSERT OR REPLACE INTO resource_entries VALUES(?,?)',(key,json.dumps(merged,separators=(',',':')).encode()))
+  per_million=frequencies(tar.extractfile('WordNet-3.0/dict/cntlist').read().decode())
+  db.executemany('INSERT INTO resource_entries VALUES(?,?)',[('frequency/'+lemma,json.dumps(value).encode()) for lemma,value in per_million.items() if lemma in lemmas])
   for lemma,entries in sorted(lemmas.items()):
    ordered=sorted(entries,key=lambda entry:(-tagged.get((lemma,entry[1]),0),['noun','verb','adj','adv'].index(entry[1]),rank.get((lemma,entry[1],entry[2]),1<<30)))
    db.execute('INSERT INTO resource_entries VALUES(?,?)',('lemma/'+lemma,json.dumps(list(dict.fromkeys(target for target,_,_ in ordered)),separators=(',',':')).encode()))

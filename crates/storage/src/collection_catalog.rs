@@ -183,7 +183,9 @@ impl ProfileStore {
             return Err(StorageError::Invalid("Catalog page exceeds bounds".into()));
         }
         let count = u32::try_from(page.items.len())
-            .map_err(|_| StorageError::Invalid("Catalog page exceeds bounds".into()))?;
+            .ok()
+            .and_then(|items| items.checked_add(page.left_out))
+            .ok_or_else(|| StorageError::Invalid("Catalog page exceeds bounds".into()))?;
         let next = offset
             .checked_add(count)
             .ok_or_else(|| StorageError::Invalid("Catalog offset exceeds bounds".into()))?;
