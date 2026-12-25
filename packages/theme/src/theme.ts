@@ -93,7 +93,7 @@ export function resolveTheme(document: ThemeDocument) {
       success: '#72D64F',
       chrome: '#1C1C1CE6',
       // Hovered chrome: lighter than its rest, still dense enough to keep labels at 4.5:1 over video.
-      hoverChrome: '#3A3A3AE6',
+      hoverChrome: '#505050F8',
       // Keep the dark-media luminance while preserving copy contrast over white
       // page pixels. The blur remains shared with media and source inspection.
       panel: '#212121EB',
@@ -220,7 +220,7 @@ interface BaseTheme {
   readonly surfaces: { readonly glass: string; readonly card: string; readonly secondary: string; readonly authored: string };
   readonly media: { readonly chrome: string; readonly panel: string; readonly translucentPanel: string;
     readonly denseTranslucentPanel: string; readonly border: string; readonly backdrop: string; readonly background: string;
-    readonly badge: string; readonly footer: string; readonly actionHover: string; readonly hoverChrome: string; readonly metadata: string };
+    readonly badge: string; readonly footer: string; readonly actionHover: string; readonly hoverChrome: string; readonly metadata: string; readonly muted: string };
   readonly radius: number;
   readonly scrim: string;
   /** How a pressed control reads: darker and set into its surface, distinct from the lighter hover. */
@@ -259,7 +259,8 @@ function surfaceRoles(theme: BaseTheme) {
     /** Media controls keep their contrast on the dark overlay even in a light theme. */
     control: { background: theme.controls.field, border: theme.colors.border, radius: theme.radius,
       media: { background: theme.media.badge, border: theme.media.border, radius: theme.radius,
-        hover: { background: theme.media.actionHover }, selected: { background: theme.media.metadata } },
+        // The light overlay leaves the wash little room above the rest fill, so there the outline answers the pointer too.
+        hover: { background: theme.media.actionHover, ...(theme.shell.light ? { border: theme.media.muted } : {}) }, selected: { background: theme.media.metadata } },
       hover: { background: theme.controls.hover }, selected: { background: theme.controls.selected } },
     /** One of several alternatives: list rows, segments, options. No fill at rest; hover stays below the selection. */
     choice: { background: 'transparent', radius: theme.radius,
