@@ -1,0 +1,335 @@
+//! Everything worked out from the evidence so far, and the chances that follow from it.
+use crate::curve::{Curve, Grade};
+use crate::evidence::{Evidence, Slip, Trial};
+use crate::habits::{Habits, Number, Pull};
+use crate::index::{Index, LinkId, Tree};
+use crate::math::{chance, days, ln, logit, sane};
+use crate::pause::Pauses;
+use crate::proof::Proof;
+use crate::trouble::weight;
+use crate::view::{View, known};
+use mlearn_core::history::{Judge, Share, Way};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+/// Three ways to forecast. Each counts by how well it has forecast this learner so far.
+pub(crate) const PLAIN: usize = 0;
+pub(crate) const PERSONAL: usize = 1;
+pub(crate) const LINKED: usize = 2;
+const START: [f64; 3] = [0.2, 0.6, 0.2];
+/// How much of an older forecast's success still counts after one more.
+const MEMORY: f64 = 0.998;
+
+/// What the learner's own answers say about one link.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Own {
+    /// The default curve, moved by every answer as it stands.
+    pub plain: Curve,
+    pub plain_last: i64,
+    /// The same curve, moved by what each answer proves.
+    pub curve: Curve,
+    pub last: i64,
+    /// How many whole answers the evidence adds up to.
+    pub weight: f64,
+    pub misses: f64,
+    pub recent: Tally,
+    /// How much of the newest evidence is the learner's own rating, and how hasty it was.
+    pub said: f64,
+    pub haste: f64,
+}
+
+/// Misses against how many were to be expected. Older ones count less.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Tally {
+    pub misses: f64,
+    pub expected: f64,
+}
+
+impl Tally {
+    const FADE: f64 = 0.95;
+
+    fn add(&mut self, miss: f64, expected: f64) {
+        self.misses = self.misses * Self::FADE + miss;
+        self.expected = self.expected * Self::FADE + expected;
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TaskTally {
+    pub misses: f64,
+    pub expected: f64,
+    pub links: BTreeSet<LinkId>,
+}
+
+/// How often an answer says nothing about what the learner knows, so that one does not
+/// decide what a whole pause did.
+const SLIP: f64 = 0.1;
+
+/// How long the numbers are kept apart to show how they changed, in milliseconds.
+const CHAPTER: i64 = 28 * 86_400_000;
+
+#[derive(Clone, Debug)]
+pub(crate) struct State {
+    pub own: Vec<Option<Own>>,
+    pub habits: Habits,
+    pub pauses: Pauses,
+    fit: [f64; 3],
+    /// Right and all first answers.
+    pub firsts: (f64, f64),
+    /// The usual logarithm of the answer time, and how many it rests on.
+    pace: (f64, f64),
+    /// How much speaks for taking one thing for another.
+    pub swaps: BTreeMap<(LinkId, Slip), f64>,
+    pub tasks: BTreeMap<String, TaskTally>,
+    pub bad_tasks: BTreeSet<String>,
+    pub last_task: BTreeMap<LinkId, String>,
+    /// The personal numbers as they were at the end of each chapter.
+    pub earlier: Vec<(i64, Arc<Habits>)>,
+    /// Pairs the learner says they mix up.
+    pub told_mixed: BTreeSet<(LinkId, LinkId)>,
+}
+
+impl State {
+    pub fn new(index: &Index) -> Self {
+        Self {
+            own: Vec::new(),
+            habits: Habits::new(index),
+            pauses: Pauses::default(),
+            fit: START.map(ln),
+            firsts: (1.0, 2.0),
+            pace: (0.0, 0.0),
+            swaps: BTreeMap::new(),
+            told_mixed: BTreeSet::new(),
+            tasks: BTreeMap::new(),
+            bad_tasks: BTreeSet::new(),
+            last_task: BTreeMap::new(),
+            earlier: Vec::new(),
+        }
+    }
+
+    pub fn trust(&self) -> [f64; 3] {
+        let best = self.fit.iter().copied().fold(f64::MIN, f64::max);
+        let raw = self.fit.map(|fit| crate::math::exp(fit - best));
+        let total: f64 = raw.iter().sum();
+        raw.map(|raw| raw / total)
+    }
+
+    pub fn record(&self, link: LinkId) -> Option<&Own> {
+        self.own.get(link).and_then(Option::as_ref)
+    }
+
+    pub fn take(&mut self, index: &Index, evidence: &Evidence) {
+        if self.own.len() < index.links.len() {
+            self.own.resize(index.links.len(), None);
+        }
+        if evidence.is_void {
+            return;
+        }
+        for &link in &evidence.reset {
+            self.own[link] = None;
+        }
+        if !evidence.trials.iter().all(Trial::is_not_remembered) {
+            let chapter = |at: i64| at.div_euclid(CHAPTER);
+            let last = self.pauses.last().unwrap_or(evidence.at);
+            if chapter(last) < chapter(evidence.at) {
+                self.earlier.push((last, Arc::new(self.habits.clone())));
+            }
+            self.pauses.answered(evidence.at);
+        }
+        for trial in &evidence.trials {
+            self.learn(index, trial, evidence.at, evidence.task.as_ref());
+        }
+        for asked in &evidence.made {
+            for ((of, slip), speaks) in &mut self.swaps {
+                if of == asked && matches!(slip, Slip::Made(..)) {
+                    *speaks += weight(false, index.luck(*asked));
+                }
+            }
+        }
+        for (asked, slip, speaks) in &evidence.slips {
+            *self.swaps.entry((*asked, slip.clone())).or_default() += speaks;
+        }
+        self.told_mixed.extend(&evidence.told_mixed);
+        self.bad_tasks.extend(evidence.bad.clone());
+    }
+
+    fn learn(&mut self, index: &Index, trial: &Trial, at: i64, task: Option<&String>) {
+        let views = self.views(index, &trial.tree, at);
+        // Not remembered, so nothing about memory may move.
+        if trial.is_not_remembered() {
+            if trial.way == Some(Way::Worked) {
+                self.learn_routes(&views);
+            }
+            return;
+        }
+        let chances = [PLAIN, PERSONAL, LINKED]
+            .map(|model| self.trial_chance(trial, &|link| known(&views, link, model)));
+        if trial.judge != Judge::Learner && trial.right.fract() == 0.0 {
+            for (fit, chance) in self.fit.iter_mut().zip(chances) {
+                let hit = if trial.right > 0.0 {
+                    chance
+                } else {
+                    1.0 - chance
+                };
+                *fit = *fit * MEMORY + ln(sane(hit));
+            }
+        }
+        let proofs: Vec<(LinkId, Proof)> = views
+            .iter()
+            .map(|(link, view)| (*link, self.proof(trial, &views, *link, view)))
+            .collect();
+        self.learn_pause(trial, &views);
+        self.learn_habits(trial, &views, chances[LINKED]);
+        let haste = self.haste(trial);
+        for (link, proof) in proofs {
+            self.move_own(link, trial, &proof, haste, at);
+            if let Some(task) = task {
+                self.last_task.insert(link, task.clone());
+                let tally = self.tasks.entry(task.clone()).or_default();
+                tally.misses += proof.miss;
+                tally.expected += proof.expected;
+                tally.links.insert(link);
+            }
+        }
+    }
+
+    fn learn_pause(&mut self, trial: &Trial, views: &[(LinkId, View)]) {
+        for (link, view) in views {
+            let Some((elapsed, each)) = &view.paced else {
+                continue;
+            };
+            let likely = each.map(|remembers| {
+                let manages = remembers + (1.0 - remembers) * view.works_out;
+                let right = self.with(trial, views, *link, manages);
+                let right = sane((1.0 - SLIP) * right + SLIP * 0.5);
+                trial.right * right + (1.0 - trial.right) * (1.0 - right)
+            });
+            self.pauses.learn(elapsed, likely);
+        }
+    }
+
+    /// It was worked out: only the way there is proven.
+    fn learn_routes(&mut self, views: &[(LinkId, View)]) {
+        for (_, view) in views {
+            if view.works_out > 0.0 {
+                let expected = sane(view.works_out);
+                self.habits.learn_only(&view.route_pull, expected, 1.0);
+            }
+        }
+    }
+
+    fn learn_habits(&mut self, trial: &Trial, views: &[(LinkId, View)], right: f64) {
+        let mut total: BTreeMap<usize, f64> = BTreeMap::new();
+        for (link, view) in views {
+            let swing = self.with(trial, views, *link, 1.0) - self.with(trial, views, *link, 0.0);
+            for (at, x) in &view.pull {
+                *total.entry(*at).or_default() += swing * (1.0 - view.works_out) * x;
+            }
+            for (at, x) in &view.route_pull {
+                *total.entry(*at).or_default() += swing * (1.0 - view.remembers) * x;
+            }
+        }
+        if trial.tree.open().len() == 1 && is_part_helped(&trial.tree) {
+            let help = chance(self.habits.get(Number::PartHelp));
+            let manages: f64 = views
+                .iter()
+                .map(|(_, view)| view)
+                .map(|view| view.manages(LINKED))
+                .sum();
+            let at = self.habits.at(Number::PartHelp);
+            *total.entry(at).or_default() += (1.0 - manages) * help * (1.0 - help);
+        }
+        let mut expected = right;
+        if trial.judge == Judge::Learner {
+            let rated = chance(logit(right) + self.habits.get(Number::Generous));
+            let steep = rated * (1.0 - rated) / (right * (1.0 - right));
+            total.values_mut().for_each(|x| *x *= steep);
+            let at = self.habits.at(Number::Generous);
+            total.insert(at, rated * (1.0 - rated));
+            expected = sane(rated);
+        }
+        let pull: Pull = total.into_iter().filter(|(_, x)| *x != 0.0).collect();
+        let paused: f64 = views
+            .iter()
+            .map(|(link, view)| {
+                let swing =
+                    self.with(trial, views, *link, 1.0) - self.with(trial, views, *link, 0.0);
+                let steep = swing * view.remembers * (1.0 - view.remembers);
+                steep * steep * view.pause_doubt()
+            })
+            .sum();
+        self.habits.learn(&pull, expected, trial.right, paused);
+    }
+
+    /// How much faster than usual for this learner, in steps of e. Never a reproach.
+    fn haste(&mut self, trial: &Trial) -> f64 {
+        let Some(took) = trial.took else {
+            return 0.0;
+        };
+        let took = ln(took.max(1.0));
+        let (usual, count) = self.pace;
+        let count = (count + 1.0).min(500.0);
+        self.pace = (usual + (took - usual) / count, count);
+        if count < 2.0 {
+            0.0
+        } else {
+            (usual - took).clamp(0.0, 3.0)
+        }
+    }
+
+    fn move_own(&mut self, link: LinkId, trial: &Trial, proof: &Proof, haste: f64, at: i64) {
+        let said = f64::from(u8::from(trial.judge == Judge::Learner));
+        let mut own = self.own[link].unwrap_or_else(|| {
+            self.firsts.0 += trial.right;
+            self.firsts.1 += 1.0;
+            Own {
+                plain: Curve::first(trial.grade),
+                plain_last: at,
+                curve: Curve::first(Grade::Hard),
+                last: at,
+                weight: 0.0,
+                misses: 0.0,
+                recent: Tally::default(),
+                said,
+                haste,
+            }
+        });
+        if self.own[link].is_some() {
+            own.plain = own.plain.answered(trial.grade, days(own.plain_last, at));
+        }
+        own.plain_last = own.plain_last.max(at);
+        let share = proof.share;
+        let elapsed = self.pauses.between(own.last, at).average();
+        let next = if own.weight > 0.0 {
+            own.curve.answered(trial.grade, elapsed)
+        } else {
+            Curve::first(trial.grade)
+        };
+        own.curve = own.curve.towards(next, share);
+        own.last = own.last.max(own.last + part_of(at - own.last, share));
+        own.said += share * (said - own.said);
+        own.haste += share * (haste - own.haste);
+        own.weight += share;
+        own.misses += proof.miss;
+        own.recent.add(proof.miss, proof.expected);
+        self.own[link] = Some(own);
+    }
+}
+
+fn is_part_helped(tree: &Tree) -> bool {
+    match tree {
+        Tree::Leaf { help, .. } => *help == Some(Share::Part),
+        Tree::All(inner) | Tree::Any(inner) => inner.iter().any(is_part_helped),
+    }
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    reason = "a part of a span of milliseconds, far below 2^53"
+)]
+fn part_of(span: i64, share: f64) -> i64 {
+    (span as f64 * share) as i64
+}

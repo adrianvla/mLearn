@@ -1,0 +1,14 @@
+[package]
+name = "mlearn-brain"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file = "../../LICENSE"
+
+[dependencies]
+libm = "0.2"
+mlearn-core = { path = "../core" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["raw_value"] }

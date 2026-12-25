@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/storage", "crates/language-sdk", "crates/language-host", "crates/document-parser", "crates/document-pdf-guest", "crates/desktop-ocr", "crates/runtime", "crates/ffi", "tools/bindgen", "language-plugins/hello", "language-plugins/tide", "language-plugins/english", "apps/desktop/src-tauri"]
-default-members = ["crates/core", "crates/storage", "crates/language-sdk", "crates/language-host", "crates/runtime"]
+members = ["crates/core", "crates/brain", "crates/storage", "crates/language-sdk", "crates/language-host", "crates/document-parser", "crates/document-pdf-guest", "crates/desktop-ocr", "crates/runtime", "crates/ffi", "tools/bindgen", "language-plugins/hello", "language-plugins/tide", "language-plugins/english", "apps/desktop/src-tauri"]
+default-members = ["crates/core", "crates/brain", "crates/storage", "crates/language-sdk", "crates/language-host", "crates/runtime"]
 
 [workspace.package]
 version = "3.0.0-dev.0"

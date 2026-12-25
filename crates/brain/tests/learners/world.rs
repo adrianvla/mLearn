@@ -1,0 +1,222 @@
+//! What is true about memory in each made-up world. The names say nothing on purpose:
+//! they are printed in tables that the authors of the models read.
+use super::dice::Dice;
+
+pub const DAY: i64 = 86_400_000;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum World {
+    /// Forgetting is exponential: a memory has a half-life. Spacing matters a lot, because
+    /// managing it when it was nearly gone lengthens the half-life most. A miss halves it,
+    /// so forgotten things come back faster than new ones. Working out one link through
+    /// others really helps, but pieces help little and related things not at all.
+    Amber,
+    /// Forgetting follows a power law: every past contact fades by itself, fast and then ever
+    /// more slowly, and their sum decides. How contacts were spaced has no effect of its own.
+    /// Pieces help more than the package says; the way through other links helps less.
+    Birch,
+    /// Time does nothing. Only other things of the same kind that had to be learned (again)
+    /// push a memory out. Spacing does not matter. No route helps, whatever the package says.
+    Cobalt,
+    /// A memory is there or it is not. It arrives by luck and disappears at a random moment,
+    /// later after more successes. While it is there, 6% of answers still fail for no reason.
+    /// Spacing does not matter. Routes help about as often as the package says.
+    Dune,
+    /// Part of a memory fades within weeks and part never does. The lasting part grows with
+    /// the number of different days it was used on; more use on one day adds nothing.
+    /// Routes help a lot, and even related things help a little.
+    Ember,
+}
+
+/// What one contact with a link was.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Contact {
+    /// It was there, without effort.
+    Glimpse,
+    /// The answer was shown after a miss, or it came only with help.
+    Shown,
+    /// The learner managed it.
+    Managed,
+}
+
+/// How this person deals with one kind of link.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bent {
+    /// How much a contact leaves behind; 1 is usual, 0 nothing.
+    pub learn: f64,
+    /// How fast it goes; 1 is usual, 2 twice as fast.
+    pub fade: f64,
+}
+
+/// What is left of all contacts with one link. Each world uses the fields it needs.
+#[derive(Clone, Debug, Default)]
+pub struct Trace {
+    pub seen: bool,
+    size: f64,
+    count: f64,
+    last: i64,
+    crowd: f64,
+    contacts: Vec<(i64, f64)>,
+}
+
+fn days(from: i64, to: i64) -> f64 {
+    (to - from).max(0) as f64 / DAY as f64
+}
+
+impl World {
+    pub const ALL: [Self; 5] = [
+        Self::Amber,
+        Self::Birch,
+        Self::Cobalt,
+        Self::Dune,
+        Self::Ember,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Amber => "amber",
+            Self::Birch => "birch",
+            Self::Cobalt => "cobalt",
+            Self::Dune => "dune",
+            Self::Ember => "ember",
+        }
+    }
+
+    /// The chance to remember it. `crowd` counts what of its kind had to be learned so far.
+    pub fn remembers(self, trace: &Trace, bent: Bent, crowd: f64, now: i64) -> f64 {
+        if !trace.seen {
+            return 0.0;
+        }
+        let gone = days(trace.last, now);
+        match self {
+            Self::Amber => 0.98 * (-gone * bent.fade / trace.size.max(1e-6)).exp2(),
+            Self::Birch => {
+                let left: f64 = trace
+                    .contacts
+                    .iter()
+                    .map(|&(at, weight)| {
+                        weight * (days(at, now) + 0.02).powf(-0.4 * bent.fade.sqrt())
+                    })
+                    .sum();
+                1.0 / (1.0 + (-(left.max(1e-12).ln() + 0.3) / 0.5).exp())
+            }
+            Self::Cobalt => {
+                let pushed = 0.05 + 0.3 * bent.fade * (crowd - trace.crowd).max(0.0);
+                trace.size / (trace.size + pushed)
+            }
+            Self::Dune if days(0, now) < trace.size => 0.94,
+            Self::Dune => 0.01,
+            Self::Ember => {
+                let lasting = 0.9 * (1.0 - 0.8_f64.powf(trace.count * bent.learn));
+                let slow = 2.0 * (1.0 + trace.count) / bent.fade;
+                let fresh = (0.97 - lasting) * bent.learn.min(1.0);
+                lasting + fresh * (-(gone / slow).sqrt()).exp()
+            }
+        }
+    }
+
+    pub fn contact(
+        self,
+        trace: &mut Trace,
+        bent: Bent,
+        contact: Contact,
+        (crowd, now): (f64, i64),
+        dice: &mut Dice,
+    ) {
+        let before = self.remembers(trace, bent, crowd, now);
+        let is_first = !trace.seen;
+        let weight = match contact {
+            Contact::Glimpse => 0.3,
+            Contact::Shown => 1.0,
+            Contact::Managed => 1.4,
+        } * bent.learn;
+        match self {
+            Self::Amber => {
+                trace.size = match contact {
+                    _ if is_first => 2.5 * weight,
+                    Contact::Glimpse => trace.size * (1.0 + 0.3 * bent.learn * (1.0 - before)),
+                    Contact::Shown => (trace.size * 0.5).max(2.5 * weight),
+                    Contact::Managed => {
+                        trace.size * (1.1 + 2.4 * bent.learn * (1.0 - before)) + 0.3 * bent.learn
+                    }
+                }
+                .min(1500.0);
+            }
+            Self::Birch => {
+                trace.contacts.push((now, weight));
+                if trace.contacts.len() > 24 {
+                    let (_, oldest) = trace.contacts.remove(0);
+                    trace.contacts[0].1 += oldest;
+                }
+            }
+            Self::Cobalt => trace.size += weight,
+            Self::Dune => self.switch(trace, bent, contact, before, now, dice),
+            Self::Ember => {
+                if contact != Contact::Glimpse && (is_first || trace.last / DAY != now / DAY) {
+                    trace.count += 1.0;
+                }
+            }
+        }
+        trace.seen = true;
+        trace.last = now;
+        trace.crowd = crowd;
+    }
+
+    /// The all-or-nothing world: `size` is the day on which it will be gone.
+    fn switch(
+        self,
+        trace: &mut Trace,
+        bent: Bent,
+        contact: Contact,
+        before: f64,
+        now: i64,
+        dice: &mut Dice,
+    ) {
+        let is_there = before > 0.5;
+        let arrives = match contact {
+            Contact::Glimpse => 0.08,
+            Contact::Shown => 0.6,
+            Contact::Managed => 1.0,
+        } * bent.learn;
+        if !is_there && !dice.chance(arrives) {
+            return;
+        }
+        if contact == Contact::Managed {
+            trace.count = (trace.count + 1.0).min(6.0);
+        } else if !is_there {
+            trace.count = (trace.count / 2.0).floor();
+        } else {
+            return;
+        }
+        let mean = 12.0 * 1.9_f64.powf(trace.count) / bent.fade;
+        let until = days(0, now) + dice.wait(mean);
+        trace.size = trace.size.max(until);
+    }
+
+    /// How often a kind of route really works for someone who manages all it needs.
+    pub fn route(self, kind: &str) -> f64 {
+        let (through, built, akin, parts) = match self {
+            Self::Amber => (0.75, 0.1, 0.0, 0.8),
+            Self::Birch => (0.3, 0.55, 0.0, 0.2),
+            Self::Cobalt => (0.0, 0.0, 0.0, 0.0),
+            Self::Dune => (0.55, 0.35, 0.05, 0.45),
+            Self::Ember => (0.85, 0.35, 0.15, 0.6),
+        };
+        match kind {
+            "through" => through,
+            "built" => built,
+            "akin" => akin,
+            "parts" => parts,
+            _ => 0.0,
+        }
+    }
+
+    /// How often a pair that the package lists really makes this world's people fail.
+    pub fn listed_pair(self) -> f64 {
+        match self {
+            Self::Amber | Self::Cobalt => 0.0,
+            Self::Birch | Self::Ember => 0.12,
+            Self::Dune => 0.25,
+        }
+    }
+}
