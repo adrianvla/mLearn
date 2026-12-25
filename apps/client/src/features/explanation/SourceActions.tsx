@@ -57,9 +57,9 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
   const sourceIdentity = JSON.stringify(source);
   useEffect(() => { setFeedback(''); setCopyFailure(null); }, [sourceIdentity]);
   const { selected } = contextParts(source.text, source.locator.selectionStart, source.locator.selectionEnd);
-  // Each copy takes a text no other copy here takes.
+  // Side by side, each copy takes a text no other takes; the More menu always holds the same actions.
   const copies = [{ id: 'copy-selected', label: 'Copy selected text', text: selected }, { id: 'copy-context', label: 'Copy context', text: source.text }]
-    .filter((item, index, all) => item.text && item.text !== copied && all.findIndex(other => other.text === item.text) === index);
+    .filter((item, index, all) => compact || item.text && item.text !== copied && all.findIndex(other => other.text === item.text) === index);
   const error = copyFailure?.error ?? explanation?.missed;
 
   async function copy(text: string) {
@@ -78,7 +78,7 @@ export function SourceActions({ client, source, explanation, tone = 'content', e
         disabled={disabled || !selected || !explanation || !!explanationDisabledReason} onPress={() => void explanation?.show()} />
       {/* The footer keeps its row for the labelled actions; Copy joins the rarer ones in a quiet More menu. */}
       {compact ? <Menu ref={proposalTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={disabled} actions={[...menuActions,
-        ...copies.map(({ id, label, text }) => ({ id, label, onPress: () => void copy(text) })),
+        ...copies.map(({ id, label, text }) => ({ id, label, disabled: !text, onPress: () => void copy(text) })),
         { id: 'propose-material', label: 'Propose Material', disabled: !selected, onPress: () => setProposalsOpen(true) }]} /> : null}
     </Row>;
   const actions = <>
