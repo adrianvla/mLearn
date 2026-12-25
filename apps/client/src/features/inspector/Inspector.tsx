@@ -47,6 +47,7 @@ type InspectorProps = {
     onBeforeNavigate?: () => Promise<void>;
     readOnlySourceReason?: string;
 };
+const knowledgeUnread = 'Knowledge couldn’t be loaded.';
 const StateLabel = ({ state }: { readonly state: KnowledgeLabel | null }) => state
     ? <View testID="knowledge-state"><Badge label={state.label} state={state.tone} variant="label" tone="media" /></View> : null;
 
@@ -94,12 +95,14 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [expandedCapability, setExpandedCapability] = useState<string | null>(null);
     // The abilities a word can have, in the package's order: the first one colours words in text.
     const [language, setLanguage] = useState<Description | null | undefined>(undefined);
+    const [languageVersion, setLanguageVersion] = useState(0);
     useEffect(() => {
         let live = true;
+        setLanguage(undefined);
         client.describeLanguage(packageId).then(value => { if (live) setLanguage(value); },
             () => { if (live) setLanguage(null); });
         return () => { live = false; };
-    }, [client, packageId]);
+    }, [client, packageId, languageVersion]);
     const [evidenceCapability, setEvidenceCapability] = useState<string | null>(null);
     const evidenceTrigger = useRef<View>(null);
     const knowledgeTrigger = useRef<View>(null);
@@ -285,7 +288,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     } : null;
     // The state label reports the link behind the word's colour in text.
     const wordLink = linkOf(abilities[0]?.id);
-    const unavailable = !!result && language !== undefined && !wordLink;
+    const languageFailed = !!entry && language === null;
+    const unavailable = !!result && !!language && !wordLink;
     const wordState = knowledgeState(stateOf(wordLink));
     // Claims return focus to whichever control opened them: the Known action or the More menu.
     const claimsOpener = useRef<View | null>(null);
@@ -336,7 +340,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const lookupReason = entry ? undefined : error?.message ?? 'Loading entry…';
     const knowledgeControl = <Button ref={knowledgeTrigger} variant="pill" tone="positive" surface="media" size={narrow ? 'compact' : 'default'}
         label="Known" icon="checkCircle"
-        accessibilityHint={lookupReason ?? (unavailable ? 'Knowledge is unavailable for this word' : claimedKnown ? 'Opens the claims for this word' : 'Marks this word known')}
+        accessibilityHint={lookupReason ?? (languageFailed ? knowledgeUnread : unavailable ? 'Knowledge is unavailable for this word' : claimedKnown ? 'Opens the claims for this word' : 'Marks this word known')}
         disabled={busy || !wordLink}
         onPress={() => {
             if (!claimedKnown && wordLink) say(wordLink, 'known');
@@ -410,6 +414,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                         <UnavailableFlashcard tone="media" reason={lookupReason ?? readOnlySourceReason ?? ''} />{moreMenu()}</Row> : null}
                 {busy && openingMaterial.current === scope.current ? <Text tone="media" variant="caption"
                     accessibilityLiveRegion="polite">Saving source progress…</Text> : null}
+                {languageFailed ? <FailureNotice tone="media" message={knowledgeUnread}>
+                    <Button label="Retry" accessibilityLabel="Retry loading Knowledge" variant="media" size="compact" onPress={() => setLanguageVersion(value => value + 1)} />
+                </FailureNotice> : null}
                 {materialError ? <FailureNotice tone="media" message={materialError.message} detail={materialError.detail} /> : null}
                 {/* A claim made from the footer fails beside it; the open claim controls show their own failure. */}
                 {error && retry && retry.link !== activeLink ? <FailureNotice tone="media" message={error.message} detail={error.detail}>

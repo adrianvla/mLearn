@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo, Route } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { test, expect, createVideo, execute, installPackage, type NativeCore } from './journeys/fixture';
 import { fakeAnki } from './journeys/anki';
@@ -217,4 +217,23 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await panel.getByRole('button', { name: 'Open saved bridge', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
   } finally { await anki.close(); }
+});
+
+test('a word whose language could not be read says so, and Retry brings Known back @inspector @reader', async ({ page, nativeCore }, info) => {
+  await installPackage(page, 'English');
+  const text = await read(page, nativeCore, info, english, 'The bridge is quiet.\n');
+  const word = text.getByRole('button', { name: /^bridge: / });
+  await expect(word).toBeVisible();
+  const failing = (route: Route) => route.request().postData()?.includes('describe_language')
+    ? route.fulfill({ status: 500, json: { error: { code: 'operation_failed', message: 'database is locked' } } }) : route.fallback();
+  await page.route('**/invoke', failing);
+  await word.click();
+  const inspector = page.getByTestId('inspector-panel');
+  const known = inspector.getByRole('button', { name: 'Known', exact: true });
+  await expect(inspector.getByRole('alert')).toHaveText('Knowledge couldn’t be loaded.');
+  await expect(known).toBeDisabled();
+  await page.unroute('**/invoke', failing);
+  await inspector.getByRole('button', { name: 'Retry loading Knowledge', exact: true }).click();
+  await expect(known).toBeEnabled();
+  await expect(inspector.getByRole('alert')).toHaveCount(0);
 });
