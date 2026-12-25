@@ -80,6 +80,14 @@ test('whole-source capture batches eligible known words with canonical source an
   assert.equal(locator.playbackRate, 1.25);
 });
 
+test('whole-source capture passes over what the package says is no word to study', async () => {
+  const { client, batch, captured } = fixture(3);
+  batch.cues[0].tokens[1].notStudied = true;
+  const result = await captureSourcePage(client, source, null, new AbortController().signal);
+  assert.equal(result.saved, 2);
+  assert.deepEqual(captured.flat().map(command => command.content.targetId), ['word0', 'word2']);
+});
+
 test('capture stores display text but anchors the untouched UTF-8 selection', async () => {
   const { client, batch, captured } = fixture(1);
   const raw = '思(おも)う';

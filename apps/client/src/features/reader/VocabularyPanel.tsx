@@ -33,7 +33,7 @@ export function documentWords(source: DocumentRecord, batch: DocumentAnalysisBat
     for (const block of batch.blocks) for (const token of block.tokens) {
         const word = token.candidates[0];
         const targetId = word?.item;
-        if (!targetId || seen.has(targetId)) continue;
+        if (!targetId || token.notStudied || seen.has(targetId)) continue;
         seen.add(targetId);
         const status = batch.annotations.find(item => item.resource === block.resource && item.blockId === block.blockId
             && item.tokenStart === token.start)?.status ?? 'untracked';
@@ -57,7 +57,7 @@ export function imageWords(source: DocumentRecord, pages: readonly ImageReaderPa
             for (const token of analyzed.tokens) {
                 const word = token.candidates[0];
                 const targetId = word?.item;
-                if (!targetId || seen.has(targetId)) continue;
+                if (!targetId || token.notStudied || seen.has(targetId)) continue;
                 seen.add(targetId);
                 const status = item.batch.annotations.find(annotation => annotation.regionId === region.id
                     && annotation.tokenStart === token.start)?.status ?? 'pending';
