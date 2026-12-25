@@ -72,6 +72,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const touch = useFormFactor() !== 'desktop';
     const capsule = useCapsuleClearance();
     const [noticeHeight, setNoticeHeight] = useState(0);
+    const [pageUnshown, setPageUnshown] = useState(false);
     const wide = viewport.width >= 900 * theme.textScale;
     const roomy = viewport.width >= 1200 * theme.textScale;
     const [inspection, setInspection] = useState<Inspection | null>(null);
@@ -261,6 +262,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const strip = reader.error ? null
         : navigationFailed || reader.saveError ? { ...notices.saveFailed, onAction: () => void reader.persist().then(() => setNavigationFailed(false), () => setNavigationFailed(true)) }
         : imageMode && imageReader.notice && imageReader.recognition !== 'working' ? { ...imageReader.notice, onAction: imageReader.retry }
+        : imageMode && pageUnshown ? { ...notices.pagesFailed, onAction: imageReader.rereadPictures }
         : recognitionSetup ? { ...recognitionSetup, onAction: recognitionSettings }
         : imageMode && imageReader.recognition === 'failed' ? { ...notices.recognitionFailed, onAction: imageReader.retry }
         : imageMode && imageReader.recognition === 'stopped' ? { ...notices.recognitionStopped, onAction: imageReader.retry }
@@ -406,7 +408,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     pages={imageReader.pages} settings={imageReader.settings} returned={highlighted ?? reader.returned} cropMode={cropMode}
                     magnifier={magnifier} inspectionMode={inspectionMode}
                     recognizing={imageReader.working} waiting={imageReader.waiting} inset={wide ? theme.spacing.medium : 0} pictures={imageReader.pictures} debug={developerMode} onCancelRecognition={imageReader.stop}
-                    onRetry={imageReader.rereadPictures}
+                    onUnshown={setPageUnshown}
                     onDismissInspection={uncoverPage}
                     onThumbnail={(resourceId, thumbnail) => setThumbnails(previous => previous[resourceId]?.uri === thumbnail.uri
                         ? previous : { ...previous, [resourceId]: thumbnail })}

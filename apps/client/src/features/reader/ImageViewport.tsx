@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentRecord, ImageReaderSettings, OcrRect, SourceAnchor } from '@mlearn/contracts';
@@ -7,7 +7,6 @@ import type { SourceThumbnail } from '@mlearn/ui/source-preview';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
 import { useFormFactor } from '@mlearn/ui/form-factor';
-import { FailureNotice } from '@mlearn/ui/failure-notice';
 import ImageCanvas, { type ImageCanvasRef } from './ImageCanvas';
 import { layoutSpread } from './imageFlow';
 import type { ImageReaderPage } from './useImageReader';
@@ -19,7 +18,7 @@ import { shape, surface, wordMaterial } from '@mlearn/ui/surface';
  */
 
 export function ImageViewport({ source, pages, settings, returned, cropMode, magnifier, inspectionMode, recognizing, waiting, pictures, debug, inset,
-    onCancelRecognition, onInspect, onCrop, onDismissInspection, onThumbnail, onNavigate, onRetry }: {
+    onCancelRecognition, onInspect, onCrop, onDismissInspection, onThumbnail, onNavigate, onUnshown }: {
     readonly source: DocumentRecord;
     /** Developer mode draws the recognized regions on the page. */
     readonly debug: boolean;
@@ -42,7 +41,8 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
     readonly onDismissInspection: () => void;
     readonly onThumbnail: (resourceId: string, thumbnail: SourceThumbnail) => void;
     readonly onNavigate: (direction: 'previous' | 'next') => void;
-    readonly onRetry: () => void;
+    /** Whether a picture of the open pages could not be drawn; the strip says so, where it covers no page. */
+    readonly onUnshown: (unshown: boolean) => void;
 }) {
     const { theme } = useUnistyles();
     const touched = useFormFactor() !== 'desktop' || useWindowDimensions().width < 720;
@@ -64,6 +64,8 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
     const spread = JSON.stringify([pixelIdentity, pictures, pages.map(item => item.descriptor.resourceId)]);
     const spreads = useRef(new Map<string, string>()); spreads.current.set(identity, spread);
     const loading = pages.length > 0 && renderedSpread !== spread && failure !== spread;
+    const unshown = pages.length > 0 && failure === spread;
+    useEffect(() => { onUnshown(unshown); return () => onUnshown(false); }, [unshown, onUnshown]);
     const anchors = useSourceAnchor(identity, container, canvas);
     const selected = returned?.locator.kind === 'image' ? {
         resourceId: returned.locator.resourceId, ocrRevision: returned.locator.ocrRevision, regionId: returned.locator.regionId,
@@ -141,11 +143,6 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             <ActivityIndicator size="small" color={theme.media.muted} />
             <Text tone="media" variant="caption" muted accessibilityLiveRegion="polite">Opening page…</Text>
         </View> : null}
-        {failure === spread ? <View style={styles.failure}>
-            <FailureNotice tone="media" message="This page couldn’t be shown." testID="reader-page-failure">
-                <Button label="Retry" accessibilityLabel="Retry showing this page" variant="secondary" size="compact" onPress={onRetry} />
-            </FailureNotice>
-        </View> : null}
         {recognizing ? <View style={[styles.status, corner(recognizing)]} testID="reader-recognizing">
             <View style={styles.spinner}><ActivityIndicator size="small" color={theme.media.text} /></View>
             <Button label="Recognizing…" accessibilityHint="Stops text recognition" variant="media" size="compact"
@@ -163,8 +160,6 @@ const styles = StyleSheet.create(theme => ({
     opening: { position: 'absolute', top: theme.spacing.medium, alignSelf: 'center', flexDirection: 'row', alignItems: 'center',
         gap: theme.spacing.small, paddingHorizontal: theme.spacing.medium, paddingVertical: theme.spacing.small,
         ...surface(theme, 'popover', { capsule: true, web: { userSelect: 'none' } }) },
-    failure: { position: 'absolute', top: theme.spacing.medium, alignSelf: 'center', maxWidth: 360,
-        padding: theme.spacing.medium, ...surface(theme, 'popover') },
     status: { position: 'absolute', gap: theme.spacing.small },
     spinner: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', ...surface(theme, 'popover'), ...shape(theme, 'control') },
     // As tall as the button beside it, which is taller where it is touched.

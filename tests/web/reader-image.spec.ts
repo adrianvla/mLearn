@@ -15,7 +15,7 @@ declare global { interface Window {
   __imageEligibilityControl: { hold: boolean; entered: Promise<void>; release?: () => void };
   __imageUriControl: { available: boolean };
   /** What arrives broken: a picture that is none, or no answer to a word lookup. */
-  __imageFaults?: { picture?: boolean; lookup?: boolean };
+  __imageFaults?: { picture?: string; lookup?: boolean };
   __imageUnsaved?: string[];
   __imageProviders?: OcrProvider[];
   /** Pages per bounded source window, starting at the reading anchor; the collection always has three. */
@@ -252,7 +252,7 @@ async function start(page: Page, home = false, orientation: 'topToBottom' | 'ver
           if (command === 'image_page_uri') {
             requests.push({ type: command, resourceId: args.resourceId, crop: args.crop ?? null });
             if (!imageUriControl.available) throw new Error('fixture-original-unavailable');
-            if (window.__imageFaults?.picture) return 'data:image/png;base64,AAAA';
+            if (window.__imageFaults?.picture === args.resourceId) return 'data:image/png;base64,AAAA';
             const uri = originals.get(String(args.resourceId));
             if (!uri) throw new Error('Unknown original image');
             if (object(args.crop)) {
@@ -992,15 +992,39 @@ test('an odd last page in Double Page stands alone and whole, on a wide and a na
 test('a page picture that cannot be drawn says so, and Retry reads it again @reader', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await start(page, true, null, false, false, darkQuartz());
-  await page.evaluate(() => { window.__imageFaults = { picture: true }; });
+  await page.evaluate(() => { window.__imageFaults = { picture: 'image-0' }; });
   await page.getByRole('button', { name: 'Open images', exact: true }).click();
-  const failure = page.getByTestId('reader-page-failure');
+  const failure = page.getByTestId('reader-status-notice');
   await expect(failure.getByRole('alert')).toHaveText('This page couldn’t be shown.');
   await expect(page.getByTestId('reader-page-opening')).toHaveCount(0);
   await page.evaluate(() => { window.__imageFaults = {}; });
-  await failure.getByRole('button', { name: 'Retry showing this page', exact: true }).click();
+  await failure.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(canvas(page).getByRole('button', { name: '東京: untracked', exact: true })).toBeVisible();
   await expect(failure).toHaveCount(0);
+});
+
+test('one broken picture of a double page is said without covering the page that can be read @reader', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1000, height: 640 });
+  await start(page, false, null, false, false, darkQuartz());
+  await page.evaluate(() => { window.__imageFaults = { picture: 'image-1' }; });
+  await page.getByRole('combobox', { name: /^Page layout:/ }).click();
+  await page.getByRole('option', { name: 'Double Page', exact: true }).click();
+  const said = page.getByRole('alert').filter({ hasText: 'This page couldn’t be shown.' });
+  await expect(said).toHaveCount(1);
+  const readable = page.getByRole('img', { name: 'Page 1', exact: true });
+  for (const [width, height] of [[1000, 640], [1280, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => {
+      const [text, picture] = [await said.boundingBox(), await readable.boundingBox()];
+      return !!text && !!picture && picture.height > 100 && (text.x >= picture.x + picture.width || picture.x >= text.x + text.width
+        || text.y >= picture.y + picture.height || picture.y >= text.y + text.height);
+    }, { message: `the message beside the readable page at ${width}` }).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`reader-one-broken-dark-${width}.png`) });
+  }
+  await page.evaluate(() => { window.__imageFaults = {}; });
+  await page.getByRole('button', { name: /^Retry/ }).click();
+  await expect(said).toHaveCount(0);
+  await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
 });
 
 test('a failed word lookup on a page is said while Vocabulary is closed, and Retry brings the words @reader', async ({ page }) => {
