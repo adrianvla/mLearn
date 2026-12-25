@@ -162,7 +162,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await text.getByRole('button', { name: /^bridge: / }).click();
     await footer.getByRole('button', { name: 'Capture bridge', exact: true }).click();
 
-    // The card takes the place of Flashcard. Nobody was asked yet, so it is due now and has no interval.
+    // The card takes the place of Flashcard. mLearn plans no dates, so it shows none.
     await expect(card).toBeVisible();
     await expect(footer.getByText('Flashcard', { exact: true })).toHaveCount(0);
     await expect(stored).toHaveCount(0);
@@ -171,7 +171,6 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await expect(card).toHaveAttribute('aria-expanded', 'true');
     await expect(panel.getByTestId('card-word')).toHaveText('bridge');
     await expect(panel.getByTestId('card-meaning')).toContainText('a structure');
-    await expect(panel.getByTestId('card-due')).toHaveText('now');
     await expect(panel.getByTestId('card-interval')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
@@ -197,8 +196,7 @@ test('a saved word shows its card, and the store that holds it, from the footer 
       return Math.abs(shown.x + shown.width / 2 - opener.x - opener.width / 2);
     };
     await expect.poll(offCentre(stored), 'the card of the store stands over its pill').toBeLessThanOrEqual(2);
-    // mLearn never asked Anki when this card is due, so it does not claim to know.
-    await expect(panel.getByTestId('card-due')).toHaveCount(0);
+    // Nothing was reviewed over there yet, so there is nothing to tell.
     await expect(panel.getByTestId('card-interval')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await closeInspector(page);
@@ -209,7 +207,6 @@ test('a saved word shows its card, and the store that holds it, from the footer 
     await text.getByRole('button', { name: /^bridge: / }).click();
     await stored.click();
     await expect(panel.getByTestId('card-interval')).toHaveText('149d');
-    await expect(panel.getByTestId('card-due')).toHaveCount(0);
     // One panel shows at a time; the other pill replaces it.
     await card.click();
     await expect(panel).toHaveCount(1);
