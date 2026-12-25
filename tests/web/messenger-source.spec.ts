@@ -469,6 +469,12 @@ test('a whole message is explained in the same panel, which a tapped word replac
   await explanation.getByRole('button', { name: 'Close Explanation', exact: true }).click();
   await expect(actions).toBeFocused();
   expect(nativeCore.metadata().providerRequests).toBe(2);
+  // An explanation is no chat: neither the list nor a search shows it or what the app asked for it.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Coach', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Explanation/ })).toHaveCount(0);
+  await page.getByTestId('conversation-search').fill('grade the learner');
+  await expect(page.getByText('No matching conversations.', { exact: true })).toBeVisible();
 });
 
 test('Runtime Inspector shows the saved native request inputs and response without issuing another generation @messenger @settings', async ({ page, nativeCore }, info) => {

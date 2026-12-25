@@ -296,14 +296,17 @@ fn execute(
             }
             // Keep the timestamp's original JSON number; SQL double-to-JSON
             // conversion otherwise rounds fractional milliseconds.
-            let mut stmt = db.prepare("SELECT id, (SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=conversations.id ORDER BY m.sequence DESC LIMIT 1) FROM conversations WHERE json_extract(data,'$.discarded')=0 AND (?1 IS NULL OR id>?1) AND (instr(lower(json_extract(data,'$.title')||' '||json_extract(data,'$.purpose')),lower(?2))>0 OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id AND json_extract(m.data,'$.status')='complete' AND instr(lower(json_extract(m.data,'$.text')),lower(?2))>0)) ORDER BY id LIMIT 31")?;
+            let mut stmt = db.prepare("SELECT id, (SELECT json_object('conversationId',m.conversation_id,'messageId',m.id,'text',CASE WHEN json_extract(m.data,'$.status')='deleted' THEN '' ELSE substr(json_extract(m.data,'$.text'),1,160) END,'createdAtMs',json(m.data -> '$.createdAtMs'),'status',json_extract(m.data,'$.status')) FROM conversation_messages m WHERE m.conversation_id=conversations.id ORDER BY m.sequence DESC LIMIT 1) FROM conversations WHERE json_extract(data,'$.discarded')=0 AND substr(id,1,length(?3))<>?3 AND (?1 IS NULL OR id>?1) AND (instr(lower(json_extract(data,'$.title')||' '||json_extract(data,'$.purpose')),lower(?2))>0 OR EXISTS(SELECT 1 FROM conversation_messages m WHERE m.conversation_id=conversations.id AND json_extract(m.data,'$.status')='complete' AND instr(lower(json_extract(m.data,'$.text')),lower(?2))>0)) ORDER BY id LIMIT 31")?;
             let keys = stmt
-                .query_map(params![after.as_ref().map(|v| &v.0), query], |r| {
-                    Ok((
-                        ConversationId(crate::document_validation::json(r, 0, 128)?),
-                        r.get::<_, Option<String>>(1)?,
-                    ))
-                })?
+                .query_map(
+                    params![after.as_ref().map(|v| &v.0), query, EXPLANATION],
+                    |r| {
+                        Ok((
+                            ConversationId(crate::document_validation::json(r, 0, 128)?),
+                            r.get::<_, Option<String>>(1)?,
+                        ))
+                    },
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             let items = keys
                 .iter()
@@ -593,6 +596,10 @@ fn execute(
     })
 }
 
+/// The origin of an explanation, in the id only this runtime gives it. It is stored like a Thread and read by the
+/// panel it belongs to, but it is no chat: the list of conversations leaves it out.
+const EXPLANATION: &str = "explanation-";
+
 fn admit_explanation(
     db: &Connection,
     command_id: &str,
@@ -604,7 +611,7 @@ fn admit_explanation(
     let participant = assistant(db)?;
     let digest = format!("{:x}", Sha256::digest(command_id.as_bytes()));
     let owner = Conversation {
-        id: ConversationId(format!("explanation-{digest}")),
+        id: ConversationId(format!("{EXPLANATION}{digest}")),
         revision: 1,
         kind: ConversationKind::Thread,
         title: "Explanation".into(),

@@ -115,6 +115,62 @@ fn explanation_admission_replays_one_actual_turn_and_reuses_edited_software_iden
 }
 
 #[test]
+fn explanations_are_no_chats_whatever_they_are_called_and_stay_stored() {
+    let (_dir, mut store, owner) = fixture();
+    // A chat of the learner may carry the same words.
+    let mut namesake = create(&mut store, "namesake", ConversationKind::Thread);
+    namesake.title = "Explanation".into();
+    run(
+        &mut store,
+        ConversationCommand::UpdateConversation {
+            command_id: "name-it".into(),
+            expected_revision: namesake.revision,
+            conversation: namesake.clone(),
+        },
+    );
+    let explained: Vec<_> = (0..60)
+        .map(|index| {
+            match run(
+                &mut store,
+                ConversationCommand::Explain {
+                    command_id: format!("explain-{index}"),
+                    source: explanation_source(),
+                    instruction: "Explain this selection".into(),
+                },
+            ) {
+                ConversationResult::Generation { generation } => generation,
+                other => panic!("{other:?}"),
+            }
+        })
+        .collect();
+    let mut list = |query: &str| match run(
+        &mut store,
+        ConversationCommand::ListConversations {
+            after: None,
+            query: query.into(),
+        },
+    ) {
+        ConversationResult::Conversations { page } => {
+            assert!(page.next.is_none(), "explanations take no page of the list");
+            let mut ids: Vec<_> = page.items.into_iter().map(|item| item.id).collect();
+            ids.sort_by(|a, b| a.0.cmp(&b.0));
+            ids
+        }
+        other => panic!("{other:?}"),
+    };
+    let mut chats = vec![owner.id.clone(), namesake.id.clone()];
+    chats.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(list(""), chats);
+    assert_eq!(list("Explanation"), vec![namesake.id.clone()]);
+    assert_eq!(list("Explain this selection"), Vec::new());
+    // The panel still reads what was explained.
+    for generation in explained {
+        let context = store.conversation_generation_context(&generation.id).unwrap();
+        assert_eq!(context.messages[0].text, "Explain this selection");
+    }
+}
+
+#[test]
 fn explanation_receipt_failure_rolls_back_contact_thread_messages_and_generation() {
     // Given an injected SQLite failure at the last receipt write.
     let (dir, mut store, _) = fixture();
