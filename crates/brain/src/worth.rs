@@ -79,9 +79,11 @@ impl State {
             let manages = view.manages(LINKED);
             // What was shown a moment ago is not gained again by asking once more.
             let fresh = own.map_or(0.0, |_| exp(-since));
-            let better = |step: usize, days: f64| -> f64 {
+            let unasked = |days: f64| {
                 let later = elapsed.as_ref().map(|elapsed| elapsed.later(days));
-                let without = remembers(own, later);
+                remembers(own, later)
+            };
+            let better = |step: usize, days: f64, without: f64| -> f64 {
                 let lasts = (without / view.remembers).min(1.0);
                 let taught = fresh * without;
                 let days = Some(Elapsed::known(days));
@@ -89,16 +91,19 @@ impl State {
                 let wrong = remembers(Some(&miss[step]), days) - taught;
                 manages * right.max(0.0) + (1.0 - manages) * wrong.max(0.0)
             };
+            let stretches = STRETCHES.map(|(middle, share)| {
+                let days = middle * span;
+                (days, share, unasked(days))
+            });
             let after = |step: usize| -> f64 {
-                let stretches = STRETCHES.iter();
-                stretches
-                    .map(|(middle, share)| share * better(step, middle * span))
+                let each = stretches.iter();
+                each.map(|(days, share, without)| share * better(step, *days, *without))
                     .sum()
             };
             let saves = after(0).max(after(1) / 2.0).max(after(2) / 3.0);
             let worth = Worth {
                 saves: NEEDED * saves,
-                waiting: NEEDED / span * better(0, 0.5),
+                waiting: NEEDED / span * better(0, 0.5, unasked(0.5)),
             };
             Some((*link, worth))
         });

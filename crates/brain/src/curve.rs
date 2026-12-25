@@ -1,6 +1,7 @@
 //! The published FSRS-6 memory curve with its default settings, for one link.
 //! <https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm>
 use crate::math::{exp, ln, pow};
+use std::sync::LazyLock;
 
 const W: [f64; 21] = [
     0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835,
@@ -50,8 +51,8 @@ impl Curve {
 
     /// The chance of remembering after so many days.
     pub fn after(self, days: f64) -> f64 {
-        let factor = pow(0.9, -1.0 / W[20]) - 1.0;
-        pow(1.0 + factor * days / self.stability, -W[20])
+        static FACTOR: LazyLock<f64> = LazyLock::new(|| pow(0.9, -1.0 / W[20]) - 1.0);
+        pow(1.0 + *FACTOR * days / self.stability, -W[20])
     }
 
     pub fn answered(self, grade: Grade, days: f64) -> Self {

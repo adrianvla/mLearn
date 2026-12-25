@@ -205,6 +205,10 @@ fn a_worked_out_answer_teaches_working_out_and_leaves_memory_alone() {
     let brain = device.brain();
     let heard = brain.chance(&link("w19/heard>m"), at + DAY);
     assert!(heard.why.answers < 1e-9);
+    for name in ["w19/heard>m", "w18/heard>m", "w1/read>m"] {
+        let remembers = |brain: &Brain| brain.chance(&link(name), at + DAY).remembers;
+        assert!(remembers(&brain) <= remembers(&before), "{name}");
+    }
 
     for word in [30, 32, 34] {
         device.answer(at, &json!(format!("w{}/read>m", word + 1)), "right");

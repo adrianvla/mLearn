@@ -8,7 +8,7 @@ use crate::pause::Pauses;
 use crate::proof::Proof;
 use crate::trouble::weight;
 use crate::view::{View, known};
-use mlearn_core::history::{Judge, Share};
+use mlearn_core::history::{Judge, Share, Way};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -154,6 +154,13 @@ impl State {
 
     fn learn(&mut self, index: &Index, trial: &Trial, at: i64, task: Option<&String>) {
         let views = self.views(index, &trial.tree, at);
+        // Not remembered, so nothing about memory may move.
+        if let (Some(way @ (Way::Worked | Way::Lucky)), true) = (trial.way, trial.right >= 1.0) {
+            if way == Way::Worked {
+                self.learn_routes(&views);
+            }
+            return;
+        }
         let chances = [PLAIN, PERSONAL, LINKED]
             .map(|model| self.trial_chance(trial, &|link| known(&views, link, model)));
         if trial.judge != Judge::Learner && trial.right.fract() == 0.0 {
@@ -197,6 +204,16 @@ impl State {
                 trial.right * right + (1.0 - trial.right) * (1.0 - right)
             });
             self.pauses.learn(elapsed, likely);
+        }
+    }
+
+    /// It was worked out: only the way there is proven.
+    fn learn_routes(&mut self, views: &[(LinkId, View)]) {
+        for (_, view) in views {
+            if view.works_out > 0.0 {
+                let expected = sane(view.works_out);
+                self.habits.learn(&view.route_pull, expected, 1.0, 0.0);
+            }
         }
     }
 

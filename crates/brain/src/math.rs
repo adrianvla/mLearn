@@ -22,6 +22,17 @@ pub(crate) fn logit(chance: f64) -> f64 {
     ln(chance / (1.0 - chance))
 }
 
+/// The same function of every value. Equal neighbours are worked out once.
+pub(crate) fn each<const N: usize>(values: [f64; N], of: impl Fn(f64) -> f64) -> [f64; N] {
+    let mut last = (f64::NAN, f64::NAN);
+    values.map(|value| {
+        if value.to_bits() != last.0.to_bits() {
+            last = (value, of(value));
+        }
+        last.1
+    })
+}
+
 /// Nothing is ever certain; it also keeps the logarithms finite.
 pub(crate) fn sane(chance: f64) -> f64 {
     chance.clamp(1e-4, 1.0 - 1e-4)

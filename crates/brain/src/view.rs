@@ -1,7 +1,7 @@
 //! The chances for one link and for a whole need, from the state as it is.
 use crate::habits::{Number, Pull, USUAL_FADED, USUAL_RECORD};
 use crate::index::{Index, LinkId, Tree};
-use crate::math::{chance, days, ln, logit, sane};
+use crate::math::{chance, days, each, ln, logit, sane};
 use crate::pause::{Elapsed, Shares};
 use crate::state::{Own, PERSONAL, PLAIN, State};
 use mlearn_core::history::Share;
@@ -103,12 +103,12 @@ impl State {
             let pull = scaled(&pull, chance * (1.0 - chance));
             return (chance, pull, None, doubt);
         };
-        let left = elapsed.days.map(|days| own.curve.after(days));
+        let left = each(elapsed.days, |days| own.curve.after(days));
         let average = |each: Shares| -> f64 {
             let shares = elapsed.shares.iter().zip(each);
             shares.map(|(share, each)| share * each).sum()
         };
-        let faded = elapsed.days.map(|days| ln(1.0 + days) - USUAL_FADED);
+        let faded = each(elapsed.days, |days| ln(1.0 + days) - USUAL_FADED);
         let record = logit(average(left)) - USUAL_RECORD;
         pull.extend([
             (at(Number::Memory(kind)), known),
@@ -128,13 +128,13 @@ impl State {
         let fading = fading * known;
         let base = self.habits.sum(&pull) + known * USUAL_RECORD - steep * record
             + fading * average(faded);
-        let mut each = elapsed.shares;
-        for (at, chance_here) in each.iter_mut().enumerate() {
-            let record = logit(left[at]) - USUAL_RECORD;
-            *chance_here = chance(base + steep * record - fading * faded[at] + taught[at]);
+        let mut paced = each(left, |left| base + steep * (logit(left) - USUAL_RECORD));
+        for (at, logit) in paced.iter_mut().enumerate() {
+            *logit = *logit - fading * faded[at] + taught[at];
         }
+        let paced = each(paced, chance);
         let pull = scaled(&pull, result * (1.0 - result));
-        (result, pull, Some((elapsed, each)), doubt)
+        (result, pull, Some((elapsed, paced)), doubt)
     }
 
     /// The less the numbers are known, the closer to the middle.
