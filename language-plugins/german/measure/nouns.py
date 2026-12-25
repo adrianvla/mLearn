@@ -67,7 +67,7 @@ def main(path: Path) -> None:
         for name in flat
     ]
     items, errors = {}, []
-    for name, answer in zip(flat, host.call(requests)):
+    for name, answer in zip(flat, host.call_shared(requests)):
         if "ok" in answer:
             items[name] = answer["ok"]["items"][0]
         else:
