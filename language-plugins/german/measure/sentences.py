@@ -66,8 +66,8 @@ def judge(entry: dict, text: str, found: list[host.Found]) -> tuple[str, list]:
         if answers:
             return "claims a word that is in no dictionary", answers
         split = [form for part in parts for form, *_ in part.words()[:1]]
-        expected = readings[0].get("parts", [])
-        return ("right" if split == expected else "split wrongly"), split
+        allowed = [readings[0].get("parts", []), *readings[0].get("partsAlso", [])]
+        return ("right" if split in allowed else "split wrongly"), split
     if not answers:
         return "not found", [name for one in found if set(one.places) & set(wanted) for name in one.names]
     named = [any(fits(reading, answer) for answer in answers) for reading in readings]
