@@ -163,7 +163,7 @@ export default StyleSheet.create(theme => ({
     const surfaceState = variant === 'dictionary' ? { ...state, hovered: hovered || focused } : state;
     return compose(
       surfaceInteraction(theme, surfaceState, (variant === 'quiet' || variant === 'link') && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
-        : iconOnly ? { role: 'control', media }
+        : iconOnly ? { role: 'control', media, padded: hitPad }
         : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
         : variant === 'dictionary' ? { role: 'overlay', media }
         // Rows, segments and options are alternatives: hover stays below the selection and keeps muted ink legible.

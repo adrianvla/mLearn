@@ -112,9 +112,13 @@ export function surfaceInteraction(theme: ResolvedTheme, state: InteractionState
   const hovered: SurfaceStateStyle = 'filled' in material ? { _web: { filter: 'brightness(1.12)' } } : 'role' in material ? surfaceState(theme, material.role,
       material.selected && materialFor(theme, material.role, material.media).selectedHover ? 'selectedHover' : 'hover', material.media)
     : pill(theme, { ...material.pill, hovered: true });
+  // A padded control's border is its transparent hit padding: the edge a state colours is drawn inset instead.
+  const { borderColor: edge, ...inside } = hovered;
+  const shown: SurfaceStateStyle = 'padded' in material && material.padded && edge
+    ? { ...inside, _web: { ...inside._web, boxShadow: `inset 0 0 0 1px ${edge}` } } : hovered;
   return { style: byFlag<SurfaceStateStyle>(state, {
-    hovered,
-    pressed: { ...hovered, _web: { ...hovered._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
+    hovered: shown,
+    pressed: { ...shown, _web: { ...shown._web, filter: theme.pressed.filter, boxShadow: theme.pressed.shadow } },
     focused: null,
     // A pointer control draws its edge as an inset shadow (`extendedHit`), so the neutral edge is drawn both ways.
     // Painting a padded control's border would grow its surface to the whole hit target, a recessed plate.

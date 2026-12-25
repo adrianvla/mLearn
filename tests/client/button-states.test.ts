@@ -34,6 +34,14 @@ const bundleButtons = () => build({
           <InteractionStateOverride state={{ pressed: true }}><Button label="Pressed" variant="primary" onPress={() => {}} /></InteractionStateOverride>
         </div>));
       };
+      window.renderPadded = id => {
+        window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
+        flushSync(() => root.render(<InteractionStateOverride state={{ hovered: true }}>
+          <Button label="Refresh" icon="sync" iconOnly variant="mediaSelect" size="compact" onPress={() => {}} />
+          <Button label="Details" variant="disclosure" surface="media" size="compact" onPress={() => {}} />
+          <Button label="More" icon="more" iconOnly variant="secondary" size="compact" onPress={() => {}} />
+        </InteractionStateOverride>));
+      };
       window.renderChoices = (id, hovered) => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
         flushSync(() => root.render(<div id="pane" style={{ background: window.__theme.colors.background, width: 360, padding: 8 }}>
@@ -155,5 +163,18 @@ test('a disabled primary action paints the same plate as any disabled control, n
       // Then the disabled primary leaves that padding unpainted, like the disabled secondary, and has no pressed inset.
       assert.deepEqual([primary.top, primary.bottom], [secondary.top, secondary.bottom], `${id}: disabled primary pad ${primary.top}`);
       assert.notEqual(primary.shadow, pressed.shadow, `${id}: disabled is not pressed`);
+    }
+  }));
+
+test('a hovered pointer button never paints the hit padding above and below its surface', { timeout: 60_000 }, () =>
+  withButtons(1280, async page => {
+    for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) {
+      await page.evaluate(`renderPadded(${JSON.stringify(id)})`);
+      const edges = await page.evaluate(() => [...document.querySelectorAll('button, [role="button"]')].map(node => {
+        const { borderTopWidth, borderTopColor } = getComputedStyle(node);
+        return { name: node.getAttribute('aria-label'), padded: parseFloat(borderTopWidth) > 1, color: borderTopColor };
+      }));
+      assert.equal(edges.filter(edge => edge.padded).length, 3, id);
+      for (const edge of edges) assert.equal(edge.color, 'rgba(0, 0, 0, 0)', `${id} ${edge.name}`);
     }
   }));
