@@ -15,6 +15,12 @@ export function parseHex(color: string | null | undefined): Rgb | null {
 export const mix = (from: Rgb, to: Rgb, share: number): Rgb =>
   from.map((channel, index) => channel * share + to[index] * (1 - share));
 
+/** A theme fill laid over an opaque colour, with the alpha of a `#rrggbbaa`. */
+export function layer(fill: string, base: Rgb): Rgb {
+  const color = parseHex(fill);
+  return color ? mix(color, base, fill.length === 9 ? Number.parseInt(fill.slice(7), 16) / 255 : 1) : base;
+}
+
 const luminance = (color: Rgb) => {
   const [red, green, blue] = color.map(channel => {
     const value = channel / 255;

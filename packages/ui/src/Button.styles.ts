@@ -4,6 +4,7 @@ import type { ResolvedTheme } from '@mlearn/theme';
 import { extendedHit, pointerLayout } from './primitives/PointerLayout';
 import { pill, shape, surface as roleSurface, surfaceInteraction } from './primitives/Surface';
 import { compose, interactionFeedback, pressMotion } from './primitives/Capability';
+import { black, css, layer, legibleOn, parseHex, white } from './primitives/Contrast';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'media' | 'mediaFloating' | 'mediaSelect' | 'mediaSync' | 'mediaClose' | 'pill' | 'navigation' | 'segment' | 'select' | 'disclosure' | 'preview' | 'dictionary'
   /** One choice in a list of alternatives: left-aligned, transparent until selected. */
@@ -22,9 +23,23 @@ export type ButtonSurface = 'content' | 'media';
 const mediaControl = (variant: ButtonVariant, surface: ButtonSurface) =>
   surface === 'media' || variant.startsWith('media') || variant === 'capsule' || variant === 'dictionary';
 
-/** Action buttons carry their tone (danger, action, success, caution) in their fill, outline and label. */
+/** Action buttons whose label carries their tone (danger, action, success, caution). */
 const toned = (variant: ButtonVariant, tone: ButtonTone) => tone === 'warning'
   || tone !== 'neutral' && (variant === 'primary' || variant === 'secondary' || variant === 'quiet' || variant === 'media' || variant === 'mediaFloating');
+
+/** The tones that fill the button too. A destructive action is filled only as the primary action that confirms it;
+ * everywhere else it is one action among others and only its words are red. */
+const filled = (variant: ButtonVariant, tone: ButtonTone) => toned(variant, tone) && (tone !== 'negative' || variant === 'primary');
+
+/** The red of a destructive action that is not filled. The tone's own ink is made for the tone's fill; here it moves on
+ * until it reads on the page or a dialog, at rest and under the pointer. */
+function dangerInk(theme: ResolvedTheme, variant: ButtonVariant, media: boolean) {
+  const base = layer(media ? theme.media.panel : theme.colors.surface, black);
+  const fills = media ? [theme.media.badge, theme.media.hoverChrome] : variant === 'quiet' ? [theme.controls.quiet] : [theme.controls.field, theme.controls.hover];
+  const ink = parseHex((media ? theme.media.pills : theme.pills).negative.text) ?? black;
+  const toward = !media && theme.shell.light ? black : white;
+  return css(fills.reduce((color, fill) => legibleOn(color, toward, layer(fill, base)), legibleOn(ink, toward, base)));
+}
 
 /** The label and icon ink. A control drawn on media takes the media ink, whatever its variant, so it matches the
  * media material `root` gives it; `muted` is recessive chrome at rest. */
@@ -34,6 +49,7 @@ export function buttonForeground(theme: ResolvedTheme, variant: ButtonVariant, t
   const pills = surface === 'media' ? theme.media.pills : theme.pills;
   return muted ? media ? theme.media.muted : theme.colors.muted
     : variant === 'mediaClose' ? theme.media.closeIcon
+    : toned(variant, tone) && !filled(variant, tone) ? dangerInk(theme, variant, media)
     : variant === 'pill' || toned(variant, tone) || variant === 'option' && selected ? pills[tone].text
     // An unselected segment sits on the control track, which muted ink cannot hold at 4.5:1; its raised neighbour marks the choice.
     : variant === 'navigation' && !selected ? media ? theme.media.muted : theme.colors.muted
@@ -51,7 +67,7 @@ export const extendsHit = (variant: ButtonVariant, size: ButtonSize, touchLayout
 /** A blurred surface that extends its hit box draws the blur on a layer of its own: a backdrop filter fills the whole
  * border box, so on the element itself it would show in the transparent hit padding. */
 export const layersBackdrop = (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, iconOnly: boolean, touchLayout: boolean) =>
-  (variant === 'media' || variant === 'mediaFloating') && !iconOnly && !toned(variant, tone) && extendsHit(variant, size, touchLayout);
+  (variant === 'media' || variant === 'mediaFloating') && !iconOnly && !filled(variant, tone) && extendsHit(variant, size, touchLayout);
 
 export default StyleSheet.create(theme => ({
   root: (variant: ButtonVariant, size: ButtonSize, tone: ButtonTone, selected: boolean, iconOnly: boolean, touchLayout: boolean, surface: ButtonSurface, iconPosition: 'leading' | 'trailing') => {
@@ -63,7 +79,7 @@ export default StyleSheet.create(theme => ({
     const side = (height: number) => iconOnly && variant !== 'dictionary' ? { width: height, minWidth: height, paddingHorizontal: 0 } : {};
     const selectedSurface = selected && (variant === 'capsule' || variant === 'quiet' || variant === 'secondary' || variant === 'navigation' || variant === 'segment');
     const media = mediaControl(variant, surface);
-    const tinted = toned(variant, tone);
+    const tinted = filled(variant, tone);
     const height = touchLayout ? theme.controls.height.touch : size === 'compact' ? theme.controls.height.compact : theme.controls.height.regular;
     const pad = extendsHit(variant, size, touchLayout) ? (theme.controls.height.touch - height) / 2 : 0;
     const radius = variant === 'preview' ? height / 2 : theme.radius;
@@ -146,7 +162,9 @@ export default StyleSheet.create(theme => ({
   // The surface reaches past the list on both sides, so the list itself starts where the text above it does.
   outdent: { marginHorizontal: -theme.spacing.compact },
   items: { flex: 1, minWidth: 0 },
-  detail: { ...theme.typography.dictionaryReading, flexShrink: 1, maxWidth: '40%', color: theme.media.muted },
+  // Muted beside a bare choice; muted ink does not hold 4.5:1 on the lifted fill of a control, where its lighter weight sets it apart.
+  detail: (variant: ButtonVariant, surface: ButtonSurface) => ({ ...theme.typography.dictionaryReading, flexShrink: 1, maxWidth: '40%',
+    color: buttonForeground(theme, variant, 'neutral', { surface, muted: variant === 'navigation' || variant === 'dictionary' }) }),
   rowCopy: { flex: 1, minWidth: 0 },
   rowTitle: { ...theme.typography.listTitle, color: theme.colors.text },
   // Beside the title, on its line.
@@ -164,9 +182,9 @@ export default StyleSheet.create(theme => ({
     // A dictionary card is dimmed over video at rest; keyboard focus raises it like hover so its text reads.
     const surfaceState = variant === 'dictionary' ? { ...state, hovered: hovered || focused } : state;
     return compose(
-      surfaceInteraction(theme, surfaceState, (variant === 'quiet' || variant === 'link') && !media && (iconOnly || !toned(variant, tone)) ? { role: 'quiet' }
+      surfaceInteraction(theme, surfaceState, (variant === 'quiet' || variant === 'link') && !media && (iconOnly || !filled(variant, tone)) ? { role: 'quiet' }
         : iconOnly ? { role: 'control', media, padded: hitPad }
-        : toned(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
+        : filled(variant, tone) || variant === 'pill' ? { pill: { tone, palette: surface } }
         : variant === 'dictionary' ? { role: 'overlay', media }
         // Rows, segments and options are alternatives: hover stays below the selection and keeps muted ink legible.
         : variant === 'navigation' || variant === 'segment' || variant === 'option' ? { role: 'choice', media, selected }

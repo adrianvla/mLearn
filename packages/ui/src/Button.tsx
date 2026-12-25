@@ -99,7 +99,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
           : !iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
-        {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
+        {detail ? <Text numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Text> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}
       {icon && resolvedIconPosition === 'trailing' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}

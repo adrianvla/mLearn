@@ -50,6 +50,20 @@ const bundleButtons = () => build({
           </InteractionStateOverride>
         </div>));
       };
+      // Every kind of button that carries a detail, and every kind that can be destructive, on the page and in a dialog.
+      window.renderOn = (id, hovered, ground, kind) => {
+        window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
+        const media = ground === 'media';
+        const background = media ? window.__theme.media.panel : ground === 'dialog' ? window.__theme.surfaceRoles.raised.background : window.__theme.colors.background;
+        flushSync(() => root.render(<div id="pane" style={{ background, width: 700, padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+          <InteractionStateOverride state={hovered ? { hovered: true } : null}>
+            {kind === 'detail' ? (media ? ['dictionary'] : ['navigation', 'secondary']).map(variant =>
+              <Button key={variant} label={variant} detail="Your patient tutor" variant={variant} size="compact" onPress={() => {}} />)
+              : ['primary', ...(media ? ['media'] : ['secondary', 'quiet'])].flatMap(variant => ['neutral', 'negative'].map(tone =>
+                <Button key={variant + tone} label={variant + ' ' + tone} variant={variant} tone={tone} surface={media ? 'media' : 'content'} size="compact" onPress={() => {}} />))}
+          </InteractionStateOverride>
+        </div>));
+      };
       window.renderChoices = (id, hovered) => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
         flushSync(() => root.render(<div id="pane" style={{ background: window.__theme.colors.background, width: 360, padding: 8 }}>
@@ -205,5 +219,45 @@ test('a button on the dark panel is painted lighter under the pointer, also wher
     for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) {
       const [rest, hovered] = [await painted(id, false), await painted(id, true)];
       assert.ok(hovered - rest >= 14, `${id}: the fill goes from ${rest} to ${hovered} of 255`);
+    }
+  }));
+
+/** What each button of the pane paints: its ink, its fill over the pane, and whether a gradient lies on it. */
+const paints = (page: Page, id: string, hovered: boolean, ground: string, kind: string) => page.evaluate(({ id, hovered, ground, kind }) => {
+  (window as unknown as { renderOn: (...args: unknown[]) => void }).renderOn(id, hovered, ground, kind);
+  const pane = getComputedStyle(document.getElementById('pane')!).backgroundColor;
+  return [...document.querySelectorAll('[role="button"], button')].map(node => {
+    const style = getComputedStyle(node);
+    const leaves = [...node.querySelectorAll('div, span')].filter(child => !child.childElementCount && child.textContent);
+    return { name: node.getAttribute('aria-label') ?? '', pane, fill: style.backgroundColor, image: style.backgroundImage,
+      ink: getComputedStyle(leaves.at(-1)!).color };
+  });
+}, { id, hovered, ground, kind });
+
+test('the detail beside a choice reads at 4.5:1 on whatever it stands on, in both themes', { timeout: 60_000 }, () =>
+  withButtons(760, async page => {
+    const weak: string[] = [];
+    for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) for (const ground of ['page', 'dialog', 'media']) for (const hovered of [false, true])
+      for (const paint of await paints(page, id, hovered, ground, 'detail')) {
+        const found = contrast(opaque(paint.ink), over(paint.fill, opaque(paint.pane)));
+        if (found < legibleContrast) weak.push(`${id} ${ground} ${paint.name}${hovered ? ' hovered' : ''}: ${found.toFixed(2)}`);
+      }
+    assert.deepEqual(weak, []);
+  }));
+
+test('a destructive action is red in its words, and filled only as the primary action that confirms it', { timeout: 60_000 }, () =>
+  withButtons(760, async page => {
+    for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) for (const ground of ['page', 'dialog', 'media']) for (const hovered of [false, true]) {
+      const painted = new Map((await paints(page, id, hovered, ground, 'tone')).map(paint => [paint.name, paint]));
+      for (const variant of ground === 'media' ? ['primary', 'media'] : ['primary', 'secondary', 'quiet']) {
+        const [plain, negative] = [painted.get(`${variant} neutral`)!, painted.get(`${variant} negative`)!];
+        const at = `${id} ${ground} ${variant}${hovered ? ' hovered' : ''}`;
+        assert.notEqual(negative.ink, plain.ink, `${at}: red words`);
+        const surfaces = [negative, plain].map(paint => [paint.fill, paint.image]);
+        if (variant === 'primary') assert.notDeepEqual(surfaces[0], surfaces[1], `${at}: filled`);
+        else assert.deepEqual(surfaces[0], surfaces[1], `${at}: no fill of its own`);
+        const read = contrast(opaque(negative.ink), over(negative.fill, opaque(negative.pane)));
+        assert.ok(read >= legibleContrast, `${at}: ${read.toFixed(2)}`);
+      }
     }
   }));
