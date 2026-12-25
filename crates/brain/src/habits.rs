@@ -135,6 +135,30 @@ impl Habits {
             .max(0.0)
     }
 
+    /// Moves only the numbers it is about. What else is believed stays exactly as it was.
+    pub fn learn_only(&mut self, pull: &Pull, expected: f64, right: f64) {
+        let size = self.mean.len();
+        let shared: Vec<f64> = (0..size)
+            .map(|at| {
+                let cells = pull.iter();
+                cells.map(|(to, x)| self.spread[at * size + to] * x).sum()
+            })
+            .collect();
+        let noise = expected * (1.0 - expected);
+        let total = noise + pull.iter().map(|(at, x)| shared[*at] * x).sum::<f64>();
+        let is_about = |at: usize| pull.iter().any(|(of, _)| *of == at);
+        for at in (0..size).filter(|&at| is_about(at)) {
+            let gain = shared[at] / total;
+            self.mean[at] += gain * (right - expected);
+            for (to, shared) in shared.iter().enumerate() {
+                self.spread[at * size + to] -= gain * shared;
+                if !is_about(to) {
+                    self.spread[to * size + at] -= gain * shared;
+                }
+            }
+        }
+    }
+
     /// Moves every number by how much it had to do with the surprise. What an unknown pause
     /// may explain as well (`unclear`, a variance) moves them less.
     pub fn learn(&mut self, pull: &Pull, expected: f64, right: f64, unclear: f64) {

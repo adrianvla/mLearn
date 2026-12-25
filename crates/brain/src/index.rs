@@ -36,6 +36,15 @@ impl Tree {
         found
     }
 
+    /// Whether help alone satisfies it.
+    fn is_given(&self) -> bool {
+        match self {
+            Self::Leaf { help, .. } => *help == Some(Share::All),
+            Self::All(inner) => inner.iter().all(Self::is_given),
+            Self::Any(inner) => inner.iter().any(Self::is_given),
+        }
+    }
+
     fn collect(&self, found: &mut Vec<LinkId>) {
         match self {
             Self::Leaf {
@@ -46,7 +55,7 @@ impl Tree {
             Self::Leaf { link, .. } => found.push(*link),
             Self::All(inner) => inner.iter().for_each(|tree| tree.collect(found)),
             // One alternative that was given away satisfies the need, and proves no other.
-            Self::Any(inner) if inner.iter().any(|tree| tree.open().is_empty()) => {}
+            Self::Any(_) if self.is_given() => {}
             Self::Any(inner) => inner.iter().for_each(|tree| tree.collect(found)),
         }
     }

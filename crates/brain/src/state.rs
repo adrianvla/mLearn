@@ -130,7 +130,7 @@ impl State {
         for &link in &evidence.reset {
             self.own[link] = None;
         }
-        if !evidence.trials.is_empty() {
+        if !evidence.trials.iter().all(Trial::is_not_remembered) {
             let chapter = |at: i64| at.div_euclid(CHAPTER);
             let last = self.pauses.last().unwrap_or(evidence.at);
             if chapter(last) < chapter(evidence.at) {
@@ -158,8 +158,8 @@ impl State {
     fn learn(&mut self, index: &Index, trial: &Trial, at: i64, task: Option<&String>) {
         let views = self.views(index, &trial.tree, at);
         // Not remembered, so nothing about memory may move.
-        if let (Some(way @ (Way::Worked | Way::Lucky)), true) = (trial.way, trial.right >= 1.0) {
-            if way == Way::Worked {
+        if trial.is_not_remembered() {
+            if trial.way == Some(Way::Worked) {
                 self.learn_routes(&views);
             }
             return;
@@ -215,7 +215,7 @@ impl State {
         for (_, view) in views {
             if view.works_out > 0.0 {
                 let expected = sane(view.works_out);
-                self.habits.learn(&view.route_pull, expected, 1.0, 0.0);
+                self.habits.learn_only(&view.route_pull, expected, 1.0);
             }
         }
     }

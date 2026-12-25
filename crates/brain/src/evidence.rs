@@ -11,6 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Nobody mixes up more things than this at once. It bounds what one statement can cost.
 const MIXED: usize = 32;
 
+/// An answer about more links than this proves next to nothing about any of them.
+const MOST: usize = 256;
+
 /// One judged question about one need.
 #[derive(Clone, Debug)]
 pub(crate) struct Trial {
@@ -24,6 +27,13 @@ pub(crate) struct Trial {
     pub options: u32,
     /// How long the answer took, in milliseconds.
     pub took: Option<f64>,
+}
+
+impl Trial {
+    /// Right, but by working it out or by luck.
+    pub fn is_not_remembered(&self) -> bool {
+        self.right >= 1.0 && matches!(self.way, Some(Way::Worked | Way::Lucky))
+    }
 }
 
 /// What an event adds to what is known about the learner.
@@ -198,18 +208,24 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
     let mut about = vec![record.clone()];
     about.extend(edits.iter().cloned());
     let parts = parts(answer, &ordered(&record.id, edits));
-    let mut told: BTreeMap<LinkEnd, Vec<Statement>> = BTreeMap::new();
+    let uses = parts.iter().map(|part| part.need.uses().len());
+    if uses.sum::<usize>() > MOST {
+        return evidence;
+    }
+    let mut told: ToldOf = BTreeMap::new();
     for link in parts.iter().flat_map(|part| part.need.uses()) {
         let link = index.names.same(&link.of).clone();
         told.entry(link)
             .or_insert_with_key(|link| statements(link, &index.names, &about));
     }
     let mut single = BTreeSet::new();
-    for part in &parts {
+    let is_mixed = parts.len() > 1 && answer.aid.as_ref().is_some_and(|aid| !aid.is_empty());
+    for (number, part) in parts.iter().enumerate() {
         let Some((grade, right)) = graded(part.got) else {
             continue;
         };
-        let tree = grow(part.need, &told, index);
+        let alone = is_mixed.then(|| told_alone(record, edits, number, part, index));
+        let tree = grow(part.need, alone.as_ref().unwrap_or(&told), index);
         let open = tree.open();
         let original = part.was.and_then(|was| answer.parts.get(was));
         let response = original
@@ -256,6 +272,57 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
     evidence
 }
 
+/// What the core says about each link.
+type ToldOf = BTreeMap<LinkEnd, Vec<Statement>>;
+
+/// What the core says about one part as if it were the whole answer, because help that came
+/// between two parts counts only for the later one.
+fn told_alone(
+    record: &Record,
+    edits: &[Record],
+    number: usize,
+    part: &Now<'_>,
+    index: &Index,
+) -> ToldOf {
+    let mut about = vec![record.clone()];
+    if part.is_corrected {
+        let changes = ordered(&record.id, edits);
+        let last = changes
+            .iter()
+            .rev()
+            .find(|c| matches!(c, Change::Replace { .. }));
+        let used = edits.iter().find(|edit| {
+            matches!(&edit.event, Event::Edit(edit) if last.is_some_and(|last| std::ptr::eq(*last, &raw const edit.change)))
+        });
+        let mut used = used.cloned();
+        if let Some(Event::Edit(edit)) = used.as_mut().map(|used| &mut used.event)
+            && let Change::Replace { parts, .. } = &mut edit.change
+        {
+            *parts = parts.get(number).cloned().into_iter().collect();
+        }
+        about.extend(used);
+    } else if let Event::Answer(answer) = &mut about[0].event {
+        let first = answer.parts.first().map(|part| part.need.clone());
+        if answer
+            .parts
+            .iter()
+            .any(|part| Some(&part.need) != first.as_ref())
+        {
+            // The time of the whole answer is not the time of this part.
+            answer.ms = None;
+        }
+        answer.parts = answer.parts.get(number).cloned().into_iter().collect();
+    }
+    let links = part.need.uses().into_iter();
+    links
+        .map(|link| {
+            let link = index.names.same(&link.of).clone();
+            let found = statements(&link, &index.names, &about);
+            (link, found)
+        })
+        .collect()
+}
+
 /// The result of the most reliable judge.
 fn best(told: Option<&Vec<Statement>>) -> Option<&Outcome> {
     told?.iter().find_map(|statement| match &statement.told {
@@ -264,7 +331,7 @@ fn best(told: Option<&Vec<Statement>>) -> Option<&Outcome> {
     })
 }
 
-fn grow(need: &Need, told: &BTreeMap<LinkEnd, Vec<Statement>>, index: &mut Index) -> Tree {
+fn grow(need: &Need, told: &ToldOf, index: &mut Index) -> Tree {
     match need {
         Need::Link(link) => Tree::Leaf {
             help: help(told.get(index.names.same(&link.of))),

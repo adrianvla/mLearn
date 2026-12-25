@@ -4,7 +4,7 @@ use crate::evidence::Slip;
 use crate::index::LinkId;
 use crate::math::{chance, exp, ln, logit};
 use mlearn_core::history::LinkEnd;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How often a real mix-up shows itself when the link is missed.
 const SHOWS: f64 = 0.6;
@@ -68,32 +68,35 @@ impl Brain {
     /// Things the learner takes for each other, the surest first.
     #[must_use]
     pub fn mix_ups(&self) -> Vec<MixUp> {
-        let mut found: BTreeMap<(&LinkEnd, &LinkEnd), f64> = BTreeMap::new();
         let name = |link: LinkId| &self.index.links[link].name;
-        let mut add = |one: &LinkEnd, other: &LinkEnd, weight: f64| {
-            let find = |link: &LinkEnd| self.index.find(link).map(name);
-            if let (Some(one), Some(other)) = (find(one), find(other))
-                && one != other
-            {
-                *found.entry((one.min(other), one.max(other))).or_default() += weight;
-            }
+        // A link counts whether or not it was ever heard of, so that the order of arrival,
+        // which decides that, changes nothing.
+        let kind = |link: &LinkEnd| {
+            let known = self.index.find(link);
+            known.map_or(0, |link| self.index.links[link].kind)
         };
+        let mut pairs: Vec<(&LinkEnd, &LinkEnd, f64)> = Vec::new();
         for ((asked, slip), weight) in &self.state.swaps {
+            let asked = name(*asked);
             match slip {
-                Slip::Link(other) => add(name(*asked), name(*other), *weight),
+                Slip::Link(other) => pairs.push((asked, name(*other), *weight)),
                 Slip::Made(channel, value) => {
                     let links = self.shapes.get(&(channel.clone(), value.clone()));
-                    let kind = self.index.links[*asked].kind;
-                    let alike = links.into_iter().flatten().filter(|link| {
-                        let other = self.index.find(link);
-                        other.is_some_and(|other| self.index.links[other].kind == kind)
-                    });
-                    alike.for_each(|link| add(name(*asked), link, *weight));
+                    let links = links.into_iter().flatten();
+                    let links = links.map(|link| self.index.names.same(link));
+                    let alike: BTreeSet<_> = links.filter(|l| kind(l) == kind(asked)).collect();
+                    pairs.extend(alike.into_iter().map(|link| (asked, link, *weight)));
                 }
             }
         }
         for (one, other) in &self.state.told_mixed {
-            add(name(*one), name(*other), logit(0.99) - logit(RARE));
+            pairs.push((name(*one), name(*other), logit(0.99) - logit(RARE)));
+        }
+        let mut found: BTreeMap<(&LinkEnd, &LinkEnd), f64> = BTreeMap::new();
+        for (one, other, weight) in pairs {
+            if one != other {
+                *found.entry((one.min(other), one.max(other))).or_default() += weight;
+            }
         }
         let mut list: Vec<MixUp> = found
             .into_iter()

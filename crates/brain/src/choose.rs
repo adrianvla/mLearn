@@ -156,7 +156,10 @@ impl Brain {
         let mut saved = Saved::new();
         let mut minutes = 0.0;
         for (at, more) in each {
-            if ask.iter().any(|&other| spoils(&probes[at], &probes[other])) {
+            if ask
+                .iter()
+                .any(|&other| self.spoils(&probes[at], &probes[other]))
+            {
                 continue;
             }
             let has = |link| saved.get(link).map_or(0.0, |worth: &Worth| worth.saves);
@@ -176,10 +179,14 @@ impl Brain {
             }
         }
         if !ask.is_empty() {
+            let spare = total(&saved) - setting.interruption;
             for &at in group {
                 let fits = |&other: &usize| self.fits(&probes[at], &probes[other]);
-                if !ask.contains(&at) && ask.iter().all(fits) {
+                let with = minutes + probes[at].minutes;
+                // It costs its time as well, but never so much that nothing is asked.
+                if !ask.contains(&at) && ask.iter().all(fits) && with < spare {
                     ask.push(at);
+                    minutes = with;
                 }
             }
         }
@@ -216,22 +223,27 @@ impl Brain {
         let same = |link: &LinkEnd| self.index.names.same(link).clone();
         let asked: Vec<LinkEnd> = uses(&one.ask.need).into_iter().map(same).collect();
         let mut repeats = uses(&other.ask.need).into_iter().map(same);
-        !repeats.any(|link| asked.contains(&link)) && !spoils(one, other)
+        !repeats.any(|link| asked.contains(&link)) && !self.spoils(one, other)
+    }
+
+    /// Whether one probe gives away more of something than the other one shows when it asks it.
+    fn spoils(&self, one: &Probe, other: &Probe) -> bool {
+        let names = &self.index.names;
+        let shown = |probe: &Probe, link: &LinkEnd| {
+            let given = probe.ask.gives.iter();
+            let mine = given.filter(|(of, _)| names.is_same(of, link));
+            mine.map(|(_, share)| *share).max()
+        };
+        let gives = |from: &Probe, to: &Probe| {
+            let mut asked = uses(&to.ask.need).into_iter();
+            asked.any(|link| shown(from, link) > shown(to, link))
+        };
+        gives(one, other) || gives(other, one)
     }
 }
 
 /// The minutes saved for each link.
 type Saved = BTreeMap<LinkEnd, Worth>;
-
-/// Whether one probe gives away something the other one asks.
-fn spoils(one: &Probe, other: &Probe) -> bool {
-    let gives = |from: &Probe, to: &Probe| {
-        let asked: Vec<&LinkEnd> = uses(&to.ask.need);
-        let mut given = from.ask.gives.iter();
-        given.any(|(link, _)| asked.contains(&link) && !to.ask.gives.contains_key(link))
-    };
-    gives(one, other) || gives(other, one)
-}
 
 fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
