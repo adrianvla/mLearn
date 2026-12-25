@@ -1,0 +1,94 @@
+{
+  "sources": [
+    {
+      "file": "gsd-train.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-train.conllu",
+      "keep": "whole",
+      "use": "building",
+      "license": "CC BY-SA 4.0",
+      "attribution": "Universal Dependencies, German GSD, release 2.19",
+      "byteLength": 19637803,
+      "sha256": "6cb1b600029292fb7bf60531a1d6d7824544791d732c0f7abae8102a2ac337bf"
+    },
+    {
+      "file": "gsd-dev.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-dev.conllu",
+      "keep": "whole",
+      "use": "building",
+      "license": "CC BY-SA 4.0",
+      "attribution": "Universal Dependencies, German GSD, release 2.19",
+      "byteLength": 904919,
+      "sha256": "01e8e674973592747ffe9a8c77fcf9d2f5936a8484e731ad4f76254318a8952c"
+    },
+    {
+      "file": "gsd-test.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-test.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "CC BY-SA 4.0",
+      "attribution": "Universal Dependencies, German GSD, release 2.19",
+      "byteLength": 1206749,
+      "sha256": "595070aa50b706a91dc66f17c296f7a9a25cbc75269f177c27680fb1c21528ab"
+    },
+    {
+      "file": "hdt-dev.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-HDT/05a0498382b509747f9f5385cad627ee02837433/de_hdt-ud-dev.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "Annotation CC BY-SA 4.0, text for academic use",
+      "attribution": "Universal Dependencies, German HDT, release 2.19; text from heise.de",
+      "byteLength": 24548547,
+      "sha256": "4f5572e341b2333d069643215247c767a75dbbbe6977efa95091ac459e9a7231"
+    },
+    {
+      "file": "hdt-test.conllu",
+      "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-HDT/05a0498382b509747f9f5385cad627ee02837433/de_hdt-ud-test.conllu",
+      "keep": "whole",
+      "use": "measuring only",
+      "license": "Annotation CC BY-SA 4.0, text for academic use",
+      "attribution": "Universal Dependencies, German HDT, release 2.19; text from heise.de",
+      "byteLength": 24939130,
+      "sha256": "ebfc12668fdd968cc470169443216417364b1111abf6a79f2ba36df5a9976ada"
+    },
+    {
+      "file": "subtitle-frequency.txt",
+      "url": "https://raw.githubusercontent.com/hermitdave/FrequencyWords/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/de/de_full.txt",
+      "keep": "whole",
+      "use": "building",
+      "license": "CC BY-SA 4.0",
+      "attribution": "FrequencyWords by Hermit Dave, from OpenSubtitles 2018 (opensubtitles.org, OPUS)",
+      "byteLength": 17479451,
+      "sha256": "a5fc13f4efaaf70fd9226d11295fd3cd4c2264852ee1fad22c0abaf64acec8dc"
+    },
+    {
+      "file": "dewiktionary-german.jsonl.gz",
+      "url": "https://kaikki.org/dewiktionary/raw-wiktextract-data.jsonl.gz",
+      "etag": "\"6b24b28d-12b115fe\"",
+      "keep": "german-lines",
+      "use": "building",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "German Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 1028327,
+        "sha256": "0616f489a22ad529375119c3253787c92ee56b2bb09676e8afefd0916b75b3c9"
+      },
+      "byteLength": 313595390,
+      "sha256": "509e57bd4a92ae2ff7723634bb38d988d3ca86f7d490495b9ffe241aed27a474"
+    },
+    {
+      "file": "enwiktionary-german.jsonl.gz",
+      "url": "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz",
+      "etag": "\"6ae50298-b7baddb2\"",
+      "keep": "german-lines",
+      "use": "building",
+      "license": "CC BY-SA 4.0 and GFDL",
+      "attribution": "English Wiktionary, extracted by Wiktextract (kaikki.org, Tatu Ylonen)",
+      "kept": {
+        "lines": 371793,
+        "sha256": "308124579326ba058aa93406ede36162e422e2985710d00def89eb10b517eca6"
+      },
+      "byteLength": 3082476978,
+      "sha256": "5ff2c072f8099f2d2ce484bd6957bf179f046d2ad37bc36555edf8bb84cb5291"
+    }
+  ]
+}
