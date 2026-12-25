@@ -962,6 +962,29 @@ test('a Double Page spread at Fit Height fits beside the Vocabulary panel with i
   await page.screenshot({ path: testInfo.outputPath('reader-double-page-dark-1280.png') });
 });
 
+test('an odd last page in Double Page stands alone and whole, on a wide and a narrow screen @reader', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await start(page, false, null, false, false, darkQuartz());
+  await page.getByRole('combobox', { name: /^Page layout:/ }).click();
+  await page.getByRole('option', { name: 'Double Page', exact: true }).click();
+  await expect(page.getByRole('img', { name: /^Page [12]$/ })).toHaveCount(2);
+  await page.getByTestId('reader-page-rail').getByRole('button', { name: /^Page 3(,|$)/ }).click();
+  await expect(page.getByTestId('reader-position')).toHaveText('3/3');
+  const last = page.getByRole('img', { name: 'Page 3', exact: true });
+  for (const [width, height] of [[1280, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole('img', { name: /^Page \d+$/ })).toHaveCount(1);
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const area = (await page.getByTestId('reader-canvas').boundingBox())!;
+    const box = (await last.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(area.x - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width + 1);
+    expect(box.y).toBeGreaterThanOrEqual(area.y - 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(area.y + area.height + 1);
+    await page.screenshot({ path: testInfo.outputPath(`reader-odd-last-page-dark-${width}.png`) });
+  }
+});
+
 for (const width of [1280, 390]) {
 test(`recognition that isn't available here is reported in the status strip with its setup route at ${width}px @reader @ocr`, async ({ page }) => {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
