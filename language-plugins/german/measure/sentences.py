@@ -3,17 +3,36 @@
 Usage: python3 -I language-plugins/german/measure/sentences.py NAME FILE.jsonl...
 
 An entry is right if the package puts the expected word at exactly the expected places. It must name
-every reading the sentence allows, the likeliest first, and no other word.
+every reading the sentence allows and no other word, and each reading needs a word of its own: the two
+verbs *umfahren* are two answers. Where the marks of two such words cannot be compared here, the entry
+is counted apart and somebody has to look at it.
 """
 from collections import Counter, defaultdict
+from itertools import permutations
 from pathlib import Path
+from typing import NamedTuple
 import json
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host  # noqa: E402
 
-ARTICLES = {"der": "masculine", "die": "feminine", "das": "neuter"}
+GENDERS = {"der", "die", "das"}
+BY_HAND = "right word, its mark is to be compared by hand"
+# Dictionaries draw these borders differently. All other classes are kept apart.
+SAME_CLASS = [
+    {"noun", "name"},
+    {"adjective", "adverb"},
+    {"adverb", "particle", "interjection"},
+    {"number", "adjective", "pronoun"},
+]
+
+
+class Answer(NamedTuple):
+    basic: str
+    word_class: str
+    gender: str = ""
+    mark: str = ""
 
 
 def places(text: str, entry: dict) -> list[tuple[int, int]]:
@@ -29,30 +48,68 @@ def places(text: str, entry: dict) -> list[tuple[int, int]]:
     return sorted(out)
 
 
-def given(found: host.Found) -> list[tuple[str, str]]:
-    """What the package named here: each basic form with the gender of a noun."""
+def given(found: host.Found) -> list[Answer]:
+    """What the package named here, the likeliest first."""
     out = []
     for name in found.names:
         kind, *parts = name.split(":", 1)[1].split("/")
         if kind != "word":
-            out.append((" ".join(parts), ""))
-    for basic, word_class, mark in found.words():
-        gender = mark.split("/")[0]
-        out.append((basic, gender if word_class == "noun" and gender in ARTICLES else ""))
+            out.append(Answer(" ".join(parts), kind))
+    for basic, word_class, rest in found.words():
+        gender, _, mark = rest.partition("/")
+        if gender in GENDERS:
+            out.append(Answer(basic, word_class, gender, mark))
+        else:
+            out.append(Answer(basic, word_class, mark=rest))
     return out
 
 
-def fits(reading: dict, answer: tuple[str, str]) -> bool:
-    basic, gender = answer
+def fits(reading: dict, answer: Answer) -> bool:
+    if answer.basic in reading.get("also", []):
+        return True
+    kind, word_class = reading["kind"], answer.word_class
+    same_class = kind == word_class or any({kind, word_class} <= group for group in SAME_CLASS)
     wanted = reading.get("gender")
-    allowed = {reading["basic"], *reading.get("also", [])}
-    return basic in allowed and (not wanted or not gender or wanted == gender)
+    if answer.basic != reading["basic"] or not same_class:
+        return False
+    if wanted and answer.gender and wanted != answer.gender:
+        return False
+    return not comparable(reading, answer) or reading["mark"] == answer.mark
+
+
+def comparable(reading: dict, answer: Answer) -> bool:
+    mark = reading.get("mark", "")
+    if not mark or not answer.mark or mark.startswith("=") or answer.mark.startswith("="):
+        return False
+    return reading["kind"] in ("verb", "noun")
+
+
+def different_words(readings: list[dict]) -> list[dict]:
+    """Two meanings of one word are one answer."""
+    meanings = [r for r in readings if r.get("mark", "").startswith("sense")]
+    words = [r for r in readings if r not in meanings]
+    return words + [{**r, "mark": ""} for r in meanings[:1]]
+
+
+def pairs(readings: list[dict], answers: list[Answer]) -> list[tuple[dict, Answer]]:
+    """The most readings that can each have an answer of their own."""
+    best: list[tuple[dict, Answer]] = []
+    for order in permutations(readings):
+        free, chosen = list(answers), []
+        for reading in order:
+            answer = next((a for a in free if fits(reading, a)), None)
+            if answer:
+                free.remove(answer)
+                chosen.append((reading, answer))
+        if len(chosen) > len(best):
+            best = chosen
+    return best
 
 
 def judge(entry: dict, text: str, found: list[host.Found]) -> tuple[str, list]:
     """One word for how the entry went, and what the package said."""
     wanted = places(text, entry)
-    readings = entry["readings"]
+    readings = different_words(entry["readings"])
     is_rule = readings[0]["kind"] in ("rule", "expression")
     here = [one for one in found if sorted(one.places) == wanted]
     if is_rule:
@@ -70,19 +127,20 @@ def judge(entry: dict, text: str, found: list[host.Found]) -> tuple[str, list]:
         return ("right" if split in allowed else "split wrongly"), split
     if not answers:
         return "not found", [name for one in found if set(one.places) & set(wanted) for name in one.names]
-    named = [any(fits(reading, answer) for answer in answers) for reading in readings]
     if is_rule:
-        return ("right" if named[0] else "another word"), answers
-    first = next((reading for reading in readings if fits(reading, answers[0])), None)
-    extra = [a for a in answers if not any(fits(reading, a) for reading in readings)]
-    if not any(named):
+        allowed = {readings[0]["basic"], *readings[0].get("also", [])}
+        return ("right" if any(a.basic in allowed for a in answers) else "another word"), answers
+    matched = pairs(readings, answers)
+    if not matched:
         return "another word", answers
-    if not all(named):
-        return "a reading is missing", answers
-    if first is None:
+    if not any(fits(reading, answers[0]) for reading in readings):
         return "right one is not first", answers
-    if extra:
+    if len(matched) < len(readings):
+        return "a reading is missing", answers
+    if len(answers) > len(matched):
         return "doubt that the sentence does not have", answers
+    if any(r.get("mark") and a.mark and not comparable(r, a) for r, a in matched) and len(matched) == 1:
+        return BY_HAND, answers
     return "right", answers
 
 
@@ -96,8 +154,8 @@ def main(name: str, files: list[Path]) -> None:
         for entry, (verdict, answers) in zip(row["expect"], judged):
             verdicts[row["line"]][verdict] += 1
             if verdict != "right":
-                details.append([row["id"], row["line"], row["text"], entry["pieces"], verdict,
-                                [reading["basic"] for reading in entry["readings"]], answers])
+                expected = [[r["basic"], r["kind"], r.get("gender"), r.get("mark")] for r in entry["readings"]]
+                details.append([row["id"], row["line"], row["text"], entry["pieces"], verdict, expected, answers])
         whole[row["line"], all(verdict == "right" for verdict, _ in judged)] += 1
     report = {"refused": errors, "lines": {}, "details": details}
     for line, counts in sorted(verdicts.items()):
