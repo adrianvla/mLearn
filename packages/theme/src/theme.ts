@@ -311,7 +311,9 @@ function surfaceRoles(theme: BaseTheme) {
     meaning: { background: theme.media.explanation.meaning.fill, border: theme.media.explanation.meaning.ink, radius: theme.radius },
     grammar: { background: theme.media.explanation.grammar.fill, border: theme.media.explanation.grammar.ink, radius: theme.radius },
     /** The same media material for small floating chrome: tooltips, popovers, counters, status chips. */
-    popover: { ...media, background: theme.media.chrome, radius: theme.radius / 2, shadow: floating,
+    popover: { ...media, background: theme.media.chrome,
+      // Dense: a sentence with its Retry stands here over any film, a white one included.
+      webBackground: theme.media.denseTranslucentPanel, radius: theme.radius / 2, shadow: floating,
       hover: { background: theme.media.hoverChrome } },
     /** Behind video and page images. */
     stage: { background: theme.media.background },
