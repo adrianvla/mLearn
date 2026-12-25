@@ -1085,6 +1085,8 @@ try {
   }
   console.log('Real Tauri IPC, signed packages, playback/seek, contextual Inspector, shared claims, exact source restart and missing-source recovery passed.');
 } catch (error) {
+  // Printed first: when the window no longer answers, the clean-up below fails too and would hide it.
+  console.error(error);
   if (session) {
     await screenshot('failure').catch(() => {});
     const body = await script('return document.body.innerText').catch(() => 'No DOM available');
