@@ -33,7 +33,10 @@ of its own. When a form needs a word and a rule, such as *den Tisch*, both are n
 `de:word/<lemma>/<class>[/<mark>]`. The mark is what tells two words of one spelling apart: the gender of
 a noun (`de:word/See/noun/der`), `sep` or `insep` of a verb with a prefix
 (`de:word/umfahren/verb/sep`). If words are still the same, the plural is added to each of them
-(`de:word/Bank/noun/die/Bänke`). Never a number, because the order of a dictionary changes. Rules are
+(`de:word/Bank/noun/die/Bänke`). If the plural is the same too, or the class has no such mark, an equals
+sign and the first English meaning are added to each instead (`de:word/Gericht/noun/das/=court` and
+`/=dish`). This is only for words that a dictionary lists apart because of their origin, never for two
+meanings of one word. Never a number, because the order of a dictionary changes. Rules are
 `de:rule/<name>`, fixed expressions `de:expression/<words>`.
 
 A noun or verb with a prefix always has its mark, so a second word of the same spelling that is found
