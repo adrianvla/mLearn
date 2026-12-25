@@ -6,7 +6,9 @@ rust-version.workspace = true
 license-file = "../../LICENSE"
 
 [dependencies]
+libm = "0.2"
 mlearn-core = { path = "../core" }
 serde.workspace = true
-serde_json.workspace = true
-thiserror.workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["raw_value"] }

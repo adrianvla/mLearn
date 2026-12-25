@@ -3,6 +3,23 @@
 //!
 //! The library knows links, kinds of links, needs, help and starting strengths. All of them
 //! are named by the language package; nothing here looks inside a name.
+mod asked;
+mod brain;
+mod choose;
+mod curve;
+mod effort;
+mod evidence;
 mod given;
+mod habits;
+mod index;
+mod learning;
+mod math;
+mod pause;
+mod state;
+mod trouble;
 
+pub use brain::{Brain, Chance, Why};
+pub use choose::{Choice, NOTHING, RULE};
 pub use given::{Ability, Ask, Goal, Map, Pair, Probe, Route, Setting};
+pub use learning::{Habit, Learning, Trait};
+pub use trouble::{Cause, MixUp, Trouble};
