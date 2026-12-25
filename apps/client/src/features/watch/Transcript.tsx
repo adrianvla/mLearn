@@ -28,7 +28,7 @@ export function cueTime(milliseconds: number) {
 
 /** Bounded source navigation. Cue text/timestamps are never rewritten for display. */
 export function Transcript({ client, source, open, onOpenChange, onSeek, analysis, onAnalysis, onInspect, hovered,
-  vocabulary, onVocabularyChange, floatingControls, menuRef, moreActions = [], children }: PropsWithChildren<{
+  vocabulary, onVocabularyChange, onFailing, onRetry, floatingControls, menuRef, moreActions = [], children }: PropsWithChildren<{
   client: RuntimeClient;
   source: SourceRecord;
   open: boolean;
@@ -40,6 +40,10 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
   hovered: ReadonlySet<string>;
   vocabulary: boolean;
   onVocabularyChange: (vocabulary: boolean) => void;
+  /** Whether this sidebar reports a failure: it then speaks for the video too, whose own notice would repeat it. */
+  onFailing: (failing: boolean) => void;
+  /** Repeats what failed beside this sidebar; its Retry is the only one shown. */
+  onRetry: () => void;
   floatingControls?: (focusTarget: () => View | null) => ReactNode;
   /** The player's one menu also carries the source's other actions. */
   menuRef?: RefObject<View | null>;
@@ -185,20 +189,21 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
     onOpenChange(false);
     router.push({ pathname: '../review', params: { sessionId } });
   });
+  // One outage fails both reads. Vocabulary needs only the analysis; in Transcript the missing lines come first.
+  const sourceError = vocabulary ? analysisError : error ?? (pending ? null : analysisError);
+  const failing = open && !!(sourceError ?? dictionaryError);
+  useEffect(() => { onFailing(failing); return () => onFailing(false); }, [failing, onFailing]);
   const sourceFeedback = <>
     {pending ? <Text accessibilityLiveRegion="polite">Loading transcript…</Text> : null}
     {analysisPending ? <Text accessibilityLiveRegion="polite">Analyzing transcript…</Text> : null}
-    {error ? <FailureNotice message={error.message} detail={error.detail}>
-      <Button label="Retry" accessibilityLabel="Retry transcript" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
-    {analysisError ? <FailureNotice message={analysisError.message} detail={analysisError.detail}>
-      <Button label="Retry" accessibilityLabel="Retry transcript analysis" onPress={() => void refreshAnalysis().catch((cause: unknown) =>
-        setAnalysisError(failure(cause, 'Words in this transcript couldn’t be analyzed.')))} /></FailureNotice> : null}
+    {sourceError ? <FailureNotice message={sourceError.message} detail={sourceError.detail}>
+      <Button label="Retry" accessibilityLabel="Retry transcript" onPress={() => { onRetry(); setReload(value => value + 1); }} /></FailureNotice> : null}
     {!pending && !error && page?.cues.length === 0 ? <Text>No matching lines</Text> : null}
   </>;
   const dictionaryFeedback = <>
     {dictionaryPending ? <Text variant="caption" accessibilityLiveRegion="polite">Loading dictionary entries…</Text> : null}
-    {dictionaryError ? <FailureNotice message={dictionaryError.message} detail={dictionaryError.detail}>
-      <Button label="Retry" accessibilityLabel="Retry source dictionary" size="compact" onPress={meanings.retry} /></FailureNotice> : null}
+    {dictionaryError && !sourceError ? <FailureNotice message={dictionaryError.message} detail={dictionaryError.detail}>
+      <Button label="Retry" accessibilityLabel="Retry source dictionary" size="compact" onPress={() => { onRetry(); meanings.retry(); }} /></FailureNotice> : null}
     {dictionaryItems.map(item => item.state === 'unavailable'
       ? <Text key={item.targetId} variant="caption">{item.message}</Text> : null)}
   </>;
@@ -228,7 +233,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
       ...moreActions,
     ]} />
     <Dialog open={open} onOpenChange={onOpenChange} title={vocabulary ? 'Vocabulary' : 'Transcript'} presentation="sidebar" modal={false}
-    description={vocabulary ? dictionaryPending ? 'Loading words…'
+    description={vocabulary && prepared && !sourceError ? dictionaryPending ? 'Loading words…'
       : dictionaryError ? 'Words unavailable' : `${resolvedCandidates.length} ${resolvedCandidates.length === 1 ? 'word' : 'words'}`
       : undefined}
     floatingControls={floatingControls}
@@ -260,10 +265,10 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
         annotations={prepared?.annotations ?? []} onInspect={(token, anchor) => void inspect(cue, token, anchor)} />
     </View>) : null}
     {!vocabulary ? dictionaryFeedback : null}
-    {!vocabulary ? <SourceCapture client={client} source={source} onChanged={() => setCaptureRefresh(value => value + 1)} /> : null}
+    {!vocabulary && !sourceError ? <SourceCapture client={client} source={source} onChanged={() => setCaptureRefresh(value => value + 1)} /> : null}
     {resolvedCandidates.length || vocabulary ? <CaptureList client={client} candidates={resolvedCandidates} refreshKey={captureRefresh}
-      presentation={vocabulary ? 'cards' : 'rows'} header={vocabulary ? vocabularyControls : undefined}
-      onInspect={vocabulary ? (candidate, anchor) => {
+      header={vocabulary ? vocabularyControls : undefined}
+      onInspect={(candidate, anchor) => {
         const locator = candidate.content.source?.locator;
         if (locator?.kind !== 'video') return;
         const analyzed = prepared?.cues.find(cue => cue.cue.index === locator.cueIndex);
@@ -272,7 +277,7 @@ export function Transcript({ client, source, open, onOpenChange, onSeek, analysi
           if (visibleWords.current.has(candidate.key)) anchor.restoreFocus();
           else trigger.current?.focus();
         } });
-      } : undefined}
+      }}
       onLocate={vocabulary ? candidate => {
         const locator = candidate.content.source?.locator;
         if (locator?.kind === 'video' && locator.cueIndex !== null) void seek(locator.cueIndex);

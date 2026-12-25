@@ -1028,6 +1028,11 @@ consume the source workspace; ordinary desktop headers remain stationary.
 Watch retains the approved black top rail with Home alone in it; Home's tooltip
 names the source, and the picture starts directly under the rail. Live word
 cards stand in one 300px column.
+A change of speed or offset that was not saved is said once with its Retry:
+under the synchronization capsule, in the free middle of the bar, or where the
+bar has no room, over the film above the subtitle. The bar and the subtitle
+never move for it. While an open sidebar reports a failure, the film's own
+notice is silent and the sidebar's Retry repeats both.
 Resting cards own their backing. The edited hovered image and reference CSS
 reveal the enclosing material and leading dismissal only on hover; keyboard
 focus must reveal the same controls, and touch keeps dismissal reachable.

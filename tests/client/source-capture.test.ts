@@ -426,7 +426,7 @@ test('CaptureList retries uncertain writes with their prepared identities, separ
           function SourceTranscript() {
             const [vocabulary, setVocabulary] = React.useState(mode === 'dictionary');
             // WatchScreen owns hovered words; this harness records none, so "Hovered words" empties the view.
-            return <Transcript client={client} source={source} vocabulary={vocabulary} onVocabularyChange={setVocabulary} hovered={new Set()}
+            return <Transcript client={client} source={source} vocabulary={vocabulary} onVocabularyChange={setVocabulary} onFailing={() => {}} onRetry={() => {}} hovered={new Set()}
             open={true} onOpenChange={() => {}} onSeek={() => {}} analysis={analysis}
             onAnalysis={() => {}} onInspect={inspection => {
               window.sourceInspection = inspection;

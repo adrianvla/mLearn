@@ -176,6 +176,7 @@ function WatchWorkspace() {
     const [offsetError, setOffsetError] = useState<string | null>(null);
     const [settingFailure, setSettingFailure] = useState<SettingFailure | null>(null);
     const [settingNoticeHeight, setSettingNoticeHeight] = useState(0);
+    const [sidebarFailing, setSidebarFailing] = useState(false);
     const [subtitleError, setSubtitleError] = useState<Failure | null>(null);
     // Null until read: an unread list must not be mistaken for a missing package.
     const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
@@ -833,6 +834,7 @@ function WatchWorkspace() {
                         } },
                       ]} key={`${id}:${window.source.subtitleRevision}`} client={host.client}
                         source={window.source} open={transcriptOpen} vocabulary={vocabulary} onVocabularyChange={setVocabulary}
+                        onFailing={setSidebarFailing} onRetry={retryMoment}
                         floatingControls={sidebarInset > 0 && synchronizationOpen && window.source.subtitleRevision ? focusTarget => <View
                           style={styles.sidebarSynchronization(overlayTop)}>{renderSynchronizationControls(focusTarget)}{capsuleNotice}</View> : undefined}
                         analysis={transcriptBatch} onAnalysis={setTranscriptBatch} onInspect={inspect} hovered={hovered}
@@ -939,7 +941,7 @@ function WatchWorkspace() {
     // One outage fails every read and save of the moment at once: the first failure speaks for all of them, its Retry
     // repeats them all, and it floats with the playback status so the picture and subtitle never move.
     const readError = momentError ?? (analysisNotice ? null : analysisError);
-    const momentFailure = settingFailure?.change ? null : readError ?? saveError;
+    const momentFailure = settingFailure?.change || sidebarFailing ? null : readError ?? saveError;
     // On touch screens the way back leads the player's capsule, and a strip without anything in it takes no height.
     const homeInStrip = !(capsule && window && host.available);
     const stripUsed = homeInStrip || !web || opening || updating || !!returnedSelection

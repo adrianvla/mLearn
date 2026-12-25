@@ -36,7 +36,7 @@ export function SourceCapture({ client, source, onChanged }: {
     const controller = new AbortController();
     operation.current = controller;
     setPending(true); setError(null); setRetry(false);
-    setMessage('Capturing eligible words from the entire source…');
+    setMessage('Saving the words of the whole video…');
     const active = () => current.current === identity && operation.current === controller;
     try {
       if (failures.current.length) {
@@ -46,7 +46,7 @@ export function SourceCapture({ client, source, onChanged }: {
         setSaved(value => value + results.filter(result => result.state === 'saved').length);
         failures.current = commands.filter(command => results.some(result => result.commandId === command.commandId && result.state === 'failed'));
         if (failures.current.length) {
-          setError({ message: 'Some words couldn’t be captured.', detail: results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
+          setError({ message: 'Some words weren’t saved.', detail: results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
           setRetry(true); return;
         }
       }
@@ -57,19 +57,19 @@ export function SourceCapture({ client, source, onChanged }: {
         cursor.current = page.next;
         failures.current = page.failed;
         if (page.failed.length) {
-          setError({ message: 'Some words couldn’t be captured.', detail: page.results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
+          setError({ message: 'Some words weren’t saved.', detail: page.results.filter(result => result.state === 'failed').map(result => result.message).join('\n') });
           setRetry(true); return;
         }
         if (page.done) {
           cursor.current = null;
-          setMessage('Source capture complete. Existing and excluded words were retained.');
+          setMessage('Every word of the video was checked.');
           return;
         }
       }
-      if (active()) { setMessage('Source capture stopped. Saved Material is retained.'); setRetry(true); }
+      if (active()) { setMessage('Stopped.'); setRetry(true); }
     } catch (cause) {
       if (active()) {
-        setError(failure(cause, 'Source capture stopped before it finished.'));
+        setError(failure(cause, 'The words of this video weren’t all saved.'));
         setRetry(true);
       }
     } finally {
@@ -78,10 +78,10 @@ export function SourceCapture({ client, source, onChanged }: {
   }
   return <View>
     <Row>
-      <Button label={retry ? 'Resume source capture' : 'Capture all eligible words in source'}
+      <Button label={retry ? 'Continue saving' : 'Save whole video for review'}
         variant="secondary" size="compact" busy={pending} disabled={!source.subtitleRevision}
         onPress={() => void run()} />
-      {pending ? <Button label="Stop source capture" variant="quiet" size="compact"
+      {pending ? <Button label="Stop" accessibilityLabel="Stop saving the video" variant="quiet" size="compact"
         onPress={() => operation.current?.abort()} /> : null}
     </Row>
     {message ? <Text variant="caption" accessibilityLiveRegion="polite">{message} Saved: {saved}.</Text> : null}
