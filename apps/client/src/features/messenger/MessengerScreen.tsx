@@ -70,9 +70,11 @@ const conversationSubtitle = (value: Conversation) => `${value.purpose.trim() ||
 /** What the AI provider did the last time it was asked; nothing until it was asked. */
 function Connection({ answered, wide, onCheck }: { readonly answered: boolean | null; readonly wide: boolean; readonly onCheck: () => void }) {
   const { theme } = useUnistyles();
+  // Read on every render: the hook follows a changed theme only once a value was read from it.
+  const proved = theme.feedback.success;
   if (answered === null) return null;
   return <View style={styles.connection(wide)} accessibilityLiveRegion="polite">
-    {answered ? <Icon name="check" size={16} color={theme.feedback.success} /> : null}
+    {answered ? <Icon name="check" size={16} color={proved} /> : null}
     <Text muted variant="caption" numberOfLines={1}>{answered ? 'Connected' : 'Not connected'}</Text>
     {answered ? null : <Button label={wide ? 'Check provider' : 'Check'} accessibilityLabel="Check provider" variant="link" size="compact" onPress={onCheck} />}
   </View>;
