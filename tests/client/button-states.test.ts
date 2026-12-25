@@ -42,6 +42,14 @@ const bundleButtons = () => build({
           <Button label="More" icon="more" iconOnly variant="secondary" size="compact" onPress={() => {}} />
         </InteractionStateOverride>));
       };
+      window.renderOnPanel = (id, hovered) => {
+        window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
+        flushSync(() => root.render(<div style={{ background: window.__theme.media.panel, padding: 16 }}>
+          <InteractionStateOverride state={hovered ? { hovered: true } : null}>
+            <Button label="Retry" variant="media" size="compact" onPress={() => {}} />
+          </InteractionStateOverride>
+        </div>));
+      };
       window.renderChoices = (id, hovered) => {
         window.__theme = resolveTheme(builtInThemes.find(theme => theme.id === id));
         flushSync(() => root.render(<div id="pane" style={{ background: window.__theme.colors.background, width: 360, padding: 8 }}>
@@ -176,5 +184,26 @@ test('a hovered pointer button never paints the hit padding above and below its 
       }));
       assert.equal(edges.filter(edge => edge.padded).length, 3, id);
       for (const edge of edges) assert.equal(edge.color, 'rgba(0, 0, 0, 0)', `${id} ${edge.name}`);
+    }
+  }));
+
+test('a button on the dark panel is painted lighter under the pointer, also where a blurred layer covers its fill', { timeout: 60_000 }, () =>
+  withButtons(1280, async page => {
+    const painted = async (id: string, hovered: boolean) => {
+      await page.evaluate(`renderOnPanel(${JSON.stringify(id)}, ${hovered})`);
+      const source = (await page.getByRole('button', { name: 'Retry', exact: true }).screenshot()).toString('base64');
+      return page.evaluate(async data => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(6, Math.round(image.height / 2), 1, 1).data[0];
+      }, source);
+    };
+    for (const id of ['mlearn.dark-quartz', 'mlearn.quartz']) {
+      const [rest, hovered] = [await painted(id, false), await painted(id, true)];
+      assert.ok(hovered - rest >= 14, `${id}: the fill goes from ${rest} to ${hovered} of 255`);
     }
   }));

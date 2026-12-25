@@ -83,7 +83,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       disabled={blocked}
       style={[styles.root(variant, size, tone, selected, iconOnly, touchLayout, surface, resolvedIconPosition),
         joined && styles.joined(joined), items && styles.outdent, styles.interaction(variant, tone, surface, iconOnly, selected, extendsHit(variant, size, touchLayout), hovered, held, focused, blocked)]}>
-      {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop} /> : null}
+      {layersBackdrop(variant, size, tone, iconOnly, touchLayout) ? <BackdropLayer style={styles.backdrop(hovered || held)} /> : null}
       {checked && !items ? <Icon name="check" size={iconSize} color={foreground} /> : null}
       {leading}
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}

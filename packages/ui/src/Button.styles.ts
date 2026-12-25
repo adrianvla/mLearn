@@ -140,7 +140,9 @@ export default StyleSheet.create(theme => ({
   }),
   // The same surface as the button's own; it covers the button's outline, so it draws that too.
   // Behind the icon too: an SVG is not positioned, so a positioned layer would otherwise be painted over it.
-  backdrop: { position: 'absolute', zIndex: -1, top: 0, bottom: 0, left: 0, right: 0, ...roleSurface(theme, 'popover', { flat: true, fill: 'dense' }), ...shape(theme, 'control') },
+  // It covers the button's own fill, so it takes the hover fill too.
+  backdrop: (hovered: boolean) => ({ position: 'absolute', zIndex: -1, top: 0, bottom: 0, left: 0, right: 0,
+    ...roleSurface(theme, 'popover', { flat: true, fill: 'dense', state: hovered ? 'hover' : undefined }), ...shape(theme, 'control') }),
   // The surface reaches past the list on both sides, so the list itself starts where the text above it does.
   outdent: { marginHorizontal: -theme.spacing.compact },
   items: { flex: 1, minWidth: 0 },
