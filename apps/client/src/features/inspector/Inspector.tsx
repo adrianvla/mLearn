@@ -16,7 +16,7 @@ import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap,
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Pronunciation, meaningLine, readable } from '../linguistic';
 import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
-import { SourceActions } from '../explanation';
+import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
 import { meaning, metItem, sound, title } from './word';
 import { Alternatives } from './Alternatives';
@@ -45,6 +45,8 @@ type InspectorProps = {
     onChanged: () => Promise<void>;
     onClose: () => void;
     onBeforeNavigate?: () => Promise<void>;
+    /** The explanation took this panel's place, beside a source that stays in use, or gave it back. */
+    onExplaining?: (explaining: boolean) => void;
     readOnlySourceReason?: string;
 };
 const knowledgeUnread = 'Knowledge couldn’t be loaded.';
@@ -59,9 +61,17 @@ export function Inspector(props: InspectorProps) {
         inspection.sourceAnchor, inspection.sourceForm, inspection.context, inspection.words,
         inspection.initialTargetId])} {...props} />;
 }
-function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, readOnlySourceReason }: InspectorProps) {
+function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason }: InspectorProps) {
     const router = useRouter();
     const host = useRuntime();
+    const explanation = useExplanation({ client, source: inspection.sourceAnchor });
+    const explaining = useRef(onExplaining);
+    explaining.current = onExplaining;
+    useEffect(() => {
+        if (!explanation.open) return;
+        explaining.current?.(true);
+        return () => explaining.current?.(false);
+    }, [explanation.open]);
     const [selectedSense, setSelectedSense] = useState<Meaning | null>(null);
     const [captureOpen, setCaptureOpen] = useState(false);
     const [captureRefresh, setCaptureRefresh] = useState(0);
@@ -329,7 +339,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             }] : []),
             ...(entry ? [{ id: 'dictionary-source', label: 'Dictionary source', current: showSource,
                 onPress: () => setShowSource(value => !value) }] : [])];
-        return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} tone="media" compact
+        return inspection.sourceAnchor ? <SourceActions client={client} source={inspection.sourceAnchor} explanation={explanation} tone="media" compact
             disabled={busy} explanationDisabledReason={readOnlySourceReason} onReturnToSource={close}
             onOpenMaterial={id => void openMaterial(id)} menuTrigger={moreTrigger} menuActions={actions} />
             : <Menu ref={moreTrigger} label="More actions" icon="more" variant="mediaSelect" disabled={busy} actions={actions} />;
@@ -346,8 +356,10 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
             if (!claimedKnown && wordLink) say(wordLink, 'known');
             else openClaims(knowledgeTrigger.current);
         }} />;
+    if (explanation.open && inspection.sourceAnchor) return <ExplanationPanel client={client} explanation={explanation}
+        source={inspection.sourceAnchor} anchor={inspection.anchor} handsOver={() => true} />;
     return (
-        <ContextPanel title={entry ? title(entry) : inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
+        <ContextPanel handsOver={explanation.isOpen} title={entry ? title(entry) : inspection.sourceForm} anchor={inspection.anchor} onClose={close} sourceContext={inspection.context} alwaysShowContext={inspection.showContext} expanded={showDetails}
             headerAction={<Button label="Inspect" variant="mediaSelect" size="compact" disabled={!entry} accessibilityHint={lookupReason}
                 accessibilityState={{ expanded: showDetails }} onPress={() => setShowDetails(value => !value)} />}
             opaque={!inspection.sourceAnchor || inspection.sourceAnchor.locator.kind === 'image'}

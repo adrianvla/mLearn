@@ -84,6 +84,9 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     const [navigationFailed, setNavigationFailed] = useState(false);
     const [cropMode, setCropMode] = useState(false);
     const [magnifier, setMagnifier] = useState(false);
+    const explaining = useRef(false);
+    /** The magnifier needs the page: the Inspector over it goes, an explanation beside it stays. */
+    const uncoverPage = () => { if (!explaining.current) setInspection(null); };
     const [highlighted, setHighlighted] = useState<SourceAnchor | null>(null);
     const [inspectionMode, setInspectionMode] = useState<InspectionMode>('modifier');
     const [annotations, setAnnotations] = useState(true);
@@ -317,7 +320,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
     // A narrow panel covers the page; a tool that acts on the page reveals it.
     const revealPage = () => { if (!wide) setPanel(null); };
     const pageTools = imageMode ? <ImagePageTools disabled={toolsDisabled}
-        magnifier={magnifier} onMagnifier={() => { setInspection(null); setCropMode(false); if (!magnifier) revealPage(); setMagnifier(!magnifier); }}
+        magnifier={magnifier} onMagnifier={() => { uncoverPage(); setCropMode(false); if (!magnifier) revealPage(); setMagnifier(!magnifier); }}
         annotations={imageReader.settings?.showOverlay ?? true}
         covers={imageReader.settings ? !imageReader.settings.showAnnotations : false}
         onCovers={() => {
@@ -401,7 +404,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                     magnifier={magnifier} inspectionMode={inspectionMode}
                     recognizing={imageReader.working} waiting={imageReader.waiting} inset={wide ? theme.spacing.medium : 0} notice={recognitionNotice} debug={developerMode} onCancelRecognition={imageReader.stop}
                     onRetry={imageReader.retry}
-                    onDismissInspection={() => setInspection(null)}
+                    onDismissInspection={uncoverPage}
                     onThumbnail={(resourceId, thumbnail) => setThumbnails(previous => previous[resourceId]?.uri === thumbnail.uri
                         ? previous : { ...previous, [resourceId]: thumbnail })}
                     onCrop={(resourceId, crop) => { setCropMode(false); void imageReader.recognize(resourceId, crop); }}
@@ -453,7 +456,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         </View>
         {touch ? <ReaderCapsule toolbar={toolbar} strip={statusStrip} /> : <ReaderStatusStrip {...statusStrip} />}
         {inspection && source && host.available ? <Inspector inspection={inspection} packageId={source.packageId} client={client}
-            onBeforeNavigate={reader.persist}
+            onBeforeNavigate={reader.persist} onExplaining={value => { explaining.current = value; }}
             onChanged={async () => {
                 if (imageMode) await imageReader.refreshKnowledge();
                 else await reader.refreshKnowledge();

@@ -142,9 +142,9 @@ test('M07 contacts, conversation, capture, stop/retry, history, offline reopen, 
     releaseLookup.resolve();
   }
   await explain.click();
-  const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
+  const explanation = page.getByRole('dialog', { name: 'AI Explanation - Children', exact: true });
   await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await explanation.getByRole('button', { name: 'Close', exact: true }).click();
+  await explanation.getByRole('button', { name: 'Close Explanation', exact: true }).click();
   await closeInspector(page);
   await expect(page).toHaveURL(new RegExp(`/reader\\?.*${book.source.id}`));
   await expect(page.getByRole('button', { name: /^Children: / }).first()).toBeVisible();

@@ -145,21 +145,22 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
     ? once(lossEvents, 'ready', { signal: AbortSignal.timeout(5000) }) : null;
   await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
   await started;
-  const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
+  const explanation = page.getByRole('dialog', { name: 'AI Explanation - Children', exact: true });
   if (lossReady) await lossReady;
   else await expect(explanation.getByRole('alert')).toBeVisible();
   const closed = nativeCore.nextProviderClose();
   if (action === 'Close pending') {
-    try { await explanation.getByRole('button', { name: 'Close', exact: true }).click(); }
+    try { await explanation.getByRole('button', { name: 'Close Explanation', exact: true }).click(); }
     finally { lossEvents.emit('released'); }
   } else if (action === 'Stop') {
+    // The lost receipt is asked for again before the explanation can be stopped.
+    await explanation.getByRole('button', { name: 'Try again', exact: true }).click();
     await explanation.getByRole('button', { name: 'Stop explanation', exact: true }).click();
   } else if (action === 'source replacement') {
-    // Use real SPA navigation. A hard page.goto destroys JavaScript without
-    // running React cleanup and is not a source transition in the native app.
-    await explanation.getByRole('button', { name: 'Provider settings', exact: true }).click();
+    // The message beside the panel stays in use: another of its words takes the panel's place.
+    await page.getByRole('button', { name: 'walked: untracked', exact: true }).click();
   } else {
-    await explanation.getByRole('button', { name: 'Close', exact: true }).click();
+    await explanation.getByRole('button', { name: 'Close Explanation', exact: true }).click();
     reopening = action === 'late reopen';
     if (action === 'reopen' || action === 'late reopen')
       await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
@@ -179,7 +180,7 @@ test(`${action} after a lost explanation ${loss} receipt cancels the same native
 }
 
 for (const action of ['Stop', 'Close'] as const) {
-test(`${action} cancels an edited question waiting for uncertain-original recovery @messenger @inspector`, async ({ page, nativeCore }) => {
+test(`${action} cancels an explanation while its lost request is recovered @messenger @inspector`, async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -214,31 +215,30 @@ test(`${action} cancels an edited question waiting for uncertain-original recove
   const inspector = page.getByTestId('inspector-panel');
   await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
   await started;
-  const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
+  const explanation = page.getByRole('dialog', { name: 'AI Explanation - Children', exact: true });
   await expect(explanation.getByRole('alert')).toBeVisible();
-  await explanation.getByRole('textbox', { name: 'Question or correction request', exact: true }).fill('Use another example.');
   nativeCore.providerMode('complete');
   const recovering = once(recoveryEvents, 'ready', { signal: AbortSignal.timeout(5000) });
-  await explanation.getByRole('button', { name: 'Ask another question', exact: true }).click();
+  await explanation.getByRole('button', { name: 'Try again', exact: true }).click();
   await recovering;
   const closed = nativeCore.nextProviderClose();
   try {
-    await explanation.getByRole('button', { name: action === 'Stop' ? 'Stop explanation' : 'Close', exact: true }).click();
+    await explanation.getByRole('button', { name: action === 'Stop' ? 'Stop explanation' : 'Close Explanation', exact: true }).click();
   } finally { recoveryEvents.emit('released'); }
   await closed;
   if (action === 'Close') await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
   await expect(explanation.getByText(/^This explanation was stopped\./)).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(2);
-  // Only this subsequent explicit action may admit the edited question.
-  await explanation.getByRole('button', { name: 'Ask another question', exact: true }).click();
+  // Only this subsequent explicit action may ask again.
+  await explanation.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect.poll(() => nativeCore.metadata().providerRequests).toBe(3);
-  // A finished explanation offers the next question again.
-  await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
+  // A finished explanation takes a question.
+  await expect(explanation.getByRole('textbox', { name: 'Question about this explanation', exact: true })).toBeVisible();
 });
 }
 
 for (const terminal of ['cancelled', 'failed'] as const) {
-test(`an edited question after ${terminal} is admitted with the new instruction @messenger @inspector`, async ({ page, nativeCore }) => {
+test(`a question after a ${terminal} and repeated explanation is admitted with its own words @messenger @inspector`, async ({ page, nativeCore }) => {
   test.setTimeout(60_000);
   await openNativeConversation(page, nativeCore);
   const composer = page.getByRole('textbox', { name: 'Message', exact: true });
@@ -252,7 +252,7 @@ test(`an edited question after ${terminal} is admitted with the new instruction 
   const started = terminal === 'cancelled' ? nativeCore.nextProviderStart() : null;
   await page.getByTestId('inspector-panel').getByRole('button', { name: 'Explain', exact: true }).click();
   if (started) await started;
-  const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
+  const explanation = page.getByRole('dialog', { name: 'AI Explanation - Children', exact: true });
   if (terminal === 'cancelled') {
     const closed = nativeCore.nextProviderClose();
     await explanation.getByRole('button', { name: 'Stop explanation', exact: true }).click();
@@ -260,25 +260,27 @@ test(`an edited question after ${terminal} is admitted with the new instruction 
   }
   await expect(explanation.getByText(terminal === 'cancelled' ? /^This explanation was stopped\./ : /^This explanation didn’t finish\./)).toBeVisible();
   nativeCore.providerMode('complete');
+  await explanation.getByRole('button', { name: 'Try again', exact: true }).click();
   const question = 'Explain why this form is plural.';
-  await explanation.getByRole('textbox', { name: 'Question or correction request', exact: true }).fill(question);
+  const field = explanation.getByRole('textbox', { name: 'Question about this explanation', exact: true });
+  await field.fill(question);
   const admitted = page.waitForResponse(response => {
     if (response.url() !== `${nativeCore.url}/invoke` || response.request().method() !== 'POST') return false;
     const payload = response.request().postDataJSON();
     return typeof payload.args?.request === 'string'
       && ['explain', 'retry_generation'].includes(JSON.parse(payload.args.request).command?.action);
   });
-  await explanation.getByRole('button', { name: 'Ask another question', exact: true }).click();
+  await field.press('Enter');
   const value = JSON.parse((await (await admitted).json()).value);
   expect(value).toMatchObject({ type: 'conversation', result: { kind: 'generation' } });
-  await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
+  await expect(field).toBeVisible();
   const history = JSON.parse(await nativeCore.invoke('runtime_execute', {
     request: JSON.stringify({ type: 'conversation', command: { action: 'read_messages',
       conversationId: value.result.generation.conversationId, before: null, query: '' } }),
   }));
   expect(history.result.page.items.find((message: { id: string }) =>
     message.id === value.result.generation.userMessageId)?.text).toBe(question);
-  expect(nativeCore.metadata().providerRequests).toBe(3);
+  expect(nativeCore.metadata().providerRequests).toBe(4);
 });
 }
 
@@ -425,15 +427,48 @@ test('Inspector explanation admits the actual selected message and source contex
   expect(JSON.parse((await response.json()).value)).toMatchObject({
     type: 'conversation', result: { kind: 'generation', generation: { status: 'pending' } },
   });
-  const explanation = page.getByRole('dialog', { name: 'Explain selected text', exact: true });
-  await expect(explanation.getByRole('button', { name: 'Ask another question', exact: true })).toBeVisible();
+  const explanation = page.getByRole('dialog', { name: 'AI Explanation - Children', exact: true });
+  await expect(explanation.getByText('Generated on this device', { exact: true })).toBeVisible();
   await expect(explanation.getByTestId('explanation-translation')).toContainText('Children walked home.');
-  await expect(explanation.getByTestId('explanation-explanation').getByText('Children walked home.', { exact: true })).toBeVisible();
+  await expect(explanation.getByTestId('explanation-meaning').getByText('Children walked home.', { exact: true })).toBeVisible();
   expect(nativeCore.metadata().providerRequests).toBe(2);
   await info.attach('actual-explanation-source.json', {
     body: JSON.stringify(command.source, null, 2), contentType: 'application/json',
   });
   await page.screenshot({ path: info.outputPath('message-context-explanation.png') });
+});
+
+test('a whole message is explained in the same panel, which a tapped word replaces @messenger @inspector', async ({ page, nativeCore }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openNativeConversation(page, nativeCore);
+  const composer = page.getByRole('textbox', { name: 'Message', exact: true });
+  await composer.fill('Give an example with children.');
+  await composer.press('Enter');
+  const analysis = page.getByRole('button', { name: 'Show analysis', exact: true }).last();
+  await expect(analysis).toBeEnabled();
+  await analysis.click();
+  const actions = page.getByRole('button', { name: 'Message actions', exact: true }).last();
+  await actions.click();
+  const message = page.getByRole('dialog', { name: 'Message', exact: true });
+  await message.getByRole('button', { name: 'Explain', exact: true }).click();
+  const explanation = page.getByRole('dialog', { name: 'AI Explanation - Children walked home.', exact: true });
+  await expect(explanation.getByText('Generated on this device', { exact: true })).toBeVisible();
+  await expect(message).toHaveCount(0);
+  const word = page.getByRole('button', { name: 'Children: untracked', exact: true });
+  const [panel, line] = await Promise.all([page.getByTestId('explanation-panel').boundingBox(), word.boundingBox()]);
+  expect(panel!.height).toBeGreaterThan(300);
+  expect(panel!.x + panel!.width <= line!.x || line!.x + line!.width <= panel!.x
+    || panel!.y + panel!.height <= line!.y || line!.y + line!.height <= panel!.y).toBe(true);
+  await word.click({ timeout: 5_000 });
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+  await expect(explanation).toHaveCount(0);
+  await closeInspector(page);
+  await actions.click();
+  await message.getByRole('button', { name: 'Explain', exact: true }).click();
+  await explanation.getByRole('button', { name: 'Close Explanation', exact: true }).click();
+  await expect(actions).toBeFocused();
+  expect(nativeCore.metadata().providerRequests).toBe(2);
 });
 
 test('Runtime Inspector shows the saved native request inputs and response without issuing another generation @messenger @settings', async ({ page, nativeCore }, info) => {

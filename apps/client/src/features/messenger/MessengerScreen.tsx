@@ -500,6 +500,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onOpenVoiceSettings={() => router.push({ pathname: '/settings', params: { section: 'ai' } })} /> : null}
                 <MessageActions key={`${message.id}:${message.revision}`} actions={actions} message={message} conversation={chat}
                   packageVersion={messenger.analysis?.packageVersion ?? null} retryable={retryable(message)}
+                  row={() => rows.current.get(message.id) ?? null}
                   onReply={() => messenger.changeDraft(messenger.draft?.text ?? '', { id: message.id, revision: message.revision })}
                   onTrace={developerMode ? () => { setToolsOpen(true); setTraceId(message.generationId); setTraceOpenRevision(value => value + 1); } : undefined} /></View>
               {/* A failed edit, delete or retry reports under its message, never inside the metadata row. */}

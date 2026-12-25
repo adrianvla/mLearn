@@ -25,7 +25,8 @@ export function useSourceAnchor(identity: string, container: RefObject<View | nu
     function adapt(bounds: TextBounds, publish: (bounds: TextBounds) => void) {
         if (Platform.OS === 'web') publish(bounds);
         else container.current?.measureInWindow((x, y) => {
-            if (active.current === identity) publish({ ...bounds, x: x + bounds.x, y: y + bounds.y });
+            if (active.current === identity) publish({ ...bounds, x: x + bounds.x, y: y + bounds.y,
+                line: bounds.line && { ...bounds.line, x: x + bounds.line.x, y: y + bounds.line.y } });
         });
     }
     function anchor(bounds: TextBounds): TextAnchor {

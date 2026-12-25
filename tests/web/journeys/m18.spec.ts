@@ -146,7 +146,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
       return typeof payload.args?.request === 'string' && JSON.parse(payload.args.request).command?.action === 'explain';
     });
     await inspector.getByRole('button', { name: 'Explain', exact: true }).click();
-    const explanation = peer.getByRole('dialog', { name: 'Explain selected text', exact: true });
+    const explanation = peer.getByRole('dialog', { name: 'AI Explanation - cat', exact: true });
     await expect(explanation.getByText('Children walked home.', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
     const generation = JSON.parse((await (await explained).json()).value).result.generation;
     const asking = await execute(guest, { type: 'watch_together', command: { action: 'state' } });
@@ -161,7 +161,7 @@ test('M18 two learners watch together with their own copies, through pause, seek
     // The question is anchored where the guest was watching when they asked.
     expect(question.sources[0].locator.positionMs).toBeGreaterThan(0);
     expect(question.sources[0].locator.positionMs).toBeLessThanOrEqual(asking.session.playback.positionMs + 1500);
-    await explanation.getByRole('button', { name: 'Close', exact: true }).click();
+    await explanation.getByRole('button', { name: 'Close Explanation', exact: true }).click();
     await expect(explanation).toHaveCount(0);
     await closeInspector(peer);
     await expect.poll(inSync, { timeout: 15_000 }).toBe(true);

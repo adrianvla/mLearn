@@ -283,6 +283,8 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
       if (!['complete', 'hold', 'fail'].includes(value)) throw new Error('Unknown external provider fixture mode');
       mode = value;
     },
+    /** What the external provider fixture answers from now on. */
+    providerText(value) { responseText = value; },
     catalogRelease(pluginId, version) { release = { pluginId, version }; },
     pickNext(file) { nextPick = path.resolve(file); },
     releasedPicks,

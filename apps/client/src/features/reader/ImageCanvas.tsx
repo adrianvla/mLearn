@@ -232,12 +232,14 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pages, sett
                         }} onError={() => { void onImageError(identity, page.resourceId); }}
                         style={{ display: 'block', width: '100%', height: '100%', userSelect: 'none',
                             visibility: shown.uris[page.resourceId] ? 'visible' : 'hidden' }} />
-                    {settings.showOverlay && shown.natural[page.resourceId] && !cropMode && !lensActive ? page.page?.regions.filter(region => !region.readingOf).map(region => {
+                    {settings.showOverlay && shown.natural[page.resourceId] && !cropMode ? page.page?.regions.filter(region => !region.readingOf).map(region => {
                         const geometry = regionFrame(region, frame.width, frame.height);
                         if (!geometry) return null;
                         const analyzed = page.batch?.regions.find(item => item.regionId === region.id);
                         return <div key={region.id} data-ocr-region={region.id}
                             style={{ ...geometry.style, whiteSpace: 'pre', lineHeight: 1,
+                                // Out of the lens's way, but in place: an inspected word keeps its mark.
+                                visibility: lensActive ? 'hidden' : undefined,
                                 ...textStyle(region, geometry.width, geometry.height) }}>
                              {analyzed?.tokens.some(token => token.candidates.length) ? analyzed.tokens.map(token => {
                                 const selected = selection?.resourceId === page.resourceId && selection.ocrRevision === page.page?.ocrRevision

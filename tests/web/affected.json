@@ -4,7 +4,7 @@
   "apps/client/src/features/watch-together": ["@watch", "@home"],
   "apps/client/src/features/meeting": ["@watch", "@reader", "@messenger", "@knowledge"],
   "apps/client/src/features/inspector": ["@inspector"],
-  "apps/client/src/features/explanation": ["@inspector", "@messenger"],
+  "apps/client/src/features/explanation": ["@inspector", "@messenger", "@reader", "@watch"],
   "apps/client/src/features/messenger": ["@messenger"],
   "apps/client/src/features/review": ["@review", "@practice"],
   "apps/client/src/features/review-media": ["@review", "@practice"],

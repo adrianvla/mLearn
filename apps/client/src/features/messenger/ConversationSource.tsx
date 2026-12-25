@@ -83,7 +83,7 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
               packageRevision: batch.packageRevision, anchor, showContext: true,
             });
           }} />
-        <SourceActions client={client} source={original.anchor} explanationDisabledReason={readOnly} />
+        <SourceActions client={client} source={original.anchor} explanation={null} explanationDisabledReason={readOnly} />
         {original.conversation.discarded ? <Text variant="caption" muted>
           The temporary Thread was discarded. Its captured original remains available.
         </Text> : null}

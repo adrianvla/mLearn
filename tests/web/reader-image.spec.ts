@@ -1294,7 +1294,7 @@ test(`Explain without a text provider says so beside the action instead of openi
   const footer = page.getByTestId('inspector-footer');
   await footer.getByRole('button', { name: 'Explain', exact: true }).click();
   await expect(footer.getByText('Explanations need a text provider, and none is set up.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('dialog', { name: 'Explain selected text', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: /^AI Explanation/ })).toHaveCount(0);
   await expect(footer.getByRole('button', { name: /Retry/ })).toHaveCount(0);
   await footer.getByRole('button', { name: 'Set up provider', exact: true }).click();
   await expect(page).toHaveURL(/\/messenger/);

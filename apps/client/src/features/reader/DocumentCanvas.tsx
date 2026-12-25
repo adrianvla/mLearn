@@ -200,7 +200,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         activeAnchor.current = anchor;
         stopAnchor.current = anchor.subscribe?.(() => anchor.measure(bounds => { void onMeasured(identity, occurrence, 0, bounds); })) ?? null;
         void onInspect(identity, occurrence, resource, blockId, start,
-            { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height });
+            { x: anchor.x, y: anchor.y, width: anchor.width, height: anchor.height, line: anchor.line });
     }
     return <div ref={viewport} role="document" aria-label="Document text" tabIndex={0}
         onScroll={() => report(false)} onPointerUp={() => report(true)} onKeyUp={() => report(true)}

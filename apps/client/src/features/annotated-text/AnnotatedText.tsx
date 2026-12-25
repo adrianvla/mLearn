@@ -6,19 +6,24 @@ import { Text } from '@mlearn/ui/text';
 import type { CueAnalysis, OccurrenceKnowledge, AnalyzedToken } from '@mlearn/contracts';
 import { LinguisticWord, TextColoringScope } from '../linguistic';
 /** Presentation only. One native batch owns analysis and all target projections. */
-export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspectionMode, variant = 'subtitle', packageId }: {
+export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspectionMode, variant = 'subtitle', packageId, marked }: {
     analysis: (Pick<CueAnalysis, 'tokens'> & { readonly cue?: Pick<CueAnalysis['cue'], 'index'> }) | null;
     rawText: string;
     annotations: (Pick<OccurrenceKnowledge, 'tokenStart' | 'status'> & { readonly cueIndex?: number })[];
-    onInspect: (token: AnalyzedToken, anchor: TextAnchor) => void;
+    /** Without it the words are shown with their marks and colours but are no controls. */
+    onInspect?: (token: AnalyzedToken, anchor: TextAnchor) => void;
     inspectionMode?: InspectionMode;
-    variant?: 'subtitle' | 'body';
+    variant?: 'subtitle' | 'body' | 'inspectionBody';
+    /** The words of this range, in the tokens' own offsets, are filled and underlined. */
+    marked?: Pick<AnalyzedToken, 'start' | 'end'>;
     /** The analysing package, whose declared coloring these words take. */
     packageId?: string;
 }) {
     const paragraph = useRef<View>(null);
+    const tone = variant === 'body' ? 'content' : 'media';
+    const align = variant === 'subtitle' ? 'center' : 'left';
     if (!analysis)
-        return <Text variant={variant} tone={variant === 'body' ? 'content' : 'media'} align={variant === 'body' ? 'left' : 'center'}>{rawText}</Text>;
+        return <Text variant={variant} tone={tone} align={align}>{rawText}</Text>;
     const native = Platform.OS !== 'web';
     function inspect(token: AnalyzedToken, anchor: TextAnchor) {
         if (process.env.EXPO_PUBLIC_MLEARN_METRICS === '1')
@@ -31,25 +36,27 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
         });
         // Horizontal placement follows the occurrence; vertical clearance keeps
         // its entire authored cue readable, including preceding subtitle lines.
-        measure(bounds => onInspect(token, { ...bounds, measure, subscribe: anchor.subscribe, restoreFocus: anchor.restoreFocus }));
+        measure(bounds => onInspect?.(token, { ...bounds, measure, subscribe: anchor.subscribe, restoreFocus: anchor.restoreFocus }));
     }
     function segment(token: AnalyzedToken, text: string, key: string) {
+        const status = token.candidates.length ? annotations.find(a => (a.cueIndex === undefined || a.cueIndex === analysis?.cue?.index)
+            && a.tokenStart === token.start)?.status ?? 'untracked' : undefined;
         return <LinguisticWord
     key={key}
     text={text}
     presentation={text === token.text ? token.presentation : undefined}
     variant={variant}
-    activation={token.candidates.length ? {
-        inspectionMode,
-        status: annotations.find(a => (a.cueIndex === undefined || a.cueIndex === analysis?.cue?.index)
-            && a.tokenStart === token.start)?.status ?? 'untracked',
+    status={status}
+    marked={!!marked && token.start < marked.end && token.end > marked.start}
+    activation={onInspect && status !== undefined ? {
+        inspectionMode, status,
         onActivate: anchor => inspect(token, anchor),
     } : undefined} />;
     }
     if (!native)
         return <TextColoringScope packageId={packageId}><View ref={paragraph} testID="annotated-text" style={styles.paragraph}><Text
       accessible={false}
-      variant={variant} tone={variant === 'body' ? 'content' : 'media'} align={variant === 'body' ? 'left' : 'center'}>{analysis.tokens.map(token => segment(token, token.text, String(token.start)))}</Text></View></TextColoringScope>;
+      variant={variant} tone={tone} align={align}>{analysis.tokens.map(token => segment(token, token.text, String(token.start)))}</Text></View></TextColoringScope>;
     // Yoga takes a ruby view's baseline from its first text (the reading).
     // Source-box bottoms align words and punctuation, not reading baselines.
     // Explicit rows preserve authored newlines, including blank lines.
@@ -69,7 +76,7 @@ export function AnnotatedText({ analysis, rawText, annotations, onInspect, inspe
 const styles = StyleSheet.create(theme => ({
     paragraph: {
         alignSelf: 'stretch'
-    }, nativeLine: (variant: 'subtitle' | 'body') => ({
-        flexDirection: 'row', flexWrap: 'wrap', justifyContent: variant === 'body' ? 'flex-start' : 'center', alignItems: 'flex-end', minHeight: 44 * theme.textScale
+    }, nativeLine: (variant: 'subtitle' | 'body' | 'inspectionBody') => ({
+        flexDirection: 'row', flexWrap: 'wrap', justifyContent: variant === 'subtitle' ? 'center' : 'flex-start', alignItems: 'flex-end', minHeight: 44 * theme.textScale
     })
 }));

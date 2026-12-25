@@ -172,24 +172,26 @@ name: Native Messenger persists content and copies the actual generated message
 - tapOn: "Children: .*"
 - tapOn: Explain
 - extendedWaitUntil:
-    visible: streaming
+    visible: Writing…
     timeout: 15000
 - takeScreenshot: messenger-native-explanation-streaming
 - tapOn: Stop explanation
 - extendedWaitUntil:
-    visible: cancelled
+    visible: This explanation was stopped.
+    timeout: 15000
+- tapOn: Try again
+- extendedWaitUntil:
+    visible:
+      id: source-explanation-question
     timeout: 15000
 - runFlow:
     file: messenger/type-field.yaml
     env:
       FIELD: source-explanation-question
       VALUE: Why plural?
-- tapOn: Ask another question
+- tapOn: Ask
 - extendedWaitUntil:
-    visible: complete
+    visible: Generated on this device
     timeout: 15000
-- assertVisible:
-    id: source-explanation-question
-    text: Why plural?
 - takeScreenshot: messenger-native-edited-explanation
-- tapOn: Close
+- tapOn: Close Explanation

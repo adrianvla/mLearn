@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Conversation, ConversationGeneration, ConversationMessage } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
@@ -12,7 +12,8 @@ import { messageAnchor } from './messageFlow';
 import { messageStatusLabel } from './conversationPreview';
 import { ActionFeedback } from './MessengerDialogs';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
-import { SourceActions } from '../explanation';
+import type { TextAnchor } from '@mlearn/ui/inline-word';
+import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import type { Failure } from '../failure';
 
 type Actions = {
@@ -52,7 +53,9 @@ export function ReplyRecovery({ actions, message, conversation, detail }: Reply 
     ? <FailureNotice message="This reply couldn’t be generated." detail={detail}>{retry}</FailureNotice> : retry;
 }
 
-export function MessageActions({ actions, message, conversation, packageVersion, retryable, onReply, onTrace }: Reply & {
+export function MessageActions({ actions, message, conversation, packageVersion, retryable, row, onReply, onTrace }: Reply & {
+  /** The message on screen, which its explanation leaves uncovered. */
+  readonly row: () => View | null;
   readonly packageVersion: string | null; readonly retryable: boolean;
   readonly onReply: () => void; readonly onTrace?: () => void;
 }) {
@@ -78,11 +81,20 @@ export function MessageActions({ actions, message, conversation, packageVersion,
   const source = packageVersion && message.status === 'complete' && message.text
     ? messageAnchor(message, conversation.packageId, packageVersion, { start: 0, end: new TextEncoder().encode(message.text).length })
     : null;
+  const trigger = useRef<View>(null);
+  const place = useRef(row);
+  place.current = row;
+  const anchor = useMemo<TextAnchor>(() => ({ x: 0, y: 0, width: 0, height: 0,
+    measure: publish => place.current()?.measureInWindow((x, y, width, height) => publish({ x, y, width, height })),
+    restoreFocus: () => trigger.current?.focus() }), []);
+  const explanation = useExplanation({ client: actions.client, source, onOpen: () => setOpen(false) });
   return <View>
+    {explanation.open && source ? <ExplanationPanel client={actions.client} explanation={explanation} source={source} anchor={anchor} /> : null}
     <Dialog open={open} onOpenChange={value => { setOpen(value); setCopyFailed(false); setFeedback(''); }}
       title={message.role === 'user' ? 'Your message' : 'Message'}
       description={messageStatusLabel(message.status) ?? undefined}
-      trigger={<Button label="Message actions" icon="more" iconOnly variant="quiet" size="compact" recessive disabled={actions.busy} />}>
+      focusTarget={() => explanation.isOpen() ? null : trigger.current}
+      trigger={<Button ref={trigger} label="Message actions" icon="more" iconOnly variant="quiet" size="compact" recessive disabled={actions.busy} />}>
       {message.text ? <Text selectable>{message.text}</Text> : null}
       <Row>
         <Button label="Reply" variant="secondary" disabled={actions.busy || message.status === 'deleted'}
@@ -106,7 +118,7 @@ export function MessageActions({ actions, message, conversation, packageVersion,
       {message.generationId && onTrace ? <Button label="Inspect execution" variant="secondary" onPress={() => { onTrace(); setOpen(false); }} /> : null}
       {retryable ? <Button label="Retry response" disabled={actions.busy}
         onPress={() => retryResponse({ actions, message, conversation })} /> : null}
-      {source ? <SourceActions client={actions.client} source={source} />
+      {source ? <SourceActions client={actions.client} source={source} explanation={explanation} />
         : message.status === 'complete' ? <Text muted variant="caption">Analysis required</Text> : null}
       <ActionFeedback actions={actions} origin={origin} />
       {copyFailed ? <FailureNotice message="This message couldn’t be copied. Select its text above to copy it." /> : null}

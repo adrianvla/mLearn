@@ -8,7 +8,7 @@ import { useScopedTextColoring } from './textColoringContext';
 export type { LinguisticWordProps, LinguisticVariant } from './LinguisticWord.types';
 
 /** Static source remains text; only an actual activation makes it a control. */
-export function LinguisticWord({ text, presentation, variant = 'body', activation, labelled = false }: LinguisticWordProps) {
+export function LinguisticWord({ text, presentation, variant = 'body', activation, labelled = false, status, marked }: LinguisticWordProps) {
     const scale = useInlineLevelScale();
     const starCollapse = useStarCollapse();
     const coloring = useScopedTextColoring();
@@ -18,8 +18,8 @@ export function LinguisticWord({ text, presentation, variant = 'body', activatio
     // Ambiguous variants remain fully available in Inspector.
     const segments = readingSegments(text, presentation?.readings ?? [])
         .map(segment => ({ ...segment, contour: segmentContour(segment, presentation?.contours ?? []) }));
-    const content = <InlineWordContent segments={segments} variant={variant} status={activation?.status} coloring={coloring} presentation={presentation}
-        level={activation ? undefined : level} starCollapse={starCollapse} />;
+    const content = <InlineWordContent segments={segments} variant={variant} status={activation?.status ?? status} marked={marked} coloring={coloring} presentation={presentation}
+        level={activation || variant === 'inspectionBody' ? undefined : level} starCollapse={starCollapse} />;
     if (!activation) return content;
     const readings = presentation?.readings.map(reading => reading.text).join('; ');
     const shown = segments.map(segment => segment.reading?.base ?? segment.text).join('');
