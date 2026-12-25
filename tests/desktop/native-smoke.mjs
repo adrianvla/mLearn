@@ -344,20 +344,19 @@ try {
     await click('1.25×');
     await observedSourceView('A rejected preference write must show feedback without opening another dialog');
     const feedback = await script(`const error=document.querySelector('[data-testid="playback-preference-error"]');
-      const controls=document.querySelector('[data-testid="media-controls"]');
-      const r=error.getBoundingClientRect();return {text:error.textContent,besideControls:controls.contains(error),
+      const r=error.getBoundingClientRect();return {text:error.textContent,recovery:!!error.querySelector('[aria-label="Retry"]'),
         visible:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight};`);
     // The notice is a plain sentence; the storage error itself stays off screen.
     assert.ok(feedback.text.trim() && !feedback.text.includes('mlearn_test_rate_write_rejected'),
       `A rejected rate must be reported in plain words: ${feedback.text}`);
-    assert.ok(feedback.besideControls && feedback.visible, 'Rate failure must remain visible beside its initiating control');
+    assert.ok(feedback.recovery && feedback.visible, 'Rate failure must remain visible with its Retry');
     assert.equal((await native({type:'recent_sources'})).sources.find(source=>source.id===id).playbackRate, 1);
   } finally {
     preferenceDb.exec('DROP TRIGGER mlearn_test_rate_write_rejected');
     preferenceDb.close();
   }
   await observeSourceView('document.querySelector("video")?.playbackRate===1.25&&!document.querySelector(\'[data-testid="playback-preference-error"]\')');
-  await click('Playback rate: 1×');await click('1.25×');
+  await click('Retry');
   await observedSourceView('Retry must save the real preference and clear its feedback');
   await observeSourceView('document.querySelector("video")?.playbackRate===1');
   await click('Playback rate: 1.25×');await click('1×');

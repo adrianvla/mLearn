@@ -59,6 +59,18 @@ function subtitleFileFailure(error: unknown) {
     && /^(Source unavailable|Subtitle file changed)/.test(error.message);
 }
 
+type SourceChange = (client: RuntimeClient) => Promise<SourceWindow>;
+/** A change of speed, offset or source setting that was not saved, with what its Retry repeats: nothing, where no
+ * subtitle line lies in the direction asked for. */
+type SettingFailure = Failure & { readonly change: SourceChange | null; readonly reanalyze: boolean; readonly from: 'capsule' | 'settings' };
+/** Nothing was lost and a repeat finds no line either; only the message tells this refusal apart. */
+function missingLine(error: unknown): string | null {
+  const direction = error instanceof RuntimeError ? /^No (previous|next) subtitle/.exec(error.message)?.[1] : undefined;
+  return direction ? `There is no ${direction} line.` : null;
+}
+/** The player bar has room for a sentence with its Retry from this width on. */
+const roomInBar = 920;
+
 /** Going back by less is a wobble of the player; by more, the learner is looking for another scene. */
 const REPLAY_MS = { least: 300, most: 60_000 };
 
@@ -162,7 +174,8 @@ function WatchWorkspace() {
     const playbackOpener = useRef<'toolbar' | 'offset'>('toolbar');
     const [offsetDraft, setOffsetDraft] = useState('0');
     const [offsetError, setOffsetError] = useState<string | null>(null);
-    const [playbackError, setPlaybackError] = useState<Failure | null>(null);
+    const [settingFailure, setSettingFailure] = useState<SettingFailure | null>(null);
+    const [settingNoticeHeight, setSettingNoticeHeight] = useState(0);
     const [subtitleError, setSubtitleError] = useState<Failure | null>(null);
     // Null until read: an unread list must not be mistaken for a missing package.
     const [languages, setLanguages] = useState<PluginSummary[] | null>(null);
@@ -240,10 +253,11 @@ function WatchWorkspace() {
             if (active) setLanguages(snapshot.installedPlugins.filter(plugin => plugin.capabilities.includes('read')));
         }).catch((cause: unknown) => {
             // Read only to explain a failed analysis, whose own notice already offers Retry.
-            if (active && playbackOpen) setPlaybackError(failure(cause, 'Playback settings couldn’t be loaded.'));
+            if (active && playbackOpen) setSettingFailure({ ...failure(cause, 'Playback settings couldn’t be loaded.'),
+                change: client => client.sourceWindow(id, latest.current.position), reanalyze: false, from: 'settings' });
         });
         return () => { active = false; };
-    }, [host, playbackOpen, analysisError]);
+    }, [host, playbackOpen, analysisError, momentReload]);
     useFocusEffect(useCallback(() => {
         if (!host.available)
             return;
@@ -455,13 +469,14 @@ function WatchWorkspace() {
         }
         await persist();
     }
-    async function changeSource(operation: (client: RuntimeClient) => Promise<SourceWindow>, reanalyze = false) {
+    async function changeSource(change: SourceChange, reanalyze = false, from: SettingFailure['from'] = 'settings') {
         if (!host.available || busy) return;
         const owner = focused.current;
         let current = session.current;
         const ownsOperation = () => mounted.current && owner !== null && focused.current === owner && activeSource.current === id;
+        const repeated = settingFailure?.change === change;
         setBusy(true);
-        setPlaybackError(null);
+        if (!repeated) setSettingFailure(null);
         try {
             await pauseAndSave();
             if (!ownsOperation()) return;
@@ -474,18 +489,24 @@ function WatchWorkspace() {
                 session.current = current;
                 await current.ready;
                 if (!ownsOperation() || !current.isCurrent()) return;
-                const changed = await operation(host.client);
+                const changed = await change(host.client);
                 if (ownsOperation() && current.isCurrent()) {
                     setWindow(changed);
                     setBatch(null);
                     setAnalysisReload(value => value + 1);
                 }
             } else {
-                const changed = await operation(host.client);
+                const changed = await change(host.client);
                 if (ownsOperation() && current?.isCurrent()) setWindow(changed);
             }
+            if (ownsOperation() && repeated) {
+                setSettingFailure(null);
+                retryMoment();
+            }
         } catch (cause) {
-            if (ownsOperation()) setPlaybackError(failure(cause, 'This playback setting wasn’t saved.'));
+            const missing = missingLine(cause);
+            if (ownsOperation()) setSettingFailure({ ...failure(cause, missing ?? 'This playback setting wasn’t saved.'),
+                change: missing ? null : change, reanalyze, from });
         } finally {
             if (ownsOperation()) {
                 setUpdating(false);
@@ -526,9 +547,17 @@ function WatchWorkspace() {
         if (!host.available || !window || busy) return;
         const point = controller.current?.pauseAndRead();
         const command = host.client.prepareSubtitleAlignment(window.source, point?.positionMs ?? latest.current.position, direction);
-        // Capture this relative intent once. An uncertain receipt is recovered by
-        // reading the saved source, never by silently choosing the following cue.
-        void changeSource(client => client.alignSubtitleOffset(command), true);
+        // Capture this relative intent once. After an uncertain receipt a repeat reads the saved
+        // source first, and never silently chooses the following cue.
+        let sent = false;
+        void changeSource(async client => {
+            if (sent) {
+                const saved = await client.sourceWindow(id, latest.current.position);
+                if (saved.source.subtitleOffsetRevision !== command.expectedOffsetRevision) return saved;
+            }
+            sent = true;
+            return client.alignSubtitleOffset(command);
+        }, true, 'capsule');
     }
     function seekTranscript(positionMs: number) {
         const player = controller.current;
@@ -713,12 +742,20 @@ function WatchWorkspace() {
                 <Button label="Align next subtitle" icon="nextCue" iconOnly size="compact" variant="mediaSync"
                     disabled={busy} onPress={() => alignSubtitle('next')} />
             </>}>
-            {playbackError ? <><Text tone="media" variant="caption" accessibilityRole="alert">{playbackError.message}</Text>
-                <Button label="Refresh synchronization" size="compact" variant="media" disabled={busy}
-                    onPress={() => void changeSource(client => client.sourceWindow(id, latest.current.position))} /></> : null}
         </MediaOverlay>
     ) : null;
     const sourceSynchronization = sidebarInset === 0 ? renderSynchronizationControls(() => moreTrigger.current) : null;
+    // Said once, beside the control that caused it: under the capsule, in the options, in the bar's free middle, or
+    // where the bar has none, over the film above the subtitle.
+    const settingPlace = !settingFailure ? null : settingFailure.from === 'capsule' && synchronizationOpen ? 'capsule'
+        : playbackOpen ? 'options' : !settingFailure.change ? null : web && viewport.width - sidebarInset >= roomInBar ? 'bar' : 'film';
+    const repeatable = settingFailure?.change;
+    const settingNotice = settingFailure ? <FailureNotice testID="playback-preference-error" tone={settingPlace === 'options' ? 'content' : 'media'}
+        size={settingPlace === 'options' ? 'default' : 'bar'} message={settingFailure.message}>
+        {repeatable ? <Button label="Retry" size="compact" variant={settingPlace === 'options' ? 'secondary' : 'media'} disabled={busy}
+            onPress={() => void changeSource(repeatable, settingFailure.reanalyze, settingFailure.from)} /> : null}
+    </FailureNotice> : null;
+    const capsuleNotice = settingPlace === 'capsule' ? <View style={styles.feedback}>{settingNotice}</View> : null;
     const liveWordsUnavailable = sourceCovered ? 'Close the sidebar to use the live word translator.'
         : batch ? null : !subtitleRevision ? 'Add subtitles to translate words.'
         : analysisError ? 'Retry subtitle analysis to translate words.' : 'Waiting for subtitle analysis…';
@@ -749,13 +786,11 @@ function WatchWorkspace() {
         setCaptureOpen(true);
     }
     const sourceActions = <>
+                    {settingPlace === 'bar' ? settingNotice : null}
                     {web && window ? <Select label="Playback rate" variant="media"
                       value={String(window.source.playbackRate)} disabled={busy}
                       options={[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(rate => ({ value: String(rate), label: `${rate}×` }))}
                       onValueChange={rate => void changeSource(client => client.setPlaybackRate(id, Number(rate)))} /> : null}
-                    {web && playbackError && !playbackOpen ? <View style={styles.preferenceFeedback}>
-                      <Text testID="playback-preference-error" accessibilityRole="alert" variant="caption" tone="media">{playbackError.message}</Text>
-                    </View> : null}
                     {window ? (
                         <Button label={window.source.subtitlePath ? 'Replace subtitles' : 'Open subtitles'}
                             icon="subtitles" iconOnly size="compact" variant="mediaSelect" disabled={busy} onPress={() => void attach()} />
@@ -793,14 +828,13 @@ function WatchWorkspace() {
                           playbackOpener.current = 'toolbar';
                           setOffsetDraft(String(window.source.subtitleOffsetMs));
                           setOffsetError(null);
-                          setPlaybackError(null);
                           checkpoint();
                           setPlaybackOpen(true);
                         } },
                       ]} key={`${id}:${window.source.subtitleRevision}`} client={host.client}
                         source={window.source} open={transcriptOpen} vocabulary={vocabulary} onVocabularyChange={setVocabulary}
                         floatingControls={sidebarInset > 0 && synchronizationOpen && window.source.subtitleRevision ? focusTarget => <View
-                          style={styles.sidebarSynchronization(overlayTop)}>{renderSynchronizationControls(focusTarget)}</View> : undefined}
+                          style={styles.sidebarSynchronization(overlayTop)}>{renderSynchronizationControls(focusTarget)}{capsuleNotice}</View> : undefined}
                         analysis={transcriptBatch} onAnalysis={setTranscriptBatch} onInspect={inspect} hovered={hovered}
                         onOpenChange={value => {
                           setInspection(null); setTranscriptOpen(value);
@@ -866,9 +900,7 @@ function WatchWorkspace() {
                           {window.source.subtitleLimitations.length ? <Text variant="caption" muted testID="subtitle-limitations">
                             {`Only the text and timing of these subtitles are shown; their ${listLimitations(window.source.subtitleLimitations)} aren’t.`}</Text> : null}
                         </> : null}
-                        {playbackError ? <><Text accessibilityRole="alert">{playbackError.message}</Text>
-                          <Button label="Refresh playback settings" variant="secondary" disabled={busy}
-                            onPress={() => void changeSource(client => client.sourceWindow(id, latest.current.position))} /></> : null}
+                        {settingPlace === 'options' ? settingNotice : null}
                       </Dialog>
                     </> : null}
     </>;
@@ -879,7 +911,8 @@ function WatchWorkspace() {
         onGoTo={sourceId => router.replace({ pathname: '/watch', params: { id: sourceId } })} /> : null;
     const overlayInset = showLiveWords || sourceSynchronization || togetherPanel ? overlayHeight + 8 : 0;
     const cardRoom = insets.top + toolbarHeight + stageHeight - overlayTop - cardsTop
-        - subtitleInset - theme.spacing.large - theme.spacing.small - (cues.length ? subtitleHeight : 0);
+        - subtitleInset - theme.spacing.large - theme.spacing.small - (cues.length ? subtitleHeight : 0)
+        - (settingPlace === 'film' ? settingNoticeHeight + theme.spacing.small : 0);
     const title = window ? displayTitle(window.source) : recorded?.title;
     // A video or package that needs replacing is a notice in the top strip, above the picture.
     const reselectVideo = () => {
@@ -906,7 +939,7 @@ function WatchWorkspace() {
     // One outage fails every read and save of the moment at once: the first failure speaks for all of them, its Retry
     // repeats them all, and it floats with the playback status so the picture and subtitle never move.
     const readError = momentError ?? (analysisNotice ? null : analysisError);
-    const momentFailure = readError ?? saveError;
+    const momentFailure = settingFailure?.change ? null : readError ?? saveError;
     // On touch screens the way back leads the player's capsule, and a strip without anything in it takes no height.
     const homeInStrip = !(capsule && window && host.available);
     const stripUsed = homeInStrip || !web || opening || updating || !!returnedSelection
@@ -958,6 +991,7 @@ function WatchWorkspace() {
             </View> : null}
             {sourceSynchronization ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>
               {sourceSynchronization}
+              {capsuleNotice}
             </View> : null}
             {togetherPanel ? <View style={styles.synchronization(viewport.width - sidebarInset < 720)}>
               {togetherPanel}
@@ -1006,6 +1040,9 @@ function WatchWorkspace() {
                         })}
                       </ScrollView>
                     </View> : null}
+                    {settingPlace === 'film' ? <View onLayout={event => setSettingNoticeHeight(event.nativeEvent.layout.height)}
+                        style={[styles.feedback, styles.settingNotice(subtitleInset + theme.spacing.small
+                            + (cues.length ? theme.spacing.large - theme.spacing.small + subtitleHeight : 0))]}>{settingNotice}</View> : null}
                 </View>
                 <View pointerEvents="box-none"
                     style={[styles.status(sidebarInset), { top: insets.top + toolbarHeight + 8 + overlayInset }, statusShown ? styles.feedback : null]}>
@@ -1038,11 +1075,12 @@ const styles = StyleSheet.create(theme => ({
     liveWords: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
     synchronization: (compact: boolean) => ({
         alignSelf: compact ? 'flex-end' : 'flex-start', flexShrink: 0, maxWidth: '100%',
+        alignItems: 'flex-end', gap: theme.spacing.small,
     }),
     sidebarSynchronization: (top: number) => ({
-        position: 'absolute', top, right: 10, maxWidth: '100%',
+        position: 'absolute', top, right: 10, maxWidth: '100%', alignItems: 'flex-end', gap: theme.spacing.small,
     }),
-    preferenceFeedback: { maxWidth: 320, flexShrink: 1 },
+    settingNotice: (bottom: number) => ({ position: 'absolute', right: theme.spacing.medium, bottom }),
     screen: (top: number, bottom: number) => ({
         flex: 1, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'stage')
     }), toolbar: {
