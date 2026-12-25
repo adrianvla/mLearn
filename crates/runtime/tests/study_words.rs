@@ -219,6 +219,16 @@ fn particles_and_endings_stay_in_the_text_and_are_no_words_to_study() {
     // で stands after a place, and then after a verb, where it is another particle.
     assert_eq!(meanings, ["indicates sentence topic", "at", "and", "and"]);
 
+    let per_million = |text: &str| {
+        let token = tokens.iter().find(|token| token["text"] == text);
+        app.item(&words::first(token.unwrap()))["perMillion"].as_f64()
+    };
+    assert!(
+        per_million("食べ") > Some(50.0),
+        "every form of 食べる counts"
+    );
+    assert_eq!(per_million("は"), None);
+
     let topic = tokens.iter().find(|token| token["text"] == "は").unwrap();
     let found = words::first(topic);
     app.call(&meeting(

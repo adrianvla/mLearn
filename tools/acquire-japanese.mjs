@@ -62,6 +62,14 @@ try {
     await download(pin.sudachi.wheelUrl, part, pin.sudachi.wheelByteLength, pin.sudachi.wheelSha256);
     await rename(part, wheel);
   }
+  for (const list of [pin.newspaper.words, pin.newspaper.types]) {
+    const path = join(cache, list.file);
+    if (!await verified(path, list.byteLength, list.sha256)) {
+      const part = join(temporary, list.file);
+      await download(list.url, part, list.byteLength, list.sha256);
+      await rename(part, path);
+    }
+  }
   const official = join(cache, `JMdict_e-${pin.jmdict.sha256}.gz`);
   const canonical = join(cache, `JMdict_e-${archive.expandedSha256}.xml`);
   if (!await verified(official, pin.jmdict.byteLength, pin.jmdict.sha256)

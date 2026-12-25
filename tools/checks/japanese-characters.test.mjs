@@ -66,7 +66,7 @@ pins['kradfile'] = json.loads(sys.argv[5])
 root = Path(sys.argv[3])
 with redirect_stdout(sys.stderr):
     prepare_index(root / 'words.xml', root / 'lexicon.sqlite',
-        character_archives=(root / 'characters.xml.gz', root / 'components.gz'))
+        character_archives=(root / 'characters.xml.gz', root / 'components.gz'), newspaper=([], []))
 with closing(sqlite3.connect(root / 'lexicon.sqlite')) as db:
     rows = [[key,owner['opened'](value)]
             for key,value in db.execute('SELECT key,value FROM resource_entries ORDER BY key')]

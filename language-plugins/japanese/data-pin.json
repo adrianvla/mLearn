@@ -40,6 +40,23 @@
     "documentation": "https://www.edrdg.org/krad/kradinf.html",
     "licenseUrl": "https://www.edrdg.org/edrdg/licence.html"
   },
+  "newspaper": {
+    "title": "Words of four years of the Mainichi Shimbun with their counts, by Alexandre Girardi, 1998",
+    "license": "Public domain",
+    "documentation": "https://github.com/stephenmk/wordfreq/blob/240fd0553f59887b185e54a77bc868ba9ec65a6f/wordfreq.README",
+    "words": {
+      "file": "mainichi-wordfreq-172c1adea5ca.tsv",
+      "url": "https://raw.githubusercontent.com/stephenmk/wordfreq/240fd0553f59887b185e54a77bc868ba9ec65a6f/utf8/wordfreq",
+      "sha256": "172c1adea5cab5407202be7db3a50d675d9279ea304eeccb8c7ec7cd6bac450e",
+      "byteLength": 6374476
+    },
+    "types": {
+      "file": "mainichi-wordtype-c3150c444143.tsv",
+      "url": "https://raw.githubusercontent.com/stephenmk/wordfreq/240fd0553f59887b185e54a77bc868ba9ec65a6f/utf8/wordtype",
+      "sha256": "c3150c444143d21689ae8bfee7442b55f17aeca073e557617a156f707948fcf2",
+      "byteLength": 21807
+    }
+  },
   "sudachi": {
     "wheel": "sudachidict_small-20260116-py3-none-any.whl",
     "wheelUrl": "https://files.pythonhosted.org/packages/53/d4/50aa799a6cde6de872724003e3a3afa9af7d4ecb531572bc01a526ded175/sudachidict_small-20260116-py3-none-any.whl",
