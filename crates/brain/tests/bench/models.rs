@@ -110,9 +110,14 @@ pub struct Model {
 }
 
 impl Model {
+    /// The one without links never learns from any either.
     pub fn new(map: &Map, part: Part) -> Self {
+        let mut map = map.clone();
+        if part == Part::Personal {
+            map.routes.clear();
+        }
         Self {
-            brain: Brain::new(map),
+            brain: Brain::new(&map),
             part,
         }
     }
