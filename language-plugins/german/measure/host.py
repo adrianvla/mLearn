@@ -1,4 +1,5 @@
 """Reads texts with the built package in the real language host."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 import json
@@ -14,6 +15,7 @@ MODULE = OUTPUT / "german.wasm"
 LEXICON = OUTPUT / "lexicon.sqlite"
 MAX_PIECES = 16
 MAX_BYTES = 7000
+HOSTS = 4
 
 
 @dataclass
@@ -46,6 +48,14 @@ def call(requests: list[dict], metrics: Path | None = None) -> list[dict]:
     if len(answers) != len(requests):
         raise RuntimeError(f"{len(requests)} calls, {len(answers)} answers")
     return answers
+
+
+def call_shared(requests: list[dict]) -> list[dict]:
+    """The same answers in the same order, from several hosts at once. Not for measuring speed."""
+    size = max(1, -(-len(requests) // HOSTS))
+    shares = [requests[at : at + size] for at in range(0, len(requests), size)]
+    with ThreadPoolExecutor(HOSTS) as pool:
+        return [answer for answers in pool.map(call, shares) for answer in answers]
 
 
 def request(texts: list[str]) -> dict:
@@ -81,14 +91,14 @@ def read(texts: list[str]) -> tuple[list[list[Found] | None], list[str]]:
     out: list[list[Found] | None] = [None] * len(texts)
     groups = list(batches(texts))
     refused = []
-    for group, answer in zip(groups, call([request([texts[at] for at in group]) for group in groups])):
+    for group, answer in zip(groups, call_shared([request([texts[at] for at in group]) for group in groups])):
         if "ok" in answer:
             for at, piece in zip(group, answer["ok"]["found"]):
                 out[at] = parse(piece)
         else:
             refused += group
     errors = []
-    for at, answer in zip(refused, call([request([texts[at]]) for at in refused])):
+    for at, answer in zip(refused, call_shared([request([texts[at]]) for at in refused])):
         if "ok" in answer:
             out[at] = parse(answer["ok"]["found"][0])
         else:
