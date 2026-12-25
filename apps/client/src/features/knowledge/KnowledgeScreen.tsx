@@ -270,10 +270,8 @@ export function KnowledgeScreen() {
         { value: 'default', label: 'Default order' },
         { value: 'label_ascending', label: 'Entry A–Z' },
         { value: 'label_descending', label: 'Entry Z–A' },
-        { value: 'due_ascending', label: 'Due first' },
-        { value: 'due_descending', label: 'Due last' },
       ]} onValueChange={value => {
-        const option = ['default', 'label_ascending', 'label_descending', 'due_ascending', 'due_descending'] as const;
+        const option = ['default', 'label_ascending', 'label_descending'] as const;
         const selected = option.find(item => item === value);
         if (selected) { setAfter(null); setSort(selected); }
       }} />

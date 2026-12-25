@@ -56,8 +56,12 @@ pub(crate) fn of_item(
 }
 
 impl ProfileStore {
-    /// Saves copied answers and says how many were new.
-    pub fn import_answers(&mut self, answers: Vec<Answer>) -> Result<u32, StorageError> {
+    /// Saves copied answers with what their links mean, and says how many were new.
+    pub fn import_answers(
+        &mut self,
+        answers: Vec<Answer>,
+        meant: &[Event],
+    ) -> Result<u32, StorageError> {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -79,6 +83,9 @@ impl ProfileStore {
             if !known && events::insert(&tx, &self.names, &id, &text, None)? {
                 added += 1;
             }
+        }
+        if added > 0 {
+            events::explain(&tx, &self.names, meant)?;
         }
         tx.commit()?;
         Ok(added)

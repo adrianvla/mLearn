@@ -118,7 +118,6 @@ impl ReviewWork {
                         .source
                         .clone()
                         .or_else(|| material.content.source.clone()),
-                    scheduler_version: REVIEW_POLICY_VERSION,
                     task: (!self_rated).then_some(task),
                     meant,
                 });

@@ -1,0 +1,871 @@
+//! What the learner probably manages, and what is worth asking next. The only user of the brain.
+//!
+//! The brain lives in memory and follows the history, which stays the only authority. It has its
+//! own lock and its own worker, so neither opening the app nor any other request waits for it.
+mod questions;
+mod reading;
+mod shortlist;
+#[cfg(test)]
+mod tests;
+
+use crate::{execution::Failure, guest_gate::GuestGate, review::storage_failure};
+use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait};
+use mlearn_core::{
+    ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
+    LearningValue, LinkChance, LinkChanceQuery, MixUpGuess,
+    history::{Answer, Event, LinkEnd, Record, Share},
+};
+use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, ProfileStore};
+use questions::{Askable, Packages};
+use reading::{Reading, Source};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+
+/// How long what was shown still gives an answer away.
+const FRESH_MS: i64 = FRESH * 1_000;
+/// A shortlist older than this is made again, because everything fades meanwhile.
+const STALE_MS: i64 = 600_000;
+/// How long a request waits for the brain before it says that it is getting ready.
+const PATIENCE: Duration = Duration::from_secs(10);
+/// How many things the packages are asked about in one step of the worker.
+const STEP: usize = 64;
+/// The brain is built again when so many times more is known, so a long list costs few builds.
+const GROWTH: usize = 4;
+const GUESSES: usize = 4;
+
+/// How long one part of an answer usually takes this learner. Counted, so the order in which
+/// answers arrive changes nothing.
+struct Pace {
+    seconds: [u32; 121],
+}
+
+impl Pace {
+    /// Before the first answer that was timed.
+    const START: f64 = 10.0;
+
+    fn take(&mut self, answer: &Answer) {
+        let Some(ms) = answer.ms.as_ref() else { return };
+        let ms = ms.submitted.unwrap_or(ms.answered);
+        let parts = answer.parts.len().max(1);
+        let seconds = usize::try_from(ms).unwrap_or(usize::MAX) / 1000 / parts;
+        self.seconds[seconds.clamp(1, 120)] += 1;
+    }
+
+    fn minutes(&self) -> f64 {
+        let all: u32 = self.seconds.iter().sum();
+        let mut passed = 0;
+        let middle = self.seconds.iter().position(|count| {
+            passed += count;
+            passed * 2 > all
+        });
+        let seconds = middle.map_or(Self::START, |at| at as f64);
+        seconds / 60.0
+    }
+}
+
+/// The brain with the place in the history it has reached.
+struct Mind {
+    brain: Brain,
+    /// The numbers before the first answer, to tell what was learned from what was assumed.
+    start: Learning,
+    map: u64,
+    /// The links it was told of, and the first name of each that has several.
+    links: HashSet<LinkEnd>,
+    first: HashMap<LinkEnd, LinkEnd>,
+    mark: HistoryMark,
+    position: i64,
+    pace: Pace,
+    /// What texts and the Inspector showed, with the moment.
+    shown: Vec<(i64, LinkEnd)>,
+    /// Something was answered that is no candidate yet.
+    has_new: bool,
+}
+
+#[derive(Default)]
+struct Work {
+    packages: Packages,
+    /// Counts what happened, and up to where the worker has seen it.
+    asked: u64,
+    done: u64,
+    /// Counts the steps of the worker.
+    turn: u64,
+    /// Up to where everything counts, except for a long list that is still read.
+    started: u64,
+    /// Candidates whose package makes other questions than it told.
+    changed: Vec<String>,
+    problem: Option<String>,
+}
+
+struct Shared {
+    profile: PathBuf,
+    cache: PathBuf,
+    guest: Arc<GuestGate>,
+    mind: RwLock<Option<Mind>>,
+    askable: RwLock<Arc<Askable>>,
+    /// When the shortlist was made, and where the history was.
+    swept: Mutex<(i64, i64)>,
+    work: Mutex<Work>,
+    changed: Condvar,
+    is_closed: AtomicBool,
+}
+
+/// Asks the brain. Cheap to clone, and never needs the runtime.
+#[derive(Clone)]
+pub(super) struct Learner(Arc<Shared>);
+
+/// The worker that keeps the brain up to date. It ends with the runtime.
+pub(super) struct LearnerWorker {
+    pub learner: Learner,
+    thread: Option<JoinHandle<()>>,
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(super) fn getting_ready() -> Failure {
+    Failure::Protocol(
+        "getting_ready",
+        "mLearn is working out what to ask; try again in a moment".into(),
+    )
+}
+
+fn fingerprint(map: &Map) -> u64 {
+    let mut hash = DefaultHasher::new();
+    for (link, ability) in &map.links {
+        (link, &ability.kind, &ability.about).hash(&mut hash);
+        ability.frequency.map(f64::to_bits).hash(&mut hash);
+    }
+    for route in &map.routes {
+        (&route.to, &route.from, &route.kind).hash(&mut hash);
+        route.helps.map(f64::to_bits).hash(&mut hash);
+    }
+    for pair in &map.pairs {
+        pair.confuses.map(f64::to_bits).hash(&mut hash);
+    }
+    map.renamed.hash(&mut hash);
+    hash.finish()
+}
+
+/// The next events in the order they were saved, up to the newest.
+fn read_history(store: &ProfileStore, mut from: i64) -> Result<(i64, Vec<Record>), Failure> {
+    let mut all = Vec::new();
+    loop {
+        let (to, records) = store.history_after(from, 4_096).map_err(storage_failure)?;
+        if to == from {
+            return Ok((from, all));
+        }
+        from = to;
+        all.extend(records);
+    }
+}
+
+/// Every link the learner answered or said something about, with its kind as its package
+/// explained it at the time.
+fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
+    let mut links = BTreeSet::new();
+    for record in records {
+        match &record.event {
+            Event::Answer(answer) => {
+                let uses = answer.parts.iter().flat_map(|part| part.need.uses());
+                links.extend(uses.map(|link| link.of.clone()));
+            }
+            Event::Say(say) => links.extend(say.said.on().iter().cloned()),
+            _ => {}
+        }
+    }
+    let mut found = BTreeMap::new();
+    for record in records {
+        let Event::Def(def) = &record.event else {
+            continue;
+        };
+        for end in def.ends.keys() {
+            let link = LinkEnd {
+                link: def.link.clone(),
+                end: end.clone(),
+            };
+            if links.contains(&link) {
+                let kind = questions::kind(&def.pkg, &def.kind, end.as_str());
+                // Two releases can differ. The order of arrival must not decide.
+                let known = found.entry(link).or_insert_with(|| kind.clone());
+                if kind < *known {
+                    *known = kind;
+                }
+            }
+        }
+    }
+    found
+}
+
+impl Mind {
+    fn new(map: &Map, print: u64, mark: HistoryMark, position: i64, records: &[Record]) -> Self {
+        let brain = Brain::new(map);
+        let mut mind = Self {
+            start: brain.learning(),
+            brain,
+            map: print,
+            links: map.links.keys().cloned().collect(),
+            first: map.renamed.iter().cloned().collect(),
+            mark,
+            position,
+            pace: Pace { seconds: [0; 121] },
+            shown: Vec::new(),
+            has_new: false,
+        };
+        mind.take(records);
+        mind.has_new = false;
+        mind
+    }
+
+    fn knows(&self, link: &LinkEnd) -> bool {
+        self.links.contains(self.first.get(link).unwrap_or(link))
+    }
+
+    fn take(&mut self, records: &[Record]) {
+        self.brain.take_all(records);
+        for record in records {
+            match &record.event {
+                Event::Answer(answer) => {
+                    self.pace.take(answer);
+                    let mut uses = answer.parts.iter().flat_map(|part| part.need.uses());
+                    self.has_new |= uses.any(|link| !self.knows(&link.of));
+                }
+                Event::Say(say) => {
+                    self.has_new |= say.said.on().iter().any(|link| !self.knows(link));
+                }
+                Event::Met(met) => {
+                    for aid in &met.aid {
+                        let given = aid.gives.iter().filter(|(_, share)| **share == Share::All);
+                        let at = met.stamp.t.saturating_add(aid.ms);
+                        self.shown.extend(given.map(|(link, _)| (at, link.clone())));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let newest = self.shown.iter().map(|(at, _)| *at).max().unwrap_or(0);
+        self.shown.retain(|(at, _)| newest - at < FRESH_MS);
+    }
+
+    fn just_shown(&self, now: i64) -> impl Iterator<Item = &LinkEnd> {
+        let fresh = self
+            .shown
+            .iter()
+            .filter(move |(at, _)| (0..FRESH_MS).contains(&(now - at)));
+        fresh.map(|(_, link)| link)
+    }
+}
+
+impl LearnerWorker {
+    pub fn start(root: &Path, guest: Arc<GuestGate>) -> Self {
+        let shared = Arc::new(Shared {
+            profile: root.join("profile.sqlite3"),
+            cache: root.join("brain-cache.sqlite3"),
+            guest,
+            mind: RwLock::new(None),
+            askable: RwLock::default(),
+            swept: Mutex::new((i64::MIN, -1)),
+            work: Mutex::default(),
+            changed: Condvar::new(),
+            is_closed: AtomicBool::new(false),
+        });
+        let learner = Learner(shared);
+        let worker = learner.clone();
+        let thread = std::thread::Builder::new()
+            .name("learner".into())
+            .spawn(move || worker.follow());
+        if let Err(error) = &thread {
+            held(&learner.0.work).problem = Some(error.to_string());
+        }
+        Self {
+            learner,
+            thread: thread.ok(),
+        }
+    }
+}
+
+impl Drop for LearnerWorker {
+    fn drop(&mut self) {
+        let shared = &self.learner.0;
+        shared.is_closed.store(true, Ordering::Release);
+        drop(held(&shared.work));
+        shared.changed.notify_all();
+        if let Some(thread) = self.thread.take() {
+            // It can only have panicked, and that was already printed.
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Learner {
+    /// Something was saved, or the packages are others now.
+    pub fn wake(&self, packages: Option<&Packages>) {
+        let mut work = held(&self.0.work);
+        if let Some(packages) = packages {
+            work.packages.clone_from(packages);
+        }
+        work.asked += 1;
+        self.0.changed.notify_all();
+    }
+
+    /// Waits a moment until everything that was saved so far counts, or until Review can start
+    /// while a long list is still read.
+    pub fn is_ready(&self) -> bool {
+        self.wake(None);
+        let work = held(&self.0.work);
+        let until = work.asked;
+        let is_waiting =
+            |work: &mut Work| work.done < until && work.started < until && !self.is_closed();
+        let waited = self
+            .0
+            .changed
+            .wait_timeout_while(work, PATIENCE, is_waiting);
+        let (mut work, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        let is_done = !is_waiting(&mut work);
+        drop(work);
+        is_done && self.mind().is_some()
+    }
+
+    /// Lets the worker go one step further. Nothing: the time is up.
+    fn wait_a_step(&self, until: Instant) -> Option<()> {
+        self.wake(None);
+        let work = held(&self.0.work);
+        let turn = work.turn;
+        let left = until.saturating_duration_since(Instant::now());
+        let waited = self
+            .0
+            .changed
+            .wait_timeout_while(work, left, |work| work.turn == turn && !self.is_closed());
+        let (work, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        (work.turn != turn).then_some(())
+    }
+
+    fn is_closed(&self) -> bool {
+        self.0.is_closed.load(Ordering::Acquire)
+    }
+
+    fn mind(&self) -> RwLockReadGuard<'_, Option<Mind>> {
+        self.0.mind.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn askable(&self) -> Arc<Askable> {
+        let askable = self.0.askable.read();
+        askable.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn store(&self) -> Result<ProfileStore, Failure> {
+        ProfileStore::open_to_read(&self.0.profile).map_err(storage_failure)
+    }
+
+    fn follow(&self) {
+        let (mut reading, mut has_more) = (None, false);
+        loop {
+            let (until, packages, changed) = {
+                let mut work = held(&self.0.work);
+                while work.asked == work.done && !has_more && !self.is_closed() {
+                    work = self
+                        .0
+                        .changed
+                        .wait(work)
+                        .unwrap_or_else(PoisonError::into_inner);
+                }
+                if self.is_closed() {
+                    return;
+                }
+                let changed = std::mem::take(&mut work.changed);
+                (work.asked, work.packages.clone(), changed)
+            };
+            let result = self.step(&packages, &changed, &mut reading);
+            let has_question = !self.askable().short.is_empty();
+            let mut work = held(&self.0.work);
+            has_more = matches!(result, Ok(true));
+            if !has_more {
+                work.done = until;
+            }
+            if has_question {
+                work.started = until;
+            }
+            work.problem = result.err().map(|error| error.to_string());
+            work.turn += 1;
+            self.0.changed.notify_all();
+        }
+    }
+
+    /// Does a small part of what there is to do, and says whether there is more.
+    fn step(
+        &self,
+        packages: &Packages,
+        changed: &[String],
+        reading: &mut Option<Reading>,
+    ) -> Result<bool, Failure> {
+        let store = self.store()?;
+        self.catch_up(&store)?;
+        let cache = BrainCache::open(&self.0.cache, RULE).map_err(storage_failure)?;
+        let source = Source {
+            store: &store,
+            cache: &cache,
+            packages,
+            gate: &self.0.guest,
+        };
+        let history = store.history_mark().map_err(storage_failure)?;
+        let is_thought = self
+            .mind()
+            .as_ref()
+            .is_some_and(|mind| mind.mark == history && !mind.has_new);
+        let mark = store.candidate_mark().map_err(storage_failure)?;
+        let mut now = match reading.take() {
+            Some(now) if is_thought && now.mark == mark && now.is_about(packages)? => now,
+            before => Reading::new(&source, before)?,
+        };
+        if !changed.is_empty() {
+            now.forget(&source, changed)?;
+        }
+        let was_near = now.is_near();
+        if !now.is_told() {
+            now.tell(&source, STEP)?;
+        } else if !was_near {
+            now.look_around(&source, STEP)?;
+        }
+        let before = self.askable();
+        let known = before.subjects.len();
+        let is_other =
+            !changed.is_empty() || before.mark != now.mark || !before.is_about(packages)?;
+        let is_more = now.is_told() || now.told() >= known.max(1) * GROWTH;
+        let is_whole = now.is_told() && now.is_near();
+        let is_due =
+            !is_thought || is_whole && !was_near || (is_other || known != now.told()) && is_more;
+        if is_due {
+            let askable = now.askable(&before);
+            self.think(&store, &askable)?;
+            let askable = Arc::new(askable);
+            let shared = self.0.askable.write();
+            *shared.unwrap_or_else(PoisonError::into_inner) = askable.clone();
+            self.sweep(&store, &askable, true)?;
+        } else {
+            self.sweep(&store, &before, false)?;
+        }
+        *reading = Some(now);
+        Ok(!is_whole)
+    }
+
+    /// Builds the brain again where the one in use was told another map or another history. The
+    /// old one goes on answering until the new one is there.
+    fn think(&self, store: &ProfileStore, askable: &Askable) -> Result<(), Failure> {
+        let mark = store.history_mark().map_err(storage_failure)?;
+        let renamed = store.renamed_links();
+        let print = fingerprint(&askable.map(BTreeMap::new(), renamed.clone()));
+        let is_right = self
+            .mind()
+            .as_ref()
+            .is_some_and(|mind| mind.map == print && mind.mark == mark && !mind.has_new);
+        if is_right {
+            return Ok(());
+        }
+        let (position, records) = read_history(store, 0)?;
+        let map = askable.map(answered(&records), renamed);
+        let mut mind = Mind::new(&map, print, mark, position, &records);
+        loop {
+            let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
+            // Building took a while. Whoever asks next must not find an answer missing.
+            let is_behind = lock.as_ref().is_some_and(|old| {
+                old.mark.is_same_history(&mind.mark) && old.position > mind.position
+            });
+            if !is_behind {
+                *lock = Some(mind);
+                return Ok(());
+            }
+            drop(lock);
+            let (to, records) = read_history(store, mind.position)?;
+            mind.take(&records);
+            mind.position = to;
+        }
+    }
+
+    /// Everything saved so far counts, also what arrived from elsewhere.
+    fn catch_up(&self, store: &ProfileStore) -> Result<(), Failure> {
+        let mark = store.history_mark().map_err(storage_failure)?;
+        loop {
+            let known = self.mind().as_ref().map(|mind| {
+                let is_same = mind.mark.is_same_history(&mark);
+                is_same.then_some(mind.position)
+            });
+            let Some(known) = known else { return Ok(()) };
+            let Some(position) = known else {
+                // A backup was restored: nothing it knows is true any more.
+                *self.0.mind.write().unwrap_or_else(PoisonError::into_inner) = None;
+                return Ok(());
+            };
+            let (to, records) = read_history(store, position)?;
+            if to == position {
+                return Ok(());
+            }
+            let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
+            // Somebody else may have gone on meanwhile, so what was read may not follow any more.
+            if let Some(mind) = lock.as_mut().filter(|mind| mind.position == position) {
+                mind.take(&records);
+                mind.position = to;
+                return Ok(());
+            }
+        }
+    }
+
+    fn next(
+        &self,
+        askable: &Askable,
+        probes: &[Probe],
+        setting: &Setting,
+        now: i64,
+        seed: u64,
+    ) -> Option<Choice> {
+        let mind = self.mind();
+        let goals = askable.goals_of(probes, now);
+        let brain = &mind.as_ref()?.brain;
+        Some(brain.next(probes, &goals, setting, now, seed))
+    }
+
+    /// Goes through everything that may be asked and keeps what can win.
+    fn sweep(
+        &self,
+        store: &ProfileStore,
+        askable: &Arc<Askable>,
+        is_new: bool,
+    ) -> Result<(), Failure> {
+        let now = crate::exchange_write::now_ms();
+        let Some(position) = self.mind().as_ref().map(|mind| mind.position) else {
+            return Ok(());
+        };
+        let (at, reached) = *held(&self.0.swept);
+        if !is_new && reached == position && now - at < STALE_MS {
+            return Ok(());
+        }
+        if let Some(short) = self.short(store, askable, now)? {
+            let mut lock = self
+                .0
+                .askable
+                .write()
+                .unwrap_or_else(PoisonError::into_inner);
+            if Arc::ptr_eq(&lock, askable) {
+                *lock = Arc::new(askable.with_short(short));
+                *held(&self.0.swept) = (now, position);
+            }
+        }
+        Ok(())
+    }
+
+    fn short(
+        &self,
+        store: &ProfileStore,
+        askable: &Askable,
+        now: i64,
+    ) -> Result<Option<Vec<usize>>, Failure> {
+        let (shown, minutes) = self.around(store, now)?;
+        let setting = review();
+        let seed = u64::try_from(now).unwrap_or(0);
+        Ok(shortlist::shortlist(
+            askable.all.len(),
+            seed,
+            &mut |block| {
+                if self.is_closed() {
+                    return None;
+                }
+                let (probes, places) = askable.probes(block.iter().copied(), &shown, minutes);
+                let choice = self.next(askable, &probes, &setting, now, 0)?;
+                Some(shortlist::named(&choice, &probes, &places))
+            },
+        ))
+    }
+
+    /// What was shown a moment ago, and how long one part of a question takes.
+    fn around(&self, store: &ProfileStore, now: i64) -> Result<(BTreeSet<LinkEnd>, f64), Failure> {
+        let shown = store.review_shown(now / 1000).map_err(storage_failure)?;
+        let mut shown: BTreeSet<_> = shown.into_iter().collect();
+        let mind = self.mind();
+        let Some(mind) = mind.as_ref() else {
+            return Ok((shown, Pace::START / 60.0));
+        };
+        shown.extend(mind.just_shown(now).cloned());
+        Ok((shown, mind.pace.minutes()))
+    }
+
+    fn problem(&self) -> Result<(), Failure> {
+        match &held(&self.0.work).problem {
+            Some(problem) => Err(Failure::Operation(problem.clone())),
+            None => Ok(()),
+        }
+    }
+
+    /// What Review asks next, if anything helps. The same command gets the same choice.
+    pub fn choose(
+        &self,
+        packages: &Packages,
+        command_id: &str,
+        now: i64,
+    ) -> Result<Chosen, Failure> {
+        let store = self.store()?;
+        let mut hash = DefaultHasher::new();
+        command_id.hash(&mut hash);
+        let seed = hash.finish();
+        let until = Instant::now() + PATIENCE;
+        let mut read_again = HashSet::new();
+        loop {
+            self.catch_up(&store)?;
+            let chosen = self.take(&store, packages, now, seed, &mut read_again)?;
+            if let Some(chosen) = chosen {
+                return Ok(chosen);
+            }
+            self.problem()?;
+            self.wait_a_step(until).ok_or_else(getting_ready)?;
+        }
+    }
+
+    /// Nothing: the worker knows more in a moment.
+    fn take(
+        &self,
+        store: &ProfileStore,
+        packages: &Packages,
+        now: i64,
+        seed: u64,
+        read_again: &mut HashSet<String>,
+    ) -> Result<Option<Chosen>, Failure> {
+        let mut askable = self.askable();
+        let mark = store.candidate_mark().map_err(storage_failure)?;
+        let mut is_behind =
+            askable.is_partial || askable.mark != mark || !askable.is_about(packages)?;
+        let (shown, minutes) = self.around(store, now)?;
+        let mut is_whole = false;
+        loop {
+            let (probes, places) = askable.probes(askable.short.iter().copied(), &shown, minutes);
+            let Some(choice) = self.next(&askable, &probes, &review(), now, seed) else {
+                return Ok(None);
+            };
+            let Some(&first) = choice.ask.first() else {
+                if is_behind {
+                    return Ok(None);
+                }
+                if !is_whole && askable.short.len() < askable.all.len() {
+                    // Nothing on the shortlist helps, so everything is looked at before it ends.
+                    is_whole = true;
+                    let Some(short) = self.short(store, &askable, now)? else {
+                        return Ok(None);
+                    };
+                    askable = Arc::new(askable.with_short(short));
+                    continue;
+                }
+                if askable.all.is_empty()
+                    && let Some(package) = &askable.missing
+                {
+                    return Err(Failure::Operation(format!(
+                        "Review language package {package} is unavailable; install it and retry"
+                    )));
+                }
+                let releases = packages.values().map(|package| &package.manifest);
+                let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
+                return Ok(Some(chosen(choice, None, releases.collect())));
+            };
+            let question = askable.question(places[first].0);
+            let subject = askable.all[places[first].0].0.clone();
+            let links: Vec<_> = choice
+                .ask
+                .iter()
+                .map(|&at| question.parts[places[at].1].link.clone())
+                .collect();
+            let made = {
+                let _slot = self.0.guest.lock()?;
+                questions::admission(store, packages, &subject, question, &links)
+            };
+            // One card that cannot be asked does not hold up the others.
+            if let Ok(Some(admission)) = made {
+                let releases = [(
+                    admission.package_id.clone(),
+                    admission.package_version.clone(),
+                )];
+                return Ok(Some(chosen(choice, Some(admission), releases.into())));
+            }
+            let key = questions::key(&subject.candidate);
+            if read_again.insert(key.clone()) {
+                held(&self.0.work).changed.push(key);
+                is_behind = true;
+            }
+            askable = Arc::new(askable.without(&subject));
+        }
+    }
+
+    /// Whether Review has something worth taking the learner away for.
+    pub fn is_worth_asking(&self, now: i64) -> Result<bool, Failure> {
+        let store = self.store()?;
+        self.catch_up(&store)?;
+        let askable = self.askable();
+        let (shown, minutes) = self.around(&store, now)?;
+        let (probes, _) = askable.probes(askable.short.iter().copied(), &shown, minutes);
+        let setting = Setting {
+            at: "home".into(),
+            // Going to Review and coming back takes about as long as one question.
+            interruption: minutes,
+        };
+        let Some(choice) = self.next(&askable, &probes, &setting, now, 0) else {
+            self.problem()?;
+            return Err(getting_ready());
+        };
+        Ok(!choice.ask.is_empty())
+    }
+
+    /// What the learner may have taken a link for, the likeliest first.
+    pub fn guesses(&self, link: &LinkEnd) -> Vec<MixUpGuess> {
+        let askable = self.askable();
+        let written = askable.written();
+        let mind = self.mind();
+        let own = written.get(link);
+        let mix_ups = mind.as_ref().map(|mind| mind.brain.mix_ups());
+        let seen = mix_ups.iter().flatten().filter_map(|mix_up| {
+            let other = if mix_up.one == *link {
+                &mix_up.other
+            } else if mix_up.other == *link {
+                &mix_up.one
+            } else {
+                return None;
+            };
+            let (shown, kind) = written.get(other)?;
+            let is_alike = own.is_some_and(|(_, own)| own == kind);
+            is_alike.then(|| (other.clone(), (*shown).to_owned()))
+        });
+        let mut titles: BTreeSet<String> =
+            own.map(|(cue, _)| (*cue).to_owned()).into_iter().collect();
+        let mut guesses: Vec<_> = seen.chain(askable.near(link)).collect();
+        guesses.retain(|(other, shown)| other != link && titles.insert(shown.clone()));
+        guesses.truncate(GUESSES);
+        let guesses = guesses.into_iter();
+        guesses
+            .map(|(link, shown)| MixUpGuess { link, shown })
+            .collect()
+    }
+
+    /// Nothing while the brain is getting ready.
+    pub fn chances(
+        &self,
+        query: &LinkChanceQuery,
+        now: i64,
+    ) -> Result<Option<Vec<LinkChance>>, Failure> {
+        self.catch_up(&self.store()?)?;
+        let mind = self.mind();
+        Ok(mind.as_ref().map(|mind| {
+            let each = query.links.iter().map(|asked| {
+                let link = &asked.link;
+                let is_known = mind.knows(link);
+                // Nobody answered it and nothing asks it, so it is as likely as any of its kind.
+                let kind = questions::kind(&query.package_id, &asked.kind, link.end.as_str());
+                let usual = questions::usual(&kind).filter(|_| !is_known);
+                let chance = mind.brain.chance(usual.as_ref().unwrap_or(link), now);
+                LinkChance {
+                    link: link.clone(),
+                    manages: chance.manages,
+                    between: chance.between,
+                    basis: if chance.why.answers > 0.0 {
+                        ChanceBasis::Answers
+                    } else {
+                        ChanceBasis::Usual
+                    },
+                    answers: chance.why.answers,
+                    misses: chance.why.misses,
+                    works_out: is_known.then_some(chance.works_out),
+                    through: chance.why.through,
+                }
+            });
+            each.collect()
+        }))
+    }
+
+    pub fn learning(&self) -> Result<Option<LearningReport>, Failure> {
+        self.catch_up(&self.store()?)?;
+        let askable = self.askable();
+        let labels = askable.labels();
+        let mind = self.mind();
+        Ok(mind.as_ref().map(|mind| {
+            let learning = mind.brain.learning();
+            let each = learning.now.iter().zip(&mind.start.now).enumerate();
+            let lines = each.filter_map(|(at, (now, start))| {
+                let named = labels.get(now.kind.as_str());
+                if named.is_none() && !now.kind.is_empty() {
+                    // Its package is gone, so nobody can say what it is called.
+                    return None;
+                }
+                let before = learning.before.iter().filter_map(|(when, habits)| {
+                    let habit = habits.get(at)?;
+                    Some(LearningPoint {
+                        at: *when,
+                        value: habit.value,
+                        error: habit.error,
+                    })
+                });
+                Some(LearningLine {
+                    about: about(now.about),
+                    package_id: named.map(|(package, _)| (*package).to_owned()),
+                    label: named.map(|(_, label)| (*label).to_owned()),
+                    now: LearningValue {
+                        value: now.value,
+                        error: now.error,
+                    },
+                    before: before.collect(),
+                    // As long as more than half of the doubt is left, it is mostly an assumption.
+                    too_little: now.error * 2.0 > start.error,
+                })
+            });
+            LearningReport {
+                lines: lines.collect(),
+                pause: learning
+                    .pause
+                    .map(|(began, days, forgotten)| LearningPause {
+                        began,
+                        days,
+                        forgotten_days: forgotten,
+                    }),
+            }
+        }))
+    }
+}
+
+/// The learner opened Review, so the time is given.
+fn review() -> Setting {
+    Setting {
+        at: "review".into(),
+        interruption: 0.0,
+    }
+}
+
+fn chosen(
+    choice: Choice,
+    admission: Option<mlearn_core::ReviewAdmission>,
+    releases: BTreeMap<String, String>,
+) -> Chosen {
+    Chosen {
+        admission,
+        releases,
+        options: choice.options,
+        took: choice.took,
+        draw: choice.draw,
+        rule: RULE.into(),
+        goals: choice.goals,
+        guess: choice.guess,
+    }
+}
+
+fn about(what: Trait) -> LearningTrait {
+    match what {
+        Trait::KnownBefore => LearningTrait::KnownBefore,
+        Trait::OrderMatters => LearningTrait::OrderMatters,
+        Trait::Holds => LearningTrait::Holds,
+        Trait::OwnRatingWeaker => LearningTrait::OwnRatingWeaker,
+        Trait::HasteWeaker => LearningTrait::HasteWeaker,
+        Trait::RatesHigh => LearningTrait::RatesHigh,
+        Trait::PartHelpEnough => LearningTrait::PartHelpEnough,
+        Trait::WorksOut => LearningTrait::WorksOut,
+    }
+}

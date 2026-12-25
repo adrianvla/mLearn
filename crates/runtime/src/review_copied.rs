@@ -4,12 +4,13 @@ use super::questions::Asked;
 use crate::{execution::Failure, guest::LanguageWork};
 use mlearn_core::{
     history::{
-        Aid, Answer, Any, Got, Import, ItemQuestion, Judge, LinkEnd, LinkUse, Need, Origin, Part,
+        Aid, Answer, Any, Event, Got, Import, ItemQuestion, Judge, LinkEnd, LinkUse, Need, Origin, Part,
         Share, Shown, Timing,
     },
     ImportedReview, Material, ReviewDirection,
 };
 use mlearn_storage::{review_key, OUTSIDE};
+use std::collections::BTreeSet;
 
 /// Stands for the recording of a card in a question. It names no file.
 const RECORDING: &str = "front";
@@ -113,12 +114,13 @@ fn tested<'a>(
 }
 
 impl LanguageWork {
-    /// One answer for each copied review. A card that leaves nothing to ask has none.
+    /// One answer for each copied review, and what the links they name mean. A card that leaves
+    /// nothing to ask has none.
     pub(crate) fn copied_answers(
         &self,
         material: &Material,
         reviews: &[(String, String, ImportedReview)],
-    ) -> Result<Vec<Answer>, Failure> {
+    ) -> Result<(Vec<Answer>, Vec<Event>), Failure> {
         let has_sound = |review: &ImportedReview| {
             let mut front = review.front.iter().flatten();
             front.any(|shown| shown.ch == "sound")
@@ -174,6 +176,16 @@ impl LanguageWork {
                 pick: None,
             })
         });
-        Ok(answers.collect())
+        let answers: Vec<_> = answers.collect();
+        let parts = answers.iter().flat_map(|answer| &answer.parts);
+        let uses = parts.flat_map(|part| part.need.uses());
+        let named: BTreeSet<_> = uses.map(|link| &link.of.link).collect();
+        let meant = questions.iter().flat_map(|question| &question.meant);
+        let meant = meant.filter(|event| match event {
+            Event::Def(def) => named.contains(&def.link),
+            _ => false,
+        });
+        let meant = meant.cloned().collect();
+        Ok((answers, meant))
     }
 }

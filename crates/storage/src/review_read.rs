@@ -1,4 +1,4 @@
-use crate::{ProfileStore, StorageError, material_read::read_material, review_event::shown};
+use crate::{ProfileStore, StorageError, review_event::shown};
 use mlearn_core::*;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -14,38 +14,6 @@ pub(crate) fn session(
     Ok(serde_json::from_str(&json)?)
 }
 
-pub(crate) fn schedule(
-    db: &Connection,
-    admission: &ReviewAdmission,
-) -> Result<Option<ReviewSchedule>, StorageError> {
-    let Some((material_id, _)) = admission.subject.material() else {
-        return Ok(None);
-    };
-    let json: Option<String> = db
-        .query_row(
-            "SELECT document FROM review_schedules WHERE material_id=?1 AND probe_id=?2",
-            params![material_id.0, admission.probe.id],
-            |r| r.get(0),
-        )
-        .optional()?;
-    json.map(|v| Ok(serde_json::from_str(&v)?)).transpose()
-}
-
-/// The schedule of the question of a saved card that comes first.
-pub(crate) fn next_schedule(
-    db: &Connection,
-    material: &str,
-) -> Result<Option<ReviewSchedule>, StorageError> {
-    let json: Option<String> = db
-        .prepare_cached(
-            "SELECT document FROM review_schedules WHERE material_id=?1
-             ORDER BY json_extract(document,'$.dueAt'),probe_id LIMIT 1",
-        )?
-        .query_row([material], |r| r.get(0))
-        .optional()?;
-    json.map(|v| Ok(serde_json::from_str(&v)?)).transpose()
-}
-
 pub(crate) fn admission(
     db: &Connection,
     encounter: &ReviewEncounterId,
@@ -55,23 +23,6 @@ pub(crate) fn admission(
         [&encounter.0], |r| r.get(0),
     )?;
     Ok(serde_json::from_str(&json)?)
-}
-
-pub(crate) fn work_untested(
-    db: &Connection,
-    session: &ReviewSessionId,
-    work: &ReviewWorkId,
-) -> Result<bool, StorageError> {
-    let untested = db
-        .query_row(
-            "SELECT a.quality IS NULL FROM review_encounters e LEFT JOIN answered a ON a.id=e.answer
-             WHERE e.session_id=?1 AND e.work_id=?2 AND e.answer IS NOT NULL
-             ORDER BY e.rowid DESC LIMIT 1",
-            params![session.0, work.0],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(untested.unwrap_or(false))
 }
 
 impl ProfileStore {
@@ -88,14 +39,6 @@ impl ProfileStore {
             .collect()
     }
 
-    pub fn review_work_untested(
-        &self,
-        session: &ReviewSessionId,
-        work: &ReviewWorkId,
-    ) -> Result<bool, StorageError> {
-        work_untested(&self.connection, session, work)
-    }
-
     pub fn review_session(&self, id: &ReviewSessionId) -> Result<ReviewSession, StorageError> {
         let session = session(&self.connection, id)?;
         shown(&self.connection, &self.names, session)
@@ -110,46 +53,15 @@ impl ProfileStore {
             .collect()
     }
 
-    pub fn review_due_materials(
-        &self,
-        after: Option<&MaterialId>,
-        _now: i64,
-        limit: u32,
-    ) -> Result<Vec<ReviewDueMaterial>, StorageError> {
-        if !(1..=128).contains(&limit) {
-            return Err(StorageError::Invalid(
-                "Review page limit must be 1..128".into(),
-            ));
-        }
-        let mut stmt = self
-            .connection
-            .prepare("SELECT id FROM materials WHERE excluded=0 AND id>?1 ORDER BY id LIMIT ?2")?;
-        let ids = stmt
-            .query_map(
-                params![after.map(|id| id.0.as_str()).unwrap_or(""), limit],
-                |r| r.get::<_, String>(0),
-            )?
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut schedules = self.connection.prepare(
-            "SELECT probe_id,document FROM review_schedules WHERE material_id=?1 ORDER BY probe_id",
-        )?;
-        ids.into_iter()
-            .map(|id| {
-                let rows = schedules
-                    .query_map([&id], |r| {
-                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                    })?
-                    .map(|r| {
-                        let (probe, json) = r?;
-                        Ok((probe, serde_json::from_str(&json)?))
-                    })
-                    .collect::<Result<Vec<_>, StorageError>>()?;
-                Ok(ReviewDueMaterial {
-                    material: read_material(&self.connection, &MaterialId(id))?,
-                    schedules: rows,
-                })
-            })
-            .collect()
+    /// The Review the learner left open, with something still to answer in it.
+    pub fn unfinished_review(&self) -> Result<Option<ReviewSessionId>, StorageError> {
+        Ok(self.connection.query_row(
+            "SELECT id FROM review_sessions WHERE json_extract(projection,'$.state') IN ('active','paused','unavailable')
+             AND (json_type(projection,'$.encounter')='object' OR suspended IS NOT NULL
+                  OR EXISTS(SELECT 1 FROM review_work w WHERE w.session_id=review_sessions.id AND w.admitted=0))
+             ORDER BY touched DESC,id LIMIT 1",
+            [], |row| Ok(ReviewSessionId(row.get(0)?)),
+        ).optional()?)
     }
 
     pub fn review_source(

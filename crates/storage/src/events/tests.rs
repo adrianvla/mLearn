@@ -262,9 +262,8 @@ const STATE: &str =
 const ABOUT: &str =
     "SELECT json_array(key,(SELECT id FROM event e WHERE e.n=a.n)) FROM about a ORDER BY 1";
 
-const ANSWERS: &str = "SELECT json_array(a.id,t,at,quality,link,got,right,document)
-     FROM answered a LEFT JOIN result r ON r.id=a.id
-     LEFT JOIN review_schedules s ON s.material_id=a.item AND s.probe_id=a.question ORDER BY a.id,link";
+const ANSWERS: &str = "SELECT json_array(a.id,t,at,quality,link,got,right)
+     FROM answered a LEFT JOIN result r ON r.id=a.id ORDER BY a.id,link";
 
 const COPIED: &str = "SELECT json_array(item,t,id) FROM copied ORDER BY id";
 

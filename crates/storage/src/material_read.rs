@@ -66,10 +66,6 @@ pub(crate) fn eligibility(
             .collect(),
         None => Vec::new(),
     };
-    let schedule = match &existing {
-        Some(id) => crate::review_read::next_schedule(db, id)?,
-        None => None,
-    };
     let availability = match existing {
         Some(id) => CaptureAvailability::Existing {
             material_id: MaterialId(id),
@@ -87,7 +83,6 @@ pub(crate) fn eligibility(
         target: target.clone(),
         availability,
         external_storage,
-        schedule,
     })
 }
 

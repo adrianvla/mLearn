@@ -191,7 +191,6 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                 package_version: "1".into(),
                 package_revision: REVISION.into(),
                 item: Some(item.target_id.clone()),
-                scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
                     id: "meaning".into(),
@@ -291,7 +290,7 @@ fn answer(
     );
     if submitted.state == ReviewSessionState::Active && submitted.encounter.is_none() {
         return store
-            .review_next(&mutation(&submitted, &format!("next-{tag}")), None, now)
+            .review_next(&mutation(&submitted, &format!("next-{tag}")), now)
             .unwrap()
             .session;
     }
@@ -652,7 +651,7 @@ fn checked_choice_draws_alternatives_from_the_section_list_and_scores_the_valida
             120,
         );
         session = store
-            .review_next(&mutation(&session, &format!("next-{index}")), None, 120)
+            .review_next(&mutation(&session, &format!("next-{index}")), 120)
             .unwrap()
             .session;
     }

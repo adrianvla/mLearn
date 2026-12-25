@@ -4,7 +4,7 @@ use crate::{
     material_validation::bounded,
 };
 use mlearn_core::*;
-use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
+use rusqlite::{Connection, params_from_iter, types::Value};
 use sha2::{Digest, Sha256};
 
 const PAGE: usize = 16;

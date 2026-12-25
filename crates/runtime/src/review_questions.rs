@@ -8,7 +8,7 @@ use mlearn_core::{
 use sha2::{Digest, Sha256};
 
 /// A question, and what the app keeps of it.
-pub(super) struct Asked {
+pub(crate) struct Asked {
     pub probe: ReviewProbe,
     pub task: TaskContract,
     /// What its links mean in the release that asks.
@@ -90,7 +90,7 @@ fn asked(
         attribution: question.attribution,
         limitations: question.limitations,
     };
-    if !review_compatible(&probe) || task.validate().is_err() {
+    if !probe.is_fair() || task.validate().is_err() {
         return Err(Failure::Operation(
             "The language package made a question that cannot be asked".into(),
         ));
@@ -100,7 +100,7 @@ fn asked(
 
 impl LanguageWork {
     /// Everything that can be asked about a saved card, in the learner's own words.
-    pub(super) fn card_questions(&self, material: &Material) -> Result<Vec<Asked>, Failure> {
+    pub(crate) fn card_questions(&self, material: &Material) -> Result<Vec<Asked>, Failure> {
         let recording = material
             .media
             .iter()
@@ -139,7 +139,7 @@ impl LanguageWork {
 
     /// Questions about exactly these abilities of an item, or about every one it has. An ability
     /// that was named and cannot be asked is an error, never left out in silence.
-    pub(super) fn item_questions(
+    pub(crate) fn item_questions(
         &self,
         target: &str,
         abilities: Option<&[String]>,

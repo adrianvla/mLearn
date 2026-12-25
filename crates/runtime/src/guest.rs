@@ -14,6 +14,7 @@ pub(super) enum Prepared {
 }
 pub(super) enum GuestWork {
     Review(Box<crate::review::ReviewWork>),
+    Learner(Box<crate::learning_decision::LearnerWork>),
     Language(Box<LanguageWork>),
     Install {
         root: PathBuf,
@@ -77,7 +78,8 @@ pub(super) enum LanguageAction {
 }
 pub(super) enum GuestOutput {
     Validation(mlearn_core::package::CheckResult),
-    Review(Vec<mlearn_core::ReviewAdmission>),
+    Review(Box<crate::review::ReviewReady>),
+    Learner(Box<Response>),
     Capture(Vec<Result<(), String>>),
     Open,
     Document(Box<crate::document_import::PreparedDocument>),
@@ -96,7 +98,8 @@ pub(super) enum GuestOutput {
 impl GuestWork {
     pub fn run(&self) -> Result<GuestOutput, Failure> {
         match self {
-            Self::Review(work) => Ok(GuestOutput::Review(work.run()?)),
+            Self::Review(work) => Ok(GuestOutput::Review(Box::new(work.run()?))),
+            Self::Learner(work) => Ok(GuestOutput::Learner(Box::new(work.run()?))),
             Self::Language(work) => {
                 work.cancellation.check()?;
                 let output = match &work.action {
@@ -206,12 +209,13 @@ impl GuestWork {
     pub fn finish(&self, result: Result<Response, Failure>) -> Result<Response, Failure> {
         match self {
             Self::Install { transfer, .. } => transfer.finish(result),
-            Self::Language(_) | Self::Review(_) | Self::Catalog(_) => result,
+            Self::Language(_) | Self::Review(_) | Self::Learner(_) | Self::Catalog(_) => result,
         }
     }
     pub fn capability(&self) -> &str {
         match self {
             Self::Review(_) => "ask",
+            Self::Learner(_) => "learner",
             Self::Language(work) => match &work.action {
                 LanguageAction::ReviewCapture { .. } => "check",
                 LanguageAction::AuthoredPreview(_) | LanguageAction::SourcePractice(_) => "ask",

@@ -88,7 +88,6 @@ impl ReviewWork {
                     item: Some(item.target_id.clone()),
                     probe: task.probe,
                     source: item.source.clone(),
-                    scheduler_version: REVIEW_POLICY_VERSION,
                     task: Some(task.task),
                     meant: task.meant,
                 });

@@ -1,8 +1,8 @@
 //! Bounded management selections. Package catalogs describe targets; they do
 //! not contain learner state. Filters and frozen membership are native-owned.
 use crate::{
-    history::{KnowledgeState, LinkEnd},
     Capability, InlineLevel, ItemSummary, LinguisticLabel, LinkState, Material, MaterialId,
+    history::{KnowledgeState, LinkEnd},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -179,8 +179,6 @@ pub enum CollectionSort {
     Default,
     LabelAscending,
     LabelDescending,
-    DueAscending,
-    DueDescending,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

@@ -238,3 +238,39 @@ fn particles_and_endings_stay_in_the_text_and_are_no_words_to_study() {
     ));
     assert_eq!(app.meetings("jmdict:2028920"), (1, 1));
 }
+
+/// A card for a particle can be there from before, or because somebody wanted it.
+#[test]
+fn review_passes_over_a_card_for_a_particle_and_practice_by_hand_does_not() {
+    let app = App::new(JAPANESE, japanese());
+    let particle = json!({"item": "jmdict:2028920", "seen": [], "link": null});
+    let found = app.call(&words::look_up(JAPANESE, &particle))["item"].clone();
+    assert_eq!(found["item"]["notStudied"], true);
+    let save = |command: &str, target: &Value, phrase: &str, meaning: &str| {
+        let revision = target.is_string().then(|| found["packageRevision"].clone());
+        let content = json!({"packageId": JAPANESE, "targetId": target, "packageRevision": revision,
+            "sense": null, "phrase": phrase, "sound": "", "meaning": meaning, "context": "", "notes": "",
+            "examples": [], "source": null, "attachments": []});
+        let command = json!({"commandId": command, "distinct": true, "content": content});
+        let saved = app.call(&json!({"type": "create_material", "command": command}));
+        saved["outcome"]["material"]["id"].clone()
+    };
+    let topic = save("topic", &particle["item"], "は", "indicates sentence topic");
+    let review = |command: Value| {
+        let reply = app.call(&json!({"type": "review", "command": command}));
+        reply["commit"]["session"].clone()
+    };
+    let start = |id: &str, mode: Value| {
+        review(json!({"kind": "start", "start": {"commandId": id, "sessionId": id, "mode": mode}}))
+    };
+    assert_eq!(
+        start("only", json!({"kind": "continuous"}))["state"],
+        "complete"
+    );
+    let station = save("station", &Value::Null, "駅", "station");
+    let asked = start("both", json!({"kind": "continuous"}));
+    assert_eq!(asked["encounter"]["materialId"], station);
+    let items = json!([{"materialId": topic, "source": null}]);
+    let practised = start("by hand", json!({"kind": "practice", "items": items}));
+    assert_eq!(practised["encounter"]["materialId"], topic);
+}

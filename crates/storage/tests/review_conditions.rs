@@ -202,8 +202,7 @@ fn audio_replay_and_assistance_never_become_unassisted_assessment() {
     let session = reveal(&mut store, &session, "reveal");
     // When the learner self-reports Fluent after replay.
     submit(&mut store, &session, "submit");
-    // Then the schedule changes, but replay never establishes independent assessment.
-    assert!(schedule(&store, &item).is_some());
+    // Then replay never establishes independent assessment.
     assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
 }
 
@@ -253,11 +252,10 @@ fn mixed_untested_worked_out_and_failed_delivery_remain_distinct() {
         ["meaning", "reading"].map(|ability| state(&store, ability)),
         [KnowledgeState::Untracked; 2]
     );
-    assert!(schedule(&store, &item).is_some());
 }
 
 #[test]
-fn unfinished_disclosure_survives_switching_sessions_and_due_races_rollback() {
+fn unfinished_disclosure_survives_switching_sessions() {
     // Given one revealed unfinished task and another session on the same material.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -273,7 +271,7 @@ fn unfinished_disclosure_survives_switching_sessions_and_due_races_rollback() {
         &mut store,
         "peer",
         std::slice::from_ref(&item),
-        ReviewMode::Continuous,
+        practice(std::slice::from_ref(&item)),
     );
     assert!(
         peer.encounter
@@ -283,27 +281,12 @@ fn unfinished_disclosure_survives_switching_sessions_and_due_races_rollback() {
             .assistance
             .contains(&ReviewAssistance::PriorDisclosure)
     );
-    let peer = reveal(&mut store, &peer, "peer-reveal");
-    submit(&mut store, &peer, "peer-submit");
-    // When a stale prepared candidate tries to start after the peer updates its schedule.
-    let start = ReviewStart {
-        command_id: "stale-start".into(),
-        session_id: ReviewSessionId("stale".into()),
-        mode: ReviewMode::Continuous,
-    };
-    assert!(
-        store
-            .review_start(&start, std::slice::from_ref(&item), 102)
-            .is_err()
-    );
-    // Then no receipt/session appears and the existing unfinished task remains exact.
-    assert!(
-        store
-            .review_receipt(&ReviewCommand::Start { start })
-            .unwrap()
-            .is_none()
+    // Then the chooser hears of it too, and the unfinished task remains exact.
+    let shown = store.review_shown(102).unwrap();
+    assert_eq!(
+        shown,
+        [tested("stable", "meaning"), tested("stable", "reading")]
     );
     assert_eq!(store.review_sessions().unwrap().len(), 2);
     assert_eq!(store.review_session(&original.id).unwrap(), original);
-    assert!(schedule(&store, &item).is_some());
 }

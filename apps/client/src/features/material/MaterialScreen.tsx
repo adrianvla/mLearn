@@ -32,8 +32,6 @@ const orders = [
   { value: 'default', label: 'Default order' },
   { value: 'label_ascending', label: 'Text A–Z' },
   { value: 'label_descending', label: 'Text Z–A' },
-  { value: 'due_ascending', label: 'Due first' },
-  { value: 'due_descending', label: 'Due last' },
 ] as const;
 
 type MaterialWindow = {

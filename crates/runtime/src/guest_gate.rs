@@ -5,6 +5,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, TryLockError};
 #[derive(Default)]
 struct State {
     occupied: bool,
+    /// The slot is held by work nobody waits for.
+    is_behind: bool,
+    /// How many calls that somebody waits for want the slot.
+    wanted: usize,
     waiters: [Option<Arc<Condvar>>; 2],
     #[cfg(test)]
     waiting: Option<std::sync::mpsc::SyncSender<()>>,
@@ -23,10 +27,24 @@ fn poisoned() -> Failure {
 impl GuestGate {
     pub fn lock(&self) -> Result<GuestGuard<'_>, Failure> {
         let mut state = self.state.lock().map_err(|_| poisoned())?;
+        state.wanted += 1;
         while state.occupied {
             state = self.available.wait(state).map_err(|_| poisoned())?;
         }
+        state.wanted -= 1;
         state.occupied = true;
+        state.is_behind = false;
+        Ok(GuestGuard(self))
+    }
+
+    /// For work nobody waits for: everybody else goes first.
+    pub fn lock_behind(&self) -> Result<GuestGuard<'_>, Failure> {
+        let mut state = self.state.lock().map_err(|_| poisoned())?;
+        while state.occupied || state.wanted > 0 {
+            state = self.available.wait(state).map_err(|_| poisoned())?;
+        }
+        state.occupied = true;
+        state.is_behind = true;
         Ok(GuestGuard(self))
     }
 
@@ -35,10 +53,17 @@ impl GuestGate {
             TryLockError::WouldBlock => Failure::Busy,
             TryLockError::Poisoned(_) => poisoned(),
         })?;
+        // Work nobody waits for ends after one short call, so it is no reason to refuse.
+        state.wanted += 1;
+        while state.occupied && state.is_behind {
+            state = self.available.wait(state).map_err(|_| poisoned())?;
+        }
+        state.wanted -= 1;
         if state.occupied {
             return Err(Failure::Busy);
         }
         state.occupied = true;
+        state.is_behind = false;
         Ok(GuestGuard(self))
     }
 
@@ -51,14 +76,19 @@ impl GuestGate {
         cancellation.check()?;
         let index = state.waiters.iter().position(Option::is_none).ok_or(Failure::Busy)?;
         state.waiters[index] = Some(Arc::clone(wake));
+        state.wanted += 1;
         loop {
             if let Err(error) = cancellation.check() {
                 state.waiters[index] = None;
+                state.wanted -= 1;
+                self.available.notify_all();
                 return Err(error);
             }
             if !state.occupied {
                 state.waiters[index] = None;
+                state.wanted -= 1;
                 state.occupied = true;
+                state.is_behind = false;
                 return Ok(GuestGuard(self));
             }
             #[cfg(test)]

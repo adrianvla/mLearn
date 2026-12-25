@@ -3508,6 +3508,7 @@ dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "mdns-sd",
+ "mlearn-brain",
  "mlearn-core",
  "mlearn-document-parser",
  "mlearn-language-host",

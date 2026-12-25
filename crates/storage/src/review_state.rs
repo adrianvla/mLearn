@@ -8,7 +8,6 @@ pub(crate) fn apply(
     db: &Connection,
     session: &mut ReviewSession,
     command: &ReviewCommand,
-    candidate: Option<&ReviewAdmission>,
     writing: &Writing<'_>,
 ) -> Result<(), StorageError> {
     let now = writing.now;
@@ -42,12 +41,18 @@ pub(crate) fn apply(
             "An assessment keeps its first response and allows no lookups".into(),
         ));
     }
+    let mix_up = match command {
+        ReviewCommand::Next { .. } | ReviewCommand::Undo { .. } | ReviewCommand::MixUp { .. } => {
+            session.mix_up.take()
+        }
+        _ => None,
+    };
     match command {
         ReviewCommand::Start { .. } | ReviewCommand::CaptureResponse { .. } => Err(
             StorageError::Invalid("Use the Review admission/capture entry point".into()),
         ),
         ReviewCommand::Next { .. } if corrects(session) => review_attempt::resume(db, session),
-        ReviewCommand::Next { .. } => next(db, session, candidate, writing.now),
+        ReviewCommand::Next { .. } => next(db, session, writing.now),
         ReviewCommand::Stop { .. } => {
             if !assessment && !matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
                 return Err(StorageError::Invalid(
@@ -103,6 +108,11 @@ pub(crate) fn apply(
             review_attempt::submit(db, session, response, writing)
         }
         ReviewCommand::Undo { .. } => review_attempt::back(db, session),
+        ReviewCommand::MixUp { answer, .. } => {
+            let asked = mix_up
+                .ok_or_else(|| StorageError::Invalid("Nothing was asked about a mix-up".into()))?;
+            writing.mixed(&asked, answer)
+        }
         ReviewCommand::Correct { response, .. } => {
             review_attempt::correct(db, session, response, writing)
         }

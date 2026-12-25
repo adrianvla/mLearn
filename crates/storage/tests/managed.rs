@@ -56,7 +56,6 @@ fn only_authorized_assignment_observations_survive_the_outbound_projection() {
     item.source = None;
     complete(&mut store, &item, "personal");
     assert!(store.managed_queue(&a.id()).unwrap().is_empty());
-    assert!(schedule(&store, &item).is_none());
     let personal = material_id(&item);
     let assigned = store.managed_accounts().unwrap()[0].assignments[0]
         .material_id

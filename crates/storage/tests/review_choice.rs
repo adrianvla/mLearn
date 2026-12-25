@@ -1,0 +1,226 @@
+#[path = "support/review.rs"]
+mod support;
+use mlearn_core::{history::Said, *};
+use mlearn_storage::{ProfileStore, StorageError};
+use std::path::Path;
+use support::*;
+
+fn events(path: &Path, kind: &str) -> Vec<serde_json::Value> {
+    let db = rusqlite::Connection::open(path).unwrap();
+    let mut statement = db
+        .prepare("SELECT id,body FROM event WHERE body->>'$.k'=?1 ORDER BY n")
+        .unwrap();
+    let rows = statement.query_map([kind], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    });
+    rows.unwrap()
+        .map(|row| {
+            let (id, body) = row.unwrap();
+            let mut event: serde_json::Value = serde_json::from_str(&body).unwrap();
+            event["id"] = id.into();
+            event
+        })
+        .collect()
+}
+
+#[test]
+fn every_choice_is_saved_once_with_the_question_it_leads_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let item = admission(&mut store, "one");
+    let command = ReviewCommand::Start {
+        start: ReviewStart {
+            command_id: "start".into(),
+            session_id: ReviewSessionId("s".into()),
+            mode: ReviewMode::Continuous,
+        },
+    };
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_receipt BEFORE INSERT ON review_receipts BEGIN SELECT RAISE(ABORT,'disk failure fixture'); END;").unwrap();
+    assert!(
+        store
+            .review_choose(&command, &chosen(Some(&item)), 100)
+            .is_err()
+    );
+    assert_eq!(
+        events(&path, "pick/1").len(),
+        0,
+        "a choice without its question"
+    );
+    db.execute_batch("DROP TRIGGER fail_receipt;").unwrap();
+
+    let started = store
+        .review_choose(&command, &chosen(Some(&item)), 100)
+        .unwrap();
+    // A repeated command keeps the first choice, whatever is handed over with it.
+    let again = store.review_choose(&command, &chosen(None), 999).unwrap();
+    assert_eq!(again, started);
+    let shown = reveal(&mut store, &started.session, "reveal");
+    let done = submit(&mut store, &shown, "submit");
+    let ended = next(&mut store, &done, "next", None, 103);
+    assert_eq!(ended.state, ReviewSessionState::Complete);
+
+    let picks = events(&path, "pick/1");
+    let took: Vec<_> = picks.iter().map(|pick| pick["took"].clone()).collect();
+    assert_eq!(took, ["asked", "nothing"]);
+    assert_eq!(events(&path, "answer/1")[0]["pick"], picks[0]["id"]);
+}
+
+#[test]
+fn a_finite_review_ends_when_nothing_helps() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let item = admission(&mut store, "one");
+    let session = start(&mut store, "s", &[item], ReviewMode::Finite { limit: 5 });
+    assert_eq!(session.total, Some(5));
+    let session = reveal(&mut store, &session, "reveal");
+    let session = submit(&mut store, &session, "submit");
+    assert_eq!(session.state, ReviewSessionState::Active);
+    let ended = next(&mut store, &session, "next", None, 103);
+    assert_eq!(ended.state, ReviewSessionState::Complete);
+    assert_eq!((ended.completed, ended.total), (1, Some(1)));
+}
+
+#[test]
+fn what_was_passed_over_was_shown_and_only_the_last_answer_is_still_on_the_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let right = Some(AttemptQuality::Fluent);
+    for (name, quality) in [("over", None), ("answered", right), ("last", right)] {
+        let item = admission_for(&mut store, name, name);
+        let session = start(&mut store, name, &[item], ReviewMode::Continuous);
+        let session = reveal(&mut store, &session, &format!("{name}-reveal"));
+        let command = ReviewCommand::Submit {
+            mutation: mutation(&session, &format!("{name}-submit")),
+            response: response(&session, quality),
+        };
+        store.review_apply(&command, 102).unwrap();
+    }
+    let shown = |now| {
+        let mut shown = store.review_shown(now).unwrap();
+        shown.sort();
+        shown
+    };
+    let both = |name| ["meaning", "reading"].map(|ability| tested(name, ability));
+    assert_eq!(shown(101 + 3_599), [both("last"), both("over")].concat());
+    assert_eq!(shown(101 + 3_600), []);
+}
+
+/// Misses a card, and says whether the learner may be asked what they thought it was.
+fn miss(
+    store: &mut ProfileStore,
+    item: &ReviewAdmission,
+    id: &str,
+    mode: ReviewMode,
+) -> (ReviewSession, bool) {
+    let session = start(store, id, std::slice::from_ref(item), mode);
+    let session = reveal(store, &session, &format!("{id}-reveal"));
+    let missed = response(&session, Some(AttemptQuality::Missed));
+    let command = ReviewCommand::Submit {
+        mutation: mutation(&session, &format!("{id}-submit")),
+        response: missed.clone(),
+    };
+    let Some(link) = store.review_missed_again(&session, &missed).unwrap() else {
+        return (store.review_apply(&command, 102).unwrap().session, false);
+    };
+    let question = MixUpQuestion {
+        encounter_id: missed.encounter_id,
+        link,
+        guesses: vec![MixUpGuess {
+            link: tested("other", "meaning"),
+            shown: "other".into(),
+        }],
+    };
+    let asked = store.review_submit_asking(&command, question, 102).unwrap();
+    assert!(asked.session.mix_up.is_some());
+    (asked.session, true)
+}
+
+#[test]
+fn a_mix_up_is_asked_after_a_second_miss_in_review_and_never_twice_in_a_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let item = admission_for(&mut store, "card", "card");
+    let other = admission_for(&mut store, "else", "else");
+    let review = || ReviewMode::Continuous;
+    let practised = practice(std::slice::from_ref(&item));
+    let asked = [
+        miss(&mut store, &item, "practice-1", practised.clone()).1,
+        miss(&mut store, &item, "first", review()).1,
+        miss(&mut store, &item, "practice-2", practised).1,
+        miss(&mut store, &item, "second", review()).1,
+        miss(&mut store, &item, "third", review()).1,
+        miss(&mut store, &other, "other", review()).1,
+        miss(&mut store, &item, "fourth", review()).1,
+    ];
+    assert_eq!(asked, [false, false, false, true, false, false, true]);
+}
+
+#[test]
+fn only_a_guess_or_words_are_saved_about_a_mix_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
+    let guess = tested("other", "meaning");
+    let answers = [
+        ("skip", MixUpAnswer::Skip),
+        (
+            "guess",
+            MixUpAnswer::Guess {
+                link: guess.clone(),
+            },
+        ),
+        (
+            "text",
+            MixUpAnswer::Text {
+                text: " mine ".into(),
+            },
+        ),
+    ];
+    for (name, answer) in answers {
+        let item = admission_for(&mut store, name, name);
+        miss(
+            &mut store,
+            &item,
+            &format!("{name}-1"),
+            ReviewMode::Continuous,
+        );
+        let (session, asked) = miss(
+            &mut store,
+            &item,
+            &format!("{name}-2"),
+            ReviewMode::Continuous,
+        );
+        assert!(asked);
+        let say = |id: &str, answer| ReviewCommand::MixUp {
+            mutation: mutation(&session, id),
+            answer,
+        };
+        let stranger = MixUpAnswer::Guess {
+            link: tested("stranger", "meaning"),
+        };
+        for bad in [stranger, MixUpAnswer::Text { text: "  ".into() }] {
+            let refused = store.review_apply(&say(&format!("{name}-bad"), bad), 103);
+            assert!(matches!(refused, Err(StorageError::Invalid(_))));
+        }
+        let command = say(&format!("{name}-say"), answer);
+        let said = store.review_apply(&command, 103).unwrap();
+        assert_eq!(said.session.mix_up, None);
+        assert_eq!(store.review_apply(&command, 104).unwrap(), said);
+    }
+    let said: Vec<Said> = events(&path, "say/1")
+        .into_iter()
+        .map(|event| serde_json::from_value(event["said"].clone()).unwrap())
+        .collect();
+    let mixed = |name, with, text: Option<&str>| Said::Mixed {
+        on: vec![tested(name, "meaning")],
+        with,
+        text: text.map(Into::into),
+    };
+    let expected = [
+        mixed("guess", vec![guess], None),
+        mixed("text", vec![], Some("mine")),
+    ];
+    assert_eq!(said, expected);
+}

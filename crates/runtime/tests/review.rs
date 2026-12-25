@@ -79,6 +79,15 @@ fn mutate(runtime: &mut Runtime, session: &Value, id: &str, kind: &str, fields: 
     call(runtime, json!({"type":"review","command":command}))["commit"]["session"].clone()
 }
 
+/// Both directions of a new card are equally good, so chance decides which one is asked.
+fn sides(session: &Value) -> (&'static str, &'static str) {
+    if session["encounter"]["cue"] == "children" {
+        ("children", "young people")
+    } else {
+        ("young people", "children")
+    }
+}
+
 fn response(session: &Value) -> Value {
     json!({
         "encounterId":session["encounter"]["id"],
@@ -99,7 +108,8 @@ fn package_probe_reveal_is_durable_and_start_receipt_replays_without_package() {
     }});
     let started = call(&mut runtime, json!({"type":"review","command":start}));
     let session = &started["commit"]["session"];
-    assert_eq!(session["encounter"]["cue"], "children");
+    let (cue, answer) = sides(session);
+    assert_eq!(session["encounter"]["cue"], cue);
     assert!(session["encounter"]["answer"].is_null());
     let revealed = mutate(
         &mut runtime,
@@ -117,12 +127,12 @@ fn package_probe_reveal_is_durable_and_start_receipt_replays_without_package() {
     // Then the original receipt returns the current exact revealed encounter.
     assert_eq!(replay["commit"]["committedRevision"], 1);
     assert_eq!(replay["commit"]["session"], revealed);
-    assert_eq!(revealed["encounter"]["answer"], "young people");
+    assert_eq!(revealed["encounter"]["answer"], answer);
 }
 
 #[test]
-fn finite_next_uses_frozen_package_content_after_authored_edit_and_restart() {
-    // Given a finite two-direction work set whose first probe has been answered.
+fn an_open_question_keeps_its_content_after_an_edit_and_a_restart_without_its_package() {
+    // Given a question that was chosen and not answered yet.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
     let material = create(&mut runtime, "material", "children", "young people");
@@ -134,20 +144,7 @@ fn finite_next_uses_frozen_package_content_after_authored_edit_and_restart() {
     );
     let session = &started["commit"]["session"];
     assert_eq!(session["total"], 2);
-    let revealed = mutate(
-        &mut runtime,
-        session,
-        "reveal",
-        "reveal",
-        json!({"encounterId":session["encounter"]["id"]}),
-    );
-    let submitted = mutate(
-        &mut runtime,
-        &revealed,
-        "submit",
-        "submit",
-        json!({"response":response(&revealed)}),
-    );
+    let (cue, answer) = sides(session);
     let mut content = material["content"].clone();
     content["phrase"] = json!("changed phrase");
     content["meaning"] = json!("changed meaning");
@@ -161,18 +158,32 @@ fn finite_next_uses_frozen_package_content_after_authored_edit_and_restart() {
     drop(runtime);
     let mut runtime = open(directory.path(), false);
 
-    // When advancing the persisted finite work with no executable package.
-    let next = mutate(&mut runtime, &submitted, "next", "next", json!({}));
+    // When it is answered with no executable package.
+    let revealed = mutate(
+        &mut runtime,
+        session,
+        "reveal",
+        "reveal",
+        json!({"encounterId":session["encounter"]["id"]}),
+    );
 
-    // Then the second admitted direction retains its original cue and revision.
-    assert_eq!(next["encounter"]["cue"], "young people");
-    assert_eq!(next["encounter"]["materialRevision"], 1);
-    assert!(next["encounter"]["answer"].is_null());
+    // Then it is still the question that was chosen.
+    assert_eq!(revealed["encounter"]["cue"], cue);
+    assert_eq!(revealed["encounter"]["answer"], answer);
+    assert_eq!(revealed["encounter"]["materialRevision"], 1);
+    let submitted = mutate(
+        &mut runtime,
+        &revealed,
+        "submit",
+        "submit",
+        json!({"response":response(&revealed)}),
+    );
+    assert_eq!(submitted["completed"], 1);
 }
 
 #[test]
-fn continuous_due_selection_crosses_native_pages_without_short_session_cap() {
-    // Given more than one native page of unscheduled package-generated work.
+fn the_one_card_that_can_be_asked_is_found_among_many() {
+    // Given many cards that leave nothing to ask, and one that does.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
     let wanted = (0..35)
@@ -196,7 +207,7 @@ fn continuous_due_selection_crosses_native_pages_without_short_session_cap() {
         }}),
     );
 
-    // When the package omits unavailable directions from the earlier material.
+    // When Review starts.
     let started = call(
         &mut runtime,
         json!({"type":"review","command":{"kind":"start","start":{
@@ -204,7 +215,7 @@ fn continuous_due_selection_crosses_native_pages_without_short_session_cap() {
         }}}),
     );
 
-    // Then bounded native paging still finds real work rather than an empty first page.
+    // Then it asks that one.
     assert_eq!(
         started["commit"]["session"]["encounter"]["materialId"],
         wanted["id"]
@@ -214,7 +225,7 @@ fn continuous_due_selection_crosses_native_pages_without_short_session_cap() {
 
 #[test]
 fn continuous_empty_session_finishes_and_a_new_start_admits_new_material() {
-    // Given a continuous session started with no due material.
+    // Given a continuous session started with nothing to ask.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
     let started = call(
@@ -243,7 +254,7 @@ fn continuous_empty_session_finishes_and_a_new_start_admits_new_material() {
 }
 
 #[test]
-fn unavailable_earlier_package_does_not_strand_usable_due_work() {
+fn a_missing_package_does_not_hold_up_the_cards_of_another() {
     // Given an unavailable package sorting before usable English material.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
@@ -262,7 +273,7 @@ fn unavailable_earlier_package_does_not_strand_usable_due_work() {
         }}),
     );
 
-    // When the scheduler scans the actual native queue.
+    // When Review starts.
     let started = call(
         &mut runtime,
         json!({"type":"review","command":{"kind":"start","start":{
@@ -296,18 +307,17 @@ fn unavailable_package_failure_keeps_start_identity_retryable_after_recovery() {
 
     // Then no empty-success receipt or partial session stranded that identity.
     assert_eq!(recovered["commit"]["committedRevision"], 1);
-    assert_eq!(
-        recovered["commit"]["session"]["encounter"]["cue"],
-        "children"
-    );
+    let session = &recovered["commit"]["session"];
+    assert_eq!(session["encounter"]["cue"], sides(session).0);
 }
 
 #[test]
-fn continuous_untested_work_does_not_starve_other_probe_directions_after_restart() {
-    // Given a revealed written probe submitted wholly untested.
+fn a_card_that_was_passed_over_gives_way_to_another_after_restart() {
+    // Given a revealed question that was passed over.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
     create(&mut runtime, "material", "children", "young people");
+    create(&mut runtime, "other", "trees", "woody plants");
     let started = call(
         &mut runtime,
         json!({"type":"review","command":{"kind":"start","start":{
@@ -339,9 +349,10 @@ fn continuous_untested_work_does_not_starve_other_probe_directions_after_restart
     // When continuing the same native session after process restart.
     let next = mutate(&mut runtime, &submitted, "next", "next", json!({}));
 
-    // Then unresolved rows remain ungraded without repeatedly replacing useful work.
-    assert_eq!(next["encounter"]["direction"], "focused");
-    assert_ne!(next["encounter"]["workId"], session["encounter"]["workId"]);
+    // Then the other card is asked, because its answer and its other direction were just shown.
+    let card = |session: &Value| session["encounter"]["materialId"].clone();
+    assert!(card(&next).is_string());
+    assert_ne!(card(&next), card(session));
 }
 
 #[test]
@@ -472,7 +483,6 @@ fn a_card_that_cannot_be_asked_does_not_hold_up_review() {
     );
     // The word that is gone is asked in the learner's own words; only the first card is passed over.
     let session = &started["commit"]["session"];
-    assert_eq!(session["encounter"]["materialId"], json!(ids[1]));
     let mut asked = std::collections::BTreeSet::new();
     let mut session = session.clone();
     while session["state"] != "complete" {

@@ -156,7 +156,6 @@ fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
                 item: Some(item.target_id.clone()),
-                scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
                     id: capability.clone(),
@@ -240,7 +239,7 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
     let directory = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&directory.path().join("profile")).unwrap();
     catalog(&mut store, 258);
-    let unrelated = support::admission(&mut store, "unrelated-due-material");
+    support::admission(&mut store, "unrelated-material");
     let selection = select(
         &mut store,
         "freeze-even-untracked",
@@ -331,7 +330,6 @@ fn more_than_128_frozen_targets_advance_lazily_without_due_or_live_filter_substi
         store.link_states(&[changed]).unwrap(),
         [KnowledgeState::Known]
     );
-    assert!(support::schedule(&store, &unrelated).is_none());
     store.release_collection_selection(&selection.id).unwrap();
     assert_eq!(store.review_collection_candidate(&ended.id).unwrap(), None);
 }
@@ -705,7 +703,7 @@ fn calibration_keeps_claims_separate_from_measurement_and_resumes_its_frozen_que
     );
     let done = finish(&mut store, &committed.session, "calibration-first");
     let next = store
-        .review_next(&mutation(&done, "calibration-next"), None, 103)
+        .review_next(&mutation(&done, "calibration-next"), 103)
         .unwrap()
         .session;
     let paused = store

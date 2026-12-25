@@ -6,7 +6,7 @@ static GUEST_FIXTURE: Mutex<()> = Mutex::new(());
 
 pub(crate) struct NativeTestProfile {
     directory: tempfile::TempDir,
-    _guest: MutexGuard<'static, ()>,
+    _guest: Option<MutexGuard<'static, ()>>,
 }
 
 impl NativeTestProfile {
@@ -19,7 +19,15 @@ impl NativeTestProfile {
             .unwrap_or_else(|error| error.into_inner());
         Self {
             directory: tempfile::tempdir().unwrap(),
-            _guest: guest,
+            _guest: Some(guest),
+        }
+    }
+
+    /// A second profile for a test that holds the first one.
+    pub fn beside(_first: &Self) -> Self {
+        Self {
+            directory: tempfile::tempdir().unwrap(),
+            _guest: None,
         }
     }
 }

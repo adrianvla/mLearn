@@ -205,14 +205,6 @@ fn the_package_judges_a_typed_answer_until_the_learner_corrects_it() {
             }
         ));
     }
-    assert!(
-        store
-            .review_due_materials(None, 1000, 32)
-            .unwrap()
-            .iter()
-            .all(|value| value.schedules.is_empty()),
-        "Practice must not change due schedules"
-    );
 }
 
 #[test]

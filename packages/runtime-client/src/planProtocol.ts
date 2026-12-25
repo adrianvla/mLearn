@@ -1,6 +1,6 @@
-import type { AssessmentResult, CoverageCounts, EvidenceLimit, GroupCoverage, LearningAction, LearningDecision, LearningOption, PlanGoal, RetrievalPrediction, ScopeCoverage } from '@mlearn/contracts';
+import type { AssessmentResult, CoverageCounts, EvidenceLimit, GroupCoverage, LearningAction, LearningDecision, PlanGoal, ScopeCoverage } from '@mlearn/contracts';
 import { encodedBytes } from './materialProtocol';
-import { isAssessmentQuery, isCalibrationQuery, isDecisionPracticeMode } from './reviewProtocol';
+import { isAssessmentQuery } from './reviewProtocol';
 
 const encoder = new TextEncoder();
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -18,7 +18,6 @@ const nullable = <T>(value: unknown, item: (entry: unknown) => entry is T): valu
 const member = <T extends string>(value: unknown, values: readonly T[]): value is T =>
   typeof value === 'string' && (values as readonly string[]).includes(value);
 const provenance = ['community_list', 'authored_curriculum', 'assessment_mapping'] as const;
-const probability = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
 const date = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 const dailyMinutes = (value: unknown): value is number => uint(value) && value >= 1 && value <= 1440;
 
@@ -30,39 +29,15 @@ function action(value: unknown): value is LearningAction {
       && text(value.sourceId) && text(value.title, 2048);
     case 'conversation': return record(value, ['kind', 'conversationId', 'title'])
       && text(value.conversationId) && text(value.title, 2048);
-    case 'teach': case 'maintain': return record(value, ['kind', 'mode', 'title'])
-      && isDecisionPracticeMode(value.mode) && text(value.title, 1024);
-    case 'diagnose': return record(value, ['kind', 'query']) && isCalibrationQuery(value.query);
-    case 'defer': return record(value, ['kind']);
+    case 'review': case 'defer': return record(value, ['kind']);
     default: return false;
   }
 }
 
-function prediction(value: unknown): value is RetrievalPrediction {
-  return record(value, ['chance', 'lower', 'upper', 'measurements'])
-    && probability(value.chance) && probability(value.lower) && probability(value.upper)
-    && value.lower <= value.chance && value.chance <= value.upper
-    && uint(value.measurements) && value.measurements > 0;
-}
-
-function option(value: unknown): value is LearningOption {
-  return record(value, ['action', 'effortSeconds', 'interruptionSeconds', 'instructionValue', 'informationValue',
-    'prediction', 'direction', 'capabilityLabel'])
-    && action(value.action) && uint(value.effortSeconds) && uint(value.interruptionSeconds)
-    && probability(value.informationValue) && probability(value.instructionValue)
-    && nullable(value.prediction, prediction)
-    && nullable(value.direction, (direction): direction is NonNullable<LearningOption['direction']> =>
-      member(direction, ['written', 'focused', 'audio']))
-    && nullable(value.capabilityLabel, (label): label is string => text(label, 256));
-}
-
 export function isLearningDecision(value: unknown): value is LearningDecision {
-  return record(value, ['predictorVersion', 'policyVersion', 'selected', 'options', 'dailyMinutes',
-    'deadline', 'goalLabel', 'learningAvailable'])
-    && uint(value.predictorVersion) && uint(value.policyVersion) && uint(value.selected)
-    && list(value.options, 8, option) && value.options.length > value.selected
-    && new Set(value.options.map(row => row.action.kind)).size === value.options.length
-    && value.options.some(row => row.action.kind === 'defer')
+  return record(value, ['action', 'others', 'gettingReady', 'dailyMinutes', 'deadline', 'goalLabel', 'learningAvailable'])
+    && action(value.action) && list(value.others, 8, action) && typeof value.gettingReady === 'boolean'
+    && new Set([value.action, ...value.others].map(row => row.kind)).size === value.others.length + 1
     && nullable(value.dailyMinutes, dailyMinutes) && nullable(value.deadline, date)
     && nullable(value.goalLabel, (label): label is string => text(label, 256))
     && typeof value.learningAvailable === 'boolean';

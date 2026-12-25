@@ -1,0 +1,593 @@
+//! What can be asked, as the packages say it, in the words of the brain.
+use crate::{
+    Installed,
+    execution::{Cancellation, Failure},
+    guest::{LanguageAction, LanguageWork},
+    review::{Asked, storage_failure},
+};
+use mlearn_brain::{Ability, Ask, Goal, Map, Pair, Probe, Route};
+use mlearn_core::{
+    ReviewAdmission, ReviewSubject, ReviewWorkId,
+    history::{Dot, Event, LinkEnd, LinkUse, Need, Share},
+    package::{Bridge, Description, LinksRequest},
+};
+use mlearn_storage::{Candidate, Planned, ProfileStore};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::{Arc, OnceLock},
+};
+
+pub(super) type Packages = BTreeMap<String, Installed>;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct Part {
+    pub link: LinkEnd,
+    pub kind: String,
+}
+
+/// Everything one cue can ask about one thing.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct Question {
+    /// The name Review has for it.
+    pub probe: String,
+    pub cue: String,
+    pub parts: Vec<Part>,
+    /// What the cue gives away.
+    pub gives: Vec<LinkEnd>,
+}
+
+/// The neighbours of an item: what can help or confuse, and how each is written.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(super) struct Near {
+    pub bridges: Vec<Bridge>,
+    pub shown: BTreeMap<LinkEnd, String>,
+}
+
+/// What a package calls the things the personal numbers are kept for. The brain is told all of
+/// them, whatever may be asked now: what it learns must not depend on that.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(super) struct Language {
+    /// Each kind of link at each end, with its label.
+    kinds: Vec<(String, String)>,
+    bridges: Vec<(String, String)>,
+}
+
+/// What a package says about a candidate. No questions: nothing to ask, or nothing to study.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(super) struct Told {
+    pub questions: Vec<Question>,
+    /// How often its item comes up, as a share of everything met. Missing: not known.
+    pub share: Option<f64>,
+}
+
+/// One candidate with its questions.
+pub(super) struct Subject {
+    pub candidate: Candidate,
+    pub stamp: String,
+    pub told: Told,
+    pub near: OnceLock<Near>,
+}
+
+/// A goal with its links under their first names.
+#[derive(Clone)]
+pub(super) struct Wish {
+    name: String,
+    links: HashSet<LinkEnd>,
+    by: Option<i64>,
+}
+
+/// Everything that may be asked, and why it is wanted.
+#[derive(Clone, Default)]
+pub(super) struct Askable {
+    pub mark: i64,
+    pub subjects: Vec<Arc<Subject>>,
+    /// Every question, by its subject and its place there.
+    pub all: Vec<(Arc<Subject>, usize)>,
+    pub wishes: Vec<Wish>,
+    /// The first name of every link that has several.
+    pub first: HashMap<LinkEnd, LinkEnd>,
+    pub languages: BTreeMap<String, Arc<Language>>,
+    /// The releases it was read with.
+    pub releases: BTreeMap<String, String>,
+    /// Which of `all` can win now.
+    pub short: Vec<usize>,
+    /// Not every package has said what it can ask yet.
+    pub is_partial: bool,
+    /// A package that is not installed, if something waits for it.
+    pub missing: Option<String>,
+}
+
+pub(super) fn key(candidate: &Candidate) -> String {
+    match candidate {
+        Candidate::Card { material_id, .. } => format!("card {}", material_id.0),
+        Candidate::Item {
+            package_id,
+            target_id,
+        } => format!("item {package_id} {target_id}"),
+    }
+}
+
+pub(super) fn package_of(candidate: &Candidate) -> &str {
+    match candidate {
+        Candidate::Card { package_id, .. } | Candidate::Item { package_id, .. } => package_id,
+    }
+}
+
+pub(super) fn item_of(candidate: &Candidate) -> Option<&str> {
+    match candidate {
+        Candidate::Card { target_id, .. } => target_id.as_deref(),
+        Candidate::Item { target_id, .. } => Some(target_id),
+    }
+}
+
+/// The personal numbers of the brain are kept for each of these, so for each language apart.
+pub(super) fn kind(package: &str, link: &str, end: &str) -> String {
+    format!("{package} {link}>{end}")
+}
+
+/// A link that is never asked and stands for all others of its kind.
+pub(super) fn usual(kind: &str) -> Option<LinkEnd> {
+    LinkEnd::parse(kind).ok()
+}
+
+fn bridge_kind(package: &str, bridge: &str) -> String {
+    format!("{package} {bridge}")
+}
+
+pub(super) fn language(package: &str, description: &Description) -> Language {
+    let kinds = description.kinds.iter().flat_map(|link| {
+        link.ends.iter().map(|end| {
+            let mut abilities = description.abilities.iter();
+            let ability = abilities.find(|one| one.kind == link.id && one.end == end.end);
+            let label = ability.map_or(&link.label, |ability| &ability.label);
+            (kind(package, &link.id, end.end.as_str()), label.clone())
+        })
+    });
+    let bridges = description.bridges.iter();
+    Language {
+        kinds: kinds.collect(),
+        bridges: bridges
+            .map(|bridge| (bridge_kind(package, &bridge.id), bridge.label.clone()))
+            .collect(),
+    }
+}
+
+pub(super) fn work(package: &Installed) -> LanguageWork {
+    LanguageWork {
+        package: package.clone(),
+        cancellation: Cancellation::durable(),
+        action: LanguageAction::Describe,
+    }
+}
+
+/// The questions of a candidate as its package makes them now.
+pub(super) fn asked(
+    store: &ProfileStore,
+    package: &Installed,
+    candidate: &Candidate,
+) -> Result<Vec<Asked>, Failure> {
+    let questions = match candidate {
+        Candidate::Card { material_id, .. } => {
+            let material = store.material(material_id).map_err(storage_failure)?;
+            work(package).card_questions(&material)?
+        }
+        Candidate::Item { target_id, .. } => work(package).item_questions(target_id, None, None)?,
+    };
+    Ok(questions.into_iter().filter(Asked::is_self_rated).collect())
+}
+
+pub(super) fn question(package: &str, asked: &Asked) -> Question {
+    let kinds: HashMap<_, _> = asked
+        .meant
+        .iter()
+        .filter_map(|event| match event {
+            Event::Def(def) => Some((&def.link, def.kind.as_str())),
+            _ => None,
+        })
+        .collect();
+    let parts = asked.probe.targets.iter().map(|target| Part {
+        link: target.link.clone(),
+        kind: kind(
+            package,
+            kinds.get(&target.link.link).copied().unwrap_or_default(),
+            target.link.end.as_str(),
+        ),
+    });
+    Question {
+        probe: asked.probe.id.clone(),
+        cue: asked.probe.cue.clone(),
+        parts: parts.collect(),
+        gives: asked.probe.supplied.clone(),
+    }
+}
+
+pub(super) fn near(package: &Installed, item: &str) -> Result<Near, Failure> {
+    let work = work(package);
+    let request = LinksRequest::Around {
+        item: Dot::parse(item).map_err(|error| Failure::Operation(error.to_string()))?,
+        after: None,
+    };
+    let page = work.links(&*work.language()?, &request)?;
+    let mut shown = BTreeMap::new();
+    let wanted: BTreeSet<_> = page.bridges.iter().map(|bridge| &bridge.to).collect();
+    // What is nothing to study is no guess either.
+    let studied = page.items.iter().filter(|item| !item.not_studied);
+    for link in studied.flat_map(|item| &item.links) {
+        for end in link.ends.keys() {
+            let this = LinkEnd {
+                link: link.link.clone(),
+                end: end.clone(),
+            };
+            let cue = link.ends.iter().find(|(other, _)| *other != end);
+            if wanted.contains(&this)
+                && let Some(text) = cue.and_then(|(_, meaning)| meaning.shown.first())
+            {
+                shown.insert(this, text.v.clone());
+            }
+        }
+    }
+    Ok(Near {
+        bridges: page.bridges,
+        shown,
+    })
+}
+
+pub(super) fn releases(packages: &Packages) -> Result<BTreeMap<String, String>, Failure> {
+    let each = packages.iter();
+    each.map(|(id, package)| Ok((id.clone(), package.revision()?)))
+        .collect()
+}
+
+impl Askable {
+    /// Adds what follows from the subjects and the plans. Until everything is compared again,
+    /// what could win before and everything new can win.
+    pub fn complete(mut self, planned: &[Planned], before: &Self) -> Self {
+        let each = self.subjects.iter().flat_map(|subject| {
+            let places = 0..subject.told.questions.len();
+            places.map(|at| (subject.clone(), at))
+        });
+        self.all = each.collect();
+        self.wishes = self.wishes(planned);
+        let place = |(subject, at): &(Arc<Subject>, usize)| (Arc::as_ptr(subject), *at);
+        let known: HashSet<_> = before.all.iter().map(place).collect();
+        let short = before.short.iter();
+        let short: HashSet<_> = short.map(|&at| place(&before.all[at])).collect();
+        let each = self.all.iter().map(place).enumerate();
+        self.short = each
+            .filter(|(_, one)| short.contains(one) || !known.contains(one))
+            .map(|(at, _)| at)
+            .collect();
+        self
+    }
+
+    /// With any goal the brain wants only what goals name. The learner's own cards stay wanted,
+    /// so they are a goal without a day beside the plans.
+    fn wishes(&self, planned: &[Planned]) -> Vec<Wish> {
+        if planned.is_empty() {
+            return Vec::new();
+        }
+        let first = |link: &LinkEnd| self.first(link).clone();
+        let plans = planned.iter().map(|plan| Wish {
+            name: plan.outcome_id.clone(),
+            links: plan.links.iter().map(first).collect(),
+            by: plan.by,
+        });
+        let cards = self.subjects.iter();
+        let cards = cards.filter(|one| matches!(one.candidate, Candidate::Card { .. }));
+        let questions = cards.flat_map(|subject| &subject.told.questions);
+        let parts = questions.flat_map(|question| &question.parts);
+        let cards = Wish {
+            name: "cards".into(),
+            links: parts.map(|part| first(&part.link)).collect(),
+            by: None,
+        };
+        plans.chain([cards]).collect()
+    }
+
+    /// Leaves out something its package makes another question of by now.
+    pub fn without(&self, subject: &Arc<Subject>) -> Self {
+        let is_other = |one: &Arc<Subject>| !Arc::ptr_eq(one, subject);
+        let kept: Vec<usize> = (0..self.all.len())
+            .filter(|&at| is_other(&self.all[at].0))
+            .collect();
+        let short = self.short.iter();
+        let short = short.filter_map(|at| kept.binary_search(at).ok());
+        Self {
+            short: short.collect(),
+            all: kept.iter().map(|&at| self.all[at].clone()).collect(),
+            ..self.clone()
+        }
+    }
+
+    pub fn with_short(&self, short: Vec<usize>) -> Self {
+        Self {
+            short,
+            ..self.clone()
+        }
+    }
+
+    pub fn is_about(&self, packages: &Packages) -> Result<bool, Failure> {
+        Ok(self.releases == releases(packages)?)
+    }
+
+    fn first<'a>(&'a self, link: &'a LinkEnd) -> &'a LinkEnd {
+        self.first.get(link).unwrap_or(link)
+    }
+
+    /// The goals as far as these probes are concerned. The brain looks up nothing else, and
+    /// reading every link of a long plan again for each block would take longer than choosing.
+    /// Plans whose day has passed want nothing any more.
+    pub fn goals_of(&self, probes: &[Probe], now: i64) -> Vec<Goal> {
+        let open = self
+            .wishes
+            .iter()
+            .filter(|wish| wish.by.is_none_or(|by| by > now));
+        open.map(|wish| {
+            let asked = probes.iter().flat_map(|probe| probe.ask.need.uses());
+            let wanted = asked.filter(|link| wish.links.contains(self.first(&link.of)));
+            Goal {
+                name: wish.name.clone(),
+                links: wanted.map(|link| link.of.clone()).collect(),
+                by: wish.by,
+            }
+        })
+        .collect()
+    }
+
+    pub fn question(&self, at: usize) -> &Question {
+        let (subject, place) = &self.all[at];
+        &subject.told.questions[*place]
+    }
+
+    /// The probes of some questions, each with the question it is a part of. `shown` was in
+    /// front of the learner a moment ago.
+    pub fn probes(
+        &self,
+        questions: impl IntoIterator<Item = usize>,
+        shown: &BTreeSet<LinkEnd>,
+        minutes: f64,
+    ) -> (Vec<Probe>, Vec<(usize, usize)>) {
+        let (mut probes, mut places) = (Vec::new(), Vec::new());
+        for at in questions {
+            let question = self.question(at);
+            let mut gives: BTreeMap<_, _> = question
+                .gives
+                .iter()
+                .map(|link| (link.clone(), Share::All))
+                .collect();
+            for part in &question.parts {
+                if shown.contains(&part.link) {
+                    gives.insert(part.link.clone(), Share::All);
+                }
+            }
+            // One cue is one encounter: two of them could each give the answer to both.
+            let Ok(about) = Dot::parse(&question.probe) else {
+                continue;
+            };
+            for (place, part) in question.parts.iter().enumerate() {
+                probes.push(Probe {
+                    task: part.link.to_string(),
+                    about: about.clone(),
+                    ask: Ask {
+                        need: Need::Link(LinkUse {
+                            of: part.link.clone(),
+                            number: None,
+                        }),
+                        gives: gives.clone(),
+                        options: 0,
+                        lures: Vec::new(),
+                    },
+                    shows: Vec::new(),
+                    minutes,
+                });
+                places.push((at, place));
+            }
+        }
+        (probes, places)
+    }
+
+    /// The part of the language that this learner has to do with. What the brain believes and
+    /// learns follows from the packages and from `answered` alone. The candidates add links
+    /// nobody has answered, which say nothing about any other.
+    pub fn map(
+        &self,
+        answered: BTreeMap<LinkEnd, String>,
+        renamed: Vec<(LinkEnd, LinkEnd)>,
+    ) -> Map {
+        let mut map = Map {
+            renamed,
+            ..Map::default()
+        };
+        for language in self.languages.values() {
+            for (kind, _) in &language.kinds {
+                if let Some(link) = usual(kind)
+                    && let Ok(about) = Dot::parse(link.link.as_str())
+                {
+                    map.links.insert(link, ability(kind.clone(), about, None));
+                }
+            }
+            for (kind, _) in &language.bridges {
+                if let Some(link) = usual(&format!("{kind}>way")) {
+                    map.routes.push(Route {
+                        to: link.clone(),
+                        from: vec![link],
+                        kind: kind.clone(),
+                        helps: None,
+                    });
+                }
+            }
+        }
+        for (link, kind) in answered {
+            if let Ok(about) = Dot::parse(link.link.as_str()) {
+                let link = self.first(&link).clone();
+                map.links.insert(link, ability(kind, about, None));
+            }
+        }
+        for subject in &self.subjects {
+            let about = match item_of(&subject.candidate) {
+                Some(item) => Dot::parse(item),
+                None => Dot::parse(&key(&subject.candidate)),
+            };
+            let Ok(about) = about else { continue };
+            let questions = subject.told.questions.iter();
+            for part in questions.flat_map(|question| &question.parts) {
+                let link = self.first(&part.link).clone();
+                // What was answered stays the kind it was answered as.
+                let known = map.links.get(&link).map(|known| known.kind.clone());
+                let kind = known.unwrap_or_else(|| part.kind.clone());
+                let ability = ability(kind, about.clone(), subject.told.share);
+                map.links.insert(link, ability);
+            }
+        }
+        // The order decides which number a way gets, so it must not depend on this device.
+        let mut bridges = BTreeMap::new();
+        for subject in &self.subjects {
+            let package = package_of(&subject.candidate);
+            for bridge in subject
+                .near
+                .get()
+                .into_iter()
+                .flat_map(|near| &near.bridges)
+            {
+                let (to, from) = (self.first(&bridge.to), self.first(&bridge.from));
+                if map.links.contains_key(to) && map.links.contains_key(from) {
+                    bridges.insert((to, from, bridge_kind(package, &bridge.kind)), bridge);
+                }
+            }
+        }
+        for ((to, from, kind), bridge) in bridges {
+            map.routes.push(Route {
+                to: to.clone(),
+                from: vec![from.clone()],
+                kind: kind.clone(),
+                helps: bridge.helps,
+            });
+            map.pairs.push(Pair {
+                one: from.clone(),
+                other: to.clone(),
+                kind,
+                confuses: bridge.confuses,
+            });
+        }
+        map
+    }
+
+    /// How a link is written, and what kind it is.
+    pub fn written(&self) -> HashMap<&LinkEnd, (&str, &str)> {
+        let mut found = HashMap::new();
+        for question in self.subjects.iter().flat_map(|one| &one.told.questions) {
+            for part in &question.parts {
+                found.insert(&part.link, (question.cue.as_str(), part.kind.as_str()));
+            }
+        }
+        found
+    }
+
+    /// What the package says is near a link, the most confusing first, with how it is written.
+    pub fn near(&self, link: &LinkEnd) -> Vec<(LinkEnd, String)> {
+        let mut found: Vec<(f64, &LinkEnd, &String)> = Vec::new();
+        for near in self.subjects.iter().filter_map(|one| one.near.get()) {
+            let bridges = near.bridges.iter().filter(|bridge| bridge.from == *link);
+            found.extend(bridges.filter_map(|bridge| {
+                let shown = near.shown.get(&bridge.to)?;
+                Some((bridge.confuses.unwrap_or(0.0), &bridge.to, shown))
+            }));
+        }
+        found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+        let each = found.into_iter();
+        each.map(|(_, link, shown)| (link.clone(), shown.clone()))
+            .collect()
+    }
+
+    /// The package behind a personal number, and what it calls it.
+    pub fn labels(&self) -> HashMap<&str, (&str, &str)> {
+        let each = self.languages.iter().flat_map(|(package, language)| {
+            let all = language.kinds.iter().chain(&language.bridges);
+            all.map(move |(kind, label)| (kind.as_str(), (package.as_str(), label.as_str())))
+        });
+        each.collect()
+    }
+}
+
+fn ability(kind: String, about: Dot, frequency: Option<f64>) -> Ability {
+    Ability {
+        kind,
+        about,
+        rank: None,
+        frequency,
+    }
+}
+
+/// The question itself, made again by its package. Nothing: it is another one by now.
+pub(super) fn admission(
+    store: &ProfileStore,
+    packages: &Packages,
+    subject: &Subject,
+    question: &Question,
+    links: &[LinkEnd],
+) -> Result<Option<ReviewAdmission>, Failure> {
+    let id = package_of(&subject.candidate);
+    if let Some(item) = item_of(&subject.candidate)
+        && store.is_excluded(id, item).map_err(storage_failure)?
+    {
+        return Ok(None);
+    }
+    let package = packages
+        .get(id)
+        .ok_or_else(|| Failure::Operation("Review language package became unavailable".into()))?;
+    let found = asked(store, package, &subject.candidate)?;
+    let mut found = found.into_iter();
+    let Some(Asked {
+        mut probe,
+        task,
+        meant,
+    }) = found.find(|asked| asked.probe.id == question.probe)
+    else {
+        return Ok(None);
+    };
+    probe.targets.retain(|target| links.contains(&target.link));
+    if probe.targets.len() != links.len() {
+        return Ok(None);
+    }
+    let (review_subject, source) = match &subject.candidate {
+        Candidate::Card {
+            material_id,
+            revision,
+            ..
+        } => {
+            let material = store.material(material_id).map_err(storage_failure)?;
+            if material.revision != *revision || material.excluded {
+                return Ok(None);
+            }
+            let subject = ReviewSubject::Material {
+                material_id: material_id.clone(),
+                material_revision: *revision,
+            };
+            (subject, material.content.source)
+        }
+        Candidate::Item { target_id, .. } => {
+            let subject = ReviewSubject::Target {
+                target_id: target_id.clone(),
+            };
+            (subject, None)
+        }
+    };
+    let revision = package.revision()?;
+    let identity = serde_json::to_vec(&("chosen", &review_subject, id, &revision, &probe))
+        .map_err(|error| Failure::Operation(error.to_string()))?;
+    Ok(Some(ReviewAdmission {
+        work_id: ReviewWorkId(format!("{:x}", Sha256::digest(identity))),
+        subject: review_subject,
+        package_id: id.to_owned(),
+        package_version: package.manifest.version.clone(),
+        package_revision: revision,
+        item: item_of(&subject.candidate).map(str::to_owned),
+        probe,
+        source,
+        // It says what showing the answer gives away, such as the other direction of a card.
+        task: Some(task),
+        meant,
+    }))
+}

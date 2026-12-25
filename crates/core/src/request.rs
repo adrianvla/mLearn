@@ -405,6 +405,13 @@ pub enum Request {
     Progress {
         query: crate::ProgressQuery,
     },
+    /// Waits a moment until what may be asked is worked out.
+    LearnerReady,
+    /// How likely each link is managed now, in the same order.
+    LinkChances {
+        query: crate::LinkChanceQuery,
+    },
+    Learning,
     LearningDecision {
         #[serde(rename = "packageId")]
         package_id: String,

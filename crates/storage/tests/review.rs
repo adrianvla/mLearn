@@ -38,8 +38,8 @@ fn authored_admission_rejects_changed_private_content_and_retains_assistance() {
 }
 
 #[test]
-fn continuous_review_with_nothing_due_finishes_instead_of_lingering_unavailable() {
-    // Given a continuous Review started with nothing due, and one that runs out of due work.
+fn continuous_review_with_nothing_to_ask_finishes_instead_of_lingering_unavailable() {
+    // Given a continuous Review started with nothing to ask, and one that runs out of it.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -48,10 +48,7 @@ fn continuous_review_with_nothing_due_finishes_instead_of_lingering_unavailable(
     let session = start(&mut store, "ran-out", &[item], ReviewMode::Continuous);
     let session = reveal(&mut store, &session, "reveal");
     let session = submit(&mut store, &session, "submit");
-    let ran_out = store
-        .review_next(&mutation(&session, "next"), None, 103)
-        .unwrap()
-        .session;
+    let ran_out = next(&mut store, &session, "next", None, 103);
     // Then both finish without a failure message, so neither stays a session to continue.
     for finished in [&empty, &ran_out] {
         assert_eq!(finished.state, ReviewSessionState::Complete);
@@ -108,7 +105,7 @@ fn sessions_list_the_last_touched_first_within_one_clock_second() {
 
 #[test]
 fn frozen_membership_hidden_answers_and_exact_paused_restart() {
-    // Given duplicate admission inputs and a finite user-selected limit.
+    // Given two cards the learner selected.
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -117,14 +114,14 @@ fn frozen_membership_hidden_answers_and_exact_paused_restart() {
     let session = start(
         &mut store,
         "finite",
-        &[one.clone(), one.clone(), two],
-        ReviewMode::Finite { limit: 2 },
+        &[one.clone(), two.clone()],
+        practice(&[one.clone(), two]),
     );
     assert_eq!(session.total, Some(2));
     assert_eq!(session.encounter.as_ref().unwrap().answer, None);
     assert!(
         store
-            .review_next(&mutation(&session, "replace"), None, 100)
+            .review_next(&mutation(&session, "replace"), 100)
             .is_err()
     );
     let session = reveal(&mut store, &session, "reveal");
@@ -183,7 +180,6 @@ fn receipts_replay_original_revision_with_current_projection_and_atomic_recovery
     db.execute_batch("CREATE TRIGGER fail_receipt BEFORE INSERT ON review_receipts BEGIN SELECT RAISE(ABORT,'disk failure fixture'); END;").unwrap();
     assert!(store.review_apply(&command, 102).is_err());
     assert_eq!(store.review_session(&session.id).unwrap(), session);
-    assert!(schedule(&store, &item).is_none());
     assert_eq!(state(&store, "meaning"), KnowledgeState::Untracked);
     db.execute_batch("DROP TRIGGER fail_receipt;").unwrap();
     // When the exact command retries and the current session later changes.
@@ -270,7 +266,7 @@ fn one_card(
     let start = ReviewStart {
         command_id: format!("{id}-start"),
         session_id: ReviewSessionId(id.into()),
-        mode: ReviewMode::Finite { limit: 1 },
+        mode: practice(std::slice::from_ref(item)),
     };
     let session = store
         .review_start(&start, std::slice::from_ref(item), now)
@@ -323,26 +319,4 @@ fn what_is_opened_after_the_answer_was_shown_is_no_help() {
     // "before": the answer was shown before the source was opened.
     assert_eq!(known("before"), KnowledgeState::Known);
     assert_eq!(known("after"), KnowledgeState::Untracked);
-}
-
-#[test]
-fn a_saved_card_says_when_it_is_asked_next_once_it_was_answered() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
-    let item = admission(&mut store, "card");
-    let next = |store: &ProfileStore| {
-        let target = MaterialTarget {
-            package_id: "package".into(),
-            target_id: "stable".into(),
-        };
-        store.capture_eligibility(&[target]).unwrap()[0]
-            .schedule
-            .clone()
-    };
-    assert_eq!(next(&store), None);
-    let (session, _) = one_card(&mut store, &item, "card", 100);
-    let session = reveal(&mut store, &session, "card-reveal");
-    submit(&mut store, &session, "card-submit");
-    assert_eq!(next(&store), schedule(&store, &item));
-    assert_eq!(next(&store).unwrap().interval_seconds, 86_400);
 }

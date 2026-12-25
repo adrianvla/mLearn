@@ -1,9 +1,10 @@
 //! Native-owned Review admission, exposure and retrospective self-report.
 use crate::{
-    history::LinkEnd, AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId,
-    SourceAnchor,
+    AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor,
+    history::LinkEnd,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 macro_rules! identity {
     ($name:ident) => {
@@ -73,6 +74,61 @@ record!(ReviewProbe {
     required_media: Option<AuthoredMediaId>
 });
 
+impl ReviewProbe {
+    /// Whether it can be asked fairly: whole, within bounds, and testing nothing it gives away.
+    #[must_use]
+    pub fn is_fair(&self) -> bool {
+        if self.contract_version != 1
+            || self.id.is_empty()
+            || self.id.len() > 256
+            || self.cue.is_empty()
+            || self.cue.len() > 16_384
+            || self.answer.is_empty()
+            || self.answer.len() > 16_384
+            || self.targets.is_empty()
+            || self.targets.len() > 32
+            || self.supplied.len() > 512
+        {
+            return false;
+        }
+        match self.direction {
+            ReviewDirection::Audio if self.required_media.is_none() => return false,
+            ReviewDirection::Written | ReviewDirection::Focused
+                if self.required_media.is_some() =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+        if self
+            .required_media
+            .as_ref()
+            .is_some_and(|id| id.0.is_empty())
+        {
+            return false;
+        }
+        let mut row_ids = BTreeSet::new();
+        let mut tested = BTreeSet::new();
+        for target in &self.targets {
+            if target.id.is_empty()
+                || target.id.len() > 256
+                || target.label.is_empty()
+                || target.label.len() > 256
+                || !row_ids.insert(&target.id)
+            {
+                return false;
+            }
+            if !tested.insert(&target.link)
+                || self.supplied.contains(&target.link)
+                || target.ability.as_ref().is_some_and(String::is_empty)
+            {
+                return false;
+            }
+        }
+        true
+    }
+}
+
 record!(AuthoredPracticePreview {
     material_id: MaterialId,
     material_revision: u32,
@@ -132,7 +188,6 @@ record!(ReviewAdmission {
     item: Option<String>,
     probe: ReviewProbe,
     source: Option<SourceAnchor>,
-    scheduler_version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     task: Option<crate::TaskContract>,
@@ -346,7 +401,11 @@ record!(ReviewSession {
     total: Option<u32>,
     encounter: Option<ReviewEncounter>,
     can_undo: bool,
-    message: Option<String>
+    message: Option<String>,
+    /// Asked beside the next card, and gone once it is answered or passed over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    mix_up: Option<crate::MixUpQuestion>
 });
 
 record!(ReviewStart {
@@ -428,6 +487,10 @@ pub enum ReviewCommand {
         mutation: ReviewMutation,
         response: ReviewResponse,
     },
+    MixUp {
+        mutation: ReviewMutation,
+        answer: crate::MixUpAnswer,
+    },
     Pause {
         mutation: ReviewMutation,
     },
@@ -442,14 +505,59 @@ record!(ReviewCommit {
     session: ReviewSession
 });
 
-record!(ReviewSchedule {
-    #[cfg_attr(feature = "typescript", ts(type = "number"))]
-    due_at: i64,
-    interval_seconds: u32,
-    revision: u32
-});
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-record!(ReviewDueMaterial {
-    material: crate::Material,
-    schedules: Vec<(String, ReviewSchedule)>
-});
+    fn link(ability: &str) -> LinkEnd {
+        LinkEnd::parse(&format!("third.party:target/{ability}>end")).unwrap()
+    }
+
+    fn probe() -> ReviewProbe {
+        ReviewProbe {
+            id: "package-written-meaning".into(),
+            contract_version: 1,
+            direction: ReviewDirection::Written,
+            cue: "word".into(),
+            answer: "definition".into(),
+            targets: vec![ReviewTarget {
+                id: "meaning-row".into(),
+                label: "Meaning".into(),
+                mnemonic: Some("m".into()),
+                link: link("meaning"),
+                ability: Some("package.meaning".into()),
+            }],
+            supplied: vec![link("written")],
+            required_media: None,
+        }
+    }
+
+    #[test]
+    fn supplied_answers_cannot_be_tested_as_recall() {
+        let mut candidate = probe();
+        assert!(candidate.is_fair());
+        candidate.supplied.push(link("meaning"));
+        assert!(!candidate.is_fair());
+    }
+
+    #[test]
+    fn listening_requires_real_media_and_keeps_distinct_capabilities() {
+        let mut candidate = probe();
+        candidate.direction = ReviewDirection::Audio;
+        assert!(!candidate.is_fair());
+        candidate.required_media = Some(AuthoredMediaId("authored-audio".into()));
+        candidate.targets[0].link = link("listening");
+        assert!(candidate.is_fair());
+        candidate.supplied.push(link("listening"));
+        assert!(!candidate.is_fair());
+    }
+
+    #[test]
+    fn a_link_that_stands_for_no_ability_can_be_tested() {
+        let mut candidate = probe();
+        candidate.targets[0].ability = None;
+        assert!(candidate.is_fair());
+        candidate.targets.push(candidate.targets[0].clone());
+        assert!(!candidate.is_fair());
+    }
+}

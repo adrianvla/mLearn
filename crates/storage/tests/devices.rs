@@ -10,9 +10,9 @@ use mlearn_core::history::{
 use mlearn_core::*;
 use mlearn_storage::*;
 use rusqlite::Connection;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use support::*;
 use tempfile::TempDir;
 
@@ -110,17 +110,21 @@ fn tap(store: &mut ProfileStore, entry: &str, id: &str, t: i64, said: fn(LinkEnd
             said: said(on),
         })
     };
-    assert!(store
-        .record_event(&id, Clock { t, z: 0 }, &[], make)
-        .unwrap());
+    assert!(
+        store
+            .record_event(&id, Clock { t, z: 0 }, &[], make)
+            .unwrap()
+    );
 }
 fn change(store: &mut ProfileStore, id: &str, of: &EventId, t: i64, change: Change) {
     let id = EventId::of("command", &[id]);
     let of = of.clone();
     let make = |stamp| Event::Edit(Edit { stamp, of, change });
-    assert!(store
-        .record_event(&id, Clock { t, z: 0 }, &[], make)
-        .unwrap());
+    assert!(
+        store
+            .record_event(&id, Clock { t, z: 0 }, &[], make)
+            .unwrap()
+    );
 }
 /// Every part of a card answered again.
 fn replaced(entry: &str, got: Got) -> Change {
@@ -159,7 +163,6 @@ fn history(dir: &TempDir, name: &str) -> Vec<String> {
         "SELECT json_array(id,t,at,item,question,quality) FROM answered ORDER BY id",
         "SELECT json_array(item,t,id) FROM copied ORDER BY id",
         "SELECT json_array(id,link,got,right) FROM result ORDER BY id,link",
-        "SELECT material_id||probe_id||document FROM review_schedules ORDER BY 1",
     ]
     .into_iter()
     .flat_map(|query| rows(dir, name, query))
@@ -381,7 +384,7 @@ fn review(
     now: i64,
     quality: AttemptQuality,
 ) -> (ReviewSession, EventId) {
-    let mode = ReviewMode::Finite { limit: 1 };
+    let mode = practice(std::slice::from_ref(item));
     let session = begin(store, id, std::slice::from_ref(item), mode, now);
     let link = item.probe.targets[0].link.clone();
     let done = answer(store, &session, id, now, quality);
@@ -410,7 +413,6 @@ fn relay_and_direct_sync_mixed_out_of_order_and_twice_add_every_event_once() {
     assert_eq!(history(&dir, "a"), history(&dir, "b"));
     assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 3);
     assert_eq!(state(&b, "stable"), KnowledgeState::Unknown);
-    assert_eq!(schedule(&b, &item), schedule(&a, &item));
 }
 
 #[test]
@@ -563,13 +565,12 @@ fn one_answer_changed_on_both_devices_ends_with_the_later_change() {
             both(&mut a, &mut b, &peer);
             assert_eq!([state(&a, "stable"), state(&b, "stable")], [expected; 2]);
             assert_eq!(history(&dir, "a"), history(&dir, "b"));
-            assert_eq!(schedule(&a, &item), schedule(&b, &item));
         }
     }
 }
 
 #[test]
-fn both_devices_agree_when_a_card_answered_on_both_is_due() {
+fn both_devices_agree_about_a_card_answered_on_both() {
     for (first, second) in [(NOW, NOW + 300), (NOW + 300, NOW), (NOW, NOW)] {
         let (dir, mut a, mut b, peer) = two();
         let item = admission(&mut a, "river");
@@ -577,17 +578,10 @@ fn both_devices_agree_when_a_card_answered_on_both_is_due() {
         review(&mut a, &item, "a", first, AttemptQuality::Fluent);
         let (done, _) = review(&mut b, &item, "b", second, AttemptQuality::Missed);
         both(&mut a, &mut b, &peer);
-        assert!(schedule(&a, &item).is_some());
         assert_eq!(history(&dir, "a"), history(&dir, "b"));
         take_back(&mut b, &done, "undo");
         both(&mut a, &mut b, &peer);
         assert_eq!(history(&dir, "a"), history(&dir, "b"));
-        let day = first + 86_400;
-        assert_eq!(
-            schedule(&a, &item).unwrap().due_at,
-            day,
-            "the date of an answer taken back"
-        );
     }
 }
 
@@ -1453,8 +1447,8 @@ fn random_use_of_three_devices_ends_the_same_everywhere() {
                     let done = if r.below(2) == 0 {
                         practise(&mut s[d], &items[i], &tag, now, quality)
                     } else {
-                        let mode = ReviewMode::Finite { limit: 1 };
                         let mut item = items[i].clone();
+                        let mode = practice(std::slice::from_ref(&item));
                         let revision = s[d].material(&id).unwrap().revision;
                         item.subject = ReviewSubject::Material {
                             material_id: id.clone(),
@@ -1465,7 +1459,6 @@ fn random_use_of_three_devices_ends_the_same_everywhere() {
                             session_id: ReviewSessionId(tag.clone()),
                             mode,
                         };
-                        // Nothing is asked while the card is not due.
                         let Ok(started) = s[d].review_start(&start, &[item], now) else {
                             continue;
                         };

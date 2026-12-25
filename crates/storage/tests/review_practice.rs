@@ -5,8 +5,8 @@ use mlearn_storage::{ProfileStore, StorageError};
 use support::*;
 
 #[test]
-fn selected_non_due_practice_preserves_scheduler_and_native_purpose_across_restart() {
-    // Given a previously scheduled selected Material and an unrelated due Material.
+fn selected_practice_keeps_its_purpose_across_restart() {
+    // Given a selected Material that Review asked already, and an unrelated one.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile");
     let mut store = ProfileStore::open(&path).unwrap();
@@ -20,10 +20,8 @@ fn selected_non_due_practice_preserves_scheduler_and_native_purpose_across_resta
     );
     let scheduled = reveal(&mut store, &scheduled, "scheduled-reveal");
     submit(&mut store, &scheduled, "scheduled-submit");
-    let original_schedule = schedule(&store, &selected);
-    assert!(original_schedule.as_ref().unwrap().due_at > 100);
 
-    // When explicit practice admits that same not-due selection and restarts paused.
+    // When explicit practice admits that same selection and restarts paused.
     let session = start(
         &mut store,
         "practice",
@@ -53,13 +51,11 @@ fn selected_non_due_practice_preserves_scheduler_and_native_purpose_across_resta
     let revealed = reveal(&mut store, &resumed, "practice-reveal");
     let completed = submit(&mut store, &revealed, "practice-submit");
 
-    // Then membership, exposure and purpose are exact, without consuming scheduled due work.
+    // Then membership, exposure and purpose are exact.
     assert_eq!(resumed.mode, practice(std::slice::from_ref(&selected)));
     assert_eq!(resumed.encounter, session.encounter);
     assert_eq!(completed.total, Some(1));
     assert_eq!(completed.state, ReviewSessionState::Complete);
-    assert_eq!(schedule(&store, &selected), original_schedule);
-    assert!(schedule(&store, &unrelated).is_none());
     let ordinary = start(
         &mut store,
         "ordinary",
@@ -70,7 +66,7 @@ fn selected_non_due_practice_preserves_scheduler_and_native_purpose_across_resta
 }
 
 #[test]
-fn practice_undo_correction_and_retry_replace_one_qualified_report_without_scheduler_writes() {
+fn practice_undo_correction_and_retry_replace_one_qualified_report() {
     // Given one genuinely unassisted practice report and a frozen original source.
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("profile");
@@ -88,9 +84,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
         response: response(&revealed, Some(AttemptQuality::Fluent)),
     };
     let submitted = store.review_apply(&command, 102).unwrap();
-    assert_eq!(
-        state(&store, "meaning"), KnowledgeState::Known
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
     let undone = store
         .review_apply(
             &ReviewCommand::Undo {
@@ -100,9 +94,7 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
         )
         .unwrap()
         .session;
-    assert_eq!(
-        state(&store, "meaning"), KnowledgeState::Known
-    );
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
     drop(store);
     let mut store = ProfileStore::open(&path).unwrap();
 
@@ -114,13 +106,10 @@ fn practice_undo_correction_and_retry_replace_one_qualified_report_without_sched
     let corrected = store.review_apply(&correction, 999).unwrap();
     let replay = store.review_apply(&correction, 1000).unwrap();
 
-    // Then original exposure/source and a single practice attempt remain, never a Review schedule.
+    // Then original exposure/source and a single practice attempt remain.
     assert_eq!(replay, corrected);
     assert_eq!(corrected.session.completed, 1);
-    assert_eq!(
-        state(&store, "meaning"), KnowledgeState::Unknown
-    );
-    assert!(schedule(&store, &item).is_none());
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
     assert_eq!(
         undone.encounter.as_ref().unwrap().conditions,
         revealed.encounter.as_ref().unwrap().conditions
@@ -254,8 +243,7 @@ fn practice_capture_exclusion_is_native_and_receipt_failure_keeps_retry_identity
         .review_start(&start, std::slice::from_ref(&item), 100)
         .unwrap();
 
-    // Then the exact command is committed once and no scheduled work is manufactured.
+    // Then the exact command is committed once.
     assert_eq!(store.review_start(&start, &[], 999).unwrap(), committed);
     assert_eq!(store.review_sessions().unwrap().len(), 1);
-    assert!(schedule(&store, &item).is_none());
 }

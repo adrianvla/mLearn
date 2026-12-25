@@ -1,6 +1,6 @@
-use crate::{material_validation::bounded, review_read, StorageError};
+use crate::{StorageError, material_validation::bounded, review_read};
 use mlearn_core::*;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 pub(crate) fn identity(command: &ReviewCommand) -> (&str, &ReviewSessionId) {
@@ -15,6 +15,7 @@ pub(crate) fn identity(command: &ReviewCommand) -> (&str, &ReviewSessionId) {
         | ReviewCommand::Submit { mutation, .. }
         | ReviewCommand::Undo { mutation }
         | ReviewCommand::Correct { mutation, .. }
+        | ReviewCommand::MixUp { mutation, .. }
         | ReviewCommand::Pause { mutation }
         | ReviewCommand::Resume { mutation } => (&mutation.command_id, &mutation.session_id),
     }

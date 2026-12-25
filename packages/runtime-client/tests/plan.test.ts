@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ScopeCoverage } from '@mlearn/contracts';
-import { isScopeCoverage } from '../src/planProtocol';
+import { isLearningDecision, isScopeCoverage } from '../src/planProtocol';
+import { createLearnerClient } from '../src/learnerClient';
 import { isAssessmentDraws } from '../src/reviewProtocol';
 
 function coverage(): ScopeCoverage {
@@ -45,4 +46,23 @@ test('an assessment draw stays in one package revision without repeating an item
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [choice('c'), choice('d')] }], 'package'), true);
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a'), item('b')], choices: [choice('c')] }], 'package'), false);
   assert.equal(isAssessmentDraws([{ section: 's', items: [item('a')], choices: [choice('c', 'c')] }], 'package'), false);
+});
+
+test('a next step names one action, and an unknown or repeated one is refused', () => {
+  const decision = { action: { kind: 'review' }, others: [{ kind: 'read', sourceId: 'book', title: 'Book' }], gettingReady: false,
+    dailyMinutes: null, deadline: null, goalLabel: null, learningAvailable: true };
+  assert.equal(isLearningDecision(decision), true);
+  assert.equal(isLearningDecision({ ...decision, others: [{ kind: 'review' }] }), false);
+  assert.equal(isLearningDecision({ ...decision, action: { kind: 'teach' } }), false);
+});
+
+test('chances come back for exactly the links that were asked', async () => {
+  const chance = { link: 'x:a>end', manages: 0.7, between: [0.5, 0.8], basis: 'answers', answers: 3, misses: 1, through: [] };
+  const query = { packageId: 'x', links: [{ link: 'x:a>end', kind: 'means' }] };
+  const reply = (chances: unknown) => createLearnerClient(async () => ({ type: 'link_chances', chances })).linkChances(query);
+  assert.deepEqual(await reply([chance]), [chance]);
+  assert.equal(await reply(null), null);
+  await assert.rejects(reply([{ ...chance, link: 'x:b>end' }]), { code: 'protocol' });
+  await assert.rejects(reply([{ ...chance, manages: 1.2 }]), { code: 'protocol' });
+  await assert.rejects(reply([]), { code: 'protocol' });
 });

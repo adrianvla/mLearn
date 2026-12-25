@@ -15,10 +15,16 @@ impl Runtime {
         self.learn_names()?;
         match work {
             GuestWork::Review(work) => {
-                let GuestOutput::Review(admissions) = output else {
+                let GuestOutput::Review(ready) = output else {
                     return Err(Failure::Operation("Missing Review probe result".into()));
                 };
-                Ok((self.complete_review(work, admissions)?, None))
+                Ok((self.complete_review(work, ready)?, None))
+            }
+            GuestWork::Learner(_) => {
+                let GuestOutput::Learner(response) = output else {
+                    return Err(Failure::Operation("Missing learner result".into()));
+                };
+                Ok((response.as_ref().clone(), None))
             }
             GuestWork::Language(work) => {
                 if let LanguageAction::ReviewCapture { command, .. } = &work.action
@@ -279,6 +285,7 @@ impl Runtime {
                     let retired = self
                         .installed
                         .insert(installed.manifest.id.clone(), installed);
+                    self.learner.learner.wake(Some(&self.installed));
                     // Versions are not artifact identities: an authenticated replacement
                     // may keep its version while changing code or resource semantics.
                     self.clear_analyses();

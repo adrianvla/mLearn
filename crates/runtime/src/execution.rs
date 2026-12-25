@@ -119,6 +119,7 @@ pub struct RuntimeExecutor {
     operations: OperationLeases,
     admitted: AtomicUsize,
     cancellation: Arc<AtomicU64>,
+    learner: crate::learner::Learner,
 }
 impl RuntimeExecutor {
     #[cfg(test)]
@@ -154,6 +155,7 @@ impl RuntimeExecutor {
     pub fn new(runtime: Runtime) -> Self {
         let cancellation = runtime.cancellation_handle();
         Self {
+            learner: runtime.learner.learner.clone(),
             guest: Arc::clone(&runtime.guest),
             runtime: Arc::new(Mutex::new(runtime)),
             conversations: crate::conversation_execution::ConversationOwner::default(),
@@ -322,7 +324,9 @@ impl RuntimeExecutor {
             Ok(permit) => permit,
             Err(error) => return encode(Err(error)),
         };
-        encode(parse(request).and_then(|request| self.execute_request(request)))
+        let response = encode(parse(request).and_then(|request| self.execute_request(request)));
+        self.learner.wake(None);
+        response
     }
     fn execute_request(&self, request: Request) -> Result<Response, Failure> {
         self.execute_request_scoped(request, None)
@@ -536,9 +540,7 @@ fn guest_bearing(request: &Request) -> bool {
         ),
         Request::Review { command } => matches!(
             command,
-            mlearn_core::ReviewCommand::Start { .. }
-                | mlearn_core::ReviewCommand::Next { .. }
-                | mlearn_core::ReviewCommand::CaptureResponse { .. }
+            mlearn_core::ReviewCommand::CaptureResponse { .. }
         ),
         Request::OpenSource { .. }
         | Request::ImportImageCollection { .. }
@@ -569,6 +571,9 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::PlanGoals
         | Request::StorageUsage
         | Request::Progress { .. }
+        | Request::LearnerReady
+        | Request::LinkChances { .. }
+        | Request::Learning
         | Request::LearningDecision { .. }
         | Request::SavePlanGoal { .. }
         | Request::RemovePlanGoal { .. }

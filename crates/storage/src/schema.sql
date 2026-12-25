@@ -31,7 +31,7 @@ CREATE TABLE review_work(
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
             work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT,
-            revealed_at INTEGER,before TEXT);
+            revealed_at INTEGER,before TEXT,pick TEXT,mixed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
             revision INTEGER NOT NULL);
@@ -233,6 +233,7 @@ CREATE INDEX material_proposals_scope ON material_proposals(package_id,pending,i
 CREATE INDEX material_proposals_pending ON material_proposals(pending,id);
 CREATE INDEX review_disclosure_key
             ON review_disclosures(link,encounter_id);
+CREATE INDEX review_disclosure_recent ON review_disclosures(at);
 CREATE INDEX review_collection_selection
             ON review_collection_scopes(selection_id);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
@@ -258,11 +259,11 @@ CREATE TRIGGER collection_exclusion_update AFTER UPDATE ON capture_exclusions
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER collection_exclusion_delete AFTER DELETE ON capture_exclusions
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_schedule_insert AFTER INSERT ON review_schedules
+CREATE TRIGGER collection_plan_insert AFTER INSERT ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_schedule_update AFTER UPDATE ON review_schedules
+CREATE TRIGGER collection_plan_update AFTER UPDATE ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
-CREATE TRIGGER collection_schedule_delete AFTER DELETE ON review_schedules
+CREATE TRIGGER collection_plan_delete AFTER DELETE ON plan_goals
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;
 CREATE TRIGGER collection_catalog_insert AFTER INSERT ON collection_catalogs
             BEGIN UPDATE collection_revision SET revision=revision+1 WHERE id=1; END;

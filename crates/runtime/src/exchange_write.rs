@@ -159,9 +159,9 @@ fn copy_reviews(
         cancellation: Cancellation::durable(),
         action: LanguageAction::Describe,
     };
-    let answers = work.copied_answers(&material, reviews)?;
+    let (answers, meant) = work.copied_answers(&material, reviews)?;
     let left = reviews.len() - answers.len();
-    Ok((lock()?.store.import_answers(answers).map_err(stored)?, left))
+    Ok((lock()?.store.import_answers(answers, &meant).map_err(stored)?, left))
 }
 
 /// Imports `items` one by one; a failed item is reported and does not stop the rest.

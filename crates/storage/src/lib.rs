@@ -4,6 +4,8 @@ pub mod anki_text;
 mod assessment;
 mod assessment_result;
 mod backup;
+mod brain_cache;
+mod candidates;
 mod collection;
 mod collection_catalog;
 mod collection_selection;
@@ -36,13 +38,13 @@ mod ocr;
 mod ocr_validation;
 mod plan;
 mod plan_goals;
-mod prediction;
 mod progress;
 mod review;
 mod review_admission;
 mod review_attempt;
 mod review_calibration;
 mod review_capture;
+mod review_choice;
 mod review_collection_practice;
 mod review_event;
 mod review_read;
@@ -54,19 +56,23 @@ mod storage_usage;
 mod view_preferences;
 mod watch;
 pub use backup::{check_copy, complete_copy};
-pub use devices::{device_messages, DeviceCursor, EntryKind, JournalEntry};
-pub use events::Clock;
+pub use brain_cache::BrainCache;
+pub use candidates::{Candidate, Planned};
+pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
+pub use events::{Clock, HistoryMark};
 pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
-pub use imported::{review_key, OUTSIDE};
+pub use imported::{OUTSIDE, review_key};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
-use rusqlite::{params, Connection, OptionalExtension};
+pub use review_admission::FRESH;
+pub use review_choice::Chosen;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 48;
+const SCHEMA: u32 = 49;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -133,6 +139,18 @@ impl ProfileStore {
         store.preferences()?;
         store.view_preferences()?;
         Ok(store)
+    }
+
+    /// A second connection that only reads, so that it never keeps a save waiting. The profile
+    /// must have been opened before.
+    pub fn open_to_read(path: &Path) -> Result<Self, StorageError> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let connection = Connection::open_with_flags(path, flags)?;
+        connection.busy_timeout(Duration::from_secs(5))?;
+        let version: u32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        check_version(&connection, version)?;
+        let names = events::Names::read(&connection)?;
+        Ok(Self { connection, names })
     }
 
     pub fn preferences(&self) -> Result<(u32, ThemeDocument), StorageError> {

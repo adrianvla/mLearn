@@ -5,7 +5,7 @@ use crate::{
     review_state,
 };
 use mlearn_core::*;
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
 pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), StorageError> {
     session.revision = session
@@ -13,6 +13,40 @@ pub(crate) fn advance_revision(session: &mut ReviewSession) -> Result<(), Storag
         .checked_add(1)
         .ok_or_else(|| StorageError::Invalid("Review revision exhausted".into()))?;
     Ok(())
+}
+
+/// A new session of this mode, before anything is asked in it.
+pub(crate) fn open_session(
+    db: &Connection,
+    start: &ReviewStart,
+) -> Result<ReviewSession, StorageError> {
+    let exists: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1)",
+        [&start.session_id.0],
+        |r| r.get(0),
+    )?;
+    if exists {
+        return Err(StorageError::Invalid(
+            "Review session already exists".into(),
+        ));
+    }
+    let session = ReviewSession {
+        id: start.session_id.clone(),
+        revision: 1,
+        mode: start.mode.clone(),
+        state: ReviewSessionState::Active,
+        completed: 0,
+        total: None,
+        encounter: None,
+        can_undo: false,
+        message: None,
+        mix_up: None,
+    };
+    db.execute(
+        "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
+        params![session.id.0, serde_json::to_string(&session)?],
+    )?;
+    Ok(session)
 }
 
 impl ProfileStore {
@@ -47,11 +81,9 @@ impl ProfileStore {
             return self.shown(value);
         }
         let maximum = match &start.mode {
-            ReviewMode::Continuous => 1,
-            ReviewMode::Finite { limit } if (1..=128).contains(limit) => *limit,
-            ReviewMode::Finite { .. } => {
+            ReviewMode::Continuous | ReviewMode::Finite { .. } => {
                 return Err(StorageError::Invalid(
-                    "Finite Review limit must be 1..128".into(),
+                    "Review asks what was chosen for it".into(),
                 ));
             }
             ReviewMode::AuthoredPractice {
@@ -148,31 +180,7 @@ impl ProfileStore {
                 crate::assessment::admit(&tx, query, sections, admissions)?
             }
         };
-        let exists: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM review_sessions WHERE id=?1)",
-            [&start.session_id.0],
-            |r| r.get(0),
-        )?;
-        if exists {
-            return Err(StorageError::Invalid(
-                "Review session already exists".into(),
-            ));
-        }
-        let mut session = ReviewSession {
-            id: start.session_id.clone(),
-            revision: 1,
-            mode: start.mode.clone(),
-            state: ReviewSessionState::Active,
-            completed: 0,
-            total: None,
-            encounter: None,
-            can_undo: false,
-            message: None,
-        };
-        tx.execute(
-            "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",
-            params![session.id.0, serde_json::to_string(&session)?],
-        )?;
+        let mut session = open_session(&tx, start)?;
         match &session.mode {
             ReviewMode::CollectionPractice { .. } => {
                 crate::review_collection_practice::start(&tx, &session)?;
@@ -188,33 +196,18 @@ impl ProfileStore {
                 break;
             }
             review_admission::validate_admission(admission)?;
-            if admission.task.is_some() && start.mode.is_scheduled() {
-                return Err(StorageError::Invalid(
-                    "Package response tasks require deliberate Word Practice".into(),
-                ));
-            }
-            if start.mode.is_scheduled() {
-                review_admission::due(&tx, admission, now)?;
-            }
             let inserted = tx.execute("INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
                 params![session.id.0, admission.work_id.0, count, serde_json::to_string(admission)?])?;
             if inserted > 0 {
                 count += 1;
             }
         }
-        if !start.mode.is_scheduled() && count != maximum {
+        if count != maximum {
             return Err(StorageError::Invalid("Duplicate Word Practice work".into()));
         }
-        session.total = match &start.mode {
-            ReviewMode::Finite { .. }
-            | ReviewMode::Practice { .. }
-            | ReviewMode::TargetPractice { .. }
-            | ReviewMode::Calibration { .. }
-            | ReviewMode::Assessment { .. }
-            | ReviewMode::AuthoredPractice { .. } => Some(count),
-            ReviewMode::Continuous | ReviewMode::CollectionPractice { .. } => None,
-        };
-        review_admission::next(&tx, &mut session, None, now)?;
+        let grows = matches!(start.mode, ReviewMode::CollectionPractice { .. });
+        session.total = (!grows).then_some(count);
+        review_admission::next(&tx, &mut session, now)?;
         let result = commit(&tx, &command, &session)?;
         tx.commit()?;
         Ok(result)
@@ -223,14 +216,14 @@ impl ProfileStore {
     pub fn review_next(
         &mut self,
         mutation: &ReviewMutation,
-        admission: Option<&ReviewAdmission>,
         now: i64,
     ) -> Result<ReviewCommit, StorageError> {
         self.review_mutate(
             &ReviewCommand::Next {
                 mutation: mutation.clone(),
             },
-            admission.map_or(&[], std::slice::from_ref),
+            &[],
+            None,
             now,
         )
     }
@@ -246,6 +239,7 @@ impl ProfileStore {
                 mutation: mutation.clone(),
             },
             admissions,
+            None,
             now,
         )
     }
@@ -267,16 +261,18 @@ impl ProfileStore {
             | ReviewCommand::Submit { .. }
             | ReviewCommand::Undo { .. }
             | ReviewCommand::Correct { .. }
+            | ReviewCommand::MixUp { .. }
             | ReviewCommand::Pause { .. }
             | ReviewCommand::Stop { .. }
-            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], now),
+            | ReviewCommand::Resume { .. } => self.review_mutate(command, &[], None, now),
         }
     }
 
-    fn review_mutate(
+    pub(crate) fn review_mutate(
         &mut self,
         command: &ReviewCommand,
         admissions: &[ReviewAdmission],
+        mix_up: Option<MixUpQuestion>,
         now: i64,
     ) -> Result<ReviewCommit, StorageError> {
         let tx = self
@@ -300,6 +296,7 @@ impl ProfileStore {
             | ReviewCommand::Submit { mutation, .. }
             | ReviewCommand::Undo { mutation }
             | ReviewCommand::Correct { mutation, .. }
+            | ReviewCommand::MixUp { mutation, .. }
             | ReviewCommand::Pause { mutation }
             | ReviewCommand::Stop { mutation }
             | ReviewCommand::Resume { mutation } => mutation,
@@ -312,21 +309,10 @@ impl ProfileStore {
             && !review_state::corrects(&session)
         {
             crate::review_collection_practice::append(&tx, &session, admissions)?;
-        } else if admissions.len() > 1 {
+        } else if !admissions.is_empty() {
             return Err(StorageError::Invalid(
                 "Unexpected Review admission batch".into(),
             ));
-        }
-        let admission = admissions.first();
-        if matches!(session.mode, ReviewMode::Continuous)
-            && let Some(value) = admission
-        {
-            review_admission::due(&tx, value, now)?;
-            if review_read::work_untested(&tx, id, &value.work_id)? {
-                return Err(StorageError::Invalid(
-                    "Choose another due probe after an untested response".into(),
-                ));
-            }
         }
         advance_revision(&mut session)?;
         let writing = Writing {
@@ -335,12 +321,19 @@ impl ProfileStore {
             command_id: identity(command).0,
             now,
         };
-        review_state::apply(&tx, &mut session, command, admission, &writing)?;
+        review_state::apply(&tx, &mut session, command, &writing)?;
         if let ReviewCommand::Submit { response, .. } | ReviewCommand::Correct { response, .. } =
             command
         {
             let id = identity(command).0;
             crate::managed::record(&tx, &session, &response.encounter_id, id)?;
+        }
+        if let Some(asked) = mix_up {
+            tx.execute(
+                "UPDATE review_encounters SET mixed=1 WHERE id=?1",
+                [&asked.encounter_id.0],
+            )?;
+            session.mix_up = Some(asked);
         }
         let result = commit(&tx, command, &session)?;
         tx.commit()?;

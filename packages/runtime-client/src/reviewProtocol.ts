@@ -1,4 +1,4 @@
-import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes, isSourceAnchor } from './materialProtocol';
 import { isCollectionFilter } from './collectionProtocol';
@@ -97,11 +97,6 @@ function targetPracticeItem(value: unknown): value is TargetPracticeItem {
     && list(value.capabilities, 32, (item): item is string => text(item)) && value.capabilities.length > 0
     && new Set(value.capabilities).size === value.capabilities.length
     && nullable(value.source, isSourceAnchor);
-}
-export function isDecisionPracticeMode(value: unknown): value is ReviewMode {
-  if (!record(value, ['kind', 'items'])) return false;
-  if (value.kind === 'practice') return list(value.items, 1, practiceItem) && value.items.length === 1;
-  return value.kind === 'target_practice' && list(value.items, 1, targetPracticeItem) && value.items.length === 1;
 }
 export function isCalibrationQuery(value: unknown): value is CalibrationQuery {
   return record(value, ['packageId', 'capability', 'filter', 'limit'])
@@ -243,8 +238,16 @@ function encounter(value: unknown): value is ReviewEncounter {
     ? value.requiredMedia !== null && conditions.delivery !== 'not_required'
     : value.requiredMedia === null && conditions.delivery === 'not_required';
 }
+function mixUp(value: unknown): value is MixUpQuestion {
+  return record(value, ['encounterId', 'link', 'guesses']) && text(value.encounterId) && link(value.link)
+    && list(value.guesses, 4, (guess): guess is MixUpGuess =>
+      record(guess, ['link', 'shown']) && link(guess.link) && text(guess.shown, 16384))
+    && value.guesses.length > 0;
+}
 export function isReviewSession(value: unknown): value is ReviewSession {
-  if (!record(value, ['id', 'revision', 'mode', 'state', 'completed', 'total', 'encounter', 'canUndo', 'message'])
+  const fields = ['id', 'revision', 'mode', 'state', 'completed', 'total', 'encounter', 'canUndo', 'message'];
+  if (object(value) && Object.hasOwn(value, 'mixUp')) fields.push('mixUp');
+  if (!record(value, fields) || value.mixUp !== undefined && !mixUp(value.mixUp)
     || !text(value.id) || !positive(value.revision) || !mode(value.mode)
     || !member(value.state, ['active', 'paused', 'complete', 'unavailable', 'stopped']) || !uint(value.completed)
     || !nullable(value.total, uint) || typeof value.canUndo !== 'boolean'
@@ -252,10 +255,9 @@ export function isReviewSession(value: unknown): value is ReviewSession {
   if (typeof value.total === 'number' && value.completed > value.total) return false;
   const currentEncounter = value.encounter;
   if (currentEncounter !== null && !encounter(currentEncounter)) return false;
-  if (currentEncounter !== null && currentEncounter.task !== undefined
-    && value.mode.kind !== 'practice' && value.mode.kind !== 'target_practice'
-    && value.mode.kind !== 'collection_practice' && value.mode.kind !== 'calibration'
-    && value.mode.kind !== 'assessment') return false;
+  // Review asks what the learner rates. A question that is checked needs deliberate Practice.
+  if ((value.mode.kind === 'continuous' || value.mode.kind === 'finite')
+    && currentEncounter?.task !== undefined && currentEncounter.task.responseSpec.kind !== 'self_report') return false;
   if (value.state === 'stopped' && (value.mode.kind !== 'collection_practice' && value.mode.kind !== 'assessment'
     || currentEncounter !== null || value.canUndo)) return false;
   switch (value.mode.kind) {
@@ -351,6 +353,10 @@ export function isReviewCommand(value: unknown): value is ReviewCommand {
       && mutation(value.mutation) && text(value.encounterId) && assistance(value.assistance);
     case 'capture_response': return record(value, ['kind', 'mutation', 'encounterId', 'response'])
       && mutation(value.mutation) && text(value.encounterId) && taskResponse(value.response);
+    case 'mix_up': return record(value, ['kind', 'mutation', 'answer']) && mutation(value.mutation)
+      && (record(value.answer, ['kind']) && value.answer.kind === 'skip'
+        || record(value.answer, ['kind', 'link']) && value.answer.kind === 'guess' && link(value.answer.link)
+        || record(value.answer, ['kind', 'text']) && value.answer.kind === 'text' && text(value.answer.text, 256));
     case 'submit': case 'correct': return record(value, ['kind', 'mutation', 'response'])
       && mutation(value.mutation) && response(value.response);
     default: return false;

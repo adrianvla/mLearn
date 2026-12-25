@@ -1,14 +1,16 @@
-//! Package-owned probes, bounded native due reads and durable Review admission.
+//! Package-owned questions, what is chosen from them, and durable Review admission.
 use crate::{
     Installed, Runtime,
     execution::{Cancellation, Failure},
     guest::{GuestWork, LanguageAction, LanguageWork, Prepared},
+    guest_gate::GuestGate,
+    learner::Learner,
 };
 use mlearn_core::{
-    Material, MaterialMediaKind, REVIEW_POLICY_VERSION, Response, ReviewAdmission, ReviewCommand,
-    ReviewMode, ReviewProbe, ReviewSessionState, ReviewWorkId, review_compatible,
+    Material, MaterialMediaKind, MixUpQuestion, Response, ReviewAdmission, ReviewCommand,
+    ReviewMode, ReviewProbe, ReviewSessionState, ReviewWorkId,
 };
-use mlearn_storage::{ProfileStore, StorageError};
+use mlearn_storage::{Chosen, ProfileStore, StorageError};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -31,13 +33,26 @@ mod questions;
 mod source;
 #[path = "review_target_practice.rs"]
 mod target_practice;
+pub(crate) use questions::Asked;
 
 pub(super) struct ReviewWork {
     command: ReviewCommand,
     packages: BTreeMap<String, Installed>,
     profile: PathBuf,
-    limit: usize,
+    learner: Learner,
+    guest: Arc<GuestGate>,
+    /// The question that was just missed again, without its guesses.
+    missed: Option<MixUpQuestion>,
     now: i64,
+}
+
+/// What a Review command has to save.
+pub(super) enum ReviewReady {
+    /// Work that is fixed when its session begins.
+    Queue(Vec<ReviewAdmission>),
+    Chosen(Box<Chosen>),
+    /// An answer, and what to ask about the miss if there is a sensible guess.
+    Answer(Option<MixUpQuestion>),
 }
 
 pub(super) fn storage_failure(error: StorageError) -> Failure {
@@ -65,7 +80,7 @@ impl Runtime {
         command: ReviewCommand,
         cancellation: Cancellation,
     ) -> Result<Prepared, Failure> {
-        // A committed retry does not depend on today's package, due queue or revision.
+        // A committed retry does not depend on today's package, choice or revision.
         if let Some(commit) = self
             .store
             .review_receipt(&command)
@@ -74,15 +89,14 @@ impl Runtime {
             return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
         }
         let now = now()?;
-        let limit = match &command {
+        let mut missed = None;
+        match &command {
             ReviewCommand::CaptureResponse { .. } => {
                 return self.prepare_review_capture(command, cancellation);
             }
             ReviewCommand::Start { start } => match &start.mode {
-                ReviewMode::Continuous => 1,
-                ReviewMode::Finite { limit } if (1..=128).contains(limit) => {
-                    usize::try_from(*limit).map_err(|e| Failure::Operation(e.to_string()))?
-                }
+                ReviewMode::Continuous => {}
+                ReviewMode::Finite { limit } if (1..=128).contains(limit) => {}
                 ReviewMode::Finite { .. } => {
                     return Err(Failure::Protocol(
                         "invalid_review",
@@ -91,7 +105,6 @@ impl Runtime {
                 }
                 ReviewMode::Practice { items } => {
                     self.validate_practice(items)?;
-                    items.len() * 8
                 }
                 ReviewMode::AuthoredPractice {
                     material_id,
@@ -105,14 +118,12 @@ impl Runtime {
                         package_revision,
                         fingerprint,
                     )?;
-                    8
                 }
                 ReviewMode::TargetPractice { items, assistance } => {
                     self.validate_target_practice(
                         items,
                         assistance.as_deref().unwrap_or_default(),
                     )?;
-                    items.len() * 8
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
@@ -121,18 +132,15 @@ impl Runtime {
                     self.store
                         .review_collection_first(selection_id, capabilities)
                         .map_err(storage_failure)?;
-                    8
                 }
                 ReviewMode::Calibration { query, items } => {
                     self.store
                         .validate_calibration(query, items)
                         .map_err(storage_failure)?;
                     self.validate_target_practice(items, &[])?;
-                    items.len() * 8
                 }
                 ReviewMode::Assessment { query, sections } => {
                     self.validate_assessment(query, sections)?;
-                    ReviewMode::assessment_items(sections).len()
                 }
             },
             ReviewCommand::Next { mutation } => {
@@ -150,7 +158,7 @@ impl Runtime {
                 {
                     let commit = self
                         .store
-                        .review_next(mutation, None, now)
+                        .review_next(mutation, now)
                         .map_err(storage_failure)?;
                     return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                 }
@@ -166,7 +174,7 @@ impl Runtime {
                     ));
                 }
                 match session.mode {
-                    ReviewMode::Continuous => 1,
+                    ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
                     ReviewMode::CollectionPractice { .. } => {
                         if self
                             .store
@@ -175,34 +183,38 @@ impl Runtime {
                         {
                             let commit = self
                                 .store
-                                .review_next(mutation, None, now)
+                                .review_next(mutation, now)
                                 .map_err(storage_failure)?;
                             self.cancel_review_validation(&commit.session.id);
                             return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                         }
-                        8
                     }
-                    ReviewMode::Finite { .. }
-                    | ReviewMode::Practice { .. }
+                    ReviewMode::Practice { .. }
                     | ReviewMode::TargetPractice { .. }
                     | ReviewMode::Calibration { .. }
                     | ReviewMode::Assessment { .. }
                     | ReviewMode::AuthoredPractice { .. } => {
                         let commit = self
                             .store
-                            .review_next(mutation, None, now)
+                            .review_next(mutation, now)
                             .map_err(storage_failure)?;
                         self.cancel_review_validation(&commit.session.id);
                         return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
                     }
                 }
             }
-            ReviewCommand::Reveal { .. }
+            ReviewCommand::Submit { mutation, response }
+                if let Some(question) = self.missed_again(mutation, response)? =>
+            {
+                missed = Some(question);
+            }
+            ReviewCommand::Submit { .. }
+            | ReviewCommand::Reveal { .. }
             | ReviewCommand::Delivery { .. }
             | ReviewCommand::Assistance { .. }
-            | ReviewCommand::Submit { .. }
             | ReviewCommand::Undo { .. }
             | ReviewCommand::Correct { .. }
+            | ReviewCommand::MixUp { .. }
             | ReviewCommand::Pause { .. }
             | ReviewCommand::Stop { .. }
             | ReviewCommand::Resume { .. } => {
@@ -213,20 +225,37 @@ impl Runtime {
                 self.cancel_review_validation(&commit.session.id);
                 return Ok(Prepared::Immediate(Box::new(Response::Review { commit })));
             }
-        };
+        }
         Ok(Prepared::Work(GuestWork::Review(Box::new(ReviewWork {
             command,
             packages: self.installed.clone(),
             profile: self.root.join("profile.sqlite3"),
-            limit,
+            learner: self.learner.learner.clone(),
+            guest: Arc::clone(&self.guest),
+            missed,
             now,
         }))))
+    }
+
+    fn missed_again(
+        &self,
+        mutation: &mlearn_core::ReviewMutation,
+        response: &mlearn_core::ReviewResponse,
+    ) -> Result<Option<MixUpQuestion>, Failure> {
+        let session = self.store.review_session(&mutation.session_id);
+        let session = session.map_err(storage_failure)?;
+        let link = self.store.review_missed_again(&session, response);
+        Ok(link.map_err(storage_failure)?.map(|link| MixUpQuestion {
+            encounter_id: response.encounter_id.clone(),
+            link,
+            guesses: Vec::new(),
+        }))
     }
 
     pub(super) fn complete_review(
         &mut self,
         work: &ReviewWork,
-        admissions: &[ReviewAdmission],
+        ready: &ReviewReady,
     ) -> Result<Response, Failure> {
         if let Some(commit) = self
             .store
@@ -274,6 +303,11 @@ impl Runtime {
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
             }
         }
+        let admissions = match ready {
+            ReviewReady::Queue(admissions) => admissions.as_slice(),
+            ReviewReady::Chosen(chosen) => chosen.admission.as_slice(),
+            ReviewReady::Answer(_) => &[],
+        };
         for admission in admissions {
             let package = self.installed.get(&admission.package_id).ok_or_else(|| {
                 Failure::Operation("Review language package became unavailable; retry".into())
@@ -299,20 +333,21 @@ impl Runtime {
                 ));
             }
         }
-        let commit = match &work.command {
-            ReviewCommand::Start { start } => self.store.review_start(start, admissions, now()?),
-            ReviewCommand::Next { mutation } => {
-                let session = self
-                    .store
-                    .review_session(&mutation.session_id)
-                    .map_err(storage_failure)?;
-                if matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
-                    self.store
-                        .review_collection_next(mutation, admissions, now()?)
-                } else {
-                    self.store.review_next(mutation, admissions.first(), now()?)
-                }
+        let commit = match (ready, &work.command) {
+            (ReviewReady::Chosen(chosen), command) => {
+                self.store.review_choose(command, chosen, now()?)
             }
+            (ReviewReady::Answer(Some(question)), command) => {
+                self.store
+                    .review_submit_asking(command, question.clone(), now()?)
+            }
+            (ReviewReady::Answer(None), command) => self.store.review_apply(command, now()?),
+            (ReviewReady::Queue(admissions), ReviewCommand::Start { start }) => {
+                self.store.review_start(start, admissions, now()?)
+            }
+            (ReviewReady::Queue(admissions), ReviewCommand::Next { mutation }) => self
+                .store
+                .review_collection_next(mutation, admissions, now()?),
             _ => return Err(Failure::Operation("Invalid Review admission action".into())),
         }
         .map_err(storage_failure)?;
@@ -321,32 +356,69 @@ impl Runtime {
 }
 
 impl ReviewWork {
-    pub(super) fn run(&self) -> Result<Vec<ReviewAdmission>, Failure> {
+    pub(super) fn run(&self) -> Result<ReviewReady, Failure> {
+        if let Some(missed) = &self.missed {
+            let guesses = self.learner.guesses(&missed.link);
+            return Ok(ReviewReady::Answer((!guesses.is_empty()).then(|| {
+                MixUpQuestion {
+                    guesses,
+                    ..missed.clone()
+                }
+            })));
+        }
+        let queue = {
+            let _slot = self.guest.lock()?;
+            self.queue()?
+        };
+        Ok(match queue {
+            Some(admissions) => ReviewReady::Queue(admissions),
+            None => {
+                let command_id = match &self.command {
+                    ReviewCommand::Start { start } => &start.command_id,
+                    ReviewCommand::Next { mutation } => &mutation.command_id,
+                    _ => return Err(Failure::Operation("Invalid Review admission action".into())),
+                };
+                let chosen = self
+                    .learner
+                    .choose(&self.packages, command_id, self.now * 1000)?;
+                ReviewReady::Chosen(Box::new(chosen))
+            }
+        })
+    }
+
+    /// The fixed work of a mode the learner filled. Nothing: Review chooses.
+    fn queue(&self) -> Result<Option<Vec<ReviewAdmission>>, Failure> {
         let store = ProfileStore::open(&self.profile).map_err(storage_failure)?;
         if let ReviewCommand::Start { start } = &self.command {
             match &start.mode {
-                ReviewMode::Practice { items } => return self.run_practice(&store, items),
+                ReviewMode::Practice { items } => {
+                    return self.run_practice(&store, items).map(Some);
+                }
                 ReviewMode::AuthoredPractice {
                     material_id,
                     material_revision,
                     package_revision,
                     fingerprint,
                 } => {
-                    return self.run_authored_practice(
-                        &store,
-                        material_id,
-                        *material_revision,
-                        package_revision,
-                        fingerprint,
-                    );
+                    return self
+                        .run_authored_practice(
+                            &store,
+                            material_id,
+                            *material_revision,
+                            package_revision,
+                            fingerprint,
+                        )
+                        .map(Some);
                 }
                 ReviewMode::TargetPractice { items, assistance } => {
-                    return self.run_target_practice(
-                        &store,
-                        items,
-                        assistance.as_deref().unwrap_or_default(),
-                        &[],
-                    );
+                    return self
+                        .run_target_practice(
+                            &store,
+                            items,
+                            assistance.as_deref().unwrap_or_default(),
+                            &[],
+                        )
+                        .map(Some);
                 }
                 ReviewMode::CollectionPractice {
                     selection_id,
@@ -355,12 +427,14 @@ impl ReviewWork {
                     let item = store
                         .review_collection_first(selection_id, capabilities)
                         .map_err(storage_failure)?;
-                    return self.run_target_practice(
-                        &store,
-                        &[item],
-                        &[mlearn_core::ReviewAssistance::Source],
-                        &[],
-                    );
+                    return self
+                        .run_target_practice(
+                            &store,
+                            &[item],
+                            &[mlearn_core::ReviewAssistance::Source],
+                            &[],
+                        )
+                        .map(Some);
                 }
                 ReviewMode::Calibration { query, items } => {
                     store
@@ -374,7 +448,7 @@ impl ReviewWork {
                         let links = question.probe.targets.iter().map(|target| &target.link);
                         links.fold(false, |fresh, link| asked.insert(link.clone()) || fresh)
                     });
-                    return Ok(questions);
+                    return Ok(Some(questions));
                 }
                 ReviewMode::Assessment { query, sections } => {
                     store
@@ -384,126 +458,36 @@ impl ReviewWork {
                         .iter()
                         .flat_map(|draw| draw.choices.iter().cloned())
                         .collect();
-                    return self.run_target_practice(
-                        &store,
-                        &ReviewMode::assessment_items(sections),
-                        &[],
-                        &choices,
-                    );
+                    return self
+                        .run_target_practice(
+                            &store,
+                            &ReviewMode::assessment_items(sections),
+                            &[],
+                            &choices,
+                        )
+                        .map(Some);
                 }
                 ReviewMode::Continuous | ReviewMode::Finite { .. } => {}
             }
         }
-        let session_id = match &self.command {
-            ReviewCommand::Start { start } => &start.session_id,
-            ReviewCommand::Next { mutation } => &mutation.session_id,
-            _ => return Err(Failure::Operation("Invalid Review admission action".into())),
+        let ReviewCommand::Next { mutation } = &self.command else {
+            return Ok(None);
         };
-        if let ReviewCommand::Next { .. } = &self.command {
-            let session = store.review_session(session_id).map_err(storage_failure)?;
-            if matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
-                return match store
-                    .review_collection_candidate(session_id)
-                    .map_err(storage_failure)?
-                {
-                    Some(item) => self.run_target_practice(
-                        &store,
-                        &[item],
-                        &[mlearn_core::ReviewAssistance::Source],
-                        &[],
-                    ),
-                    None => Ok(Vec::new()),
-                };
-            }
+        let session = &mutation.session_id;
+        let mode = store.review_session(session).map_err(storage_failure)?.mode;
+        if !matches!(mode, ReviewMode::CollectionPractice { .. }) {
+            return Ok(None);
         }
-        let mut admissions = Vec::new();
-        let mut after = None;
-        let mut unavailable = None;
-        loop {
-            // Memory is bounded by one native page and the explicitly finite work set.
-            let page = store
-                .review_due_materials(after.as_ref(), self.now, 32)
-                .map_err(storage_failure)?;
-            if page.is_empty() {
-                if admissions.is_empty()
-                    && let Some(error) = unavailable
-                {
-                    return Err(error);
-                }
-                return Ok(admissions);
-            }
-            for due in &page {
-                after = Some(due.material.id.clone());
-                let package_id = &due.material.content.package_id;
-                let Some(package) = self.packages.get(package_id) else {
-                    unavailable.get_or_insert_with(|| Failure::Operation(format!(
-                        "Review language package {package_id} is unavailable; install it and retry"
-                    )));
-                    continue;
-                };
-                let work = LanguageWork {
-                    package: package.clone(),
-                    cancellation: Cancellation::durable(),
-                    action: LanguageAction::Describe,
-                };
-                let revision = package.revision()?;
-                // Scheduled Review is rated by the learner.
-                // One card that cannot be asked does not hold up the others.
-                let questions = match work.card_questions(&due.material) {
-                    Ok(questions) => questions.into_iter(),
-                    Err(error) => {
-                        unavailable.get_or_insert(error);
-                        continue;
-                    }
-                };
-                for questions::Asked { probe, meant, .. } in
-                    questions.filter(questions::Asked::is_self_rated)
-                {
-                    if due
-                        .schedules
-                        .iter()
-                        .any(|(id, schedule)| id == &probe.id && schedule.due_at > self.now)
-                    {
-                        continue;
-                    }
-                    let identity = serde_json::to_vec(&(
-                        &due.material.id,
-                        due.material.revision,
-                        package_id,
-                        &revision,
-                        &probe.id,
-                    ))
-                    .map_err(|e| Failure::Operation(e.to_string()))?;
-                    use sha2::{Digest, Sha256};
-                    let work_id = ReviewWorkId(format!("{:x}", Sha256::digest(identity)));
-                    if store
-                        .review_work_untested(session_id, &work_id)
-                        .map_err(storage_failure)?
-                    {
-                        continue;
-                    }
-                    admissions.push(ReviewAdmission {
-                        work_id,
-                        subject: mlearn_core::ReviewSubject::Material {
-                            material_id: due.material.id.clone(),
-                            material_revision: due.material.revision,
-                        },
-                        package_id: package_id.clone(),
-                        package_version: package.manifest.version.clone(),
-                        package_revision: revision.clone(),
-                        item: due.material.content.target_id.clone(),
-                        probe,
-                        source: due.material.content.source.clone(),
-                        scheduler_version: REVIEW_POLICY_VERSION,
-                        task: None,
-                        meant,
-                    });
-                    if admissions.len() == self.limit {
-                        return Ok(admissions);
-                    }
-                }
-            }
+        let item = store
+            .review_collection_candidate(session)
+            .map_err(storage_failure)?;
+        let source = [mlearn_core::ReviewAssistance::Source];
+        let items = item.as_slice();
+        if items.is_empty() {
+            return Ok(Some(Vec::new()));
         }
+        self.run_target_practice(&store, items, &source, &[])
+            .map(Some)
     }
 }
 
@@ -687,36 +671,46 @@ mod tests {
             matches!(written, Response::MaterialWritten { .. }),
             "{written:?}"
         );
-        let mut command = start_command();
-        let ReviewCommand::Start { start } = &mut command else {
-            unreachable!()
+        // When Review goes on until nothing helps any more.
+        let mut review = |command: serde_json::Value| -> serde_json::Value {
+            let request = json!({"type": "review", "command": command}).to_string();
+            let reply: serde_json::Value =
+                serde_json::from_str(&runtime.execute(&request)).unwrap();
+            assert_eq!(reply["type"], "review", "{reply}");
+            reply["commit"]["session"].clone()
         };
-        start.mode = ReviewMode::Finite { limit: 128 };
-        // When the real due owner scans the whole finite candidate set and commits it.
-        let Prepared::Work(GuestWork::Review(work)) = runtime
-            .prepare_review(command, Cancellation::durable())
-            .unwrap()
-        else {
-            unreachable!()
-        };
-        let admissions = work.run().unwrap();
-        let Response::Review { commit } = runtime.complete_review(&work, &admissions).unwrap()
-        else {
-            unreachable!()
-        };
+        let mut session = review(serde_json::to_value(start_command()).unwrap());
+        let mut grammar = Vec::new();
+        while session["state"] != "complete" {
+            let shown = session["encounter"].clone();
+            assert!(shown["task"].is_null(), "{shown}");
+            let targets = shown["targets"].as_array().unwrap().clone();
+            grammar.extend(targets.iter().filter_map(|target| {
+                let ability = target["ability"].as_str()?;
+                ability.contains("grammar").then(|| ability.to_owned())
+            }));
+            let mut send = |kind: &str, more: serde_json::Value| {
+                let id = format!("{kind}-{}", session["revision"]);
+                let mut command = json!({"kind": kind, "mutation": {"commandId": id,
+                    "sessionId": "review", "expectedRevision": session["revision"]}});
+                for (key, value) in more.as_object().unwrap() {
+                    command[key] = value.clone();
+                }
+                session = review(command);
+            };
+            send("reveal", json!({"encounterId": shown["id"]}));
+            let grades = targets.iter().map(|target| {
+                json!({"targetId": target["id"], "quality": "fluent",
+                    "method": "remembered", "easy": false})
+            });
+            let grades: Vec<_> = grades.collect();
+            let response = json!({"encounterId": shown["id"], "grades": grades});
+            send("submit", json!({"response": response}));
+            send("next", json!({}));
+        }
         // Then the typed and the checked question stay deliberate Practice.
-        let grammar = |admission: &&ReviewAdmission| {
-            let mut rows = admission.probe.targets.iter();
-            rows.any(|row| {
-                row.ability
-                    .as_deref()
-                    .is_some_and(|ability| ability.contains("grammar"))
-            })
-        };
-        assert_eq!(admissions.len(), 3);
-        assert_eq!(admissions.iter().filter(grammar).count(), 1);
-        assert!(admissions.iter().all(|admission| admission.task.is_none()));
-        assert_eq!(commit.session.total, Some(3));
+        grammar.dedup();
+        assert_eq!(grammar.len(), 1, "{grammar:?}");
     }
 
     #[test]
@@ -727,18 +721,16 @@ mod tests {
             let mut runtime = runtime_with_package(directory.path());
             let mut command = start_command();
             if practice {
-                let material = runtime
-                    .store
-                    .review_due_materials(None, 0, 1)
-                    .unwrap()
-                    .remove(0)
-                    .material;
+                let candidate = runtime.store.candidates().unwrap().remove(0);
+                let mlearn_storage::Candidate::Card { material_id, .. } = candidate else {
+                    panic!("a saved card")
+                };
                 let ReviewCommand::Start { start } = &mut command else {
                     unreachable!()
                 };
                 start.mode = ReviewMode::Practice {
                     items: vec![mlearn_core::PracticeItem {
-                        material_id: material.id,
+                        material_id,
                         source: None,
                     }],
                 };
@@ -760,7 +752,8 @@ mod tests {
             let Response::Review { commit } = response else {
                 panic!("Expected Review commit")
             };
-            assert_eq!(commit.session.encounter.unwrap().cue, "a phrase");
+            let cue = commit.session.encounter.unwrap().cue;
+            assert!(["a phrase", "a meaning"].contains(&cue.as_str()), "{cue}");
         }
     }
 
@@ -777,12 +770,16 @@ mod tests {
             panic!("Expected real package work");
         };
         let mut output = work.run().unwrap();
-        let crate::guest::GuestOutput::Review(admissions) = &output else {
+        let crate::guest::GuestOutput::Review(ready) = &output else {
             panic!("Expected probes")
         };
+        let ReviewReady::Chosen(chosen) = &**ready else {
+            panic!("Expected a choice")
+        };
+        let admission = chosen.admission.as_ref().unwrap();
         let current = runtime
             .store
-            .material(admissions[0].subject.material().unwrap().0)
+            .material(admission.subject.material().unwrap().0)
             .unwrap();
         let mut content = current.content;
         content.phrase = "changed phrase".into();

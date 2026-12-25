@@ -10,7 +10,7 @@ use mlearn_storage::ProfileStore;
 use support::*;
 
 #[test]
-fn undo_and_correction_keep_the_next_card_and_work_the_date_out_again() {
+fn undo_and_correction_keep_the_next_card() {
     // Given a completed response followed by an independently revealed next cue.
     let dir = tempfile::tempdir().unwrap();
     let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
@@ -19,34 +19,17 @@ fn undo_and_correction_keep_the_next_card_and_work_the_date_out_again() {
     let session = start(
         &mut store,
         "s",
-        &[one.clone(), two],
-        ReviewMode::Finite { limit: 2 },
+        &[one.clone(), two.clone()],
+        practice(&[one, two]),
     );
     let session = reveal(&mut store, &session, "reveal");
     let session = submit(&mut store, &session, "submit");
     let session = store
-        .review_next(&mutation(&session, "next"), None, 103)
+        .review_next(&mutation(&session, "next"), 103)
         .unwrap()
         .session;
     let session = reveal(&mut store, &session, "reveal-next");
     let suspended = session.encounter.clone();
-    // A peer owns the same probe scheduler before this session retracts.
-    let peer = store
-        .review_start(
-            &ReviewStart {
-                command_id: "start-peer".into(),
-                session_id: ReviewSessionId("peer".into()),
-                mode: ReviewMode::Continuous,
-            },
-            std::slice::from_ref(&one),
-            100_000,
-        )
-        .unwrap()
-        .session;
-    let peer = reveal(&mut store, &peer, "reveal-peer");
-    submit(&mut store, &peer, "submit-peer");
-    let twice_right = schedule(&store, &one).unwrap();
-    assert_eq!(twice_right.interval_seconds, 2 * 86_400);
     // When Undo/correction replace only the original physical response.
     let undone = store
         .review_apply(
@@ -73,10 +56,8 @@ fn undo_and_correction_keep_the_next_card_and_work_the_date_out_again() {
         )
         .unwrap()
         .session;
-    // Then the later answer is one day old, not two: the first one was a miss.
-    let once_right = schedule(&store, &one).unwrap();
-    assert_eq!(once_right.interval_seconds, 86_400);
-    assert_eq!(once_right.due_at - 86_400, twice_right.due_at - 2 * 86_400);
+    // Then the learner is back at the card they left, and the answer counts as corrected.
+    assert_eq!(state(&store, "meaning"), KnowledgeState::Unknown);
     assert_eq!(corrected.encounter, suspended);
     assert_eq!(corrected.completed, 1);
 }
@@ -118,7 +99,6 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
         .unwrap()
         .session;
     // Going back alone changes nothing.
-    assert!(schedule(&store, &item).is_some());
     assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
     let first = evidence(&store, "meaning");
     assert_eq!(first.len(), 1);
@@ -150,7 +130,6 @@ fn a_correction_keeps_its_time_and_the_newest_evidence_shows() {
             response: None,
         }
     );
-    assert_eq!(schedule(&store, &item).unwrap().due_at, 162);
     let link = tested("stable", "meaning");
     links::say(&mut store, "known", link.clone(), Some(true));
     assert_eq!(state(&store, "meaning"), KnowledgeState::Known);
@@ -165,12 +144,12 @@ fn a_slip_several_answers_back_is_corrected_and_the_learner_is_back_where_they_w
     let mut store = ProfileStore::open(&path).unwrap();
     let names = ["one", "two", "three", "four", "five"];
     let items = names.map(|name| admission_for(&mut store, name, name));
-    let mut session = start(&mut store, "s", &items, ReviewMode::Finite { limit: 5 });
+    let mut session = start(&mut store, "s", &items, practice(&items));
     for name in &names[..4] {
         session = reveal(&mut store, &session, &format!("{name}-reveal"));
         session = submit(&mut store, &session, &format!("{name}-submit"));
         let next = mutation(&session, &format!("{name}-next"));
-        session = store.review_next(&next, None, 103).unwrap().session;
+        session = store.review_next(&next, 103).unwrap().session;
     }
     let session = reveal(&mut store, &session, "five-reveal");
     let here = session.encounter.clone();
@@ -193,7 +172,7 @@ fn a_slip_several_answers_back_is_corrected_and_the_learner_is_back_where_they_w
     }
     assert!(!far.can_undo);
     assert!(back(&mut store, &far).is_err());
-    let keep = store.review_next(&mutation(&far, "keep"), None, 201).unwrap();
+    let keep = store.review_next(&mutation(&far, "keep"), 201).unwrap();
     assert_eq!(keep.session.encounter, here);
     assert_eq!(keep.session.completed, 4);
 
@@ -248,7 +227,10 @@ fn going_back_says_what_the_answer_counts_as_and_stores_nothing_of_it() {
     let rest = easy.grades.len() - 1;
     let mut expected = given(Some(AttemptQuality::Fluent), true);
     expected.extend(vec![(Some(AttemptQuality::Fluent), false); rest]);
-    for (step, quality) in [Some(AttemptQuality::Struggled), None].into_iter().enumerate() {
+    for (step, quality) in [Some(AttemptQuality::Struggled), None]
+        .into_iter()
+        .enumerate()
+    {
         let undo = ReviewCommand::Undo {
             mutation: mutation(&session, &format!("back-{step}")),
         };

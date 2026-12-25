@@ -1,0 +1,497 @@
+//! The owner of the brain on real profiles, with the real worker and compiled packages.
+use super::*;
+use crate::{
+    Runtime, RuntimeExecutor, exchange_write::now_ms, items::tests::tide_plugin,
+    native_test_profile::NativeTestProfile,
+};
+use mlearn_core::{
+    LinkAsked,
+    history::{EventId, Stamp},
+};
+use mlearn_language_host::CodePolicy;
+use mlearn_storage::{Clock, EntryKind};
+use questions::{Subject, Told};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::sync::OnceLock;
+
+const TIDE: &str = "example.tide";
+const DAY: i64 = 86_400_000;
+
+fn open(root: &Path) -> RuntimeExecutor {
+    let plugins = vec![tide_plugin()];
+    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
+    RuntimeExecutor::new(runtime.unwrap())
+}
+
+fn ask(app: &RuntimeExecutor, request: Value) -> Value {
+    serde_json::from_str(&app.execute(&request.to_string())).unwrap()
+}
+
+fn call(app: &RuntimeExecutor, request: Value) -> Value {
+    let reply = ask(app, request.clone());
+    assert_ne!(reply["type"], "error", "{request}: {reply}");
+    reply
+}
+
+fn learner(app: &RuntimeExecutor) -> Learner {
+    let learner = app.runtime.lock().unwrap().learner.learner.clone();
+    assert!(learner.is_ready());
+    learner
+}
+
+/// Saves a card for a sign. Tide asks only about its own signs.
+fn save(app: &RuntimeExecutor, sign: &str) -> String {
+    let item = format!("tide:sign/{sign}");
+    let met =
+        json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
+    let found = call(app, json!({"type": "look_up", "met": met}))["item"].clone();
+    let content = json!({"packageId": TIDE, "targetId": item, "sense": null, "sound": "",
+        "packageRevision": found["packageRevision"], "phrase": sign, "meaning": "its meaning",
+        "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
+    let command =
+        json!({"commandId": format!("save-{sign}"), "distinct": true, "content": content});
+    let saved = call(app, json!({"type": "create_material", "command": command}));
+    saved["outcome"]["material"]["id"].as_str().unwrap().into()
+}
+
+fn link(sign: &str, end: &str) -> LinkEnd {
+    LinkEnd::parse(&format!("tide:means/{sign}>{end}")).unwrap()
+}
+
+/// What Tide says a link means, as every answer saves it.
+fn meant(link: &LinkEnd) -> Event {
+    let ends = ["sign", "idea"].map(|end| {
+        let shown = json!([{"ch": "text", "v": end}]);
+        (
+            end,
+            json!({"dot": format!("{}/{end}", link.link), "shown": shown}),
+        )
+    });
+    let ends: serde_json::Map<_, _> = ends
+        .map(|(end, value)| (end.to_owned(), value))
+        .into_iter()
+        .collect();
+    let def = json!({"k": "def/1", "pkg": TIDE, "rel": "1", "link": link.link, "type": "means", "ends": ends});
+    Event::parse(&def.to_string()).unwrap()
+}
+
+/// An answer in Review, saved at another time or on another device.
+fn answered(root: &Path, name: &str, link: &LinkEnd, at: i64, got: &str) {
+    let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+    let make = |stamp: Stamp| {
+        let answer = json!({"k": "answer/1", "at": "review", "rel": {TIDE: "1"}, "cue": [], "aid": [],
+            "origin": stamp, "task": "old", "parts": [{"need": link, "got": got, "judge": "self"}]});
+        Event::parse(&answer.to_string()).unwrap()
+    };
+    let id = EventId::of("test", &[name]);
+    let at = Clock { t: at, z: 0 };
+    assert!(store.record_event(&id, at, &[meant(link)], make).unwrap());
+}
+
+struct Review<'a> {
+    app: &'a RuntimeExecutor,
+    session: Value,
+}
+
+impl<'a> Review<'a> {
+    fn start(app: &'a RuntimeExecutor, id: &str) -> Self {
+        let start = json!({"commandId": format!("start-{id}"), "sessionId": id, "mode": {"kind": "continuous"}});
+        let command = json!({"kind": "start", "start": start});
+        let reply = call(app, json!({"type": "review", "command": command}));
+        let session = reply["commit"]["session"].clone();
+        Self { app, session }
+    }
+
+    fn send(&mut self, kind: &str, more: Value) {
+        let revision = &self.session["revision"];
+        let id = format!("{}-{kind}-{revision}", self.session["id"].as_str().unwrap());
+        let mut command = json!({"kind": kind, "mutation": {"commandId": id,
+            "sessionId": self.session["id"], "expectedRevision": revision}});
+        for (key, value) in more.as_object().unwrap() {
+            command[key] = value.clone();
+        }
+        let request = json!({"type": "review", "command": command});
+        let reply = call(self.app, request.clone());
+        // Every command can be repeated.
+        assert_eq!(call(self.app, request)["commit"], reply["commit"]);
+        self.session = reply["commit"]["session"].clone();
+    }
+
+    fn is_over(&self) -> bool {
+        self.session["state"] == "complete"
+    }
+
+    fn links(&self) -> Vec<LinkEnd> {
+        let targets = self.session["encounter"]["targets"].as_array().unwrap();
+        let links = targets
+            .iter()
+            .map(|target| target["link"].as_str().unwrap());
+        links.map(|link| LinkEnd::parse(link).unwrap()).collect()
+    }
+
+    fn grade(&mut self, kind: &str, quality: &str) {
+        let encounter = self.session["encounter"].clone();
+        let grades = encounter["targets"].as_array().unwrap().iter().map(|target| {
+            json!({"targetId": target["id"], "quality": quality, "method": "remembered", "easy": false})
+        });
+        let response =
+            json!({"encounterId": encounter["id"], "grades": grades.collect::<Vec<_>>()});
+        self.send(kind, json!({"response": response}));
+    }
+
+    fn answer(&mut self, quality: &str) {
+        self.send(
+            "reveal",
+            json!({"encounterId": self.session["encounter"]["id"]}),
+        );
+        self.grade("submit", quality);
+    }
+}
+
+fn picks(root: &Path) -> Vec<Value> {
+    let db = rusqlite::Connection::open(root.join("profile.sqlite3")).unwrap();
+    let sql = "SELECT body FROM event WHERE body->>'$.k'='pick/1' ORDER BY n";
+    let mut statement = db.prepare(sql).unwrap();
+    let rows = statement
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap();
+    rows.map(|body| serde_json::from_str(&body.unwrap()).unwrap())
+        .collect()
+}
+
+/// Every number about some links and about learning, bit for bit.
+fn numbers(learner: &Learner, links: &[LinkEnd], now: i64) -> String {
+    let links = links.iter().map(|link| LinkAsked {
+        link: link.clone(),
+        kind: "means".into(),
+    });
+    let query = LinkChanceQuery {
+        package_id: TIDE.into(),
+        links: links.collect(),
+    };
+    let chances = learner.chances(&query, now).unwrap().unwrap();
+    // `{:?}` of an f64 names exactly one number.
+    format!("{chances:?} {:?}", learner.learning().unwrap().unwrap())
+}
+
+#[test]
+fn a_card_is_asked_in_one_direction_and_review_ends_when_nothing_helps() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let mut review = Review::start(&app, "one");
+    let first = review.links();
+    assert_eq!(first.len(), 1);
+    review.answer("fluent");
+    // The answer showed the other direction.
+    review.send("next", json!({}));
+    if !review.is_over() {
+        panic!(
+            "{first:?} and then {:?}: {:#?}",
+            review.links(),
+            picks(profile.path())
+        );
+    }
+    let took = picks(profile.path());
+    let took: Vec<_> = took
+        .iter()
+        .map(|pick| pick["took"].as_str().unwrap())
+        .collect();
+    assert_eq!(took.len(), 2);
+    assert_eq!((took[0] == "nothing", took[1]), (false, "nothing"));
+}
+
+#[test]
+fn what_the_inspector_just_showed_is_not_asked() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let word = json!({"item": "tide:sign/boat", "seen": [], "link": link("boat", "idea")});
+    let meeting = json!({"commandId": "met", "packageId": TIDE, "at": "watch", "began": now_ms(),
+        "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
+        "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": true}],
+        "acts": []});
+    call(&app, json!({"type": "meet", "meeting": meeting}));
+    let review = Review::start(&app, "one");
+    assert_eq!(review.links(), [link("boat", "sign")]);
+}
+
+#[test]
+fn going_back_and_correcting_counts_like_the_same_history_read_again() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    let mut review = Review::start(&app, "one");
+    let mut asked = Vec::new();
+    while !review.is_over() {
+        asked.extend(review.links());
+        review.answer("fluent");
+        review.send("next", json!({}));
+    }
+    assert!(asked.len() >= 2);
+    // All the way back, and forward to where the learner was.
+    review.send("undo", json!({}));
+    while review.session["canUndo"] == true {
+        review.send("undo", json!({}));
+    }
+    let first = review.links();
+    // The first step leaves the correction, the second one asks what is next.
+    review.send("next", json!({}));
+    review.send("next", json!({}));
+    assert!(review.is_over());
+    let now = now_ms();
+    let before = numbers(&learner(&app), &asked, now);
+    while review.session["canUndo"] == true {
+        review.send("undo", json!({}));
+    }
+    assert_eq!(review.links(), first);
+    review.grade("correct", "missed");
+    let after = numbers(&learner(&app), &asked, now);
+    assert_ne!(after, before);
+    drop(app);
+    assert_eq!(numbers(&learner(&open(profile.path())), &asked, now), after);
+}
+
+#[test]
+fn numbers_depend_on_the_history_and_not_on_arrival_or_on_what_may_be_asked() {
+    let now = now_ms();
+    let day = |days: i64| now - days * DAY;
+    let (boat, wave) = (link("boat", "sign"), link("wave", "idea"));
+    let history = [
+        ("a", &boat, 90, "right"),
+        ("b", &wave, 80, "wrong"),
+        ("c", &boat, 60, "wrong"),
+        ("d", &wave, 40, "right"),
+        ("e", &boat, 9, "right"),
+    ];
+    let all = ["boat", "wave", "still"].map(|sign| ["sign", "idea"].map(|end| link(sign, end)));
+    let all = all.concat();
+
+    // Only the history: nothing may be asked.
+    let small = NativeTestProfile::new();
+    {
+        drop(open(small.path()));
+        for (name, link, days, got) in history {
+            answered(small.path(), name, link, day(days), got);
+        }
+    }
+    let app = open(small.path());
+    let few = learner(&app);
+    let alone = numbers(&few, &[boat.clone(), wave.clone()], now);
+
+    // Saving cards adds much that may be asked and nothing that was learned.
+    save(&app, "boat");
+    save(&app, "wave");
+    let many = learner(&app);
+    assert!(many.askable().all.len() >= 4);
+    assert_eq!(numbers(&many, &[boat.clone(), wave.clone()], now), alone);
+    let whole = numbers(&many, &all, now);
+    drop(app);
+
+    // Another device gets the same history by sync, the newest first, and counts every event
+    // before the next one arrives.
+    let late = NativeTestProfile::beside(&small);
+    let app = open(late.path());
+    save(&app, "wave");
+    save(&app, "boat");
+    let secret = [5; 32];
+    let peer = format!("{:x}", Sha256::digest(secret));
+    let stores = [small.path(), late.path()].map(|root| {
+        let store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+        store.pair_device(&peer, &secret, false).unwrap();
+        store
+    });
+    let [from, mut to] = stores;
+    let mut events = Vec::new();
+    loop {
+        let (end, batch) = from.device_batch(&peer, false).unwrap();
+        if batch.is_empty() {
+            break;
+        }
+        from.acknowledge_device(&peer, end, false).unwrap();
+        events.extend(
+            batch
+                .into_iter()
+                .filter(|entry| entry.kind == EntryKind::Event),
+        );
+    }
+    assert!(events.len() >= history.len());
+    for event in events.iter().rev() {
+        to.receive_entry(&peer, event).unwrap();
+        learner(&app);
+    }
+    assert_eq!(numbers(&learner(&app), &all, now), whole);
+}
+
+#[test]
+fn a_sign_that_is_nothing_to_study_is_never_a_candidate() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    let still = save(&app, "still");
+    answered(
+        profile.path(),
+        "old",
+        &link("still", "idea"),
+        now_ms() - 30 * DAY,
+        "wrong",
+    );
+    let prepare = json!({"commandId": "list", "packageId": TIDE});
+    call(
+        &app,
+        json!({"type": "prepare_collection", "command": prepare}),
+    );
+    let review = Review::start(&app, "one");
+    assert!(review.is_over(), "{}", review.session);
+    let next = json!({"type": "learning_decision", "packageId": TIDE, "outcomeId": null});
+    assert_eq!(
+        call(&app, next)["decision"]["action"],
+        json!({"kind": "defer"})
+    );
+    assert_eq!(learner(&app).guesses(&link("still", "sign")), []);
+    // Whoever wants to practise it can.
+    let items = json!([{"materialId": still, "source": null}]);
+    let start = json!({"commandId": "practice", "sessionId": "practice", "mode": {"kind": "practice", "items": items}});
+    let command = json!({"kind": "start", "start": start});
+    let practice = call(&app, json!({"type": "review", "command": command}));
+    assert_eq!(
+        practice["commit"]["session"]["encounter"]["materialId"],
+        still
+    );
+}
+
+#[test]
+fn a_second_miss_asks_what_it_was_taken_for() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    for (name, sign) in [("a", "boat"), ("b", "wave")] {
+        for end in ["sign", "idea"] {
+            let at = now_ms() - 3 * DAY;
+            answered(
+                profile.path(),
+                &format!("{name}{end}"),
+                &link(sign, end),
+                at,
+                "wrong",
+            );
+        }
+    }
+    let mut review = Review::start(&app, "one");
+    let asked = review.links().remove(0);
+    let guesses = learner(&app).guesses(&asked);
+    review.answer("missed");
+    let question = review.session["mixUp"].clone();
+    // Tide only knows neighbours for how a sign is made. Without a guess nothing is asked.
+    assert_eq!(question.is_null(), guesses.is_empty());
+    assert_eq!(guesses.is_empty(), asked.end.as_str() == "idea");
+    let other = |sign| learner(&app).guesses(&link(sign, "sign"));
+    let shown = [other("boat"), other("wave")]
+        .map(|found| found.into_iter().map(|one| one.link).collect::<Vec<_>>());
+    assert_eq!(
+        shown,
+        [vec![link("wave", "sign")], vec![link("boat", "sign")]]
+    );
+    if !question.is_null() {
+        let guess = &question["guesses"][0]["link"];
+        review.send(
+            "mix_up",
+            json!({"answer": {"kind": "guess", "link": guess}}),
+        );
+        assert!(review.session["mixUp"].is_null());
+    }
+}
+
+#[test]
+fn half_a_year_away_leaves_no_pile() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    for (at, sign) in ["boat", "wave"].iter().enumerate() {
+        for days in [200, 190, 183] {
+            let name = format!("{sign}-{days}");
+            let when = now_ms() - days * DAY + at as i64;
+            answered(profile.path(), &name, &link(sign, "idea"), when, "right");
+        }
+    }
+    let mut review = Review::start(&app, "back");
+    assert!(review.session["total"].is_null());
+    review.answer("fluent");
+    // The learner stops after one, and nothing was counted that waits for them.
+    review.send("pause", json!({}));
+    let text = review.session.to_string();
+    assert!(!text.contains("due") && !text.contains("overdue"), "{text}");
+    review.send("resume", json!({}));
+    review.send("next", json!({}));
+    assert_eq!(picks(profile.path()).len(), 2);
+}
+
+#[test]
+fn the_cache_can_be_deleted_at_any_time() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let before = learner(&app).askable().all.len();
+    drop(app);
+    let cache = profile.path().join("brain-cache.sqlite3");
+    assert!(cache.exists());
+    std::fs::remove_file(&cache).unwrap();
+    let app = open(profile.path());
+    assert_eq!(learner(&app).askable().all.len(), before);
+}
+
+fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
+    let link = LinkEnd::parse(&format!("x:{name}/sense>end")).unwrap();
+    let part = questions::Part {
+        link,
+        kind: "x sense>end".into(),
+    };
+    let question = questions::Question {
+        probe: name.into(),
+        cue: name.into(),
+        parts: vec![part],
+        gives: Vec::new(),
+    };
+    Arc::new(Subject {
+        candidate: mlearn_storage::Candidate::Item {
+            package_id: "x".into(),
+            target_id: format!("x:{name}"),
+        },
+        stamp: String::new(),
+        told: Told {
+            questions: vec![question],
+            share,
+        },
+        near: OnceLock::new(),
+    })
+}
+
+#[test]
+fn a_word_without_a_number_is_not_put_behind_rare_words() {
+    let subjects = [
+        subject("rare", Some(0.2e-6)),
+        subject("rarer", Some(0.1e-6)),
+        subject("unknown", None),
+        subject("common", Some(900e-6)),
+    ];
+    let askable = Askable {
+        subjects: subjects.into(),
+        ..Askable::default()
+    };
+    let askable = askable.complete(&[], &Askable::default());
+    let brain = Brain::new(&askable.map(BTreeMap::new(), Vec::new()));
+    let (probes, _) = askable.probes(0..4, &BTreeSet::new(), 0.1);
+    let choice = brain.next(&probes, &[], &review(), 0, 0);
+    let value = |name: &str| {
+        let mut options = choice.options.iter();
+        let found = options.find(|option| option.name.starts_with(&format!("{name}: ")));
+        found
+            .unwrap_or_else(|| panic!("{name}: {:?}", choice.options))
+            .value
+    };
+    assert!(value("unknown") > value("rare") && value("rare") > value("rarer"));
+    assert!(value("common") > value("unknown"));
+}

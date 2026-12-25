@@ -1,5 +1,5 @@
 use mlearn_core::*;
-use mlearn_storage::ProfileStore;
+use mlearn_storage::{Chosen, ProfileStore};
 
 pub fn key(capability: &str) -> KnowledgeKey {
     KnowledgeKey {
@@ -84,7 +84,6 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
         package_version: "1".into(),
         package_revision: "revision".into(),
         item: Some(target.into()),
-        scheduler_version: REVIEW_POLICY_VERSION,
         task: None,
         source: Some(SourceAnchor {
             source_id: "source".into(),
@@ -130,24 +129,72 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
     }
 }
 
+/// What the chooser hands over: this question, or that nothing helps.
+pub fn chosen(admission: Option<&ReviewAdmission>) -> Chosen {
+    let took = if admission.is_some() {
+        "asked"
+    } else {
+        "nothing"
+    };
+    Chosen {
+        admission: admission.cloned(),
+        releases: [("package".to_owned(), "1".to_owned())].into(),
+        options: vec![history::PickOption {
+            name: took.into(),
+            chance: 1.0,
+            value: 0.0,
+        }],
+        took: took.into(),
+        draw: false,
+        rule: "test".into(),
+        goals: vec![],
+        guess: [].into(),
+    }
+}
+
+/// The next question of a Review.
+pub fn next(
+    store: &mut ProfileStore,
+    session: &ReviewSession,
+    id: &str,
+    item: Option<&ReviewAdmission>,
+    now: i64,
+) -> ReviewSession {
+    let command = ReviewCommand::Next {
+        mutation: mutation(session, id),
+    };
+    let commit = store.review_choose(&command, &chosen(item), now);
+    commit.unwrap().session
+}
+
+/// Starts a session: Review with the first of the items as what was chosen, any other mode with
+/// all of them.
+pub fn begin(
+    store: &mut ProfileStore,
+    start: ReviewStart,
+    items: &[ReviewAdmission],
+    now: i64,
+) -> ReviewSession {
+    let commit = if start.mode.is_scheduled() {
+        store.review_choose(&ReviewCommand::Start { start }, &chosen(items.first()), now)
+    } else {
+        store.review_start(&start, items, now)
+    };
+    commit.unwrap().session
+}
+
 pub fn start(
     store: &mut ProfileStore,
     id: &str,
     items: &[ReviewAdmission],
     mode: ReviewMode,
 ) -> ReviewSession {
-    store
-        .review_start(
-            &ReviewStart {
-                command_id: format!("start-{id}"),
-                session_id: ReviewSessionId(id.into()),
-                mode,
-            },
-            items,
-            100,
-        )
-        .unwrap()
-        .session
+    let start = ReviewStart {
+        command_id: format!("start-{id}"),
+        session_id: ReviewSessionId(id.into()),
+        mode,
+    };
+    begin(store, start, items, 100)
 }
 
 pub fn mutation(session: &ReviewSession, id: &str) -> ReviewMutation {
@@ -216,20 +263,6 @@ pub fn take_back(store: &mut ProfileStore, session: &ReviewSession, id: &str) ->
         response: response(&back, None),
     };
     store.review_apply(&correct, 5001).unwrap().session
-}
-
-pub fn schedule(store: &ProfileStore, admission: &ReviewAdmission) -> Option<ReviewSchedule> {
-    let id = material_id(admission);
-    store
-        .review_due_materials(None, 100, 128)
-        .unwrap()
-        .into_iter()
-        .find(|m| m.material.id == id)
-        .unwrap()
-        .schedules
-        .into_iter()
-        .find(|(id, _)| id == &admission.probe.id)
-        .map(|(_, s)| s)
 }
 
 /// What the package said about a link of an invented entry, as in links.rs.

@@ -230,7 +230,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
       const status = available(candidate);
       const savedId = result?.state === 'saved' ? result.materialId : status?.state === 'existing' ? status.materialId : null;
       const known = eligibility(candidate);
-      const places: readonly SavedCard[] = savedId === null ? [] : [{ materialId: savedId, schedule: known?.schedule, storage: null },
+      const places: readonly SavedCard[] = savedId === null ? [] : [{ materialId: savedId, storage: null },
         ...(known?.externalStorage ?? []).map(storage => ({ materialId: savedId, storage }))];
       const excluded = status?.state === 'excluded' || status?.state === 'existing' && status.excluded;
       const menuActions: ComponentProps<typeof Menu>['actions'] = [

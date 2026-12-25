@@ -248,6 +248,17 @@ pub enum Response {
     Progress {
         page: crate::ProgressPage,
     },
+    LearnerReady {
+        ready: bool,
+    },
+    /// Missing: still getting ready.
+    LinkChances {
+        chances: Option<Vec<crate::LinkChance>>,
+    },
+    /// Missing: still getting ready.
+    Learning {
+        report: Option<crate::LearningReport>,
+    },
     LearningDecision {
         decision: crate::LearningDecision,
     },

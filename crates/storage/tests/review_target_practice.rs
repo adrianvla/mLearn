@@ -18,7 +18,6 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
         package_version: "1".into(),
         package_revision: "revision".into(),
         item: Some("stable".into()),
-        scheduler_version: REVIEW_POLICY_VERSION,
         probe: ReviewProbe {
             id: "recall".into(),
             contract_version: 1,

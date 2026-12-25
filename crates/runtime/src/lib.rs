@@ -30,6 +30,7 @@ mod guest;
 mod guest_gate;
 mod items;
 mod language;
+mod learner;
 mod learning_decision;
 mod linguistic;
 mod lookup;
@@ -98,6 +99,7 @@ impl Installed {
 
 /// Independent of Tauri, Expo and React. Native hosts use RuntimeExecutor.
 pub struct Runtime {
+    learner: learner::LearnerWorker,
     guest: Arc<guest_gate::GuestGate>,
     store: ProfileStore,
     cancellation: Arc<std::sync::atomic::AtomicU64>,
@@ -138,8 +140,10 @@ impl Runtime {
             ProfileStore::open(&root.join("profile.sqlite3")).map_err(|e| e.to_string())?;
         backup::settle(&mut store).map_err(|error| error.to_string())?;
         let catalog = trust.map(CatalogClient::new).transpose()?.map(Arc::new);
+        let guest = Arc::default();
         let mut runtime = Self {
-            guest: Arc::default(),
+            learner: learner::LearnerWorker::start(root, Arc::clone(&guest)),
+            guest,
             store,
             cancellation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             root: root.into(),
@@ -222,6 +226,7 @@ impl Runtime {
         if let Err(error) = backup::tidy(&runtime) {
             eprintln!("Old restore copies were not cleared: {error}");
         }
+        runtime.learner.learner.wake(Some(&runtime.installed));
         Ok(runtime)
     }
     pub fn cancellation_handle(&self) -> Arc<std::sync::atomic::AtomicU64> {
@@ -229,7 +234,7 @@ impl Runtime {
     }
     /// Runs one request to its end, with the same preparation and completion as native hosts.
     pub fn execute(&mut self, request: &str) -> String {
-        execution::encode(execution::parse(request).and_then(|request| {
+        let response = execution::encode(execution::parse(request).and_then(|request| {
             let epoch = self.cancellation.load(std::sync::atomic::Ordering::Relaxed);
             match self.prepare(request, epoch)? {
                 guest::Prepared::Immediate(response) => Ok(*response),
@@ -245,7 +250,9 @@ impl Runtime {
                     self.finish_work(&work, result)
                 }
             }
-        }))
+        }));
+        self.learner.learner.wake(None);
+        response
     }
     fn finish_work(
         &mut self,
@@ -316,10 +323,6 @@ impl Runtime {
                         .map_err(|e| Failure::Operation(e.to_string()))?,
                 })
             }
-            Request::LearningDecision {
-                package_id,
-                outcome_id,
-            } => self.learning_decision(&package_id, outcome_id.as_deref()),
             Request::Collection { query } => self.collection_query(query, false),
             Request::RefreshMaterialCollection { query } => self.collection_query(query, true),
             Request::CreateCollectionSelection { command } => {

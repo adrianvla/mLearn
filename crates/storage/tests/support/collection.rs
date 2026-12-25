@@ -136,7 +136,6 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                 package_version: "1".into(),
                 package_revision: item.package_revision.clone(),
                 item: Some(item.target_id.clone()),
-                scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
                     id: capability.clone(),

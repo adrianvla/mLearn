@@ -1,6 +1,6 @@
 use crate::StorageError;
-use crate::{material_validation::bounded, review_read};
-use mlearn_core::*;
+use crate::material_validation::bounded;
+use mlearn_core::{history::EventId, *};
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -37,10 +37,7 @@ pub(crate) fn validate_admission(value: &ReviewAdmission) -> Result<(), StorageE
             }
         }
     }
-    if !review_compatible(&value.probe)
-        || value.scheduler_version != REVIEW_POLICY_VERSION
-        || serde_json::to_vec(value)?.len() > 131072
-    {
+    if !value.probe.is_fair() || serde_json::to_vec(value)?.len() > 131072 {
         return Err(StorageError::Invalid("Invalid Review admission".into()));
     }
     Ok(())
@@ -94,25 +91,32 @@ pub(crate) fn practice_material(
     Ok(material)
 }
 
-pub(crate) fn due(db: &Connection, value: &ReviewAdmission, now: i64) -> Result<(), StorageError> {
-    if matches!(value.subject, ReviewSubject::Target { .. }) {
-        return Err(StorageError::Invalid(
-            "Canonical tasks cannot enter scheduled Material Review".into(),
-        ));
-    }
-    if review_read::schedule(db, value)?.is_some_and(|schedule| schedule.due_at > now) {
-        return Err(StorageError::Conflict);
-    }
+/// How long, in seconds, an answer that was shown still helps with the same thing.
+pub const FRESH: i64 = 3_600;
+
+/// Puts what was chosen into the work of its session.
+pub(crate) fn queue(
+    db: &Connection,
+    session: &ReviewSessionId,
+    value: &ReviewAdmission,
+) -> Result<(), StorageError> {
+    validate_admission(value)?;
+    let position: u32 = db.query_row(
+        "SELECT COALESCE(MAX(position)+1,0) FROM review_work WHERE session_id=?1",
+        [&session.0],
+        |r| r.get(0),
+    )?;
+    db.execute(
+        "INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
+        params![session.0, value.work_id.0, position, serde_json::to_string(value)?],
+    )?;
     Ok(())
 }
 
-/// How long, in seconds, an answer that was shown still helps with the same thing.
-const FRESH: i64 = 3_600;
-
+/// The next question of a queue that was fixed when its session began.
 pub(crate) fn next(
     db: &Connection,
     session: &mut ReviewSession,
-    candidate: Option<&ReviewAdmission>,
     now: i64,
 ) -> Result<(), StorageError> {
     if session.encounter.is_some() {
@@ -120,43 +124,32 @@ pub(crate) fn next(
             "Finish the admitted encounter before advancing".into(),
         ));
     }
-    let admission = match &session.mode {
-        ReviewMode::Finite { .. }
-        | ReviewMode::Practice { .. }
-        | ReviewMode::TargetPractice { .. }
-        | ReviewMode::Calibration { .. }
-        | ReviewMode::Assessment { .. }
-        | ReviewMode::AuthoredPractice { .. }
-        | ReviewMode::CollectionPractice { .. } => {
-            let json: Option<String> = db.query_row(
-                "SELECT admission FROM review_work WHERE session_id=?1 AND admitted=0 ORDER BY position LIMIT 1",
-                [&session.id.0], |r| r.get(0),
-            ).optional()?;
-            json.map(|v| serde_json::from_str::<ReviewAdmission>(&v))
-                .transpose()?
-        }
-        ReviewMode::Continuous => match candidate {
-            Some(value) => {
-                validate_admission(value)?;
-                let position: u32 = db.query_row(
-                    "SELECT COALESCE(MAX(position)+1,0) FROM review_work WHERE session_id=?1",
-                    [&session.id.0],
-                    |r| r.get(0),
-                )?;
-                db.execute("INSERT OR IGNORE INTO review_work(session_id,work_id,position,admission) VALUES(?1,?2,?3,?4)",
-                        params![session.id.0, value.work_id.0, position, serde_json::to_string(value)?])?;
-                Some(value.clone())
-            }
-            None => {
-                let json: Option<String> = db.query_row(
-                        "SELECT admission FROM review_work WHERE session_id=?1 AND admitted=0 ORDER BY position LIMIT 1",
-                        [&session.id.0], |r| r.get(0),
-                    ).optional()?;
-                json.map(|v| serde_json::from_str::<ReviewAdmission>(&v))
-                    .transpose()?
-            }
-        },
-    };
+    if session.mode.is_scheduled() {
+        return Err(StorageError::Invalid(
+            "Review asks what was chosen for it".into(),
+        ));
+    }
+    let json: Option<String> = db
+        .query_row(
+            "SELECT admission FROM review_work WHERE session_id=?1 AND admitted=0 ORDER BY position LIMIT 1",
+            [&session.id.0],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let admission = json
+        .map(|v| serde_json::from_str::<ReviewAdmission>(&v))
+        .transpose()?;
+    admit(db, session, admission.as_ref(), None, now)
+}
+
+/// Shows a question, or ends the session if there is none.
+pub(crate) fn admit(
+    db: &Connection,
+    session: &mut ReviewSession,
+    admission: Option<&ReviewAdmission>,
+    pick: Option<&EventId>,
+    now: i64,
+) -> Result<(), StorageError> {
     session.message = None;
     if let Some(value) = admission {
         let id = ReviewEncounterId(format!(
@@ -208,11 +201,14 @@ pub(crate) fn next(
             params![session.id.0, serde_json::to_string(&tested)?, now - FRESH],
             |row| row.get(0),
         )?;
-        if disclosed || key_disclosed {
+        // The chooser never takes what was just shown, and the brain knows when a part was asked.
+        if !session.mode.is_scheduled() && (disclosed || key_disclosed) {
             conditions
                 .assistance
                 .push(ReviewAssistance::PriorDisclosure);
         }
+        let is_own_card = session.mode.is_scheduled() && value.subject.material().is_some();
+        let shown_task = value.task.as_ref().filter(|_| !is_own_card);
         let encounter = ReviewEncounter {
             id: id.clone(),
             work_id: value.work_id.clone(),
@@ -231,7 +227,8 @@ pub(crate) fn next(
             source: value.source.clone(),
             conditions,
             correction: false,
-            task: value.task.as_ref().map(|task| ReviewTask {
+            // The learner's own card needs no explanation. Its task only says what it gives away.
+            task: shown_task.map(|task| ReviewTask {
                 response_spec: task.response_spec.clone(),
                 attribution: task.attribution.clone(),
                 limitations: task.limitations.clone(),
@@ -240,12 +237,13 @@ pub(crate) fn next(
             kept: None,
         };
         db.execute(
-            "INSERT INTO review_encounters(id,session_id,work_id,projection) VALUES(?1,?2,?3,?4)",
+            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick) VALUES(?1,?2,?3,?4,?5)",
             params![
                 id.0,
                 session.id.0,
                 value.work_id.0,
-                serde_json::to_string(&encounter)?
+                serde_json::to_string(&encounter)?,
+                pick.map(EventId::as_str)
             ],
         )?;
         db.execute(
@@ -265,7 +263,6 @@ pub(crate) fn next(
                     ReviewSessionState::Unavailable
                 }
             }
-            // Nothing due ends a continuous Review; a later Start Review admits newly due work.
             ReviewMode::Continuous
             | ReviewMode::Finite { .. }
             | ReviewMode::Practice { .. }

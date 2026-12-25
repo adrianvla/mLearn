@@ -187,7 +187,6 @@ pub fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                 package_version: "1".into(),
                 package_revision: REVISION.into(),
                 item: Some(item.target_id.clone()),
-                scheduler_version: REVIEW_POLICY_VERSION,
                 source: None,
                 probe: ReviewProbe {
                     id: "meaning".into(),
@@ -292,7 +291,7 @@ pub fn answer(
     );
     if submitted.state == ReviewSessionState::Active && submitted.encounter.is_none() {
         return store
-            .review_next(&mutation(&submitted, &format!("next-{tag}")), None, now)
+            .review_next(&mutation(&submitted, &format!("next-{tag}")), now)
             .unwrap()
             .session;
     }

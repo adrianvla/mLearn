@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet } from 'react-native-unistyles';
-import type { ExternalStorageRef, ImportedReview, MaterialContent, ReviewSchedule } from '@mlearn/contracts';
+import type { ExternalStorageRef, ImportedReview, MaterialContent } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Button } from '@mlearn/ui/button';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -12,25 +12,16 @@ import { failure, type Failure } from '../failure';
 import { meaningLine } from '../linguistic';
 
 /** One place that holds a card of a word: mLearn itself, or a connected store. */
-export type SavedCard = { readonly materialId: string; readonly schedule?: ReviewSchedule; readonly storage: ExternalStorageRef | null };
+export type SavedCard = { readonly materialId: string; readonly storage: ExternalStorageRef | null };
 export const sameCard = (a: SavedCard | null, b: SavedCard) => a !== null
   && a.materialId === b.materialId && a.storage?.providerId === b.storage?.providerId;
 
-function span(seconds: number) {
-  const minutes = Math.ceil(seconds / 60);
-  return minutes < 60 ? `${minutes}m` : minutes < 48 * 60 ? `${Math.round(minutes / 60)}h` : `${Math.round(minutes / 1440)}d`;
-}
-
-/** What mLearn knows about when the card comes again. It asks a card nobody has answered yet right away; about a
- * connected store it knows only the reviews that came from there. */
-function scheduling(card: SavedCard, last: ImportedReview | undefined): Fact[] {
-  if (card.storage) return last ? [
+/** What a connected store said about the card when it was last reviewed there. mLearn itself plans no dates. */
+function scheduling(last: ImportedReview | undefined): Fact[] {
+  return last ? [
     { label: 'Last review', value: new Date(last.answeredAtMs).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) },
     ...last.intervalDays > 0 ? [{ label: 'Interval', value: `${last.intervalDays}d`, testID: 'card-interval' }] : [],
   ] : [];
-  const wait = card.schedule ? card.schedule.dueAt - Date.now() / 1000 : 0;
-  return [{ label: 'Due', value: wait > 0 ? span(wait) : 'now', testID: 'card-due' },
-    ...card.schedule ? [{ label: 'Interval', value: span(card.schedule.intervalSeconds), testID: 'card-interval' }] : []];
 }
 
 export function CardPanel({ client, card, disabled, onOpen }: {
@@ -47,7 +38,7 @@ export function CardPanel({ client, card, disabled, onOpen }: {
     setShown(null); setError(null);
     Promise.all([client.material(card.materialId), card.storage ? client.materialOrigins(card.materialId) : []]).then(([material, origins]) => {
       const last = origins.find(origin => origin.format === card.storage?.providerId)?.reviews[0];
-      if (active) setShown({ content: material.content, facts: material.excluded ? [] : scheduling(card, last) });
+      if (active) setShown({ content: material.content, facts: material.excluded ? [] : scheduling(last) });
     }, (cause: unknown) => { if (active) setError(failure(cause, 'This card couldn’t be loaded.')); });
     return () => { active = false; };
   }, [client, card, reload]);

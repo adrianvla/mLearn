@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn selected_practice_freezes_every_supported_probe_without_consuming_global_due_work() {
+fn selected_practice_freezes_every_supported_probe_and_leaves_the_rest_to_review() {
     // Given two Materials but a deliberate one-Material selection.
     let directory = tempfile::tempdir().unwrap();
     let mut runtime = open(directory.path(), true);
@@ -41,16 +41,16 @@ fn selected_practice_freezes_every_supported_probe_without_consuming_global_due_
             );
         }
     }
-    // Then purpose and finite membership survive, and scheduled Review still sees all due probes.
+    // Then purpose and finite membership survive, and Review asks the other card.
     assert_eq!(session["state"], "complete");
     assert_eq!(session["mode"]["kind"], "practice");
-    let due = call(
+    let review = call(
         &mut runtime,
         json!({"type":"review","command":{"kind":"start","start":{
-        "commandId":"due","sessionId":"due","mode":{"kind":"finite","limit":128}}}}),
+        "commandId":"review","sessionId":"review","mode":{"kind":"finite","limit":128}}}}),
     );
-    assert_eq!(due["commit"]["session"]["total"], 4);
-    assert_ne!(selected["id"], other["id"]);
+    let asked = &review["commit"]["session"]["encounter"]["materialId"];
+    assert_eq!(*asked, other["id"]);
     let replay = call(&mut runtime, json!({"type":"review","command":command}));
     assert_eq!(replay["commit"]["session"], session);
 }

@@ -3,6 +3,7 @@ use crate::{
     execution::{Cancellation, Failure},
     guest::{GuestWork, LanguageAction, LanguageWork, Prepared},
     items::Met,
+    learning_decision::Question,
 };
 use mlearn_core::{Candidate, Request, Response};
 use std::collections::BTreeSet;
@@ -197,6 +198,13 @@ impl Runtime {
                 )
             }
             Request::Review { command } => self.prepare_review(command, cancellation),
+            Request::LearnerReady => self.ask_learner(Question::Ready),
+            Request::LinkChances { query } => self.ask_learner(Question::Chances(query)),
+            Request::Learning => self.ask_learner(Question::Learning),
+            Request::LearningDecision {
+                package_id,
+                outcome_id,
+            } => self.learning_decision(&package_id, outcome_id.as_deref()),
             Request::PreviewAuthoredPractice {
                 material_id,
                 material_revision,
@@ -519,7 +527,6 @@ impl Runtime {
             | Request::PlanGoals
             | Request::StorageUsage
             | Request::Progress { .. }
-            | Request::LearningDecision { .. }
             | Request::SavePlanGoal { .. }
             | Request::RemovePlanGoal { .. }
             | Request::PlanCoverage { .. }
@@ -598,6 +605,7 @@ impl Runtime {
             ));
         }
         let retired = self.installed.remove(plugin_id);
+        self.learner.learner.wake(Some(&self.installed));
         self.package_issues.remove(plugin_id);
         self.clear_analyses();
         if let Some(retired) = retired {

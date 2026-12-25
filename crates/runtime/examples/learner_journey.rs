@@ -21,15 +21,11 @@ use std::{
 const START: i64 = 1_735_689_600;
 const ENGLISH: &str = "org.mlearn.english";
 /// What a learner made, by content. Device pairings and installed languages belong to one device.
-const LEARNER: [(&str, &str); 7] = [
+const LEARNER: [(&str, &str); 6] = [
     ("history", "SELECT id,body FROM event"),
     ("states", "SELECT link,now,tested FROM state"),
     ("answers", "SELECT id,t,quality,checked FROM answered"),
     ("results", "SELECT * FROM result"),
-    (
-        "schedules",
-        "SELECT material_id,probe_id,document FROM review_schedules",
-    ),
     ("items", "SELECT id,content,excluded FROM materials"),
     ("media", "SELECT id,document FROM authored_media"),
 ];
@@ -126,7 +122,7 @@ fn everything(root: &Path) -> BTreeMap<String, (usize, String)> {
     all
 }
 
-/// Due cards, scheduled by their answers.
+/// Cards that Review chose one after the other.
 fn study(store: &mut ProfileStore, device: &str, items: &[ReviewAdmission], at: i64) {
     let limit = items.len() as u32;
     answer(store, device, items, ReviewMode::Finite { limit }, at);
@@ -144,21 +140,25 @@ fn answer(
         session_id: ReviewSessionId(format!("{device}-session-{at}")),
         mode,
     };
-    let mut current = store.review_start(&start, items, at).unwrap().session;
+    let is_chosen = start.mode.is_scheduled();
+    let mut current = review::begin(store, start, items, at);
     for index in 0..items.len() as i64 {
         let t = at + index * 30;
         if index > 0 {
-            current = store
-                .review_next(&mutation(&current, &format!("{device}-next-{t}")), None, t)
-                .unwrap()
-                .session;
+            let id = format!("{device}-next-{t}");
+            current = if is_chosen {
+                review::next(store, &current, &id, items.get(index as usize), t)
+            } else {
+                let next = store.review_next(&mutation(&current, &id), t);
+                next.unwrap().session
+            };
         }
         let reveal = ReviewCommand::Reveal {
             mutation: mutation(&current, &format!("{device}-show-{t}")),
             encounter_id: current.encounter.as_ref().unwrap().id.clone(),
         };
         current = store.review_apply(&reveal, t + 10).unwrap().session;
-        // Struggling with each card now and then keeps it due every ten days.
+        // Each card is hard now and then.
         let quality = if ((at - START) / 864_000 + index) % 4 == 0 {
             AttemptQuality::Struggled
         } else {
@@ -554,11 +554,11 @@ fn main() {
     }
     sync(&c, &b, &Value::Null);
     let (on_c, on_b) = (learner(&third), learner(&second));
-    for name in ["history", "states", "answers", "results", "schedules"] {
+    for name in ["history", "states", "answers", "results"] {
         assert_eq!(on_c[name], on_b[name], "{name} after pairing again");
     }
-    // The answer and its undo stay; the answer counts no more.
-    assert_eq!(on_c["history"].0, restored["history"].0 + 2);
+    // The choice, the answer and its undo stay; the answer counts no more.
+    assert_eq!(on_c["history"].0, restored["history"].0 + 3);
     assert_eq!(on_c["answers"], restored["answers"]);
     report("restored device after pairing again", since, &on_c);
 

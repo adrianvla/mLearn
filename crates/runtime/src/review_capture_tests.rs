@@ -253,11 +253,6 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             .unwrap()
             .items
             .is_empty());
-        assert!(runtime
-            .store
-            .review_due_materials(None, 0, 1)
-            .unwrap()
-            .is_empty());
     }
 }
 
@@ -736,15 +731,6 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
             ..
         }
     ));
-    assert!(
-        runtime
-            .store
-            .review_due_materials(None, i64::MAX, 32)
-            .unwrap()
-            .iter()
-            .all(|due| due.schedules.is_empty()),
-        "Deliberate practice must not write retention schedules"
-    );
 }
 
 #[test]

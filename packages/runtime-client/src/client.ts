@@ -5,6 +5,7 @@ import { createMaterialBulkClient } from './materialBulkClient';
 import { createMaterialProposalClient } from './materialProposalClient';
 import { createReviewClient } from './reviewClient';
 import { createPlanClient } from './planClient';
+import { createLearnerClient } from './learnerClient';
 import { createStorageClient } from './storageClient';
 import { createManagedClient } from './managedClient';
 import { createDocumentClient } from './documentClient';
@@ -242,6 +243,7 @@ export function createRuntimeClient(transport: Transport) {
     ...createMaterialProposalClient(request, () => transport.commandId(), execute),
     ...createReviewClient(request, () => transport.commandId()),
     ...createPlanClient(request, () => transport.commandId()),
+    ...createLearnerClient(request),
     ...createStorageClient(request),
     ...createManagedClient(request),
     ...createDocumentClient(request),

@@ -41,7 +41,8 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
             PRIMARY KEY(kind,one,other)) WITHOUT ROWID;
          CREATE TABLE IF NOT EXISTS here(
             one INTEGER PRIMARY KEY CHECK(one=1), name TEXT NOT NULL, next INTEGER NOT NULL,
-            rules INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0);",
+            rules INTEGER NOT NULL, changed INTEGER NOT NULL DEFAULT 0,
+            reread INTEGER NOT NULL DEFAULT 0);",
     )?;
     answers::create(db)?;
     db.execute(
@@ -177,6 +178,7 @@ pub(crate) fn insert(
         }
         // It gets a new place at the end, so that every other device receives this text too.
         db.execute("DELETE FROM event WHERE n=?1", [n])?;
+        db.execute("UPDATE here SET reread=reread+1", [])?;
     }
     db.prepare_cached("INSERT INTO event(id,body,came) VALUES(?1,?2,?3)")?
         .execute(params![id.as_str(), raw, came])?;
@@ -289,7 +291,70 @@ fn erase(db: &Connection, of: &EventId) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Which history this is, and how often something already in it came to mean something else.
+/// While it stays the same, a reader that follows the history only needs what is new.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HistoryMark {
+    name: String,
+    reread: i64,
+}
+
+impl HistoryMark {
+    /// Whether positions in one also count in the other. They do not after a backup was restored.
+    #[must_use]
+    pub fn is_same_history(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
 impl ProfileStore {
+    /// Names of links that mean the same, each with the first one.
+    #[must_use]
+    pub fn renamed_links(&self) -> Vec<(LinkEnd, LinkEnd)> {
+        let names = &self.names.links;
+        let listed = names.listed().map(|name| (name, names.same(name)));
+        let mut renamed: Vec<_> = listed
+            .filter(|(name, first)| name != first)
+            .map(|(name, first)| (name.clone(), first.clone()))
+            .collect();
+        renamed.sort();
+        renamed
+    }
+
+    pub fn history_mark(&self) -> Result<HistoryMark, StorageError> {
+        let read = |row: &rusqlite::Row<'_>| {
+            Ok(HistoryMark {
+                name: row.get(0)?,
+                reread: row.get(1)?,
+            })
+        };
+        let sql = "SELECT name,reread FROM here";
+        Ok(self.connection.query_row(sql, [], read)?)
+    }
+
+    /// The next events after a position, in the order they were saved here, and the position
+    /// after them. The same position again: there is nothing more. An event of a newer version is
+    /// passed over.
+    pub fn history_after(
+        &self,
+        position: i64,
+        limit: u32,
+    ) -> Result<(i64, Vec<Record>), StorageError> {
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT n,id,body FROM event WHERE n>?1 ORDER BY n LIMIT ?2")?;
+        let mut rows = statement.query(params![position, limit])?;
+        let (mut end, mut records) = (position, Vec::new());
+        while let Some(row) = rows.next()? {
+            end = row.get(0)?;
+            if let Ok(event) = Event::reread(&row.get::<_, String>(2)?) {
+                let id = EventId::parse(&row.get::<_, String>(1)?)?;
+                records.push(Record { id, event });
+            }
+        }
+        Ok((end, records))
+    }
+
     /// Saves something that just happened here, with its effect on what is shown.
     /// `meant` says what the links it names meant, so the history can be read without the
     /// package. Each meaning is saved once, also when two devices write it.
@@ -347,7 +412,7 @@ impl ProfileStore {
         for link in joined {
             views::join(&tx, &names, link)?;
         }
-        tx.execute("UPDATE here SET changed=changed+1", [])?;
+        tx.execute("UPDATE here SET changed=changed+1,reread=reread+1", [])?;
         tx.commit()?;
         self.names = names;
         Ok(())

@@ -1,12 +1,12 @@
 //! Review answers in the learner's history. The first answer stays; taking it back and
 //! correcting it are events of their own.
 use crate::{
-    StorageError,
+    Chosen, StorageError,
     events::{self, Clock, Names, explain, record},
 };
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
-    Need, Origin, Part, Releases, Response, Share, Shown, Way, WaySource,
+    Need, Origin, Part, Pick, Releases, Response, Said, Say, Share, Shown, Way, WaySource,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -242,6 +242,26 @@ impl Writing<'_> {
         })
     }
 
+    /// Saves what was chosen for this command, also that nothing was.
+    pub fn pick(&self, chosen: &Chosen) -> Result<EventId, StorageError> {
+        let id = EventId::of("pick", &[self.command_id]);
+        let make = |stamp| {
+            Event::Pick(Pick {
+                stamp,
+                at: "review".into(),
+                rel: chosen.releases.clone(),
+                opts: chosen.options.clone(),
+                took: chosen.took.clone(),
+                draw: chosen.draw,
+                rule: chosen.rule.clone(),
+                goal: chosen.goals.clone(),
+                guess: chosen.guess.clone(),
+            })
+        };
+        record(self.db, self.names, &id, self.clock()?, make)?;
+        Ok(id)
+    }
+
     pub fn answer(
         &self,
         session: &ReviewSession,
@@ -286,6 +306,12 @@ impl Writing<'_> {
                 question: admission.probe.id.clone(),
             });
         let help = aid(encounter, &before(self.db, encounter)?);
+        let pick: Option<String> = self.db.query_row(
+            "SELECT pick FROM review_encounters WHERE id=?1",
+            [&encounter.id.0],
+            |r| r.get(0),
+        )?;
+        let pick = pick.map(|id| EventId::parse(&id)).transpose()?;
         let make = |stamp| {
             Event::Answer(Answer {
                 origin: Origin::Device(stamp),
@@ -300,7 +326,7 @@ impl Writing<'_> {
                 away: None,
                 parts,
                 item,
-                pick: None,
+                pick,
             })
         };
         let id = new_answer_id(self.db, &session.id, &encounter.id)?;
@@ -312,6 +338,44 @@ impl Writing<'_> {
             explain(self.db, self.names, &admission.meant)?;
         }
         Ok(id)
+    }
+
+    /// What the learner thought it was. Passing over says nothing about them.
+    pub fn mixed(&self, asked: &MixUpQuestion, answer: &MixUpAnswer) -> Result<(), StorageError> {
+        let (with, text) = match answer {
+            MixUpAnswer::Skip => return Ok(()),
+            MixUpAnswer::Guess { link } => {
+                if !asked.guesses.iter().any(|guess| guess.link == *link) {
+                    return Err(StorageError::Invalid(
+                        "This was not one of the guesses".into(),
+                    ));
+                }
+                (vec![link.clone()], None)
+            }
+            MixUpAnswer::Text { text } => {
+                let text = text.trim();
+                crate::material_validation::bounded(text, 256)?;
+                (Vec::new(), Some(text.to_owned()))
+            }
+        };
+        let admission = crate::review_read::admission(self.db, &asked.encounter_id)?;
+        let id = EventId::of("command", &[self.command_id]);
+        let make = |stamp| {
+            Event::Say(Say {
+                stamp,
+                at: "review".into(),
+                rel: releases(&admission),
+                cue: Vec::new(),
+                aid: Vec::new(),
+                said: Said::Mixed {
+                    on: vec![asked.link.clone()],
+                    with,
+                    text,
+                },
+            })
+        };
+        record(self.db, self.names, &id, self.clock()?, make)?;
+        Ok(())
     }
 
     fn change(&self, of: EventId, change: Change) -> Result<(), StorageError> {

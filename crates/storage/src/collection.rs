@@ -10,29 +10,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
-#[derive(Clone, Serialize, Deserialize)]
-enum CursorValue {
-    Text(String),
-    Due(Option<i64>),
-}
-
-impl CursorValue {
-    fn sql(&self) -> Value {
-        match self {
-            Self::Text(value) => Value::Text(value.clone()),
-            Self::Due(Some(value)) => Value::Integer(*value),
-            Self::Due(None) => Value::Null,
-        }
-    }
-}
-
 #[derive(Serialize, Deserialize)]
 struct Cursor {
     fingerprint: String,
     package_revision: Option<String>,
     knowledge_revision: u32,
     material_revision: u32,
-    value: CursorValue,
+    value: String,
     id: String,
     #[serde(default)]
     backwards: bool,
@@ -52,7 +36,6 @@ pub(crate) struct CollectionSql {
     pub catalog_filter: bool,
     pub id: &'static str,
     pub package: &'static str,
-    pub due: &'static str,
     pub label: &'static str,
 }
 
@@ -173,8 +156,9 @@ impl FilterSql<'_> {
                     format!("EXISTS({target_materials} AND fm.excluded=1)")
                 };
                 Ok(match state {
-                    CollectionMaterialState::Assigned if material =>
-                        "EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=m.id)".into(),
+                    CollectionMaterialState::Assigned if material => {
+                        "EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=m.id)".into()
+                    }
                     CollectionMaterialState::Assigned => format!(
                         "EXISTS({target_materials} AND EXISTS(SELECT 1 FROM managed_assignments a WHERE a.material=fm.id))"
                     ),
@@ -228,19 +212,17 @@ pub(crate) fn compile_collection(
         catalog_filter: false,
     };
     let predicate = filter.filter(&query.filter, 0)?;
-    let (from, id, package, due, label) = match query.surface {
+    let (from, id, package, label) = match query.surface {
         CollectionSurface::Knowledge => (
             "collection_targets t",
             "t.target_id",
             "t.package_id",
-            "(SELECT MIN(json_extract(s.document,'$.dueAt')) FROM review_schedules s JOIN materials sm ON sm.id=s.material_id WHERE sm.package_id=t.package_id AND sm.target_id=t.target_id AND sm.excluded=0)",
             "t.sort_label",
         ),
         CollectionSurface::Material => (
             "materials m LEFT JOIN collection_targets t ON t.package_id=m.package_id AND t.target_id=m.target_id",
             "m.id",
             "m.package_id",
-            "(SELECT MIN(json_extract(s.document,'$.dueAt')) FROM review_schedules s WHERE s.material_id=m.id)",
             "json_extract(m.content,'$.phrase')",
         ),
     };
@@ -255,7 +237,6 @@ pub(crate) fn compile_collection(
         catalog_filter: filter.catalog_filter,
         id,
         package,
-        due,
         label,
     })
 }
@@ -461,7 +442,6 @@ fn read_collection_page(
         catalog_filter,
         id,
         package,
-        due,
         label,
     } = compile_collection(query, &metadata)?;
     if let Some((processed, total)) = preparing
@@ -472,7 +452,6 @@ fn read_collection_page(
     let sort = match query.sort {
         CollectionSort::Default => id,
         CollectionSort::LabelAscending | CollectionSort::LabelDescending => label,
-        CollectionSort::DueAscending | CollectionSort::DueDescending => due,
     };
     let cursor = query
         .after
@@ -483,14 +462,9 @@ fn read_collection_page(
         })
         .transpose()?;
     let backwards = cursor.as_ref().is_some_and(|cursor| cursor.backwards);
-    let descending = matches!(
-        query.sort,
-        CollectionSort::LabelDescending | CollectionSort::DueDescending
-    ) ^ backwards;
+    let descending = (query.sort == CollectionSort::LabelDescending) ^ backwards;
     let direction = if descending { "DESC" } else { "ASC" };
     let comparison = if descending { "<" } else { ">" };
-    let missing_direction = if backwards { "DESC" } else { "ASC" };
-    let missing_comparison = if backwards { "<" } else { ">" };
     let count = tx.query_row(
         &format!("SELECT COUNT(*) {membership}"),
         params_from_iter(&values),
@@ -525,10 +499,6 @@ fn read_collection_page(
         _ => sort.to_owned(),
     };
     let continuation = if let Some(cursor) = &cursor {
-        let due = matches!(
-            query.sort,
-            CollectionSort::DueAscending | CollectionSort::DueDescending
-        );
         // Explicit refresh reuses the native keyset bookmark, not old membership.
         // Query/package/Knowledge identities still match; ordinary continuation
         // also requires the original Material revision.
@@ -536,51 +506,42 @@ fn read_collection_page(
             || cursor.package_revision != package_revision
             || cursor.knowledge_revision != knowledge_revision
             || !refresh_material && cursor.material_revision != material_revision
-            || matches!(&cursor.value, CursorValue::Due(_)) != due
         {
             return Err(StorageError::Conflict);
         }
-        let key = cursor.value.sql();
-        let missing = i64::from(matches!(key, Value::Null));
-        values.push(Value::Integer(missing));
-        let missing_parameter = values.len();
-        values.push(key);
+        values.push(Value::Text(cursor.value.clone()));
         let key_parameter = values.len();
         values.push(Value::Text(cursor.id.clone()));
         let id_parameter = values.len();
         format!(
-            "WHERE ((sort_key IS NULL){missing_comparison}?{missing_parameter} OR ((sort_key IS NULL)=?{missing_parameter} AND (sort_key {comparison} ?{key_parameter} OR (sort_key IS ?{key_parameter} AND item_id {comparison} ?{id_parameter}))))"
+            "WHERE (sort_key {comparison} ?{key_parameter} OR (sort_key=?{key_parameter} AND item_id {comparison} ?{id_parameter}))"
         )
     } else {
         String::new()
     };
     let sql = format!(
-        "SELECT item_id,sort_key,item_package FROM (SELECT {id} AS item_id,{sort} AS sort_key,{package} AS item_package {membership}) {continuation} ORDER BY (sort_key IS NULL) {missing_direction},sort_key {direction},item_id {direction} LIMIT 25"
+        "SELECT item_id,sort_key,item_package FROM (SELECT {id} AS item_id,{sort} AS sort_key,{package} AS item_package {membership}) {continuation} ORDER BY sort_key {direction},item_id {direction} LIMIT 25"
     );
     let rows = {
         let mut statement = tx.prepare(&sql)?;
         statement
             .query_map(params_from_iter(&values), |r| {
-                let value = match r.get::<_, Value>(1)? {
-                    Value::Text(value) => CursorValue::Text(value),
-                    Value::Integer(value) => CursorValue::Due(Some(value)),
-                    Value::Null => CursorValue::Due(None),
-                    value => {
-                        return Err(rusqlite::Error::InvalidColumnType(
-                            1,
-                            "sort_key".into(),
-                            value.data_type(),
-                        ));
-                    }
-                };
-                Ok((r.get::<_, String>(0)?, value, r.get::<_, String>(2)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
             })?
             .collect::<Result<Vec<_>, _>>()?
     };
     let mut page = CollectionPage {
         items: Vec::new(),
         assignments: if query.surface == CollectionSurface::Material
-            && tx.query_row("SELECT EXISTS(SELECT 1 FROM managed_assignments)", [], |r| r.get::<_, bool>(0))? {
+            && tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM managed_assignments)",
+                [],
+                |r| r.get::<_, bool>(0),
+            )? {
             Some(Vec::new())
         } else {
             None
@@ -592,14 +553,14 @@ fn read_collection_page(
         knowledge_revision,
         material_revision,
     };
-    let bookmark = |id: &str, value: &CursorValue, backwards| {
+    let bookmark = |id: &str, value: &str, backwards| {
         serde_json::to_string(&Cursor {
             fingerprint: fingerprint.clone(),
             package_revision: package_revision.clone(),
             knowledge_revision,
             material_revision,
             id: id.into(),
-            value: value.clone(),
+            value: value.to_owned(),
             backwards,
         })
     };

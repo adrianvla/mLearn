@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license-file = "../../LICENSE"
 [dependencies]
+mlearn-brain = { path = "../brain" }
 mlearn-core = { path = "../core" }
 mlearn-storage = { path = "../storage" }
 mlearn-language-host = { path = "../language-host" }
