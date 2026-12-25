@@ -942,6 +942,7 @@ function WatchWorkspace() {
     // repeats them all, and it floats with the playback status so the picture and subtitle never move.
     const readError = momentError ?? (analysisNotice ? null : analysisError);
     const momentFailure = settingFailure?.change || sidebarFailing ? null : readError ?? saveError;
+    const subtitleHidden = sourceCovered || (!web && !!inspection);
     // On touch screens the way back leads the player's capsule, and a strip without anything in it takes no height.
     const homeInStrip = !(capsule && window && host.available);
     const stripUsed = homeInStrip || !web || opening || updating || !!returnedSelection
@@ -1013,9 +1014,8 @@ function WatchWorkspace() {
                             setSubtitleInset(value.subtitleBottomInset);
                         }}
                         onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
-                    {cues.length ? <View pointerEvents="box-none" style={[styles.subtitle(overlayInset, subtitleInset), {
-                        opacity: sourceCovered || (!web && inspection) ? 0 : 1,
-                    }]}>
+                    {cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}
+                        style={[styles.subtitle(overlayInset, subtitleInset), subtitleHidden && styles.hidden]}>
                       <ScrollView testID="subtitle-window" accessibilityLabel="Subtitles"
                         style={[styles.subtitleScroll, { height: subtitleHeight }]}
                         onContentSizeChange={(_, height) => setSubtitleHeight(height)}
@@ -1083,6 +1083,8 @@ const styles = StyleSheet.create(theme => ({
         position: 'absolute', top, right: 10, maxWidth: '100%', alignItems: 'flex-end', gap: theme.spacing.small,
     }),
     settingNotice: (bottom: number) => ({ position: 'absolute', right: theme.spacing.medium, bottom }),
+    // Laid out for its place, but neither seen, reached nor read out.
+    hidden: { opacity: 0, _web: { visibility: 'hidden' } },
     screen: (top: number, bottom: number) => ({
         flex: 1, paddingTop: top, paddingBottom: bottom, ...surface(theme, 'stage')
     }), toolbar: {
