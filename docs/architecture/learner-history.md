@@ -34,7 +34,7 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 | `def/1` | What a link meant in the release that was used. Saved with every answer, tap and look-up, once for each release |
 
 **Not everything is written yet.** These are defined, checked and passed on, but nothing in the
-app records them: `pick/1` and `sync/1`; a hook, a mix-up or a bad question in `say/1`; choosing
+app records them: `sync/1`; a hook or a bad question in `say/1`; choosing
 or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
 
 - **A missing field was not recorded. An empty list means there was none.** `null` is refused.
@@ -133,11 +133,15 @@ Its definition holds only the name of the item, so that erasing the item leaves 
 | `about` | no | Finds the events about a link, a dot, another event or a session |
 | `state` | no | The newest word and the newest clear answer for each link |
 | `last` | no | The latest moment anything counts for a link, needed to save the next event |
-| `answered`, `result` | no | Each answer given in mLearn and what it showed for each link, for Progress and estimates |
-| `review_schedules` | no | The next date of each question on a saved item |
+| `answered`, `result` | no | Each answer given in mLearn and what it showed for each link, for Review and Progress |
 | `copied` | no | Finds the answers another program brought for a saved item |
 | `alias` | from packages | Which names mean the same link |
 | `here` | one row | This installation's name, its next number, and which rules made the views |
+
+What the learner probably manages now, and what is worth asking, is worked out in memory from the
+events by one owner (`crates/runtime/src/learner.rs`). It has no table here. What packages said
+about cards is kept beside the profile in `brain-cache.sqlite3`, which may be deleted at any
+time and is in no backup and no sync. No date is planned for any question.
 
 **There is one writer.** An event, its index rows and its effect on `state` are saved in one
 transaction. The newest event on a link needs only one row of `state`. Anything else, such
