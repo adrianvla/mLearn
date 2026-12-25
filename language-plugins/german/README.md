@@ -84,7 +84,9 @@ Verbs have `prefix`, `separable`, `base` (id of the verb without prefix), `past`
 (`haben`, `sein`) and `asks` (`{"case":"dat"}` or `{"preposition":"auf","case":"acc"}`). Other fields:
 `region` (`AT`, `CH`, `DE-S`, ...), `variantOf` (id) with `variant` (`old`, `spoken`, `swiss`, `other`), and
 `resembles` (`{"word":"gift","means":"present"}`), the English word a false friend is mistaken for.
-`genderFrom` and `pluralFrom` are an id or an ending such as `-ung`.
+`genderFrom` and `pluralFrom` are an id or an ending such as `-ung`. A `contraction` has `contracts`, the
+words it is made of: a list of alternatives, each a list of ids. The class `abbreviation` is for *z. B.*
+and *ca.*
 
 A meaning comes from English Wiktionary (`"source":"en"`), or else from the English translations in German
 Wiktionary (`"source":"de"`). An entry without either has no senses, and the package says so.
