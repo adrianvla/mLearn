@@ -82,6 +82,18 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
         anchor.measure(measured => { if (live) setLine(lineOf(measured)); });
         return () => { live = false; };
     }, [floating, anchor, width, height]);
+    // What stays free beside the line is followed while the panel is open: a field grows with what is written in it.
+    const [keep, setKeep] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+    useLayoutEffect(() => {
+        const area = floating ? anchor.keepFree?.() : null;
+        if (!area) { setKeep(null); return; }
+        let live = true;
+        const measure = () => area.measureInWindow((x, y, width, height) => { if (live) setKeep({ x, y, width, height }); });
+        measure();
+        const observer = typeof HTMLElement !== 'undefined' && area instanceof HTMLElement ? new ResizeObserver(measure) : null;
+        if (observer && area instanceof HTMLElement) observer.observe(area);
+        return () => { live = false; observer?.disconnect(); };
+    }, [floating, anchor, width, height]);
     const [headerHeight, setHeaderHeight] = useState(0);
     const [footerHeight, setFooterHeight] = useState(0);
     // Body content past the visible edge: a fade above the footer says there is more to scroll to.
@@ -131,7 +143,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     const region = desktop ? anchor.region : undefined;
     const regionX = region?.x ?? 0;
     const regionWidth = Math.min(region?.width ?? width, width - regionX);
-    const frame = floating && desktop ? floatingFrame({ window: { width, height }, right: regionX + regionWidth, line, textScale: theme.textScale }) : null;
+    const frame = floating && desktop ? floatingFrame({ window: { width, height }, right: regionX + regionWidth, line, keep, textScale: theme.textScale }) : null;
     const panelWidth = frame ? frame.width : Math.min(600, regionWidth - 24);
     const above = Math.max(0, bounds.y - 24);
     const below = Math.max(0, height - bounds.y - bounds.height - 24);

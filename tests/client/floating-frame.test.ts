@@ -37,3 +37,29 @@ test('a text too tall to stand clear of still gets a readable panel, away from w
   const frame = place({ x: 320, y: 110, width: 700, height: 690 });
   assert.deepEqual(frame, { left: 841, top: 64, width: 427, height: 792 });
 });
+
+test('a second area, such as the field the learner writes in, stays free too, and the panel only gets shorter for it', () => {
+  for (const width of [1100, 1280, 1440, 1728]) for (const height of [900, 700]) {
+    const window = { width, height };
+    const keep = { x: 301, y: height - 132, width: width - 301, height: 132 };
+    const lines: [string, Box][] = [
+      ['a word high in the text', { x: 320, y: 200, width: 365, height: 60 }],
+      ['a word lower down', { x: 320, y: 470, width: 700, height: 80 }],
+      ['a text too tall to stand clear of', { x: 320, y: 70, width: width - 400, height: height - 220 }],
+    ];
+    for (const [name, line] of lines) {
+      const alone = floatingFrame({ window, right: width, line, textScale: 1 });
+      const frame = floatingFrame({ window, right: width, line, keep, textScale: 1 });
+      const at = `${name}, ${width}x${height}`;
+      assert.equal(covers(frame, keep), false, at);
+      assert.ok(frame.height >= 160, `${at}: ${frame.height}`);
+      assert.equal(frame.width, alone.width, at);
+      if (!name.startsWith('a text')) assert.equal(covers(frame, line), false, at);
+    }
+  }
+});
+
+test('a second area the panel does not reach changes nothing', () => {
+  const line = { x: 900, y: 300, width: 30, height: 200 };
+  assert.deepEqual(floatingFrame({ window, right: window.width, line, keep: { x: 600, y: 760, width: 680, height: 140 }, textScale: 1 }), place(line));
+});
