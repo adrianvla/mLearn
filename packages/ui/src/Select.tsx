@@ -8,6 +8,8 @@ import { Text } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
 import { useInteractionState } from './primitives/InteractionState';
+import { useFormFactor } from './primitives/FormFactor';
+import { pointerLayout } from './primitives/PointerLayout';
 
 type Option = { readonly value: string; readonly label: string; readonly testID?: string };
 
@@ -16,12 +18,13 @@ type Option = { readonly value: string; readonly label: string; readonly testID?
 function SelectItem({ option, chosen, media }: { readonly option: Option; readonly chosen: boolean; readonly media: boolean }) {
   const { theme } = useUnistyles();
   const interaction = useInteractionState();
+  const dense = pointerLayout(useFormFactor() !== 'desktop');
   // Radix moves focus to the option under the pointer or the arrow keys, so focus marks the highlighted option.
   // The option element is Radix's own DOM node: only DOM events and a plain inline style reach it. A zero-width
   // solid outline replaces the browser's `auto` ring, which ignores its width.
   return <Primitive.Item value={option.value} label={option.label} aria-label={option.label}
     onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
-    <View testID={option.testID} style={[styles.item, chosen && styles.selected(media), interaction.state.hovered && !chosen && styles.highlighted(media)]}>
+    <View testID={option.testID} style={[styles.item(dense), chosen && styles.selected(media), interaction.state.hovered && !chosen && styles.highlighted(media)]}>
       <Text variant="caption" tone={media ? 'media' : undefined}>{option.label}</Text>
       <Primitive.ItemIndicator><View style={styles.indicator}>
         <Icon name="check" size={16} color={media ? theme.media.text : theme.colors.text} />
@@ -84,10 +87,10 @@ const styles = StyleSheet.create(theme => ({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     ...(Platform.OS === 'web' ? { _web: { position: 'fixed', zIndex: 1100 } } : {}) },
   content: (media: boolean) => ({ ...surface(theme, 'raised', { media }), padding: theme.spacing.tiny, minWidth: media ? 120 : 180 }),
-  item: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.medium,
+  item: (dense: boolean) => ({ minHeight: dense ? 32 : 44, flexDirection: 'row', alignItems: 'center', gap: theme.spacing.medium,
     justifyContent: 'space-between', paddingHorizontal: theme.spacing.compact,
-    paddingVertical: theme.spacing.small, ...shape(theme, 'popover'),
-    _web: { minHeight: 32, paddingVertical: theme.spacing.tiny, cursor: 'pointer' } },
+    paddingVertical: dense ? theme.spacing.tiny : theme.spacing.small, ...shape(theme, 'popover'),
+    _web: { cursor: 'pointer' } }),
   selected: (media: boolean) => ({ ...surface(theme, 'control', { state: 'selected', outline: false, media }), ...shape(theme, 'popover') }),
   highlighted: (media: boolean) => ({ ...surfaceState(theme, 'control', 'hover', media), ...shape(theme, 'popover') }),
   indicator: { width: 16, height: 16 },
