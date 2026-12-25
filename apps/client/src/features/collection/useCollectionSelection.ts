@@ -30,7 +30,7 @@ export function useCollectionSelection(
   const [retained, setRetained] = useState<CollectionSelection[]>([]);
   const [membership, setMembership] = useState<ReadonlySet<string> | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<Failure | null>(null);
+  const [error, setError] = useState<Failure & { readonly full?: boolean } | null>(null);
   const [attempt, setAttempt] = useState<CollectionSelectionCreate | null>(null);
   const [revision, setRevision] = useState(0);
   const owner = useRef<object | null>(null);
@@ -82,9 +82,9 @@ export function useCollectionSelection(
       const values = await client.collectionSelections();
       if (owner.current === scope) setRetained(values);
     } catch (cause) {
-      if (owner.current === scope) setError(failure(cause, full(cause)
-        ? 'Your selection wasn’t changed. Release an existing selection, then try again.'
-        : 'Your selection wasn’t changed.'));
+      if (owner.current === scope) setError(full(cause)
+        ? { ...failure(cause, 'Saved selections are full.'), full: true }
+        : failure(cause, 'Your selection wasn’t changed.'));
     } finally {
       if (owner.current === scope) { busy.current = false; setPending(false); }
     }

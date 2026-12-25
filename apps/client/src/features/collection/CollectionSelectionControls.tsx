@@ -46,11 +46,14 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
     : packages.find(value => value.id === id)?.displayName ?? id;
   const retry = state.attempt && !state.pending ? <Button label="Retry" accessibilityLabel="Retry selection" variant="secondary"
     size="compact" onPress={state.retry} /> : null;
+  // Trying again cannot help while the list of saved selections is full: one of them has to go first.
+  const recovery = state.error?.full && !state.pending ? <Button label="Show" accessibilityLabel="Show saved selections" variant="secondary"
+    size="compact" onPress={() => setSavedOpen(true)} /> : retry;
   // A phone has room for the sentence, its Retry and the menu on one line, so the list keeps its place.
   const narrow = useWindowDimensions().width < 700;
   // The dialogs stay outside the wrapping row: even closed, each would take a gap in it.
   return <View><View style={styles.bar}>
-    {state.error ? <FailureNotice size="bar" message={state.error.message} detail={narrow ? null : state.error.detail}>{retry}</FailureNotice> : <>
+    {state.error ? <FailureNotice size="bar" message={state.error.message} detail={narrow ? null : state.error.detail}>{recovery}</FailureNotice> : <>
       <Text variant="caption" accessibilityLiveRegion="polite">{state.pending ? 'Updating…' : `${state.count} selected`}</Text>
       {retry}
     </>}
