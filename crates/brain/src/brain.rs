@@ -5,13 +5,21 @@ use crate::index::{Index, LinkId, UNHEARD};
 use crate::math::{chance, logit};
 use crate::state::{LINKED, PERSONAL, PLAIN, State};
 use crate::view::known;
-use mlearn_core::history::{Def, Event, EventId, LinkEnd, Record};
+use mlearn_core::history::{Def, Event, EventId, LinkEnd, Record, Said};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// How many events lie between two saved copies of the state.
 const STEP: usize = 256;
 
 type Key = (i64, String, u64, EventId);
+
+/// Where an event belongs among the others, whatever order they arrive in.
+#[must_use]
+pub fn order(record: &Record) -> (i64, String, u64, EventId) {
+    let stamp = record.event.stamp();
+    let (by, count) = stamp.map_or((String::new(), 0), |stamp| (stamp.by.clone(), stamp.c));
+    (record.event.moment(|_| true), by, count, record.id.clone())
+}
 
 struct Entry {
     key: Key,
@@ -24,6 +32,8 @@ pub struct Brain {
     pub(crate) index: Index,
     log: Vec<Entry>,
     places: HashMap<EventId, Key>,
+    /// What the learner said about each link: known, unknown, or taken back.
+    said: HashMap<LinkEnd, BTreeSet<Key>>,
     edits: HashMap<EventId, Vec<Record>>,
     /// What was shown for each link, to recognise a typed answer that belongs to another.
     pub(crate) shapes: BTreeMap<(String, String), BTreeSet<LinkEnd>>,
@@ -76,6 +86,7 @@ impl Brain {
             index,
             log: Vec::new(),
             places: HashMap::new(),
+            said: HashMap::new(),
             edits: HashMap::new(),
             shapes: BTreeMap::new(),
             state,
@@ -115,7 +126,7 @@ impl Brain {
                 let at = self.position(self.places.get(&edit.of)?).ok()?;
                 let edits = &self.edits[&edit.of];
                 self.log[at].evidence = read(&self.log[at].record, edits, &mut self.index);
-                Some(at)
+                Some(self.take_back(at).unwrap_or(at))
             }
             Event::Def(def) => {
                 self.define(def);
@@ -133,11 +144,7 @@ impl Brain {
         if self.places.contains_key(&record.id) {
             return None;
         }
-        let (by, count) = record
-            .event
-            .stamp()
-            .map_or((String::new(), 0), |stamp| (stamp.by.clone(), stamp.c));
-        let key = (record.event.moment(|_| true), by, count, record.id.clone());
+        let key = order(record);
         let at = self.position(&key).unwrap_or_else(|at| at);
         let edits = self.edits.get(&record.id).map_or(&[][..], Vec::as_slice);
         let evidence = read(record, edits, &mut self.index);
@@ -148,7 +155,33 @@ impl Brain {
             evidence,
         };
         self.log.insert(at, entry);
-        Some(at)
+        Some(self.take_back(at).unwrap_or(at))
+    }
+
+    /// What the learner said about a link counts until they take it back. Returns the first
+    /// position from there on where that changed, if it is before `at`.
+    fn take_back(&mut self, at: usize) -> Option<usize> {
+        let Event::Say(say) = &self.log[at].record.event else {
+            return None;
+        };
+        let (Said::Known(link) | Said::Unknown(link) | Said::Withdraw(link)) = &say.said else {
+            return None;
+        };
+        let link = self.index.names.same(link).clone();
+        let keys = self.said.entry(link.clone()).or_default();
+        keys.insert(self.log[at].key.clone());
+        let (mut first, mut is_taken_back) = (at, false);
+        for key in self.said[&link].iter().rev() {
+            let Ok(at) = self.position(key) else { continue };
+            let evidence = &mut self.log[at].evidence;
+            if evidence.withdraws {
+                is_taken_back = true;
+            } else if evidence.is_void != is_taken_back {
+                evidence.is_void = is_taken_back;
+                first = first.min(at);
+            }
+        }
+        Some(first)
     }
 
     fn define(&mut self, def: &Def) {

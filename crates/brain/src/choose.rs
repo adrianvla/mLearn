@@ -3,7 +3,6 @@
 //! costs. Interrupting pays only if waiting a day would cost more.
 use crate::brain::Brain;
 use crate::given::{Goal, Probe, Setting};
-use crate::index::LinkId;
 use crate::math::days;
 use crate::worth::Worth;
 use mlearn_core::history::{LinkEnd, Need, PickOption};
@@ -136,8 +135,8 @@ impl Brain {
         }
     }
 
-    /// The best encounter about one thing: everything that is worth its time and gives
-    /// nothing else away.
+    /// The best encounter about one thing. What is worth its time is the reason to ask, and
+    /// everything that fits comes along: a weak part does not shrink the question to itself.
     fn together(
         &self,
         probes: &[Probe],
@@ -176,6 +175,14 @@ impl Brain {
                 }
             }
         }
+        if !ask.is_empty() {
+            for &at in group {
+                let fits = |&other: &usize| self.fits(&probes[at], &probes[other]);
+                if !ask.contains(&at) && ask.iter().all(fits) {
+                    ask.push(at);
+                }
+            }
+        }
         ask.sort_unstable();
         let waiting: f64 = saved.values().map(|worth| worth.waiting).sum();
         let is_urgent = setting.interruption <= 0.0 || waiting > setting.interruption;
@@ -190,7 +197,9 @@ impl Brain {
     /// The minutes one probe saves for each of its links.
     fn saved(&self, probe: &Probe, wanted: &Wanted, now: i64) -> Saved {
         let tree = self.index.tree(&probe.ask);
-        let span = |link| wanted.span(link);
+        let unheard = self.index.unheard(&probe.ask);
+        let name = |link| self.index.name(link, &unheard);
+        let span = |link| name(link).and_then(|name| wanted.span(name));
         let worth = self.state.worth(&self.index, &tree, now, &span);
         let minutes = |worth: Worth| Worth {
             saves: worth.saves * probe.minutes,
@@ -198,13 +207,21 @@ impl Brain {
         };
         worth
             .into_iter()
-            .map(|(link, worth)| (link, minutes(worth)))
+            .filter_map(|(link, worth)| Some((name(link)?.clone(), minutes(worth))))
             .collect()
+    }
+
+    /// Whether two probes can be asked together: neither gives the other away or repeats it.
+    fn fits(&self, one: &Probe, other: &Probe) -> bool {
+        let same = |link: &LinkEnd| self.index.names.same(link).clone();
+        let asked: Vec<LinkEnd> = uses(&one.ask.need).into_iter().map(same).collect();
+        let mut repeats = uses(&other.ask.need).into_iter().map(same);
+        !repeats.any(|link| asked.contains(&link)) && !spoils(one, other)
     }
 }
 
 /// The minutes saved for each link.
-type Saved = BTreeMap<LinkId, Worth>;
+type Saved = BTreeMap<LinkEnd, Worth>;
 
 /// Whether one probe gives away something the other one asks.
 fn spoils(one: &Probe, other: &Probe) -> bool {
@@ -221,30 +238,31 @@ fn uses(need: &Need) -> Vec<&LinkEnd> {
 }
 
 /// Which links the goals want, and for how many days. Without a goal, everything should last.
-struct Wanted(Option<HashMap<LinkId, f64>>);
+struct Wanted(Option<HashMap<LinkEnd, f64>>);
 
 impl Wanted {
     fn new(brain: &Brain, goals: &[Goal], now: i64) -> Self {
         if goals.is_empty() {
             return Self(None);
         }
-        let mut spans: HashMap<LinkId, f64> = HashMap::new();
+        let mut spans: HashMap<LinkEnd, f64> = HashMap::new();
         let open = goals
             .iter()
             .filter(|goal| goal.by.is_none_or(|by| by > now));
         for goal in open {
             let span = goal.by.map_or(LASTING, |by| days(now, by));
-            for link in goal.links.iter().filter_map(|link| brain.index.find(link)) {
-                let soonest = spans.entry(link).or_insert(span);
+            for link in &goal.links {
+                let link = brain.index.names.same(link);
+                let soonest = spans.entry(link.clone()).or_insert(span);
                 *soonest = soonest.min(span);
             }
         }
         Self(Some(spans))
     }
 
-    fn span(&self, link: LinkId) -> Option<f64> {
+    fn span(&self, link: &LinkEnd) -> Option<f64> {
         match &self.0 {
-            Some(spans) => spans.get(&link).copied(),
+            Some(spans) => spans.get(link).copied(),
             None => Some(LASTING),
         }
     }

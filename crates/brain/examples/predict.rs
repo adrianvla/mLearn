@@ -5,7 +5,7 @@
 //!
 //! A line is `{"id": "<32 hex digits>", "event": {...}}`, the event as the history stores it.
 //! `map.json` is a `Map`; without it, links have no kinds and lead nowhere.
-use mlearn_brain::{Ask, Brain, Map};
+use mlearn_brain::{Ask, Brain, Map, order};
 use mlearn_core::history::{Event, EventId, Record};
 use serde::Deserialize;
 use serde_json::{json, value::RawValue};
@@ -43,7 +43,7 @@ fn run() -> Result<(), String> {
             records.push(record);
         }
     }
-    records.sort_by_cached_key(|record| (record.event.moment(|_| true), record.id.clone()));
+    records.sort_by_cached_key(order);
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     for record in &records {
         if let Event::Answer(answer) = &record.event {

@@ -20,7 +20,7 @@ mod trouble;
 mod view;
 mod worth;
 
-pub use brain::{Brain, Chance, Why};
+pub use brain::{Brain, Chance, Why, order};
 pub use choose::{Choice, NOTHING, RULE};
 pub use given::{Ability, Ask, Goal, Map, Pair, Probe, Route, Setting};
 pub use learning::{Habit, Learning, Trait};

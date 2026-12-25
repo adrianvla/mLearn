@@ -4,7 +4,8 @@ use mlearn_core::history::{All, Any, Dot, Lineage, LinkEnd, LinkUse, Need, Share
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) type LinkId = usize;
-/// A link nobody has named yet. It has no record and no kind.
+/// A link nobody has named yet. It has no record and no kind. A second one in the same
+/// question gets the number below.
 pub(crate) const UNHEARD: LinkId = usize::MAX;
 
 /// A need, with what help did to each of its links.
@@ -43,9 +44,10 @@ impl Tree {
             } => {}
             Self::Leaf { link, .. } if found.contains(link) => {}
             Self::Leaf { link, .. } => found.push(*link),
-            Self::All(inner) | Self::Any(inner) => {
-                inner.iter().for_each(|tree| tree.collect(found));
-            }
+            Self::All(inner) => inner.iter().for_each(|tree| tree.collect(found)),
+            // One alternative that was given away satisfies the need, and proves no other.
+            Self::Any(inner) if inner.iter().any(|tree| tree.open().is_empty()) => {}
+            Self::Any(inner) => inner.iter().for_each(|tree| tree.collect(found)),
         }
     }
 }
@@ -163,14 +165,39 @@ impl Index {
             .iter()
             .map(|(link, share)| (self.names.same(link), *share))
             .collect();
-        self.grow(&ask.need, &gives)
+        self.grow(&ask.need, &gives, &self.unheard(ask))
     }
 
-    fn grow(&self, need: &Need, gives: &BTreeMap<&LinkEnd, Share>) -> Tree {
-        let inner = |list: &[Need]| list.iter().map(|need| self.grow(need, gives)).collect();
+    /// The links of a question that nobody has named yet, once each.
+    pub fn unheard(&self, ask: &Ask) -> Vec<LinkEnd> {
+        let mut found: Vec<LinkEnd> = Vec::new();
+        for LinkUse { of, .. } in ask.need.uses() {
+            let first = self.names.same(of);
+            if !self.ids.contains_key(first) && !found.contains(first) {
+                found.push(first.clone());
+            }
+        }
+        found
+    }
+
+    /// The name behind a number of `tree`.
+    pub fn name<'a>(&'a self, link: LinkId, unheard: &'a [LinkEnd]) -> Option<&'a LinkEnd> {
+        let known = self.links.get(link).map(|info| &info.name);
+        known.or_else(|| unheard.get(UNHEARD - link))
+    }
+
+    fn grow(&self, need: &Need, gives: &BTreeMap<&LinkEnd, Share>, unheard: &[LinkEnd]) -> Tree {
+        let inner = |list: &[Need]| {
+            let each = list.iter();
+            each.map(|need| self.grow(need, gives, unheard)).collect()
+        };
+        let number = |of: &LinkEnd| {
+            let at = unheard.iter().position(|name| name == self.names.same(of));
+            UNHEARD - at.unwrap_or(0)
+        };
         match need {
             Need::Link(LinkUse { of, .. }) => Tree::Leaf {
-                link: self.find(of).unwrap_or(UNHEARD),
+                link: self.find(of).unwrap_or_else(|| number(of)),
                 help: gives.get(self.names.same(of)).copied(),
             },
             Need::All(All { all }) => Tree::All(inner(all)),

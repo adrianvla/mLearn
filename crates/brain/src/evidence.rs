@@ -8,6 +8,9 @@ use mlearn_core::history::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Nobody mixes up more things than this at once. It bounds what one statement can cost.
+const MIXED: usize = 32;
+
 /// One judged question about one need.
 #[derive(Clone, Debug)]
 pub(crate) struct Trial {
@@ -28,7 +31,11 @@ pub(crate) struct Trial {
 pub(crate) struct Evidence {
     pub at: i64,
     pub trials: Vec<Trial>,
-    /// "That is wrong", or taken back: the link starts again.
+    /// The learner took this back later, so it counts no more.
+    pub is_void: bool,
+    /// Takes back what the learner said about the link before.
+    pub withdraws: bool,
+    /// "That is wrong": the link starts again.
     pub reset: Vec<LinkId>,
     /// What each miss says for or against taking one thing for another.
     pub slips: Vec<(LinkId, Slip, f64)>,
@@ -76,11 +83,13 @@ fn said(at: i64, said: &Said, index: &mut Index) -> Evidence {
     match said {
         Said::Known(link) => evidence.trials.push(told(index.id(link), Grade::Good)),
         Said::Unknown(link) => evidence.trials.push(told(index.id(link), Grade::Miss)),
-        Said::Withdraw(link) | Said::Wrong(link) => evidence.reset.push(index.id(link)),
+        Said::Withdraw(_) => evidence.withdraws = true,
+        Said::Wrong(link) => evidence.reset.push(index.id(link)),
         Said::Mixed { on, with, .. } => {
             let pairs = on
                 .iter()
-                .flat_map(|one| with.iter().map(move |other| (one, other)));
+                .take(MIXED)
+                .flat_map(|one| with.iter().take(MIXED).map(move |other| (one, other)));
             for (one, other) in pairs {
                 evidence.told_mixed.push((index.id(one), index.id(other)));
             }
@@ -125,7 +134,9 @@ struct Now<'a> {
     need: &'a Need,
     got: Got,
     judge: Judge,
+    way: Option<Way>,
     was: Option<usize>,
+    is_corrected: bool,
 }
 
 fn parts<'a>(answer: &'a Answer, changes: &[&'a Change]) -> Vec<Now<'a>> {
@@ -140,7 +151,9 @@ fn parts<'a>(answer: &'a Answer, changes: &[&'a Change]) -> Vec<Now<'a>> {
                 need: &part.need,
                 got: part.got,
                 judge: part.judge,
+                way: part.how.as_ref().map(|how| how.way),
                 was: part.was.checked_sub(1),
+                is_corrected: true,
             })
             .collect(),
         None => answer
@@ -151,7 +164,9 @@ fn parts<'a>(answer: &'a Answer, changes: &[&'a Change]) -> Vec<Now<'a>> {
                 need: &part.need,
                 got: part.got,
                 judge: part.judge,
+                way: part.how.as_ref().map(|how| how.way),
                 was: Some(at),
+                is_corrected: false,
             })
             .collect(),
     }
@@ -200,15 +215,17 @@ fn answered(record: &Record, answer: &Answer, edits: &[Record], index: &mut Inde
         let response = original
             .and_then(|part| part.resp.as_ref())
             .or(answer.resp.as_ref());
+        // How fast a slip was made is not how fast the learner answers.
         let took = original
             .and_then(|part| part.ms)
-            .or(answer.ms.as_ref().map(|ms| ms.answered));
+            .or(answer.ms.as_ref().map(|ms| ms.answered))
+            .filter(|_| !part.is_corrected);
         let mut trial = Trial {
             tree,
             grade,
             right,
             judge: part.judge,
-            way: None,
+            way: part.way.filter(|way| *way != Way::Recalled),
             options: options(response),
             took: took.map(f64::from),
         };

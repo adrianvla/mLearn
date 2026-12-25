@@ -124,6 +124,9 @@ impl State {
         if self.own.len() < index.links.len() {
             self.own.resize(index.links.len(), None);
         }
+        if evidence.is_void {
+            return;
+        }
         for &link in &evidence.reset {
             self.own[link] = None;
         }

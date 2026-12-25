@@ -562,3 +562,143 @@ fn a_need_can_be_nested() {
     );
     assert!(any > one && any < 1.0);
 }
+
+#[test]
+fn parts_worked_out_together_leave_memory_alone_too() {
+    let mut device = studied(3);
+    let before = device.brain();
+    let at = START + 4 * DAY;
+    let part = json!({"need": {"all": ["w18/heard>m", "w19/heard>m"]}, "got": "right",
+        "judge": "check", "how": {"way": "worked", "by": "learner"}});
+    device.part(at, part);
+    let after = device.brain();
+    for name in ["w18/heard>m", "w19/heard>m", "w17/heard>m"] {
+        let chance = |brain: &Brain| brain.chance(&link(name), at + DAY);
+        assert!(
+            chance(&after).remembers <= chance(&before).remembers,
+            "{name}"
+        );
+        assert!(chance(&after).why.answers < 1e-9);
+    }
+}
+
+#[test]
+fn an_alternative_that_was_given_away_proves_none_of_the_others() {
+    let mut device = Device::default();
+    let need = json!({"any": ["w1/read>m", "w1/heard>m", "w1/found>m"]});
+    let gives = json!([{"what": "hint", "ms": 0, "gives": {"w1/read>m": "all"}}]);
+    let part = json!([{"need": need, "got": "right", "judge": "check"}]);
+    device.full(START, part, gives, None);
+    let brain = device.brain();
+    for name in ["w1/read>m", "w1/heard>m", "w1/found>m"] {
+        let answers = brain.chance(&link(name), START + DAY).why.answers;
+        assert!(answers < 1e-9, "{name}");
+    }
+}
+
+#[test]
+fn a_fitting_part_comes_along_even_if_only_the_other_one_is_wanted() {
+    let brain = Device::default().brain();
+    let probes = [
+        probe("w1/read>m", "w1"),
+        probe("w1/heard>m", "w1"),
+        probe("w1/read>m", "w1"),
+    ];
+    let goal = Goal {
+        name: "read".into(),
+        links: vec![link("w1/read>m")],
+        by: None,
+    };
+    let choice = brain.next(&probes, &[goal], &review(), START, 1);
+    assert_eq!(choice.ask.len(), 2, "the same link is not asked twice");
+    assert!(choice.ask.contains(&1));
+}
+
+#[test]
+fn an_undone_answer_changes_no_choice_in_any_order() {
+    let mut device = Device::default();
+    let gone = device.answer(START, &json!("x/new>m"), "right");
+    device.change(START + 1, &gone, json!("undo"));
+    let goal = [Goal {
+        name: "new".into(),
+        links: vec![link("x/new>m")],
+        by: None,
+    }];
+    let next = |records: Vec<&Record>| {
+        let mut brain = Brain::new(&Map::default());
+        records.into_iter().for_each(|record| brain.take(record));
+        brain.next(&[probe("x/new>m", "x")], &goal, &review(), START + DAY, 1)
+    };
+    let forwards = next(device.records.iter().collect());
+    assert_eq!(forwards, next(device.records.iter().rev().collect()));
+    assert_eq!(forwards, next(Vec::new()));
+    assert_eq!(forwards.ask, [0]);
+}
+
+#[test]
+fn taking_back_ones_own_word_leaves_the_checked_answers() {
+    let mut device = Device::default();
+    device.answer(START, &json!("w1/read>m"), "right");
+    device.answer(START + 1, &json!("w2/read>m"), "right");
+    let checked = device.brain();
+    device.say(START + DAY, json!({"known": "w1/read>m"}));
+    assert_ne!(
+        device.brain().chance(&link("w1/read>m"), START + 9 * DAY),
+        checked.chance(&link("w1/read>m"), START + 9 * DAY)
+    );
+    device.say(START + 2 * DAY, json!({"withdraw": "w1/read>m"}));
+    let mut backwards = Brain::new(&map());
+    device
+        .records
+        .iter()
+        .rev()
+        .for_each(|record| backwards.take(record));
+    for brain in [device.brain(), backwards] {
+        for name in ["w1/read>m", "w2/read>m"] {
+            let chance = |brain: &Brain| brain.chance(&link(name), START + 9 * DAY);
+            assert_eq!(chance(&brain), chance(&checked));
+        }
+    }
+}
+
+#[test]
+fn the_time_of_a_corrected_slip_says_nothing_about_speed() {
+    let after = |ms: u32| {
+        let mut device = Device::default();
+        let timed = |word: usize, ms: u32| {
+            json!({"k": "answer/1", "at": "review", "rel": {"p": "1"}, "task": "q",
+                "cue": [{"ch": "t", "v": "cue"}], "aid": [], "ms": {"answered": ms},
+                "parts": [{"need": format!("w{word}/read>m"), "got": "wrong", "judge": "self"}]})
+        };
+        for word in 0..5 {
+            device.save(
+                START + word * 60_000,
+                timed(usize::try_from(word).expect("small"), 3_000),
+            );
+        }
+        let slip = device.save(START + DAY, timed(6, ms));
+        let fixed = json!({"replace": {"rel": {"p": "1"}, "parts": [
+            {"was": 1, "need": "w6/read>m", "got": "right", "judge": "self"}]}});
+        device.change(START + DAY + 1, &slip, fixed);
+        device.save(START + 2 * DAY, timed(7, 2_000));
+        let brain = device.brain();
+        ["w6/read>m", "w7/read>m"].map(|name| brain.chance(&link(name), START + 9 * DAY))
+    };
+    assert_eq!(after(200), after(3_000));
+}
+
+#[test]
+fn a_huge_statement_about_mix_ups_stays_small() {
+    let mut device = Device::default();
+    let side = |name: &str| {
+        (0..1_500)
+            .map(|at| format!("{name}{at}>m"))
+            .collect::<Vec<_>>()
+    };
+    device.say(
+        START,
+        json!({"mixed": {"on": side("a"), "with": side("b")}}),
+    );
+    let named = device.brain().mix_ups().len();
+    assert!(named > 0 && named <= 1_500, "{named}");
+}
