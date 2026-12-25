@@ -28,6 +28,11 @@ pub struct Ability {
     /// How early people usually meet it: 0 first, 1 last. A starting guess, never evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<f64>,
+    /// How often it comes up in ordinary use: its share of everything met there, above 0 and
+    /// at most 1. A starting guess for how often it is needed, until the learner's own
+    /// meetings say more. Missing: unknown, counts as often as the usual link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequency: Option<f64>,
 }
 
 /// A way to work one link out from others. All of `from` is needed.
@@ -93,7 +98,8 @@ pub struct Probe {
 pub struct Setting {
     /// The environment, by the name events use.
     pub at: String,
-    /// What being interrupted here costs, in minutes, on top of answering.
+    /// What being interrupted here costs, in minutes, on top of answering. 0: the learner has
+    /// given the time already, so whatever helps is asked and nothing has to be worth its minutes.
     pub interruption: f64,
 }
 

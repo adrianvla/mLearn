@@ -1,5 +1,6 @@
 //! The package's names as small numbers, so that a long history stays quick to go through.
 use crate::given::{Ask, Map};
+use crate::math::{exp, ln};
 use mlearn_core::history::{All, Any, Dot, Lineage, LinkEnd, LinkUse, Need, Share};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -67,6 +68,7 @@ pub(crate) struct Info {
     pub kind: usize,
     pub about: Option<Dot>,
     pub rank: Option<f64>,
+    pub frequency: Option<f64>,
     /// Positions in `Index::routes`.
     pub routes: Vec<usize>,
 }
@@ -91,6 +93,8 @@ pub(crate) struct Index {
     ids: HashMap<LinkEnd, LinkId>,
     /// How many links of each kind the package lists.
     alike: Vec<u32>,
+    /// How often the usual link comes up, where the package says so for any.
+    pub usual: Option<f64>,
 }
 
 impl Index {
@@ -109,6 +113,7 @@ impl Index {
             links: Vec::new(),
             ids: HashMap::new(),
             alike: Vec::new(),
+            usual: None,
         };
         index.alike = vec![0; index.kinds.len()];
         for (name, ability) in &map.links {
@@ -119,7 +124,10 @@ impl Index {
             index.alike[info.kind] += 1;
             info.about = Some(ability.about.clone());
             info.rank = ability.rank.map(|rank| rank.clamp(0.0, 1.0));
+            let is_share = |share: &f64| *share > 0.0 && *share <= 1.0;
+            info.frequency = ability.frequency.filter(is_share);
         }
+        index.usual = usual(&index.links);
         for route in &map.routes {
             let to = index.id(&route.to);
             let from = route.from.iter().map(|link| index.id(link)).collect();
@@ -148,6 +156,7 @@ impl Index {
             kind: 0,
             about: None,
             rank: None,
+            frequency: None,
             routes: Vec::new(),
         });
         self.ids.insert(first, self.links.len() - 1);
@@ -213,6 +222,16 @@ impl Index {
             Need::Any(Any { any }) => Tree::Any(inner(any)),
         }
     }
+}
+
+/// Frequencies lie many times apart, so the usual one is the middle of their logarithms.
+fn usual(links: &[Info]) -> Option<f64> {
+    let (mut sum, mut count) = (0.0, 0.0);
+    for share in links.iter().filter_map(|info| info.frequency) {
+        sum += ln(share);
+        count += 1.0;
+    }
+    (count > 0.0).then(|| exp(sum / count))
 }
 
 /// The starting strength of a kind is the average the package gives. Unknown counts as 0.

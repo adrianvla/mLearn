@@ -111,7 +111,7 @@ fn said(at: i64, said: &Said, index: &mut Index) -> Evidence {
 }
 
 /// The changes to one event, oldest first, in the order the core uses.
-fn ordered<'a>(id: &EventId, edits: &'a [Record]) -> Vec<&'a Change> {
+pub(crate) fn ordered<'a>(id: &EventId, edits: &'a [Record]) -> Vec<&'a Change> {
     let mut found: Vec<_> = edits
         .iter()
         .filter_map(|record| match &record.event {
@@ -129,7 +129,7 @@ fn ordered<'a>(id: &EventId, edits: &'a [Record]) -> Vec<&'a Change> {
     found.into_iter().map(|(_, change)| change).collect()
 }
 
-fn undone(id: &EventId, edits: &[Record]) -> bool {
+pub(crate) fn undone(id: &EventId, edits: &[Record]) -> bool {
     let changes = ordered(id, edits);
     let last = changes
         .iter()

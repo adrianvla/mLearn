@@ -2,7 +2,8 @@
 use crate::evidence::{Evidence, read};
 use crate::given::{Ask, Map};
 use crate::index::{Index, LinkId, UNHEARD};
-use crate::math::{chance, logit};
+use crate::math::{chance, days, logit};
+use crate::meeting::Meetings;
 use crate::state::{LINKED, PERSONAL, PLAIN, State};
 use crate::view::known;
 use mlearn_core::history::{Def, Event, EventId, LinkEnd, Record, Said};
@@ -40,6 +41,7 @@ pub struct Brain {
     /// How easily the package says two links are mixed up, the smaller name first.
     pub(crate) confuses: HashMap<(LinkEnd, LinkEnd), f64>,
     pub(crate) state: State,
+    pub(crate) meetings: Meetings,
     /// How many events of the log the state holds.
     done: usize,
     /// The state as it was before the event at that position.
@@ -89,6 +91,7 @@ impl Brain {
             edits: HashMap::new(),
             shapes: BTreeMap::new(),
             state,
+            meetings: Meetings::default(),
             done: 0,
             copies: Vec::new(),
         }
@@ -122,6 +125,7 @@ impl Brain {
                     return None;
                 }
                 edits.push(record.clone());
+                self.meetings.change(&edit.of, edits);
                 let at = self.position(self.places.get(&edit.of)?).ok()?;
                 let edits = &self.edits[&edit.of];
                 self.log[at].evidence = read(&self.log[at].record, edits, &mut self.index);
@@ -131,8 +135,23 @@ impl Brain {
                 self.define(def);
                 None
             }
-            Event::Met(_) | Event::Pick(_) | Event::Sync(_) => None,
+            Event::Met(met) => {
+                let edits = self.edits.get(&record.id).map_or(&[][..], Vec::as_slice);
+                let at = record.event.moment(|_| true);
+                self.meetings.take(&record.id, met, at, edits);
+                None
+            }
+            Event::Pick(_) | Event::Sync(_) => None,
         }
+    }
+
+    /// For how many days the learner has been learning: since the first answer that counts or
+    /// the first thing they met.
+    pub(crate) fn learning_for(&self, now: i64) -> f64 {
+        let counts = |entry: &&Entry| !entry.evidence.is_void && !entry.evidence.trials.is_empty();
+        let answered = self.log.iter().find(counts).map(|entry| entry.key.0);
+        let first = answered.into_iter().chain(self.meetings.first()).min();
+        first.map_or(0.0, |first| days(first, now))
     }
 
     fn position(&self, key: &Key) -> Result<usize, usize> {

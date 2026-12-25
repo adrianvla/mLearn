@@ -23,6 +23,7 @@ fn map() -> Map {
             kind: "read".into(),
             about: Dot::parse(about).expect("a dot"),
             rank: Some(0.5),
+            frequency: None,
         };
         map.links.insert(link(name), ability);
     }

@@ -1,17 +1,17 @@
 //! What to ask next, if anything. Everything is measured in study minutes: how many this
 //! encounter saves until the goal, minus the minutes it takes and those the interruption
-//! costs. Interrupting pays only if waiting a day would cost more.
+//! costs. Interrupting pays only if waiting a day would cost more. Without an interruption the
+//! learner has given the time already: the best use of a minute comes first, and it goes on
+//! while anything still helps.
 use crate::brain::Brain;
 use crate::given::{Goal, Probe, Setting};
 use crate::math::days;
-use crate::worth::Worth;
+use crate::worth::{Want, Worth};
 use mlearn_core::history::{LinkEnd, Need, PickOption};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
-pub const RULE: &str = "study-minutes/1";
-/// Without a day to be ready by, a link is wanted for this long.
-const LASTING: f64 = 365.0;
+pub const RULE: &str = "study-minutes/2";
 /// Values this close are the same for all that can be known, so chance may decide.
 const SAME: f64 = 0.01;
 
@@ -21,6 +21,8 @@ pub struct Choice {
     /// Positions in the list that was given.
     pub ask: Vec<usize>,
     /// The fields of a `Pick`: what was possible, what was taken and whether chance decided.
+    /// A value is the minutes saved minus those it costs. Where the learner has given the time
+    /// already, it may be below 0 and still be taken.
     pub options: Vec<PickOption>,
     pub took: String,
     pub draw: bool,
@@ -38,6 +40,13 @@ struct Encounter {
     saves: f64,
     interruption: f64,
     minutes: f64,
+}
+
+impl Setting {
+    /// Whether asking takes the learner away from something else.
+    fn interrupts(&self) -> bool {
+        self.interruption > 0.0
+    }
 }
 
 impl Encounter {
@@ -69,7 +78,7 @@ impl Brain {
         let mut found: Vec<Encounter> = groups
             .into_values()
             .filter_map(|group| self.together(probes, &group, &wanted, setting, now))
-            .filter(|encounter| encounter.gain() > 0.0)
+            .filter(|encounter| !setting.interrupts() || encounter.gain() > 0.0)
             .collect();
         found.sort_by(|a, b| {
             b.rate()
@@ -162,12 +171,15 @@ impl Brain {
             {
                 continue;
             }
-            let has = |link| saved.get(link).map_or(0.0, |worth: &Worth| worth.saves);
-            let adds: f64 = more
-                .iter()
-                .map(|(link, worth)| (worth.saves - has(link)).max(0.0))
-                .sum();
-            if adds > probes[at].minutes {
+            // Asking the same link twice adds nothing.
+            let new = more.iter().filter(|(link, _)| !saved.contains_key(*link));
+            let adds: f64 = new.map(|(_, worth)| worth.saves).sum();
+            let least = if setting.interrupts() {
+                probes[at].minutes
+            } else {
+                0.0
+            };
+            if adds > least {
                 ask.push(at);
                 minutes += probes[at].minutes;
                 for (link, worth) in more {
@@ -183,8 +195,9 @@ impl Brain {
             for &at in group {
                 let fits = |&other: &usize| self.fits(&probes[at], &probes[other]);
                 let with = minutes + probes[at].minutes;
-                // It costs its time as well, but never so much that nothing is asked.
-                if !ask.contains(&at) && ask.iter().all(fits) && with < spare {
+                // It costs its time as well, but never so much that interrupting does not pay.
+                let is_affordable = !setting.interrupts() || with < spare;
+                if !ask.contains(&at) && ask.iter().all(fits) && is_affordable {
                     ask.push(at);
                     minutes = with;
                 }
@@ -192,7 +205,7 @@ impl Brain {
         }
         ask.sort_unstable();
         let waiting: f64 = saved.values().map(|worth| worth.waiting).sum();
-        let is_urgent = setting.interruption <= 0.0 || waiting > setting.interruption;
+        let is_urgent = !setting.interrupts() || waiting > setting.interruption;
         (is_urgent && !ask.is_empty()).then(|| Encounter {
             ask,
             saves: total(&saved),
@@ -206,8 +219,16 @@ impl Brain {
         let tree = self.index.tree(&probe.ask);
         let unheard = self.index.unheard(&probe.ask);
         let name = |link| self.index.name(link, &unheard);
-        let span = |link| name(link).and_then(|name| wanted.span(name));
-        let worth = self.state.worth(&self.index, &tree, now, &span);
+        let want = |link| {
+            let days = wanted.days(name(link)?)?;
+            let info = self.index.links.get(link);
+            let about = info.and_then(|info| info.about.as_ref());
+            let frequency = info.and_then(|info| info.frequency);
+            let expected = self.meetings.expected(about, frequency, self.index.usual);
+            let needed = wanted.needed(days, expected);
+            Some(Want { days, needed })
+        };
+        let worth = self.state.worth(&self.index, &tree, now, &want);
         let minutes = |worth: Worth| Worth {
             saves: worth.saves * probe.minutes,
             waiting: worth.waiting * probe.minutes,
@@ -249,33 +270,54 @@ fn uses(need: &Need) -> Vec<&LinkEnd> {
     need.uses().into_iter().map(|link| &link.of).collect()
 }
 
-/// Which links the goals want, and for how many days. Without a goal, everything should last.
-struct Wanted(Option<HashMap<LinkEnd, f64>>);
+/// Which links the goals want, and for how many days.
+struct Wanted {
+    /// Without a goal, everything is wanted.
+    goals: Option<HashMap<LinkEnd, f64>>,
+    /// Without a day to be ready by, a link is wanted for as long as the learner has been
+    /// learning so far: nothing else says how long they will go on.
+    lasting: f64,
+}
 
 impl Wanted {
     fn new(brain: &Brain, goals: &[Goal], now: i64) -> Self {
+        let lasting = brain.learning_for(now).max(1.0);
         if goals.is_empty() {
-            return Self(None);
+            return Self {
+                goals: None,
+                lasting,
+            };
         }
         let mut spans: HashMap<LinkEnd, f64> = HashMap::new();
         let open = goals
             .iter()
             .filter(|goal| goal.by.is_none_or(|by| by > now));
         for goal in open {
-            let span = goal.by.map_or(LASTING, |by| days(now, by));
+            let span = goal.by.map_or(lasting, |by| days(now, by).max(1.0));
             for link in &goal.links {
                 let link = brain.index.names.same(link);
                 let soonest = spans.entry(link.clone()).or_insert(span);
                 *soonest = soonest.min(span);
             }
         }
-        Self(Some(spans))
+        Self {
+            goals: Some(spans),
+            lasting,
+        }
     }
 
-    fn span(&self, link: &LinkEnd) -> Option<f64> {
-        match &self.0 {
+    /// How often a link is needed within so many days, if it is `expected` to come up so often
+    /// in as long as the learner has been learning. A goal says that each of its links must
+    /// work on its day, however rarely it comes up: that is once more.
+    fn needed(&self, days: f64, expected: f64) -> f64 {
+        let on_the_day = f64::from(u8::from(self.goals.is_some()));
+        on_the_day + expected * days / self.lasting
+    }
+
+    fn days(&self, link: &LinkEnd) -> Option<f64> {
+        match &self.goals {
             Some(spans) => spans.get(link).copied(),
-            None => Some(LASTING),
+            None => Some(self.lasting),
         }
     }
 }

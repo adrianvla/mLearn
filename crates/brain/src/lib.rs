@@ -13,6 +13,7 @@ mod habits;
 mod index;
 mod learning;
 mod math;
+mod meeting;
 mod pause;
 mod proof;
 mod state;

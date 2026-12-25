@@ -149,6 +149,7 @@ impl Land {
                 kind: kind.to_owned(),
                 about: dot(name),
                 rank: Some(rank as f64 / of as f64),
+                frequency: None,
             };
             self.map.links.insert(link.clone(), ability);
             self.index.insert(link.clone(), self.spots.len());

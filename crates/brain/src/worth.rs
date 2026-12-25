@@ -6,10 +6,17 @@ use crate::math::exp;
 use crate::pause::Elapsed;
 use crate::state::{LINKED, Own, State, Tally};
 
-/// How often a wanted link is needed before its day, or in a year without one.
-const NEEDED: f64 = 52.0;
 /// The time until then in four stretches: the middle of each, and its share.
 const STRETCHES: [(f64, f64); 4] = [(0.025, 0.05), (0.125, 0.15), (0.35, 0.3), (0.75, 0.5)];
+
+/// How much a link is wanted.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Want {
+    /// For how many days it must last, at least one.
+    pub days: f64,
+    /// How often it is needed in that time.
+    pub needed: f64,
+}
 
 /// In questions, each as long as the one that is asked.
 #[derive(Clone, Copy, Debug)]
@@ -48,7 +55,7 @@ impl Own {
 }
 
 impl State {
-    /// For each link of a question that is wanted for `span` days. The same learner is compared
+    /// For each link of a question that is wanted. The same learner is compared
     /// with and without the question. What they manage now, it only makes last longer. What
     /// they do not manage would not have come back by itself, so the answer is all they get.
     /// Something hard pays only after a few answers, so a question is worth the best average
@@ -58,11 +65,11 @@ impl State {
         index: &Index,
         tree: &Tree,
         now: i64,
-        span: &dyn Fn(LinkId) -> Option<f64>,
+        want: &dyn Fn(LinkId) -> Option<Want>,
     ) -> Vec<(LinkId, Worth)> {
         let views = self.views(index, tree, now);
         let each = views.iter().filter_map(|(link, view)| {
-            let span = span(*link)?.max(1.0);
+            let Want { days: span, needed } = want(*link)?;
             let own = self.record(*link);
             let elapsed = own.map(|own| self.pauses.between(own.last, now));
             let since = elapsed.as_ref().map_or(0.0, Elapsed::average);
@@ -101,10 +108,16 @@ impl State {
                 each.map(|(days, share, without)| share * better(step, *days, *without))
                     .sum()
             };
-            let saves = after(0).max(after(1) / 2.0).max(after(2) / 3.0);
+            let first = after(0);
+            // The later answers of the plan do not need this one if it adds nothing itself.
+            let saves = if first > 0.0 {
+                first.max(after(1) / 2.0).max(after(2) / 3.0)
+            } else {
+                0.0
+            };
             let worth = Worth {
-                saves: NEEDED * saves,
-                waiting: NEEDED / span * better(0, 0.5, unasked(0.5)),
+                saves: needed * saves,
+                waiting: needed / span * better(0, 0.5, unasked(0.5)),
             };
             Some((*link, worth))
         });

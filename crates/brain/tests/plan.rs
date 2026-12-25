@@ -26,6 +26,7 @@ fn map() -> Map {
                 kind: kind.into(),
                 about: Dot::parse(&format!("w{word}")).expect("a dot"),
                 rank: Some(f64::from(word) / 60.0),
+                frequency: None,
             };
             map.links
                 .insert(link(&format!("w{word}/{kind}>m")), ability);
@@ -96,6 +97,16 @@ impl Device {
         self.save(
             at,
             json!({"k": "say/1", "at": "reader", "rel": {"p": "1"}, "cue": [{"ch": "t", "v": "cue"}], "aid": [], "said": said}),
+        )
+    }
+
+    fn met(&mut self, at: i64, dots: &[&str]) -> EventId {
+        let entry = |dot: &&str| json!({"dots": [dot], "places": [[0, 3]]});
+        let occ: Vec<Value> = dots.iter().map(entry).collect();
+        self.save(
+            at,
+            json!({"k": "met/1", "at": "watch", "from": {"id": "film", "revision": "1"},
+                "rel": {"p": "1"}, "occ": occ, "aid": [], "acts": []}),
         )
     }
 
@@ -782,7 +793,184 @@ fn a_part_that_comes_along_costs_its_minutes() {
     let (short, long) = (value(0.1), value(0.3));
     assert_eq!((short.0, long.0), (2, 2));
     assert!((short.1 - long.1 - 0.2).abs() < 1e-9);
-    assert_eq!(value(2_000.0).0, 1, "not at any price");
+}
+
+#[test]
+fn a_part_comes_along_at_any_price_only_where_nothing_is_interrupted() {
+    let mut device = Device::default();
+    for day in 0..40 {
+        device.met(START + day * DAY, &["w1"; 40]);
+    }
+    let brain = device.brain();
+    let goal = [Goal {
+        name: "read".into(),
+        links: vec![link("w1/read>m")],
+        by: None,
+    }];
+    let mut along = probe("w1/heard>m", "w1");
+    along.minutes = 2_000.0;
+    let probes = [probe("w1/read>m", "w1"), along];
+    let asked = |interruption: f64| {
+        let setting = Setting {
+            at: "reader".into(),
+            interruption,
+        };
+        let now = START + 40 * DAY;
+        brain.next(&probes, &goal, &setting, now, 1).ask
+    };
+    assert_eq!((asked(0.0), asked(0.01)), (vec![0, 1], vec![0]));
+}
+
+/// Every word can be read and is one probe.
+fn readings() -> Vec<Probe> {
+    let each = (0..60).map(|word| probe(&format!("w{word}/read>m"), &format!("w{word}")));
+    each.collect()
+}
+
+#[test]
+fn review_goes_on_while_anything_helps_and_then_ends() {
+    let mut device = studied(12);
+    let mut brain = device.brain();
+    let probes = readings();
+    let mut now = START + 13 * DAY;
+    let (mut asked, mut not_worth_its_minutes) = (0, 0);
+    loop {
+        let choice = brain.next(&probes, &[], &review(), now, asked);
+        let Some(&at) = choice.ask.first() else {
+            assert_eq!(choice.took, NOTHING);
+            break;
+        };
+        not_worth_its_minutes += usize::from(choice.options[0].value <= 0.0);
+        device.answer(now, &json!(format!("w{at}/read>m")), "right");
+        brain.take(device.records.last().expect("an answer"));
+        now += 12_000;
+        asked += 1;
+        assert!(asked < 600, "it never ends");
+    }
+    println!("asked {asked}, {not_worth_its_minutes} of them not worth their minutes");
+    assert!(not_worth_its_minutes > 0);
+    let film = Setting {
+        at: "watch".into(),
+        interruption: 0.5,
+    };
+    let start = START + 13 * DAY;
+    let before = studied(12).brain();
+    assert!(before.next(&probes, &[], &film, start, 1).ask.is_empty());
+}
+
+#[test]
+fn what_was_met_is_needed_and_without_any_evidence_equal_words_are_equal() {
+    let twins = [probe("w0/read>m", "w0"), probe("w1/read>m", "w1")];
+    let mut map = map();
+    for ability in map.links.values_mut() {
+        ability.rank = None;
+    }
+    map.routes.clear();
+    let next = |map: &Map, records: &[Record]| {
+        let mut brain = Brain::new(map);
+        brain.take_all(records);
+        brain.next(&twins, &[], &review(), START + 9 * DAY, 1)
+    };
+    let nothing_known = next(&map, &[]);
+    assert_eq!(
+        nothing_known.options[0].value,
+        nothing_known.options[1].value
+    );
+    assert!(nothing_known.draw);
+
+    let met = |word: &str| {
+        let mut device = Device::default();
+        device.met(START, &[word, "w9", word]);
+        device.records
+    };
+    assert_eq!(next(&map, &met("w0")).ask, [0]);
+    assert_eq!(next(&map, &met("w1")).ask, [1]);
+
+    for (word, frequency) in [("w0/read>m", 0.001), ("w1/read>m", 0.0001)] {
+        let ability = map.links.get_mut(&link(word)).expect("a word");
+        ability.frequency = Some(frequency);
+    }
+    assert_eq!(
+        next(&map, &[]).ask,
+        [0],
+        "the package says it is more common"
+    );
+    let mut own = Device::default();
+    own.met(START, &["w1", "w9"]);
+    assert_eq!(next(&map, &own.records).ask, [0], "once says little");
+    for day in 1..9 {
+        own.met(START + day * DAY, &["w1"; 200]);
+    }
+    assert_eq!(next(&map, &own.records).ask, [1], "often says more");
+}
+
+#[test]
+fn a_goal_needs_each_of_its_links_on_the_day_and_what_is_met_until_then() {
+    let mut map = map();
+    map.routes.clear();
+    for ability in map.links.values_mut() {
+        ability.rank = None;
+    }
+    let mut device = Device::default();
+    for day in 0..40 {
+        device.met(START + day * DAY, &["w0"]);
+    }
+    let mut brain = Brain::new(&map);
+    brain.take_all(&device.records);
+    let now = START + 40 * DAY;
+    let names = ["w0/read>m", "w1/read>m"];
+    let often_to_never = |goals: &[Goal]| {
+        let saves = |name: &str| {
+            let probe = probe(name, name.split('/').next().expect("a name"));
+            let choice = brain.next(std::slice::from_ref(&probe), goals, &review(), now, 1);
+            choice.options[0].value + probe.minutes
+        };
+        saves(names[0]) / saves(names[1])
+    };
+    let goal = |by: Option<i64>| Goal {
+        name: "test".into(),
+        links: names.map(link).to_vec(),
+        by,
+    };
+    let is = |found: f64, expected: f64| (found - expected).abs() < 1e-6;
+    assert!(is(often_to_never(&[]), 41.0));
+    assert!(is(often_to_never(&[goal(None)]), 42.0 / 2.0));
+    let soon = goal(Some(now + 4 * DAY));
+    assert!(is(often_to_never(&[soon]), (1.0 + 4.1) / (1.0 + 0.1)));
+}
+
+#[test]
+fn meetings_give_the_same_choice_in_any_order_and_can_be_undone() {
+    let mut device = studied(3);
+    let at = START + 4 * DAY;
+    device.met(at, &["w3", "w4", "w3"]);
+    let gone = device.met(at + 1, &["w5"; 9]);
+    device.change(at + 2, &gone, json!("undo"));
+    let unsure = device.save(
+        at + 3,
+        json!({"k": "met/1", "at": "reader", "from": {"id": "book", "revision": "1"}, "rel": {"p": "1"},
+            "occ": [{"cand": [["w6"], ["w7"]], "places": [[0, 3]]}], "aid": [], "acts": []}),
+    );
+    device.change(at + 4, &unsure, json!({"choose": {"entry": 0, "on": [0]}}));
+    device.change(at + 5, &unsure, json!({"choose": {"entry": 0, "on": [1]}}));
+    let probes = readings();
+    let next = |records: &mut dyn Iterator<Item = &Record>| {
+        let mut brain = Brain::new(&map());
+        records.for_each(|record| brain.take(record));
+        brain.next(&probes, &[], &review(), at + DAY, 1)
+    };
+    let forwards = next(&mut device.records.iter());
+    assert_eq!(forwards, next(&mut device.records.iter().rev()));
+    let (even, odd): (Vec<_>, Vec<_>) = device.records.iter().partition(|r| r.id.as_str() < "8");
+    assert_eq!(
+        forwards,
+        next(&mut odd.into_iter().chain(even).chain(&device.records))
+    );
+
+    let mut only = studied(3);
+    only.met(at, &["w3", "w4", "w3"]);
+    only.met(at + 3, &["w7"]);
+    assert_eq!(forwards, next(&mut only.records.iter()));
 }
 
 #[test]
@@ -872,6 +1060,7 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
             kind: kind.into(),
             about: Dot::parse(name.split('/').next().expect("a name")).expect("a dot"),
             rank: None,
+            frequency: None,
         };
         map.links.insert(link(name), ability);
     }
