@@ -69,7 +69,8 @@ def verb_facts(row: dict) -> dict:
     for form in row.get("forms", []):
         words = form["form"].split()
         tags = set(form.get("tags", []))
-        if "present" in tags and "third-person" in tags and len(words) == 2 and row["word"].startswith(words[1]):
+        if ({"present", "third-person"} <= tags and len(words) == 2 and words[1] != row["word"]
+                and row["word"].startswith(words[1])):
             prefix, separable = words[1], True
     auxiliary = [verb for verb in ("haben", "sein") if re.search(rf"auxiliary (?:\w+ or )?{verb}\b", expansion)]
     return {"separable": separable, "prefix": prefix, "auxiliary": auxiliary}
@@ -115,7 +116,7 @@ def parse(row: dict) -> list[tuple]:
             kind = alt_kind(gloss)
             for target in sense["alt_of"]:
                 if kind:
-                    out.append(("alt", word, target["word"].split(" which ")[0], kind, regions_of(sense.get("tags", []))))
+                    out.append(("alt", word, re.split(r" (?:which|used|that) ", target["word"])[0], kind, regions_of(sense.get("tags", []))))
             if kind is None and "contraction" in gloss.lower() and (pieces := contraction_parts(gloss)):
                 out.append(("contraction", word, [pieces]))
             continue
@@ -145,7 +146,8 @@ def parse(row: dict) -> list[tuple]:
     entry = {"lemma": word, "class": cls, "source": "en", "ipa": ipa_list(row), "senses": senses, "asks": asks,
              "label": [], "etymology": row.get("etymology_number")}
     entry["obsolete"] = every_sense(senses, {"obsolete", "archaic"})
-    entry["faded"] = every_sense(senses, FADED)
+    # Internet slang from English (haten) must not own a form of a living word (hat) either.
+    entry["faded"] = every_sense(senses, FADED) or bool(senses) and all("Internet" in s.get("tags", []) for s in row["senses"])
     if cls == "noun":
         entry["gender"], entry["plural"] = gender_of(row), plurals_of(row)
     if cls == "verb":

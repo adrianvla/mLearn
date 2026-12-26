@@ -150,7 +150,7 @@ def verb_reasons(entry: dict, forms: dict, base_name: str | None, base_forms: di
         entry["base"] = base_name
         regular = verbs.from_base(prefix, separable, verbs.weak(entry["baseLemma"]))
     else:
-        regular = verbs.weak(entry["lemma"])
+        regular = verbs.without_base(entry["lemma"], prefix, separable)
     if not forms or verbs.same(forms, regular):
         return
     if base_name and base_forms and base_is_irregular and verbs.same(forms, verbs.from_base(prefix, separable, base_forms)):

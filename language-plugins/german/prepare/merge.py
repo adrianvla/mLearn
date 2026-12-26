@@ -7,7 +7,8 @@ import verbs
 from labels import unique
 
 INTERNAL = ("source", "label", "regionsBySense", "obsolete", "compound", "etymology", "partCandidates", "seqs",
-            "faded", "twin")
+            "faded", "origin", "numbers", "rank", "living", "translations")
+NOT_LIVING = {"obsolete", "archaic", "dated", "historical", "rare", "dialectal", "regional"}
 
 
 class Stats:
@@ -30,9 +31,15 @@ def noun_key(entry: dict) -> str:
     return ""
 
 
+def squeezed(text: str) -> str:
+    """bird cage, bird-cage and birdcage are one meaning."""
+    return re.sub(r"[\s-]", "", text.lower())
+
+
 def meaning_words(entry: dict) -> set[str]:
-    return {word for sense in entry.get("senses", []) for gloss in sense["glosses"]
-            for word in re.findall(r"[a-z]{3,}", gloss.lower())} - {"the", "and", "for", "with", "someone", "something"}
+    glosses = [gloss.lower() for sense in entry.get("senses", []) for gloss in sense["glosses"]]
+    return ({word for gloss in glosses for word in re.findall(r"[a-z]{3,}", gloss)}
+            - {"the", "and", "for", "with", "someone", "something"}) | {squeezed(gloss) for gloss in glosses}
 
 
 def closest(english: dict, german: list[dict]) -> dict:
@@ -77,6 +84,8 @@ def combine(german: dict | None, english: list[dict], stats: Stats) -> dict:
     if english_senses:
         base["senses"] = english_senses
     base["asks"] = unique([a for e in ([german] if german else []) + english for a in e.get("asks", [])])
+    base["origin"] = german.get("origin", "") if german else ""
+    base["numbers"] = sorted({str(e["etymology"]) for e in english if e.get("etymology")})
     base["seqs"] = ([("de", german["seq"])] if german else []) + [("en", e["seq"]) for e in english]
     if german:
         for e in english:
@@ -92,6 +101,9 @@ def combine(german: dict | None, english: list[dict], stats: Stats) -> dict:
 
 def compare(german: dict, english: dict, stats: Stats) -> None:
     """The German Wiktionary wins; a disagreement is counted and kept as an example."""
+    if len(german.get("gender", [])) > 1 and len(english.get("gender", [])) == 1 and english["gender"][0] in german["gender"]:
+        # The German rows name two genders in the order of the alphabet, the English one the usual gender.
+        german["gender"] = english["gender"] + [g for g in german["gender"] if g not in english["gender"]]
     if german.get("gender") and english.get("gender"):
         stats.counts["genderCompared"] += 1
         if set(german["gender"]) != set(english["gender"]):
@@ -143,25 +155,53 @@ def first_meaning(entry: dict) -> str:
     return ""
 
 
-def by_origin(base_name: str, group: list[dict]) -> dict[str, dict]:
-    """Rows a dictionary lists apart, told apart by their first meaning. A row with the meaning of another one
-    joins that one, a row without a meaning joins the first."""
-    marked = {}
-    for entry in group:
-        if mark := first_meaning(entry):
-            if mark in marked:
-                absorb(marked[mark], entry)
-            else:
-                marked[mark] = entry
-    first = next(iter(marked.values()), group[0])
-    for entry in group:
-        if entry is not first and not first_meaning(entry):
-            absorb(first, entry)
-    if len(marked) < 2:
-        return {base_name: first}
-    for rank, entry in enumerate(marked.values()):
-        entry["twin"] = rank
-    return {f"{base_name}/={mark}": entry for mark, entry in marked.items()}
+def is_living(entry: dict) -> bool:
+    """At least one meaning that is used today and everywhere."""
+    return any(not NOT_LIVING & set(s.get("tags", [])) and not s.get("region") for s in entry.get("senses", []))
+
+
+def another_word(a: dict, b: dict) -> bool:
+    """Two rows are two words only if German Wiktionary gives each its own etymology, or English Wiktionary has
+    them in different etymology sections. Two meanings or two tables of one word are not enough."""
+    ours, theirs = a.get("origin", ""), b.get("origin", "")
+    if ours and theirs and not ours.startswith(theirs) and not theirs.startswith(ours):
+        return True
+    return bool(a.get("numbers") and b.get("numbers") and not set(a["numbers"]) & set(b["numbers"]))
+
+
+def same_meaning(a: dict, b: dict) -> bool:
+    """birdcage and bird cage, nod and nod off."""
+    ours, theirs = first_meaning(a).lower(), first_meaning(b).lower()
+    if not ours or not theirs:
+        return False
+    return squeezed(ours) == squeezed(theirs) or ours.startswith(theirs + " ") or theirs.startswith(ours + " ")
+
+
+def heads(entry: dict) -> set[str]:
+    pieces = [piece for sense in entry.get("senses", []) for gloss in sense["glosses"]
+              for piece in re.split(r"[;,]", re.sub(r"\([^)]*\)|\[[^\]]*\]", "", gloss.lower()))]
+    return {squeezed(re.sub(r"^(?:an?|the|to) (?=\S)", "", piece.strip())) for piece in pieces} - {""}
+
+
+def means_the_same(variant: dict, usual: dict) -> bool:
+    """Photographie and Fotografie, but not bummeln (slack) and baumeln (hang slack), nor Münze (coin; mint, the
+    building) and Minze (mint)."""
+    return bool(heads({"senses": variant.get("senses", [])[:1]}) & heads(usual))
+
+
+def words_of(group: list[dict], stats: Stats) -> list[dict]:
+    """The words behind the rows of one name. Rows of one word join; a second word that is not living is dropped."""
+    words = []
+    for entry in sorted(group, key=lambda e: not is_living(e)):
+        same = next((w for w in words if same_meaning(w, entry)), None) or next(
+            (w for w in words if not another_word(w, entry)), None)
+        if same:
+            absorb(same, entry)
+        elif not words or is_living(entry):
+            words.append(entry)
+        else:
+            stats.counts["secondWordsNotLiving"] += 1
+    return words
 
 
 def absorb(target: dict, other: dict) -> None:
@@ -173,26 +213,50 @@ def absorb(target: dict, other: dict) -> None:
     target["seqs"] = target["seqs"] + other["seqs"]
     target["asks"] = unique(target.get("asks", []) + other.get("asks", []))
     target["partCandidates"] = target.get("partCandidates", []) + other.get("partCandidates", [])
-    for field in ("ipa", "gender", "plural", "auxiliary"):
+    target["numbers"] = sorted(set(target.get("numbers", [])) | set(other.get("numbers", [])))
+    target["origin"] = target.get("origin") or other.get("origin", "")
+    target["translations"] = target.get("translations", 0) + other.get("translations", 0)
+    for field in ("ipa", "gender", "auxiliary"):
         if not target.get(field) and other.get(field):
             target[field] = other[field]
+    if other.get("plural"):
+        target["plural"] = list(dict.fromkeys(target.get("plural", []) + other["plural"]))
 
 
-def named(entries: list[dict]) -> dict[str, dict]:
+def free_gender(entry: dict, entries: list[dict]) -> None:
+    """der or das Bauer (cage) is named by the gender that the usual word, der Bauer, does not have."""
+    genders = entry.get("gender", [])
+    taken = {e["gender"][0] for e in entries
+             if len(e.get("gender", [])) == 1 and e.get("translations", 0) >= entry.get("translations", 0)}
+    if len(genders) > 1 and genders[0] in taken and (free := [g for g in genders if g not in taken]):
+        entry["gender"] = free + [g for g in genders if g not in free]
+
+
+def named(entries: list[dict], stats: Stats) -> dict[str, dict]:
     """Names for the words of one spelling and class; still-equal nouns get their plural, the
     rest their first meaning."""
+    for rank, entry in enumerate(entries):
+        entry["rank"] = rank
+        free_gender(entry, entries)
     by_name = defaultdict(list)
     for entry in entries:
         by_name[name(entry)].append(entry)
     out = {}
-    for base_name, group in by_name.items():
-        if len(group) > 1 and group[0]["class"] == "noun":
+    for base_name, rows in by_name.items():
+        group = words_of(rows, stats) if len(rows) > 1 else rows
+        if len(group) == 1:
+            out[base_name] = group[0]
+            continue
+        if group[0]["class"] == "noun":
             plurals = [tuple(e.get("plural", [])) for e in group]
             if len(set(plurals)) == len(plurals) and all(plurals):
                 for entry in group:
                     out[f"{base_name}/{entry['plural'][0]}"] = entry
                 continue
-        out.update(by_origin(base_name, group))
+        for entry in group:
+            out[f"{base_name}/={first_meaning(entry)}"] = entry
+    for entry in out.values():
+        entry["living"] = is_living(entry)
     return out
 
 
@@ -227,7 +291,7 @@ def list_rows(db, query):
 
 def group(db, key, rows, owned, verb_lemmas, stats):
     lemma, cls = key
-    if key in owned:
+    if key in owned or cls in ("pronoun", "determiner") and (lemma.lower(), cls) in owned:
         stats.counts["replacedBySmallWords"] += len(rows)
         return
     german = [e for src, e in rows if src == "de"]
@@ -245,5 +309,5 @@ def group(db, key, rows, owned, verb_lemmas, stats):
             participles = [s for (s,) in db.execute(
                 "SELECT spelling FROM sform WHERE src=? AND seq=? AND code='pp'", entry["seqs"][0])]
             verb_mark(entry, verb_lemmas, participles)
-    for entry_name, entry in sorted(named(entries).items()):
+    for entry_name, entry in sorted(named(entries, stats).items()):
         yield entry_name, entry

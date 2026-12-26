@@ -7,7 +7,7 @@ from fold import fold, opened
 SAMPLE_WORDS = ("umfahren", "See", "Bank", "Handschuh", "Zeitung", "gehen", "aufstehen", "helfen", "warten", "dass",
                 "daß", "Velo", "Jänner", "parkieren", "Gift", "bekommen", "Chef", "sie", "ihr", "der", "zum", "Masse",
                 "Maße", "im", "zwei", "es", "viele", "alle", "einige", "mehrere", "beide", "erste", "Gericht", "Kater",
-                "Messe", "Tenor", "Lache", "wußte", "reissen")
+                "Messe", "Tenor", "Lache", "wußte", "reissen", "anstrengen", "strengt", "nachahmen", "ahmt")
 BRIEF_EXPRESSIONS = (("Entscheidung", "eine Entscheidung treffen"), ("warten", "auf"), ("freuen", "auf"),
                      ("freuen", "über"), ("desto", "je"))
 # Read at https://www.dwds.de/wb/<word> on 25 December 2026.
@@ -55,24 +55,40 @@ DEFAULTS = [
     "Their use as pronouns has no entry of its own.",
     "An ordinal is a numeral with the basic form *erste*, as in German Wiktionary; the treebank writes *erst*.",
     "Verbs written in two words (*Recht haben*) are no verb entries.",
+    "A base verb the sources give without a table (*ahmen, dachen*) takes its finite forms from the table of its "
+    "separable verb (*nachahmen, abdachen*). Where neither has a table (*ansamen*), and for an old spelling whose usual "
+    "word is regular (*theilen*), it gets the regular forms.",
+    "A verb marked separable that also stands without a prefix (*machinieren*) gets no lines for a first piece, unless "
+    "its participle has *ge* inside (*upgeloadet*).",
     "A word whose meanings are all archaic, obsolete or dated keeps only its basic form where a living word has the "
     "same form.",
+    "Rows of one spelling, class and mark are two words only with two etymologies in German Wiktionary or in two "
+    "etymology sections of English Wiktionary, and only if the second has a meaning that is not obsolete, historical, "
+    "rare or regional. A second word without one is left out (*Auto*, order).",
+    "Words of one spelling and class divide its count by their gender in `gsd-train` (from 5 cases on) and by the "
+    "subtitle count of their plurals (*Mütter*, *Muttern*), and by the number of translations German Wiktionary has for "
+    "them. Five are set first by hand: *das Mal* (time), *das Plastik, das Pony, das Center, der Single*.",
+    "The forms of a variant spelling carry the id of the usual word (*reisst* is `reißen/verb`). The variant keeps its "
+    "entry with `variantOf`. A variant with a meaning of its own (*bummeln*, listed as an old form of *baumeln*) stays "
+    "a word.",
 ]
 CONTRACT_CHANGES = [
-    "In `README.md`, \"An entry\": add the class `abbreviation` and the field `contracts` of a contraction, a list of "
-    "readings, each a list of `{\"text\", \"id\", \"codes\"}`.",
+    "In `README.md`, \"An entry\": each alternative in `contracts` is a list of `{\"text\", \"id\", \"codes\"}`, not of ids.",
+    "In `README.md`, \"A line of form/\": the line of a variant spelling has the id of the usual word.",
 ]
 WEAKNESSES = [
     "*Messe* is one word: German Wiktionary has one row for it and tells the origins apart only inside its text.",
     "*haten* (to hate, from English) stays a verb: English Wiktionary gives it a meaning and a full table.",
-    "Words of one spelling, gender and use (*Gericht*, *Bank*, *See*) share their count evenly or in the order of the "
-    "dictionary; no source counts them apart.",
+    "Words of one spelling, gender and plural (*Gericht*, *Kater*) share their count by the number of their "
+    "translations, which is only a rough sign of use.",
     "The treebank is news, reviews and wiki. Where it knows a form, its shares also decide for spoken German.",
     "First names and English words of the subtitles (*John*, *Mr.*, *the*) have no form line. Some abbreviations and "
     "names have a line but no meaning.",
     "The false friends are found by rule and not checked by hand one by one.",
-    "Separable verbs whose base is no verb of the dictionary (*anstrengen, nachahmen, einwilligen*) have no entry in "
-    "`joins/`, and their finite form alone (*strengt ... an*) has no form line. The reader cannot join these two pieces.",
+    "*ansamen* and the old spelling *mittheilen* are not found in two pieces. The obsolete base *samen* leaves *samt* and "
+    "*samte* to living words.",
+    "*radfahren* and *probefahren* have the base *fahren*, but no entry in `joins/`, because the data writes their "
+    "first part with a capital (*fährt Rad*).",
     "Short words that the sources only explain as a shortening and give without a table (*Sani, Defi*) are missing, and "
     "so is *euere*.",
     "The mistakes on `gsd-dev` were read while the weights were changed, so its numbers are not those of an unseen text.",
@@ -182,6 +198,10 @@ def write(path, lexicon_path, data: dict) -> None:
                 ("Ending", "Nouns", "Gender", "Share", "Rule", "With plural", "Plural (off, on)", "Share", "Rule"))
     md += ["", "## Counts of the build", ""]
     md += table(sorted(dict(counts).items()) + sorted((f"staged rows {k}", v["lines"]) for k, v in data["staged"].items()), ("What", "Count"))
+    alone = summary["withoutBase"]
+    md += ["", "## Separable verbs without a base verb", "",
+           f"{len(alone)} verbs. Their finite forms and imperatives without the prefix have a line of the verb itself, with "
+           "codes that end in `-`.", "", ", ".join(name.split("/")[0] for name in alone)]
     md += ["", "## False friends found in the data", ""]
     md += table([(f["id"], f["word"], f["means"], f["other"]) for f in summary["falseFriends"]],
                 ("Entry", "Looks like", "which means", "the meaning of"))

@@ -10,6 +10,8 @@ EVIDENCE = 10.0
 PRIOR = 0.5
 CAPITAL_PRIOR = 0.01
 UNSEEN_CAPITAL_PRIOR = 0.25
+MIN_GENDERS = 5
+NOT_LIVING, NO_MEANING = 0.02, 0.1
 
 
 def treebank_counts(paths) -> Counter:
@@ -62,6 +64,49 @@ def count_sentence(sentence, counts: Counter) -> None:
                 counts[(spelling, lemma, cls, "")] += 1
 
 
+def gender_counts(path) -> Counter:
+    """(noun in lower case, der, die or das) -> how often the treebank uses it with that gender."""
+    articles = {"Gender=Masc": "der", "Gender=Fem": "die", "Gender=Neut": "das"}
+    counts = Counter()
+    with open(path, encoding="utf-8") as stream:
+        for line in stream:
+            columns = line.split("\t")
+            if len(columns) > 5 and columns[3] == "NOUN":
+                for feature in columns[5].split("|"):
+                    if feature in articles:
+                        counts[(columns[2].lower(), articles[feature])] += 1
+    return counts
+
+
+def usage(entries: list[tuple[str, dict]], genders: Counter, plural_count) -> dict[str, float]:
+    """How usual each word of one spelling and class is beside the others. Nouns: the gender in the treebank and
+    the count of their plurals where they differ. All: into how many languages German Wiktionary translates them,
+    which grows with how usual a word is. A word whose meanings are all old, rare or regional gets almost nothing."""
+    out = {}
+    lemma = entries[0][1]["lemma"].lower()
+    seen = {name: genders[(lemma, entry["gender"][0])] if entry.get("gender") else 0 for name, entry in entries}
+    total = sum(genders[(lemma, article)] for article in ("der", "die", "das"))
+    kinds = {tuple(entry.get("gender", [])[:1]) for _, entry in entries}
+    plurals = {name: tuple(entry.get("plural", [])) for name, entry in entries}
+    # A plural that looks like the singular (die Reiter) cannot be counted on its own.
+    told_apart = len(set(plurals.values())) > 1 and all(
+        p and lemma not in [plural.lower() for plural in p] for p in plurals.values())
+    for name, entry in entries:
+        value = (1.0 + entry.get("translations", 0)) / (1 + 0.01 * entry.get("rank", 0))
+        if entry["class"] == "noun":
+            by_gender = len(kinds) > 1 and total >= MIN_GENDERS
+            if by_gender:
+                value *= (seen[name] + 1) / (total + 3)
+            if told_apart:
+                value *= 1 + sum(plural_count(plural) for plural in plurals[name])
+            elif len(kinds) > 1 and not by_gender:
+                value *= value
+        if not entry.get("living", True):
+            value *= NOT_LIVING if entry.get("senses") else NO_MEANING
+        out[name] = value
+    return out
+
+
 def subtitle_counts(path):
     """(word, count) of the subtitle list, which is written in lower case."""
     with open(path, encoding="utf-8") as stream:
@@ -101,16 +146,22 @@ def shares(lines: list[dict], treebank: Counter, spelled: dict, words: Counter) 
     Ihr and ihr are told apart by how the treebank writes them inside a sentence; nouns are always written with
     a capital and are matched in lower case. Where the treebank knows the word in small letters, a capital gets
     only what the treebank shows. A count whose class no line has (erste is an adjective there and a numeral
-    here) goes to the lines of its lemma."""
+    here) goes to the lines of its lemma. Words of one spelling and class (der and das Mensch), which the
+    treebank does not tell apart, are measured by their `usage`: the usual one keeps the score of the word, so that
+    a third word does not overtake it, and the others get their part of it."""
     known_small = "=" + lines[0]["low"] in spelled
     exact = [(line["lemma"].lower(), SAME_CLASS.get(line["cls"], line["cls"])) for line in lines]
+    # The treebank gives a variant spelling (ok) its own basic form or that of the usual word (okay).
+    variants = [(line["variant"].lower(), cls) if line.get("variant") else None for line, (_, cls) in zip(lines, exact)]
     seen = []
     for line, (lemma, cls) in zip(lines, exact):
         written = line["low"] if cls == "noun" else "=" + line["spelling"]
         seen.append(float(treebank.get((written, lemma, cls, line["number"]), 0)))
+        if variants[len(seen) - 1]:
+            seen[-1] += treebank.get((written, *variants[len(seen) - 1], ""), 0)
     for written in dict.fromkeys(line["spelling"] for line in lines):
         for (lemma, cls), count in spelled.get("=" + written, {}).items():
-            if (lemma, cls) in exact:
+            if (lemma, cls) in exact or (lemma, cls) in variants:
                 continue
             takers = [i for i, line in enumerate(lines) if line["spelling"] == written and same_lemma(exact[i][0], lemma)]
             for i in takers:
@@ -120,6 +171,15 @@ def shares(lines: list[dict], treebank: Counter, spelled: dict, words: Counter) 
         prior = PRIOR
         if line["spelling"] != line["low"]:
             prior = CAPITAL_PRIOR if known_small else UNSEEN_CAPITAL_PRIOR
-        scores.append(EVIDENCE * count + prior * line["prior"] * (1 + math.log2(1 + words[word])))
+        # A rare spelling (Au for Aue) is not as usual as its word.
+        known = 0 if line.get("variant") else words[word]
+        scores.append(EVIDENCE * count + prior * line["prior"] * (1 + math.log2(1 + known)))
+    usual = defaultdict(float)
+    for line in lines:
+        word = (line["lemma"], line["cls"], line["spelling"])
+        usual[word] = max(usual[word], line.get("usage", 0))
+    for i, line in enumerate(lines):
+        if most := usual[(line["lemma"], line["cls"], line["spelling"])]:
+            scores[i] *= line.get("usage", 0) / most
     total = sum(scores)
     return [score / total for score in scores]

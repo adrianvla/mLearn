@@ -64,7 +64,7 @@ def form_lines(german_rows, english_rows=(), subtitles="", treebank=""):
             build.weigh()
         out = {}
         for key, name, spelling, codes in build.query(
-                "SELECT key, name, spelling, codes FROM wline ORDER BY key, weight DESC, name, spelling"):
+                "SELECT key, name, spelling, codes FROM wline ORDER BY key, weight DESC, apart, name, spelling"):
             out.setdefault(key, []).append((name, spelling, codes))
         build.db.close()
         return out
@@ -78,7 +78,8 @@ def labelled(*words):
 
 class Names(unittest.TestCase):
     def test_words_of_another_origin_get_their_first_meaning_and_the_same_meaning_stays_one_word(self):
-        court, dish = noun("Gericht", "neuter", "Gerichte", "court"), noun("Gericht", "neuter", "Gerichte", "dish")
+        court = noun("Gericht", "neuter", "Gerichte", "court", {"etymology_texts": ["zu gerecht"]})
+        dish = noun("Gericht", "neuter", "Gerichte", "dish", {"etymology_texts": ["zu richten"]})
         english = [{"word": "Gericht", "pos": "noun", "lang_code": "de", "senses": [{"glosses": [gloss]}],
                     "head_templates": [{"expansion": "Gericht n (genitive Gerichts)"}]}
                    for gloss in ("dish (a type of prepared food)", "court (of justice)")]
@@ -88,9 +89,31 @@ class Names(unittest.TestCase):
         hunt = noun("Hexenjagd", "feminine", "Hexenjagden", "witch-hunt")
         self.assertEqual(list(built([hunt, dict(hunt)])[0]), ["Hexenjagd/noun/die"])
 
+    def test_two_tables_or_meanings_of_one_etymology_are_one_word(self):
+        origin = {"etymology_texts": ["althochdeutsch doh"]}
+        same = [noun("Ding", "neuter", "Dinge", meaning, extra) for meaning, extra in
+                (("thing", origin), ("matter", origin), ("object", {}))]
+        entries, _ = built(same)
+        self.assertEqual(list(entries), ["Ding/noun/das"])
+        self.assertEqual([s["glosses"] for s in entries["Ding/noun/das"]["senses"]], [["thing"], ["matter"], ["object"]])
+
+    def test_a_second_word_that_is_not_living_is_no_reason_to_split(self):
+        car = noun("Auto", "neuter", "Autos", "car", {"etymology_texts": ["kurz für Automobil"]})
+        order = noun("Auto", "neuter", "Autos", "order", {
+            "etymology_texts": ["spanisch auto"], "senses": [{"glosses": ["x"], "sense_index": "1", "tags": ["historical"]}]})
+        entries, _ = built([car, order])
+        self.assertEqual({name: entry["senses"][0]["glosses"] for name, entry in entries.items()}, {"Auto/noun/das": ["car"]})
+
+    def test_one_meaning_in_two_spellings_is_one_word_named_by_the_free_gender(self):
+        farmer = noun("Bauer", "masculine", "Bauern", "farmer", {"etymology_texts": ["zu Bur"]})
+        cage = noun("Bauer", "masculine", "Bauer", "bird cage", {"tags": ["masculine", "neuter"], "etymology_texts": ["zu Wohnung"]})
+        english = {"word": "Bauer", "pos": "noun", "lang_code": "de", "senses": [{"glosses": ["birdcage"]}], "etymology_number": 2,
+                   "head_templates": [{"expansion": "Bauer n or m (strong)"}], "forms": [{"form": "Bauer", "tags": ["plural"]}]}
+        self.assertEqual(sorted(built([farmer, cage], [english])[0]), ["Bauer/noun/das", "Bauer/noun/der"])
+
     def test_a_meaning_without_plural_goes_to_the_row_without_plural(self):
-        voice = noun("Tenor", "masculine", "Tenöre", "tenor")
-        gist = noun("Tenor", "masculine", "—", extra={"translations": []})
+        voice = noun("Tenor", "masculine", "Tenöre", "tenor", {"etymology_texts": ["italienisch tenore"]})
+        gist = noun("Tenor", "masculine", "—", extra={"translations": [], "etymology_texts": ["lateinisch tenor"]})
         english = [{"word": "Tenor", "pos": "noun", "lang_code": "de", "senses": [{"glosses": [gloss]}], "forms": forms,
                     "head_templates": [{"expansion": "Tenor m (strong)"}]}
                    for gloss, forms in (("tenor", [{"form": "Tenöre", "tags": ["plural"]}]), ("the general content; tenor", []))]
@@ -99,7 +122,8 @@ class Names(unittest.TestCase):
 
     def test_two_words_of_one_spelling_are_told_apart_by_gender_then_plural(self):
         entries, _ = built([noun("See", "masculine", "Seen", "lake"), noun("See", "feminine", "Seen", "sea"),
-                            noun("Bank", "feminine", "Bänke", "bench"), noun("Bank", "feminine", "Banken", "bank")])
+                            noun("Bank", "feminine", "Bänke", "bench", {"etymology_texts": ["althochdeutsch bank"]}),
+                            noun("Bank", "feminine", "Banken", "bank", {"etymology_texts": ["italienisch banco"]})])
         self.assertEqual(sorted(entries), ["Bank/noun/die/Banken", "Bank/noun/die/Bänke", "See/noun/der", "See/noun/die"])
 
     def test_separable_and_inseparable_verb_keep_their_mark(self):
@@ -193,6 +217,14 @@ class VerbForms(unittest.TestCase):
                             "kommen/verb", come, True)
         self.assertEqual(get["formsFrom"], "kommen/verb")
 
+    def test_a_verb_without_a_base_stores_only_what_its_rest_does_not_give(self):
+        forms = {"ti3s": ["strengte"], "pp": ["angestrengt"], "pi2s": ["strengst"], "pi3s": ["strengt"]}
+        strain = {"lemma": "anstrengen", "prefix": "an", "separable": True}
+        derive.verb_reasons(strain, forms, None, None, False)
+        self.assertEqual(set(strain), {"lemma", "prefix", "separable"})
+        derive.verb_reasons(strain, {**forms, "ti3s": ["strang"]}, None, None, False)
+        self.assertEqual((strain["past"], "participle" in strain), (["strang"], False))
+
     def test_mixed_and_modal_verbs_store_their_forms(self):
         think = {"lemma": "denken"}
         derive.verb_reasons(think, {"ti3s": ["dachte"], "pp": ["gedacht"], "pi3s": ["denkt"]}, None, None, False)
@@ -260,6 +292,89 @@ class Weights(unittest.TestCase):
 
 
 class Lines(unittest.TestCase):
+    def test_a_variant_spelling_leads_to_the_usual_word_unless_it_means_something_else(self):
+        now = ["third-person", "singular", "present", "active", "indicative"]
+        swiss = {"word": "reissen", "pos": "verb", "lang_code": "de", "senses": [
+            {"glosses": ["Switzerland and Liechtenstein standard spelling of reißen"], "alt_of": [{"word": "reißen"}]}],
+                 "forms": [{"form": "reisst", "tags": now}, {"form": "reissen", "tags": ["infinitive"]}]}
+        stroll = {"word": "bummeln", "pos": "verb", "lang_code": "de", "senses": [
+            {"glosses": ["to slack, to stroll"]}, {"glosses": ["obsolete form of baumeln"], "alt_of": [{"word": "baumeln"}]}]}
+        dangle = {"word": "baumeln", "pos": "verb", "lang_code": "de", "senses": [{"glosses": ["to dangle, to hang slack"]}]}
+        found = form_lines([verb("reißen", [("reißt", now)])], [swiss, stroll, dangle])
+        self.assertEqual({(name, spelling) for name, spelling, _ in found["reisst"]}, {("reißen/verb", "reißt"), ("reißen/verb", "reisst")})
+        self.assertEqual([name for name, *_ in found["bummeln"]], ["bummeln/verb"])
+
+    def test_a_variant_is_not_added_beside_a_word_with_meanings_of_its_own(self):
+        create = verb("schaffen", [], translations=[{"word": "create", "lang_code": "en", "sense_index": "1"}], etymology_texts=["eins"])
+        manage = verb("schaffen", [], translations=[{"word": "manage", "lang_code": "en", "sense_index": "1"}], etymology_texts=["zwei"])
+        scoop = {"word": "schöpfen", "pos": "verb", "lang_code": "de", "senses": [
+            {"glosses": ["to scoop up"]}, {"glosses": ["obsolete form of schaffen"], "alt_of": [{"word": "schaffen"}]}]}
+        found = form_lines([create, manage], [scoop])
+        self.assertEqual({name for name, *_ in found["schaffen"]}, {"schaffen/verb/=create", "schaffen/verb/=manage"})
+        self.assertEqual({name for name, *_ in found["schöpfen"]}, {"schöpfen/verb"})
+
+    def test_the_word_with_more_translations_stands_first(self):
+        def maker(meaning, count):
+            return noun("Schöpfer", "masculine", "Schöpfer", meaning, {"etymology_texts": [meaning], "translations": [
+                {"word": meaning, "lang_code": "en", "sense_index": "1"}] + [{"word": "x", "lang_code": "fr"}] * count})
+        found = form_lines([maker("ladle", 3), maker("creator", 30)], subtitles="schöpfer 1000\n")
+        self.assertEqual([name for name, *_ in found["schöpfer"]], ["Schöpfer/noun/der/=creator", "Schöpfer/noun/der/=ladle"])
+
+    def test_a_variant_counts_under_its_own_basic_form_and_does_not_borrow_that_of_the_usual_word(self):
+        counts = Counter({("=ok", "ok", "adjective", ""): 3, ("ok", "ok", "adjective", ""): 3})
+        lines = [{"low": "ok", "spelling": "ok", "lemma": "okay", "variant": "ok", "cls": "adjective", "number": "", "prior": 1},
+                 {"low": "ok", "spelling": "OK", "lemma": "OK", "cls": "abbreviation", "number": "", "prior": 1}]
+        usual, short = weights.shares(lines, counts, weights.by_spelling(counts), weights.by_word(counts))
+        self.assertGreater(usual, short)
+        lines = [{"low": "au", "spelling": "Au", "lemma": "Aue", "variant": "Au", "cls": "noun", "number": "", "prior": 1},
+                 {"low": "au", "spelling": "au", "lemma": "au", "cls": "interjection", "number": "", "prior": 1}]
+        meadow, ouch = weights.shares(lines, Counter(), {}, Counter({("aue", "noun"): 9}))
+        self.assertGreater(ouch, meadow)
+
+    def test_a_later_meaning_does_not_make_a_word_a_variant(self):
+        coin = {"senses": [{"glosses": ["a coin"]}, {"glosses": ["mint (building)"]}]}
+        mint, photo = {"senses": [{"glosses": ["mint (plant)"]}]}, {"senses": [{"glosses": ["photography; photo"]}]}
+        self.assertFalse(merge.means_the_same(coin, mint))
+        self.assertTrue(merge.means_the_same({"senses": [{"glosses": ["photography"]}]}, photo))
+
+    def test_the_basic_form_of_a_noun_wins_a_tie_with_a_noun_but_not_with_an_interjection(self):
+        rare = noun("Kek", "masculine", "Keks")
+        sorry = {"word": "Entschuldigung", "pos": "intj", "lang_code": "de", "senses": [{"glosses": ["x"]}]}
+        found = form_lines([rare, noun("Keks", "masculine", "Kekse"), noun("Entschuldigung", "feminine", "Entschuldigungen"), sorry],
+                           subtitles="keks 1000\nentschuldigung 1000\n")
+        self.assertEqual(found["keks"][0][0], "Keks/noun/der")
+        self.assertEqual(found["entschuldigung"][0][0], "Entschuldigung/interjection")
+
+    def test_a_plural_like_the_singular_is_not_counted_against_the_word(self):
+        rider = {"lemma": "Reiter", "class": "noun", "gender": ["der"], "plural": ["Reiter"], "translations": 40}
+        sieve = {"lemma": "Reiter", "class": "noun", "gender": ["die"], "plural": ["Reitern"], "translations": 1}
+        usage = weights.usage([("der", rider), ("die", sieve)], Counter(), lambda word: 500)
+        self.assertGreater(usage["der"], usage["die"])
+
+    def test_two_words_of_one_spelling_do_not_lose_the_form_to_a_third(self):
+        def line(name, cls, usage):
+            return {"low": "x", "spelling": "x", "lemma": "x", "cls": cls, "number": "", "prior": 1, "usage": usage}
+        sep, insep, adjective = weights.shares([line("sep", "verb", 5), line("insep", "verb", 4), line("a", "adjective", 0)],
+                                               Counter(), {}, Counter())
+        self.assertAlmostEqual(sep, adjective)
+        self.assertAlmostEqual(insep / sep, 0.8)
+
+    def test_a_capital_pronoun_is_the_same_word(self):
+        polite = {"word": "Du", "pos": "pron", "lang_code": "de", "forms": [{"form": "dich", "tags": ["accusative"]}],
+                  "senses": [{"glosses": ["you"]}]}
+        found = form_lines([], [polite], "dich 100\ndu 100\n")
+        self.assertEqual({name for key in ("du", "dich") for name, *_ in found[key]}, {"du/pronoun"})
+
+    def test_the_usual_gender_and_plural_stand_first(self):
+        def treebank(form, gender):
+            return labelled((form, form, "NOUN")).replace("\tNOUN\t_\t_", f"\tNOUN\t_\tGender={gender}") * 6
+        rows = [noun("Mensch", "neuter", "Menscher", "woman"), noun("Mensch", "masculine", "Menschen", "human"),
+                noun("Mutter", "feminine", "Muttern", "nut", {"etymology_texts": ["Metapher"]}),
+                noun("Mutter", "feminine", "Mütter", "mother", {"etymology_texts": ["althochdeutsch muoter"]})]
+        found = form_lines(rows, subtitles="mensch 900\nmutter 900\nmütter 1000\nmuttern 40\n", treebank=treebank("Mensch", "Masc"))
+        self.assertEqual([name for name, *_ in found["mensch"]], ["Mensch/noun/der", "Mensch/noun/das"])
+        self.assertEqual([name for name, *_ in found["mutter"]], ["Mutter/noun/die/Mütter", "Mutter/noun/die/Muttern"])
+
     def test_a_capital_does_not_take_the_count_of_the_common_word(self):
         two = {"word": "zwei", "pos": "num", "lang_code": "de", "senses": [{"glosses": ["x"]}]}
         declined = {"word": "zweien", "pos": "num", "lang_code": "de", "tags": ["form-of"],
@@ -286,6 +401,84 @@ class Lines(unittest.TestCase):
         self.assertEqual(found["umfährt"], [("umfahren/verb/sep", "umfährt", "pi3s+")])
         self.assertEqual(form_lines([verb("Recht haben", [("habe Recht", main)])]).get("habe"), None)
 
+    def two_pieces(self, lemma, prefix, finite, imperative):
+        main = ["separable", "present", "active", "singular"]
+        return verb(lemma, [(f"{finite} {prefix}", main + ["third-person", "indicative", "main-clause"]),
+                            (prefix + finite, main + ["third-person", "indicative", "subordinate-clause"]),
+                            (f"{imperative} {prefix}!", main + ["second-person", "imperative"])], tags=["separable"])
+
+    def test_a_separable_verb_without_a_base_verb_has_lines_for_its_first_piece(self):
+        found = form_lines([self.two_pieces("anstrengen", "an", "strengt", "streng")])
+        self.assertEqual(found["strengt"], [("anstrengen/verb/sep", "strengt", "pi3s-")])
+        self.assertEqual(found["streng"], [("anstrengen/verb/sep", "streng", "imp-s-")])
+        self.assertEqual(found["anstrengt"], [("anstrengen/verb/sep", "anstrengt", "pi3s+")])
+
+    def test_the_first_piece_is_read_off_the_joined_form_where_only_that_is_given(self):
+        row = verb("aufschlauen", [("aufschlaut", ["separable", "present", "active", "singular", "third-person", "indicative",
+                                                   "subordinate-clause"])], tags=["separable"])
+        self.assertEqual(form_lines([row])["schlaut"], [("aufschlauen/verb/sep", "schlaut", "pi3s-")])
+
+    def test_a_base_verb_without_a_table_takes_its_forms_from_its_separable_verb(self):
+        found = form_lines([verb("ahmen", []), self.two_pieces("nachahmen", "nach", "ahmt", "ahm")])
+        self.assertEqual(found["ahmt"], [("ahmen/verb", "ahmt", "pi3s")])
+        self.assertEqual(found["ahm"], [("ahmen/verb", "ahm", "imp-s")])
+
+    def old_spelling(self, word, target):
+        return {"word": word, "pos": "verb", "lang_code": "de", "tags": ["alt-of", "obsolete"], "senses": [{"alt_of": [{"word": target}]}]}
+
+    def test_an_old_spelling_without_a_table_is_regular_only_when_its_usual_word_is(self):
+        past = ["third-person", "singular", "past", "active", "indicative"]
+        rows = [verb("telefonieren", [("telefonierte", past)]), self.old_spelling("telephonieren", "telefonieren"),
+                verb("antelephonieren", [], tags=["separable"]),
+                verb("gehen", [("ging", past)]), self.old_spelling("gehn", "gehen"), verb("angehn", [], tags=["separable"])]
+        found = form_lines(rows)
+        self.assertEqual(found["telephoniert"], [("telefonieren/verb", "telephoniert", "imp-p pi3s pi2p")])
+        self.assertIn("telephonierte", found)
+        self.assertNotIn("gehte", found)
+
+    def test_a_base_without_any_table_is_regular(self):
+        found = form_lines([verb("samen", []), verb("ansamen", [], tags=["separable"])])
+        self.assertEqual(found["samte"][0][0], "samen/verb")
+
+    def test_joined_forms_without_a_mark_of_the_source_give_the_first_piece_too(self):
+        past, now = ["third-person", "singular", "past", "active", "indicative"], ["third-person", "singular", "present", "active"]
+        found = form_lines([verb("teilen", [("teilte", past)]), self.old_spelling("theilen", "teilen"),
+                            verb("mittheilen", [("mittheilt", now + ["indicative"])], tags=["separable"])])
+        self.assertIn("teilen/verb", {name for name, *_ in found["theilt"]})
+        self.assertIn("teilen/verb", {name for name, *_ in found["theilte"]})
+
+    def test_a_participle_with_ge_inside_shows_that_the_verb_is_separable(self):
+        upload = self.two_pieces("uploaden", "up", "loadet", "load")
+        upload["forms"].append({"form": "upgeloadet", "tags": ["participle", "perfect"]})
+        found = form_lines([verb("uploaden", []), upload])
+        self.assertEqual(found["loadet"], [("uploaden/verb/sep", "loadet", "pi3s-")])
+
+    def test_a_verb_that_also_stands_without_a_prefix_gets_no_first_piece(self):
+        right, wrong = verb("machinieren", []), self.two_pieces("machinieren", "ma", "chiniert", "chinier")
+        self.assertNotIn("chiniert", form_lines([right, wrong]))
+
+    def test_a_reflexive_verb_is_not_its_own_prefix(self):
+        row = verb("sputen", [("sich sputen", ["present", "third-person", "plural"])])
+        english = {**row, "senses": [{"glosses": ["to hurry"]}]}
+        self.assertEqual(list(built([row], [english])[0]), ["sputen/verb"])
+
+    def test_every_verb_without_a_base_that_shares_the_first_piece_has_its_line(self):
+        found = form_lines([self.two_pieces("abtörnen", "ab", "törnt", "törn"), self.two_pieces("antörnen", "an", "törnt", "törn")])
+        self.assertEqual({(name, codes) for name, _, codes in found["törnt"]},
+                         {("abtörnen/verb/sep", "pi3s-"), ("antörnen/verb/sep", "pi3s-")})
+
+    def test_another_word_of_the_form_keeps_its_weight_and_stands_first(self):
+        word = {"word": "strengt", "pos": "adv", "lang_code": "de", "senses": [{"glosses": ["x"]}]}
+        rows, treebank = [self.two_pieces("anstrengen", "an", "strengt", "streng"), word], labelled(("strengt", "anstrengen", "VERB"))
+        found = form_lines(rows, subtitles="strengt 1000\n", treebank=treebank)
+        self.assertEqual([name for name, *_ in found["strengt"]], ["strengt/adverb", "anstrengen/verb/sep"])
+
+    def test_an_obsolete_base_verb_keeps_the_form_that_joins_lead_from(self):
+        base = verb("ahmen", [("ahmt", ["third-person", "singular", "present", "active", "indicative"])])
+        base["senses"][0]["tags"] = ["obsolete"]
+        found = form_lines([base, self.two_pieces("nachahmen", "nach", "ahmt", "ahm")])
+        self.assertEqual(found["ahmt"], [("ahmen/verb", "ahmt", "pi3s")])
+
     def test_small_words_have_their_basic_form_and_other_words_of_the_form_stand_behind(self):
         einig = {"word": "einig", "pos": "adj", "lang_code": "de", "senses": [{"glosses": ["x"]}],
                  "forms": [{"form": "einige", "tags": ["strong", "nominative", "singular", "feminine"]}]}
@@ -311,8 +504,17 @@ class Lines(unittest.TestCase):
         spoken = {"word": "es", "pos": "article", "lang_code": "de", "senses": [
             {"glosses": ["alternative form of das"], "alt_of": [{"word": "das"}]}]}
         found = form_lines([that], [old, spoken])
-        self.assertEqual({name for name, *_ in found["dass"]}, {"dass/conjunction", "daß/conjunction"})
+        self.assertEqual({(name, spelling) for name, spelling, _ in found["dass"]}, {("dass/conjunction", "dass"), ("dass/conjunction", "daß")})
         self.assertEqual({name for name, *_ in found["es"]}, {"es/pronoun"})
+
+    def test_the_region_of_a_word_without_a_translation_is_kept(self):
+        import lexicon
+        build = lexicon.Build.__new__(lexicon.Build)
+        build.entry_weight, build.false_friends = Counter(), {}
+        entry = build.finish({"lemma": "heuer", "class": "adverb", "regionsBySense": [["AT"], ["CH", "AT"]]}, "heuer/adverb")
+        self.assertEqual(entry["region"], ["AT", "CH"])
+        entry = build.finish({"lemma": "nun", "class": "adverb", "regionsBySense": [["AT"], []]}, "nun/adverb")
+        self.assertNotIn("region", entry)
 
     def test_a_false_friend_is_written_as_the_contract_says(self):
         import lexicon

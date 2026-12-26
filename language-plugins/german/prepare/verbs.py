@@ -60,6 +60,19 @@ def weak(lemma: str) -> dict[str, list[str]]:
     return {"ti3s": [s + e + "te"], "pp": [ge + s + e + "t"], "pi2s": [second], "pi3s": [s + e + "t"]}
 
 
+def weak_forms(lemma: str) -> list[tuple[str, str]]:
+    """Every finite form and imperative of the regular conjugation with its code."""
+    regular, first = weak(lemma), stem(lemma) + "e"
+    past, third = regular["ti3s"][0], regular["pi3s"][0]
+    out = [(first, "pi1s"), (regular["pi2s"][0], "pi2s"), (third, "pi3s"), (lemma, "pi1p"), (third, "pi2p"), (lemma, "pi3p"),
+           (first, "pk1s"), (first, "pk3s"), (lemma, "pk1p"), (lemma, "pk3p"),
+           (first, "imp-s"), (stem(lemma), "imp-s"), (third, "imp-p")]
+    for mood in "ik":
+        out += [(past + ending, f"t{mood}{person}")
+                for person, ending in (("1s", ""), ("2s", "st"), ("3s", ""), ("1p", "n"), ("2p", "t"), ("3p", "n"))]
+    return out
+
+
 def from_base(prefix: str, separable: bool, base_forms: dict[str, list[str]]) -> dict[str, list[str]]:
     """The forms of a prefixed verb as its base gives them."""
     out = {}
@@ -74,6 +87,13 @@ def from_base(prefix: str, separable: bool, base_forms: dict[str, list[str]]) ->
         else:
             out[code] = [prefix + f for f in forms]
     return out
+
+
+def without_base(lemma: str, prefix: str | None, separable: bool) -> dict[str, list[str]]:
+    """The regular forms of a verb whose base is no word: strengte and angestrengt of anstrengen."""
+    if prefix and separable:
+        return from_base(prefix, True, weak(lemma[len(prefix):]))
+    return weak(lemma)
 
 
 def same(a: dict[str, list[str]], b: dict[str, list[str]]) -> bool:

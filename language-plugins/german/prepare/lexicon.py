@@ -107,16 +107,20 @@ def lemma_of(name: str) -> str:
     return name.split("/")[0]
 
 
-def own_codes(codes: str, spelling: str, prefix: str) -> str:
+def own_codes(codes: str, spelling: str, prefix: str, has_base: bool) -> str:
     """The codes a one-word form of a separable verb may have: gehen alone is never ausgehen, `joins/` leads
-    there, and a finite form written together only stands at the end of a clause."""
+    there, and a finite form written together only stands at the end of a clause. Where the verb without its
+    prefix is no word (strengt of anstrengen), nothing else leads there: its codes end in `-`."""
     out = []
+    together = spelling.lower().startswith(prefix.lower())
     for code in codes.split():
         finite = code[:2] in ("pi", "pk", "ti", "tk")
-        if finite and not code.endswith("+") and spelling.lower().startswith(prefix.lower()):
+        if finite and not code.endswith("+") and together:
             code += "+"
         if code.startswith("imp-") or finite and not code.endswith("+"):
-            continue
+            if has_base or together:
+                continue
+            code += "-"
         if code not in out:
             out.append(code)
     return " ".join(out)
@@ -190,6 +194,8 @@ class Build:
                 db.execute(insert, (fold(lemma), name, lemma, code))
         self.contractions()
         self.variants()
+        self.first_pieces()
+        self.lead_variants()
         self.spoken_first_person()
         db.commit()
 
@@ -241,6 +247,7 @@ class Build:
         closed = {spelling for entry in smallwords.ENTRIES for spelling, _ in entry["forms"]}
         same_word = {s for s, t, *_ in rows if s != t and fold(s) == fold(t)}
         done = set()
+        explained = {(lemma, cls) for lemma, cls, data in self.query("SELECT lemma, cls, data FROM entry") if json.loads(data).get("senses")}
         for spelling, target, kind, regions, wanted_class in rows:
             if spelling.lower() == target.lower() or (spelling, target) in done or "/" in spelling:
                 continue
@@ -256,6 +263,9 @@ class Build:
                     variant_name = "/".join([spelling] + target_name.split("/")[1:])
                     if variant_name in entry_names:
                         self.mark_existing(variant_name, target_name, kind, regions)
+                        continue
+                    if (spelling, class_of(target_name)) in explained:
+                        self.counts["variantsWithAnotherMeaning"] += 1
                         continue
                     target_data = json.loads(db.execute("SELECT data FROM entry WHERE name=?", (target_name,)).fetchone()[0])
                     entry = {"lemma": spelling, "class": class_of(target_name), "variantOf": target_name,
@@ -275,15 +285,102 @@ class Build:
                 self.counts["variantForms" if found else "variantsWithoutTarget"] += 1
 
     def mark_existing(self, name: str, target: str, kind: str, regions: list[str]) -> None:
-        data = json.loads(self.db.execute("SELECT data FROM entry WHERE name=?", (name,)).fetchone()[0])
+        data, usual = (json.loads(self.db.execute("SELECT data FROM entry WHERE name=?", (n,)).fetchone()[0]) for n in (name, target))
         if data.get("variantOf"):
             self.counts["variantAlreadyMarked"] += 1
+            return
+        if data.get("senses") and not merge.means_the_same(data, usual):
+            self.counts["variantsWithAnotherMeaning"] += 1
             return
         data.update(variantOf=target, variant=kind)
         if regions or kind in REGION_OF_KIND:
             data["region"] = regions or REGION_OF_KIND[kind]
         self.db.execute("UPDATE entry SET data=? WHERE name=?", (dumps(data), name))
         self.counts[f"variantMarked-{kind}"] += 1
+
+    def first_pieces(self) -> None:
+        """The separable verbs whose base is no verb of the dictionary, and forms the tables leave out: strengt from
+        anstrengt where only the joined form is given, and ahmt for ahmen, which has no table of its own, from
+        nachahmen. A base without any table (samen) is regular, an old spelling (telephonieren) only when its usual
+        word is. A verb that also stands without a prefix (machinieren) is separable only by a mistake of the source,
+        unless its participle says otherwise (upgeloadet)."""
+        entries = [(name, json.loads(data)) for name, data in self.query("SELECT name, data FROM entry WHERE cls='verb' ORDER BY name")]
+        lemmas = {entry["lemma"] for _, entry in entries}
+        own_forms = {name for (name,) in self.query("SELECT DISTINCT name FROM line WHERE substr(code, 1, 2) IN ('pi', 'pk', 'ti', 'tk')")}
+        bare = {entry["lemma"]: (name, entry.get("variantOf")) for name, entry in entries if name not in own_forms}
+        plain = {entry["lemma"] for _, entry in entries if not entry.get("prefix") and not entry.get("variantOf")}
+        self.without_base, added = set(), []
+        for name, entry in entries:
+            if not entry.get("separable") or not entry.get("prefix"):
+                continue
+            prefix = entry["prefix"].lower()
+            rest = entry["lemma"][len(prefix):]
+            own = list(self.query("SELECT DISTINCT spelling, code FROM line WHERE name=? ORDER BY spelling, code", (name,)))
+            if entry["lemma"] in plain and not any(c == "pp" and s.startswith(prefix + "ge") for s, c in own):
+                continue
+            if not entry.get("baseLemma") and rest in lemmas and entry["lemma"].startswith(entry["prefix"]):
+                entry["baseLemma"] = rest
+                self.db.execute("UPDATE entry SET data=? WHERE name=?", (dumps(entry), name))
+            if rest not in lemmas:
+                self.without_base.add(name)
+            elif rest not in bare:
+                continue
+            apart, joined = [], []
+            for spelling, code in own:
+                if spelling.lower().startswith(prefix):
+                    if code[:2] in ("pi", "pk", "ti", "tk"):
+                        joined.append((spelling[len(prefix):], code.rstrip("+")))
+                else:
+                    apart.append((spelling, code))
+            given = {code for _, code in apart}
+            missing = [(spelling, code) for spelling, code in joined if code not in given]
+            if name in self.without_base:
+                added += [(fold(spelling), name, spelling, code) for spelling, code in missing]
+            else:
+                base, usual = bare[rest]
+                forms = apart + missing
+                if self.is_regular(usual) if usual else not forms:
+                    given = {code for _, code in forms}
+                    forms = forms + [(spelling, code) for spelling, code in verbs.weak_forms(rest) if code not in given]
+                added += [(fold(spelling), base, spelling, code) for spelling, code in forms]
+        self.db.executemany("INSERT INTO line VALUES(?,?,?,?)", added)
+        self.counts["firstPiecesAdded"] = len(added)
+        prefixes = {name: entry["prefix"].lower() for name, entry in entries if name in self.without_base}
+        self.alone = {(name, spelling) for name, prefix in prefixes.items()
+                      for (spelling,) in self.query("SELECT DISTINCT spelling FROM line WHERE name=?", (name,))
+                      if not spelling.lower().startswith(prefix)}
+
+    def lead_variants(self) -> None:
+        """The forms of a variant spelling get the id of the usual word (reisst is reißen), so that no word is named
+        twice. A variant that is explained with meanings of its own (nützen beside nutzen) stays a word."""
+        of = {}
+        for name, data in self.query("SELECT name, data FROM entry ORDER BY name"):
+            entry = json.loads(data)
+            if entry.get("variantOf") and not (entry.get("senses") and entry["variant"] == "other"):
+                of[name] = (entry["variantOf"], entry["variant"])
+        self.lead, self.led, self.old_spellings = {}, {}, set()
+        for name, (target, kind) in of.items():
+            passed = {name}
+            while target in of and target not in passed:
+                passed.add(target)
+                target = of[target][0]
+            if target in passed:
+                continue
+            self.lead[name] = target
+            own = {spelling for (spelling,) in self.query("SELECT DISTINCT spelling FROM line WHERE name=?", (target,))}
+            for (spelling,) in list(self.query("SELECT DISTINCT spelling FROM line WHERE name=?", (name,))):
+                if spelling not in own:
+                    self.led[(target, spelling)] = lemma_of(name)
+                    if kind == "old":
+                        self.old_spellings.add((target, spelling))
+                if (name, spelling) in self.alone:
+                    self.alone.add((target, spelling))
+        self.db.executemany("UPDATE line SET name=? WHERE name=?", [(target, name) for name, target in self.lead.items()])
+        self.counts["variantsLedToTheUsualWord"] = len(self.lead)
+
+    def is_regular(self, name: str) -> bool:
+        past = {spelling for (spelling,) in self.query("SELECT spelling FROM line WHERE name=? AND code='ti3s'", (name,))}
+        return past >= set(verbs.weak(lemma_of(name))["ti3s"])
 
     def spoken_first_person(self) -> None:
         """ich hab, ich geh, ich mach: where the imperative already is the -e-less form, it is also ich's form."""
@@ -315,7 +412,7 @@ class Build:
                     flush()
                 current, codes = (key, name, spelling), []
             codes.append(code)
-            if code in verbs.WATCHED and class_of(name) == "verb" and spelling not in self.verb_forms[name][code]:
+            if code in verbs.WATCHED and class_of(name) == "verb" and (name, spelling) not in self.led and spelling not in self.verb_forms[name][code]:
                 self.verb_forms[name][code].append(spelling)
         if current:
             flush()
@@ -332,35 +429,56 @@ class Build:
         self.in_treebank = {(lemma, cls) for (spelling, lemma, cls, number), count in treebank.items()
                             if count and not number and not spelling.startswith("=")}
         prior, self.prefixes, faded = {}, {}, set()
+        same_spelling = defaultdict(list)
         for name, data in self.query("SELECT name, data FROM entry ORDER BY name"):
             entry = json.loads(data)
             if entry.get("faded") or entry.get("variant") == "old":
                 faded.add(name)
-            prior[name] = (0.02 if name in faded else 1.0) / (1 + entry.get("twin", 0))
+            prior[name] = weights.NOT_LIVING if name in faded else 1.0
+            if name not in self.lead:
+                same_spelling[(entry["lemma"], entry["class"])].append((name, entry))
             if entry["class"] == "verb" and entry.get("prefix"):
                 self.prefixes[name] = (entry["prefix"], bool(entry.get("separable")))
-        db.execute("CREATE TABLE wline(key TEXT, name TEXT, spelling TEXT, codes TEXT, weight INTEGER)")
+        genders = weights.gender_counts(SOURCES / TREEBANK)
+        usage = {}
+        for entries in same_spelling.values():
+            if len(entries) > 1:
+                found = weights.usage(entries, genders, self.subtitle_count)
+                for name in found.keys() & set(smallwords.USUAL):
+                    found[name] = 20 * sum(found.values())
+                usage.update(found)
+
+        def is_faded(name: str, spelling: str) -> bool:
+            return name in faded or (name, spelling) in self.old_spellings
+        db.execute("CREATE TABLE wline(key TEXT, name TEXT, spelling TEXT, codes TEXT, weight INTEGER, apart INTEGER)")
         self.entry_weight = Counter()
         group, current = [], None
 
         def flush():
             count = group[0][5]
-            if any(row[2] not in faded for row in group):
-                kept = [row for row in group if row[2] not in faded or row[3] == lemma_of(row[2])]
+            shown = {}
+            for _, _, name, spelling, codes, _ in group:
+                prefix, separable = self.prefixes.get(name, ("", False))
+                if separable:
+                    codes = own_codes(codes, spelling, prefix, (name, spelling) not in self.alone)
+                shown[(name, spelling)] = (codes, (name, spelling) in self.alone)
+            living = [line for line, (codes, apart) in shown.items() if not is_faded(*line) and codes and not apart]
+            if living:
+                kept = [row for row in group if not is_faded(row[2], row[3]) or row[3] == lemma_of(row[2]) or shown[(row[2], row[3])][1]]
                 self.counts["formsOfFadedWordsDropped"] += len(group) - len(kept)
                 group[:] = kept
             parts = [{"low": low, "spelling": spelling, "lemma": self.small_lemma.get(name, lemma_of(name)), "cls": class_of(name),
-                      "prior": prior.get(name, 1.0) * self.line_prior(name, spelling, codes),
+                      "prior": (weights.NOT_LIVING if (name, spelling) in self.old_spellings else prior.get(name, 1.0))
+                      * self.line_prior(name, spelling, codes), "usage": usage.get(name, 0),
+                      "variant": self.led.get((name, spelling)),
                       "number": self.small_number.get(name, "")}
                      for low, _, name, spelling, codes, _ in group]
             for (low, key, name, spelling, codes, _), share in zip(group, weights.shares(parts, treebank, spelled, words)):
                 weight = round(count * share)
                 self.entry_weight[name] += weight
-                prefix, separable = self.prefixes.get(name, ("", False))
-                if separable:
-                    codes = own_codes(codes, spelling, prefix)
+                codes, apart = shown[(name, spelling)]
                 if codes:
-                    db.execute("INSERT INTO wline VALUES(?,?,?,?,?)", (key, name, spelling, codes, weight))
+                    db.execute("INSERT INTO wline VALUES(?,?,?,?,?,?)", (key, name, spelling, codes, weight, apart))
         for row in self.query("""SELECT f.low, f.key, f.name, f.spelling, f.codes, COALESCE(s.count, s2.count, 0)
                                  FROM fline f LEFT JOIN sub s ON s.low=f.low LEFT JOIN sub s2 ON s2.low=f.low2
                                  ORDER BY f.low, f.name, f.spelling"""):
@@ -372,22 +490,32 @@ class Build:
         if group:
             flush()
         db.execute("CREATE INDEX wline_key ON wline(key, weight)")
+        # A form that is also another word: that word keeps its weight and stands first.
+        db.execute("""UPDATE wline SET weight=min(weight, 1, (SELECT min(o.weight) FROM wline o WHERE o.key=wline.key AND NOT o.apart))
+                      WHERE apart AND EXISTS (SELECT 1 FROM wline o WHERE o.key=wline.key AND NOT o.apart)""")
         db.commit()
+
+    def subtitle_count(self, word: str) -> int:
+        row = self.db.execute("SELECT count FROM sub WHERE low=?", (word.lower(),)).fetchone()
+        return row[0] if row else 0
 
     def line_prior(self, name: str, spelling: str, codes: str) -> float:
         """Before the treebank speaks: the finite part of a separable verb (gehen in wir gehen aus) needs its
         particle and is far less likely than the verb itself, and an imperative or ich's form alone is rarer than
-        a word (Gift before giften)."""
+        a word (Gift before giften). Between two nouns the basic form comes first (Keks before the genitive of Kek);
+        an interjection keeps its place beside the noun (Entschuldigung)."""
         facts = self.prefixes.get(name)
         if facts and facts[1] and not spelling.lower().startswith(facts[0]):
             return 0.1
         if all(code.startswith("imp-") or code in ("pi1s", "pk1s", "pk3s") for code in codes.split()):
             return 0.3
+        if class_of(name) in ("noun", "interjection") and spelling == lemma_of(name):
+            return 1.1
         return 1.0
 
     def best(self, text: str):
         """(id, lemma, codes) of the most usual analysis of a written word."""
-        rows = list(self.db.execute("SELECT name, spelling, codes FROM wline WHERE key=? ORDER BY weight DESC, name, spelling",
+        rows = list(self.db.execute("SELECT name, spelling, codes FROM wline WHERE key=? AND NOT apart ORDER BY weight DESC, name, spelling",
                                     (fold(text),)))
         exact = [r for r in rows if r[1] == text] or [r for r in rows if r[1].lower() == text.lower()]
         if not exact:
@@ -415,20 +543,24 @@ class Build:
         if not names:
             return None
         rank = {cls: i for i, cls in enumerate(prefer)}
+        names = [self.lead.get(name, name) for name in names]
         return min(names, key=lambda n: (rank.get(class_of(n), len(rank)), -self.entry_weight.get(n, 0), n))
 
     def base_of(self, name: str) -> str | None:
         facts = self.verb_facts.get(name, {})
         if not facts.get("baseLemma"):
             return None
-        candidates = self.by_lemma_class.get((facts["baseLemma"], "verb"), [])
+        lemma = facts["baseLemma"]
+        candidates = self.by_lemma_class.get((lemma, "verb")) or [
+            n for n in self.by_lower[lemma.lower()] if lemma_of(n) == lemma and class_of(n) == "verb"]
+        candidates = [self.lead.get(n, n) for n in candidates]
         return min(candidates, key=lambda n: (-self.entry_weight.get(n, 0), n)) if candidates else None
 
     def regular(self, name: str) -> dict:
         facts = self.verb_facts[name]
         if facts.get("baseLemma") and self.base_of(name):
             return verbs.from_base(facts["prefix"], bool(facts["separable"]), verbs.weak(facts["baseLemma"]))
-        return verbs.weak(facts["lemma"])
+        return verbs.without_base(facts["lemma"], facts["prefix"], bool(facts["separable"]))
 
     def irregular(self, name: str) -> bool:
         forms = self.verb_forms.get(name)
@@ -473,7 +605,7 @@ class Build:
             derive.verb_reasons(entry, self.verb_forms.get(name, {}), base, self.verb_forms.get(base) if base else None,
                                 self.irregular(base) if base else False)
             if base:
-                self.joins[lemma_of(base)].append((entry["prefix"], name))
+                self.joins[lemma_of(base)].add((entry["prefix"], self.lead.get(name, name)))
             for field in ("formsFrom", "past", "participle", "present"):
                 if field in entry:
                     self.counts["verb-" + field] += 1
@@ -482,8 +614,8 @@ class Build:
         if "contractsText" in entry:
             entry["contracts"] = [[self.contract_part(text) for text in alternative] for alternative in entry.pop("contractsText")]
         senses = entry.get("senses", [])
-        regions = [set(s.get("region", [])) for s in senses]
-        if senses and all(regions) and not entry.get("region"):
+        regions = [set(s.get("region", [])) for s in senses] or [set(r) for r in entry.get("regionsBySense", [])]
+        if regions and all(regions) and not entry.get("region"):
             entry["region"] = sorted(set.union(*regions))
         for sense in senses:
             for field in ("tags", "region", "asks"):
@@ -550,7 +682,7 @@ class Build:
         out.execute("CREATE TABLE resource_entries(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID")
         summary = {"classes": Counter(), "samples": defaultdict(list), "forms": 0, "joins": 0, "expressions": 0,
                    "largestValue": 0, "expressionKeys": 0}
-        self.joins = defaultdict(list)
+        self.joins = defaultdict(set)
         self.judge_false_friends()
         verb_senses = []
         entries = 0
@@ -575,7 +707,7 @@ class Build:
                 summary["samples"][entry["lemma"]].append((name, entry))
         current, lines = None, []
         for key, name, spelling, codes, weight in self.query(
-                "SELECT key, name, spelling, codes, weight FROM wline ORDER BY key, weight DESC, name, spelling"):
+                "SELECT key, name, spelling, codes, weight FROM wline ORDER BY key, weight DESC, apart, name, spelling"):
             if key != current:
                 if lines:
                     put("form/" + current, "\n".join(lines).encode())
@@ -604,6 +736,7 @@ class Build:
         out.execute("VACUUM")
         out.close()
         summary["entries"] = entries
+        summary["withoutBase"] = sorted(self.without_base - self.lead.keys())
         summary["falseFriends"] = sorted(self.false_friends.values(), key=lambda f: f["id"])
         return summary
 

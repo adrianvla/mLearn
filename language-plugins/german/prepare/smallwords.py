@@ -127,10 +127,13 @@ ENTRIES = [
      + forms_of("andere:m-ns", "andere:n-ns", "andere:n-as", "anderen:m-gs", "anderen:n-gs", "anderen:m-ds",
                 "anderen:n-ds", "anderen:f-gs", "anderen:f-ds", "andern:dp", "andern:m-as", "andern:m-ds", "andern:n-ds")},
 ]
+# The usual one of several nouns with one spelling, where the sources point to another one.
+USUAL = ("Mal/noun/das/=time", "Plastik/noun/das", "Pony/noun/das", "Center/noun/das", "Single/noun/der")
 # The same words where the data files them under another basic form or class.
 FILED_ELSEWHERE = {("beide", "numeral"), ("einige", "numeral"), ("einig", "pronoun"), ("all", "pronoun"),
                    ("all", "determiner"), ("manch", "pronoun"), ("manch", "determiner"), ("solch", "pronoun"),
-                   ("solch", "determiner"), ("welch", "pronoun"), ("welch", "determiner"), ("wenig", "adjective"), ("anderer", "adjective"), ("ander", "adjective")}
+                   ("solch", "determiner"), ("welch", "pronoun"), ("welch", "determiner"), ("wenig", "adjective"), ("anderer", "adjective"), ("ander", "adjective"),
+                   ("dat", "pronoun"), ("dat", "determiner")}
 
 PREPOSITION_ARTICLE = {
     "am": ("an", "dem"), "ans": ("an", "das"), "aufs": ("auf", "das"), "beim": ("bei", "dem"),

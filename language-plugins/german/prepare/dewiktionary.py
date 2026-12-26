@@ -100,6 +100,18 @@ def noun_facts(row: dict) -> tuple[list[str], list[str]]:
     return genders, plurals
 
 
+def separable_by_origin(row: dict) -> bool | None:
+    """Two verbs of one spelling share one page of forms with both conjugations (überziehen); then only the
+    etymology of a row tells which one it is."""
+    marks = {tag for form in row.get("forms", []) for tag in form.get("tags", [])} & {"separable", "inseparable"}
+    if len(marks) < 2:
+        return None
+    texts = " ".join(row.get("etymology_texts", []))
+    if "Verbzusatz" in texts:
+        return True
+    return False if "Derivat" in texts or "Präfix" in texts else None
+
+
 def verb_facts(row: dict) -> dict:
     tags = set(row.get("tags", []))
     separable = True if "separable" in tags else False if "inseparable" in tags else None
@@ -112,8 +124,10 @@ def verb_facts(row: dict) -> dict:
                 auxiliary.append(form["form"])
         if prefix is None and "present" in ftags and not form.get("source"):
             words = form["form"].split()
-            if len(words) == 2 and row["word"].startswith(words[1]):
+            if len(words) == 2 and words[1] != row["word"] and row["word"].startswith(words[1]):
                 prefix, separable = words[1], True
+    if separable is None:
+        separable = separable_by_origin(row)
     if separable is None:
         for form in row.get("forms", []):
             ftags = form.get("tags", [])
@@ -247,6 +261,8 @@ def parse(row: dict) -> list[tuple]:
         facts = verb_facts(row)
         entry.update(facts)
     texts = " ".join(row.get("etymology_texts", []))
+    entry["translations"] = len(row.get("translations", []))
+    entry["origin"] = " ".join(re.findall(r"\w+", re.sub(r"\^\([^)]*\)", "", texts).lower()))
     links = [target for _, target in row.get("etymology_links", []) if target]
     if links and (COMPOUND.search(texts) or cls == "verb"):
         entry["parts"] = links
