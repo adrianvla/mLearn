@@ -701,6 +701,78 @@ fn home_names_review_whenever_review_has_a_question() {
     }
 }
 
+/// Gives Tide a list to plan for with these signs, and a plan for a day so many days from now.
+fn plan(app: &RuntimeExecutor, root: &Path, signs: &[&str], days: i64) {
+    let name = |name: &str| format!("{TIDE}:{name}");
+    let db = rusqlite::Connection::open(root.join("profile.sqlite3")).unwrap();
+    let sql = "SELECT description FROM collection_catalogs WHERE package_id=?1";
+    let description: String = db.query_row(sql, [TIDE], |row| row.get(0)).unwrap();
+    let mut description: Value = serde_json::from_str(&description).unwrap();
+    description["scopes"] =
+        json!([{"id": name("exam"), "label": "Exam", "color": null, "attribution": "Invented"}]);
+    description["outcomes"] = json!([{"id": name("list"), "label": "Exam", "provenance": "community_list",
+        "attribution": "Invented", "limitations": "Invented", "assessments": [],
+        "groups": [{"id": name("group"), "label": "Exam", "member": {"kind": "scope", "id": name("exam")}}],
+        "requirements": [{"id": name("understand it"), "label": "Understand", "groups": [name("group")],
+            "capability": name("understand")}]}]);
+    let sql = "UPDATE collection_catalogs SET description=?1";
+    assert_eq!(db.execute(sql, [description.to_string()]).unwrap(), 1);
+    for sign in signs {
+        let sql = "INSERT INTO collection_scopes VALUES(?1,?2,?3)";
+        db.execute(sql, [TIDE, &format!("tide:sign/{sign}"), &name("exam")])
+            .unwrap();
+    }
+    let sql = "SELECT date('now',?1||' day')";
+    let day: String = db.query_row(sql, [days], |row| row.get(0)).unwrap();
+    let goal = json!({"packageId": TIDE, "outcomeId": name("list"), "groups": [name("group")],
+        "deadline": day, "dailyMinutes": null, "revision": 0});
+    call(
+        app,
+        json!({"type": "save_plan_goal", "command": {"commandId": "plan", "goal": goal}}),
+    );
+}
+
+/// Every item Review asks about until it ends.
+fn asked_until_the_end(app: &RuntimeExecutor) -> BTreeSet<String> {
+    let mut review = Review::start(app, "all");
+    let mut asked = BTreeSet::new();
+    while !review.is_over() {
+        let links = review.links().into_iter();
+        asked.extend(links.map(|link| link.link.as_str().replace("means", "sign")));
+        review.answer("fluent");
+        review.send("next", json!({}));
+    }
+    asked
+}
+
+#[test]
+fn a_plan_adds_its_words_and_silences_nothing_that_was_answered() {
+    let words = |signs: &[&str]| -> BTreeSet<String> {
+        signs
+            .iter()
+            .map(|sign| format!("tide:sign/{sign}"))
+            .collect()
+    };
+    for (in_days, asked) in [(-2, words(&["boat"])), (14, words(&["boat", "wave"]))] {
+        let profile = NativeTestProfile::new();
+        let app = open(profile.path());
+        prepare_list(&app);
+        for (days, got) in [(60, "right"), (40, "wrong"), (20, "wrong")] {
+            let at = now_ms() - days * DAY;
+            answered(
+                profile.path(),
+                &format!("{days}"),
+                &link("boat", "idea"),
+                at,
+                got,
+            );
+        }
+        plan(&app, profile.path(), &["wave"], in_days);
+        learner(&app);
+        assert_eq!(asked_until_the_end(&app), asked, "a plan in {in_days} days");
+    }
+}
+
 #[test]
 fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     let profile = NativeTestProfile::new();

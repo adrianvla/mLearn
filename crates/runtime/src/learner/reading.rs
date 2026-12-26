@@ -4,7 +4,8 @@ use super::questions::{
     package_of, question, releases, work,
 };
 use crate::{
-    Installed, execution::Failure, guest_gate::GuestGate, items::Met, review::storage_failure,
+    Installed, exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, items::Met,
+    review::storage_failure,
 };
 use mlearn_core::{
     history::{Dot, LinkEnd},
@@ -39,6 +40,8 @@ pub(super) struct Source<'a> {
 pub(super) struct Reading {
     pub mark: i64,
     list: Vec<Entry>,
+    /// How many of the first in it may be asked whatever the plans want.
+    own: usize,
     planned: Vec<Planned>,
     first: HashMap<LinkEnd, LinkEnd>,
     languages: BTreeMap<String, Arc<Language>>,
@@ -121,12 +124,16 @@ impl Reading {
     pub fn new(source: &Source<'_>, before: Option<Self>) -> Result<Self, Failure> {
         let store = source.store;
         let mark = store.candidate_mark().map_err(storage_failure)?;
-        let planned = store.planned().map_err(storage_failure)?;
+        // A plan whose day has passed counts as no plan.
+        let mut planned = store.planned().map_err(storage_failure)?;
+        let now = now_ms();
+        planned.retain(|plan| plan.by.is_none_or(|by| by > now));
         let mut candidates = store.candidates().map_err(storage_failure)?;
         let mut listed: BTreeSet<(String, String)> = candidates
             .iter()
             .filter_map(|one| Some((package_of(one).to_owned(), item_of(one)?.to_owned())))
             .collect();
+        let without_plans = candidates.len();
         for plan in &planned {
             for target in &plan.targets {
                 if listed.insert((plan.package_id.clone(), target.clone())) {
@@ -151,6 +158,7 @@ impl Reading {
         let releases = releases(source.packages)?;
         let mut missing = None;
         let mut list = Vec::with_capacity(candidates.len());
+        let mut own = 0;
         for (at, candidate) in candidates.into_iter().enumerate() {
             let may_be_asked = at < asked;
             let id = package_of(&candidate);
@@ -165,6 +173,7 @@ impl Reading {
                 Candidate::Item { .. } if may_be_asked => release.clone(),
                 Candidate::Item { .. } => format!("{release} not asked"),
             };
+            own += usize::from(at < without_plans);
             list.push(Entry {
                 key: key(&candidate),
                 stamp,
@@ -187,6 +196,7 @@ impl Reading {
         Ok(Self {
             mark,
             list,
+            own,
             planned,
             first: store.renamed_links().into_iter().collect(),
             languages,
@@ -212,6 +222,11 @@ impl Reading {
 
     pub fn is_about(&self, packages: &Packages) -> Result<bool, Failure> {
         Ok(self.releases == releases(packages)?)
+    }
+
+    /// When the first of its plans passes.
+    pub fn until(&self) -> Option<i64> {
+        self.planned.iter().filter_map(|plan| plan.by).min()
     }
 
     pub fn told(&self) -> usize {
@@ -348,7 +363,9 @@ impl Reading {
         let subjects = subjects.map(|entry| self.subjects[&entry.key].clone());
         let askable = Askable {
             mark: self.mark,
+            until: self.until(),
             subjects: subjects.collect(),
+            own: self.own.min(self.told),
             first: self.first.clone(),
             languages: self.languages.clone(),
             releases: self.releases.clone(),

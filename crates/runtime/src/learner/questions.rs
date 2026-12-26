@@ -82,7 +82,12 @@ pub(super) struct Wish {
 #[derive(Clone, Default)]
 pub(super) struct Askable {
     pub mark: i64,
+    /// When the first of its plans passes. Afterwards it wants the wrong things.
+    pub until: Option<i64>,
     pub subjects: Vec<Arc<Subject>>,
+    /// How many of the first of these may be asked whatever the plans want: the learner's cards,
+    /// and what they answered or do not know.
+    pub own: usize,
     /// Every question, by its subject and its place there.
     pub all: Vec<(Arc<Subject>, usize)>,
     pub wishes: Vec<Wish>,
@@ -264,8 +269,8 @@ impl Askable {
         self
     }
 
-    /// With any goal the brain wants only what goals name. The learner's own cards stay wanted,
-    /// so they are a goal without a day beside the plans.
+    /// With any goal the brain wants only what goals name. What may be asked without a plan stays
+    /// wanted, so it is a goal without a day beside the plans. Anything new comes from the plans.
     fn wishes(&self, planned: &[Planned]) -> Vec<Wish> {
         if planned.is_empty() {
             return Vec::new();
@@ -276,16 +281,15 @@ impl Askable {
             links: plan.links.iter().map(first).collect(),
             by: plan.by,
         });
-        let cards = self.subjects.iter();
-        let cards = cards.filter(|one| matches!(one.candidate, Candidate::Card { .. }));
-        let questions = cards.flat_map(|subject| &subject.told.questions);
+        let own = self.subjects[..self.own].iter();
+        let questions = own.flat_map(|subject| &subject.told.questions);
         let parts = questions.flat_map(|question| &question.parts);
-        let cards = Wish {
-            name: "cards".into(),
+        let own = Wish {
+            name: "own".into(),
             links: parts.map(|part| first(&part.link)).collect(),
             by: None,
         };
-        plans.chain([cards]).collect()
+        plans.chain([own]).collect()
     }
 
     /// Leaves out something its package makes another question of by now.
@@ -312,6 +316,11 @@ impl Askable {
 
     pub fn is_about(&self, packages: &Packages) -> Result<bool, Failure> {
         Ok(self.releases == releases(packages)?)
+    }
+
+    /// Whether every plan it was made for is still to come.
+    pub fn is_open(&self, now: i64) -> bool {
+        self.until.is_none_or(|until| until > now)
     }
 
     fn first<'a>(&'a self, link: &'a LinkEnd) -> &'a LinkEnd {

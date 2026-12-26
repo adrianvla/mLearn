@@ -9,7 +9,9 @@ mod shortlist;
 #[cfg(test)]
 mod tests;
 
-use crate::{execution::Failure, guest_gate::GuestGate, review::storage_failure};
+use crate::{
+    exchange_write::now_ms, execution::Failure, guest_gate::GuestGate, review::storage_failure,
+};
 use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, order};
 use mlearn_core::{
     ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
@@ -432,7 +434,14 @@ impl Learner {
             .is_some_and(|mind| mind.mark == history && !mind.has_new);
         let mark = store.candidate_mark().map_err(storage_failure)?;
         let mut now = match reading.take() {
-            Some(now) if is_thought && now.mark == mark && now.is_about(packages)? => now,
+            Some(now)
+                if is_thought
+                    && now.mark == mark
+                    && now.until().is_none_or(|until| until > now_ms())
+                    && now.is_about(packages)? =>
+            {
+                now
+            }
             before => Reading::new(&source, before)?,
         };
         if !changed.is_empty() {
@@ -446,8 +455,9 @@ impl Learner {
         }
         let before = self.askable();
         let known = before.subjects.len();
-        let is_other =
-            !changed.is_empty() || before.mark != now.mark || !before.is_about(packages)?;
+        let is_other = !changed.is_empty()
+            || (before.mark, before.until) != (now.mark, now.until())
+            || !before.is_about(packages)?;
         let is_more = now.is_told() || now.told() >= known.max(1) * GROWTH;
         let is_whole = now.is_told() && now.is_near();
         let is_due =
@@ -548,7 +558,7 @@ impl Learner {
         askable: &Arc<Askable>,
         is_new: bool,
     ) -> Result<(), Failure> {
-        let now = crate::exchange_write::now_ms();
+        let now = now_ms();
         let Some(position) = self.mind().as_ref().map(|mind| mind.position) else {
             return Ok(());
         };
@@ -676,8 +686,10 @@ impl Learner {
     ) -> Result<Option<Chosen>, Failure> {
         let mut askable = self.askable();
         let mark = store.candidate_mark().map_err(storage_failure)?;
-        let mut is_behind =
-            askable.is_partial || askable.mark != mark || !askable.is_about(packages)?;
+        let mut is_behind = askable.is_partial
+            || askable.mark != mark
+            || !askable.is_open(now)
+            || !askable.is_about(packages)?;
         let (shown, minutes) = self.around(store, now)?;
         let mut is_whole = false;
         loop {
