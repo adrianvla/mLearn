@@ -1,5 +1,5 @@
 #[path = "support/review.rs"]
-mod support;
+pub mod support;
 use mlearn_core::{history::Said, *};
 use mlearn_storage::{ProfileStore, StorageError};
 use std::path::Path;

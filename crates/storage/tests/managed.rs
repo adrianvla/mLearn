@@ -1,7 +1,7 @@
 #[path = "support/conversation.rs"]
-mod chat;
+pub mod chat;
 #[path = "support/review.rs"]
-mod review;
+pub mod review;
 use mlearn_core::{history::KnowledgeState, *};
 use mlearn_storage::{ProfileStore, managed::*};
 use review::*;

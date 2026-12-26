@@ -1,5 +1,5 @@
 #[path = "support/review.rs"]
-mod support;
+pub mod support;
 use mlearn_core::{
     history::{Got, Judge, KnowledgeState},
     *,
@@ -284,8 +284,8 @@ fn captured_unrated_response_closes_unanswered_disclosure_between_sessions() {
     let next = start(
         &mut store,
         "after-captured-response",
-        &[item.clone()],
-        practice(&[item]),
+        std::slice::from_ref(&item),
+        practice(std::slice::from_ref(&item)),
     );
     // Then a missing self-report rating cannot turn an answered task into disclosure debt.
     assert!(next.encounter.unwrap().conditions.assistance.is_empty());

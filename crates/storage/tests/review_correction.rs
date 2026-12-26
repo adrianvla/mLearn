@@ -1,7 +1,7 @@
 #[path = "support/links.rs"]
-mod links;
+pub mod links;
 #[path = "support/review.rs"]
-mod support;
+pub mod support;
 use mlearn_core::{
     history::{Got, Judge, KnowledgeState},
     *,

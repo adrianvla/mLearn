@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const PACKAGE: &str = "example.language";
 
 #[path = "support/links.rs"]
-mod links;
+pub mod links;
 #[path = "support/review.rs"]
 pub mod review;
 
@@ -768,10 +768,10 @@ fn description() -> CollectionDescription {
 
 fn target(index: u32) -> CollectionTarget {
     let mut scopes = Vec::new();
-    if index % 2 == 0 {
+    if index.is_multiple_of(2) {
         scopes.push(format!("{PACKAGE}:even"));
     }
-    if index % 3 == 0 {
+    if index.is_multiple_of(3) {
         scopes.push(format!("{PACKAGE}:third"));
     }
     CollectionTarget {
@@ -875,7 +875,7 @@ fn save(store: &mut ProfileStore, index: u32) {
                 examples: vec![],
                 attachments: vec![],
                 source: Some(SourceAnchor {
-                    source_id: if index % 2 == 0 {
+                    source_id: if index.is_multiple_of(2) {
                         "source-one"
                     } else {
                         "source-two"
@@ -1016,24 +1016,22 @@ fn catalog_resume_is_atomic_and_preserves_namespaced_metadata() {
         "other.package:injected".into(),
         links::link("entry-001", "injected"),
     );
-    for invalid in [malformed] {
-        assert!(
-            store
-                .put_collection_catalog_page(
-                    PACKAGE,
-                    "revision-one",
-                    1,
-                    Some("lemma/漢字:2"),
-                    &CollectionCatalogPage {
-                        left_out: 0,
-                        items: vec![invalid],
-                        next: None,
-                        total: 2,
-                    }
-                )
-                .is_err()
-        );
-    }
+    assert!(
+        store
+            .put_collection_catalog_page(
+                PACKAGE,
+                "revision-one",
+                1,
+                Some("lemma/漢字:2"),
+                &CollectionCatalogPage {
+                    left_out: 0,
+                    items: vec![malformed],
+                    next: None,
+                    total: 2,
+                }
+            )
+            .is_err()
+    );
     drop(store);
     // When the real owner resumes after restart.
     let mut store = ProfileStore::open(&path).unwrap();

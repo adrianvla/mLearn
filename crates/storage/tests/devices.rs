@@ -1,8 +1,8 @@
 //! Paired devices: what one learner does on several of them ends the same everywhere.
 #[path = "support/conversation.rs"]
-mod chat;
+pub mod chat;
 #[path = "support/review.rs"]
-mod support;
+pub mod support;
 use mlearn_core::history::{
     Change, Correction, Edit, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, LinkUse, Need,
     Releases, Said, Say,
