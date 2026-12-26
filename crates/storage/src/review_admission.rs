@@ -1,4 +1,5 @@
 use crate::StorageError;
+use crate::events::{Names, was_just_shown};
 use crate::material_validation::bounded;
 use mlearn_core::{
     history::{EventId, LinkEnd},
@@ -119,6 +120,7 @@ pub(crate) fn queue(
 /// The next question of a queue that was fixed when its session began.
 pub(crate) fn next(
     db: &Connection,
+    names: &Names,
     session: &mut ReviewSession,
     now: i64,
 ) -> Result<(), StorageError> {
@@ -142,13 +144,25 @@ pub(crate) fn next(
     let admission = json
         .map(|v| serde_json::from_str::<ReviewAdmission>(&v))
         .transpose()?;
-    admit(db, session, admission.as_ref(), None, now)
+    admit(db, names, session, admission.as_ref(), None, now)
+}
+
+/// What the cue of a question gives away that is still open. The history only knows of a question
+/// once its solution was shown.
+pub(crate) fn open_cues(db: &Connection, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
+    let mut statement = db.prepare_cached(
+        "SELECT DISTINCT given.value FROM review_encounters e,json_each(e.projection,'$.supplied') given
+         WHERE e.revealed_at IS NULL AND e.asked_at>?1",
+    )?;
+    let links = statement.query_map([now - FRESH], |row| row.get::<_, String>(0))?;
+    links.map(|link| Ok(LinkEnd::parse(&link?)?)).collect()
 }
 
 /// Shows a question, or ends the session if there is none. Review says which choice led to it, and
 /// which of its links the learner saw a moment ago.
 pub(crate) fn admit(
     db: &Connection,
+    names: &Names,
     session: &mut ReviewSession,
     admission: Option<&ReviewAdmission>,
     chosen: Option<(&EventId, &[LinkEnd])>,
@@ -194,23 +208,19 @@ pub(crate) fn admit(
             None => false,
         };
         let tested: Vec<_> = value.probe.targets.iter().map(|row| &row.link).collect();
-        let key_disclosed: bool = db.query_row(
-            "SELECT EXISTS(
-                SELECT 1 FROM review_disclosures d
-                JOIN review_encounters e ON e.id=d.encounter_id
-                JOIN json_each(?2) k ON d.link=k.value
-                WHERE d.at>?3 AND (e.session_id=?1 OR NOT EXISTS(
-                    SELECT 1 FROM answered a WHERE a.id=e.answer
-                    AND (a.checked OR a.quality IS NOT NULL))))",
-            params![session.id.0, serde_json::to_string(&tested)?, now - FRESH],
-            |row| row.get(0),
-        )?;
         let is_helped = match chosen {
             Some((_, given)) if given.iter().all(|link| tested.contains(&link)) => {
                 !given.is_empty()
             }
             Some(_) => return Err(StorageError::Invalid("Help with nothing asked".into())),
-            None => disclosed || key_disclosed,
+            None => {
+                let open = open_cues(db, now)?;
+                let mut is_shown = disclosed || tested.iter().any(|link| open.contains(link));
+                for link in &tested {
+                    is_shown = is_shown || was_just_shown(db, names, link, &session.id.0, now)?;
+                }
+                is_shown
+            }
         };
         if is_helped {
             conditions
@@ -247,7 +257,7 @@ pub(crate) fn admit(
             kept: None,
         };
         db.execute(
-            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given) VALUES(?1,?2,?3,?4,?5,?6)",
+            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given,asked_at) VALUES(?1,?2,?3,?4,?5,?6,?7)",
             params![
                 id.0,
                 session.id.0,
@@ -256,14 +266,14 @@ pub(crate) fn admit(
                 chosen.map(|(pick, _)| pick.as_str()),
                 chosen
                     .map(|(_, given)| serde_json::to_string(given))
-                    .transpose()?
+                    .transpose()?,
+                now
             ],
         )?;
         db.execute(
             "UPDATE review_work SET admitted=1 WHERE session_id=?1 AND work_id=?2",
             params![session.id.0, value.work_id.0],
         )?;
-        crate::review_capture::disclose(db, &id, &value.probe.supplied, "cue", now)?;
         session.encounter = Some(encounter);
         session.state = ReviewSessionState::Active;
     } else {

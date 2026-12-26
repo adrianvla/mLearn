@@ -2,7 +2,7 @@
 use crate::{
     ProfileStore, StorageError,
     review::{advance_revision, open_session},
-    review_admission::{self, FRESH},
+    review_admission,
     review_event::Writing,
     review_read,
     review_receipts::{commit, identity, receipt},
@@ -101,6 +101,7 @@ impl ProfileStore {
         let admission = chosen.admission.as_ref();
         review_admission::admit(
             &tx,
+            &self.names,
             &mut session,
             admission,
             Some((&pick, &chosen.given)),
@@ -166,19 +167,8 @@ impl ProfileStore {
         self.review_mutate(command, &[], Some(mix_up), now)
     }
 
-    /// What Review showed a moment ago without an answer that says anything about it: the other
-    /// direction of a card, and what was passed over. What was answered is left out, because its
-    /// answer says how long ago that was. Only the last question is there as a whole: it was on
-    /// the screen just now, so it never follows itself.
-    pub fn review_shown(&self, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
-        let mut statement = self.connection.prepare_cached(
-            "SELECT DISTINCT d.link FROM review_disclosures d
-             JOIN review_encounters e ON e.id=d.encounter_id
-             WHERE d.at>?1 AND (NOT EXISTS(SELECT 1 FROM result r
-                WHERE r.id=e.answer AND r.link=d.link AND r.right IS NOT NULL)
-              OR e.rowid=(SELECT max(rowid) FROM review_encounters WHERE answer IS NOT NULL))",
-        )?;
-        let links = statement.query_map([now - FRESH], |row| row.get::<_, String>(0))?;
-        links.map(|link| Ok(LinkEnd::parse(&link?)?)).collect()
+    /// What a question shows that is still open, such as in a session that was left.
+    pub fn review_open_cues(&self, now: i64) -> Result<Vec<LinkEnd>, StorageError> {
+        review_admission::open_cues(&self.connection, now)
     }
 }

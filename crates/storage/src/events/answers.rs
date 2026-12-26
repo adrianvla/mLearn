@@ -6,7 +6,7 @@ use mlearn_core::{
     ChanceBasis, LastAnswer,
     history::{
         Answer, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Origin, Record, Settled,
-        Statement, Told, Way, settled, statements,
+        Statement, Told, Way, settled,
     },
 };
 use rusqlite::{Connection, params};
@@ -40,7 +40,7 @@ impl ProfileStore {
         let (db, names) = (&self.connection, &self.names);
         let link = names.links.same(link);
         let records = views::about_link(db, names, link)?;
-        let told = statements(link, &names.links, &records);
+        let told = views::told(link, &names.links, &records);
         let is_worked_out = |told: &Told| match told {
             Told::Result { outcomes, .. } => {
                 let mut ways = outcomes.iter().map(|outcome| outcome.way);

@@ -281,12 +281,7 @@ fn unfinished_disclosure_survives_switching_sessions() {
             .assistance
             .contains(&ReviewAssistance::PriorDisclosure)
     );
-    // Then the chooser hears of it too, and the unfinished task remains exact.
-    let shown = store.review_shown(102).unwrap();
-    assert_eq!(
-        shown,
-        [tested("stable", "meaning"), tested("stable", "reading")]
-    );
+    // Then the unfinished task remains exact.
     assert_eq!(store.review_sessions().unwrap().len(), 2);
     assert_eq!(store.review_session(&original.id).unwrap(), original);
 }

@@ -54,7 +54,7 @@ pub(crate) fn apply(
             StorageError::Invalid("Use the Review admission/capture entry point".into()),
         ),
         ReviewCommand::Next { .. } if corrects(session) => review_attempt::resume(db, session),
-        ReviewCommand::Next { .. } => next(db, session, writing.now),
+        ReviewCommand::Next { .. } => next(db, writing.names, session, writing.now),
         ReviewCommand::Stop { .. } => {
             let is_review = session.mode.is_scheduled();
             if !assessment
@@ -137,22 +137,10 @@ pub(crate) fn apply(
                 ],
             )?;
             let admission = review_read::admission(db, encounter_id)?;
-            encounter.answer = Some(admission.probe.answer);
+            encounter.answer = Some(admission.probe.answer.clone());
             encounter.conditions.revealed = true;
             encounter.capture = crate::review_capture::read(db, encounter_id, true)?;
-            let keys = admission.task.map_or_else(
-                || {
-                    admission
-                        .probe
-                        .targets
-                        .into_iter()
-                        .map(|row| row.link)
-                        .collect()
-                },
-                |task| task.answer_supplied,
-            );
-            crate::review_capture::disclose(db, encounter_id, &keys, "answer", writing.now)?;
-            Ok(())
+            writing.solution(session, encounter_id, admission)
         }
         ReviewCommand::Assistance {
             encounter_id,

@@ -2,8 +2,8 @@
 use super::{Names, read};
 use crate::{StorageError, candidates::marked, review_admission::FRESH};
 use mlearn_core::history::{
-    Change, Dot, Edit, Event, EventId, Got, LinkEnd, Mark, Origin, Place, Record, Said, Standing,
-    Statement, Told, statements,
+    Answer, Change, Dot, Edit, Event, EventId, Got, Lineage, LinkEnd, Mark, Origin, Place, Record,
+    Said, Standing, Statement, Told, statements,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,8 +22,13 @@ fn change_key(of: &EventId) -> String {
     format!("change:{of}")
 }
 
-pub(super) fn erased_key(of: &EventId) -> String {
+pub(super) fn erased_key(of: impl std::fmt::Display) -> String {
     format!("erased:{of}")
+}
+
+/// Only what was shown in the last hour matters, so a solution is found by its hour.
+fn shown_key(at: i64) -> String {
+    format!("shown:{}", at.div_euclid(FRESH_MS))
 }
 
 fn dot_key(dot: &Dot) -> String {
@@ -76,6 +81,7 @@ fn keys(event: &Event) -> BTreeSet<String> {
                 all.map(dot_key).collect::<Vec<_>>()
             };
             keys.extend(met.occ.iter().flat_map(dots));
+            keys.extend(met.solution().map(|_| shown_key(met.stamp.t)));
         }
         Event::Edit(edit) => {
             keys.insert(change_key(&edit.of));
@@ -95,6 +101,37 @@ pub(super) fn has(db: &Connection, key: &str) -> Result<bool, StorageError> {
     Ok(db
         .prepare_cached("SELECT EXISTS(SELECT 1 FROM about WHERE key=?1)")?
         .query_row([key], |r| r.get(0))?)
+}
+
+/// Whether a solution showed this link a moment ago, on any device. An answer about the link itself
+/// says how long ago that was, so its solution only counts in the session it belongs to.
+pub(crate) fn was_just_shown(
+    db: &Connection,
+    names: &Names,
+    link: &LinkEnd,
+    session: &str,
+    now: i64,
+) -> Result<bool, StorageError> {
+    let (now, first) = (now * 1_000, names.links.same(link).to_string());
+    let hours = [now - FRESH_MS, now, now + FRESH_MS].map(shown_key);
+    let mut statement = db.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM about JOIN event ON event.n=about.n,
+            json_each(event.body,'$.aid') aid,json_each(aid.value,'$.gives') given
+         WHERE about.key IN (?1,?2,?3) AND given.key=?4
+         AND abs(event.body->>'$.stamp.t'-?5)<?6 AND NOT EXISTS(
+            SELECT 1 FROM result JOIN answered ON answered.id=result.id
+            WHERE result.id=event.body->>'$.from.id' AND result.link=?7
+            AND result.got NOT IN ('skip','unjudged') AND answered.session IS NOT ?8))",
+    )?;
+    for name in names.links.names(link) {
+        let [before, this, after] = &hours;
+        let name = name.to_string();
+        let found = params![before, this, after, name, now, FRESH_MS, first, session];
+        if statement.query_row(found, |row| row.get(0))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn about(db: &Connection, key: &str) -> Result<Vec<Record>, StorageError> {
@@ -290,6 +327,40 @@ pub(super) fn time(event: &Event) -> Option<i64> {
     }
 }
 
+/// The help of an answer that was shown a moment before its question.
+pub(crate) const SHOWN_BEFORE: &str = "answer-before";
+
+/// What the events say about a link, oldest first. An answer that was shown a moment ago takes the
+/// worth from a right one. Whoever misses it all the same does not know it.
+pub(super) fn told(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Statement> {
+    let mut cold = records.to_vec();
+    let mut is_shown = false;
+    for record in &mut cold {
+        if let Event::Answer(Answer { aid: Some(aid), .. }) = &mut record.event {
+            is_shown |= aid.iter().any(|aid| aid.what == SHOWN_BEFORE);
+            aid.retain(|aid| aid.what != SHOWN_BEFORE);
+        }
+    }
+    if is_shown {
+        let missed = statements(link, names, &cold).into_iter();
+        let missed = missed.filter(|statement| is_missed(&statement.told));
+        let missed: BTreeSet<_> = missed.map(|statement| statement.id).collect();
+        for (cold, record) in cold.iter_mut().zip(records) {
+            if !missed.contains(&record.id) {
+                cold.clone_from(record);
+            }
+        }
+    }
+    statements(link, names, &cold)
+}
+
+fn is_missed(told: &Told) -> bool {
+    let Told::Result { clear, .. } = told else {
+        return false;
+    };
+    matches!(clear, Some((_, Got::Wrong)))
+}
+
 /// The statements about a link that its state may rest on, oldest first. Every answer shows the
 /// solution, so whatever comes soon after it counts as helped. Only a miss still says something.
 pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement> {
@@ -308,14 +379,7 @@ pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement
         if !matches!(statement.told, Told::Said(_)) {
             shown.extend(at);
         }
-        let is_missed = matches!(
-            &statement.told,
-            Told::Result {
-                clear: Some((_, Got::Wrong)),
-                ..
-            }
-        );
-        if !is_soon || is_missed || matches!(statement.told, Told::Said(_)) {
+        if !is_soon || is_missed(&statement.told) || matches!(statement.told, Told::Said(_)) {
             proving.push(statement);
         }
     }
@@ -347,7 +411,7 @@ pub(super) fn add_newest(
             Some(row) => row.standing,
             None => Standing::default(),
         };
-        for statement in statements(link, &names.links, &record) {
+        for statement in told(link, &names.links, &record) {
             standing.take(&statement);
         }
         write(
@@ -435,7 +499,7 @@ fn compute(db: &Connection, names: &Names, link: &LinkEnd) -> Result<Option<Row>
     let Some(last_at) = moments.max() else {
         return Ok(None);
     };
-    let told = statements(link, &names.links, &records);
+    let told = told(link, &names.links, &records);
     let standing = Standing::of(&proving(told, &records));
     Ok(Some(Row {
         standing,

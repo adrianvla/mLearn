@@ -208,7 +208,7 @@ impl ProfileStore {
         }
         let grows = matches!(start.mode, ReviewMode::CollectionPractice { .. });
         session.total = (!grows).then_some(count);
-        review_admission::next(&tx, &mut session, now)?;
+        review_admission::next(&tx, &self.names, &mut session, now)?;
         let result = commit(&tx, &command, &session)?;
         tx.commit()?;
         Ok(result)

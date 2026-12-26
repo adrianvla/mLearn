@@ -87,6 +87,8 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     const [paused] = await a.reviewSessions();
     expect(paused.state).toBe('paused');
 
+    // What the desktop showed is known on the phone too, so the phone reviews it an hour later.
+    await anHourLater(nativeCore);
     // First pairing carries the Material to the phone; the unfinished session stays on the desktop.
     await pairWithPin(page, phone, a, info.outputPath('devices-pin-desktop.png'));
     await page.screenshot({ path: info.outputPath('devices-desktop.png') });

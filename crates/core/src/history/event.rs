@@ -287,6 +287,17 @@ record!(
     }
 );
 
+/// The help that says which links the solution of a question gave away. Its meeting is named
+/// after the answer to that question, which may never have come.
+pub const SOLUTION: &str = "solution";
+
+impl Met {
+    #[must_use]
+    pub fn solution(&self) -> Option<&Aid> {
+        self.aid.iter().find(|aid| aid.what == SOLUTION)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]

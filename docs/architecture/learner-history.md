@@ -26,7 +26,7 @@ The list is closed. A new kind, or a new meaning, gets a new number.
 | Kind | What happened |
 |---|---|
 | `answer/1` | The learner answered something |
-| `met/1` | Something was in front of the learner: what they met, looked up and replayed |
+| `met/1` | Something was in front of the learner: what they met, looked up and replayed, and what the solution of a question showed |
 | `say/1` | The learner told mLearn something: Known, Unknown, taking that back, "that is wrong", a hook, a mix-up, a bad question |
 | `edit/1` | Something saved is undone, corrected, chosen or erased |
 | `pick/1` | mLearn chose something, or chance did |

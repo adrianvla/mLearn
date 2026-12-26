@@ -200,7 +200,7 @@ fn a_slip_several_answers_back_is_corrected_and_the_learner_is_back_where_they_w
     let events: i64 = db
         .query_row("SELECT count(*) FROM event", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(events, 5, "four answers and one correction");
+    assert_eq!(events, 10, "four answers, five solutions, one correction");
 }
 
 #[test]

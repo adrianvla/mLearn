@@ -16,7 +16,7 @@ use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, or
 use mlearn_core::{
     ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
     LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
-    history::{Answer, Event, LinkEnd, Origin, Record, Share},
+    history::{Answer, Change, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, ProfileStore};
 use questions::{Askable, Packages};
@@ -90,8 +90,9 @@ struct Mind {
     mark: HistoryMark,
     position: i64,
     pace: Pace,
-    /// What texts, the Inspector and the solutions of answers showed, with the moment.
-    shown: Vec<(i64, LinkEnd)>,
+    /// What texts, the Inspector and the solutions of answers showed, with the moment and the
+    /// event that is erased with it.
+    shown: Vec<(i64, LinkEnd, String)>,
     /// Something was answered that is no candidate yet.
     has_new: bool,
 }
@@ -207,8 +208,9 @@ fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
     found
 }
 
+/// On either side, because the clock of another device can be a little ahead.
 fn is_fresh(at: i64, now: i64) -> bool {
-    (0..FRESH_MS).contains(&(now - at))
+    (now - at).abs() < FRESH_MS
 }
 
 impl Mind {
@@ -243,7 +245,7 @@ impl Mind {
             let mut next = records.split_off(records.len().saturating_sub(HANDFUL));
             next.reverse();
             records.shrink_to_fit();
-            mind.take(&next);
+            mind.take(next);
         }
         mind.has_new = false;
         mind
@@ -253,9 +255,8 @@ impl Mind {
         self.links.contains(self.first.get(link).unwrap_or(link))
     }
 
-    fn take(&mut self, records: &[Record]) {
-        self.brain.take_all(records);
-        for record in records {
+    fn take(&mut self, mut records: Vec<Record>) {
+        for record in &records {
             match &record.event {
                 Event::Answer(answer) => {
                     self.pace.take(answer);
@@ -267,30 +268,46 @@ impl Mind {
                         Origin::Device(stamp) => stamp.t,
                         Origin::Import(import) => import.t,
                     };
-                    let shown = links.into_iter().map(|link| (at, link.clone()));
+                    let of = record.id.as_str();
+                    let shown = links.into_iter().map(|link| (at, link.clone(), of.into()));
                     self.shown.extend(shown);
                 }
                 Event::Say(say) => {
                     self.has_new |= say.said.on().iter().any(|link| !self.knows(link));
                 }
                 Event::Met(met) => {
+                    let of = match met.solution() {
+                        Some(_) => met.from.id.as_str(),
+                        None => record.id.as_str(),
+                    };
                     for aid in &met.aid {
                         let given = aid.gives.iter().filter(|(_, share)| **share == Share::All);
                         let at = met.stamp.t.saturating_add(aid.ms);
-                        self.shown.extend(given.map(|(link, _)| (at, link.clone())));
+                        self.shown
+                            .extend(given.map(|(link, _)| (at, link.clone(), of.into())));
                     }
+                }
+                Event::Edit(edit) if edit.change == Change::Erase => {
+                    self.shown.retain(|(_, _, of)| of != edit.of.as_str());
                 }
                 _ => {}
             }
         }
-        // By the time it is here: the clock of another device can be ahead.
+        // A solution is no text that was met, so nothing is counted from it.
+        records
+            .retain(|record| !matches!(&record.event, Event::Met(met) if met.solution().is_some()));
+        self.brain.take_all(&records);
+        // By the time it is here: the clock of another device can be far ahead.
         let now = now_ms();
-        self.shown.retain(|(at, _)| is_fresh(*at, now));
+        self.shown.retain(|(at, _, _)| is_fresh(*at, now));
     }
 
     fn just_shown(&self, now: i64) -> impl Iterator<Item = &LinkEnd> {
-        let fresh = self.shown.iter().filter(move |(at, _)| is_fresh(*at, now));
-        fresh.map(|(_, link)| link)
+        let fresh = self
+            .shown
+            .iter()
+            .filter(move |(at, _, _)| is_fresh(*at, now));
+        fresh.map(|(_, link, _)| link)
     }
 }
 
@@ -523,7 +540,7 @@ impl Learner {
             }
             drop(lock);
             let (to, records) = history::read(store, mind.position)?;
-            mind.take(&records);
+            mind.take(records);
             mind.position = to;
         }
     }
@@ -549,7 +566,7 @@ impl Learner {
             let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
             // Somebody else may have gone on meanwhile, so what was read may not follow any more.
             if let Some(mind) = lock.as_mut().filter(|mind| mind.position == position) {
-                mind.take(&records);
+                mind.take(records);
                 mind.position = to;
                 return Ok(());
             }
@@ -658,7 +675,9 @@ impl Learner {
 
     /// What was shown a moment ago, and how long one part of a question takes.
     fn around(&self, store: &ProfileStore, now: i64) -> Result<(BTreeSet<LinkEnd>, f64), Failure> {
-        let shown = store.review_shown(now / 1000).map_err(storage_failure)?;
+        let shown = store
+            .review_open_cues(now / 1000)
+            .map_err(storage_failure)?;
         let mut shown: BTreeSet<_> = shown.into_iter().collect();
         let mind = self.mind();
         let Some(mind) = mind.as_ref() else {

@@ -1,5 +1,6 @@
 //! The history as the brain needs it.
-use crate::{execution::Failure, review::storage_failure};
+use super::is_fresh;
+use crate::{exchange_write::now_ms, execution::Failure, review::storage_failure};
 use mlearn_core::history::{Change, Event, Record, Releases};
 use mlearn_storage::ProfileStore;
 
@@ -32,6 +33,10 @@ fn needed(mut record: Record) -> Option<Record> {
             say.rel = Releases::new();
             say.cue = Vec::new();
             say.aid = Vec::new();
+        }
+        // What a solution showed long ago gives nothing away any more.
+        Event::Met(met) if met.solution().is_some() && !is_fresh(met.stamp.t, now_ms()) => {
+            return None;
         }
         Event::Met(met) => {
             met.rel = Releases::new();

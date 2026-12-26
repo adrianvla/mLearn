@@ -6,7 +6,8 @@ use crate::{
 };
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
-    LinkUse, Need, Origin, Part, Pick, Releases, Response, Said, Say, Share, Shown, Way, WaySource,
+    LinkUse, Met, Need, Origin, Part, Pick, Releases, Response, SOLUTION, Said, Say, Share, Shown,
+    Source, Way, WaySource,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -82,6 +83,19 @@ fn text(value: &str) -> Shown {
         ch: "text".into(),
         v: value.into(),
         span: None,
+    }
+}
+
+/// The environment, as the history names it.
+fn place(mode: &ReviewMode) -> &'static str {
+    match mode {
+        ReviewMode::Continuous | ReviewMode::Finite { .. } => "review",
+        ReviewMode::Assessment { .. } => "assessment",
+        ReviewMode::Practice { .. }
+        | ReviewMode::TargetPractice { .. }
+        | ReviewMode::CollectionPractice { .. }
+        | ReviewMode::AuthoredPractice { .. } => "practice",
+        ReviewMode::Calibration { .. } => "calibration",
     }
 }
 
@@ -197,7 +211,7 @@ fn aid(
         .iter()
         .map(|assistance| match assistance {
             ReviewAssistance::Inspector => ("inspector", Share::All),
-            ReviewAssistance::PriorDisclosure => ("answer-before", Share::All),
+            ReviewAssistance::PriorDisclosure => (events::SHOWN_BEFORE, Share::All),
             ReviewAssistance::Source => ("source", Share::Part),
             ReviewAssistance::RepeatedExposure => ("again", Share::Part),
         })
@@ -213,7 +227,7 @@ fn aid(
     }
     let gives = |what: &str, share| {
         let targets = encounter.targets.iter().map(|target| &target.link);
-        let given = given.filter(|_| what == "answer-before");
+        let given = given.filter(|_| what == events::SHOWN_BEFORE);
         let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
         helped.map(|link| (link.clone(), share)).collect()
     };
@@ -266,6 +280,50 @@ impl Writing<'_> {
         Ok(id)
     }
 
+    /// Saves what a question and its solution showed. It is saved before the answer, so no device
+    /// has the answer without it.
+    pub fn solution(
+        &self,
+        session: &ReviewSession,
+        encounter: &ReviewEncounterId,
+        admission: ReviewAdmission,
+    ) -> Result<(), StorageError> {
+        let answer = new_answer_id(self.db, &session.id, encounter)?;
+        let rel = releases(&admission);
+        let shown = match admission.task {
+            Some(task) => task.answer_supplied,
+            None => {
+                let targets = admission.probe.targets.into_iter();
+                targets.map(|target| target.link).collect()
+            }
+        };
+        let links = shown.into_iter().chain(admission.probe.supplied);
+        let make = |stamp| {
+            Event::Met(Met {
+                stamp,
+                at: place(&session.mode).into(),
+                from: Source {
+                    id: answer.as_str().into(),
+                    revision: admission.package_revision,
+                },
+                rel,
+                runs: Vec::new(),
+                occ: Vec::new(),
+                aid: vec![Aid {
+                    what: SOLUTION.into(),
+                    ms: 0,
+                    gives: links.map(|link| (link, Share::All)).collect(),
+                }],
+                acts: Vec::new(),
+                lost: None,
+                quiet: None,
+            })
+        };
+        let id = events::solution_id(&answer);
+        record(self.db, self.names, &id, self.clock()?, make)?;
+        Ok(())
+    }
+
     pub fn answer(
         &self,
         session: &ReviewSession,
@@ -286,15 +344,6 @@ impl Writing<'_> {
                 raw: Some(part.raw),
             });
         let parts: Vec<_> = parts.collect();
-        let at = match session.mode {
-            ReviewMode::Continuous | ReviewMode::Finite { .. } => "review",
-            ReviewMode::Assessment { .. } => "assessment",
-            ReviewMode::Practice { .. }
-            | ReviewMode::TargetPractice { .. }
-            | ReviewMode::CollectionPractice { .. }
-            | ReviewMode::AuthoredPractice { .. } => "practice",
-            ReviewMode::Calibration { .. } => "calibration",
-        };
         let cue = match &encounter.required_media {
             Some(media) => Shown {
                 ch: "sound".into(),
@@ -322,7 +371,7 @@ impl Writing<'_> {
         let make = |stamp| {
             Event::Answer(Answer {
                 origin: Origin::Device(stamp),
-                at: at.into(),
+                at: place(&session.mode).into(),
                 rel: releases(admission),
                 task: Some(admission.probe.id.clone()),
                 session: Some(session.id.0.clone()),

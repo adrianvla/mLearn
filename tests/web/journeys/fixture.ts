@@ -105,13 +105,14 @@ export async function anHourLater(native: NativeCore, last: 'met/1' | 'answer/1'
   const db = new DatabaseSync(path.join(native.profile, 'profile.sqlite3'), { timeout: 5_000 });
   try {
     // What was on a page is saved when the learner leaves it.
-    const saved = db.prepare("SELECT count(*) AS count FROM event WHERE json_extract(body,'$.k')=?");
+    const saved = db.prepare(`SELECT count(*) AS count FROM event
+      WHERE json_extract(body,'$.k')=? AND json_extract(body,'$.aid[0].what') IS NOT 'solution'`);
     await expect.poll(() => saved.get(last)?.count).toBeGreaterThan(0);
     db.exec(`UPDATE event SET body=json_set(body,'$.stamp.t',json_extract(body,'$.stamp.t')-3700000)
         WHERE json_extract(body,'$.k')='met/1';
       UPDATE event SET body=json_set(body,'$.origin.t',json_extract(body,'$.origin.t')-3700000)
         WHERE json_extract(body,'$.k')='answer/1' AND json_extract(body,'$.origin.t') IS NOT NULL;
-      UPDATE review_disclosures SET at=at-3700`);
+      UPDATE review_encounters SET asked_at=asked_at-3700,revealed_at=revealed_at-3700`);
   } finally { db.close(); }
   await native.crashRestart();
 }

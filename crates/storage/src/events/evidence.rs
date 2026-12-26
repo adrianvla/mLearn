@@ -5,7 +5,7 @@ use mlearn_core::{
     Evidence, EvidencePage, EvidenceQuery, TapKind, Told as Shown,
     history::{
         Answer, Change, Event, EventId, Lineage, LinkEnd, Outcome, Place, Record, Response, Said,
-        Standing, Statement, Told, Way, statements,
+        Standing, Statement, Told, Way,
     },
 };
 
@@ -82,7 +82,7 @@ fn place(event: &Event) -> (String, i64) {
 }
 
 fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Evidence> {
-    let told = statements(link, names, records);
+    let told = views::told(link, names, records);
     let proving = views::proving(told.clone(), records);
     let basis = basis(&proving);
     let mut found = Vec::new();
@@ -90,7 +90,7 @@ fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec
         let undone = !told.iter().any(|statement| statement.id == record.id);
         // Something undone still shows what it was.
         let alone = if undone {
-            statements(link, names, std::slice::from_ref(record))
+            views::told(link, names, std::slice::from_ref(record))
         } else {
             Vec::new()
         };

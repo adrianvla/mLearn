@@ -7,8 +7,8 @@ fn category(table: &str) -> StorageCategory {
     match table {
         "event" | "about" | "state" | "last" | "alias" | "here" | "answered" | "copied"
         | "result" | "kept_meeting" => Learner,
-        "review_work" | "review_encounters" | "review_sessions" | "review_disclosures"
-        | "review_receipts" | "review_captures" => Presentation,
+        "review_work" | "review_encounters" | "review_sessions" | "review_receipts"
+        | "review_captures" => Presentation,
         "conversation_traces" => Traces,
         "ability"
         | "collection_catalogs"

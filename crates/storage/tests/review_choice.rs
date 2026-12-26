@@ -83,11 +83,13 @@ fn a_finite_review_ends_when_nothing_helps() {
 }
 
 #[test]
-fn what_was_passed_over_was_shown_and_only_the_last_answer_is_still_on_the_screen() {
+fn a_solution_is_saved_with_all_it_showed_under_the_name_of_its_answer() {
     let dir = tempfile::tempdir().unwrap();
-    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let path = dir.path().join("profile");
+    let mut store = ProfileStore::open(&path).unwrap();
     let right = Some(AttemptQuality::Fluent);
-    for (name, quality) in [("over", None), ("answered", right), ("last", right)] {
+    let asked = [("over", None), ("answered", right)];
+    for (name, quality) in asked {
         let item = admission_for(&mut store, name, name);
         let session = start(&mut store, name, &[item], ReviewMode::Continuous);
         let session = reveal(&mut store, &session, &format!("{name}-reveal"));
@@ -97,14 +99,33 @@ fn what_was_passed_over_was_shown_and_only_the_last_answer_is_still_on_the_scree
         };
         store.review_apply(&command, 102).unwrap();
     }
-    let shown = |now| {
-        let mut shown = store.review_shown(now).unwrap();
-        shown.sort();
-        shown
-    };
-    let both = |name| ["meaning", "reading"].map(|ability| tested(name, ability));
-    assert_eq!(shown(101 + 3_599), [both("last"), both("over")].concat());
-    assert_eq!(shown(101 + 3_600), []);
+    let (solutions, answers) = (events(&path, "met/1"), events(&path, "answer/1"));
+    assert_eq!((solutions.len(), answers.len()), (2, 2));
+    for (((name, _), solution), answer) in asked.iter().zip(&solutions).zip(&answers) {
+        assert_eq!(solution["from"]["id"], answer["id"]);
+        let gives =
+            ["meaning", "reading"].map(|ability| (tested(name, ability).to_string(), "all".into()));
+        let gives: serde_json::Map<_, _> = gives.into_iter().collect();
+        assert_eq!(
+            solution["aid"][0]["gives"],
+            serde_json::Value::Object(gives)
+        );
+    }
+}
+
+#[test]
+fn a_question_that_was_left_open_goes_on_giving_its_cue_away_for_an_hour() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let mut item = admission(&mut store, "one");
+    let cue = tested("one", "spelling");
+    item.probe.supplied = vec![cue.clone()];
+    let session = start(&mut store, "s", &[item], ReviewMode::Continuous);
+    let open = |store: &ProfileStore, now| store.review_open_cues(now).unwrap();
+    assert_eq!(open(&store, 100 + 3_599), [cue]);
+    assert_eq!(open(&store, 100 + 3_600), []);
+    reveal(&mut store, &session, "reveal");
+    assert_eq!(open(&store, 101), [], "the history knows it from here on");
 }
 
 /// Misses a card, and says whether the learner may be asked what they thought it was.

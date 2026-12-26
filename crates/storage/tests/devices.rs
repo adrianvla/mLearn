@@ -411,7 +411,8 @@ fn relay_and_direct_sync_mixed_out_of_order_and_twice_add_every_event_once() {
     give(&mut b, &peer, &messages);
     give(&mut b, &peer, &messages);
     assert_eq!(history(&dir, "a"), history(&dir, "b"));
-    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 3);
+    // The answer, what its solution showed, the correction and the tap.
+    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 4);
     assert_eq!(state(&b, "stable"), KnowledgeState::Unknown);
 }
 
@@ -535,7 +536,8 @@ fn a_third_device_and_a_restored_one_get_every_answer() {
     assert_eq!(history(&dir, "a"), history(&dir, "c"));
     assert_eq!(history(&dir, "b"), history(&dir, "c"));
     assert_eq!(state(&b, "stable"), KnowledgeState::Unknown);
-    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 4);
+    // Three answers, each with its solution, and one taken back.
+    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 7);
 }
 
 /// Repair finding 7: the later decision about one answer wins, wherever it was made.
@@ -1276,7 +1278,8 @@ fn unpairing_and_pairing_again_doubles_and_loses_nothing() {
     both(&mut a, &mut b, &peer);
     both(&mut a, &mut b, &peer);
     assert_eq!(history(&dir, "a"), history(&dir, "b"));
-    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 2);
+    // Two answers, each with its solution.
+    assert_eq!(count(&dir, "b", "SELECT count(*) FROM event"), 4);
     assert_eq!(a.material(&material_id(&item)).unwrap().content.notes, "b");
 }
 
@@ -1335,7 +1338,7 @@ fn no_received_entry_stops_sync_or_closes_the_profile() {
         match value {
             Value::Object(map) => map
                 .iter()
-                .for_each(|(k, v)| paths(v, format!("{at}/{k}"), all)),
+                .for_each(|(k, v)| paths(v, format!("{at}/{}", k.replace('/', "~1")), all)),
             Value::Array(list) => list
                 .iter()
                 .take(1)

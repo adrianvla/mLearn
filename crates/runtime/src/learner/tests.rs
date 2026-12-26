@@ -654,6 +654,200 @@ fn the_last_answer_is_the_one_the_state_rests_on_whatever_the_clocks_say() {
     }
 }
 
+/// Asks about one ability of a sign because the learner chose it.
+fn practise(app: &RuntimeExecutor, id: &str, material: &str) -> Value {
+    let items = json!([{"materialId": material, "source": null}]);
+    let start =
+        json!({"commandId": id, "sessionId": id, "mode": {"kind": "practice", "items": items}});
+    let command = json!({"kind": "start", "start": start});
+    call(app, json!({"type": "review", "command": command}))["commit"]["session"].clone()
+}
+
+#[test]
+fn what_an_answer_showed_is_known_on_every_device() {
+    // Two clocks are never quite the same.
+    for ahead in [0, 300_000] {
+        let there = NativeTestProfile::new();
+        let other = open(there.path());
+        save(&other, "boat");
+        let mut review = Review::start(&other, "there");
+        let asked = review.links();
+        review.answer("missed");
+        drop(other);
+        let db = rusqlite::Connection::open(there.path().join("profile.sqlite3")).unwrap();
+        for (kind, at) in [("answer/1", "$.origin.t"), ("met/1", "$.stamp.t")] {
+            let sql = "UPDATE event SET body=json_set(body,?2,json_extract(body,?2)+?3) WHERE body->>'$.k'=?1";
+            db.execute(sql, rusqlite::params![kind, at, ahead]).unwrap();
+        }
+        drop(db);
+
+        let here = NativeTestProfile::beside(&there);
+        let app = open(here.path());
+        let boat = save(&app, "boat");
+        received(there.path(), here.path());
+        learner(&app);
+        let review = Review::start(&app, "here");
+        assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+
+        // Whoever practises it all the same was helped.
+        let session = practise(&app, "practice", &boat);
+        let mut practice = Review { app: &app, session };
+        let tested = practice.links();
+        assert_ne!(tested, asked);
+        practice.answer("fluent");
+        let store = ProfileStore::open(&here.path().join("profile.sqlite3")).unwrap();
+        let states = store.link_states(&tested).unwrap();
+        assert_eq!(states[0].name(), "untracked", "{tested:?}, {ahead}");
+    }
+}
+
+#[test]
+fn a_miss_counts_although_its_answer_was_just_shown() {
+    for is_elsewhere in [false, true] {
+        let there = NativeTestProfile::new();
+        let other = open(there.path());
+        let mut boat = save(&other, "boat");
+        let mut review = Review::start(&other, "there");
+        let shown = review.links();
+        review.answer("fluent");
+        let here = NativeTestProfile::beside(&there);
+        let (app, path) = if is_elsewhere {
+            let app = open(here.path());
+            boat = save(&app, "boat");
+            received(there.path(), here.path());
+            (app, here.path())
+        } else {
+            (other, there.path())
+        };
+        let asked = ["sign", "idea"].map(|end| link("boat", end));
+        let asked = asked
+            .into_iter()
+            .find(|link| !shown.contains(link))
+            .unwrap();
+        answered(path, "days ago", &asked, now_ms() - 3 * DAY, "right");
+        let store = ProfileStore::open(&path.join("profile.sqlite3")).unwrap();
+        let state = || store.link_states(std::slice::from_ref(&asked)).unwrap()[0].name();
+        assert_eq!(state(), "known");
+
+        let session = practise(&app, "practice", &boat);
+        let mut practice = Review { app: &app, session };
+        assert_eq!(practice.links(), [asked.clone()]);
+        practice.answer("missed");
+        let helps = saved(path, "answer/1").pop().unwrap()["aid"].clone();
+        assert_eq!(helps[0]["what"], "answer-before", "the help stays named");
+        assert_eq!(state(), "unknown", "elsewhere: {is_elsewhere}");
+        assert_eq!(grounds(&app, &asked).1["got"], "wrong");
+        let query = json!({"link": asked, "after": null});
+        let page = call(&app, json!({"type": "evidence", "query": query}));
+        let newest = &page["page"]["items"][0];
+        assert_eq!(
+            (&newest["now"], &newest["what"]["got"]),
+            (&json!(true), &json!("wrong")),
+            "{page}"
+        );
+    }
+}
+
+/// Also what was passed over, and what was only looked at.
+#[test]
+fn a_solution_was_shown_whether_or_not_an_answer_followed() {
+    for is_passed_over in [true, false] {
+        let profile = NativeTestProfile::new();
+        let app = open(profile.path());
+        save(&app, "boat");
+        let mut review = Review::start(&app, "one");
+        let encounter = review.session["encounter"]["id"].clone();
+        review.send("reveal", json!({"encounterId": encounter}));
+        if is_passed_over {
+            let target = &review.session["encounter"]["targets"][0]["id"];
+            let grades = json!([{"targetId": target, "quality": null, "method": "remembered", "easy": false}]);
+            review.send(
+                "submit",
+                json!({"response": {"encounterId": encounter, "grades": grades}}),
+            );
+        }
+        let again = Review::start(&app, "two");
+        assert_eq!(again.session["end"], "just_seen", "{}", again.session);
+    }
+}
+
+#[test]
+fn an_erased_answer_takes_what_its_solution_showed_with_it() {
+    let there = NativeTestProfile::new();
+    let app = open(there.path());
+    save(&app, "boat");
+    let mut review = Review::start(&app, "one");
+    let asked = review.links().remove(0);
+    review.answer("missed");
+    assert_eq!(Review::start(&app, "two").session["end"], "just_seen");
+
+    let secret = [5; 32];
+    let peer = format!("{:x}", Sha256::digest(secret));
+    let mut from = ProfileStore::open(&there.path().join("profile.sqlite3")).unwrap();
+    from.pair_device(&peer, &secret, false).unwrap();
+    let before = from.device_batch(&peer, false).unwrap().1;
+    let query = mlearn_core::EvidenceQuery {
+        link: asked,
+        after: None,
+    };
+    let of = EventId::parse(&from.evidence(&query).unwrap().items[0].id).unwrap();
+    let make = |stamp| {
+        let erase = json!({"k": "edit/1", "stamp": stamp, "of": of, "change": "erase"});
+        Event::parse(&erase.to_string()).unwrap()
+    };
+    let at = Clock { t: now_ms(), z: 0 };
+    let id = EventId::of("test", &["erase"]);
+    assert!(from.record_event(&id, at, &[], make).unwrap());
+    let kinds = ["answer/1", "met/1"];
+    assert_eq!(kinds.map(|kind| saved(there.path(), kind).len()), [0, 0]);
+    let again = Review::start(&app, "three");
+    assert!(!again.is_over(), "{}", again.session);
+
+    // Another device hears of the erasing first, and nothing erased comes back.
+    let after = from.device_batch(&peer, false).unwrap().1;
+    let here = NativeTestProfile::beside(&there);
+    drop(open(here.path()));
+    let mut to = ProfileStore::open(&here.path().join("profile.sqlite3")).unwrap();
+    to.pair_device(&peer, &secret, false).unwrap();
+    let entries = after.iter().chain(&before);
+    for entry in entries.filter(|entry| entry.kind == EntryKind::Event) {
+        to.receive_entry(&peer, entry).unwrap();
+    }
+    assert_eq!(kinds.map(|kind| saved(here.path(), kind).len()), [0, 0]);
+}
+
+#[test]
+fn a_review_counts_as_no_meeting() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let word = json!({"item": "tide:sign/boat", "seen": [], "link": null});
+    let meeting = json!({"commandId": "met", "packageId": TIDE, "at": "watch", "began": now_ms(),
+        "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
+        "things": [{"place": [0, 1], "candidates": [word], "soundShown": false, "meaningShown": false}],
+        "acts": []});
+    call(&app, json!({"type": "meet", "meeting": meeting}));
+    let counted = || {
+        let store = ProfileStore::open(&profile.path().join("profile.sqlite3")).unwrap();
+        let dots = [
+            "tide:sign/boat",
+            "tide:means/boat/sign",
+            "tide:means/boat/idea",
+        ];
+        dots.map(|dot| {
+            store
+                .dot_meetings(&mlearn_core::history::Dot::parse(dot).unwrap())
+                .unwrap()
+        })
+    };
+    let before = counted();
+    assert_eq!(before[0].met, 1);
+    let mut review = Review::start(&app, "one");
+    review.answer("missed");
+    assert_eq!(saved(profile.path(), "met/1").len(), 2);
+    assert_eq!(counted(), before);
+}
+
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
     let item = link.link.as_str().replace("means", "sign");
     let met =

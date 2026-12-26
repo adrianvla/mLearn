@@ -5,7 +5,9 @@ mod evidence;
 mod kept;
 mod views;
 pub(crate) use answers::given;
-pub(crate) use views::{abilities_sql, listed_state_sql, listed_tested_sql, names_sql};
+pub(crate) use views::{
+    SHOWN_BEFORE, abilities_sql, listed_state_sql, listed_tested_sql, names_sql, was_just_shown,
+};
 
 #[cfg(test)]
 mod tests;
@@ -262,12 +264,22 @@ fn is_erased(db: &Connection, id: &EventId, event: Option<&Event>) -> Result<boo
             ..
         })) => return Ok(false),
         Some(Event::Edit(edit)) => &edit.of,
+        Some(Event::Met(met))
+            if met.solution().is_some() && views::has(db, &views::erased_key(&met.from.id))? =>
+        {
+            return Ok(true);
+        }
         _ => id,
     };
     views::has(db, &views::erased_key(of))
 }
 
-/// Deletes an event and every change to it, except the erasing itself.
+/// What the solution of a question showed, under the name of the answer to it.
+pub(crate) fn solution_id(answer: &EventId) -> EventId {
+    EventId::of("solution", &[answer.as_str()])
+}
+
+/// Deletes an event, what its solution showed and every change to it, except the erasing itself.
 fn erase(db: &Connection, of: &EventId) -> Result<(), StorageError> {
     let mut gone: Vec<EventId> = views::changes(db, of)?
         .into_iter()
@@ -282,6 +294,7 @@ fn erase(db: &Connection, of: &EventId) -> Result<(), StorageError> {
     ) {
         gone.push(of.clone());
     }
+    gone.push(solution_id(of));
     for id in gone {
         if let Some((n, raw)) = stored(db, &id)? {
             if let Ok(event) = Event::parse(&raw) {

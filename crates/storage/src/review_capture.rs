@@ -6,21 +6,6 @@ use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
 
-pub(crate) fn disclose(
-    db: &Connection,
-    encounter: &ReviewEncounterId,
-    links: &[history::LinkEnd],
-    kind: &str,
-    now: i64,
-) -> Result<(), StorageError> {
-    let mut statement =
-        db.prepare_cached("INSERT OR IGNORE INTO review_disclosures VALUES(?1,?2,?3,?4)")?;
-    for link in links {
-        statement.execute(params![encounter.0, link.to_string(), kind, now])?;
-    }
-    Ok(())
-}
-
 pub(crate) fn read(
     db: &Connection,
     encounter: &ReviewEncounterId,

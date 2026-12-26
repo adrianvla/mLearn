@@ -31,7 +31,8 @@ CREATE TABLE review_work(
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
             work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT,
-            revealed_at INTEGER,before TEXT,pick TEXT,given TEXT,mixed INTEGER NOT NULL DEFAULT 0);
+            asked_at INTEGER NOT NULL,revealed_at INTEGER,before TEXT,pick TEXT,given TEXT,
+            mixed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
             revision INTEGER NOT NULL);
@@ -146,10 +147,6 @@ CREATE TABLE review_captures(
             encounter_id TEXT PRIMARY KEY REFERENCES review_encounters(id),
             id TEXT NOT NULL UNIQUE,command_id TEXT NOT NULL UNIQUE,
             response TEXT NOT NULL,outcome TEXT NOT NULL,conditions TEXT NOT NULL);
-CREATE TABLE review_disclosures(
-            encounter_id TEXT NOT NULL REFERENCES review_encounters(id),
-            link TEXT NOT NULL,kind TEXT NOT NULL,at INTEGER NOT NULL,
-            PRIMARY KEY(encounter_id,link,kind));
 CREATE TABLE review_collection_scopes(
             session_id TEXT PRIMARY KEY REFERENCES review_sessions(id),
             selection_id TEXT NOT NULL,after_id TEXT NOT NULL,exhausted INTEGER NOT NULL);
@@ -231,9 +228,7 @@ CREATE INDEX review_work_media ON review_work(json_extract(admission,'$.probe.re
 CREATE INDEX material_bulk_selection ON material_bulk_jobs(selection_id,retained);
 CREATE INDEX material_proposals_scope ON material_proposals(package_id,pending,id);
 CREATE INDEX material_proposals_pending ON material_proposals(pending,id);
-CREATE INDEX review_disclosure_key
-            ON review_disclosures(link,encounter_id);
-CREATE INDEX review_disclosure_recent ON review_disclosures(at);
+CREATE INDEX review_encounter_open ON review_encounters(asked_at) WHERE revealed_at IS NULL;
 CREATE INDEX review_collection_selection
             ON review_collection_scopes(selection_id);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
