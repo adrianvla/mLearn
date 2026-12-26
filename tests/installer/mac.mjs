@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { copyFile, mkdir, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { resolve } from 'node:path';
-import { startCatalog } from '../../tools/catalog-server.mjs';
+import { certificates, serve } from './https.mjs';
 
 assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
 const home = `${process.env.HOME}/Applications`;
@@ -35,7 +35,8 @@ async function launch(stage, expected) {
   await once(server, 'listening');
   const signal = AbortSignal.timeout(95000);
   const receipt = once(server, 'request', { signal });
-  const app = spawn('/usr/bin/open', ['-n', '-W', dest], { stdio: 'inherit' });
+  const app = spawn('/usr/bin/open', ['-n', '-W', '--env', `SSL_CERT_FILE=${resolve('fixture/ca.pem')}`,
+    '--stderr', resolve(`evidence/${stage}.log`), dest], { stdio: 'inherit' });
   const exit = once(app, 'exit');
   try {
     const [request, response] = await Promise.race([receipt, exit.then(([code]) => {
@@ -61,7 +62,8 @@ await mkdir('evidence');
 await mkdir(home, { recursive: true });
 await mkdir('/tmp/mlearn-school');
 await copyFile('tests/fixtures/reader/continuity.txt', '/tmp/mlearn-school/continuity.txt');
-const catalog = await startCatalog(resolve('fixture/catalog'));
+await certificates();
+const catalog = await serve();
 try {
   await install('3.0.1');
   await pass('install', `3.0.1 ${dest}`);

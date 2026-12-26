@@ -33,6 +33,9 @@ try {
     Copy-Item tests/fixtures/reader/continuity.txt "$root\tests\fixtures\reader"
     Copy-Item tools/catalog-server.mjs "$root\tools"
     Copy-Item fixture/catalog "$root\fixture" -Recurse
+    node tests/installer/https.mjs certificates
+    if ($LASTEXITCODE -ne 0) { throw 'TLS fixture failed' }
+    Copy-Item fixture/ca.pem,fixture/server.pem,fixture/server.key "$root\fixture"
     Copy-Item installers/*.exe "$root\installers"
     Copy-Item (Get-Command node.exe).Source "$root\node.exe"
     $name = 'Zoé Müller'
@@ -41,7 +44,16 @@ try {
     Add-LocalGroupMember -Group Users -Member $user
     icacls $root /grant "*$($user.SID):(OI)(CI)RX"
     icacls $out /grant "*$($user.SID):(OI)(CI)M"
-    $credential = [pscredential]::new(".\$name",$password)
+    # Leave Environment untouched so Windows builds it from the student's loaded profile.
+    $start = [Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $start.WorkingDirectory = $root
+    $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\School\tests\installer\student.ps1'
+    $start.UseShellExecute = $false
+    $start.UserName = $name
+    $start.Domain = '.'
+    $start.Password = $password
+    $start.LoadUserProfile = $true
     $before = @(Runtime-State)
     Write-Host "WebView2 before: $before"
     if ($missing) {
@@ -63,8 +75,7 @@ try {
         New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Profile Any `
             -RemoteAddress '0.0.0.1-126.255.255.255','128.0.0.0-255.255.255.254','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff' | Out-Null
         if (Probe) { throw 'Firewall did not block baseline' }
-        $student = Start-Process powershell.exe -LoadUserProfile -Credential $credential -WorkingDirectory $root `
-            -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\School\tests\installer\student.ps1' -PassThru
+        $student = [Diagnostics.Process]::Start($start)
         $end = [datetime]::UtcNow.AddSeconds(260)
         while (!(Test-Path "$out\installed") -and !$student.HasExited -and [datetime]::UtcNow -lt $end) {
             Start-Sleep -Milliseconds 200

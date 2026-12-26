@@ -3,11 +3,11 @@ import { once } from 'node:events';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { startCatalog } from '../../tools/catalog-server.mjs';
+import { serve } from './https.mjs';
 import { readCard } from './reader.mjs';
 
 const [, , stage, port] = process.argv;
-const catalog = await startCatalog(resolve('fixture/catalog'));
+const catalog = await serve();
 const deadline = AbortSignal.timeout(95000);
 async function connect() {
   const exclude = stage === 'concurrent' ? await readFile('evidence/restart.id', 'utf8') : null;

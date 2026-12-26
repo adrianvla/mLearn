@@ -26,4 +26,4 @@ const publicKey = pair.publicKey.export({ type: 'spki', format: 'der' }).subarra
 await writeFile('fixture/catalog/catalog.json', JSON.stringify({
   payload: payload.toString('base64'), signature: sign(null, payload, pair.privateKey).toString('base64'),
 }));
-await writeFile('fixture/trust.json', JSON.stringify({ url: 'http://127.0.0.1:7780/catalog.json', publicKey }));
+await writeFile('fixture/trust.json', JSON.stringify({ url: 'https://127.0.0.1:7780/catalog.json', publicKey }));

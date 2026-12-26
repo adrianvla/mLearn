@@ -1,9 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { readCard } from './reader.mjs';
 
 const mac = process.platform === 'darwin';
+if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted') throw new Error('Hosted CI only');
+// Enable the test CA in this disposable checkout only. Keep HTTPS and signed catalog checks.
+await appendFile('apps/desktop/src-tauri/Cargo.toml', `
+[dependencies.reqwest]
+version = "=0.12.28"
+default-features = false
+features = ["rustls-tls-native-roots"]
+`);
 const kind = mac ? 'dmg' : 'nsis';
 const ext = mac ? 'dmg' : 'exe';
 process.env.MLEARN_RELEASE_CATALOG_TRUST = await readFile('fixture/trust.json', 'utf8');

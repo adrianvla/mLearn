@@ -1,6 +1,12 @@
 $ErrorActionPreference = 'Stop'
 Set-Location C:\School
 Start-Transcript evidence\student.log
+$env:SSL_CERT_FILE = 'C:\School\fixture\ca.pem'
+$env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
+$env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+$env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
+$env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
 function Pass($name, $detail) {
     @{status='PASS'; detail=$detail} | ConvertTo-Json | Set-Content "evidence\$name.json" -Encoding utf8
@@ -47,7 +53,7 @@ try {
     if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Elevated student' }
     $name = "Zo$([char]0xe9) M$([char]0xfc)ller"
     Write-Host "$($me.Name) profile $env:USERPROFILE, non-admin"
-    if ($env:USERNAME -ne $name -or (Split-Path $env:USERPROFILE -Leaf) -ne $name) { throw 'Wrong account or profile' }
+    if ([Environment]::UserName -ne $name -or (Split-Path $env:USERPROFILE -Leaf) -ne $name) { throw 'Wrong account or profile' }
     if ((Test-Path $db) -or (Test-Path $exe)) { throw 'Not clean' }
     Install '3.0.1'
     New-Item evidence\installed -ItemType File | Out-Null
