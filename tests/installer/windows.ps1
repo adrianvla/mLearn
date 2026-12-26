@@ -1,0 +1,95 @@
+# Run only on a disposable hosted machine. The runner prepares it, the student installs.
+$ErrorActionPreference = 'Stop'
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_ACTIONS -ne 'true') { throw 'Hosted CI only' }
+$root = 'C:\School'
+New-Item -ItemType Directory $root | Out-Null
+New-Item -ItemType Directory "$root\evidence" | Out-Null
+$out = "$root\evidence"
+$missing = $env:SCENARIO -eq 'missing'
+$rule = 'mLearn temporary isolation'
+function Runtime-State {
+    $roots = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA)
+    foreach ($dir in $roots) {
+        Get-ChildItem "$dir\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty FullName
+    }
+    foreach ($hive in @('HKLM:\SOFTWARE\WOW6432Node','HKLM:\SOFTWARE','HKCU:\SOFTWARE')) {
+        Get-ItemProperty "$hive\Microsoft\EdgeUpdate\Clients\*" -ErrorAction SilentlyContinue |
+            Where-Object { $_.name -like '*WebView2*' -and $_.pv -and $_.pv -ne '0.0.0.0' } |
+            ForEach-Object { "$($_.PSPath) $($_.pv)" }
+    }
+}
+function Probe {
+    $socket = [Net.Sockets.TcpClient]::new()
+    try { return $socket.ConnectAsync($ip,443).Wait(4000) -and $socket.Connected }
+    catch [System.Management.Automation.MethodInvocationException] { return $false }
+    finally { $socket.Dispose() }
+}
+try {
+    foreach ($path in @('tests/installer','tests/fixtures/reader','tools','fixture','installers')) {
+        New-Item -ItemType Directory -Force "$root\$path" | Out-Null
+    }
+    Copy-Item tests/installer/* "$root\tests\installer"
+    Copy-Item tests/fixtures/reader/continuity.txt "$root\tests\fixtures\reader"
+    Copy-Item tools/catalog-server.mjs "$root\tools"
+    Copy-Item fixture/catalog "$root\fixture" -Recurse
+    Copy-Item installers/*.exe "$root\installers"
+    Copy-Item (Get-Command node.exe).Source "$root\node.exe"
+    $name = 'Zoé Müller'
+    $password = ConvertTo-SecureString ("A!8a" + [guid]::NewGuid()) -AsPlainText -Force
+    $user = New-LocalUser -Name $name -Password $password
+    Add-LocalGroupMember -Group Users -Member $user
+    icacls $root /grant "*$($user.SID):(OI)(CI)RX"
+    icacls $out /grant "*$($user.SID):(OI)(CI)M"
+    $credential = [pscredential]::new(".\$name",$password)
+    $before = @(Runtime-State)
+    Write-Host "WebView2 before: $before"
+    if ($missing) {
+        New-Item "$out\missing-test" -ItemType File | Out-Null
+        foreach ($file in $before | Where-Object { $_ -like '*.exe' }) {
+            $setup = Join-Path (Split-Path $file) 'Installer\setup.exe'
+            if (Test-Path $setup) {
+                $p = Start-Process $setup -ArgumentList '--uninstall --msedgewebview --system-level --force-uninstall --verbose-logging' -Wait -PassThru
+                Write-Host "WebView2 uninstall exit $($p.ExitCode)"
+            }
+        }
+        $left = @(Runtime-State)
+        @{before=$before; remaining=$left} | ConvertTo-Json | Set-Content "$out\runtime.json"
+        Write-Host "WebView2 remaining: $left"
+    }
+    $ip = [Net.Dns]::GetHostAddresses('github.com').Where({$_.AddressFamily -eq 'InterNetwork'})[0]
+    if (!(Probe)) { throw "No baseline TCP connection to ${ip}:443" }
+    try {
+        New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Profile Any `
+            -RemoteAddress '0.0.0.1-126.255.255.255','128.0.0.0-255.255.255.254','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff' | Out-Null
+        if (Probe) { throw 'Firewall did not block baseline' }
+        $student = Start-Process powershell.exe -LoadUserProfile -Credential $credential -WorkingDirectory $root `
+            -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\School\tests\installer\student.ps1' -PassThru
+        $end = [datetime]::UtcNow.AddSeconds(260)
+        while (!(Test-Path "$out\installed") -and !$student.HasExited -and [datetime]::UtcNow -lt $end) {
+            Start-Sleep -Milliseconds 200
+        }
+        if (!(Test-Path "$out\installed")) { throw 'Student setup failed or timed out' }
+        if (Probe) { throw 'Block did not last through setup' }
+    } finally {
+        Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+    }
+    if (!(Probe)) { throw 'Baseline failed after firewall removal' }
+    $proof = "${ip}:443 connected before, blocked before and after /S, connected after rule removal"
+    Write-Host $proof
+    if (!$student.WaitForExit(540000) -or $student.ExitCode -ne 0) { throw 'Student test failed' }
+    if ($missing) {
+        if ($left.Count) { throw "Cannot prove absence: $left" }
+    } else {
+        @{status='PASS'; detail=$proof} | ConvertTo-Json | Set-Content "$out\offline.json"
+    }
+} catch {
+    "$_ $($_.ScriptStackTrace)" | Add-Content "$out\failure.txt"
+    if ($missing) {
+        @{status='FAIL'; reason="$_"} | ConvertTo-Json | Set-Content "$out\webview2.json"
+    }
+    throw
+} finally {
+    Copy-Item $out evidence -Recurse
+    if (Test-Path evidence/student.log) { Get-Content evidence/student.log -Tail 60 }
+}

@@ -1,0 +1,85 @@
+$ErrorActionPreference = 'Stop'
+Set-Location C:\School
+Start-Transcript evidence\student.log
+
+function Pass($name, $detail) {
+    @{status='PASS'; detail=$detail} | ConvertTo-Json | Set-Content "evidence\$name.json" -Encoding utf8
+}
+
+$app = "$env:LOCALAPPDATA\mLearn TEST ONLY"
+$exe = "$app\mlearn-desktop.exe"
+$db = "$env:APPDATA\net.kikan.mlearn.installertest\profile.sqlite3"
+$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\mLearn TEST ONLY'
+function Install($version) {
+    $setup = Start-Process ".\installers\mLearn-TEST-ONLY-$version.exe" -ArgumentList '/S' -PassThru
+    if (!$setup.WaitForExit(240000) -or $setup.ExitCode -ne 0) { throw "Setup $version failed: $($setup.ExitCode)" }
+    $registered = (Get-ItemProperty $key).DisplayVersion
+    Write-Host "Installed $registered at $exe"
+    if ($registered -ne $version -or !(Test-Path $exe)) { throw "Expected $version in user registry and $exe" }
+}
+function Launch($stage, $port) {
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
+    $p = Start-Process $exe -PassThru
+    try {
+        $limit = [datetime]::UtcNow.AddSeconds(45)
+        while (!$p.MainWindowHandle -and !$p.HasExited -and [datetime]::UtcNow -lt $limit) {
+            Start-Sleep -Milliseconds 150
+            $p.Refresh()
+        }
+        if (!$p.MainWindowHandle) { throw "$stage has no window: $($p.ExitCode)" }
+        Write-Host "$stage PID $($p.Id) window $($p.MainWindowHandle)"
+        & C:\School\node.exe tests/installer/webview.mjs $stage $port 2>&1 | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "$stage Reader failed. See student.log" }
+        return $p
+    } catch {
+        if (!$p.HasExited) { $p.Kill() }
+        throw
+    }
+}
+function Close-App($process) {
+    if (!$process.CloseMainWindow() -or !$process.WaitForExit(20000) -or $process.ExitCode -ne 0) {
+        throw "Unclean exit $($process.Id)"
+    }
+}
+try {
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($me)
+    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Elevated student' }
+    $name = "Zo$([char]0xe9) M$([char]0xfc)ller"
+    Write-Host "$($me.Name) profile $env:USERPROFILE, non-admin"
+    if ($env:USERNAME -ne $name -or (Split-Path $env:USERPROFILE -Leaf) -ne $name) { throw 'Wrong account or profile' }
+    if ((Test-Path $db) -or (Test-Path $exe)) { throw 'Not clean' }
+    Install '3.0.1'
+    New-Item evidence\installed -ItemType File | Out-Null
+    $one = Launch first 9341
+    Close-App $one
+    $two = Launch restart 9342
+    if (!(Test-Path $db)) { throw "Missing $db" }
+    if (Test-Path evidence\missing-test) {
+        Close-App $two
+        Pass webview2 'Installed, captured and reopened after missing runtime check'
+    } else {
+        Pass standard-user "$($me.Name) non-admin; $exe"
+        Pass accent "$db"
+        Pass silent '3.0.1 /S exited 0, Reader saved and reopened'
+        $three = Launch concurrent 9342
+        Close-App $three
+        Close-App $two
+        Pass twice "Two windows read the card, PIDs $($two.Id), $($three.Id)"
+        $old = (Get-FileHash $exe).Hash
+        Install '3.0.2'
+        if ($old -eq (Get-FileHash $exe).Hash) { throw 'Upgrade left the old binary' }
+        Close-App (Launch upgraded 9344)
+        Pass upgrade '3.0.2 replaced 3.0.1, same card without recapture'
+        $before = (Get-FileHash $db).Hash
+        $remove = Start-Process "$app\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+        if ($remove.ExitCode -ne 0 -or (Test-Path $exe) -or (Test-Path $key)) { throw 'Removal incomplete' }
+        if ((Get-FileHash $db).Hash -ne $before) { throw 'Profile changed on removal' }
+        Pass uninstall "EXE and registration gone; database unchanged $before; folder remains: $(Test-Path $app)"
+    }
+} catch {
+    "$_ $($_.ScriptStackTrace)" | Set-Content evidence\failure.txt -Encoding utf8
+    throw
+} finally {
+    Stop-Transcript
+}

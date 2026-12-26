@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["nsis"],
+    "windows": {
+      "allowDowngrades": false,
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
+      "minimumWebview2Version": "120.0.0.0",
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "French", "German"],
+        "displayLanguageSelector": true,
+        "compression": "lzma"
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+name: v3 pilot installers
+on:
+  push:
+    branches: [agent/pilot-v3]
+    paths:
+      - .github/workflows/v3-installers.yml
+      - tests/installer/**
+      - apps/desktop/src-tauri/**
+permissions:
+  contents: read
+
+jobs:
+  english:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: python3 -I -B tools/prepare-wordnet.py
+      - run: rustup target add wasm32-unknown-unknown
+      - name: Compile only the English guest on Linux
+        uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505 # v1
+        with:
+          command: build
+          args: --locked --release --target wasm32-unknown-unknown -p mlearn-language-english
+      - run: node tests/installer/catalog.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TEST-ONLY-English
+          path: fixture
+          retention-days: 2
+          if-no-files-found: error
+
+  build:
+    needs: english
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '22', cache: npm }
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with: { shared-key: pilot-release }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: TEST-ONLY-English, path: fixture }
+      - run: npm ci
+      - run: npm run build:documents
+      - run: npm run build:web
+      - run: node tests/installer/build.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TEST-ONLY-${{ runner.os }}
+          path: installers
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+  school:
+    needs: [english, build]
+    if: ${{ !cancelled() && needs.english.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, test: classroom }
+          - { os: windows-latest, test: missing }
+          - { os: macos-latest, test: dmg }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      SCENARIO: ${{ matrix.test }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '22', package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: TEST-ONLY-English, path: fixture }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'TEST-ONLY-${{ runner.os }}', path: installers }
+      - if: runner.os == 'Windows'
+        run: |
+          Get-ChildItem tests/installer/*.ps1 | ForEach-Object {
+            $issues = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$issues)
+            if ($issues) { throw $issues }
+          }
+          ./tests/installer/windows.ps1
+      - if: runner.os == 'macOS'
+        run: node tests/installer/mac.mjs
+      - if: always()
+        run: node tests/installer/results.mjs
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-${{ matrix.test }}
+          path: evidence
+          retention-days: 14
+          if-no-files-found: error
