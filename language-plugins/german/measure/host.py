@@ -14,7 +14,7 @@ RELEASE_HOST = ROOT / ".mlearn/german-target/release/examples/calls"
 MODULE = OUTPUT / "german.wasm"
 LEXICON = OUTPUT / "lexicon.sqlite"
 MAX_PIECES = 16
-MAX_BYTES = 7000
+MAX_BYTES = 3200
 HOSTS = 4
 
 
