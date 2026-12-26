@@ -1,8 +1,10 @@
 """Pinned sources of the German package. Offline by default, no learner data.
 
 `acquire` fetches the sources named in `data-pin.json`. The Wiktionary extracts are far too large
-to keep, so they are read as a stream and only their German lines are written. A source that is
-not the pinned one is refused. `acquire --pin` records the identity of a source that has none yet.
+to keep, so they are read as a stream and only their German lines are written, and with `translatedFrom`
+also the lines of that language with a German translation. A source that is not the pinned one is
+refused, also when it is already there. `acquire --pin` records the identity of a source that has none yet.
+MLEARN_GERMAN_PIN and MLEARN_GERMAN_SOURCES name another pin file and folder, for a second version.
 
 `build` turns the pinned sources into lexicon.sqlite and its report, offline. Its parts are the modules in
 language-plugins/german/prepare.
@@ -17,9 +19,10 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
-PIN_PATH = ROOT / "language-plugins/german/data-pin.json"
+PIN_PATH = Path(os.environ.get("MLEARN_GERMAN_PIN", ROOT / "language-plugins/german/data-pin.json"))
 CACHE = Path(os.environ.get("MLEARN_GERMAN_SOURCES", ROOT / ".mlearn/german-sources"))
 CHUNK = 1024 * 1024
 MAX_LINE = 64 * 1024 * 1024
@@ -82,8 +85,16 @@ class Download(io.RawIOBase):
         return 0
 
 
-def german_lines(stream, out) -> dict:
-    """Writes the lines whose own language is German. The marker also stands in translations."""
+def is_needed(entry: dict, translated_from: str | None) -> bool:
+    if entry.get("lang_code") == "de":
+        return True
+    return (translated_from is not None and entry.get("lang_code") == translated_from
+            and any(t.get("lang_code") == "de" and t.get("word") for t in entry.get("translations", ())))
+
+
+def german_lines(stream, out, translated_from: str | None) -> dict:
+    """Writes the lines whose own language is German, and those of `translated_from` with a German translation.
+    The marker stands in both."""
     digest = hashlib.sha256()
     unpacked = lines = seen = 0
     while line := stream.readline(MAX_LINE + 1):
@@ -94,8 +105,8 @@ def german_lines(stream, out) -> dict:
             raise RuntimeError("The extract is larger than expected")
         seen += 1
         if seen % 1_000_000 == 0:
-            print(f"{seen} lines read, {lines} German", flush=True)
-        if GERMAN in line and json.loads(line).get("lang_code") == "de":
+            print(f"{seen} lines read, {lines} kept", flush=True)
+        if GERMAN in line and is_needed(json.loads(line), translated_from):
             out.write(line)
             digest.update(line)
             lines += 1
@@ -115,10 +126,31 @@ def verify(name: str, pinned: dict, found: dict, may_pin: bool) -> None:
             raise RuntimeError(f"{name}: {field} is {value}, pinned is {pinned.get(field)}")
 
 
+def identity(path: Path, keep: str) -> dict:
+    """What a file that is already there is, in the fields of its pin. An extract is known by its kept lines."""
+    digest = hashlib.sha256()
+    if keep != "german-lines":
+        with path.open("rb") as stream:
+            while chunk := stream.read(CHUNK):
+                digest.update(chunk)
+        return {"byteLength": path.stat().st_size, "sha256": digest.hexdigest()}
+    lines = 0
+    try:
+        with gzip.open(path, "rb") as stream:
+            while chunk := stream.read(CHUNK):
+                lines += chunk.count(b"\n")
+                digest.update(chunk)
+    except (OSError, EOFError, zlib.error) as error:
+        raise RuntimeError(f"{path.name} is damaged: {error}") from error
+    return {"lines": lines, "sha256": digest.hexdigest()}
+
+
 def acquire(source: dict, may_pin: bool) -> None:
     path = CACHE / source["file"]
     if path.exists():
-        print(f"{source['file']} is there")
+        pinned = source.get("kept", {}) if source["keep"] == "german-lines" else source
+        verify(source["file"], pinned, identity(path, source["keep"]), False)
+        print(f"{source['file']} is there and matches its pin", flush=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
@@ -127,7 +159,8 @@ def acquire(source: dict, may_pin: bool) -> None:
     with part.open("wb") as raw:
         if source["keep"] == "german-lines":
             with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as out:
-                kept = german_lines(io.BufferedReader(gzip.GzipFile(fileobj=stream), CHUNK), out)
+                kept = german_lines(io.BufferedReader(gzip.GzipFile(fileobj=stream), CHUNK), out,
+                                    source.get("translatedFrom"))
             verify(source["file"], source.setdefault("kept", {}), kept, may_pin)
         else:
             whole(stream, raw)
@@ -159,6 +192,7 @@ def main(arguments: list[str]) -> None:
         acquire(source, may_pin)
         if may_pin:
             PIN_PATH.write_text(json.dumps(pin, ensure_ascii=False, indent=2) + "\n")
+    print("every file matches its pin")
 
 
 if __name__ == "__main__":
