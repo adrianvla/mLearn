@@ -438,6 +438,17 @@ test('nothing to ask ends without a failure and leaves Start Review as the way i
   await expect(page.getByRole('button', { name: 'Start Review', exact: true })).toBeEnabled();
 });
 
+test('a Review that could not start says so, and Retry starts it @review', async ({ page }, info) => {
+  await start(page, info.project.name.endsWith('dark'), false, false, false, false, false);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.evaluate(() => { window.__reviewTest.fail = true; window.__reviewTest.due = true; });
+  await page.getByRole('button', { name: 'Start Review', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('This couldn’t be started.');
+  await expect(page.getByText(/progress wasn’t saved/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByTestId('review-cue')).toBeVisible();
+});
+
 for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
   test(`a failed rating save shows its reason and Retry in view at ${viewport.width}x${viewport.height} @review`, async ({ page }, info) => {
     await page.setViewportSize(viewport);

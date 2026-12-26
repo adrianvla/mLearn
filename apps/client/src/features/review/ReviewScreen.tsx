@@ -218,7 +218,8 @@ function ReviewWorkspace({ client, media, speech }: {
         && command.kind === 'start' && command.start.mode.kind === 'authored_practice';
       failedCommand.current = rejectedAuthored ? null : command;
       if (scope.current === active && active) {
-        setFailed(rejectedAuthored ? null : command); setError(failure(rejection, rejectedAuthored ? 'This Material changed, so practice didn’t start. Preview it again.' : 'Your Review progress wasn’t saved.'));
+        setFailed(rejectedAuthored ? null : command); setError(failure(rejection, rejectedAuthored ? 'This Material changed, so practice didn’t start. Preview it again.'
+          : command.kind === 'start' ? 'This couldn’t be started.' : command.kind === 'next' ? 'The next card couldn’t be loaded.' : 'Your Review progress wasn’t saved.'));
       }
       return null;
     }).finally(() => {
@@ -552,7 +553,7 @@ function ReviewWorkspace({ client, media, speech }: {
       disabled={action.disabled} onPress={action.onPress} />)}
   </View> : null;
   const saveFailure = error ? <FailureNotice message={error.message} detail={error.detail}>
-    {failed ? <Button label="Retry Review save" busy={pending} onPress={() => {
+    {failed ? <Button label={failed.kind === 'start' || failed.kind === 'next' ? 'Retry' : 'Retry Review save'} busy={pending} onPress={() => {
       const active = scope.current;
       void execute(failed).then(value => {
         if (value && active && scope.current === active

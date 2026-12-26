@@ -170,7 +170,7 @@ test('Word Sync setup preserves exact scope through empty cancellation and uncer
     await capture('calibration-selection-error');
     expect((await client.reviewSessions()).map(session => session.id)).toEqual([...previousIds]);
     await retrySelection.click();
-    const retryStart = page.getByRole('button', { name: 'Retry Review save', exact: true });
+    const retryStart = page.getByRole('button', { name: 'Retry', exact: true });
     await expect(retryStart).toBeVisible();
     await expect(page.getByText('Starting Word Sync...', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Saving Word Sync...', { exact: true })).toHaveCount(0);
