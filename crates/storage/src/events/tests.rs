@@ -52,6 +52,8 @@ fn names() -> Names {
 fn device(off: i64) -> Device {
     let db = Connection::open_in_memory().expect("a database");
     create(&db).expect("tables");
+    db.execute_batch(include_str!("../schema.sql"))
+        .expect("the other tables");
     Device {
         db,
         names: names(),

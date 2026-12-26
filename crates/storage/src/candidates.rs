@@ -93,6 +93,37 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
 const ANSWERED: &str = "(EXISTS(SELECT 1 FROM answered a WHERE a.item=o.id)
     OR EXISTS(SELECT 1 FROM copied c WHERE c.item=o.id))";
 
+/// The items without a card that may be asked, because they were answered or are unknown.
+fn without_card() -> String {
+    format!(
+        "FROM state s JOIN collection_capabilities o ON o.link=s.link
+         WHERE o.asked=1 AND (s.answer IS NOT NULL OR s.now='unknown') AND NOT {EXCLUDED}
+           AND NOT EXISTS(SELECT 1 FROM materials m
+                WHERE m.package_id=o.package_id AND m.target_id=o.target_id)"
+    )
+}
+
+fn is_without_card(db: &Connection, link: &str) -> Result<bool, StorageError> {
+    let sql = format!("SELECT EXISTS(SELECT 1 {} AND s.link=?1)", without_card());
+    let mut statement = db.prepare_cached(&sql)?;
+    Ok(statement.query_row([link], |row| row.get(0))?)
+}
+
+/// Changes what is known about a link, and the mark if that makes other candidates.
+pub(crate) fn marked(
+    db: &Connection,
+    link: &str,
+    change: impl FnOnce() -> Result<(), StorageError>,
+) -> Result<(), StorageError> {
+    let before = is_without_card(db, link)?;
+    change()?;
+    if is_without_card(db, link)? != before {
+        let sql = "UPDATE collection_revision SET revision=revision+1 WHERE id=1";
+        db.prepare_cached(sql)?.execute([])?;
+    }
+    Ok(())
+}
+
 impl ProfileStore {
     /// One card for each item, and the items without a card that were answered or are unknown.
     /// A card the learner took out of Review takes its item with it. What was answered comes
@@ -100,12 +131,8 @@ impl ProfileStore {
     pub fn candidates(&self) -> Result<Vec<Candidate>, StorageError> {
         let mut found = self.cards(ANSWERED)?;
         let mut statement = self.connection.prepare(&format!(
-            "SELECT DISTINCT o.package_id,o.target_id FROM state s
-             JOIN collection_capabilities o ON o.link=s.link
-             WHERE o.asked=1 AND (s.answer IS NOT NULL OR s.now='unknown') AND NOT {EXCLUDED}
-               AND NOT EXISTS(SELECT 1 FROM materials m
-                    WHERE m.package_id=o.package_id AND m.target_id=o.target_id)
-             ORDER BY o.package_id,o.target_id"
+            "SELECT DISTINCT o.package_id,o.target_id {} ORDER BY o.package_id,o.target_id",
+            without_card()
         ))?;
         let items = statement.query_map([], |row| {
             Ok(Candidate::Item {
@@ -164,8 +191,8 @@ impl ProfileStore {
         Ok(statement.query_row([package, target], |row| row.get(0))?)
     }
 
-    /// Changes with every card, exclusion, prepared list and plan. What was only answered is
-    /// found again when something of that changes.
+    /// Changes with every card, exclusion, prepared list and plan, and whenever a word without a
+    /// card starts or stops being something to ask.
     pub fn candidate_mark(&self) -> Result<i64, StorageError> {
         Ok(self.connection.query_row(
             "SELECT revision FROM collection_revision WHERE id=1",

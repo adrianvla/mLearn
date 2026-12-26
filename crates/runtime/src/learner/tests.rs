@@ -499,6 +499,90 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     assert!(said.said && !said.right && said.at > right);
 }
 
+fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
+    let item = link.link.as_str().replace("means", "sign");
+    let met =
+        json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
+    let tap = json!({"commandId": format!("{link} {said}"), "met": met, "link": link, "said": said,
+        "at": "inspector", "cue": [], "aid": [], "minutesEast": 0});
+    call(app, json!({"type": "tap", "tap": tap}));
+}
+
+fn prepare_list(app: &RuntimeExecutor) {
+    let prepare = json!({"commandId": "list", "packageId": TIDE});
+    call(
+        app,
+        json!({"type": "prepare_collection", "command": prepare}),
+    );
+}
+
+/// The items that may be asked.
+fn asked_items(app: &RuntimeExecutor) -> BTreeSet<String> {
+    let askable = learner(app).askable();
+    let items = askable.all.iter();
+    let items = items.filter_map(|(subject, _)| questions::item_of(&subject.candidate));
+    items.map(str::to_owned).collect()
+}
+
+#[test]
+fn a_word_without_a_card_follows_every_change_of_what_is_said_about_it() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    prepare_list(&app);
+    let boat = link("boat", "idea");
+    let item = BTreeSet::from(["tide:sign/boat".to_owned()]);
+    tap(&app, &boat, "known");
+    assert_eq!(asked_items(&app), BTreeSet::new());
+    let review = Review::start(&app, "known");
+    assert_eq!(review.session["end"], "nothing_helps");
+    tap(&app, &boat, "unknown");
+    let review = Review::start(&app, "unknown");
+    assert!(!review.is_over(), "{}", review.session);
+    assert_eq!(asked_items(&app), item);
+    tap(&app, &boat, "withdraw");
+    assert_eq!(asked_items(&app), BTreeSet::new());
+
+    // An answer elsewhere, such as in Practice, makes it a word that can fade.
+    let wave = link("wave", "idea");
+    tap(&app, &wave, "known");
+    assert_eq!(asked_items(&app), BTreeSet::new());
+    let at = now_ms() - 30 * DAY;
+    answered(profile.path(), "practice", &wave, at, "right");
+    assert_eq!(
+        asked_items(&app),
+        BTreeSet::from(["tide:sign/wave".to_owned()])
+    );
+}
+
+#[test]
+fn what_another_device_says_is_unknown_is_asked_here() {
+    let here = NativeTestProfile::new();
+    let app = open(here.path());
+    prepare_list(&app);
+    let boat = link("boat", "idea");
+    tap(&app, &boat, "known");
+    assert_eq!(asked_items(&app), BTreeSet::new());
+
+    let there = NativeTestProfile::beside(&here);
+    let other = open(there.path());
+    tap(&other, &boat, "unknown");
+    let secret = [5; 32];
+    let peer = format!("{:x}", Sha256::digest(secret));
+    let [from, mut to] = [there.path(), here.path()].map(|root| {
+        let store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+        store.pair_device(&peer, &secret, false).unwrap();
+        store
+    });
+    let (_, batch) = from.device_batch(&peer, false).unwrap();
+    for entry in batch.iter().filter(|entry| entry.kind == EntryKind::Event) {
+        to.receive_entry(&peer, entry).unwrap();
+    }
+    assert_eq!(
+        asked_items(&app),
+        BTreeSet::from(["tide:sign/boat".to_owned()])
+    );
+}
+
 #[test]
 fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     let profile = NativeTestProfile::new();

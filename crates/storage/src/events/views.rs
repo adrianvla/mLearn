@@ -1,6 +1,6 @@
 //! What is worked out from the events. Nothing here is a fact that could be lost.
 use super::{Names, read};
-use crate::{StorageError, review_admission::FRESH};
+use crate::{StorageError, candidates::marked, review_admission::FRESH};
 use mlearn_core::history::{
     Change, Dot, Edit, Event, EventId, Got, LinkEnd, Mark, Origin, Place, Record, Said, Standing,
     Statement, Told, statements,
@@ -248,9 +248,12 @@ fn row(db: &Connection, link: &LinkEnd) -> Result<Option<Row>, StorageError> {
 
 fn write(db: &Connection, link: &LinkEnd, row: &Row) -> Result<(), StorageError> {
     let text = |mark: Option<Mark>| mark.map(|mark| mark.state.name());
-    db.prepare_cached("INSERT OR REPLACE INTO state VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
-        .execute(params![
-            link.to_string(),
+    let link = link.to_string();
+    let mut save =
+        db.prepare_cached("INSERT OR REPLACE INTO state VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?;
+    marked(db, &link, || {
+        save.execute(params![
+            link,
             text(row.standing.said),
             row.standing.said.map(|mark| mark.at),
             text(row.standing.answer),
@@ -260,7 +263,16 @@ fn write(db: &Connection, link: &LinkEnd, row: &Row) -> Result<(), StorageError>
             row.standing.state().name(),
             row.standing.tested,
         ])?;
-    Ok(())
+        Ok(())
+    })
+}
+
+fn forget(db: &Connection, link: &LinkEnd) -> Result<(), StorageError> {
+    let link = link.to_string();
+    marked(db, &link, || {
+        db.execute("DELETE FROM state WHERE link=?1", [&link])?;
+        Ok(())
+    })
 }
 
 fn moment(names: &Names, link: &LinkEnd, event: &Event) -> i64 {
@@ -375,17 +387,14 @@ pub(super) fn refresh(db: &Connection, names: &Names, link: &LinkEnd) -> Result<
 fn work_out(db: &Connection, names: &Names, link: &LinkEnd) -> Result<(), StorageError> {
     match compute(db, names, link)? {
         Some(row) => write(db, link, &row),
-        None => {
-            db.execute("DELETE FROM state WHERE link=?1", [link.to_string()])?;
-            Ok(())
-        }
+        None => forget(db, link),
     }
 }
 
 /// Puts what is known under several names of a link together under the first one.
 pub(super) fn join(db: &Connection, names: &Names, link: &LinkEnd) -> Result<(), StorageError> {
     for name in names.links.names(link) {
-        db.execute("DELETE FROM state WHERE link=?1", [name.to_string()])?;
+        forget(db, &name)?;
     }
     for record in about_link(db, names, link)? {
         if matches!(record.event, Event::Answer(_)) {
