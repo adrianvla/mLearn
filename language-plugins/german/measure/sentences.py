@@ -24,8 +24,12 @@ SAME_CLASS = [
     {"noun", "name"},
     {"adjective", "adverb"},
     {"adverb", "particle", "interjection"},
+    {"number", "numeral"},
     {"number", "adjective", "pronoun"},
+    {"pronoun", "determiner"},
 ]
+# How the package marks the persons that the answers name in words.
+PERSONS = {"3s": "she", "3p": "they"}
 
 
 class Answer(NamedTuple):
@@ -74,14 +78,14 @@ def fits(reading: dict, answer: Answer) -> bool:
         return False
     if wanted and answer.gender and wanted != answer.gender:
         return False
-    return not comparable(reading, answer) or reading["mark"] == answer.mark
+    return not comparable(reading, answer) or reading["mark"] == PERSONS.get(answer.mark, answer.mark)
 
 
 def comparable(reading: dict, answer: Answer) -> bool:
     mark = reading.get("mark", "")
     if not mark or not answer.mark or mark.startswith("=") or answer.mark.startswith("="):
         return False
-    return reading["kind"] in ("verb", "noun")
+    return reading["kind"] in ("verb", "noun") or answer.mark in PERSONS
 
 
 def different_words(readings: list[dict]) -> list[dict]:
@@ -106,6 +110,18 @@ def pairs(readings: list[dict], answers: list[Answer]) -> list[tuple[dict, Answe
     return best
 
 
+def letters(text: str) -> str:
+    return "".join(c for c in text.lower() if c.isalpha())
+
+
+def in_pattern(reading: dict, wanted: list, found: list[host.Found]) -> list[Answer]:
+    """*Wartest … auf*: the package names the verb at its place and the pattern at both."""
+    here = {place for place in wanted}
+    pattern = any(set(one.places) >= here and one.names and not one.words() for one in found)
+    verbs = [a for one in found if one.places and set(one.places) < here for a in given(one) if fits(reading, a)]
+    return verbs[:1] if pattern else []
+
+
 def judge(entry: dict, text: str, found: list[host.Found]) -> tuple[str, list]:
     """One word for how the entry went, and what the package said."""
     wanted = places(text, entry)
@@ -125,6 +141,10 @@ def judge(entry: dict, text: str, found: list[host.Found]) -> tuple[str, list]:
         split = [form for part in parts for form, *_ in part.words()[:1]]
         allowed = [readings[0].get("parts", []), *readings[0].get("partsAlso", [])]
         return ("right" if split in allowed else "split wrongly"), split
+    if not answers and any(letters(a.basic) == letters(readings[0]["basic"]) for one in here for a in given(one)):
+        return "right", []
+    if not answers and readings[0]["kind"] == "verb" and len(wanted) > 1:
+        answers = in_pattern(readings[0], wanted, found)
     if not answers:
         return "not found", [name for one in found if set(one.places) & set(wanted) for name in one.names]
     if is_rule:
