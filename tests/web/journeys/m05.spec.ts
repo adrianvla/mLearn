@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
-import { test, expect, installPackage, execute } from './fixture';
+import { test, expect, anHourLater, installPackage, execute } from './fixture';
 import { openKnowledge, closeInspector } from '../inspector-knowledge';
 import { colouringAbility } from '../words';
 
@@ -62,6 +62,9 @@ test('M05 Reader capture, typography and orientation, exact revisit, Review retu
 
     // Review the capture, then Return to the exact passage in the book.
     await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await anHourLater(nativeCore);
+    await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
     await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');

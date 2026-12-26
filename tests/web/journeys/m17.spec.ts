@@ -6,7 +6,7 @@ import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-clien
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
 import { startSyncRelay } from '../../../tools/sync-relay.mjs';
-import { test, expect, installPackage, attachNativeCore, type NativeCore } from './fixture';
+import { test, expect, anHourLater, installPackage, attachNativeCore, type NativeCore } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
 import { testedLink } from '../words';
 
@@ -71,6 +71,9 @@ test('M17 pair devices, share Review answers, relay Material, reconcile offline 
     await inspector.getByRole('button', { name: 'Capture Children', exact: true }).click();
     await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await closeInspector(page);
+    await page.goto('/');
+    await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await anHourLater(nativeCore);
     await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();

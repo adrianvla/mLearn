@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { test, expect, installPackage, execute, startSpeechFixture, type NativeCore } from './fixture';
+import { test, expect, anHourLater, installPackage, execute, startSpeechFixture, type NativeCore } from './fixture';
 import { useGeneratedMicrophone } from './microphone';
 import { createConversation, openMessenger } from './messenger';
 
@@ -62,6 +62,9 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
       // Review voices the same item through the same speech provider, only once it is revealed.
       await inspector.getByRole('button', { name: 'Capture children', exact: true }).click();
       await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
+      await page.goto('/');
+      await expect(page.getByTestId('home-open-review')).toBeVisible();
+      await anHourLater(nativeCore);
       await page.goto('/');
       await page.getByTestId('home-open-review').click();
       await page.getByRole('button', { name: 'Session size', exact: true }).click();
