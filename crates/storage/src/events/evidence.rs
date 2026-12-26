@@ -4,8 +4,8 @@ use crate::{ProfileStore, StorageError};
 use mlearn_core::{
     Evidence, EvidencePage, EvidenceQuery, TapKind, Told as Shown,
     history::{
-        Answer, Change, Event, EventId, Import, Lineage, LinkEnd, Origin, Outcome, Place, Record,
-        Response, Said, Standing, Statement, Told, Way, statements,
+        Answer, Change, Event, EventId, Lineage, LinkEnd, Outcome, Place, Record, Response, Said,
+        Standing, Statement, Told, Way, statements,
     },
 };
 
@@ -43,18 +43,19 @@ fn given(answer: &Answer) -> Option<String> {
     }
 }
 
-fn answered(outcome: &Outcome, answer: &Answer) -> Shown {
+fn answered(outcome: &Outcome, answer: &Answer, soon: bool) -> Shown {
     Shown::Answered {
         got: outcome.got,
         judge: outcome.judge,
-        helped: outcome.help.is_some(),
+        helped: outcome.help.is_some() || soon,
         worked: matches!(outcome.way, Some(Way::Worked | Way::Lucky)),
         response: given(answer),
     }
 }
 
-/// Nothing for what never says anything about a state, such as a memory hook.
-fn shown(told: &Told, event: &Event) -> Option<Shown> {
+/// Nothing for what never says anything about a state, such as a memory hook. `soon`: it came so
+/// soon after the solution was shown that it proves nothing.
+fn shown(told: &Told, event: &Event, soon: bool) -> Option<Shown> {
     let said = |said| Some(Shown::Said { said });
     match (told, event) {
         (Told::Said(Said::Known(_)), _) => said(TapKind::Known),
@@ -62,32 +63,28 @@ fn shown(told: &Told, event: &Event) -> Option<Shown> {
         (Told::Said(Said::Withdraw(_)), _) => said(TapKind::Withdraw),
         (Told::Said(Said::Wrong(_)), _) => said(TapKind::Wrong),
         (Told::Result { outcomes, .. }, Event::Answer(answer)) => {
-            outcomes.first().map(|outcome| answered(outcome, answer))
+            let first = outcomes.first();
+            first.map(|outcome| answered(outcome, answer, soon))
         }
-        (Told::Joint(outcome), Event::Answer(answer)) => Some(answered(outcome, answer)),
+        (Told::Joint(outcome), Event::Answer(answer)) => Some(answered(outcome, answer, soon)),
         (Told::Given, _) => Some(Shown::Given),
         _ => None,
     }
 }
 
 fn place(event: &Event) -> (String, i64) {
-    match event {
-        Event::Answer(Answer {
-            origin: Origin::Import(Import { t, .. }),
-            at,
-            ..
-        }) => (at.clone(), *t),
-        Event::Answer(Answer { at, .. }) => {
-            (at.clone(), event.stamp().map_or(0, |stamp| stamp.t))
-        }
-        Event::Say(say) => (say.at.clone(), say.stamp.t),
-        _ => (String::new(), 0),
-    }
+    let at = match event {
+        Event::Answer(answer) => answer.at.clone(),
+        Event::Say(say) => say.at.clone(),
+        _ => String::new(),
+    };
+    (at, views::time(event).unwrap_or(0))
 }
 
 fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec<Evidence> {
     let told = statements(link, names, records);
-    let basis = basis(&told);
+    let proving = views::proving(told.clone(), records);
+    let basis = basis(&proving);
     let mut found = Vec::new();
     for record in records {
         let undone = !told.iter().any(|statement| statement.id == record.id);
@@ -99,7 +96,8 @@ fn evidence(link: &LinkEnd, names: &Lineage<LinkEnd>, records: &[Record]) -> Vec
         };
         let mut all = told.iter().chain(&alone);
         let what = all.find(|statement| statement.id == record.id);
-        let Some(what) = what.and_then(|statement| shown(&statement.told, &record.event)) else {
+        let soon = !undone && !proving.iter().any(|statement| statement.id == record.id);
+        let Some(what) = what.and_then(|what| shown(&what.told, &record.event, soon)) else {
             continue;
         };
         let corrected = records.iter().any(|other| {

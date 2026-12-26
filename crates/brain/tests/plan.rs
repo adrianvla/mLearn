@@ -1088,3 +1088,159 @@ fn working_something_out_raises_no_memory_of_a_weak_kind() {
         remembers(&brain)
     );
 }
+
+const MINUTE: i64 = 60_000;
+/// Somebody who sees the answer and rates themselves needs about this long for a question.
+const PACE: i64 = 5_000;
+
+/// Reviews the first words of `readings` as the learner's own judge.
+struct Sitting {
+    device: Device,
+    brain: Brain,
+    probes: Vec<Probe>,
+    now: i64,
+}
+
+impl Sitting {
+    /// `past`: whether each of six answers half a year ago was right, for each word that has any.
+    fn new(words: usize, past: &[[bool; 6]]) -> Self {
+        let now = START + 243 * DAY;
+        let mut sitting = Self {
+            device: Device::default(),
+            brain: Brain::new(&map()),
+            probes: readings().into_iter().take(words).collect(),
+            now,
+        };
+        for (turn, ago) in [243, 242, 239, 231, 214, 183].into_iter().enumerate() {
+            for (word, right) in past.iter().enumerate() {
+                sitting.now = now - ago * DAY + word as i64 * PACE;
+                for kind in ["heard", "found", "read"] {
+                    sitting.save(word, kind, right[turn]);
+                }
+            }
+        }
+        sitting.now = now;
+        sitting
+    }
+
+    fn answer(&mut self, word: usize, right: bool) {
+        self.save(word, "read", right);
+        self.now += PACE;
+    }
+
+    fn save(&mut self, word: usize, kind: &str, right: bool) {
+        let got = if right { "right" } else { "wrong" };
+        let need = format!("w{word}/{kind}>m");
+        self.device
+            .part(self.now, json!({"need": need, "got": got, "judge": "self"}));
+        self.brain
+            .take(self.device.records.last().expect("an answer"));
+    }
+
+    fn next(&self) -> Option<usize> {
+        let seed = self.device.count;
+        let choice = self
+            .brain
+            .next(&self.probes, &[], &review(), self.now, seed);
+        choice.ask.first().copied()
+    }
+
+    /// Goes on until nothing helps. `right` says how a word is answered the first, second ... time.
+    fn until_the_end(&mut self, right: impl Fn(usize, usize) -> bool) -> Vec<(usize, bool)> {
+        let mut asked: Vec<(usize, bool)> = Vec::new();
+        while let Some(word) = self.next() {
+            let times = asked.iter().filter(|(of, _)| *of == word).count();
+            let right = right(word, times);
+            self.answer(word, right);
+            asked.push((word, right));
+            assert!(asked.len() < 200, "it never ends: {asked:?}");
+        }
+        asked
+    }
+}
+
+fn different(asked: &[(usize, bool)]) -> usize {
+    let words: std::collections::BTreeSet<_> = asked.iter().map(|(word, _)| word).collect();
+    words.len()
+}
+
+#[test]
+fn what_was_just_answered_is_not_asked_again_within_minutes() {
+    let (strong, weak) = ([true; 6], [false, true, false, true, false, true]);
+    let past = [strong, strong, strong, strong, weak, weak, weak, weak];
+    let new = |word: usize, times: usize| match word {
+        0..4 => true,
+        4..8 => times % 2 == 1,
+        _ => times >= 2,
+    };
+    for (past, right) in [
+        (&past[..], &new as &dyn Fn(usize, usize) -> bool),
+        (&[], &|word, times| times > word % 3),
+    ] {
+        let mut sitting = Sitting::new(13, past);
+        let asked = sitting.until_the_end(right);
+        assert_eq!(different(&asked[..13]), 13, "each once before any twice");
+        for (at, (word, _)) in asked.iter().enumerate() {
+            let again = asked[at + 1..].iter().position(|(of, _)| of == word);
+            let is_soon = again.is_some_and(|after| (after as i64 + 1) * PACE < 2 * MINUTE);
+            assert!(!is_soon, "{word} at {at}: {asked:?}");
+        }
+        // What was missed fades first, so it comes back before what was right.
+        sitting.now += DAY;
+        let word = sitting.next().expect("a missed word helps again");
+        let last = asked.iter().rev().find(|(of, _)| *of == word);
+        assert_eq!(last, Some(&(word, false)), "{asked:?}");
+    }
+}
+
+#[test]
+fn review_does_not_end_before_every_word_of_half_a_year_ago_was_asked() {
+    let (strong, weak) = ([true; 6], [false, true, false, true, false, true]);
+    let past = [strong, strong, strong, strong, weak, weak, weak, weak];
+    // Not all right: that would tell the brain that the half year cost nothing.
+    let ways: [&dyn Fn(usize) -> bool; 4] = [
+        &|_| false,
+        &|word| word < 4,
+        &|word| word % 2 == 0,
+        &|word| word >= 4,
+    ];
+    for (way, right) in ways.into_iter().enumerate() {
+        let mut sitting = Sitting::new(13, &past);
+        let asked = sitting.until_the_end(|word, _| right(word));
+        assert_eq!(different(&asked), 13, "way {way}: {asked:?}");
+    }
+    // Another device asked the same five at the same time, so they were answered twice.
+    let mut sitting = Sitting::new(13, &past);
+    let both = [(1, true), (0, true), (9, false), (10, false), (6, false)];
+    let first = [(7, false), (11, false), (12, false), (8, false)];
+    for (word, right) in both.into_iter().chain(both).chain(first) {
+        sitting.answer(word, right);
+    }
+    let asked = sitting.until_the_end(|word, _| word < 4);
+    let left = [2, 3, 4, 5].map(|word| asked.iter().any(|(of, _)| *of == word));
+    assert_eq!(left, [true; 4], "{asked:?}");
+}
+
+#[test]
+fn sixty_known_words_are_asked_once_each_and_then_nothing() {
+    let mut sitting = Sitting::new(60, &[[true; 6]; 60]);
+    let asked = sitting.until_the_end(|_, _| true);
+    assert_eq!((asked.len(), different(&asked)), (60, 60));
+}
+
+#[test]
+fn a_single_card_rests_after_its_answer_and_comes_back_when_that_helps() {
+    let after = |right: bool, wait: i64| {
+        let mut sitting = Sitting::new(1, &[]);
+        assert_eq!(sitting.next(), Some(0));
+        sitting.answer(0, right);
+        sitting.now += wait;
+        sitting.next().is_some()
+    };
+    for right in [false, true] {
+        assert!(!after(right, 0), "the answer was shown just now");
+        assert!(!after(right, MINUTE));
+        assert!(after(right, 3 * DAY));
+    }
+    assert!(after(false, 6 * 60 * MINUTE), "a missed one the same day");
+}

@@ -100,7 +100,12 @@ on both.
 4. **Clear evidence** about a link is a right or wrong answer without help. "Only just" and
    "partly" are near misses. A right answer that was worked out or lucky is not clear. If
    the package and the learner judged the same answer, the package counts.
-5. **The newest clear evidence wins**, for that link only.
+5. **The newest clear evidence wins**, for that link only. Every answer shows the solution, so
+   within an hour of an answer about the same link only a miss is evidence. A right answer that
+   soon counts as helped: it neither sets nor renews a state. "How long ago" is told by the own
+   time of both events, never by the order they arrived in. So a word that was missed and then
+   answered right in the same Review stays Unknown until a later answer. The answer is saved as
+   it is, and the brain counts it with its true time.
 6. **Meetings** never change what the learner knows.
 
 ### The five states

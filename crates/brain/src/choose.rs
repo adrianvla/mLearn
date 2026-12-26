@@ -11,7 +11,7 @@ use mlearn_core::history::{LinkEnd, Need, PickOption};
 use std::collections::{BTreeMap, HashMap};
 
 /// The version of the chooser, saved with every pick.
-pub const RULE: &str = "study-minutes/2";
+pub const RULE: &str = "study-minutes/3";
 /// Values this close are the same for all that can be known, so chance may decide.
 const SAME: f64 = 0.01;
 
