@@ -6,7 +6,9 @@
 //! need `npm run build:plugin`, and macOS for the memory:
 //!   review_speed invent <folder> [answers] [cards]
 //!   review_speed new <folder>              opens it as on a new device
-//!   review_speed again <folder> [answers]  opens it again and answers that often in a row
+//!   review_speed again <folder> [answers] [seconds]  opens it again and answers that often, each
+//!                                          after so many seconds
+//!   review_speed end <folder>              everything was answered a moment ago, so Review ends
 use mlearn_core::{history::*, *};
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
@@ -269,13 +271,53 @@ fn new_device(root: &Path) {
     }
 }
 
-fn again(root: &Path, row: usize) {
+/// Review starts where nothing helps any more, so everything has to be looked at before it ends.
+fn end(root: &Path) {
+    let profile = root.join("profile.sqlite3");
+    let db = Connection::open(&profile).unwrap();
+    let sql = "SELECT DISTINCT c.link FROM collection_capabilities c
+               JOIN materials m USING(package_id,target_id) WHERE c.asked=1";
+    let mut asked = db.prepare(sql).unwrap();
+    let links = asked.query_map([], |row| row.get::<_, String>(0)).unwrap();
+    let answers = links.enumerate().map(|(at, link)| {
+        let answer = json!({"k": "answer/1", "at": "review", "rel": {ENGLISH: "1"}, "task": "end",
+            "origin": {"key": format!("end-{at}"), "t": now() - 60_000}, "cue": [], "aid": [],
+            "parts": [{"need": link.unwrap(), "judge": "self", "got": "right"}]});
+        match Event::parse(&answer.to_string()).unwrap() {
+            Event::Answer(answer) => answer,
+            _ => unreachable!(),
+        }
+    });
+    let answers: Vec<_> = answers.collect();
+    let count = answers.len();
+    let mut store = ProfileStore::open(&profile).unwrap();
+    store.import_answers(answers, &[]).unwrap();
+    let (app, since) = opened(root);
+    while ask(&app, &json!({"type": "learner_ready"}))["ready"] != true {
+        assert!(since.elapsed() < Duration::from_secs(120), "it got stuck");
+    }
+    let mut waits = Vec::new();
+    for turn in 0..5 {
+        let id = format!("end-{turn}-{}", now());
+        let start = json!({"commandId": id, "sessionId": id, "mode": {"kind": "continuous"}});
+        let since = Instant::now();
+        let request = json!({"type": "review", "command": {"kind": "start", "start": start}});
+        let reply = send(&app, &request);
+        waits.push(since.elapsed().as_secs_f64() * 1e3);
+        let session = &reply["commit"]["session"];
+        assert_eq!(session["state"], "complete", "{session}");
+    }
+    report(&format!("last question, {count} just answered"), waits);
+}
+
+fn again(root: &Path, row: usize, pause: Duration) {
     let (app, since) = opened(root);
     let id = format!("again-{}", now());
     let mut review = first_question(&app, &id, since);
     let (mut waits, mut nexts) = (Vec::new(), Vec::new());
     let mut dice = Dice(11);
     for _ in 0..row {
+        std::thread::sleep(pause);
         let shown = review.session["encounter"].clone();
         assert!(shown.is_object(), "Review ended early: {}", review.session);
         review.send("reveal", json!({"encounterId": shown["id"]}));
@@ -301,14 +343,18 @@ fn again(root: &Path, row: usize) {
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
-    let step = arguments.next().expect("invent, new or again");
+    let step = arguments.next().expect("invent, new, again or end");
     let root = arguments.next().expect("a folder");
     let root = Path::new(&root);
     let mut number = |usual| arguments.next().map_or(usual, |n| n.parse().unwrap());
     match step.as_str() {
         "invent" => invent(root, number(140_000), number(20_000)),
         "new" => new_device(root),
-        "again" => again(root, number(200)),
-        _ => panic!("invent, new or again"),
+        "again" => {
+            let row = number(200);
+            again(root, row, Duration::from_secs(number(0) as u64));
+        }
+        "end" => end(root),
+        _ => panic!("invent, new, again or end"),
     }
 }

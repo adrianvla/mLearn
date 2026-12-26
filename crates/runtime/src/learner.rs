@@ -566,28 +566,30 @@ impl Learner {
         if !is_new && reached == position && now - at < STALE_MS {
             return Ok(());
         }
-        if let Some(short) = self.short(store, askable, now)? {
-            let mut lock = self
-                .0
-                .askable
-                .write()
-                .unwrap_or_else(PoisonError::into_inner);
-            if Arc::ptr_eq(&lock, askable) {
-                *lock = Arc::new(askable.with_short(short));
-                *held(&self.0.swept) = (now, position);
-            }
-        }
+        let (shown, minutes) = self.around(store, now)?;
+        self.shorten(askable, &shown, minutes, now, position);
         Ok(())
     }
 
-    fn short(
+    /// Looks at everything and keeps what can win for whoever asks next. Nothing: the brain is not
+    /// there.
+    fn shorten(
         &self,
-        store: &ProfileStore,
-        askable: &Askable,
+        askable: &Arc<Askable>,
+        shown: &BTreeSet<LinkEnd>,
+        minutes: f64,
         now: i64,
-    ) -> Result<Option<Vec<usize>>, Failure> {
-        let (shown, minutes) = self.around(store, now)?;
-        Ok(self.can_win(askable, &shown, minutes, now))
+        position: i64,
+    ) -> Option<Arc<Askable>> {
+        let short = self.can_win(askable, shown, minutes, now)?;
+        let shorter = Arc::new(askable.with_short(short));
+        let lock = self.0.askable.write();
+        let mut lock = lock.unwrap_or_else(PoisonError::into_inner);
+        if Arc::ptr_eq(&lock, askable) {
+            *lock = shorter.clone();
+            *held(&self.0.swept) = (now, position);
+        }
+        Some(shorter)
     }
 
     /// What can be the best choice after what was shown. Nothing: the brain is not there.
@@ -618,12 +620,13 @@ impl Learner {
         minutes: f64,
         now: i64,
     ) -> Option<ReviewEnd> {
-        let unseen = BTreeSet::new();
-        if shown.is_empty() {
-            return Some(ReviewEnd::NothingHelps);
-        }
-        let later = self.can_win(askable, &unseen, minutes, now)?;
-        let (probes, _) = askable.probes(later, &unseen, minutes);
+        // Nothing else helps now, so only what was shown can help later.
+        let is_shown = |at: &usize| {
+            let mut parts = askable.question(*at).parts.iter();
+            parts.any(|part| shown.contains(&part.link))
+        };
+        let later = (0..askable.all.len()).filter(is_shown);
+        let (probes, _) = askable.probes(later, &BTreeSet::new(), minutes);
         let choice = self.next(askable, &probes, &review(), now, 0)?;
         Some(if choice.ask.is_empty() {
             ReviewEnd::NothingHelps
@@ -704,10 +707,14 @@ impl Learner {
                 if !is_whole && askable.short.len() < askable.all.len() {
                     // Nothing on the shortlist helps, so everything is looked at before it ends.
                     is_whole = true;
-                    let Some(short) = self.short(store, &askable, now)? else {
+                    let position = self.mind().as_ref().map(|mind| mind.position);
+                    let shorter = position.and_then(|position| {
+                        self.shorten(&askable, &shown, minutes, now, position)
+                    });
+                    let Some(shorter) = shorter else {
                         return Ok(None);
                     };
-                    askable = Arc::new(askable.with_short(short));
+                    askable = shorter;
                     continue;
                 }
                 if askable.all.is_empty()

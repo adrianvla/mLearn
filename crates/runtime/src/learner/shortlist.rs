@@ -6,27 +6,29 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// How many questions are compared at once.
 const BLOCK: usize = 64;
-/// More equally good questions than this are represented by a draw.
-const MOST: usize = 128;
+/// So many are kept: what was answered waits, so each answer takes one off the list, and it has to
+/// last until the next one is made. These few blocks are compared after every answer. More equally
+/// good questions than this are represented by a draw.
+const MOST: usize = 4 * BLOCK;
 
 /// The questions that can still be chosen, in their old order. They hold the five best there are
-/// at this moment, so they stay good for as many answers. `best` asks the brain about one block,
-/// so nobody else has to wait for more than that. Nothing: it gave up.
+/// at this moment, and the five best of each block behind them. `best` asks the brain about one
+/// block, so nobody else has to wait for more than that. Nothing: it gave up.
 pub(super) fn shortlist(
     questions: usize,
     seed: u64,
     best: &mut dyn FnMut(&[usize]) -> Option<Vec<usize>>,
 ) -> Option<Vec<usize>> {
     let mut left: Vec<usize> = (0..questions).collect();
-    loop {
+    while left.len() > MOST {
         let before = left.len();
         let mut named = Vec::new();
         for block in left.chunks(BLOCK) {
             named.extend(best(block)?);
         }
         left = named;
-        // One block was compared as a whole, and equally good questions do not get fewer.
-        if before <= BLOCK || left.len() == before {
+        // Equally good questions do not get fewer.
+        if left.len() == before {
             break;
         }
     }
@@ -180,6 +182,64 @@ mod tests {
                     assert_eq!((fewer.took, fewer.draw), (all.took, all.draw));
                 }
             }
+        }
+    }
+
+    /// Whoever answers fast is further than the list that is being made. What was answered waits,
+    /// so each answer takes something off it.
+    #[test]
+    fn a_shortlist_lasts_for_many_answers_in_a_row() {
+        let words = 700;
+        let everything: Vec<_> = (0..words).collect();
+        let abilities = everything.iter().flat_map(|&number| {
+            PARTS.map(|part| {
+                let ability = Ability {
+                    kind: part.into(),
+                    about: word(number),
+                    rank: None,
+                    frequency: Some(1.0 / (10.0 + (number * 37 % 997) as f64)),
+                };
+                (link(number, part), ability)
+            })
+        });
+        let mut brain = Brain::new(&Map {
+            links: abilities.collect(),
+            ..Map::default()
+        });
+        let old = everything.iter().filter(|&&number| number % 4 > 0);
+        let old = old.map(|&number| answer(number, 1 + (number * 13 % 400) as i64, "right"));
+        brain.take_all(&old.collect::<Vec<_>>());
+        let setting = Setting {
+            at: "review".into(),
+            interruption: 0.0,
+        };
+        let asked = |brain: &Brain, questions: &[usize]| {
+            let (probes, places) = probes(questions);
+            let choice = brain.next(&probes, &[], &setting, NOW, 0);
+            choice.ask.first().map(|&at| places[at].0)
+        };
+        let short = shortlist(words, 0, &mut |block| {
+            let (probes, places) = probes(block);
+            let choice = brain.next(&probes, &[], &setting, NOW, 0);
+            Some(named(&choice, &probes, &places))
+        });
+        let short = short.unwrap();
+        for turn in 0..12 {
+            let best = asked(&brain, &everything);
+            assert!(best.is_some());
+            assert_eq!(asked(&brain, &short), best, "after {turn} answers");
+            let now = PARTS.map(|part| {
+                let record = answer(best.unwrap(), 0, "right").event;
+                let text = record
+                    .to_text()
+                    .unwrap()
+                    .replace("/sense>", &format!("/{part}>"));
+                Record {
+                    id: EventId::of("now", &[&turn.to_string(), part]),
+                    event: Event::parse(&text).unwrap(),
+                }
+            });
+            brain.take_all(&now);
         }
     }
 
