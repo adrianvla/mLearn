@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as pause } from 'node:timers/promises';
 import { createBrotliDecompress } from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -45,9 +46,22 @@ function bounded(limit, hash) {
     },
   });
 }
+/** Asks again when the server is busy or cannot be reached, because one refusal among many files is common. */
+async function answered(url) {
+  for (const wait of [5_000, 20_000, null]) {
+    let failure, isFinal = wait === null;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(60000)]) });
+      if (response.ok && response.body) return response;
+      failure = new Error(`Source download rejected: ${response.status} ${url}`);
+      isFinal ||= response.status < 500 && response.status !== 429;
+    } catch (error) { failure = error; }
+    if (isFinal || cancellation.signal.aborted) throw failure;
+    await pause(wait, undefined, { signal: cancellation.signal });
+  }
+}
 async function download(url, destination, size, digest, gitBlob = false) {
-  const response = await fetch(url, { signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(60000)]) });
-  if (!response.ok || !response.body) throw new Error(`Source download rejected: ${response.status} ${url}`);
+  const response = await answered(url);
   const hash = createHash(gitBlob ? 'sha1' : 'sha256');
   if (gitBlob) hash.update(`blob ${size}\0`);
   await pipeline(Readable.fromWeb(response.body), bounded(size, hash), createWriteStream(destination), { signal: cancellation.signal });
