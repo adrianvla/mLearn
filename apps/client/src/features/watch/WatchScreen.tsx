@@ -13,7 +13,8 @@ import { TextField } from '@mlearn/ui/text-field';
 import { Select } from '@mlearn/ui/select';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import type { TextBounds } from '@mlearn/ui/inline-word';
-import type { SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
+import { StillWhilePressed } from '@mlearn/ui/still-while-pressed';
+import type { Cue, SourceWindow, SourceAnchor, AnalysisBatch, PluginSummary, SubtitleDirection, SubtitleLimitation } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { useRuntime, useWindowControlsWidth } from '../../bootstrap/RuntimeProvider';
 import { MediaSurface } from '../../bootstrap/MediaSurface';
@@ -47,6 +48,11 @@ function displayTitle(source: SourceWindow['source']) {
     const file = source.mediaPath.split(/[\\/]/).pop() ?? '';
     const extension = file.lastIndexOf('.');
     return source.title === file && extension > 0 ? file.slice(0, extension) : source.title;
+}
+/** A moment inside the cue that was read, also when the film went on past its end meanwhile. */
+function placeIn(source: SourceWindow['source'], cue: Cue, positionMs: number) {
+    const clock = positionMs + source.subtitleOffsetMs;
+    return clock < cue.startMs || clock >= cue.endMs ? Math.max(0, cue.startMs - source.subtitleOffsetMs) : positionMs;
 }
 function listLimitations(values: readonly SubtitleLimitation[]) {
   const names = values.map(value => limitationNames[value]);
@@ -773,12 +779,8 @@ function WatchWorkspace() {
         const point = latest.current.position;
         // Snapshot once per opening: the anchor keeps the exact source bytes, the draft the cue as read.
         setCaptureText(cue && analysis ? displayedText(cue.text, analysis.tokens) : '');
-        // The anchor time must lie inside the captured cue even if playback crossed its end.
-        const clock = point + window.source.subtitleOffsetMs;
-        const cuePoint = cue && (clock < cue.startMs || clock >= cue.endMs)
-            ? Math.max(0, cue.startMs - window.source.subtitleOffsetMs) : point;
         setSubtitleCapture(cue
-          ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, cuePoint)
+          ? cueAnchor(window.source, cue, { start: 0, end: new TextEncoder().encode(cue.text).length }, placeIn(window.source, cue, point))
           : { sourceId: id, contentRevision: window.source.mediaRevision, packageId: window.source.packageId,
             packageVersion: window.source.packageVersion, text: '',
             locator: { kind: 'video', subtitleRevision: window.source.subtitleRevision, cueIndex: null,
@@ -1015,7 +1017,7 @@ function WatchWorkspace() {
                             setSubtitleInset(value.subtitleBottomInset);
                         }}
                         onProgress={progress} onError={(message, detail) => setError({ message, detail: detail ?? null })} />
-                    {cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}
+                    <StillWhilePressed>{cues.length ? <View pointerEvents={subtitleHidden ? 'none' : 'box-none'} aria-hidden={subtitleHidden}
                         style={[styles.subtitle(overlayInset, subtitleInset), subtitleHidden && styles.hidden]}>
                       <ScrollView testID="subtitle-window" accessibilityLabel="Subtitles"
                         style={[styles.subtitleScroll, { height: subtitleHeight }]}
@@ -1035,14 +1037,14 @@ function WatchWorkspace() {
                                     onInspect={(token, anchor) => {
                                         checkpoint();
                                         inspect({ sourceForm: token.displayText ?? token.text, context: displayedText(cue.text, analysis?.tokens ?? []), words: token.candidates, anchor,
-                                            sourceAnchor: cueAnchor(window.source, cue, token, latest.current.position),
+                                            sourceAnchor: cueAnchor(window.source, cue, token, placeIn(window.source, cue, latest.current.position)),
                                             packageRevision: batch?.packageRevision });
                                     }} />
                                 </View>
                             );
                         })}
                       </ScrollView>
-                    </View> : null}
+                    </View> : null}</StillWhilePressed>
                     {settingPlace === 'film' ? <View onLayout={event => setSettingNoticeHeight(event.nativeEvent.layout.height)}
                         style={[styles.feedback, styles.settingNotice(subtitleInset + theme.spacing.small
                             + (cues.length ? theme.spacing.large - theme.spacing.small + subtitleHeight : 0))]}>{settingNotice}</View> : null}

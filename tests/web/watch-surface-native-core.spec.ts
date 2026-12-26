@@ -209,4 +209,55 @@ test.describe('Watch as in its pictures', () => {
     const alpha = await retry.evaluate(node => Number(getComputedStyle(node).backgroundColor.match(/[\d.]+/g)?.[3] ?? 1));
     expect.soft(alpha, 'the button of a notice').toBeLessThan(0.3);
   });
+
+  test('a word that is pressed as its subtitle ends still opens, and the next one follows @watch @inspector', async ({ page, nativeCore }) => {
+    await open(page, await film(page, nativeCore, directory));
+    const word = line(page).getByRole('button', { name: /^cat: / });
+    const at = await box(word);
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await seek(page, 25);
+    await expect.poll(() => player(page).evaluate((video: HTMLVideoElement) => !video.seeking && video.currentTime)).toBe(25);
+    await expect(page.getByText(/^0:25 /)).toBeVisible();
+    await page.mouse.up();
+    await expect(page.getByTestId('inspector-panel').getByText('cat', { exact: true }).first()).toBeVisible();
+    await expect(line(page).getByText('book', { exact: true })).toBeVisible();
+    await expect(word).toHaveCount(0);
+  });
+
+  test('the subtitle goes on after every press that opens nothing, and a key opens its word @watch @inspector', async ({ page, nativeCore }) => {
+    await open(page, await film(page, nativeCore, directory));
+    const [first, second] = [line(page).getByRole('button', { name: /^cat: / }), line(page).getByRole('button', { name: /^book: / })];
+    const panel = page.getByTestId('inspector-panel');
+    const at = await box(first);
+    const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+    const presses = {
+      'a right click': async () => { await page.mouse.click(middle.x, middle.y, { button: 'right' }); await seek(page, 25); },
+      'a drag that ends elsewhere': async () => {
+        await page.mouse.down();
+        await seek(page, 25);
+        await page.mouse.move(middle.x, middle.y - 200, { steps: 4 });
+        await page.mouse.up();
+      },
+      'a window that loses the focus': async () => {
+        await page.mouse.down();
+        await seek(page, 25);
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      },
+    };
+    for (const [name, press] of Object.entries(presses)) {
+      await page.mouse.move(middle.x, middle.y);
+      await press();
+      await expect(second, name).toBeVisible();
+      await expect(first, name).toHaveCount(0);
+      await page.mouse.move(middle.x, middle.y - 200);
+      await page.mouse.up();
+      await expect(panel, name).toHaveCount(0);
+      await seek(page, 5);
+      await expect(first, name).toBeVisible();
+    }
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toBeVisible();
+  });
 });
