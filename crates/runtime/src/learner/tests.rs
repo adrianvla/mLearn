@@ -811,42 +811,46 @@ fn waiting_until_the_learner_is_ready_takes_no_place_of_another_call() {
 
 #[test]
 fn a_second_miss_asks_what_it_was_taken_for() {
-    let profile = NativeTestProfile::new();
-    let app = open(profile.path());
-    save(&app, "boat");
-    save(&app, "wave");
-    for (name, sign) in [("a", "boat"), ("b", "wave")] {
-        for end in ["sign", "idea"] {
-            let at = now_ms() - 3 * DAY;
-            answered(
-                profile.path(),
-                &format!("{name}{end}"),
-                &link(sign, end),
-                at,
-                "wrong",
-            );
+    let missed_again = |history: &[(LinkEnd, i64, &str)], sign: &str| {
+        let profile = NativeTestProfile::new();
+        let app = open(profile.path());
+        save(&app, sign);
+        for (link, days, got) in history {
+            let name = format!("{link} {days}");
+            let at = now_ms() - days * DAY;
+            answered(profile.path(), &name, link, at, got);
         }
-    }
-    let mut review = Review::start(&app, "one");
-    let asked = review.links().remove(0);
-    let guesses = learner(&app).guesses(&asked);
-    review.answer("missed");
-    let question = review.session["mixUp"].clone();
-    // Tide says only of a boat what it is taken for. Without a likely guess nothing is asked.
-    assert_eq!(question.is_null(), guesses.is_empty());
-    assert_eq!(guesses.is_empty(), asked != link("boat", "sign"));
-    let other = |sign| learner(&app).guesses(&link(sign, "sign"));
-    let shown = [other("boat"), other("wave")]
-        .map(|found| found.into_iter().map(|one| one.link).collect::<Vec<_>>());
-    assert_eq!(shown, [vec![link("wave", "sign")], vec![]]);
-    if !question.is_null() {
-        let guess = &question["guesses"][0]["link"];
-        review.send(
-            "mix_up",
-            json!({"answer": {"kind": "guess", "link": guess}}),
-        );
-        assert!(review.session["mixUp"].is_null());
-    }
+        let mut review = Review::start(&app, "one");
+        let asked = review.links();
+        review.answer("missed");
+        let question = review.session["mixUp"].clone();
+        if !question.is_null() {
+            let guess = &question["guesses"][0]["link"];
+            review.send(
+                "mix_up",
+                json!({"answer": {"kind": "guess", "link": guess}}),
+            );
+            assert!(review.session["mixUp"].is_null());
+        }
+        (asked, question["guesses"].clone())
+    };
+    // Tide says only of a boat what it is taken for. Its other direction is known too well to ask.
+    let (sign, idea) = (link("boat", "sign"), link("boat", "idea"));
+    let history = [
+        (idea.clone(), 90, "right"),
+        (idea.clone(), 30, "right"),
+        (idea, 1, "right"),
+        (sign.clone(), 3, "wrong"),
+    ];
+    let (asked, guesses) = missed_again(&history, "boat");
+    assert_eq!(asked, [sign]);
+    let guesses = guesses.as_array().expect("a question").iter();
+    let guesses: Vec<_> = guesses.map(|guess| guess["link"].clone()).collect();
+    assert_eq!(guesses, [json!(link("wave", "sign"))]);
+
+    // Without a likely guess nothing is asked, whichever direction comes.
+    let history = ["sign", "idea"].map(|end| (link("wave", end), 3, "wrong"));
+    assert!(missed_again(&history, "wave").1.is_null());
 }
 
 #[test]
