@@ -81,12 +81,16 @@ usual. The codes are separated by blanks:
 
 Verbs have `prefix`, `separable`, `base` (id of the verb without prefix), `past`, `participle`, `present`
 (only forms that cannot be worked out), `formsFrom` (id whose irregular forms it follows), `auxiliary`
-(`haben`, `sein`) and `asks` (`{"case":"dat"}` or `{"preposition":"auf","case":"acc"}`). Other fields:
+(`haben`, `sein`) and `asks` (`{"case":"dat"}` or `{"preposition":"auf","case":"acc"}`, with
+`"reflexive":true` if the verb has *sich* there). Other fields:
 `region` (`AT`, `CH`, `DE-S`, ...), `variantOf` (id) with `variant` (`old`, `spoken`, `swiss`, `other`), and
 `resembles` (`{"word":"gift","means":"present"}`), the English word a false friend is mistaken for.
 `genderFrom` and `pluralFrom` are an id or an ending such as `-ung`. A `contraction` has `contracts`, the
-words it is made of: a list of alternatives, each a list of ids. The class `abbreviation` is for *z. B.*
+words it is made of: a list of alternatives, each a list of `{"id":...,"text":...,"codes":...}`. The class `abbreviation` is for *z. B.*
 and *ca.*
+
+**A value of `expression/`** is a list of `{"name":...,"words":[{"id":...,"lemma":...,"text":...}],"senses":[...]}`,
+written without blanks: the reader takes other layouts too, but they cost it more.
 
 A meaning comes from English Wiktionary (`"source":"en"`), or else from the English translations in German
 Wiktionary (`"source":"de"`). An entry without either has no senses, and the package says so.
