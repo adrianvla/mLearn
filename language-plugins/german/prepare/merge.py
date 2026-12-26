@@ -5,10 +5,11 @@ from collections import Counter, defaultdict
 
 import smallwords
 import verbs
-from labels import unique
+from labels import AGED, settled
 
 INTERNAL = ("source", "label", "regionsBySense", "obsolete", "compound", "etymology", "partCandidates", "seqs",
-            "faded", "origin", "numbers", "rank", "living", "translations")
+            "faded", "origin", "numbers", "rank", "living", "translations", "heading")
+ASKS_NOTHING = ("adverb", "conjunction", "interjection", "particle", "pronoun")
 NOT_LIVING = {"obsolete", "archaic", "dated", "historical", "rare", "dialectal", "regional"}
 
 
@@ -84,7 +85,7 @@ def combine(german: dict | None, english: list[dict], stats: Stats) -> dict:
     english_senses = [s for e in english for s in e.get("senses", [])]
     if english_senses:
         base["senses"] = english_senses
-    base["asks"] = unique([a for e in ([german] if german else []) + english for a in e.get("asks", [])])
+    base["asks"] = settled(german.get("asks", []) if german else [], [a for e in english for a in e.get("asks", [])])
     base["origin"] = german.get("origin", "") if german else ""
     base["numbers"] = sorted({str(e["etymology"]) for e in english if e.get("etymology")})
     base["seqs"] = ([("de", german["seq"])] if german else []) + [("en", e["seq"]) for e in english]
@@ -212,11 +213,14 @@ def absorb(target: dict, other: dict) -> None:
             target.setdefault("senses", []).append(sense)
             seen.add(tuple(sense["glosses"]))
     target["seqs"] = target["seqs"] + other["seqs"]
-    target["asks"] = unique(target.get("asks", []) + other.get("asks", []))
+    target["asks"] = settled([], target.get("asks", []) + other.get("asks", []))
     target["partCandidates"] = target.get("partCandidates", []) + other.get("partCandidates", [])
     target["numbers"] = sorted(set(target.get("numbers", [])) | set(other.get("numbers", [])))
     target["origin"] = target.get("origin") or other.get("origin", "")
     target["translations"] = target.get("translations", 0) + other.get("translations", 0)
+    headings = [entry.get("heading") or {} for entry in (target, other)]
+    target["heading"] = {code: list(dict.fromkeys(form for heading in headings for form in heading.get(code, [])))
+                         for code in sorted(set().union(*headings))}
     for field in ("ipa", "gender", "auxiliary"):
         if not target.get(field) and other.get(field):
             target[field] = other[field]
@@ -226,10 +230,11 @@ def absorb(target: dict, other: dict) -> None:
 
 def in_order(senses: list[dict]) -> list[dict]:
     """English Wiktionary comes first; a translation from the German one stays only if it says something else (backen,
-    stick). Every meaning is named once, without the limits of one of its uses."""
+    stick). Every meaning is named once, without the limits of one of its uses. An old meaning is never the first:
+    aufhören is to stop, not to listen up."""
     known = heads({"senses": [s for s in senses if s.get("source") == "en"]})
     out = {}
-    for sense in sorted(senses, key=lambda s: s.get("source") == "de"):
+    for sense in sorted(senses, key=lambda s: (bool(AGED & set(s.get("tags", []))), s.get("source") == "de")):
         if known and sense.get("source") == "de" and heads({"senses": [sense]}) <= known:
             continue
         kept = out.setdefault((tuple(sense["glosses"]), json.dumps(sense.get("asks", []))), sense)
@@ -282,6 +287,10 @@ def named(entries: list[dict], stats: Stats) -> dict[str, dict]:
         entry["living"] = is_living(entry)
         if entry_name in smallwords.FIRST_MEANING:
             entry["senses"] = usual_first(entry["senses"], smallwords.FIRST_MEANING[entry_name])
+        if entry_name in smallwords.HAND_MEANING:
+            entry["senses"] = smallwords.hand(smallwords.HAND_MEANING[entry_name]) + entry["senses"]
+        if entry["class"] in ASKS_NOTHING or entry_name in smallwords.AUXILIARIES:
+            entry["asks"] = []
     return out
 
 

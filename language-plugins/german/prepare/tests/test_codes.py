@@ -8,7 +8,8 @@ import dewiktionary  # noqa: E402
 import enwiktionary  # noqa: E402
 import tagcodes  # noqa: E402
 from fold import fold, opened, packed  # noqa: E402
-from labels import asks_from_label, english_asks, regions_of  # noqa: E402
+import expressions  # noqa: E402
+from labels import asks_from_label, english_asks, regions_of, settled  # noqa: E402
 
 MAIN = {"separable", "third-person", "singular", "present", "active", "main-clause", "indicative"}
 SUBORDINATE = (MAIN - {"main-clause"}) | {"subordinate-clause"}
@@ -141,6 +142,23 @@ class Labels(unittest.TestCase):
                          [{"preposition": "auf", "case": "acc", "reflexive": True}])
         self.assertEqual(english_asks("to help (someone) [with dative ‘someone’ and bei (+ dative) ‘with’]"),
                          [{"case": "dat"}, {"preposition": "bei", "case": "dat"}])
+
+    def test_a_note_about_the_grammar_is_no_pattern_with_mit(self):
+        self.assertEqual(asks_from_label("meistens mit „nach“ (Dativ), manchmal mit doppeltem Akkusativ, jemanden nach etwas fragen", "fragen"),
+                         [{"preposition": "nach", "case": "dat"}] * 2)
+        self.assertEqual(asks_from_label("mit Akkusativ, früher auch mit Genitiv, etwas vergessen", "vergessen"), [{"case": "acc"}])
+        self.assertEqual(asks_from_label("mit der Hand/einem Gegenstand in/über etwas (Akkusativ) fahren", "fahren"),
+                         [{"preposition": "mit", "case": "dat"}, {"preposition": "in", "case": "acc"}, {"preposition": "über", "case": "acc"}])
+
+    def test_a_preposition_keeps_its_fixed_case_and_the_english_source_decides_the_others(self):
+        self.assertEqual(english_asks("to fill something [with mit (+ accusative) ‘something’]"), [{"preposition": "mit", "case": "dat"}])
+        self.assertEqual(settled([{"preposition": "an", "case": "acc"}, {"preposition": "auf"}], [{"preposition": "an", "case": "dat"}]),
+                         [{"preposition": "auf"}, {"preposition": "an", "case": "dat"}])
+
+    def test_the_most_common_verbs_make_no_expression_with_a_bare_preposition(self):
+        free = [name for name in ("in etwas kommen", "zu etwas kommen", "bei jemandem sein", "zu sich kommen", "auf etwas warten", "zu haben")
+                if expressions.is_free_use(name)]
+        self.assertEqual(free, ["in etwas kommen", "zu etwas kommen", "bei jemandem sein"])
 
     def test_what_a_verb_asks_for_in_german_labels(self):
         self.assertEqual(asks_from_label("sich auf etwas freuen", "freuen"), [{"preposition": "auf", "reflexive": True}])

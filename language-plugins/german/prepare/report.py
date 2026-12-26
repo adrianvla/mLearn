@@ -48,8 +48,19 @@ WEB_CHECK = {
 DEFAULTS = [
     "The weights learn from `gsd-train` only. Until build 2 they also learned from `gsd-dev`, the file the plain "
     "lookup is measured on.",
-    "`means` of a false friend is an English word where a usual German word with that meaning has a second English "
-    "meaning, else the German word (*Rat*: rat, Ratte).",
+    "`means` of a false friend explains the English word in English. The usual ones are explained by hand, and pairs nobody "
+    "mistakes are left out by hand (*gut, stark, dick*).",
+    "`past`, `participle` and `present` come only from the tables of the sources. A form that one source marks as old, "
+    "regional or colloquial, or that only one of the two has, is not taught; a second form needs 3% of the use of the first "
+    "one. If the usual form is regular, nothing is stored. All other forms stay in `form/`.",
+    "*mit, nach, zu, von, bei, aus, seit, gegenüber* always ask for dative, *für, durch, gegen, ohne, um* for accusative, "
+    "*wegen* for genitive or dative. For the others English Wiktionary decides where the two disagree.",
+    "The first meaning of the prepositions with two cases, of *um, nach, aber, mal, je, ob, denn, gleich* and of *Film, "
+    "beschließen, zurücktreten* is set by hand; the sources give no sign which meaning is the usual one. An old meaning is "
+    "never the first (*aufhören*).",
+    "*gehen, kommen, sein, haben, machen, werden* make no expression with a bare preposition (*in etwas gehen*).",
+    "The words of an expression carry `text`, the form it has in the expression (*altes* in *altes Haus*), and a gap names "
+    "its case (`acc` for *jemanden* in *jemanden mal können*). The dictionary does not say that an address has no article.",
     "A false friend needs another German word that is explained with the English word. *Gymnasium* and *Wand* have none "
     "that is usual and are set by hand.",
     "The first meaning of *sein, haben, werden* and the modal verbs is set by hand. Meanings from English Wiktionary come "
@@ -91,8 +102,7 @@ WEAKNESSES = [
     "The treebank is news, reviews and wiki. Where it knows a form, its shares also decide for spoken German.",
     "First names and English words of the subtitles (*John*, *Mr.*, *the*) have no form line. Some abbreviations and "
     "names have a line but no meaning.",
-    "The false friends are found by rule. The list was read once as a whole; some explanations are only a German word or a "
-    "rare meaning of the English one.",
+    "The false friends are found by rule. The list was read once as a whole.",
     "*fahren* starts with *to go at speed*, because English Wiktionary lists it first in one single etymology section.",
     "*ansamen* and the old spelling *mittheilen* are not found in two pieces. The obsolete base *samen* leaves *samt* and "
     "*samte* to living words.",

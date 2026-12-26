@@ -14,7 +14,7 @@
       "file": "gsd-dev.conllu",
       "url": "https://raw.githubusercontent.com/UniversalDependencies/UD_German-GSD/81d8c3612a88f5867fd089e9c0a5466ef230078b/de_gsd-ud-dev.conllu",
       "keep": "whole",
-      "use": "building",
+      "use": "measuring only",
       "license": "CC BY-SA 4.0",
       "attribution": "Universal Dependencies, German GSD, release 2.19",
       "byteLength": 904919,

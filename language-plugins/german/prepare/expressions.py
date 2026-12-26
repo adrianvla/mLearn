@@ -3,6 +3,7 @@ short list written by hand for the frames the data lacks (je ... desto, eine Ent
 import re
 
 from fold import fold
+from labels import PREPOSITIONS
 
 GAPS = {"jemand": "nom", "jemanden": "acc", "jemandem": "dat", "jemandes": "gen", "jmd.": "nom", "jmdn.": "acc",
         "jmdm.": "dat", "etwas": "thing", "etw.": "thing", "sich": "reflexive", "…": "words", "...": "words",
@@ -33,7 +34,15 @@ HAND = [
     ("Bescheid wissen", "to know (about it)"),
 ]
 CASE_GAP = {"acc": ("jemanden", "etwas"), "dat": ("jemandem", "etwas"), "gen": ("jemandes", "einer Sache")}
+# With a bare preposition these are nearly always the free use: in die Stadt gehen, mit dem Bus kommen.
+FREE_VERBS = {"gehen", "kommen", "sein", "haben", "machen", "werden"}
 PERSON = re.compile(r"\b(someone|somebody|person|people)\b")
+
+
+def is_free_use(name: str) -> bool:
+    """zu etwas kommen, bei jemandem sein; but zu sich kommen is fixed."""
+    words = name.split()
+    return len(words) == 3 and words[0] in PREPOSITIONS and GAPS.get(words[1], "reflexive") != "reflexive" and words[2] in FREE_VERBS
 
 
 def from_asks(lemma: str, sense: dict) -> list[tuple[str, list[str]]]:

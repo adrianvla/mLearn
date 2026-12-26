@@ -130,11 +130,27 @@ ENTRIES = [
 # How the usual meaning of the auxiliary and modal verbs begins. English Wiktionary starts with their use in tenses.
 FIRST_MEANING = {"sein/verb": "to be", "haben/verb": "to have", "werden/verb": "to become", "können/verb": "to be able",
                  "müssen/verb": "to have to", "sollen/verb": "should", "wollen/verb": "to want",
-                 "dürfen/verb": "to be allowed", "mögen/verb": "to like"}
+                 "dürfen/verb": "to be allowed", "mögen/verb": "to like",
+                 # Neither source shows by a label or by its order that another meaning is the usual one.
+                 "Film/noun/der": "motion picture", "beschließen/verb/insep": "to resolve, decide",
+                 "zurücktreten/verb/sep": "to resign", "gleich/adjective": "same; very similar"}
+# What the auxiliary verbs ask for belongs to single meanings (mir wird kalt), not to the verb.
+AUXILIARIES = {"sein/verb", "haben/verb", "werden/verb"}
+# A first meaning of small words that is true in every usual sentence; for in, an, auf ... with both cases.
+HAND_MEANING = {
+    "in/preposition": "in, into", "an/preposition": "at, on, to", "auf/preposition": "on, onto", "über/preposition": "over, above; about",
+    "unter/preposition": "under, below; among", "vor/preposition": "in front of; before; ago",
+    "um/preposition": "at (a time); around; by (a difference)", "nach/preposition": "to (a place); after",
+    "aber/adverb": "but, however; (with an adjective) really, quite",
+    "mal/adverb": "just (makes a request softer); some time", "je/adverb": "each; ever; the (je mehr, desto besser: the more, the better)",
+    "ob/conjunction": "whether, if", "denn/adverb": "(in questions) then, so", "gleich/adverb": "right away, in a moment; equally"}
+# derselbe without its article, after im, am, zum, zur: im selben Haus.
+HAND_FORMS = [("derselbe/determiner", "selben", code) for code in ("m-ds", "n-ds", "f-ds", "f-gs", "m-as", "np", "gp", "dp", "ap")] + [
+    ("derselbe/determiner", "selbe", code) for code in ("m-ns", "f-ns", "f-as", "n-ns", "n-as")]
 # The usual one of several nouns with one spelling, where the sources point to another one.
 USUAL = ("Mal/noun/das/=time", "Plastik/noun/das", "Pony/noun/das", "Center/noun/das", "Single/noun/der")
 # The same words where the data files them under another basic form or class.
-FILED_ELSEWHERE = {("beide", "numeral"), ("einige", "numeral"), ("einig", "pronoun"), ("all", "pronoun"),
+FILED_ELSEWHERE = {("selbe", "pronoun"), ("selbe", "determiner"), ("beide", "numeral"), ("einige", "numeral"), ("einig", "pronoun"), ("all", "pronoun"),
                    ("all", "determiner"), ("manch", "pronoun"), ("manch", "determiner"), ("solch", "pronoun"),
                    ("solch", "determiner"), ("welch", "pronoun"), ("welch", "determiner"), ("wenig", "adjective"), ("anderer", "adjective"), ("ander", "adjective"),
                    ("dat", "pronoun"), ("dat", "determiner"),

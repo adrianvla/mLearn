@@ -35,7 +35,3 @@ def packed(value) -> bytes:
 
 def opened(data: bytes):
     return json.loads(zlib.decompress(data) if data[:1] == b"x" else data)
-
-
-def lemma_class_key(lemma: str, cls: str) -> str:
-    return f"{lemma}\x1f{cls}"

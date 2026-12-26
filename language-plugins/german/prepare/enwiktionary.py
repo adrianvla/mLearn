@@ -3,7 +3,7 @@ plus ("expression", dict) and ("contraction", word, [[part, ...], ...])."""
 import re
 
 from dewiktionary import FADED, every_sense, form_codes, ipa_list
-from labels import english_asks, regions_of, sense_tags
+from labels import AGED, ODD_FORM, english_asks, regions_of, sense_tags
 
 CLASSES = {"noun": "noun", "verb": "verb", "adj": "adjective", "adv": "adverb", "pron": "pronoun",
            "prep": "preposition", "postp": "preposition", "conj": "conjunction", "particle": "particle",
@@ -126,7 +126,7 @@ def parse(row: dict) -> list[tuple]:
                 for spelling, code in form_codes(cls, word, tags, [], None, "dependent" in tags):
                     if "dependent" in tags and cls == "verb" and not code.endswith("+") and code[:1] in "pt":
                         code += "+"
-                    out.append(("formof", spelling, target["word"], cls, code))
+                    out.append(("oldform" if tags & ODD_FORM else "formof", spelling, target["word"], cls, code))
             continue
         if cls == "contraction" or (pieces := contraction_parts(gloss)):
             pieces = contraction_parts(gloss)
@@ -138,7 +138,9 @@ def parse(row: dict) -> list[tuple]:
         raw = " ".join(sense.get("raw_glosses", [])) or gloss
         qualifiers = re.findall(r"^\(([^)]*)\)", raw)
         labels = sense.get("tags", []) + sense.get("raw_tags", []) + [q.strip() for qs in qualifiers for q in qs.split(",")]
-        asks.extend(english_asks(raw))
+        # lachen with dative is poetic, to smile upon someone: true for that meaning, not for the word.
+        if not (AGED | {"poetic", "literary", "rare", "regional", "dialectal"}) & set(labels):
+            asks.extend(english_asks(raw))
         senses.append({"glosses": [short(gloss)], "tags": sense_tags(labels), "region": regions_of(labels),
                        "source": "en", "asks": english_asks(raw)})
     if cls == "contraction":
@@ -155,12 +157,17 @@ def parse(row: dict) -> list[tuple]:
     entry["parts"], entry["compound"] = parts_of(row)
     participle = next((f["form"] for f in row.get("forms", [])
                        if {"participle", "past"} <= set(f.get("tags", [])) and " " not in f["form"]), None)
-    forms = []
+    forms, labelled = [], set()
     for form in row.get("forms", []):
-        forms.extend(form_codes(cls, form["form"], set(form.get("tags", [])), [], facts.get("prefix"),
-                                bool(facts.get("separable")), participle))
+        found = form_codes(cls, form["form"], set(form.get("tags", [])), [], facts.get("prefix"), bool(facts.get("separable")), participle)
+        if ODD_FORM & set(form.get("tags", [])):
+            labelled.update(found)
+        else:
+            forms.extend(found)
+    entry["odd"] = sorted(labelled - set(forms))
+    forms += entry["odd"]
     # A page without a meaning is a form (wurde), or a word with its own table (Näschen, diminutive of Nase).
-    if not senses and (len(set(forms)) < 2 or any(record[0] == "formof" for record in out)):
+    if not senses and (len(set(forms)) < 2 or any(record[0] in ("formof", "oldform") for record in out)):
         return out
     entry["forms"] = forms
     out.append(("entry", entry))

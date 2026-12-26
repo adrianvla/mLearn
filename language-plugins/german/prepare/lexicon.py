@@ -128,6 +128,8 @@ def own_codes(codes: str, spelling: str, prefix: str, has_base: bool) -> str:
 
 # German Wiktionary translates a word this often only when it is well known in German.
 MANY_TRANSLATIONS = 20
+# How often a second form of a verb must be used beside the first one.
+MIN_SECOND_FORM, MIN_BESIDE_REGULAR = 0.03, {"ti3s": 0.2, "pp": 0.1}
 
 
 class Build:
@@ -170,23 +172,38 @@ class Build:
         db.execute("CREATE TABLE line(key TEXT, name TEXT, spelling TEXT, code TEXT)")
         insert = "INSERT INTO line VALUES(?,?,?,?)"
         with_forms = set()
-        for name, spelling, code in self.query(
-                "SELECT o.name, s.spelling, s.code FROM sform s JOIN owner o ON o.src=s.src AND o.seq=s.seq ORDER BY o.name, s.rowid"):
+        self.tables, self.loose = defaultdict(lambda: defaultdict(list)), set()
+        for name, spelling, code, src, odd in self.query("""SELECT o.name, s.spelling, s.code, s.src, s.odd FROM sform s
+                                                             JOIN owner o ON o.src=s.src AND o.seq=s.seq ORDER BY o.name, s.rowid"""):
+            if code in verbs.WATCHED and not odd and class_of(name) == "verb":
+                self.tables[(name, code)][src].append(spelling)
             if class_of(name) in CLOSED_TABLES and fold(spelling)[:1] != fold(lemma_of(name))[:1]:
                 self.counts["tableFormsOfOtherWords"] += 1
                 continue
             db.execute(insert, (fold(spelling), name, spelling, code))
             with_forms.add(name)
         self.counts["namesWithTables"] = len(with_forms)
+        db.execute("""CREATE TABLE verb_spelling AS SELECT o.name AS name, s.spelling AS spelling, min(s.odd) AS odd
+                      FROM sform s JOIN owner o ON o.src=s.src AND o.seq=s.seq WHERE o.name LIKE '%/verb%' GROUP BY 1, 2""")
+        db.execute("CREATE INDEX verb_spelling_name ON verb_spelling(name, spelling)")
+        self.odd_forms = set(self.query("SELECT name, spelling FROM verb_spelling WHERE odd ORDER BY name, spelling"))
         by_lemma_class = defaultdict(list)
         for name, lemma, cls in self.query("SELECT name, lemma, cls FROM entry ORDER BY name"):
             by_lemma_class[(lemma, cls)].append(name)
         self.by_lemma_class = by_lemma_class
-        for spelling, lemma, cls, code in self.query("SELECT spelling, lemma, cls, code FROM formof ORDER BY rowid"):
+        for spelling, lemma, cls, code, odd in self.query("SELECT spelling, lemma, cls, code, odd FROM formof ORDER BY rowid"):
             for name in self.form_of_targets(lemma, cls, with_forms):
+                if cls == "verb" and name in with_forms and not self.in_table(name, spelling):
+                    if self.is_of_another_verb(name, spelling):
+                        self.counts["formsOfOtherVerbsDropped"] += 1
+                        continue
+                    self.loose.add((name, spelling))
+                    if odd:
+                        self.odd_forms.add((name, spelling))
                 db.execute(insert, (fold(spelling), name, spelling, code))
                 self.counts["formOfUsed"] += 1
-        for name, spelling, code in self.small_lines:
+        db.execute("DELETE FROM line WHERE name='selber/pronoun' AND spelling!='selber'")
+        for name, spelling, code in self.small_lines + smallwords.HAND_FORMS:
             db.execute(insert, (fold(spelling), name, spelling, code))
         self.counts["formOfRowsWithoutTarget"] = self.counts.pop("formOfNone", 0)
         db.execute("CREATE INDEX line_name ON line(name, spelling)")
@@ -203,6 +220,14 @@ class Build:
         self.lead_variants()
         self.spoken_first_person()
         db.commit()
+
+    def in_table(self, name: str, spelling: str) -> bool:
+        return bool(self.db.execute("SELECT 1 FROM verb_spelling WHERE name=? AND spelling=?", (name, spelling)).fetchone())
+
+    def is_of_another_verb(self, name: str, spelling: str) -> bool:
+        """A form page names folgen for entfolgst: a prefix before a form of the same verb makes another verb."""
+        return any(spelling.startswith(prefix) and not lemma_of(name).startswith(prefix) and self.in_table(name, spelling[len(prefix):])
+                   for prefix in verbs.INSEPARABLE if prefix != "ge")
 
     def form_of_targets(self, lemma: str, cls: str, with_forms: set) -> list[str]:
         """The entries a form-of row belongs to. Entries without a table take it; an entry with a table takes
@@ -287,6 +312,7 @@ class Build:
                 found = list(db.execute("SELECT DISTINCT name, code FROM line WHERE key=? AND spelling=? ORDER BY name, code",
                                         (fold(target), target)))
                 db.executemany("INSERT INTO line VALUES(?,?,?,?)", [(fold(spelling), n, spelling, c) for n, c in found])
+                self.loose.update((n, spelling) for n, _ in found if class_of(n) == "verb" and not self.in_table(n, spelling))
                 self.counts["variantForms" if found else "variantsWithoutTarget"] += 1
 
     def mark_existing(self, name: str, target: str, kind: str, regions: list[str]) -> None:
@@ -405,6 +431,8 @@ class Build:
                         self.old_spellings.add((target, spelling))
                 if (name, spelling) in self.alone:
                     self.alone.add((target, spelling))
+                if (name, spelling) in self.odd_forms:
+                    self.odd_forms.add((target, spelling))
         self.db.executemany("UPDATE line SET name=? WHERE name=?", [(target, name) for name, target in self.lead.items()])
         self.counts["variantsLedToTheUsualWord"] = len(self.lead)
 
@@ -499,7 +527,8 @@ class Build:
                 self.counts["formsOfFadedWordsDropped"] += len(group) - len(kept)
                 group[:] = kept
             parts = [{"low": low, "spelling": spelling, "lemma": self.small_lemma.get(name, lemma_of(name)), "cls": class_of(name),
-                      "prior": (weights.NOT_LIVING if (name, spelling) in self.old_spellings else prior.get(name, 1.0))
+                      "prior": (weights.NOT_LIVING if (name, spelling) in self.old_spellings or (name, spelling) in self.odd_forms
+                                else prior.get(name, 1.0))
                       * self.line_prior(name, spelling, codes), "usage": usage.get(name, 0),
                       "variant": self.led.get((name, spelling)),
                       "number": self.small_number.get(name, "")}
@@ -566,7 +595,7 @@ class Build:
                 if len(entry.get("gender", [])) == 1 and not entry.get("variantOf"):
                     nouns.append((entry["lemma"], entry["gender"][0], (entry.get("plural") or [None])[0]))
             if entry["class"] == "verb":
-                self.verb_facts[name] = {k: entry.get(k) for k in ("prefix", "baseLemma", "separable", "lemma")}
+                self.verb_facts[name] = {k: entry.get(k) for k in ("prefix", "baseLemma", "separable", "lemma", "heading")}
         self.endings = derive.ending_table(nouns)
 
     def resolve(self, lemma: str, prefer: tuple[str, ...]) -> str | None:
@@ -594,8 +623,45 @@ class Build:
         return verbs.without_base(facts["lemma"], facts["prefix"], bool(facts["separable"]))
 
     def irregular(self, name: str) -> bool:
-        forms = self.verb_forms.get(name)
+        forms = self.usual_forms(name)
         return bool(forms) and not verbs.same(forms, self.regular(name))
+
+    def usual_forms(self, name: str) -> dict[str, list[str]]:
+        """The forms of a verb that are taught, the most usual first."""
+        if name not in self.verb_forms:
+            return {}
+        regular, out = self.regular(name), {}
+        for code, lines in self.verb_forms[name].items():
+            if found := self.taught(name, code, lines, regular[code]):
+                out[code] = found
+        return out
+
+    def taught(self, name: str, code: str, lines: list[str], regular: list[str]) -> list[str]:
+        """From the tables of the sources, without the forms they mark as old, regional or colloquial. Where both sources
+        have the form, only what both give: German Wiktionary lists beut and ward without a mark. A second form stays
+        only if it is really used (hing and hängte), and beside a usual regular form only if it is used a lot (gehangen
+        beside gehängt). A form page or an old spelling never decides beside a table, and of a page that two verbs share
+        only the forms in the heading of this one count (erschrak, not erschreckte)."""
+        given = self.tables.get((name, code), {})
+        german, english = ([f for f in dict.fromkeys(given.get(src, [])) if f in lines] for src in ("de", "en"))
+        heading = (self.verb_facts[name].get("heading") or {}).get(code, [])
+        german = [f for f in german if f in heading] or german
+        found = [f for f in german if f in english] or german or english
+        if code == "pp":
+            # getimed is the English spelling of getimt.
+            found = [f for f in found if not f.endswith("ed") or f[:-2] + "t" not in found]
+        if not found:
+            found = [f for f in lines if (name, f) not in self.loose and (name, f) not in self.odd_forms]
+        if code == "pi2s":
+            # The count of wünscht is that of er wünscht and says nothing about du.
+            third = {f for forms in self.tables.get((name, "pi3s"), {}).values() for f in forms}
+            found = [f for f in found if f not in third] or found
+        counts = {f: self.subtitle_count(f) for f in found}
+        found.sort(key=lambda f: (-counts[f], f not in regular))
+        if not found:
+            return []
+        least = MIN_SECOND_FORM if found[0] not in regular else MIN_BESIDE_REGULAR.get(code, 2)
+        return found[:1] + [f for f in found[1:2] if counts[f] >= max(1, least * counts[found[0]])]
 
     def parts(self, entry: dict) -> list[dict] | None:
         for candidates in entry.get("partCandidates", []):
@@ -633,7 +699,7 @@ class Build:
                     self.counts[field + ("Part" if "/" in entry[field] else "Ending")] += 1
         if cls == "verb":
             base = self.base_of(name)
-            derive.verb_reasons(entry, self.verb_forms.get(name, {}), base, self.verb_forms.get(base) if base else None,
+            derive.verb_reasons(entry, self.usual_forms(name), base, self.usual_forms(base) if base else None,
                                 self.irregular(base) if base else False)
             if base:
                 self.joins[lemma_of(base)].add((entry["prefix"], self.lead.get(name, name)))
@@ -697,6 +763,9 @@ class Build:
                 self.counts["expressionsByHand"] += 1
         by_key = defaultdict(list)
         for phrase in sorted(collected):
+            if expressions.is_free_use(phrase):
+                self.counts["expressionsOfFreeUseDropped"] += 1
+                continue
             words = expressions.words_of(phrase, lambda w: (found := self.best(w)) and found[:2])
             key = expressions.key_word(words, lambda n: self.entry_weight.get(n, 0) if n else -1)
             if key is None or len(("expression/" + key).encode()) > MAX_KEY:

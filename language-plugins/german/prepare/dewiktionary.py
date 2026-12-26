@@ -2,7 +2,7 @@
 import re
 
 import tagcodes
-from labels import asks_from_label, regions_of, sense_tags
+from labels import ODD_FORM, asks_from_label, regions_of, sense_tags
 
 CLASSES = {"noun": "noun", "verb": "verb", "adj": "adjective", "adv": "adverb", "pron": "pronoun",
            "prep": "preposition", "postp": "preposition", "conj": "conjunction", "particle": "particle",
@@ -137,6 +137,21 @@ def verb_facts(row: dict) -> dict:
     return {"separable": separable, "prefix": prefix, "auxiliary": auxiliary}
 
 
+def heading_forms(row: dict, prefix: str | None) -> dict[str, list[str]]:
+    """The past and the participle a row names itself. Two verbs can share one page of forms: erschrecken with erschrak
+    (to be frightened) and with erschreckte (to frighten)."""
+    out = {}
+    for form in row.get("forms", []):
+        tags, words = set(form.get("tags", [])), form["form"].split()
+        if form.get("source") or ODD_FORM & tags or len(words) > 1 and words[1:] != [prefix]:
+            continue
+        if tags == {"past"}:
+            out.setdefault("ti3s", []).append(words[0])
+        elif "participle-2" in tags and len(words) == 1:
+            out.setdefault("pp", []).append(words[0])
+    return out
+
+
 def table_forms(row: dict, cls: str, facts: dict) -> list[tuple[str, str]]:
     forms = row.get("forms", [])
     flexion = [f for f in forms if str(f.get("source", "")).startswith("Flexion:")]
@@ -153,10 +168,15 @@ def table_forms(row: dict, cls: str, facts: dict) -> list[tuple[str, str]]:
             if tags & {"participle", "participle-2"} and tags & {"perfect", "past", "participle-2"} and " " not in form["form"]:
                 participle = form["form"]
                 break
+    labelled = set()
     for form in chosen:
-        out.extend(form_codes(cls, form["form"], set(form.get("tags", [])), form.get("pronouns", []),
-                              prefix, separable, participle))
-    return out
+        found = form_codes(cls, form["form"], set(form.get("tags", [])), form.get("pronouns", []), prefix, separable, participle)
+        if ODD_FORM & set(form.get("tags", [])):
+            labelled.update(found)
+        else:
+            out.extend(found)
+    odd = sorted(labelled - set(out))
+    return out + odd, odd
 
 
 def form_codes(cls, text, tags, pronouns, prefix, separable, participle=None) -> list[tuple[str, str]]:
@@ -243,7 +263,8 @@ def parse(row: dict) -> list[tuple]:
         for sense in row.get("senses", []):
             for target in sense.get("form_of", []):
                 for spelling, code in form_of_codes(cls, word, sense):
-                    out.append(("formof", spelling, target["word"], cls, code))
+                    old = ODD_FORM & (tags | set(sense.get("tags", [])))
+                    out.append(("oldform" if old else "formof", spelling, target["word"], cls, code))
         return out
     entry = {"lemma": word, "class": cls, "source": "de", "ipa": ipa_list(row),
              "senses": senses_from_translations(row), "asks": german_asks(row),
@@ -260,6 +281,7 @@ def parse(row: dict) -> list[tuple]:
     if cls == "verb":
         facts = verb_facts(row)
         entry.update(facts)
+        entry["heading"] = heading_forms(row, facts.get("prefix"))
     texts = " ".join(row.get("etymology_texts", []))
     entry["translations"] = len(row.get("translations", []))
     entry["origin"] = " ".join(re.findall(r"\w+", re.sub(r"\^\([^)]*\)", "", texts).lower()))
@@ -267,5 +289,5 @@ def parse(row: dict) -> list[tuple]:
     if links and (COMPOUND.search(texts) or cls == "verb"):
         entry["parts"] = links
         entry["compound"] = bool(COMPOUND.search(texts))
-    entry["forms"] = table_forms(row, cls, facts)
+    entry["forms"], entry["odd"] = table_forms(row, cls, facts)
     return [("entry", entry)]

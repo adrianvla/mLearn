@@ -9,8 +9,8 @@ import enwiktionary
 
 SCHEMA = """
 CREATE TABLE rec(src TEXT, seq INTEGER, lemma TEXT, cls TEXT, data TEXT, PRIMARY KEY(src, seq));
-CREATE TABLE sform(src TEXT, seq INTEGER, spelling TEXT, code TEXT);
-CREATE TABLE formof(spelling TEXT, lemma TEXT, cls TEXT, code TEXT, src TEXT);
+CREATE TABLE sform(src TEXT, seq INTEGER, spelling TEXT, code TEXT, odd INTEGER);
+CREATE TABLE formof(spelling TEXT, lemma TEXT, cls TEXT, code TEXT, src TEXT, odd INTEGER);
 CREATE TABLE alt(spelling TEXT, target TEXT, kind TEXT, regions TEXT, src TEXT);
 CREATE TABLE contraction(word TEXT, parts TEXT, src TEXT);
 CREATE TABLE expr(name TEXT, glosses TEXT);
@@ -32,12 +32,12 @@ def store(db: sqlite3.Connection, src: str, seq: int, records: list[tuple]) -> N
         kind = record[0]
         if kind == "entry":
             entry = record[1]
-            forms = entry.pop("forms")
+            forms, odd = entry.pop("forms"), set(entry.pop("odd", ()))
             db.execute("INSERT INTO rec VALUES(?,?,?,?,?)",
                        (src, seq, entry["lemma"], entry["class"], json.dumps(entry, ensure_ascii=False, sort_keys=True)))
-            db.executemany("INSERT INTO sform VALUES(?,?,?,?)", [(src, seq, w, c) for w, c in dict.fromkeys(forms)])
-        elif kind == "formof":
-            db.execute("INSERT INTO formof VALUES(?,?,?,?,?)", (*record[1:], src))
+            db.executemany("INSERT INTO sform VALUES(?,?,?,?,?)", [(src, seq, w, c, (w, c) in odd) for w, c in dict.fromkeys(forms)])
+        elif kind in ("formof", "oldform"):
+            db.execute("INSERT INTO formof VALUES(?,?,?,?,?,?)", (*record[1:], src, kind == "oldform"))
         elif kind == "alt":
             db.execute("INSERT INTO alt VALUES(?,?,?,?,?)", (record[1], record[2], record[3], json.dumps(record[4]), src))
         elif kind == "contraction":

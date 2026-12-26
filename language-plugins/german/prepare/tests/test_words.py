@@ -44,7 +44,7 @@ def verb(word, forms, **extra):
             "forms": [{"form": form, "tags": tags} for form, tags in forms], **extra}
 
 
-def form_lines(german_rows, english_rows=(), subtitles="", treebank=""):
+def form_lines(german_rows, english_rows=(), subtitles="", treebank="", then=None):
     """key -> [(name, spelling, codes)] in the order of their weight, through the real steps of the build."""
     import dewiktionary
     import enwiktionary
@@ -62,6 +62,11 @@ def form_lines(german_rows, english_rows=(), subtitles="", treebank=""):
             build.lines()
             build.aggregate()
             build.weigh()
+            if then:
+                build.facts()
+                result = then(build)
+                build.db.close()
+                return result
         out = {}
         for key, name, spelling, codes in build.query(
                 "SELECT key, name, spelling, codes FROM wline ORDER BY key, weight DESC, apart, name, spelling"):
@@ -260,7 +265,7 @@ class FalseFriends(unittest.TestCase):
         german_text = {"gift", "geschenk", "arm", "bekommen", "werden", "suchen", "so", "okay", "ordnung", "sommer"}
         found = {f["id"]: (f["word"], f["means"]) for f in falsefriends.find(entries, lambda name, lemma, cls: lemma.lower() in german_text)}
         self.assertEqual(found["Gift/noun/das"], ("gift", "present"))
-        self.assertEqual(found["bekommen/verb/insep"], ("become", "werden"), "get is bekommen's own meaning, so werden is named")
+        self.assertEqual(found["bekommen/verb/insep"], ("become", "come to be"))
         self.assertNotIn("Arm/noun/der", found)
         self.assertNotIn("suchen/verb", found, "a verb stem alone (such) is no look-alike")
         self.assertNotIn("okay/adjective", found, "OK is okay shortened")
@@ -281,12 +286,96 @@ class FalseFriends(unittest.TestCase):
             entry("Personal/noun/das", 3000, "staff, personnel"), entry("persönlich/adjective", 9000, "personal"),
             entry("Wand/noun/die", 9000, "wall")])
         found = {f["id"]: (f["word"], f["means"]) for f in falsefriends.find(entries, lambda name, lemma, cls: True)}
-        self.assertEqual(found, {"Chef/noun/der": ("chef", "Chefkoch"), "Fabrik/noun/die": ("fabric", "cloth"),
-                                 "Personal/noun/das": ("personal", "persönlich"),
-                                 "spenden/verb": ("spend", "pass"), "Wand/noun/die": ("wand", "Zauberstab")})
+        self.assertEqual(found, {"Chef/noun/der": ("chef", "cook"), "Fabrik/noun/die": ("fabric", "cloth"),
+                                 "Personal/noun/das": ("personal", "private"),
+                                 "spenden/verb": ("spend", "pay out"), "Wand/noun/die": ("wand", "magic stick")})
+
+
+    def test_a_pair_nobody_mistakes_is_left_out(self):
+        def entry(name, weight, gloss):
+            return (name, name.split("/")[0], name.split("/")[1], [[gloss]], [gloss], weight)
+        entries = sorted([entry("gut/adjective", 9000, "good"), entry("aufbrechen/verb/sep", 9000, "to gut"),
+                          entry("See/noun/der", 9000, "lake"), entry("Stuhl/noun/der", 9000, "chair, see")])
+        found = falsefriends.find(entries, lambda name, lemma, cls: True)
+        self.assertEqual([(f["word"], f["means"]) for f in found], [("see", "use the eyes")])
+
+
+class Taught(unittest.TestCase):
+    """The forms of a verb that are taught as past, participle and present."""
+    PAST = ["first-person", "singular", "past", "active", "indicative"]
+
+    def forms(self, name, german, english=(), subtitles=""):
+        return form_lines(german, english, subtitles, then=lambda build: build.usual_forms(name))
+
+    def past(self, word, *pairs):
+        tags = ["third-person", "singular", "past", "active", "indicative"]
+        return verb(word, [(form, tags + list(more)) for form, *more in pairs])
+
+    def test_of_a_shared_page_each_verb_teaches_the_forms_of_its_heading(self):
+        third = ["third-person", "singular", "past", "active", "indicative"]
+        page = [{"form": "er/sie/es " + form, "tags": third, "source": "Flexion:erschrecken"} for form in ("erschrak", "erschreckte")]
+
+        def row(meaning, past):
+            return verb("erschrecken", [], etymology_texts=[meaning], translations=[{"word": meaning, "lang_code": "en", "sense_index": "1"}]) | {
+                "forms": [{"form": past, "tags": ["past"]}, *page]}
+        rows = [row("startle", "erschreckte"), row("be frightened", "erschrak")]
+        counts = "erschreckte 100\nerschrak 100\n"
+        self.assertEqual(self.forms("erschrecken/verb/=be frightened", rows, subtitles=counts)["ti3s"], ["erschrak"])
+        self.assertEqual(self.forms("erschrecken/verb/=startle", rows, subtitles=counts)["ti3s"], ["erschreckte"])
+
+    def test_an_english_participle_gives_way_to_the_german_one(self):
+        done = ["participle", "past"]
+        row = verb("timen", [("getimt", done), ("getimed", done)])
+        self.assertEqual(self.forms("timen/verb", [row], subtitles="getimt 9\ngetimed 9\n")["pp"], ["getimt"])
+
+    def test_a_form_one_source_marks_or_does_not_have_is_not_taught(self):
+        english = {**self.past("fragen", ("fragte",), ("frug", "colloquial")), "senses": [{"glosses": ["to ask"]}]}
+        german = self.past("fragen", ("frug",), ("fragte",), ("fragete", "archaic"))
+        self.assertEqual(self.forms("fragen/verb", [german], [english], "frug 900\nfragte 100\n")["ti3s"], ["fragte"])
+
+    def test_two_forms_in_use_are_both_taught_and_a_rare_one_is_not(self):
+        counts = "hing 100\nhängte 20\nhieng 1\n"
+        self.assertEqual(self.forms("hängen/verb", [self.past("hängen", ("hängte",), ("hing",))], subtitles=counts)["ti3s"], ["hing", "hängte"])
+        self.assertEqual(self.forms("hängen/verb", [self.past("hängen", ("hieng",), ("hing",))], subtitles=counts)["ti3s"], ["hing"])
+
+    def test_only_the_regular_form_is_taught_when_it_is_the_usual_one(self):
+        found = self.forms("backen/verb", [self.past("backen", ("buk",), ("backte",))], subtitles="buk 10\nbackte 90\n")
+        self.assertEqual(found["ti3s"], ["backte"])
+
+    def test_a_much_used_form_stays_beside_the_regular_one(self):
+        hang = verb("hängen", [(form, ["participle", "perfect"]) for form in ("gehangen", "gehängt")])
+        self.assertEqual(self.forms("hängen/verb", [hang], subtitles="gehängt 100\ngehangen 40\n")["pp"], ["gehängt", "gehangen"])
+
+    def test_the_count_of_the_third_person_does_not_decide_the_second(self):
+        def now(form, person):
+            return form, [person, "singular", "present", "active", "indicative"]
+        wish = verb("wünschen", [now("wünscht", "second-person"), now("wünschst", "second-person"), now("wünscht", "third-person")])
+        self.assertEqual(self.forms("wünschen/verb", [wish], subtitles="wünscht 900\nwünschst 5\n")["pi2s"], ["wünschst"])
+
+    def test_a_form_page_decides_nothing_beside_a_table_and_is_still_read(self):
+        def page(spelling, target, *tags):
+            return {"word": spelling, "pos": "verb", "lang_code": "de", "tags": ["form-of"], "senses": [
+                {"glosses": [f"3. Person Singular Indikativ Präsens Aktiv des Verbs {target}"], "form_of": [{"word": target}],
+                 "tags": ["form-of", "present", "indicative", *tags]}]}
+        now = ["third-person", "singular", "present", "active", "indicative"]
+        rows = [verb("kommen", [("kommt", now)]), page("kömmt", "kommen", "obsolete"), verb("folgen", [("folgt", now)]), page("entfolgt", "folgen")]
+        self.assertEqual(self.forms("kommen/verb", rows)["pi3s"], ["kommt"])
+        found = form_lines(rows)
+        self.assertEqual([name for name, *_ in found["kömmt"]], ["kommen/verb"])
+        self.assertNotIn("entfolgt", found, "a prefix before a form of folgen makes another verb")
 
 
 class Meanings(unittest.TestCase):
+    def test_an_old_meaning_is_never_the_first(self):
+        senses = merge.in_order([{"glosses": ["to listen up"], "source": "en", "tags": ["obsolete"]}, {"glosses": ["to stop"], "source": "en", "tags": []}])
+        self.assertEqual([s["glosses"][0] for s in senses], ["to stop", "to listen up"])
+
+    def test_small_words_start_with_a_meaning_that_is_true_for_both_cases(self):
+        row = {"word": "in", "pos": "prep", "lang_code": "de", "senses": [{"glosses": ["[with dative] in, inside"]}]}
+        entries, _ = built([], [row])
+        self.assertEqual([(s["glosses"][0], s["source"]) for s in entries["in/preposition"]["senses"]],
+                         [("in, into", "hand"), ("[with dative] in, inside", "en")])
+
     def test_english_meanings_come_first_and_each_is_named_once(self):
         def sense(gloss, source, *tags):
             return {"glosses": [gloss], "source": source, "tags": list(tags)}
@@ -422,6 +511,11 @@ class Lines(unittest.TestCase):
                                                Counter(), {}, Counter())
         self.assertAlmostEqual(sep, adjective)
         self.assertAlmostEqual(insep / sep, 0.8)
+
+    def test_selben_without_an_article_is_derselbe(self):
+        same = {"word": "derselbe", "pos": "det", "lang_code": "de", "senses": [{"glosses": ["the same"]}]}
+        found = form_lines([], [same])
+        self.assertEqual({name for name, *_ in found["selben"]}, {"derselbe/determiner"})
 
     def test_a_capital_pronoun_is_the_same_word(self):
         polite = {"word": "Du", "pos": "pron", "lang_code": "de", "forms": [{"form": "dich", "tags": ["accusative"]}],
