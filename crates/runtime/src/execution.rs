@@ -646,6 +646,8 @@ fn guest_bearing(request: &Request) -> bool {
         | Request::SetAudioTrack { .. }
         | Request::SetInspectionTrigger { .. }
         | Request::Meet { .. }
+        | Request::KeepMeeting { .. }
+        | Request::SaveKeptMeetings
         | Request::Evidence { .. }
         | Request::SaveTheme { .. }
         | Request::SaveInlineLevelScale { .. }

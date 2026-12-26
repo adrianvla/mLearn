@@ -56,6 +56,10 @@ or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
 Watch, Reader, Messenger and Knowledge report which text is in view. It becomes one event when
 it leaves the view, with its words, what was looked up and what was played again.
 
+Until then it is kept beside the history (`kept_meeting`) and brought up to date, because an app
+that is ended cannot send anything any more. When the app starts, what is still kept becomes an
+event. The command names the meeting both times, so it is saved once.
+
 - A text in view for less than half a second, without a look-up or replay, is left out.
 - Going back in a film by 0.3 to 60 seconds is a replay. More is looking for another scene.
 - What the learner wrote in a conversation is left out. A line of the open transcript counts

@@ -77,7 +77,10 @@ impl Help<'_> {
                 let links = main_links(&item);
                 sounds.extend(links.iter().flat_map(|link| ends(link, |ch| ch == "sound")));
             }
-            let link = thing.candidates.first().and_then(|found| found.link.clone());
+            let link = thing
+                .candidates
+                .first()
+                .and_then(|found| found.link.clone());
             if thing.meaning_shown
                 && let Some(link) = link
             {
@@ -108,8 +111,12 @@ impl Help<'_> {
     }
 }
 
+fn event_of(meeting: &Meeting) -> EventId {
+    EventId::of("command", &[&meeting.command_id])
+}
+
 impl Runtime {
-    pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
+    fn package_met(&self, meeting: &Meeting) -> Result<&Installed, Failure> {
         let refused = |why: &str| Failure::Protocol("invalid_meeting", why.into());
         let named = |text: &str, most: usize| !text.is_empty() && text.len() <= most;
         if !named(&meeting.command_id, 128) || !named(&meeting.at, 64) {
@@ -122,7 +129,29 @@ impl Runtime {
             return Err(refused("A meeting is about some words"));
         }
         let package = self.installed.get(&meeting.package_id);
-        let package = package.ok_or_else(|| refused("This language is not installed"))?;
+        package.ok_or_else(|| refused("This language is not installed"))
+    }
+
+    pub(super) fn keep_meeting(&self, meeting: &Meeting) -> Result<(), Failure> {
+        self.package_met(meeting)?;
+        let kept = self.store.keep_meeting(&event_of(meeting), meeting);
+        kept.map_err(|error| Failure::Operation(error.to_string()))
+    }
+
+    /// One that is refused, such as after its language was removed, stays for the next time and
+    /// does not hold up the others.
+    pub(super) fn save_kept_meetings(&mut self) -> Result<(), Failure> {
+        let kept = self.store.kept_meetings();
+        let kept = kept.map_err(|error| Failure::Operation(error.to_string()))?;
+        let mut refused = Ok(());
+        for meeting in &kept {
+            refused = refused.and(self.meet(meeting));
+        }
+        refused
+    }
+
+    pub(super) fn meet(&mut self, meeting: &Meeting) -> Result<(), Failure> {
+        let package = self.package_met(meeting)?;
         let mut help = Help {
             package,
             meeting,
@@ -156,7 +185,7 @@ impl Runtime {
             package.manifest.version.clone(),
         )]
         .into();
-        let id = EventId::of("command", &[&meeting.command_id]);
+        let id = event_of(meeting);
         let at = Clock {
             t: meeting.began,
             z: meeting.minutes_east,
@@ -263,6 +292,47 @@ mod tests {
             aid[1]["gives"],
             json!({"tide:means/wave>idea": "all", "tide:means/wave>sign": "all"})
         );
+    }
+
+    #[test]
+    fn a_meeting_cut_off_by_the_end_of_the_app_is_saved_once_as_far_as_it_went() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().join("profile.sqlite3");
+        let opened = || {
+            let store = ProfileStore::open(&path).expect("the profile");
+            let dot = Dot::parse("tide:sign/wave").expect("a dot");
+            let meetings = store.dot_meetings(&dot).expect("meetings");
+            (meetings.met, meetings.opened)
+        };
+        let keep = |command: &str, acts: Value| {
+            let mut request = meeting(command);
+            request["type"] = json!("keep_meeting");
+            request["meeting"]["acts"] = acts;
+            request
+        };
+        let app = open(folder.path());
+        for request in [
+            keep("cut", json!([])),
+            keep("cut", json!([{"open": {"ms": 900, "entry": 0}}])),
+            keep("ended", json!([])),
+            meeting("ended"),
+            // Sent before the end, but arriving after it.
+            keep("ended", json!([])),
+        ] {
+            assert_eq!(send(&app, &request)["type"], "met");
+        }
+        drop(app);
+        assert_eq!(opened(), (1, 1), "only what ended is history");
+
+        for _ in 0..2 {
+            let app = open(folder.path());
+            let rest = json!({"type": "save_kept_meetings"});
+            assert_eq!(send(&app, &rest)["type"], "met");
+            // The page that was cut off cannot end it a second time.
+            assert_eq!(send(&app, &meeting("cut"))["type"], "met");
+            drop(app);
+            assert_eq!(opened(), (2, 2));
+        }
     }
 
     #[test]

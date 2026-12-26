@@ -488,6 +488,16 @@ impl Runtime {
                 self.meet(&meeting).map_err(|error| error.to_string())?;
                 Ok(Response::Met)
             }
+            Request::KeepMeeting { meeting } => {
+                self.keep_meeting(&meeting)
+                    .map_err(|error| error.to_string())?;
+                Ok(Response::Met)
+            }
+            Request::SaveKeptMeetings => {
+                self.save_kept_meetings()
+                    .map_err(|error| error.to_string())?;
+                Ok(Response::Met)
+            }
             Request::Evidence { query } => Ok(Response::Evidence {
                 page: self.store.evidence(&query).map_err(|e| e.to_string())?,
             }),

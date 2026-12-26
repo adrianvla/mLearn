@@ -13,21 +13,24 @@ export function useMeetings(client: RuntimeClient | null): MeetingRecorder {
     current.current = client;
     const recorder = useRef<MeetingRecorder>(undefined);
     if (!recorder.current) {
-        let waiting: Meeting[] = [];
+        let waiting: { readonly meeting: Meeting; readonly over: boolean }[] = [];
         let sending: Promise<void> = Promise.resolve();
-        recorder.current = new MeetingRecorder(prepared => {
+        recorder.current = new MeetingRecorder((prepared, command, over) => {
             const active = current.current;
-            if (!active) return;
-            waiting = [...waiting, active.prepareMeeting(prepared)].slice(-WAITING);
+            if (!active) return command;
+            const meeting = active.prepareMeeting(prepared, command);
+            // What was still to be sent of the same meeting is part of this.
+            waiting = [...waiting.filter(value => value.meeting.commandId !== meeting.commandId), { meeting, over }].slice(-WAITING);
             sending = sending.then(async () => {
-                for (const meeting of [...waiting]) {
+                for (const next of [...waiting]) {
                     // The command names the meeting, so one that did arrive is not counted twice.
-                    const saved = await active.meet(meeting).then(() => true, () => false);
+                    const saved = await (next.over ? active.meet(next.meeting) : active.keepMeeting(next.meeting)).then(() => true, () => false);
                     // One that is refused, such as after its language was removed, does not hold up the others.
-                    if (saved) waiting = waiting.filter(value => value !== meeting);
+                    if (saved) waiting = waiting.filter(value => value !== next);
                 }
             });
-        }, Date.now);
+            return meeting.commandId;
+        }, Date.now, (run, ms) => { setTimeout(run, ms); });
     }
     const value = recorder.current;
     useEffect(() => {

@@ -15,7 +15,13 @@ import { ViewPreferencesContext } from './ViewPreferences';
 const RuntimeContext = createContext<Host | null>(null);
 const WindowControlsContext = createContext(0);
 export function RuntimeProvider({ children }: PropsWithChildren) {
-  const host = useMemo(createHost, []);
+  const host = useMemo(() => {
+    const created = createHost();
+    // Before any screen asks for anything, because what was met decides what is asked.
+    if (created.available) created.client.saveKeptMeetings()
+      .catch(() => { /* They stay kept and are saved at the next start. */ });
+    return created;
+  }, []);
   const [windowMaterial, setWindowMaterial] = useState(false);
   const [windowControls, setWindowControls] = useState(windowControlsWidth);
   useEffect(() => {

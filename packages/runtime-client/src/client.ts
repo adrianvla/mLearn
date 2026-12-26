@@ -353,8 +353,12 @@ export function createRuntimeClient(transport: Transport) {
       return response.page;
     },
     prepareTap(met:MetItem,link:string,said:TapKind,cue:Shown[]):Tap{return {commandId:transport.commandId(),met,link,said,at:'inspector',cue,aid:[],minutesEast:0-new Date().getTimezoneOffset()};},
-    prepareMeeting(meeting:Omit<Meeting,'commandId'|'minutesEast'>):Meeting{return {...meeting,commandId:transport.commandId(),minutesEast:0-new Date().getTimezoneOffset()};},
+    /** The same command again is the same meeting. */
+    prepareMeeting(meeting:Omit<Meeting,'commandId'|'minutesEast'>,commandId=transport.commandId()):Meeting{return {...meeting,commandId,minutesEast:0-new Date().getTimezoneOffset()};},
     async meet(meeting:Meeting){const r=await watch({type:'meet',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
+    /** A meeting that goes on. It is saved by `meet`, or by `saveKeptMeetings` when the app was ended before that. */
+    async keepMeeting(meeting:Meeting){const r=await watch({type:'keep_meeting',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
+    async saveKeptMeetings(){const r=await watch({type:'save_kept_meetings'});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='item'||r.item.packageId!==tap.met.packageId)throw new RuntimeError('protocol','Missing saved word');return r.item;},
     async snapshot(): Promise<Snapshot> {
       const response = await request({ type: 'snapshot' });

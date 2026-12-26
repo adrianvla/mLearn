@@ -8,8 +8,18 @@ const scene = (id: string, words = [word(0)]): Scene => ({ packageId: 'package',
     source: { id, revision: '1' }, played: [1000, 2000], words });
 function recorder() {
     const sent: PreparedMeeting[] = [];
+    const kept: (PreparedMeeting & { command: string })[] = [];
+    const ended: string[] = [];
     const clock = { now: 10_000 };
-    return { sent, clock, value: new MeetingRecorder(meeting => sent.push(meeting), () => clock.now) };
+    let next = 0;
+    let due: (() => void) | undefined;
+    const value = new MeetingRecorder((meeting, before, over) => {
+        const command = before ?? `command-${++next}`;
+        if (over) { sent.push(meeting); ended.push(command); } else kept.push({ ...meeting, command });
+        return command;
+    }, () => clock.now, run => { due = run; });
+    const pass = (ms: number) => { clock.now += ms; const run = due; due = undefined; run?.(); };
+    return { sent, kept, ended, clock, pass, value };
 }
 
 test('a text is one meeting with every word that came into view and what was done meanwhile', () => {
@@ -69,4 +79,23 @@ test('a very long text becomes several meetings and keeps each look-up with its 
     clock.now += 1000;
     value.show([]);
     assert.deepEqual(sent.map(meeting => [meeting.things.length, meeting.acts]), [[1024, []], [6, [{ open: { ms: 0, entry: 2 } }]]]);
+});
+test('a text that stays in view is kept as far as it went, and ends under the same name', () => {
+    const { sent, kept, ended, pass, value } = recorder();
+    value.show([scene('a')]);
+    assert.equal(kept.length, 0);
+    pass(500);
+    assert.deepEqual(kept.map(meeting => meeting.things.length), [1]);
+    value.show([scene('a')]);
+    pass(500);
+    assert.equal(kept.length, 1, 'nothing new came into view');
+    value.show([scene('a', [word(2)])]);
+    value.opened({ ...scene('a', [word(2)]), start: 2 });
+    assert.deepEqual([kept.at(-1)?.things.length, kept.at(-1)?.acts], [2, [{ open: { ms: 1000, entry: 1 } }]]);
+    value.pause();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(new Set([...kept.map(meeting => meeting.command), ...ended]), new Set(['command-1']));
+    value.resume();
+    pass(500);
+    assert.equal(kept.at(-1)?.command, 'command-2');
 });

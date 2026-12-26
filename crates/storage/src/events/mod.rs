@@ -2,6 +2,7 @@
 //! Rules: `mlearn_core::history`. Design: `docs/architecture/learner-history.md`.
 mod answers;
 mod evidence;
+mod kept;
 mod views;
 pub(crate) use answers::given;
 pub(crate) use views::{abilities_sql, listed_state_sql, listed_tested_sql, names_sql};
@@ -45,6 +46,7 @@ pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
             reread INTEGER NOT NULL DEFAULT 0);",
     )?;
     answers::create(db)?;
+    kept::create(db)?;
     db.execute(
         "INSERT OR IGNORE INTO here(one,name,next,rules) VALUES(1,lower(hex(randomblob(8))),1,?1)",
         [RULES],
@@ -369,6 +371,7 @@ impl ProfileStore {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let saved = record(&tx, &self.names, id, at, make)?;
+        kept::drop(&tx, id)?;
         if saved {
             explain(&tx, &self.names, meant)?;
         }

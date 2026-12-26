@@ -569,6 +569,8 @@ impl Runtime {
             | Request::SavePosition { .. }
             | Request::Evidence { .. }
             | Request::Meet { .. }
+            | Request::KeepMeeting { .. }
+            | Request::SaveKeptMeetings
             | Request::SaveTheme { .. }
             | Request::SaveInlineLevelScale { .. }
             | Request::SaveStarCollapse { .. }) => {

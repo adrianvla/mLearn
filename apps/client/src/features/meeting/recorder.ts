@@ -23,6 +23,9 @@ interface Open {
     readonly words: Map<number, SceneWord>;
     readonly opened: { ms: number; start: number }[];
     readonly replays: Act[];
+    /** The names its parts were sent under. */
+    readonly commands: (string | undefined)[];
+    changed: boolean;
 }
 
 /** A text that only flew past was not met. */
@@ -33,14 +36,22 @@ const WORDS = 1024;
 
 const keyOf = ({ packageId, source }: Scene) => JSON.stringify([packageId, source.id, source.revision]);
 
-/** Turns what is in view into meetings: one for each text, sent when it leaves the view. */
+/** Takes a meeting, under the command of what was sent of it before, and returns its command. */
+type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolean) => string | undefined;
+
+/**
+ * Turns what is in view into meetings: one for each text, over when it leaves the view. It is also sent
+ * while it goes on, because nothing can be sent any more once the app is ended.
+ */
 export class MeetingRecorder {
     private readonly open = new Map<string, Open>();
     private last: readonly Scene[] = [];
     private paused = false;
     private owedReplay: [number, number] | null = null;
+    private waits = false;
 
-    constructor(private readonly send: (meeting: PreparedMeeting) => void, private readonly now: () => number) {}
+    constructor(private readonly send: Send, private readonly now: () => number,
+        private readonly later: (run: () => void, ms: number) => void) {}
 
     /** Everything that is in view now. What is missing has left. */
     show(scenes: readonly Scene[]) {
@@ -50,21 +61,24 @@ export class MeetingRecorder {
         for (const [key, open] of this.open) {
             if (present.has(key)) continue;
             this.open.delete(key);
-            this.finish(open);
+            this.tell(open, true);
         }
         for (const [key, scene] of present) {
             let open = this.open.get(key);
             if (!open) {
-                open = { scene, began: this.now(), words: new Map(), opened: [], replays: [] };
+                open = { scene, began: this.now(), words: new Map(), opened: [], replays: [], commands: [], changed: true };
                 this.open.set(key, open);
             }
             for (const word of scene.words) {
                 const before = open.words.get(word.token.start);
-                open.words.set(word.token.start, before ? { token: word.token,
-                    soundShown: before.soundShown || word.soundShown,
-                    meaningShown: before.meaningShown || word.meaningShown } : word);
+                const soundShown = before?.soundShown || word.soundShown;
+                const meaningShown = before?.meaningShown || word.meaningShown;
+                open.changed ||= soundShown !== before?.soundShown || meaningShown !== before.meaningShown
+                    || word.token.candidates.length !== before.token.candidates.length;
+                open.words.set(word.token.start, { token: word.token, soundShown, meaningShown });
             }
         }
+        this.keepSoon();
         if (this.owedReplay && this.open.size) {
             const source = this.owedReplay;
             this.owedReplay = null;
@@ -79,22 +93,28 @@ export class MeetingRecorder {
         if (open) {
             if (word && !open.words.has(start)) open.words.set(start, word);
             open.opened.push({ ms: this.now() - open.began, start });
+            open.changed = true;
+            this.keep();
         } else if (word) {
-            this.finish({ scene, began: this.now(), words: new Map([[start, word]]), opened: [{ ms: 0, start }], replays: [] });
+            this.tell({ scene, began: this.now(), words: new Map([[start, word]]), opened: [{ ms: 0, start }], replays: [],
+                commands: [], changed: true }, true);
         }
     }
 
     /** A stretch of the film was played again. */
     replayed(source: [number, number]) {
         if (!this.open.size) { this.owedReplay = source; return; }
-        for (const { began, replays } of this.open.values()) {
+        for (const open of this.open.values()) {
+            const { began, replays } = open;
             const ms = this.now() - began;
+            open.changed = true;
             const last = replays.at(-1);
             // Dragging the bar back is one replay, not one for each step.
             if (last && 'replay' in last && ms - last.replay.ms < STEP_MS && Math.abs(last.replay.source[0] - source[1]) < STEP_MS)
                 replays[replays.length - 1] = { replay: { ms, source: [source[0], last.replay.source[1]] } };
             else replays.push({ replay: { ms, source } });
         }
+        this.keepSoon();
     }
 
     pause() {
@@ -109,9 +129,20 @@ export class MeetingRecorder {
         this.show(this.last);
     }
 
-    private finish({ scene, began, words, opened, replays }: Open) {
+    private keepSoon() {
+        if (this.waits || ![...this.open.values()].some(open => open.changed)) return;
+        this.waits = true;
+        this.later(() => { this.waits = false; this.keep(); this.keepSoon(); }, GLANCE_MS);
+    }
+
+    private keep() {
+        for (const open of this.open.values()) if (open.changed) open.changed = !this.tell(open, false);
+    }
+
+    /** `false`: it is not in view long enough yet to be met. */
+    private tell({ scene, began, words, opened, replays, commands }: Open, over: boolean): boolean {
         const shownMs = this.now() - began;
-        if (shownMs < GLANCE_MS && !opened.length && !replays.length) return;
+        if (shownMs < GLANCE_MS && !opened.length && !replays.length) return false;
         const met = [...words.values()].filter(({ token }) => token.candidates.length).sort((a, b) => a.token.start - b.token.start);
         for (let from = 0; from < met.length; from += WORDS) {
             const part = met.slice(from, from + WORDS);
@@ -119,11 +150,13 @@ export class MeetingRecorder {
                 const entry = part.findIndex(({ token }) => token.start === start);
                 return entry < 0 ? [] : [{ open: { ms, entry } }];
             });
-            this.send({ packageId: scene.packageId, at: scene.at, source: scene.source, began, shownMs, played: scene.played,
+            const at = from / WORDS;
+            commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source, began, shownMs, played: scene.played,
                 things: part.map(({ token, soundShown, meaningShown }) => ({
                     place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown,
                 })),
-                acts: [...looked, ...replays].slice(0, WORDS) });
+                acts: [...looked, ...replays].slice(0, WORDS) }, commands[at], over);
         }
+        return true;
     }
 }

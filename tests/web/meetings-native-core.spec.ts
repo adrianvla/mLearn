@@ -4,10 +4,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { Page } from '@playwright/test';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { closeInspector } from './inspector-knowledge';
 import { openNativeConversation } from './messenger-native-fixture';
-import { createVideo, expect, installPackage, test } from './journeys/fixture';
+import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 const english = 'org.mlearn.english';
 interface Met {
@@ -124,4 +125,46 @@ test('a reply that was read leaves its words once, and what the learner wrote le
   expect(reply.aid.map(aid => aid.what)).toContain('inspector');
   const word = await client.lookUp({ packageId: english, expectedRevision: null, item: 'wordnet:child', seen: [] });
   expect(word.states).toEqual([]);
+});
+
+for (const [how, leave] of [
+  ['the page is loaded again', async (page: Page) => { await page.reload(); }],
+  // Nothing in the page runs any more, as when the desktop app is quit or the system ends it.
+  ['the app is quit', async (page: Page, native: NativeCore) => {
+    const address = page.url();
+    await page.route(`${native.url}/invoke`, route => route.abort());
+    await page.goto('about:blank');
+    await page.unroute(`${native.url}/invoke`);
+    await native.crashRestart();
+    await page.goto(address);
+  }],
+  ['the app goes to the background and is ended there', async (page: Page, native: NativeCore) => {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect.poll(() => met(native.profile).filter(event => event.acts.length).length).toBe(1);
+    await native.crashRestart();
+    await page.reload();
+  }],
+] as const) test(`what was met is saved once when ${how} @reader`, async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = createRuntimeClient({ commandId: randomUUID, execute: request => nativeCore.invoke('runtime_execute', { request }) });
+  await installPackage(page);
+  const opened = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
+  await page.goto(`/reader?id=${opened.source.id}`);
+  const text = page.getByRole('document', { name: 'Document text' });
+  await text.getByRole('button', { name: /^anywhere: / }).first().click();
+  await expect(page.getByTestId('inspector-panel')).toBeVisible();
+  await closeInspector(page);
+  await leave(page, nativeCore);
+  await expect(text.getByRole('button', { name: /^anywhere: / }).first()).toBeVisible();
+  const looked = () => met(nativeCore.profile).filter(event => event.acts.length);
+  await expect.poll(() => looked().length).toBe(1);
+  expect(looked()[0].occ.length).toBeGreaterThan(5);
+  // Leaving the reader afterwards ends the second visit and adds nothing to the first.
+  await page.getByRole('button', { name: 'Home', exact: true }).first().click();
+  await expect(text).toHaveCount(0);
+  expect(looked()).toHaveLength(1);
 });
