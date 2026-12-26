@@ -454,16 +454,13 @@ fn a_second_miss_asks_what_it_was_taken_for() {
     let guesses = learner(&app).guesses(&asked);
     review.answer("missed");
     let question = review.session["mixUp"].clone();
-    // Tide only knows neighbours for how a sign is made. Without a guess nothing is asked.
+    // Tide says only of a boat what it is taken for. Without a likely guess nothing is asked.
     assert_eq!(question.is_null(), guesses.is_empty());
-    assert_eq!(guesses.is_empty(), asked.end.as_str() == "idea");
+    assert_eq!(guesses.is_empty(), asked != link("boat", "sign"));
     let other = |sign| learner(&app).guesses(&link(sign, "sign"));
     let shown = [other("boat"), other("wave")]
         .map(|found| found.into_iter().map(|one| one.link).collect::<Vec<_>>());
-    assert_eq!(
-        shown,
-        [vec![link("wave", "sign")], vec![link("boat", "sign")]]
-    );
+    assert_eq!(shown, [vec![link("wave", "sign")], vec![]]);
     if !question.is_null() {
         let guess = &question["guesses"][0]["link"];
         review.send(
@@ -539,27 +536,52 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
     })
 }
 
-/// Two words with a meaning in common, as both of them say it.
-fn alike(one: &str, other: &str) -> mlearn_core::package::Bridge {
+/// Two words that are near each other, as both of them say it.
+fn alike(one: &str, other: &str, confuses: Option<f64>) -> mlearn_core::package::Bridge {
     let link = |name: &str| LinkEnd::parse(&format!("x:{name}/sense>end")).unwrap();
     mlearn_core::package::Bridge {
         kind: "alike".into(),
         from: link(one),
         to: link(other),
         helps: None,
-        confuses: None,
+        confuses,
     }
 }
 
 #[test]
-fn a_large_map_moves_no_number() {
+fn only_what_is_easily_mixed_up_is_a_guess_the_likeliest_first() {
+    let word = subject("promise", None);
+    let near = [
+        ("assure", None),
+        ("never", Some(0.0)),
+        ("premises", Some(0.1)),
+        ("premise", Some(0.25)),
+    ];
+    let bridges = near.map(|(other, confuses)| alike("promise", other, confuses));
+    let shown = bridges.iter().zip(near);
+    let shown = shown.map(|(bridge, (other, _))| (bridge.to.clone(), other.to_owned()));
+    let shown = shown.collect();
+    let bridges = bridges.into();
+    word.near.get_or_init(|| Near { bridges, shown });
+    let askable = Askable {
+        subjects: vec![word],
+        ..Askable::default()
+    };
+    let asked = LinkEnd::parse("x:promise/sense>end").unwrap();
+    let guesses = askable.easily_mixed_up(&asked);
+    let guesses: Vec<_> = guesses.iter().map(|(_, shown)| shown.as_str()).collect();
+    assert_eq!(guesses, ["premise", "premises"]);
+}
+
+#[test]
+fn neither_a_large_map_nor_likely_mix_ups_move_a_number() {
     let answered_words = 80;
-    let word = |at: usize, share| {
+    let word = |at: usize, share, confuses| {
         let word = subject(&at.to_string(), share);
         // Each answered word is near the next one, and near many that were never answered.
         let next = (at + 1) % answered_words;
-        let near =
-            [next, at + 500, at + 900].map(|other| alike(&at.to_string(), &other.to_string()));
+        let near = [next, at + 500, at + 900]
+            .map(|other| alike(&at.to_string(), &other.to_string(), confuses));
         let near = Near {
             bridges: near.into(),
             shown: BTreeMap::new(),
@@ -587,8 +609,9 @@ fn a_large_map_moves_no_number() {
         .iter()
         .map(|link| (link.clone(), "x sense>end".to_owned()));
     let kinds: BTreeMap<_, _> = kinds.collect();
-    let believes = |words: usize| {
-        let words = (0..words).map(|at| word(at, (at % 3 > 0).then(|| 1e-6 * (at + 1) as f64)));
+    let believes = |words: usize, confuses| {
+        let share = |at| (at % 3 > 0).then(|| 1e-6 * (at + 1) as f64);
+        let words = (0..words).map(|at| word(at, share(at), confuses));
         let askable = Askable {
             subjects: words.collect(),
             ..Askable::default()
@@ -605,9 +628,10 @@ fn a_large_map_moves_no_number() {
             format!("{chances:?} {:?}", brain.learning()),
         )
     };
-    let (small, large) = (believes(answered_words), believes(3_000));
+    let (small, large) = (believes(answered_words, None), believes(3_000, None));
     assert_eq!((small.0, large.0), (80, 3_000));
     assert!(small.1 == large.1);
+    assert!(small == believes(answered_words, Some(0.3)));
 }
 
 #[test]

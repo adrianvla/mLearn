@@ -1,12 +1,12 @@
 //! The links of an English word: from its written form and from its sound to each meaning.
 //! WordNet gives no pronunciation, so nothing links a form to its sound.
-use super::{catalog, grammar, PACKAGE};
+use super::{PACKAGE, catalog, grammar};
 use mlearn_core::{
     history::{Dot, LinkEnd},
     package::{Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, Situation, Unit},
 };
 use mlearn_language_sdk::{
-    links::{self as shared, end, shown, SOUND, TEXT},
+    links::{self as shared, SOUND, TEXT, end, shown},
     serde_json::Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -149,7 +149,7 @@ fn examples(definition: &str) -> Vec<String> {
         .collect()
 }
 
-struct Meaning {
+pub(super) struct Meaning {
     /// Part of speech and number in WordNet 3.0, which never changes.
     id: String,
     form: String,
@@ -170,7 +170,7 @@ pub(super) fn exists(
     }
 }
 
-fn meanings(
+pub(super) fn meanings(
     item: &Dot,
     seen: &[Dot],
     hints: &[String],
@@ -230,6 +230,18 @@ fn meanings(
         });
     }
     Ok((out, more))
+}
+
+impl Meaning {
+    /// Its meaning end in the link of the written word.
+    pub(super) fn end(&self) -> Result<LinkEnd, String> {
+        written(&self.form, &self.id)
+    }
+}
+
+fn written(form: &str, sense: &str) -> Result<LinkEnd, String> {
+    let link = shared::name(NAME, &["written", form, sense]);
+    LinkEnd::parse(&format!("{link}>sense")).map_err(|error| error.to_string())
 }
 
 fn word_links(meanings: &[Meaning], seen: &[Dot]) -> Result<Vec<ItemLink>, String> {
@@ -369,11 +381,7 @@ pub(super) struct Shared {
 impl Shared {
     /// Its meaning end in the link of the first word and in the one of the other.
     pub(super) fn ends(&self) -> Result<(LinkEnd, LinkEnd), String> {
-        let end = |form: &str| {
-            let link = shared::name(NAME, &["written", form, &self.id]);
-            LinkEnd::parse(&format!("{link}>sense")).map_err(|error| error.to_string())
-        };
-        Ok((end(&self.from)?, end(&self.to)?))
+        Ok((written(&self.from, &self.id)?, written(&self.to, &self.id)?))
     }
 
     pub(super) fn sense(&self) -> Result<Dot, String> {
@@ -381,18 +389,34 @@ impl Shared {
     }
 }
 
+/// The words this one is likely taken for, the likeliest first, and how likely that is. They are
+/// worked out when the dictionary is prepared, and never share a meaning with it.
+pub(super) fn mixed_up_with(
+    item: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
+) -> Result<Vec<(Dot, f64)>, String> {
+    let word = item.as_str().trim_start_matches(WORD);
+    let found = lookup(&format!("alike/{word}"))?.unwrap_or_default();
+    let found = found.as_array().into_iter().flatten().map(|pair| {
+        let (word, likely) = pair[0]
+            .as_str()
+            .zip(pair[1].as_f64())
+            .ok_or("Not a similar word")?;
+        let word = Dot::parse(&format!("{WORD}{word}")).map_err(|error| error.to_string())?;
+        Ok((word, likely))
+    });
+    found.collect()
+}
+
 /// The words after this place in the list that have a meaning of this one. The most common words
 /// have hundreds, so nothing is built for them yet.
 pub(super) fn same_meaning(
     item: &Dot,
+    meanings: &[Meaning],
     after: Option<&str>,
-    lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
-) -> Result<BTreeMap<String, Vec<Shared>>, String> {
-    if !item.as_str().starts_with(WORD) {
-        return Ok(BTreeMap::new());
-    }
+) -> BTreeMap<String, Vec<Shared>> {
     let mut out = BTreeMap::<_, Vec<_>>::new();
-    for meaning in meanings(item, &[], &[], MEANINGS, lookup)?.0 {
+    for meaning in meanings {
         for other in &meaning.words {
             let name = format!("{WORD}{}", other.to_lowercase());
             if name != item.as_str() && after.is_none_or(|after| name.as_str() > after) {
@@ -404,5 +428,5 @@ pub(super) fn same_meaning(
             }
         }
     }
-    Ok(out)
+    out
 }

@@ -1,18 +1,18 @@
 //! The five calls of the package contract.
-use super::{catalog, grammar, links, morphology::candidates, ATTRIBUTION};
+use super::{ATTRIBUTION, catalog, grammar, links, morphology::candidates};
 use mlearn_core::{
+    Capability, CollectionDescription,
     history::Dot,
     package::{
         AskPage, AskRequest, Bridge, BridgeKind, Description, Found, FoundItem, Item, LinksPage,
         LinksRequest, ReadPage, ReadRequest,
     },
-    Capability, CollectionDescription,
 };
 use mlearn_language_sdk::{
+    Output, ResourceKeyPage,
     links::{self as shared, Subject, TEXT},
     output,
     serde_json::{self, Value},
-    Output, ResourceKeyPage,
 };
 use serde::de::DeserializeOwned;
 use std::{
@@ -53,10 +53,15 @@ pub(super) fn describe() -> Result<Description, String> {
         kinds: links::kinds()?,
         abilities: links::abilities()?,
         situations: links::situations(),
-        bridges: vec![BridgeKind {
-            id: "same-meaning".into(),
-            label: "Shares a meaning".into(),
-        }],
+        bridges: [
+            ("same-meaning", "Shares a meaning"),
+            ("looks-alike", "Looks similar"),
+        ]
+        .map(|(id, label)| BridgeKind {
+            id: id.into(),
+            label: label.into(),
+        })
+        .into(),
         level_scales: None,
         text_coloring: None,
         catalog: Some(CollectionDescription {
@@ -178,13 +183,23 @@ fn find(
     }
 }
 
-/// Words that share a meaning. How much they help or confuse was never measured.
+/// Words this one is likely taken for, on the first page, and words that share a meaning. How much
+/// a shared meaning helps was never measured, and it is no mix-up.
 fn around(
     item: &Dot,
     after: Option<&str>,
     lookup: &impl Fn(&str) -> Result<Option<Value>, String>,
 ) -> Result<LinksPage, String> {
-    let near = links::same_meaning(item, after, lookup)?;
+    if item.as_str() == grammar::TARGET {
+        return Ok(LinksPage {
+            items: Vec::new(),
+            bridges: Vec::new(),
+            next: None,
+            total: None,
+        });
+    }
+    let (meanings, _) = links::meanings(item, &[], &[], links::MEANINGS, lookup)?;
+    let near = links::same_meaning(item, &meanings, after);
     let words = near.keys().take(NEAR).map(|word| Dot::parse(word));
     let words = words.collect::<Result<Vec<_>, _>>();
     let words = words.map_err(|error| error.to_string())?;
@@ -199,6 +214,23 @@ fn around(
     let last = items.last().map(|item| item.item.to_string());
     let next = last.filter(|_| items.len() < near.len());
     let mut bridges = Vec::new();
+    let mut similar = Vec::new();
+    let taken_for = links::mixed_up_with(item, lookup)?;
+    for (word, likely) in taken_for.iter().filter(|_| after.is_none()) {
+        let other = links::inspect(word, &[], &[], 1, lookup)?;
+        let main = other.main.get(&format!("{}:meaning", super::PACKAGE));
+        let to = main.ok_or("A word has no meaning")?.clone();
+        for meaning in &meanings {
+            bridges.push(Bridge {
+                kind: "looks-alike".into(),
+                from: meaning.end()?,
+                to: to.clone(),
+                helps: None,
+                confuses: Some(*likely),
+            });
+        }
+        similar.push(other);
+    }
     for (item, shared) in items.iter().zip(near.values()) {
         for shared in shared {
             let (from, to) = shared.ends()?;
@@ -213,8 +245,9 @@ fn around(
             }
         }
     }
+    similar.extend(items);
     Ok(LinksPage {
-        items,
+        items: similar,
         bridges,
         next,
         total: None,

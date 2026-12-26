@@ -69,6 +69,29 @@ NEWSPAPER = (
      "271\t動詞\t五段・ワ行\t見出し形", "419\t助詞\t格助詞", "468\t記号\t句点"],
 )
 
+from japanese_alike import Word, alike  # noqa: E402
+
+
+def word(written: str, reading: str, gloss: str) -> Word:
+    return Word({"headword": written, "senses": [{"glosses": [gloss]}], "variants": [
+        {"written": written, "reading": reading}, {"written": reading, "reading": reading}]})
+
+
+LIKELY = alike(
+    {"company": word("会社", "かいしゃ", "company"), "society": word("社会", "しゃかい", "society"), "meeting": word("会議", "かいぎ", "meeting"),
+     "firm": word("商社", "しょうしゃ", "company"), "wait": word("待つ", "まつ", "to wait"), "hold": word("持つ", "もつ", "to hold"),
+     "bridge": word("橋", "はし", "bridge"), "chopsticks": word("箸", "はし", "chopsticks"), "read": word("読む", "よむ", "to read"),
+     "aunt": word("おばさん", "おばさん", "aunt"), "grandmother": word("おばあさん", "おばあさん", "grandmother")},
+    {"meeting": 900, "society": 10},
+    {"待": {"寸", "土", "彳"}, "持": {"寸", "土", "扎"}},
+)
+others = lambda name, kind: [other for other, _ in LIKELY.get(name, {}).get(kind, [])]
+# The same characters come before one shared character, however often that word is met, and the same meaning never.
+assert others("company", "looks") == ["society", "meeting"], LIKELY["company"]
+assert (others("wait", "looks"), others("bridge", "sounds"), others("bridge", "looks")) == (["hold"], ["chopsticks"], [])
+assert others("aunt", "looks") == others("aunt", "sounds") == ["grandmother"]
+assert "read" not in LIKELY and all(0 < value < 0.5 for found in LIKELY.values() for pairs in found.values() for _, value in pairs)
+
 ENRICHMENT = {"pitch": [["会う", "あう", [{"position": 1, "tags": []}]]], "levels": []}
 
 assert "連体詞" in recipe.classes([["noun or verb acting prenominally"]])

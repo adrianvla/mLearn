@@ -17,6 +17,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from japanese_alike import PER_MILLION, Word, alike
 from japanese_characters import prepare_characters
 from japanese_frequency import Entries, read_counts, verified
 
@@ -149,6 +150,27 @@ def prepare_enrichment(db, source) -> None:
         value = opened(previous[0]) if previous else {"accent": [], "jlpt": []}
         value["jlpt"] = sorted(set(value["jlpt"] + [level]))
         db.execute("INSERT OR REPLACE INTO resource_entries VALUES (?,?)", (key, stored(value)))
+
+
+def prepare_alike(db) -> None:
+    """Only words that are met often enough, or that a course teaches, are compared."""
+    words, often = {}, {}
+    for key, value in db.execute("SELECT key,value FROM resource_entries WHERE key LIKE 'entry/%'"):
+        record = opened(value)
+        times = record.get("perMillion", 0)
+        taught = times >= PER_MILLION or any(
+            (found := db.execute("SELECT value FROM resource_entries WHERE key=?",
+                                 (reading_key(pair["written"], pair["reading"]),)).fetchone()) and opened(found[0])["jlpt"]
+            for pair in record["variants"] if pair["written"] not in record.get("rare", []))
+        if taught:
+            sequence = key.removeprefix("entry/")
+            words[sequence], often[sequence] = Word(record), times
+    parts = {}
+    for (value,) in db.execute("SELECT value FROM resource_entries WHERE key LIKE 'character/%'"):
+        record = opened(value)
+        parts[record["literal"]] = set(record["components"] or [])
+    db.executemany("INSERT INTO resource_entries VALUES(?,?)",
+                   [("alike/" + sequence, stored(found)) for sequence, found in alike(words, often, parts).items()])
 
 
 def prepare_index(
@@ -310,6 +332,7 @@ def prepare_index(
         db.execute("DROP TABLE candidates")
         if enrichment is not None:
             prepare_enrichment(db, enrichment)
+        prepare_alike(db)
         db.execute("INSERT INTO resource_entries VALUES(?,?)", ("metadata", encoded({
             "schema": "org.mlearn.japanese.lexicon", "schemaVersion": 5, "valueCodec": "json-or-zlib-v1",
             "linguisticSchema": {"id": "org.mlearn.japanese.linguistic", "version": 1},
@@ -368,6 +391,7 @@ def main() -> None:
     recipe = hashlib.sha256(
         Path(__file__).read_bytes() + Path(__file__).with_name("japanese_characters.py").read_bytes()
         + Path(__file__).with_name("japanese_frequency.py").read_bytes()
+        + Path(__file__).with_name("japanese_alike.py").read_bytes() + Path(__file__).with_name("alike.py").read_bytes()
         + PIN_PATH.read_bytes() + ENRICHMENT_PIN_PATH.read_bytes()
     ).hexdigest()
     receipt = DESTINATION / "lexicon.recipe.json"

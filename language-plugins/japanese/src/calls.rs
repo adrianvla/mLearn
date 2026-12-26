@@ -6,7 +6,7 @@ use super::{
 use crate::Token;
 use mlearn_core::{
     history::{Dot, End, LinkEnd},
-    package::{Bridge, BridgeKind, Description, Item, LinksPage, LinksRequest},
+    package::{Bridge, BridgeKind, Description, Item, ItemLink, LinksPage, LinksRequest},
     Capability, CollectionDescription,
 };
 use mlearn_language_sdk::{
@@ -25,6 +25,8 @@ const PAGE_LINKS: usize = 32;
 /// pages use up what the host allows for one call.
 const LIST: usize = 10;
 const LIST_LINKS: usize = 64;
+/// As many meanings of a word lead to one it is taken for.
+const MEANINGS: usize = 24;
 const WORDS: &str = "entry/";
 const CHARACTERS: &str = "character/";
 
@@ -49,6 +51,8 @@ pub(super) fn describe() -> Result<Description, String> {
             ("same-sound", "Sounds the same"),
             ("same-form", "Written the same"),
             ("written-with", "Written with"),
+            ("looks-alike", "Looks similar"),
+            ("sounds-alike", "Sounds similar"),
         ]
         .map(|(id, label)| BridgeKind {
             id: id.into(),
@@ -226,8 +230,53 @@ fn shown<'a>(item: &'a Item, ability: &str, end: &str) -> Option<&'a str> {
 /// they share.
 type Near = (String, &'static str, &'static str, Option<String>);
 
-/// Words that sound or look the same, and the characters a word is written with. They can help
-/// or confuse; how much was never measured, so nothing is claimed.
+/// As many likely mix-ups of each kind fit on the first page, whatever they carry.
+const TAKEN_FOR: usize = 3;
+/// The place in the list after the likely mix-ups, which come before every name.
+const REST: &str = "alike";
+
+/// A word this one is likely taken for, by how it is written or by how it sounds.
+#[derive(Deserialize)]
+struct Alike {
+    #[serde(default)]
+    looks: Vec<(String, f64)>,
+    #[serde(default)]
+    sounds: Vec<(String, f64)>,
+}
+
+/// The words a word is likely taken for, the likeliest first, with how likely that is and the
+/// ability it touches. They are worked out when the dictionary is prepared, and never share a
+/// meaning with it.
+fn mixed_up_with(
+    item: &Dot,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Vec<(Dot, f64, &'static str)>, String> {
+    let sequence = item.as_str().trim_start_matches("jmdict:");
+    let Some(found) = lookup(&format!("alike/{sequence}"))? else {
+        return Ok(Vec::new());
+    };
+    let found = Alike::deserialize(found.as_ref()).map_err(|error| error.to_string())?;
+    let looks = found
+        .looks
+        .into_iter()
+        .take(TAKEN_FOR)
+        .map(|found| (found, "meaning"));
+    let sounds = found
+        .sounds
+        .into_iter()
+        .take(TAKEN_FOR)
+        .map(|found| (found, "listening"));
+    let each = looks.chain(sounds).map(|((sequence, likely), ability)| {
+        let word = Dot::parse(&format!("jmdict:{sequence}")).map_err(|error| error.to_string())?;
+        Ok((word, likely, ability))
+    });
+    let mut found = each.collect::<Result<Vec<_>, String>>()?;
+    found.sort_by(|one, other| other.1.total_cmp(&one.1));
+    Ok(found)
+}
+
+/// Words a word is likely taken for, on the first page. Then words that sound or look the same,
+/// and the characters a word is written with: they can help, but how much was never measured.
 fn around(
     item: &Dot,
     after: Option<&str>,
@@ -260,13 +309,50 @@ fn around(
             }
         }
     }
+    let taken_for = mixed_up_with(item, lookup)?;
     let name = |(id, kind, ..): &Near| format!("{id} {kind}");
     let mut rest = near
         .iter()
+        .filter(|(id, ..)| !taken_for.iter().any(|(other, ..)| other.as_str() == id))
         .filter(|near| after.is_none_or(|after| name(near).as_str() > after))
         .peekable();
     let mut links = 0;
     let (mut items, mut bridges, mut last) = (Vec::<Item>::new(), Vec::new(), None);
+    for (id, likely, ability) in taken_for.iter().filter(|_| after.is_none()) {
+        // One that sounds exactly the same is looked at through that sound, as below.
+        let exact = near.iter().find(|(other, _, touched, shared)| {
+            other == id.as_str() && touched == ability && shared.is_some()
+        });
+        let (kind, seen) = match exact {
+            Some((_, kind, _, Some(text))) if *ability == "listening" => {
+                (*kind, vec![links::sound_dot(text)?])
+            }
+            _ if *ability == "listening" => ("sounds-alike", Vec::new()),
+            _ => ("looks-alike", Vec::new()),
+        };
+        let other = links::inspect(id, &seen, &[], lookup)?;
+        if let (Some(from), Some(to)) = (main(&center, ability), main(&other, ability)) {
+            // The learner's card can be about another meaning than the usual one.
+            let usual = center.links.iter().find(|link| link.link == from.link);
+            let same_kind = |link: &&ItemLink| usual.is_some_and(|usual| usual.kind == link.kind);
+            let every = center.links.iter().filter(same_kind).take(MEANINGS);
+            bridges.extend(every.map(|link| Bridge {
+                kind: kind.into(),
+                from: LinkEnd {
+                    link: link.link.clone(),
+                    end: from.end.clone(),
+                },
+                to: to.clone(),
+                helps: None,
+                confuses: Some(*likely),
+            }));
+        }
+        links += other.links.len();
+        if !items.iter().any(|item| item.item == *id) {
+            items.push(other);
+        }
+        last = Some(REST.to_owned());
+    }
     while links < PAGE_LINKS && items.len() < PAGE {
         let Some(near) = rest.next() else {
             break;

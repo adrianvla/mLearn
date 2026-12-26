@@ -487,14 +487,14 @@ impl Askable {
         found
     }
 
-    /// What the package says is near a link, the most confusing first, with how it is written.
-    pub fn near(&self, link: &LinkEnd) -> Vec<(LinkEnd, String)> {
+    /// What the package says is easily taken for a link, the likeliest first, with how it is written.
+    pub fn easily_mixed_up(&self, link: &LinkEnd) -> Vec<(LinkEnd, String)> {
         let mut found: Vec<(f64, &LinkEnd, &String)> = Vec::new();
         for near in self.subjects.iter().filter_map(|one| one.near.get()) {
             let bridges = near.bridges.iter().filter(|bridge| bridge.from == *link);
             found.extend(bridges.filter_map(|bridge| {
-                let shown = near.shown.get(&bridge.to)?;
-                Some((bridge.confuses.unwrap_or(0.0), &bridge.to, shown))
+                let likely = bridge.confuses.filter(|likely| *likely > 0.0)?;
+                Some((likely, &bridge.to, near.shown.get(&bridge.to)?))
             }));
         }
         found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));

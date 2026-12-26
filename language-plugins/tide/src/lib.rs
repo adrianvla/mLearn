@@ -2,18 +2,18 @@
 //! sound and no "word": one sign is made in two halves around another, and standing still is a
 //! sign of its own that takes no time.
 use mlearn_core::{
+    Capability, CollectionDescription, LinguisticLabel,
     history::{Dot, Link, Shown},
     package::{
         Ability, AskRequest, Bridge, BridgeKind, Channel, Description, EndKind, Found, FoundItem,
         Item, ItemLink, LinkKind, LinksPage, LinksRequest, Listed, ReadPage, ReadRequest,
         Situation, Unit,
     },
-    Capability, CollectionDescription, LinguisticLabel,
 };
 use mlearn_language_sdk::{
+    Call,
     links::{self, Subject},
     serde_json::{self, Value},
-    Call,
 };
 
 const HANDS: &str = "hands";
@@ -162,9 +162,11 @@ fn item(dot: &Dot) -> Result<Item, String> {
     Err("No such sign".into())
 }
 
-/// A wave is made in the middle of a boat.
+/// A wave is made in the middle of a boat. Who sees a boat easily takes it for a wave; the other
+/// way round Tide claims nothing.
 fn around(center: &Dot) -> Result<LinksPage, String> {
     let (boat, wave) = (sign_dot("boat")?, sign_dot("wave")?);
+    let is_boat = *center == boat;
     let other = match center {
         center if *center == boat => Some(wave),
         center if *center == wave => Some(boat),
@@ -177,7 +179,7 @@ fn around(center: &Dot) -> Result<LinksPage, String> {
         from: from.clone(),
         to: other.main["example.tide:sign"].clone(),
         helps: None,
-        confuses: None,
+        confuses: is_boat.then_some(0.2),
     });
     Ok(LinksPage {
         bridges: bridges.collect(),

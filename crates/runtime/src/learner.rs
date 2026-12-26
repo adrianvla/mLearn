@@ -754,7 +754,7 @@ impl Learner {
         });
         let mut titles: BTreeSet<String> =
             own.map(|(cue, _)| (*cue).to_owned()).into_iter().collect();
-        let mut guesses: Vec<_> = seen.chain(askable.near(link)).collect();
+        let mut guesses: Vec<_> = seen.chain(askable.easily_mixed_up(link)).collect();
         guesses.retain(|(other, shown)| other != link && titles.insert(shown.clone()));
         guesses.truncate(GUESSES);
         let guesses = guesses.into_iter();

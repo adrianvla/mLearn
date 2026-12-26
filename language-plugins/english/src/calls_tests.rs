@@ -10,6 +10,7 @@ fn lookup(key: &str) -> Result<Option<Value>, String> {
         "metadata" => Some(json!({"schemaVersion": 1, "entries": 5, "lemmas": 3})),
         "lemma/walk" => Some(json!(["wn30:n:0002:walk", "wn30:v:0001:walk"])),
         "frequency/walk" => Some(json!(312.0)),
+        "alike/walk" => Some(json!([["step", 0.24], ["may", 0.2]])),
         "lemma/step" => Some(json!(["wn30:n:0005:step"])),
         "sense/n:0005" => Some(
             json!({"pos": "noun", "definition": "the act of taking a step", "words": ["step"]}),
@@ -146,11 +147,32 @@ fn the_whole_list_and_the_neighbours_are_reached() {
         .is_err()
     );
     let near = found(json!({"of": "around", "item": "wordnet:walk", "after": null}));
-    assert_eq!(near.items[0].item.as_str(), "wordnet:stroll");
+    let shown = |confused: bool| {
+        let bridges = near.bridges.iter();
+        let bridges = bridges.filter(|bridge| bridge.confuses.is_some() == confused);
+        bridges
+            .map(|bridge| (bridge.from.to_string(), bridge.to.to_string()))
+            .collect::<Vec<_>>()
+    };
+    let pair = |from: &str, to: &str| {
+        (
+            format!("en:written/{from}>sense"),
+            format!("en:written/{to}>sense"),
+        )
+    };
+    // Whichever meaning is on the card. A shared meaning is no mix-up.
     assert_eq!(
-        near.bridges[0].to.to_string(),
-        "en:written/stroll/n0002>sense"
+        shown(true),
+        [
+            pair("walk/n0002", "step/n0005"),
+            pair("walk/v0001", "step/n0005"),
+            pair("walk/n0002", "May/n0003"),
+            pair("walk/v0001", "May/n0003"),
+        ]
     );
+    assert_eq!(shown(false), [pair("walk/n0002", "stroll/n0002")]);
+    let after = json!({"of": "around", "item": "wordnet:walk", "after": "wordnet:a"});
+    assert_eq!(found(after).items.len(), 1);
 }
 
 #[test]

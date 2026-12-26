@@ -27,6 +27,7 @@ fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
             Some(bridge)
         }
         "entry/2" => Some(word(2, "箸")),
+        "alike/2" => Some(json!({"looks": [["3", 0.1]], "sounds": [["1", 0.27]]})),
         "entry/3" => Some(json!({"targetId": "jmdict:3", "headword": "嘴",
             "variants": [{"written": "くちばし", "reading": "くちばし"}, {"written": "はし", "reading": "はし"},
                 {"written": "嘴", "reading": "くちばし"}, {"written": "嘴", "reading": "はし"}],
@@ -223,6 +224,24 @@ fn a_word_has_neighbours_that_are_never_knowledge() {
         .bridges
         .iter()
         .all(|bridge| bridge.helps.is_none() && bridge.confuses.is_none()));
+}
+
+#[test]
+fn what_a_word_is_easily_taken_for_comes_first() {
+    let first = links(json!({"of": "around", "item": "jmdict:2", "after": null}));
+    let told = first.bridges.iter().filter_map(|bridge| {
+        let likely = bridge.confuses?;
+        Some((bridge.kind.as_str(), likely, bridge.to.to_string()))
+    });
+    let told: Vec<_> = told.collect();
+    let kinds: Vec<_> = told
+        .iter()
+        .map(|(kind, likely, _)| (*kind, *likely))
+        .collect();
+    assert_eq!(kinds, [("same-sound", 0.27), ("looks-alike", 0.1)]);
+    assert!(told[0].2.starts_with("ja:heard/1/"), "{told:?}");
+    let rest = links(json!({"of": "around", "item": "jmdict:2", "after": REST}));
+    assert!(rest.items.is_empty(), "each word is named once");
 }
 
 #[test]
