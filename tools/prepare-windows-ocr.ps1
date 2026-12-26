@@ -14,7 +14,7 @@ New-Item -ItemType Directory -Force $root, $runtime, $models | Out-Null
 
 function Get-Pinned($Url, $Target, $Digest, $Algorithm = 'SHA256') {
     if (-not (Test-Path -LiteralPath $Target)) {
-        Invoke-WebRequest -Uri $Url -OutFile $Target -TimeoutSec 300
+        Invoke-WebRequest -Uri $Url -OutFile $Target -TimeoutSec 300 -MaximumRetryCount 3 -RetryIntervalSec 15
     }
     if ((Get-Item -LiteralPath $Target).Length -gt 512MB) {
         throw "Hosted OCR input exceeds its archive bound: $Target"
