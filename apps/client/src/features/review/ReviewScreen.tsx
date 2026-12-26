@@ -563,6 +563,8 @@ function ReviewWorkspace({ client, media, speech }: {
   const saving = pending ? <Text accessibilityLiveRegion="polite" muted={gettingReady}>{gettingReady ? 'Getting ready…' : `Saving ${purpose}…`}</Text> : null;
   // Within an item, saving and its failure sit between the card and the rating that caused them.
   const besideItem = session?.state === 'active' && !!encounter;
+  // Before a session they stand where the button that starts it was pressed, however long the list above is.
+  const besideStart = !session && !requestedSession && !calibrationSetup && !authoringSetup;
   // Touch: the way back and the session's own controls sit in the capsule; the screen keeps the item and its answer.
   const capsule = !touch ? undefined : session || requestedSession ? <ControlCapsule label="Session">
     <Button label={back.label} icon={back.label === 'Home' ? 'home' : 'arrowLeft'} iconOnly variant="capsule" size="compact"
@@ -601,9 +603,10 @@ function ReviewWorkspace({ client, media, speech }: {
             disabled={blocked} onStart={startAuthored}
             onEdit={() => router.canGoBack() ? router.back()
               : router.push({ pathname: '/materials', params: { id: typeof params.materialId === 'string' ? params.materialId : '' } })} /> : <>
-        <Button label="Start Review" variant={continuation || readError ? 'secondary' : 'primary'}
+        {saving}{saveFailure}
+        {failed ? null : <Button label="Start Review" variant={continuation || readError ? 'secondary' : 'primary'}
           disabled={blocked || readError !== null}
-          {...(readError ? { accessibilityHint: 'Your sessions need to load first.' } : {})} onPress={() => void start(false)} />
+          {...(readError ? { accessibilityHint: 'Your sessions need to load first.' } : {})} onPress={() => void start(false)} />}
         {readError ? <Text variant="caption" muted>Starts once your sessions load.</Text> : null}
         <View style={styles.optionGroup}>
           <Button label="Session size" variant="quiet" size="compact"
@@ -706,8 +709,8 @@ function ReviewWorkspace({ client, media, speech }: {
               onAnswer={answer => void answerMixUp(answer)} />
           </> : nextItem}
       </> : null}
-      {besideItem ? null : saving}
-      {saveFailure && !besideItem ? <Panel>{saveFailure}</Panel> : null}
+      {besideItem || besideStart ? null : saving}
+      {saveFailure && !besideItem && !besideStart ? <Panel>{saveFailure}</Panel> : null}
       {calibrationSetup || authoringSetup ? recentSessions : null}
     </View>
   </AppShell>;
