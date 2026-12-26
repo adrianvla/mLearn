@@ -1,4 +1,5 @@
 //! What can be asked, as the packages say it, in the words of the brain.
+use super::shortlist::Short;
 use crate::{
     Installed,
     execution::{Cancellation, Failure},
@@ -89,7 +90,7 @@ pub(super) struct Askable {
     /// and what they answered or do not know.
     pub own: usize,
     /// Every question, by its subject and its place there.
-    pub all: Vec<(Arc<Subject>, usize)>,
+    pub all: Arc<Vec<(Arc<Subject>, usize)>>,
     pub wishes: Vec<Wish>,
     /// The first name of every link that has several.
     pub first: HashMap<LinkEnd, LinkEnd>,
@@ -97,7 +98,7 @@ pub(super) struct Askable {
     /// The releases it was read with.
     pub releases: BTreeMap<String, String>,
     /// Which of `all` can win now.
-    pub short: Vec<usize>,
+    pub short: Short,
     /// Not every package has said what it can ask yet.
     pub is_partial: bool,
     /// The packages have said what is near everything here.
@@ -255,17 +256,21 @@ impl Askable {
             let places = 0..subject.told.questions.len();
             places.map(|at| (subject.clone(), at))
         });
-        self.all = each.collect();
+        self.all = Arc::new(each.collect());
         self.wishes = self.wishes(planned);
         let place = |(subject, at): &(Arc<Subject>, usize)| (Arc::as_ptr(subject), *at);
         let known: HashSet<_> = before.all.iter().map(place).collect();
-        let short = before.short.iter();
-        let short: HashSet<_> = short.map(|&at| place(&before.all[at])).collect();
-        let each = self.all.iter().map(place).enumerate();
-        self.short = each
-            .filter(|(_, one)| short.contains(one) || !known.contains(one))
-            .map(|(at, _)| at)
-            .collect();
+        let still = |before_them: &[usize]| {
+            let could = before_them.iter().map(|&at| place(&before.all[at]));
+            let could: HashSet<_> = could.collect();
+            let each = self.all.iter().map(place).enumerate();
+            let each = each.filter(|(_, one)| could.contains(one) || !known.contains(one));
+            each.map(|(at, _)| at).collect()
+        };
+        self.short = Short {
+            first: still(&before.short.first),
+            spare: still(&before.short.spare),
+        };
         self
     }
 
@@ -298,16 +303,21 @@ impl Askable {
         let kept: Vec<usize> = (0..self.all.len())
             .filter(|&at| is_other(&self.all[at].0))
             .collect();
-        let short = self.short.iter();
-        let short = short.filter_map(|at| kept.binary_search(at).ok());
+        let left = |short: &[usize]| {
+            let left = short.iter();
+            left.filter_map(|at| kept.binary_search(at).ok()).collect()
+        };
         Self {
-            short: short.collect(),
-            all: kept.iter().map(|&at| self.all[at].clone()).collect(),
+            short: Short {
+                first: left(&self.short.first),
+                spare: left(&self.short.spare),
+            },
+            all: Arc::new(kept.iter().map(|&at| self.all[at].clone()).collect()),
             ..self.clone()
         }
     }
 
-    pub fn with_short(&self, short: Vec<usize>) -> Self {
+    pub fn with_short(&self, short: Short) -> Self {
         Self {
             short,
             ..self.clone()

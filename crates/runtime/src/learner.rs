@@ -119,9 +119,17 @@ struct Shared {
     askable: RwLock<Arc<Askable>>,
     /// When the shortlist was made, and where the history was.
     swept: Mutex<(i64, i64)>,
+    /// What a package refused to ask although it had said it could.
+    refused: Mutex<HashMap<String, Refused>>,
     work: Mutex<Work>,
     changed: Condvar,
     is_closed: AtomicBool,
+}
+
+/// A candidate that was refused, and what it was read as afterwards if that is refused too.
+struct Refused {
+    before: Arc<questions::Subject>,
+    after: Option<Arc<questions::Subject>>,
 }
 
 /// Asks the brain. Cheap to clone, and never needs the runtime.
@@ -285,6 +293,7 @@ impl LearnerWorker {
             mind: RwLock::new(None),
             askable: RwLock::default(),
             swept: Mutex::new((i64::MIN, -1)),
+            refused: Mutex::default(),
             work: Mutex::default(),
             changed: Condvar::new(),
             is_closed: AtomicBool::new(false),
@@ -396,7 +405,7 @@ impl Learner {
                 (work.asked, work.packages.clone(), changed)
             };
             let result = self.step(&packages, &changed, &mut reading);
-            let has_question = !self.askable().short.is_empty();
+            let has_question = !self.askable().short.first.is_empty();
             let mut work = held(&self.0.work);
             has_more = matches!(result, Ok(true));
             if !has_more {
@@ -562,54 +571,53 @@ impl Learner {
         let Some(position) = self.mind().as_ref().map(|mind| mind.position) else {
             return Ok(());
         };
-        let (at, reached) = *held(&self.0.swept);
-        if !is_new && reached == position && now - at < STALE_MS {
+        if !is_new && self.is_swept(position, now) {
             return Ok(());
         }
         let (shown, minutes) = self.around(store, now)?;
-        self.shorten(askable, &shown, minutes, now, position);
+        let everything = (0..askable.all.len()).collect();
+        if self
+            .shorten(askable, everything, &shown, minutes, now)
+            .is_some()
+        {
+            *held(&self.0.swept) = (now, position);
+        }
         Ok(())
     }
 
-    /// Looks at everything and keeps what can win for whoever asks next. Nothing: the brain is not
-    /// there.
+    /// Whether everything was looked at since the last event, and not too long ago.
+    fn is_swept(&self, position: i64, now: i64) -> bool {
+        let (at, reached) = *held(&self.0.swept);
+        reached == position && now - at < STALE_MS
+    }
+
+    /// Looks at some questions and keeps those that can win after what was shown, also for whoever
+    /// asks next. Nothing: the brain is not there.
     fn shorten(
         &self,
         askable: &Arc<Askable>,
+        questions: Vec<usize>,
         shown: &BTreeSet<LinkEnd>,
         minutes: f64,
         now: i64,
-        position: i64,
     ) -> Option<Arc<Askable>> {
-        let short = self.can_win(askable, shown, minutes, now)?;
-        let shorter = Arc::new(askable.with_short(short));
-        let lock = self.0.askable.write();
-        let mut lock = lock.unwrap_or_else(PoisonError::into_inner);
-        if Arc::ptr_eq(&lock, askable) {
-            *lock = shorter.clone();
-            *held(&self.0.swept) = (now, position);
-        }
-        Some(shorter)
-    }
-
-    /// What can be the best choice after what was shown. Nothing: the brain is not there.
-    fn can_win(
-        &self,
-        askable: &Askable,
-        shown: &BTreeSet<LinkEnd>,
-        minutes: f64,
-        now: i64,
-    ) -> Option<Vec<usize>> {
         let setting = review();
         let seed = u64::try_from(now).unwrap_or(0);
-        shortlist::shortlist(askable.all.len(), seed, &mut |block| {
+        let short = shortlist::shortlist(questions, seed, &mut |block| {
             if self.is_closed() {
                 return None;
             }
             let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
             let choice = self.next(askable, &probes, &setting, now, 0)?;
             Some(shortlist::named(&choice, &probes, &places))
-        })
+        })?;
+        let shorter = Arc::new(askable.with_short(short));
+        let lock = self.0.askable.write();
+        let mut lock = lock.unwrap_or_else(PoisonError::into_inner);
+        if Arc::ptr_eq(&lock.all, &askable.all) {
+            *lock = shorter.clone();
+        }
+        Some(shorter)
     }
 
     /// Nothing helps now. Whether something would, if the learner had not just seen it.
@@ -666,10 +674,9 @@ impl Learner {
         command_id.hash(&mut hash);
         let seed = hash.finish();
         let until = Instant::now() + PATIENCE;
-        let mut read_again = HashMap::new();
         loop {
             self.catch_up(&store)?;
-            let chosen = self.take(&store, packages, now, seed, &mut read_again)?;
+            let chosen = self.take(&store, packages, now, seed, true)?;
             if let Some(chosen) = chosen {
                 return Ok(chosen);
             }
@@ -678,14 +685,15 @@ impl Learner {
         }
     }
 
-    /// Nothing: the worker knows more in a moment.
+    /// Nothing: the worker knows more in a moment. Only who `may_look` spends the time to look at
+    /// everything before the answer is that nothing helps.
     fn take(
         &self,
         store: &ProfileStore,
         packages: &Packages,
         now: i64,
         seed: u64,
-        read_again: &mut HashMap<String, Arc<questions::Subject>>,
+        may_look: bool,
     ) -> Result<Option<Chosen>, Failure> {
         let mut askable = self.askable();
         let mark = store.candidate_mark().map_err(storage_failure)?;
@@ -694,9 +702,10 @@ impl Learner {
             || !askable.is_open(now)
             || !askable.is_about(packages)?;
         let (shown, minutes) = self.around(store, now)?;
-        let mut is_whole = false;
+        let (mut is_spare, mut is_whole) = (false, false);
         loop {
-            let (probes, places) = askable.probes(askable.short.iter().copied(), &shown, minutes);
+            let first = askable.short.first.iter().copied();
+            let (probes, places) = askable.probes(first, &shown, minutes);
             let Some(choice) = self.next(&askable, &probes, &review(), now, seed) else {
                 return Ok(None);
             };
@@ -704,14 +713,22 @@ impl Learner {
                 if is_behind {
                     return Ok(None);
                 }
-                if !is_whole && askable.short.len() < askable.all.len() {
-                    // Nothing on the shortlist helps, so everything is looked at before it ends.
+                // Nothing on the shortlist helps. Everything is looked at only before Review ends.
+                let (first, spare) = (&askable.short.first, &askable.short.spare);
+                let mut wider = None;
+                if !is_spare && first.len() < spare.len() {
+                    is_spare = true;
+                    wider = Some(spare.clone());
+                } else if !is_whole && first.len() < askable.all.len() {
                     is_whole = true;
-                    let position = self.mind().as_ref().map(|mind| mind.position);
-                    let shorter = position.and_then(|position| {
-                        self.shorten(&askable, &shown, minutes, now, position)
-                    });
-                    let Some(shorter) = shorter else {
+                    if may_look {
+                        wider = Some((0..askable.all.len()).collect());
+                    } else if !self.has_looked(now) {
+                        return Ok(None);
+                    }
+                }
+                if let Some(wider) = wider {
+                    let Some(shorter) = self.shorten(&askable, wider, &shown, minutes, now) else {
                         return Ok(None);
                     };
                     askable = shorter;
@@ -758,21 +775,37 @@ impl Learner {
                     releases.into(),
                 )));
             }
-            let key = questions::key(&subject.candidate);
-            match read_again.insert(key.clone(), subject.clone()) {
-                None => {
-                    held(&self.0.work).changed.push(key);
-                    is_behind = true;
-                }
-                // It is still what was kept: the worker has not read it again yet.
-                Some(before) => is_behind |= Arc::ptr_eq(&before, &subject),
-            }
+            is_behind |= self.is_read_again(&subject);
             askable = Arc::new(askable.without(&subject));
         }
     }
 
+    /// Has a refused candidate read again, once. Whether that is still to come.
+    fn is_read_again(&self, subject: &Arc<questions::Subject>) -> bool {
+        let key = questions::key(&subject.candidate);
+        let mut refused = held(&self.0.refused);
+        if let Some(known) = refused.get_mut(&key) {
+            if Arc::ptr_eq(&known.before, subject) {
+                return true;
+            }
+            if Arc::ptr_eq(known.after.get_or_insert_with(|| subject.clone()), subject) {
+                return false;
+            }
+        }
+        let before = subject.clone();
+        let after = None;
+        refused.insert(key.clone(), Refused { before, after });
+        held(&self.0.work).changed.push(key);
+        true
+    }
+
+    fn has_looked(&self, now: i64) -> bool {
+        let position = self.mind().as_ref().map(|mind| mind.position);
+        position.is_some_and(|position| self.is_swept(position, now))
+    }
+
     /// Whether Review would ask something if it was opened now. Nothing is interrupted by it, so
-    /// anything that helps is enough.
+    /// anything that helps is enough. The worker looks at everything, so nobody waits for that.
     pub fn has_question(&self, now: i64) -> Result<bool, Failure> {
         let store = self.store()?;
         self.catch_up(&store)?;
@@ -781,7 +814,7 @@ impl Learner {
             return Ok(false);
         }
         let packages = held(&self.0.work).packages.clone();
-        let Some(chosen) = self.take(&store, &packages, now, 0, &mut HashMap::new())? else {
+        let Some(chosen) = self.take(&store, &packages, now, 0, false)? else {
             self.problem()?;
             return Err(getting_ready());
         };

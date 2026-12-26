@@ -11,26 +11,35 @@ const BLOCK: usize = 64;
 /// good questions than this are represented by a draw.
 const MOST: usize = 4 * BLOCK;
 
-/// The questions that can still be chosen, in their old order. They hold the five best there are
-/// at this moment, and the five best of each block behind them. `best` asks the brain about one
-/// block, so nobody else has to wait for more than that. Nothing: it gave up.
+/// The questions that can still be chosen, each in the old order.
+#[derive(Clone, Default)]
+pub(super) struct Short {
+    /// The five best there are at this moment, and the five best of each block behind them.
+    pub first: Vec<usize>,
+    /// Those and many more, for whoever is through with the first ones before the next list is made.
+    /// It takes a small part of the time that looking at everything takes.
+    pub spare: Vec<usize>,
+}
+
+/// Finds them among `questions`. `best` asks the brain about one block, so nobody else has to wait
+/// for more than that. Nothing: it gave up.
 pub(super) fn shortlist(
-    questions: usize,
+    questions: Vec<usize>,
     seed: u64,
     best: &mut dyn FnMut(&[usize]) -> Option<Vec<usize>>,
-) -> Option<Vec<usize>> {
-    let mut left: Vec<usize> = (0..questions).collect();
+) -> Option<Short> {
+    let mut spare = questions.clone();
+    let mut left = questions;
     while left.len() > MOST {
-        let before = left.len();
         let mut named = Vec::new();
         for block in left.chunks(BLOCK) {
             named.extend(best(block)?);
         }
-        left = named;
         // Equally good questions do not get fewer.
-        if left.len() == before {
+        if named.len() == left.len() {
             break;
         }
+        spare = std::mem::replace(&mut left, named);
     }
     if left.len() > MOST {
         left = best(&left)?;
@@ -44,7 +53,7 @@ pub(super) fn shortlist(
         left.truncate(MOST);
         left.sort_unstable();
     }
-    Some(left)
+    Some(Short { first: left, spare })
 }
 
 /// The questions behind the options of a choice. `places` says for every probe which question it
@@ -163,12 +172,12 @@ mod tests {
                     at: "review".into(),
                     interruption,
                 };
-                let short = shortlist(words, 0, &mut |block| {
+                let short = shortlist((0..words).collect(), 0, &mut |block| {
                     let (probes, places) = probes(block);
                     let choice = brain.next(&probes, &goals, &setting, NOW, 0);
                     Some(named(&choice, &probes, &places))
                 });
-                let short = short.unwrap();
+                let short = short.unwrap().first;
                 assert!(short.len() < words / 2);
                 let (few, places) = probes(&short);
                 for seed in 0..20 {
@@ -218,7 +227,7 @@ mod tests {
             let choice = brain.next(&probes, &[], &setting, NOW, 0);
             choice.ask.first().map(|&at| places[at].0)
         };
-        let short = shortlist(words, 0, &mut |block| {
+        let short = shortlist(everything.clone(), 0, &mut |block| {
             let (probes, places) = probes(block);
             let choice = brain.next(&probes, &[], &setting, NOW, 0);
             Some(named(&choice, &probes, &places))
@@ -227,7 +236,8 @@ mod tests {
         for turn in 0..12 {
             let best = asked(&brain, &everything);
             assert!(best.is_some());
-            assert_eq!(asked(&brain, &short), best, "after {turn} answers");
+            assert_eq!(asked(&brain, &short.first), best, "after {turn} answers");
+            assert_eq!(asked(&brain, &short.spare), best, "after {turn} answers");
             let now = PARTS.map(|part| {
                 let record = answer(best.unwrap(), 0, "right").event;
                 let text = record
@@ -245,7 +255,12 @@ mod tests {
 
     #[test]
     fn very_many_equally_good_questions_are_drawn_from_and_not_cut() {
-        let draw = |seed| shortlist(5_000, seed, &mut |block| Some(block.to_vec())).unwrap();
+        let draw = |seed| {
+            let short = shortlist((0..5_000).collect(), seed, &mut |block| {
+                Some(block.to_vec())
+            });
+            short.unwrap().first
+        };
         assert_eq!(draw(1).len(), MOST);
         assert_eq!(draw(1), draw(1));
         assert_ne!(draw(1), draw(2));

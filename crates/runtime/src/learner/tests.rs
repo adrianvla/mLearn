@@ -396,7 +396,8 @@ fn taking_a_card_out_of_review_changes_nothing_that_was_learned() {
     call(&app, json!({"type": "update_material", "command": edit}));
     let after = learner(&app);
     assert_eq!(numbers(&after, &asked, now), before);
-    let mut left = after.askable().all.clone().into_iter();
+    let askable = after.askable();
+    let mut left = askable.all.iter();
     assert!(
         left.all(|(subject, _)| questions::item_of(&subject.candidate) == Some("tide:sign/boat"))
     );
@@ -787,9 +788,8 @@ fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     let store = settled.store().unwrap();
     assert_eq!(settled.askable().mark, store.candidate_mark().unwrap());
     let packages = held(&settled.0.work).packages.clone();
-    let mut read_again = Default::default();
-    let mut is_asked = || {
-        let chosen = settled.take(&store, &packages, now_ms(), 1, &mut read_again);
+    let is_asked = || {
+        let chosen = settled.take(&store, &packages, now_ms(), 1, true);
         chosen.unwrap().map(|chosen| chosen.admission.is_some())
     };
     assert_eq!(is_asked(), None);
@@ -797,6 +797,73 @@ fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     assert_eq!(is_asked(), None);
     learner(&app);
     assert_eq!(is_asked(), Some(true));
+}
+
+/// What a package would have to say so that it refuses its own questions.
+fn refuse_all(learner: &Learner) {
+    let mut lock = learner.0.askable.write().unwrap();
+    let subjects = lock.subjects.iter().map(|subject| {
+        let mut told = subject.told.clone();
+        for question in &mut told.questions {
+            question.probe = "x:another".into();
+        }
+        Arc::new(Subject {
+            candidate: subject.candidate.clone(),
+            stamp: subject.stamp.clone(),
+            told,
+            near: subject.near.clone(),
+        })
+    });
+    let subjects: Vec<_> = subjects.collect();
+    let places = subjects.iter().flat_map(|subject| {
+        (0..subject.told.questions.len()).map(move |place| (subject.clone(), place))
+    });
+    *lock = Arc::new(Askable {
+        all: Arc::new(places.collect()),
+        subjects: subjects.clone(),
+        ..(**lock).clone()
+    });
+}
+
+#[test]
+fn home_does_not_wait_for_ever_for_a_card_its_package_goes_on_refusing() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let settled = learner(&app);
+    let is_waiting = |answer: Result<bool, Failure>| {
+        matches!(answer, Err(Failure::Protocol("getting_ready", _)))
+    };
+    refuse_all(&settled);
+    assert!(is_waiting(settled.has_question(now_ms())));
+    // The worker reads it again, and it is still refused.
+    learner(&app);
+    refuse_all(&settled);
+    for _ in 0..2 {
+        assert!(!settled.has_question(now_ms()).unwrap());
+        assert!(held(&settled.0.work).changed.is_empty());
+    }
+}
+
+#[test]
+fn home_leaves_looking_at_everything_to_the_worker() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let mut review = Review::start(&app, "one");
+    review.answer("fluent");
+    review.send("next", json!({}));
+    assert!(review.is_over());
+    let settled = learner(&app);
+    // A long list keeps only what can win, and that was nothing.
+    let through = settled.askable().with_short(shortlist::Short::default());
+    *settled.0.askable.write().unwrap() = Arc::new(through);
+    assert!(!settled.has_question(now_ms()).unwrap());
+    held(&settled.0.swept).0 -= STALE_MS;
+    let answer = settled.has_question(now_ms());
+    assert!(matches!(answer, Err(Failure::Protocol("getting_ready", _))));
+    learner(&app);
+    assert!(!settled.has_question(now_ms()).unwrap());
 }
 
 #[test]

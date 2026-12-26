@@ -191,7 +191,7 @@ impl Review<'_> {
     fn send(&mut self, kind: &str, more: Value) -> f64 {
         let revision = &self.session["revision"];
         let mut command = json!({"kind": kind, "mutation": {"expectedRevision": revision,
-            "commandId": format!("{kind}-{revision}"), "sessionId": self.session["id"]}});
+            "commandId": format!("{}-{kind}-{revision}", self.session["id"]), "sessionId": self.session["id"]}});
         for (key, value) in more.as_object().unwrap() {
             command[key] = value.clone();
         }
@@ -227,6 +227,29 @@ fn first_question<'a>(app: &'a RuntimeExecutor, id: &str, since: Instant) -> Rev
     }
 }
 
+/// How long Home needs for its next step, asked again as the app does while it is getting ready.
+fn home(app: &RuntimeExecutor, what: &str, expected: &str) {
+    let next = json!({"type": "learning_decision", "packageId": ENGLISH, "outcomeId": null});
+    let (mut waits, mut turns) = (Vec::new(), 0);
+    for _ in 0..20 {
+        loop {
+            let since = Instant::now();
+            let decision = send(app, &next)["decision"].clone();
+            waits.push(since.elapsed().as_secs_f64() * 1e3);
+            if decision["gettingReady"] == false {
+                assert_eq!(decision["action"]["kind"], expected, "{decision}");
+                break;
+            }
+            turns += 1;
+            send(app, &json!({"type": "learner_ready"}));
+        }
+    }
+    report(
+        &format!("Home, {what} ({turns} times getting ready)"),
+        waits,
+    );
+}
+
 fn opened(root: &Path) -> (RuntimeExecutor, Instant) {
     let since = Instant::now();
     let app = open(root);
@@ -252,7 +275,7 @@ fn new_device(root: &Path) {
         .query_row("SELECT count(*) FROM materials", [], |row| row.get(0))
         .unwrap();
     let (app, since) = opened(root);
-    drop(first_question(&app, "new", since));
+    first_question(&app, "new", since).send("stop", json!({}));
     let cache = Connection::open(root.join("brain-cache.sqlite3")).unwrap();
     let told = |kind: &str| -> usize {
         let sql = "SELECT count(*) FROM said WHERE kind=?1";
@@ -308,6 +331,7 @@ fn end(root: &Path) {
         assert_eq!(session["state"], "complete", "{session}");
     }
     report(&format!("last question, {count} just answered"), waits);
+    home(&app, "nothing helps", "defer");
 }
 
 fn again(root: &Path, row: usize, pause: Duration) {
@@ -338,6 +362,9 @@ fn again(root: &Path, row: usize, pause: Duration) {
     }
     report("answer to next question", waits);
     report("  of it, choosing", nexts);
+    // An unfinished Review comes first on Home, so it is ended.
+    review.send("stop", json!({}));
+    home(&app, "something helps", "review");
     println!("memory at the end {}", memory());
 }
 
