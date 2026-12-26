@@ -28,7 +28,7 @@ pub(super) fn shortlist(
     seed: u64,
     best: &mut dyn FnMut(&[usize]) -> Option<Vec<usize>>,
 ) -> Option<Short> {
-    let mut spare = questions.clone();
+    let mut spare = None;
     let mut left = questions;
     while left.len() > MOST {
         let mut named = Vec::new();
@@ -39,8 +39,11 @@ pub(super) fn shortlist(
         if named.len() == left.len() {
             break;
         }
-        spare = std::mem::replace(&mut left, named);
+        let wider = std::mem::replace(&mut left, named);
+        // Everything is no spare: it was looked at just now.
+        spare = Some(if spare.is_none() { left.clone() } else { wider });
     }
+    let spare = spare.unwrap_or_else(|| left.clone());
     if left.len() > MOST {
         left = best(&left)?;
     }
@@ -251,6 +254,12 @@ mod tests {
             });
             brain.take_all(&now);
         }
+    }
+
+    #[test]
+    fn where_nothing_helps_nothing_is_left_to_look_at() {
+        let short = shortlist((0..5_000).collect(), 0, &mut |_| Some(Vec::new())).unwrap();
+        assert!(short.first.is_empty() && short.spare.is_empty());
     }
 
     #[test]

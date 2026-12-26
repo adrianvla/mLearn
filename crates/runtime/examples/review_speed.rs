@@ -297,9 +297,10 @@ fn new_device(root: &Path) {
 /// Review starts where nothing helps any more, so everything has to be looked at before it ends.
 fn end(root: &Path) {
     let profile = root.join("profile.sqlite3");
-    let db = Connection::open(&profile).unwrap();
-    let sql = "SELECT DISTINCT c.link FROM collection_capabilities c
-               JOIN materials m USING(package_id,target_id) WHERE c.asked=1";
+    let db = Connection::open(root.join("brain-cache.sqlite3")).unwrap();
+    let sql = "SELECT DISTINCT part.value->>'$.link' FROM said,
+               json_each(said.answer,'$.questions') question, json_each(question.value,'$.parts') part
+               WHERE said.kind='subject'";
     let mut asked = db.prepare(sql).unwrap();
     let links = asked.query_map([], |row| row.get::<_, String>(0)).unwrap();
     let answers = links.enumerate().map(|(at, link)| {
