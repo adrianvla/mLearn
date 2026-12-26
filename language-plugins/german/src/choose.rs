@@ -168,6 +168,26 @@ fn rare(readings: &mut Vec<Reading>, spare: impl Fn(&Reading) -> bool) {
     keep(readings, |r| r.line.weight >= least || twin(r) || spare(r));
 }
 
+/// Drops a word that is far rarer than another of the same spelling and class, once every rule has
+/// spoken: nothing in *jeden Tag* asks for the *Tag* with the plural *Tags*.
+pub fn rare_twins(words: &mut [Word]) {
+    for word in words {
+        let parts = word.parts.iter_mut().map(|part| &mut part.readings);
+        for readings in std::iter::once(&mut word.readings).chain(parts) {
+            let all: Vec<_> = readings.iter().map(|r| r.line.clone()).collect();
+            readings.retain(|r| {
+                r.is(Class::Article)
+                    || r.is(Class::Pronoun)
+                    || !all.iter().any(|other| {
+                        other.lemma() == r.line.lemma()
+                            && other.class() == r.class()
+                            && other.weight / RARE > r.line.weight
+                    })
+            });
+        }
+    }
+}
+
 /// The noun that an article at `at` leads to, with at most three describing words between.
 fn noun_after(words: &[Word], at: usize) -> Option<usize> {
     let mut next = at;
@@ -245,6 +265,11 @@ fn one_finite_verb(words: &mut [Word], clause: &Clause, verb: Option<usize>) {
         let finite = |r: &Reading| r.is(Class::Verb) && r.finite();
         if at == verb {
             keep(&mut words[at].readings, finite);
+            // *Wir umgehen das Problem*: before the end, a separable verb has its prefix elsewhere.
+            if !clause.sub && clause.words.last() != Some(&at) {
+                let whole = |r: &Reading| r.forms().iter().any(|f| f.finite && !f.together);
+                keep(&mut words[at].readings, whole);
+            }
         } else {
             let only = |r: &Reading| finite(r) && r.forms().iter().all(|f| f.finite);
             let word = &mut words[at];
@@ -860,6 +885,44 @@ fn relative_or_pointing(words: &mut [Word], clause: &Clause) {
     }
 }
 
+/// Hardly anyone is told to do these.
+const NO_COMMANDS: [&str; 7] = [
+    "haben", "wissen", "brauchen", "kennen", "hoffen", "vermuten", "bekommen",
+];
+/// But one is told to have these: *Hab keine Angst.*
+const PLEAS: [&str; 10] = [
+    "bitte",
+    "verständnis",
+    "angst",
+    "geduld",
+    "mut",
+    "gnade",
+    "erbarmen",
+    "mitleid",
+    "vertrauen",
+    "nachsicht",
+];
+/// These go with what one does, not with what one is told to do: *Komme gleich.*
+const STATING: [&str; 5] = ["gleich", "kaum", "leider", "vielleicht", "wahrscheinlich"];
+
+/// Whether the clause is no command, although its first word can be one. In films, *Öffne die Tür.* and
+/// *Lass uns gehen.* are far more usual than *Komme gleich.*, so this needs a reason.
+fn no_command(words: &[Word], clause: &Clause) -> bool {
+    let verb = &words[clause.words[0]];
+    let is = |lemma: &str| {
+        let mut readings = verb.readings.iter().filter(|r| r.is(Class::Verb));
+        readings.any(|r| r.line.lemma() == lemma)
+    };
+    let mut others = clause.words[1..].iter().map(|&at| text_of(&words[at]));
+    if NO_COMMANDS.iter().any(|lemma| is(lemma)) {
+        return !others.any(|text| PLEAS.contains(&text));
+    }
+    if is("freuen") {
+        return others.any(|text| text == "mich");
+    }
+    text_of(verb).ends_with('e') && others.any(|text| STATING.contains(&text))
+}
+
 /// Spoken German drops *ich*: *Hab keine Zeit*. The subject is there, with no place of its own.
 fn dropped_subject(
     words: &[Word],
@@ -877,20 +940,27 @@ fn dropped_subject(
         return Ok(None);
     }
     let forms = verb_forms(&words[first]);
-    // *Hab keine Angst!* tells someone what to do; with a full stop it is more likely *ich hab*.
-    if clause.exclaimed && forms.iter().any(|f| f.imperative) {
+    if forms.iter().any(|f| f.imperative) && (clause.exclaimed || !no_command(words, clause)) {
         return Ok(None);
     }
-    // *Halt die Klappe.*: what is mostly no verb is one at the start only as a command.
-    let usual = lexicon.lines(text_of(&words[first]))?;
-    if usual.first().is_some_and(|line| line.kind != Class::Verb) {
-        return Ok(None);
-    }
+    // *Komme gleich*: the form is also a Konjunktiv I, which has its subject beside it.
+    let told: Vec<Form> = words[first]
+        .readings
+        .iter()
+        .filter(|r| r.is(Class::Verb))
+        .filter(|r| r.line.codes().any(|code| code.starts_with("pi")))
+        .flat_map(|r| r.line.codes().zip(r.forms()))
+        .filter(|(code, _)| !code.starts_with("pk"))
+        .map(|(_, form)| *form)
+        .collect();
+    let forms = if told.is_empty() { forms } else { told };
     let forms: Vec<Form> = forms.into_iter().filter(|f| !f.imperative).collect();
+    // *Weiß nicht.* is hardly ever *er weiß*; *Muss ein Irrtum sein* is hardly ever *ich muss*.
+    let knows = text_of(&words[first]) == "weiss";
     let first_person = !forms.is_empty()
         && forms
             .iter()
-            .all(|f| f.person == 1 && f.number == analyses::SING);
+            .all(|f| f.number == analyses::SING && (f.person == 1 || knows && f.person == 4));
     let has_subject = clause.words.iter().skip(1).any(|&at| {
         let word = &words[at];
         phrases.iter().any(|p| {

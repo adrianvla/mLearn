@@ -14,19 +14,61 @@ const PREPOSITIONS: [&str; 16] = [
 ];
 const REFLEXIVE: [&str; 5] = ["mich", "dich", "sich", "uns", "euch"];
 
-fn anchors(word: &Word) -> Vec<&str> {
-    let mut lemmas: Vec<&str> = Vec::new();
+/// The basic forms that expressions are looked up by, and whether each is a small word. A preposition goes
+/// with too much to be one: *mit etwas haben*.
+fn anchors(word: &Word) -> Vec<(&str, bool)> {
+    let mut lemmas: Vec<(&str, bool)> = Vec::new();
     for reading in &word.readings {
-        let class = reading.class();
-        let content =
-            reading.is(Class::Noun) || reading.is(Class::Verb) || reading.is(Class::Adjective);
+        let content = reading.is(Class::Noun)
+            || reading.is(Class::Verb)
+            || reading.is(Class::Adjective)
+            || reading.class().starts_with("adv");
         let lemma = reading.line.folded_lemma();
-        if (content || class.starts_with("adv")) && !lemmas.contains(&lemma) {
-            lemmas.push(lemma);
+        // *an seiner Seite* has nothing of the verb in *an sein*.
+        let possessive = reading.is(Class::Article) && lemma == "sein";
+        if !reading.is(Class::Preposition)
+            && !possessive
+            && !lemmas.iter().any(|(known, _)| *known == lemma)
+        {
+            lemmas.push((lemma, !content));
         }
     }
     lemmas.truncate(2);
     lemmas
+}
+
+/// The words of an expression in any order: *Eine Entscheidung hat er getroffen*.
+fn anywhere(there: &[(usize, Vec<&str>)], wanted: &[String]) -> Option<Vec<usize>> {
+    let mut used: Vec<usize> = Vec::with_capacity(wanted.len());
+    for word in wanted {
+        let mut free = there.iter().filter(|(at, _)| !used.contains(at));
+        let (at, _) = free.find(|(_, names)| names.contains(&word.as_str()))?;
+        used.push(*at);
+    }
+    Some(used)
+}
+
+/// The words of an expression in their order, and side by side unless it has a gap. Small words are in
+/// every clause, and only this makes them one expression: *zu zweit*, *weder … noch*.
+fn in_order(there: &[(usize, Vec<&str>)], wanted: &[String], gap: bool) -> Option<Vec<usize>> {
+    let is = |place: usize, word: &String| there[place].1.contains(&word.as_str());
+    let (first, others) = wanted.split_first()?;
+    let mut starts = (0..there.len()).filter(|&place| is(place, first));
+    starts.find_map(|start| {
+        let mut used = vec![there[start].0];
+        let mut next = start + 1;
+        for word in others {
+            let end = if gap {
+                there.len()
+            } else {
+                there.len().min(next + 1)
+            };
+            let place = (next..end).find(|&place| is(place, word))?;
+            used.push(there[place].0);
+            next = place + 1;
+        }
+        Some(used)
+    })
 }
 
 /// The preposition inside a contraction (*am*, *zur*) or a word such as *darauf* and *worüber*.
@@ -79,7 +121,7 @@ pub fn find(
         let mut looked_up: Vec<&str> = Vec::new();
         let mut there: Vec<(usize, Vec<&str>)> = Vec::new();
         for &anchor in &clause.words {
-            for lemma in anchors(&words[anchor]) {
+            for (lemma, small) in anchors(&words[anchor]) {
                 if looked_up.contains(&lemma) {
                     continue;
                 }
@@ -97,19 +139,14 @@ pub fn find(
                     if pattern.wanted.len() < 2 || named.contains(&pattern.name) {
                         continue;
                     }
-                    let mut used: Vec<usize> = Vec::with_capacity(pattern.wanted.len());
-                    for word in &pattern.wanted {
-                        let free = there.iter().find(|(at, names)| {
-                            !used.contains(at) && names.contains(&word.as_str())
-                        });
-                        match free {
-                            Some(&(at, _)) => used.push(at),
-                            None => break,
-                        }
-                    }
-                    if used.len() != pattern.wanted.len() {
+                    let found = if small {
+                        in_order(&there, &pattern.wanted, pattern.gap)
+                    } else {
+                        anywhere(&there, &pattern.wanted)
+                    };
+                    let Some(mut used) = found else {
                         continue;
-                    }
+                    };
                     if pattern.article {
                         let before: Vec<usize> = used
                             .iter()

@@ -1110,6 +1110,164 @@ fn questions_are_asked_and_checked_through_the_shared_calls() {
 }
 
 #[test]
+fn an_expression_is_found_by_its_name_alone_in_every_call() {
+    let fixture = Fixture::load();
+    for name in ["es gibt", "sich auf etwas freuen", "weder … noch"] {
+        let item = format!("de:expression/{name}");
+        for request in [
+            json!({"of": "items", "items": [item], "seen": []}),
+            json!({"of": "around", "item": item, "after": null}),
+        ] {
+            links(&fixture, request);
+        }
+        let ask = json!({"item": item, "own": null, "links": [], "options": null});
+        let asked = call(&fixture, "ask", ask).unwrap();
+        assert!(!asked["questions"].as_array().unwrap().is_empty(), "{name}");
+    }
+    let unknown = json!({"of": "around", "item": "de:expression/es nimmt", "after": null});
+    let refused = call(&fixture, "links", unknown).unwrap_err();
+    assert_eq!(refused, "This dictionary has no such expression");
+}
+
+#[test]
+fn gern_and_wieder_are_a_prefix_only_where_the_sentence_asks_for_it() {
+    let text = "Ich hab dich gern.";
+    assert_eq!(pair(text, "hab", "gern"), ["de:word/gernhaben/verb/sep"]);
+    let text = "Er gibt mir den Tisch wieder.";
+    assert_eq!(
+        pair(text, "gibt", "wieder"),
+        ["de:word/wiedergeben/verb/sep"]
+    );
+    for (text, verb, free) in [
+        ("Das hätt ich gern.", "hätt", "gern"),
+        ("Er gibt mir wieder den Tisch.", "gibt", "wieder"),
+        ("Er gibt mir den Tisch immer wieder.", "gibt", "wieder"),
+        ("Er kommt wieder.", "kommt", "wieder"),
+    ] {
+        assert!(pair(text, verb, free).is_empty(), "{text}");
+        assert_eq!(word(text, free), [format!("de:word/{free}/adverb")]);
+    }
+}
+
+#[test]
+fn a_separable_verb_and_its_twin_are_told_apart_or_ordered_by_weight() {
+    let (sep, insep) = ("de:word/umgehen/verb/sep", "de:word/umgehen/verb/insep");
+    for (text, expected) in [
+        ("Er will umgehen.", &[sep, insep][..]),
+        ("Er will mit dem Mann umgehen.", &[sep]),
+        ("Er will den Baum umgehen.", &[insep]),
+        ("Wir umgehen den Baum.", &[insep]),
+        ("Er versucht zu umgehen.", &[insep]),
+    ] {
+        assert_eq!(word(text, "umgehen"), expected, "{text}");
+    }
+    assert_eq!(
+        word("Er will unterziehen.", "unterziehen"),
+        [
+            "de:word/unterziehen/verb/insep",
+            "de:word/unterziehen/verb/sep"
+        ]
+    );
+}
+
+#[test]
+fn an_adjective_made_of_a_participle_comes_first_after_sein_werden_and_kommen() {
+    for (text, piece, first) in [
+        ("Er ist verlegen.", "verlegen", "verlegen/adjective"),
+        ("Er ist es gewohnt.", "gewohnt", "gewohnt/adjective"),
+        ("Das kommt mir gelegen.", "gelegen", "gelegen/adjective"),
+        ("Er wird verrückt.", "verrückt", "verrückt/adjective"),
+        ("Er wird verlegen.", "verlegen", "verlegen/verb/insep"),
+        ("Er hat gut gewohnt.", "gewohnt", "wohnen/verb"),
+    ] {
+        assert_eq!(word(text, piece)[0], format!("de:word/{first}"), "{text}");
+    }
+    let passive = |text: &str| {
+        let found = read(text);
+        let mut rules = rules(&found).into_iter();
+        rules.any(|(name, _)| name == "de:rule/passive")
+    };
+    assert!(!passive("Er wird verrückt."));
+    assert!(passive("Das Haus wird gebaut."));
+}
+
+#[test]
+fn an_expression_of_small_words_needs_them_in_their_order() {
+    for (text, name, there) in [
+        ("Wir gehen zu zweit.", "zu zweit", true),
+        ("Wir gehen zweit zu.", "zu zweit", false),
+        ("Er ist weder gut noch tief.", "weder … noch", true),
+        ("Noch ist er weder gut.", "weder … noch", false),
+    ] {
+        let found = read(text);
+        let name = format!("de:expression/{name}");
+        let named = rules(&found).iter().any(|(rule, _)| *rule == name);
+        assert_eq!(named, there, "{text}");
+    }
+}
+
+#[test]
+fn ss_for_sharp_s_reaches_every_word_of_the_form() {
+    let text = "Ich weiss, daß er kommt.";
+    assert_eq!(word(text, "weiss"), ["de:word/wissen/verb"]);
+    let text = "Der Tisch ist weiss.";
+    assert_eq!(word(text, "weiss"), ["de:word/weiß/adjective"]);
+}
+
+#[test]
+fn a_dropped_ich_is_named_only_where_the_clause_is_no_command() {
+    let ich = |text: &str| words_at(&read(text), &[(0, 0)]).len();
+    for text in [
+        "Komme gleich.",
+        "Hab keine Zeit.",
+        "Hab den Mann gesehen.",
+        "Bin gleich da.",
+        "Weiß nicht.",
+        "Weiss nicht.",
+        "Freue mich.",
+    ] {
+        assert_eq!(ich(text), 1, "{text}");
+    }
+    for text in [
+        "Lass uns gehen.",
+        "Lass uns gehen!",
+        "Geh.",
+        "Geh nach Hause.",
+        "Komm!",
+        "Komm mit.",
+        "Mach das auf.",
+        "Mach gleich auf!",
+        "Warte.",
+        "Warte auf den Mann.",
+        "Komme!",
+        "Komme gleich!",
+        "Komme mit dem Mann.",
+        "Hab keine Angst.",
+        "Komme ich gleich.",
+        "Weiß der Mann, dass er kommt.",
+        "War gut.",
+        "Muss gut sein.",
+    ] {
+        assert_eq!(ich(text), 0, "{text}");
+    }
+}
+
+#[test]
+fn an_adverb_that_is_hardly_ever_a_verb_is_none_at_the_start() {
+    for text in ["Schon wieder du!", "Schon wieder?", "Schon gut."] {
+        assert_eq!(word(text, "Schon"), ["de:word/schon/adverb"], "{text}");
+    }
+}
+
+#[test]
+fn a_word_far_rarer_than_its_twin_is_named_only_where_the_form_is_its_own() {
+    let text = "Ich sehe den Tag.";
+    assert_eq!(word(text, "Tag"), ["de:word/Tag/noun/der/Tage"]);
+    let text = "Ich sehe die Tags.";
+    assert_eq!(word(text, "Tags"), ["de:word/Tag/noun/der/Tags"]);
+}
+
+#[test]
 fn bad_input_is_refused_cleanly() {
     let fixture = Fixture::load();
     let refused = |name: &str, input: Value| call(&fixture, name, input).unwrap_err();

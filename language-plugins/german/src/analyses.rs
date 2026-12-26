@@ -364,9 +364,21 @@ fn matching(lexicon: &Lexicon<'_>, text: &str) -> Result<Vec<Reading>, String> {
             });
         }
     }
-    // Where the spelling is there with *ß* or with *ss* as written, the other one is another word.
-    if readings.iter().any(|r| r.how != How::Sharp) {
-        readings.retain(|r| r.how != How::Sharp);
+    // Where the spelling is there with *ß* or with *ss* as written, the other one is another word. But
+    // *weiss* is only *weiß* written with *ss*, and so it is every word that *weiß* can be.
+    let written = readings.iter().filter(|r| r.how != How::Sharp);
+    if let Some(first) = written.max_by_key(|r| r.line.weight) {
+        if !text.contains('ß') && first.line.lemma().contains('ß') {
+            let sharp: Vec<Rc<Line>> = readings
+                .iter()
+                .filter(|r| r.how == How::Sharp)
+                .map(|r| r.line.clone())
+                .collect();
+            let twice = |r: &Reading| sharp.iter().any(|line| line.id == r.line.id);
+            readings.retain(|r| r.how == How::Sharp || !twice(r));
+        } else {
+            readings.retain(|r| r.how != How::Sharp);
+        }
     }
     // The rules look at every form a word can be: *a* is two nouns with seven forms each.
     let forms: usize = readings.iter().map(|r| 1 + r.forms().len()).sum();

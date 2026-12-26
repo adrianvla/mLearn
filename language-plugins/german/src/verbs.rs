@@ -27,8 +27,8 @@ const DEGREES: [&str; 8] = [
 ];
 /// These stand after a verb as words of their own, hardly ever as its prefix: in `gsd-train` 4 of 240
 /// times. *daran* is not one of them: *Er machte sich daran*.
-const FREE: [&str; 8] = [
-    "gut", "gleich", "wieder", "da", "so", "dazu", "davon", "dabei",
+const FREE: [&str; 9] = [
+    "gut", "gleich", "wieder", "da", "so", "dazu", "davon", "dabei", "gern",
 ];
 /// An adjective is a prefix only if it makes this verb at least once in so many uses.
 const ADJECTIVE_USES: u32 = 4000;
@@ -183,6 +183,32 @@ fn own_weight(line: &Line, lexicon: &Lexicon<'_>) -> Result<u32, String> {
     Ok(own.map_or(0, |own| own.weight))
 }
 
+/// Whether the sentence asks for the verb with one of the [`FREE`] words as its prefix.
+fn belongs(
+    words: &[Word],
+    clause: &Clause,
+    verb: usize,
+    place: usize,
+    whole: &Reading,
+    lexicon: &Lexicon<'_>,
+) -> Result<bool, String> {
+    match text_of(&words[clause.words[place]]) {
+        // *Ich hab dich gern*, but *Das hätt ich gern* is a wish.
+        "gern" => {
+            let mut finite = words[verb].readings.iter().filter(|r| r.finite());
+            Ok(!finite.all(|r| r.line.codes().all(|code| code.starts_with("tk"))))
+        }
+        // *Er gibt mir das Buch wieder*, but *Er kommt wieder* and *Ich mache das nie wieder*.
+        "wieder" => Ok(place > 0
+            && object_cases(words, clause, place - 1) & ACC != 0
+            && accusative_object(words, clause)
+            && own_weight(&whole.line, lexicon)? >= USUAL
+            && known(lexicon, whole)?.auxiliary != ["sein"]),
+        // *Das kommt einem Verbot gleich*, *Das tut mir gut*, but *Er kommt gleich*.
+        _ => Ok(dative_object(words, clause) && asks_for(&*known(lexicon, whole)?, "dat")),
+    }
+}
+
 /// A finite verb and the prefix later in its clause, if the dictionary joins them.
 pub fn join(
     words: &mut [Word],
@@ -212,11 +238,9 @@ pub fn join(
             let prefix = clause.words[place];
             let mut readings = joined(words, verb, &words[prefix], lexicon)?;
             if FREE.contains(&text_of(&words[prefix])) {
-                // *Das kommt einem Verbot gleich*, *Das tut mir gut*, but *Er kommt gleich*.
-                let dative = dative_object(words, clause);
                 let mut own = Vec::with_capacity(readings.len());
                 for reading in readings {
-                    if dative && asks_for(&*known(lexicon, &reading)?, "dat") {
+                    if belongs(words, clause, verb, place, &reading, lexicon)? {
                         own.push(reading);
                     }
                 }
@@ -324,45 +348,62 @@ fn asks_for(entry: &Entry, case: &str) -> bool {
     plain.any(|asks| asks.case.as_deref() == Some(case))
 }
 
+/// The cases that the noun or pronoun at `place` can have as an object or subject. None: it is neither, or
+/// it belongs to a preposition.
+fn object_cases(words: &[Word], clause: &Clause, place: usize) -> u8 {
+    let word = &words[clause.words[place]];
+    let names = |r: &&Reading| r.is(Class::Noun) || r.is(Class::Pronoun);
+    let case = |word: &Word, pass: &dyn Fn(&&Reading) -> bool| {
+        let readings = word.head().iter().filter(pass);
+        readings
+            .flat_map(|r| r.forms())
+            .fold(0, |all, form| all | form.case)
+    };
+    let mut own = case(word, &names);
+    if own == 0 || text_of(word) == "sich" {
+        return 0;
+    }
+    let mut before = clause.words[..place].iter().rev().map(|&at| &words[at]);
+    let mut lead = before.by_ref().find(|word| !word.has(Class::Adjective));
+    if let Some(article) = lead.filter(|word| word.has(Class::Article)) {
+        own &= case(article, &|r| r.is(Class::Article));
+        lead = before.next();
+    }
+    let governed =
+        lead.is_some_and(|word| word.has(Class::Preposition) || holds_article(text_of(word)));
+    if governed { 0 } else { own }
+}
+
 /// Whether a noun or pronoun of the clause can only be the accusative object, or one of several is it.
 fn accusative_object(words: &[Word], clause: &Clause) -> bool {
     let (mut several, mut objects) = (0, 0);
-    for (place, &at) in clause.words.iter().enumerate() {
-        let word = &words[at];
-        let names = |r: &&Reading| r.is(Class::Noun) || r.is(Class::Pronoun);
-        let case = |word: &Word, pass: &dyn Fn(&&Reading) -> bool| {
-            let readings = word.head().iter().filter(pass);
-            readings
-                .flat_map(|r| r.forms())
-                .fold(0, |all, form| all | form.case)
-        };
-        let mut own = case(word, &names);
-        if own == 0 || text_of(word) == "sich" {
-            continue;
+    for place in 0..clause.words.len() {
+        let cases = object_cases(words, clause, place);
+        if cases == ACC {
+            return true;
         }
-        let mut before = clause.words[..place].iter().rev().map(|&at| &words[at]);
-        let mut lead = before.by_ref().find(|word| !word.has(Class::Adjective));
-        if let Some(article) = lead.filter(|word| word.has(Class::Article)) {
-            own &= case(article, &|r| r.is(Class::Article));
-            lead = before.next();
-        }
-        let governed =
-            lead.is_some_and(|word| word.has(Class::Preposition) || holds_article(text_of(word)));
-        if !governed {
-            several += 1;
-            objects += usize::from(own & ACC != 0);
-            if own == ACC {
-                return true;
-            }
-        }
+        several += usize::from(cases != 0);
+        objects += usize::from(cases & ACC != 0);
     }
     several > 1 && objects > 0
 }
 
-/// Of a verb with a prefix and its twin, drops the one that is known to ask for something else than the
-/// object there is: *den Text übersetzen*. Where nothing decides, both stay: *den Baum umfahren*.
+/// Whether the clause has a preposition that the verb asks for.
+fn asked_preposition(words: &[Word], clause: &Clause, entry: &Entry) -> bool {
+    let mut wanted = entry.asks.iter().filter_map(|a| a.preposition.as_deref());
+    wanted.any(|wanted| {
+        clause.words.iter().any(|&at| {
+            let text = text_of(&words[at]);
+            text == wanted || preposition_in(text) == Some(wanted)
+        })
+    })
+}
+
+/// Of a separable verb and its inseparable twin, drops the one that does not go with what the clause
+/// has: *den Text übersetzen*, *mit Geld umgehen*. Where nothing decides, both stay, the more usual
+/// first: *den Baum umfahren*.
 #[inline(never)]
-fn twin_by_object(
+fn twins(
     words: &mut [Word],
     clause: &Clause,
     at: usize,
@@ -371,18 +412,89 @@ fn twin_by_object(
     let [one, other] = &words[at].readings[..] else {
         return Ok(());
     };
-    if one.line.lemma() != other.line.lemma() || !accusative_object(words, clause) {
+    let marks = [one.line.mark(), other.line.mark()];
+    let twins = marks.contains(&Some("sep")) && marks.contains(&Some("insep"));
+    if one.line.lemma() != other.line.lemma() || !twins {
         return Ok(());
     }
     let entries = [known(lexicon, one)?, known(lexicon, other)?];
-    let fits = entries.each_ref().map(|entry| asks_for(entry, "acc"));
-    for (n, entry) in entries.iter().enumerate() {
-        if fits[1 - n] && !fits[n] && !entry.asks.is_empty() {
-            words[at].readings.remove(n);
-            break;
-        }
+    let object = entries.each_ref().map(|entry| asks_for(entry, "acc"));
+    let wrong = if accusative_object(words, clause) {
+        // *das Problem umgehen*: a verb with *sein* has no object.
+        let moves = entries.each_ref().map(|entry| entry.auxiliary == ["sein"]);
+        (0..2).find(|&n| {
+            moves[n] && !moves[1 - n] || object[1 - n] && !object[n] && !entries[n].asks.is_empty()
+        })
+    } else {
+        let asked = entries
+            .each_ref()
+            .map(|entry| asked_preposition(words, clause, entry));
+        (0..2).find(|&n| asked[1 - n] && !asked[n] && !object[1 - n])
+    };
+    if let Some(wrong) = wrong {
+        words[at].readings.remove(wrong);
+    } else if own_weight(&one.line, lexicon)? < own_weight(&other.line, lexicon)? {
+        words[at].readings.swap(0, 1);
     }
     Ok(())
+}
+
+/// *Er war verlegen*, *Das kommt mir gelegen*: an adjective made of a participle, which says how
+/// something is. It comes before the verb if it is about as usual, after *werden* clearly more usual, or if the
+/// verb cannot stand here. In `gsd-train` linguists see the adjective in 9 of 10 such places, and in 1 of
+/// 20 others.
+#[inline(never)]
+fn adjective_first(
+    words: &mut [Word],
+    clause: &Clause,
+    lexicon: &Lexicon<'_>,
+) -> Result<Option<usize>, String> {
+    let plain = |r: &Reading| r.is(Class::Adjective) && r.line.codes().any(|code| code == "pos-");
+    let mut all = clause.words.iter().copied();
+    let Some(link) = all.find(|&at| lemma_is(&words[at], &["sein", "werden", "kommen"])) else {
+        return Ok(None);
+    };
+    let Some(at) = last_with(words, clause, link, |r| plain(r) || participle(r)) else {
+        return Ok(None);
+    };
+    let readings = &words[at].readings;
+    let verbs = || readings.iter().filter(|r| r.is(Class::Verb));
+    let (Some(adjective), Some(verb)) = (
+        readings.iter().find(|r| plain(r)),
+        verbs().map(|r| r.line.weight).max(),
+    ) else {
+        return Ok(None);
+    };
+    let becomes = lemma_is(&words[link], &["werden"]);
+    let zu = |r: &Reading| r.forms().iter().any(|form| form.zu);
+    if becomes && verbs().any(infinitive) || verbs().any(zu) {
+        return Ok(None);
+    }
+    let usual = if becomes {
+        u64::from(adjective.line.weight) * 2 >= u64::from(verb) * 3
+    } else {
+        u64::from(adjective.line.weight) * 10 >= u64::from(verb) * 7
+    };
+    let is = lemma_is(&words[link], &["sein"]);
+    let no_verb = lemma_is(&words[link], &["kommen"]) || is && !verbs().any(participle);
+    let entry = if usual || no_verb {
+        known(lexicon, adjective)?
+    } else {
+        return Ok(None);
+    };
+    if entry.senses.iter().all(|sense| sense.glosses.is_empty()) {
+        return Ok(None);
+    }
+    if is {
+        // *Er ist hereingekommen* is what has happened.
+        for reading in verbs().filter(|r| participle(r)) {
+            if known(lexicon, reading)?.auxiliary == ["sein"] {
+                return Ok(None);
+            }
+        }
+    }
+    words[at].readings.sort_by_key(|r| !plain(r));
+    Ok(Some(at))
 }
 
 /// The participle beside its auxiliary: the verbs that fit both, and the rule it makes.
@@ -430,15 +542,6 @@ fn beside(
     let mut asked: Vec<String> = Vec::new();
     let dative = dative_object(words, clause);
     let accusative = accusative_object(words, clause);
-    let preposition = |entry: &Entry| {
-        let mut wanted = entry.asks.iter().filter_map(|a| a.preposition.as_deref());
-        wanted.any(|wanted| {
-            clause.words.iter().any(|&at| {
-                let text = text_of(&words[at]);
-                text == wanted || preposition_in(text) == Some(wanted)
-            })
-        })
-    };
     // How well each verb goes with what the clause has, and how usual the whole verb is.
     let mut ranks: Vec<(String, u8, u32)> = Vec::new();
     for reading in words[done].readings.iter().filter(|r| participle(r)) {
@@ -447,7 +550,7 @@ fn beside(
         let known = !entry.auxiliary.is_empty();
         if entry.auxiliary.iter().any(|a| a == with) || !known && with == "haben" {
             fits.push(id.clone());
-            let rank = if preposition(&entry) {
+            let rank = if asked_preposition(words, clause, &entry) {
                 3
             } else if dative && asks_for(&entry, "dat") {
                 2
@@ -491,6 +594,7 @@ pub fn rules(
 ) -> Result<Vec<Extra>, String> {
     let mut out = Vec::new();
     for clause in clauses {
+        let adjective = adjective_first(words, clause, lexicon)?;
         let auxiliary = clause
             .words
             .iter()
@@ -505,7 +609,8 @@ pub fn rules(
                 .readings
                 .iter()
                 .any(|r| r.line.codes().any(|c| c.starts_with('p')));
-            if let Some(done) = done {
+            // *Sie wurde verrückt* is no passive.
+            if let Some(done) = done.filter(|_| done != adjective) {
                 out.extend(beside(words, clause, aux, done, lexicon)?);
             } else if present
                 && lemma_is(&words[aux], &["werden"])
@@ -524,12 +629,13 @@ pub fn rules(
             && let Some(then) = last_with(words, clause, modal, infinitive)
         {
             keep(&mut words[then].readings, infinitive);
-            twin_by_object(words, clause, then, lexicon)?;
         }
         for pair in clause.words.windows(2) {
             let (zu, then) = (pair[0], pair[1]);
             if text_of(&words[zu]) == "zu" && words[then].readings.iter().any(infinitive) {
                 keep(&mut words[then].readings, infinitive);
+                // A separable verb has its *zu* inside: *umzufahren*.
+                keep(&mut words[then].readings, |r| r.line.mark() != Some("sep"));
                 keep(&mut words[zu].readings, |r| !r.is(Class::Preposition));
                 out.push(rule("zu-infinitive", words, &[zu, then])?);
             }
@@ -538,6 +644,7 @@ pub fn rules(
             if words[at].zu() {
                 out.push(rule("zu-infinitive", words, &[at])?);
             }
+            twins(words, clause, at, lexicon)?;
         }
     }
     let mut je: Option<usize> = None;

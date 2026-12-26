@@ -307,6 +307,8 @@ pub struct Pattern {
     /// The folded words that must stand in the clause; *sich* stands for every reflexive pronoun.
     pub wanted: Vec<String>,
     pub article: bool,
+    /// Something may stand between the words.
+    pub gap: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -326,17 +328,20 @@ impl<S: AsRef<str>> PatternRow<S> {
     fn pattern(self) -> Pattern {
         let mut wanted = Vec::with_capacity(self.words.len());
         let mut article = false;
+        let mut gap = false;
         for piece in &self.words {
             let text = piece.text.as_ref().map_or("", AsRef::as_ref);
             match piece.gap.as_ref().map(AsRef::as_ref) {
                 Some("reflexive") => wanted.push("sich".to_owned()),
-                Some(_) => {}
+                Some(_) => gap = true,
                 None => {
                     let short = (text.len() <= LONGEST_GAP).then(|| fold(text));
                     let short = short.as_deref().unwrap_or_default();
                     if is_article(short) {
                         article = true;
-                    } else if !GAPS.contains(&short) {
+                    } else if GAPS.contains(&short) {
+                        gap = true;
+                    } else {
                         wanted.push(fold(piece.lemma.as_ref().map_or(text, AsRef::as_ref)));
                     }
                 }
@@ -346,6 +351,7 @@ impl<S: AsRef<str>> PatternRow<S> {
             name: self.name.as_ref().to_owned(),
             wanted,
             article,
+            gap,
         }
     }
 }

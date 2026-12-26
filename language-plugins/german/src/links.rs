@@ -1,7 +1,7 @@
 //! What can be known about a German word, a rule or a fixed expression, and how items are near each
 //! other. Only what a learner can get wrong while getting the rest right is a link; what is worked
 //! out is a fact with its reason.
-use crate::lexicon::{Entry, Lexicon, Sense, fold};
+use crate::lexicon::{Entry, Expression, Lexicon, Sense, fold};
 use mlearn_core::{
     Meaning,
     history::{Dot, LinkEnd, Shown},
@@ -788,27 +788,63 @@ fn rule_item(item: &Dot, name: &str) -> Result<Item, String> {
     })
 }
 
+/// The expression with this name. It is kept under the basic form of one of its words, which the name
+/// need not show: *es gibt* is under *geben*. A hint only saves the search.
+fn expression_named(
+    name: &str,
+    hints: &[String],
+    lexicon: &Lexicon<'_>,
+) -> Result<Option<Expression>, String> {
+    let under = |key: &str| -> Result<Option<Expression>, String> {
+        if !lexicon.patterns(key)?.iter().any(|one| one.name == name) {
+            return Ok(None);
+        }
+        let mut known = lexicon.expressions(key)?.into_iter();
+        Ok(known.find(|expression| expression.name == name))
+    };
+    let suffix = format!("/{name}");
+    let mut words: Vec<String> = hints
+        .iter()
+        .filter_map(|hint| hint.strip_prefix("expression/")?.strip_suffix(&suffix))
+        .map(String::from)
+        .collect();
+    for word in name.split_whitespace() {
+        let bare = word.trim_matches(|c: char| !c.is_alphanumeric());
+        for written in [word, bare].map(fold) {
+            if !written.is_empty() && !words.contains(&written) {
+                words.push(written);
+            }
+        }
+    }
+    for word in &words {
+        if let Some(found) = under(word)? {
+            return Ok(Some(found));
+        }
+    }
+    let mut tried = words.clone();
+    for word in &words {
+        for line in lexicon.lines(word)?.iter() {
+            let lemma = line.folded_lemma();
+            if tried.iter().any(|known| known == lemma) {
+                continue;
+            }
+            if let Some(found) = under(lemma)? {
+                return Ok(Some(found));
+            }
+            tried.push(lemma.to_owned());
+        }
+    }
+    Ok(None)
+}
+
 fn expression_item(
     item: &Dot,
     name: &str,
     hints: &[String],
     lexicon: &Lexicon<'_>,
 ) -> Result<Item, String> {
-    let suffix = format!("/{name}");
-    let hinted = hints
-        .iter()
-        .filter_map(|hint| hint.strip_prefix("expression/")?.strip_suffix(&suffix))
-        .map(String::from);
-    let keys: Vec<String> = hinted.chain(name.split_whitespace().map(fold)).collect();
-    let mut found = None;
-    for key in keys {
-        let mut known = lexicon.expressions(&key)?.into_iter();
-        found = known.find(|expression| expression.name == name);
-        if found.is_some() {
-            break;
-        }
-    }
-    let expression = found.ok_or("This dictionary has no such expression")?;
+    let expression =
+        expression_named(name, hints, lexicon)?.ok_or("This dictionary has no such expression")?;
     let form = form_dot(name)?;
     let mut links = Vec::new();
     let mut senses = Vec::new();

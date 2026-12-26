@@ -79,6 +79,15 @@ fn conjunction(word: &Word) -> bool {
     word.readings.iter().any(|r| r.class() == "conjunction")
 }
 
+/// *Schon wieder du!*: a word that is a verb once in more than a thousand times is none.
+fn hardly_verb(word: &Word) -> bool {
+    let weight = |class: Class| {
+        let readings = word.readings.iter().filter(|r| r.is(class));
+        readings.map(|r| r.line.weight).max().unwrap_or(0)
+    };
+    weight(Class::Other) / 1000 > weight(Class::Verb)
+}
+
 /// Whether the word can well be a command at the start. *Ruhe!* and *Feuer!* are nouns, *Fest!* says how
 /// something is, *Dank* and *Laut* are prepositions as well, and *Aber* only looks like a verb.
 pub fn can_command(word: &Word) -> bool {
@@ -91,6 +100,7 @@ pub fn can_command(word: &Word) -> bool {
     let noun_ending = word.folded.ends_with('e') || word.folded.ends_with("er");
     verb > 0
         && word.token.first
+        && !hardly_verb(word)
         && !word.has(Class::Preposition)
         && !conjunction(word)
         && !(noun_ending && word.has(Class::Noun))
@@ -122,6 +132,7 @@ pub fn finite_verb(words: &[Word], clause: &Clause) -> Option<usize> {
         .iter()
         .copied()
         .filter(|&at| !words[at].capital() && words[at].readings.iter().any(finite))
+        .filter(|&at| !hardly_verb(&words[at]))
         .collect();
     let likely = |at: &&usize| can_be_finite(&words[**at]);
     if clause.sub {

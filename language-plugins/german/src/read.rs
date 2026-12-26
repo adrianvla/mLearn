@@ -188,6 +188,7 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec
     verbs::join(&mut words, &mut clauses, lexicon)?;
     let mut extras = choose::choose(&mut words, &clauses, lexicon)?;
     extras.extend(verbs::rules(&mut words, &clauses, lexicon)?);
+    choose::rare_twins(&mut words);
     extras.extend(expressions::find(&words, &clauses, lexicon)?);
     build(&words, extras)
 }
