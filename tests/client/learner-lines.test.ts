@@ -32,7 +32,8 @@ test('a word that was asked but never recalled is not called one that was not as
 test('while a miss is so fresh that its answer carries the chance, that is said and no frequency', () => {
     const missed = { answers: 1, misses: 1, last: { at: now - 60_000, right: false, said: false } };
     assert.equal(said({ ...missed, manages: 0.99 }), 'You missed it today, and the answer is still fresh');
-    assert.match(said({ ...missed, manages: 0.3, last: { ...missed.last, at: now - 9 * DAY } }), /about 3 in 10 times: you missed it 9 days ago$/);
+    assert.equal(said({ ...missed, manages: 0.7, last: { ...missed.last, at: now - DAY } }), 'You missed it yesterday, and the answer is still fresh');
+    assert.equal(said({ ...missed, manages: 0.6, last: { ...missed.last, at: now - 5 * DAY } }), 'You’d know it about 6 in 10 times: you missed it 5 days ago');
     // The learner's own word shows no answer.
     assert.match(said({ ...missed, manages: 0.9, last: { ...missed.last, said: true } }), /: you said you don’t know it today$/);
 });

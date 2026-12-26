@@ -33,10 +33,11 @@ function isMostlyRight({ answers, misses }: LinkChance): boolean {
   return Math.min(whole, Math.round(misses)) * 2 < whole;
 }
 
-/** Mostly missed and still likely: then it is the answer shown after the miss that is remembered. */
-function freshMiss(chance: LinkChance): LinkChance['last'] {
+/** Mostly missed, today or yesterday, and still likely: then it is the answer shown after the miss that is remembered. */
+function freshMiss(chance: LinkChance, now: number): LinkChance['last'] {
   const { manages, last } = chance;
-  return last && !last.said && !last.right && manages >= 0.5 && !isMostlyRight(chance) ? last : undefined;
+  if (!last || last.said || last.right || daysSince(last.at, now) >= 2) return undefined;
+  return manages >= 0.5 && !isMostlyRight(chance) ? last : undefined;
 }
 
 /** What carries the chance: the last answer and how long ago it was. The misses only where they explain a low chance. */
@@ -61,7 +62,7 @@ export function chanceLine(chance: LinkChance, now: number, through: readonly st
   const unsure = between[1] - between[0] > UNSURE;
   const expected = unsure ? 'Hard to say whether you’d know it' : `You’d know it ${share(manages)}`;
   const help = through.length ? ` · could be worked out from ${through.join(', ')}` : '';
-  const fresh = freshMiss(chance);
+  const fresh = freshMiss(chance, now);
   if (fresh) return `You missed it ${ago(daysSince(fresh.at, now))}, and the answer is still fresh${help}`;
   return `${expected}: ${reason(chance, now)}${help}`;
 }
