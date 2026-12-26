@@ -68,6 +68,8 @@ usual. The codes are separated by blanks:
   such as `pi3s+` for *umfährt* of *um·fahren*. It is never listed in two words, except where the verb
   without its prefix is no word: *strengt* has the line of `anstrengen/verb/sep` with `pi3s-`. A code that
   ends in `-` counts only if the prefix stands at the end of the clause; without it the line is dropped.
+- The forms of a variant spelling (*muessen*, *reisst*) have the id of the usual word, so no word is named
+  twice. Only verbs that others are built on, such as *kucken* in *wegkucken*, keep their own.
 - pronoun, article: person or gender, case, number, such as `3ms-dat`, `f-ns`; other words: `-`
 
 **An entry**, fields left out when empty:
