@@ -23,6 +23,8 @@ struct Entry {
     key: String,
     stamp: String,
     candidate: Candidate,
+    /// Otherwise it was answered once and is only known for its neighbours.
+    may_be_asked: bool,
 }
 
 /// Everything one step needs.
@@ -135,23 +137,39 @@ impl Reading {
                 }
             }
         }
+        // How links lead to each other is learned from everything that was answered, so it must not
+        // change when the learner takes something out of Review.
+        let asked = candidates.len();
+        for (package_id, target_id) in store.answered_items().map_err(storage_failure)? {
+            if listed.insert((package_id.clone(), target_id.clone())) {
+                candidates.push(Candidate::Item {
+                    package_id,
+                    target_id,
+                });
+            }
+        }
         let releases = releases(source.packages)?;
         let mut missing = None;
         let mut list = Vec::with_capacity(candidates.len());
-        for candidate in candidates {
+        for (at, candidate) in candidates.into_iter().enumerate() {
+            let may_be_asked = at < asked;
             let id = package_of(&candidate);
             let Some(release) = releases.get(id) else {
-                missing.get_or_insert_with(|| id.to_owned());
+                if may_be_asked {
+                    missing.get_or_insert_with(|| id.to_owned());
+                }
                 continue;
             };
             let stamp = match &candidate {
                 Candidate::Card { revision, .. } => format!("{release} {revision}"),
-                Candidate::Item { .. } => release.clone(),
+                Candidate::Item { .. } if may_be_asked => release.clone(),
+                Candidate::Item { .. } => format!("{release} not asked"),
             };
             list.push(Entry {
                 key: key(&candidate),
                 stamp,
                 candidate,
+                may_be_asked,
             });
         }
         let (_, history) = store.history_after(0, 1).map_err(storage_failure)?;
@@ -214,7 +232,9 @@ impl Reading {
         let mut count = 0;
         while self.told < self.list.len() && count < most {
             let entry = &self.list[self.told];
-            if !self.subjects.contains_key(&entry.key) {
+            if !entry.may_be_asked {
+                self.keep(source, self.told, Told::default())?;
+            } else if !self.subjects.contains_key(&entry.key) {
                 let told = source.cache.get("subject", &entry.key, &entry.stamp);
                 match told.map_err(storage_failure)? {
                     Some(told) => self.keep(source, self.told, told)?,
@@ -276,14 +296,14 @@ impl Reading {
     fn keep(&mut self, source: &Source<'_>, at: usize, told: Told) -> Result<(), Failure> {
         let entry = &self.list[at];
         let near = match item_of(&entry.candidate) {
-            Some(item) if !told.questions.is_empty() => {
+            Some(item) => {
                 let id = package_of(&entry.candidate);
                 let known = source
                     .cache
                     .get("near", &format!("{id} {item}"), &self.releases[id]);
                 known.map_err(storage_failure)?
             }
-            _ => Some(Near::default()),
+            None => Some(Near::default()),
         };
         let subject = Subject {
             candidate: entry.candidate.clone(),
@@ -333,6 +353,7 @@ impl Reading {
             languages: self.languages.clone(),
             releases: self.releases.clone(),
             is_partial: !self.is_told(),
+            is_near: self.is_near(),
             missing: self.missing.clone(),
             ..Askable::default()
         };

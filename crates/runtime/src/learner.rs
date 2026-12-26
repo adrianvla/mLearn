@@ -2,6 +2,7 @@
 //!
 //! The brain lives in memory and follows the history, which stays the only authority. It has its
 //! own lock and its own worker, so neither opening the app nor any other request waits for it.
+mod history;
 mod questions;
 mod reading;
 mod shortlist;
@@ -9,7 +10,7 @@ mod shortlist;
 mod tests;
 
 use crate::{execution::Failure, guest_gate::GuestGate, review::storage_failure};
-use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait};
+use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, order};
 use mlearn_core::{
     ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
     LearningValue, LinkChance, LinkChanceQuery, MixUpGuess,
@@ -19,6 +20,7 @@ use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, ProfileStore};
 use questions::{Askable, Packages};
 use reading::{Reading, Source};
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
@@ -41,6 +43,8 @@ const STEP: usize = 64;
 /// The brain is built again when so many times more is known, so a long list costs few builds.
 const GROWTH: usize = 4;
 const GUESSES: usize = 4;
+/// How many events a new brain takes at once.
+const HANDFUL: usize = 8_192;
 
 /// How long one part of an answer usually takes this learner. Counted, so the order in which
 /// answers arrive changes nothing.
@@ -156,19 +160,6 @@ fn fingerprint(map: &Map) -> u64 {
     hash.finish()
 }
 
-/// The next events in the order they were saved, up to the newest.
-fn read_history(store: &ProfileStore, mut from: i64) -> Result<(i64, Vec<Record>), Failure> {
-    let mut all = Vec::new();
-    loop {
-        let (to, records) = store.history_after(from, 4_096).map_err(storage_failure)?;
-        if to == from {
-            return Ok((from, all));
-        }
-        from = to;
-        all.extend(records);
-    }
-}
-
 /// Every link the learner answered or said something about, with its kind as its package
 /// explained it at the time.
 fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
@@ -207,8 +198,14 @@ fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
 }
 
 impl Mind {
-    fn new(map: &Map, print: u64, mark: HistoryMark, position: i64, records: &[Record]) -> Self {
-        let brain = Brain::new(map);
+    fn new(
+        map: Map,
+        print: u64,
+        mark: HistoryMark,
+        position: i64,
+        mut records: Vec<Record>,
+    ) -> Self {
+        let brain = Brain::new(&map);
         let mut mind = Self {
             start: brain.learning(),
             brain,
@@ -221,7 +218,19 @@ impl Mind {
             shown: Vec::new(),
             has_new: false,
         };
-        mind.take(records);
+        drop(map);
+        // While it is built there can be two brains, so the history is given back as it is taken:
+        // changes first and then in order, so that nothing has to be worked out twice.
+        records.sort_by_cached_key(|record| {
+            let is_change = matches!(record.event, Event::Edit(_));
+            Reverse((!is_change, order(record)))
+        });
+        while !records.is_empty() {
+            let mut next = records.split_off(records.len().saturating_sub(HANDFUL));
+            next.reverse();
+            records.shrink_to_fit();
+            mind.take(&next);
+        }
         mind.has_new = false;
         mind
     }
@@ -470,9 +479,9 @@ impl Learner {
         if is_right {
             return Ok(());
         }
-        let (position, records) = read_history(store, 0)?;
+        let (position, records) = history::read(store, 0)?;
         let map = askable.map(answered(&records), renamed);
-        let mut mind = Mind::new(&map, print, mark, position, &records);
+        let mut mind = Mind::new(map, print, mark, position, records);
         loop {
             let mut lock = self.0.mind.write().unwrap_or_else(PoisonError::into_inner);
             // Building took a while. Whoever asks next must not find an answer missing.
@@ -484,7 +493,7 @@ impl Learner {
                 return Ok(());
             }
             drop(lock);
-            let (to, records) = read_history(store, mind.position)?;
+            let (to, records) = history::read(store, mind.position)?;
             mind.take(&records);
             mind.position = to;
         }
@@ -504,7 +513,7 @@ impl Learner {
                 *self.0.mind.write().unwrap_or_else(PoisonError::into_inner) = None;
                 return Ok(());
             };
-            let (to, records) = read_history(store, position)?;
+            let (to, records) = history::read(store, position)?;
             if to == position {
                 return Ok(());
             }
@@ -669,7 +678,7 @@ impl Learner {
                 }
                 let releases = packages.values().map(|package| &package.manifest);
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
-                return Ok(Some(chosen(choice, None, releases.collect())));
+                return Ok(Some(chosen(choice, None, Vec::new(), releases.collect())));
             };
             let question = askable.question(places[first].0);
             let subject = askable.all[places[first].0].0.clone();
@@ -688,7 +697,13 @@ impl Learner {
                     admission.package_id.clone(),
                     admission.package_version.clone(),
                 )];
-                return Ok(Some(chosen(choice, Some(admission), releases.into())));
+                let given = given_away(&probes, &choice);
+                return Ok(Some(chosen(
+                    choice,
+                    Some(admission),
+                    given,
+                    releases.into(),
+                )));
             }
             let key = questions::key(&subject.candidate);
             if read_again.insert(key.clone()) {
@@ -755,6 +770,7 @@ impl Learner {
         now: i64,
     ) -> Result<Option<Vec<LinkChance>>, Failure> {
         self.catch_up(&self.store()?)?;
+        let is_near = self.askable().is_near;
         let mind = self.mind();
         Ok(mind.as_ref().map(|mind| {
             let each = query.links.iter().map(|asked| {
@@ -775,7 +791,7 @@ impl Learner {
                     },
                     answers: chance.why.answers,
                     misses: chance.why.misses,
-                    works_out: is_known.then_some(chance.works_out),
+                    works_out: (is_known && is_near).then_some(chance.works_out),
                     through: chance.why.through,
                 }
             });
@@ -840,13 +856,25 @@ fn review() -> Setting {
     }
 }
 
+/// What is asked although it was shown a moment ago, in the words the brain was told it.
+fn given_away(probes: &[Probe], choice: &Choice) -> Vec<LinkEnd> {
+    let asked = choice.ask.iter().map(|&at| &probes[at].ask);
+    let links = asked.flat_map(|ask| {
+        let uses = ask.need.uses().into_iter().map(|link| &link.of);
+        uses.filter(|link| ask.gives.get(link) == Some(&Share::All))
+    });
+    links.cloned().collect()
+}
+
 fn chosen(
     choice: Choice,
     admission: Option<mlearn_core::ReviewAdmission>,
+    given: Vec<LinkEnd>,
     releases: BTreeMap<String, String>,
 ) -> Chosen {
     Chosen {
         admission,
+        given,
         releases,
         options: choice.options,
         took: choice.took,

@@ -31,7 +31,7 @@ CREATE TABLE review_work(
 CREATE TABLE review_encounters(
             id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES review_sessions(id),
             work_id TEXT NOT NULL,projection TEXT NOT NULL,answer TEXT,
-            revealed_at INTEGER,before TEXT,pick TEXT,mixed INTEGER NOT NULL DEFAULT 0);
+            revealed_at INTEGER,before TEXT,pick TEXT,given TEXT,mixed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE review_receipts(
             command_id TEXT PRIMARY KEY,digest BLOB NOT NULL,session_id TEXT NOT NULL,
             revision INTEGER NOT NULL);

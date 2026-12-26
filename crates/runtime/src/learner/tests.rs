@@ -1,8 +1,8 @@
 //! The owner of the brain on real profiles, with the real worker and compiled packages.
 use super::*;
 use crate::{
-    Runtime, RuntimeExecutor, exchange_write::now_ms, items::tests::tide_plugin,
-    native_test_profile::NativeTestProfile,
+    BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest, exchange_write::now_ms,
+    items::tests::tide_plugin, native_test_profile::NativeTestProfile,
 };
 use mlearn_core::{
     LinkAsked,
@@ -10,18 +10,39 @@ use mlearn_core::{
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::{Clock, EntryKind};
-use questions::{Subject, Told};
+use questions::{Near, Subject, Told};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 
 const TIDE: &str = "example.tide";
+const JAPANESE: &str = "org.mlearn.japanese";
 const DAY: i64 = 86_400_000;
 
 fn open(root: &Path) -> RuntimeExecutor {
-    let plugins = vec![tide_plugin()];
-    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, plugins);
+    open_with(root, tide_plugin())
+}
+
+fn open_with(root: &Path, plugin: BundledPlugin) -> RuntimeExecutor {
+    let runtime = Runtime::open(root, CodePolicy::MobileBundled, None, vec![plugin]);
     RuntimeExecutor::new(runtime.unwrap())
+}
+
+/// A package whose questions have several parts. Tide asks about one thing at a time.
+fn japanese_plugin() -> BundledPlugin {
+    let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugin-cdn");
+    let read = |path: &str| std::fs::read(artifacts.join(path)).unwrap();
+    let manifests: Vec<Manifest> = serde_json::from_slice(&read("bundle.json")).unwrap();
+    let mut manifests = manifests.into_iter();
+    let manifest = manifests.find(|one| one.id == JAPANESE).unwrap();
+    let assets = manifest.assets.iter();
+    BundledPlugin {
+        code: read(&manifest.code.path),
+        assets: assets
+            .map(|(key, artifact)| (key.clone(), read(&artifact.path).into()))
+            .collect(),
+        manifest,
+    }
 }
 
 fn ask(app: &RuntimeExecutor, request: Value) -> Value {
@@ -36,12 +57,25 @@ fn call(app: &RuntimeExecutor, request: Value) -> Value {
 
 fn learner(app: &RuntimeExecutor) -> Learner {
     let learner = app.runtime.lock().unwrap().learner.learner.clone();
-    assert!(learner.is_ready());
+    learner.wake(None);
+    // Review can start before this, while the packages still say what is near what.
+    let is_behind = |work: &mut Work| work.done < work.asked;
+    let (work, waited) = learner
+        .0
+        .changed
+        .wait_timeout_while(held(&learner.0.work), Duration::from_secs(120), is_behind)
+        .unwrap();
+    assert!(!waited.timed_out(), "{:?}", work.problem);
+    drop(work);
     learner
 }
 
 /// Saves a card for a sign. Tide asks only about its own signs.
 fn save(app: &RuntimeExecutor, sign: &str) -> String {
+    save_as(app, sign, &format!("save-{sign}"))
+}
+
+fn save_as(app: &RuntimeExecutor, sign: &str, command_id: &str) -> String {
     let item = format!("tide:sign/{sign}");
     let met =
         json!({"packageId": TIDE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
@@ -49,8 +83,7 @@ fn save(app: &RuntimeExecutor, sign: &str) -> String {
     let content = json!({"packageId": TIDE, "targetId": item, "sense": null, "sound": "",
         "packageRevision": found["packageRevision"], "phrase": sign, "meaning": "its meaning",
         "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
-    let command =
-        json!({"commandId": format!("save-{sign}"), "distinct": true, "content": content});
+    let command = json!({"commandId": command_id, "distinct": true, "content": content});
     let saved = call(app, json!({"type": "create_material", "command": command}));
     saved["outcome"]["material"]["id"].as_str().unwrap().into()
 }
@@ -149,12 +182,12 @@ impl<'a> Review<'a> {
     }
 }
 
-fn picks(root: &Path) -> Vec<Value> {
+fn saved(root: &Path, kind: &str) -> Vec<Value> {
     let db = rusqlite::Connection::open(root.join("profile.sqlite3")).unwrap();
-    let sql = "SELECT body FROM event WHERE body->>'$.k'='pick/1' ORDER BY n";
+    let sql = "SELECT body FROM event WHERE body->>'$.k'=?1 ORDER BY n";
     let mut statement = db.prepare(sql).unwrap();
     let rows = statement
-        .query_map([], |row| row.get::<_, String>(0))
+        .query_map([kind], |row| row.get::<_, String>(0))
         .unwrap();
     rows.map(|body| serde_json::from_str(&body.unwrap()).unwrap())
         .collect()
@@ -180,6 +213,8 @@ fn a_card_is_asked_in_one_direction_and_review_ends_when_nothing_helps() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
     save(&app, "boat");
+    // Another card about the same sign.
+    save_as(&app, "boat", "again");
     let mut review = Review::start(&app, "one");
     let first = review.links();
     assert_eq!(first.len(), 1);
@@ -190,10 +225,10 @@ fn a_card_is_asked_in_one_direction_and_review_ends_when_nothing_helps() {
         panic!(
             "{first:?} and then {:?}: {:#?}",
             review.links(),
-            picks(profile.path())
+            saved(profile.path(), "pick/1")
         );
     }
-    let took = picks(profile.path());
+    let took = saved(profile.path(), "pick/1");
     let took: Vec<_> = took
         .iter()
         .map(|pick| pick["took"].as_str().unwrap())
@@ -326,6 +361,41 @@ fn numbers_depend_on_the_history_and_not_on_arrival_or_on_what_may_be_asked() {
 }
 
 #[test]
+fn taking_a_card_out_of_review_changes_nothing_that_was_learned() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let wave = save(&app, "wave");
+    let now = now_ms();
+    let (one, other) = (link("boat", "sign"), link("wave", "sign"));
+    // One sign is made around the other, so the later answers say how well that way works.
+    for (days, link) in [(60, &one), (50, &other), (20, &one), (9, &other)] {
+        let at = now - days * DAY;
+        answered(profile.path(), &format!("{days}"), link, at, "right");
+    }
+    // The word list says which item a link belongs to that was answered without a card.
+    let prepare = json!({"commandId": "list", "packageId": TIDE});
+    call(
+        &app,
+        json!({"type": "prepare_collection", "command": prepare}),
+    );
+    let asked = [one, other];
+    let before = numbers(&learner(&app), &asked, now);
+    let content = call(&app, json!({"type": "material", "id": wave}))["material"].clone();
+    let edit = json!({"commandId": "out", "id": wave, "expectedRevision": content["revision"],
+        "content": content["content"], "excluded": true});
+    call(&app, json!({"type": "update_material", "command": edit}));
+    let after = learner(&app);
+    assert_eq!(numbers(&after, &asked, now), before);
+    let mut left = after.askable().all.clone().into_iter();
+    assert!(
+        left.all(|(subject, _)| questions::item_of(&subject.candidate) == Some("tide:sign/boat"))
+    );
+    // Otherwise nothing about a way there was compared.
+    assert!(!before.contains("through: []"), "{before}");
+}
+
+#[test]
 fn a_sign_that_is_nothing_to_study_is_never_a_candidate() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
@@ -426,7 +496,7 @@ fn half_a_year_away_leaves_no_pile() {
     assert!(!text.contains("due") && !text.contains("overdue"), "{text}");
     review.send("resume", json!({}));
     review.send("next", json!({}));
-    assert_eq!(picks(profile.path()).len(), 2);
+    assert_eq!(saved(profile.path(), "pick/1").len(), 2);
 }
 
 #[test]
@@ -469,6 +539,77 @@ fn subject(name: &str, share: Option<f64>) -> Arc<Subject> {
     })
 }
 
+/// Two words with a meaning in common, as both of them say it.
+fn alike(one: &str, other: &str) -> mlearn_core::package::Bridge {
+    let link = |name: &str| LinkEnd::parse(&format!("x:{name}/sense>end")).unwrap();
+    mlearn_core::package::Bridge {
+        kind: "alike".into(),
+        from: link(one),
+        to: link(other),
+        helps: None,
+        confuses: None,
+    }
+}
+
+#[test]
+fn a_large_map_moves_no_number() {
+    let answered_words = 80;
+    let word = |at: usize, share| {
+        let word = subject(&at.to_string(), share);
+        // Each answered word is near the next one, and near many that were never answered.
+        let next = (at + 1) % answered_words;
+        let near =
+            [next, at + 500, at + 900].map(|other| alike(&at.to_string(), &other.to_string()));
+        let near = Near {
+            bridges: near.into(),
+            shown: BTreeMap::new(),
+        };
+        word.near.get_or_init(|| near);
+        word
+    };
+    let history: Vec<Record> = (0..1_500)
+        .map(|at| {
+            let word = at * 7 % answered_words;
+            let got = if at % 6 == 0 { "wrong" } else { "right" };
+            let answer = json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "cue": [], "aid": [],
+                "origin": {"by": "here", "c": at + 1, "t": at as i64 * DAY / 5, "z": 0}, "task": "asked",
+                "parts": [{"need": format!("x:{word}/sense>end"), "got": got, "judge": "check"}]});
+            Record {
+                id: EventId::of("test", &[&at.to_string()]),
+                event: Event::parse(&answer.to_string()).unwrap(),
+            }
+        })
+        .collect();
+    let links: Vec<_> = (0..answered_words)
+        .map(|at| LinkEnd::parse(&format!("x:{at}/sense>end")).unwrap())
+        .collect();
+    let kinds = links
+        .iter()
+        .map(|link| (link.clone(), "x sense>end".to_owned()));
+    let kinds: BTreeMap<_, _> = kinds.collect();
+    let believes = |words: usize| {
+        let words = (0..words).map(|at| word(at, (at % 3 > 0).then(|| 1e-6 * (at + 1) as f64)));
+        let askable = Askable {
+            subjects: words.collect(),
+            ..Askable::default()
+        };
+        let map = askable.map(kinds.clone(), Vec::new());
+        let mut brain = Brain::new(&map);
+        brain.take_all(&history);
+        let now = 400 * DAY;
+        let chances = links.iter().map(|link| brain.chance(link, now));
+        let chances: Vec<_> = chances.collect();
+        assert!(chances.iter().all(|chance| chance.works_out > 0.0));
+        (
+            map.links.len(),
+            format!("{chances:?} {:?}", brain.learning()),
+        )
+    };
+    let (small, large) = (believes(answered_words), believes(3_000));
+    assert_eq!((small.0, large.0), (80, 3_000));
+    assert!(small.1 == large.1);
+}
+
 #[test]
 fn a_word_without_a_number_is_not_put_behind_rare_words() {
     let subjects = [
@@ -494,4 +635,64 @@ fn a_word_without_a_number_is_not_put_behind_rare_words() {
     };
     assert!(value("unknown") > value("rare") && value("rare") > value("rarer"));
     assert!(value("common") > value("unknown"));
+}
+
+/// A word a film just spoke: Review asks what it means, and its sound comes along. The answer
+/// says what was given away, in the words the chooser was told it.
+#[test]
+fn what_was_just_shown_comes_along_and_proves_nothing() {
+    let profile = NativeTestProfile::new();
+    let app = open_with(profile.path(), japanese_plugin());
+    let item = "jmdict:1175140";
+    let met = json!({"packageId": JAPANESE, "expectedRevision": null, "item": item, "seen": [], "hints": []});
+    let look_up = || call(&app, json!({"type": "look_up", "met": met}))["item"].clone();
+    let found = look_up();
+    let content = json!({"packageId": JAPANESE, "targetId": item, "sense": null, "sound": "",
+        "packageRevision": found["packageRevision"], "phrase": "駅", "meaning": "station",
+        "context": "", "notes": "", "examples": [], "source": null, "attachments": []});
+    let command = json!({"commandId": "save", "distinct": true, "content": content});
+    call(&app, json!({"type": "create_material", "command": command}));
+    let word = json!({"item": item, "seen": [], "link": null});
+    let meeting = json!({"commandId": "met", "packageId": JAPANESE, "at": "watch", "began": now_ms(),
+        "source": {"id": "film", "revision": "1"}, "minutesEast": 0, "shownMs": 10, "played": null,
+        "things": [{"place": [0, 3], "candidates": [word], "soundShown": true, "meaningShown": false}],
+        "acts": []});
+    call(&app, json!({"type": "meet", "meeting": meeting}));
+
+    let mut review = Review::start(&app, "one");
+    let (given, unseen): (Vec<_>, Vec<_>) = review
+        .links()
+        .into_iter()
+        .partition(|link| link.end.as_str() == "sound");
+    assert_eq!((given.len(), unseen.len()), (1, 1));
+    review.answer("fluent");
+    let saved = saved(profile.path(), "answer/1");
+    assert_eq!(
+        saved[0]["aid"],
+        json!([{"what": "answer-before", "ms": 0, "gives": {given[0].to_string(): "all"}}])
+    );
+
+    // Neither what the learner sees nor the brain takes the sound for proven.
+    let states = look_up()["states"].clone();
+    let state = |link: &LinkEnd| {
+        let mut states = states.as_array().unwrap().iter();
+        let state = states.find(|state| state["link"] == link.to_string());
+        state.map(|state| state["state"].clone())
+    };
+    assert_eq!(state(&unseen[0]), Some(json!("known")));
+    assert_eq!(state(&given[0]), None);
+    let asked = [&unseen[0], &given[0]].map(|link| LinkAsked {
+        link: link.clone(),
+        kind: "written".into(),
+    });
+    let query = LinkChanceQuery {
+        package_id: JAPANESE.into(),
+        links: asked.into(),
+    };
+    let chances = learner(&app).chances(&query, now_ms()).unwrap().unwrap();
+    assert_eq!([chances[0].answers, chances[1].answers], [1.0, 0.0]);
+
+    // The answer showed the other direction as well, so nothing is left to ask.
+    review.send("next", json!({}));
+    assert!(review.is_over(), "{}", review.session);
 }

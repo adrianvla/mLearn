@@ -95,6 +95,8 @@ pub(super) struct Askable {
     pub short: Vec<usize>,
     /// Not every package has said what it can ask yet.
     pub is_partial: bool,
+    /// The packages have said what is near everything here.
+    pub is_near: bool,
     /// A package that is not installed, if something waits for it.
     pub missing: Option<String>,
 }

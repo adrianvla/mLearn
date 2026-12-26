@@ -778,7 +778,8 @@ between: [number, number], basis: ChanceBasis,
 answers: number, misses: number,
 /**
  * How likely it could be worked out from `through`. Neither is part of the chance.
- * Missing: nothing asks it yet, so nobody looked for a way.
+ * Missing: nobody looked for a way, because nothing asks it or because that takes a
+ * moment longer.
  */
 worksOut?: number, through: Array<LinkEnd>, };
 

@@ -89,14 +89,16 @@ fn planned(db: &Connection, goal: &PlanGoal) -> Result<Option<Planned>, StorageE
     Ok((!found.links.is_empty()).then_some(found))
 }
 
+/// The learner answered this card, here or in another program.
+const ANSWERED: &str = "(EXISTS(SELECT 1 FROM answered a WHERE a.item=o.id)
+    OR EXISTS(SELECT 1 FROM copied c WHERE c.item=o.id))";
+
 impl ProfileStore {
     /// One card for each item, and the items without a card that were answered or are unknown.
     /// A card the learner took out of Review takes its item with it. What was answered comes
     /// first, so that a long list starts with what may be fading.
     pub fn candidates(&self) -> Result<Vec<Candidate>, StorageError> {
-        let answered = "(EXISTS(SELECT 1 FROM answered a WHERE a.item=o.id)
-            OR EXISTS(SELECT 1 FROM copied c WHERE c.item=o.id))";
-        let mut found = self.cards(answered)?;
+        let mut found = self.cards(ANSWERED)?;
         let mut statement = self.connection.prepare(&format!(
             "SELECT DISTINCT o.package_id,o.target_id FROM state s
              JOIN collection_capabilities o ON o.link=s.link
@@ -114,8 +116,24 @@ impl ProfileStore {
         for item in items {
             found.push(item?);
         }
-        found.extend(self.cards(&format!("NOT {answered}"))?);
+        found.extend(self.cards(&format!("NOT {ANSWERED}"))?);
         Ok(found)
+    }
+
+    /// Every item the learner answered or said something about, whether or not it may be asked
+    /// again, by package.
+    pub fn answered_items(&self) -> Result<Vec<(String, String)>, StorageError> {
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT o.package_id,o.target_id FROM materials o
+             WHERE o.target_id IS NOT NULL AND {ANSWERED}
+             UNION
+             SELECT o.package_id,o.target_id FROM state s
+             JOIN collection_capabilities o ON o.link=s.link
+             WHERE s.answer IS NOT NULL OR s.said IS NOT NULL
+             ORDER BY 1,2"
+        ))?;
+        let items = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(items.collect::<Result<_, _>>()?)
     }
 
     fn cards(&self, which: &str) -> Result<Vec<Candidate>, StorageError> {

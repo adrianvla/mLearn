@@ -20,6 +20,9 @@ use std::collections::BTreeMap;
 pub struct Chosen {
     /// Missing: nothing was worth asking.
     pub admission: Option<ReviewAdmission>,
+    /// The links it asks about that were shown a moment ago, as the chooser was told. They come
+    /// along with something that helps, and the answer says that they prove nothing.
+    pub given: Vec<LinkEnd>,
     pub releases: Releases,
     pub options: Vec<PickOption>,
     pub took: String,
@@ -93,7 +96,13 @@ impl ProfileStore {
             session.total = Some(session.completed);
         }
         let admission = chosen.admission.as_ref();
-        review_admission::admit(&tx, &mut session, admission, Some(&pick), now)?;
+        review_admission::admit(
+            &tx,
+            &mut session,
+            admission,
+            Some((&pick, &chosen.given)),
+            now,
+        )?;
         let result = commit(&tx, command, &session)?;
         tx.commit()?;
         Ok(result)
@@ -163,7 +172,7 @@ impl ProfileStore {
             "SELECT DISTINCT d.link FROM review_disclosures d
              JOIN review_encounters e ON e.id=d.encounter_id
              WHERE d.at>?1 AND (NOT EXISTS(SELECT 1 FROM result r
-                WHERE r.id=e.answer AND r.link=d.link AND r.got NOT IN ('skip','unjudged'))
+                WHERE r.id=e.answer AND r.link=d.link AND r.right IS NOT NULL)
               OR e.rowid=(SELECT max(rowid) FROM review_encounters WHERE answer IS NOT NULL))",
         )?;
         let links = statement.query_map([now - FRESH], |row| row.get::<_, String>(0))?;

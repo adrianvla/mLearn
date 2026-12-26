@@ -5,8 +5,8 @@ use crate::{
     events::{self, Clock, Names, explain, record},
 };
 use mlearn_core::history::{
-    Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkUse,
-    Need, Origin, Part, Pick, Releases, Response, Said, Say, Share, Shown, Way, WaySource,
+    Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
+    LinkUse, Need, Origin, Part, Pick, Releases, Response, Said, Say, Share, Shown, Way, WaySource,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -114,10 +114,9 @@ fn verdict(
     if correcting && grade.quality.is_some() {
         return Ok(own);
     }
-    let parts = capture.feedback.iter().flat_map(|result| &result.parts);
+    let mut parts = capture.feedback.iter().flat_map(|result| &result.parts);
     let part = parts
-        .filter(|part| part.id == target.id)
-        .next()
+        .find(|part| part.id == target.id)
         .ok_or_else(|| StorageError::Invalid("Missing captured validation row".into()))?;
     Ok((part.got, Judge::Check))
 }
@@ -182,8 +181,13 @@ fn judged(
         .collect()
 }
 
-/// The help that was there before the answer, and how much of the answer it gave away.
-fn aid(encounter: &ReviewEncounter, before: &ReviewConditions) -> Vec<Aid> {
+/// The help that was there before the answer, and how much of the answer it gave away. `given` is
+/// what Review was told was shown a moment ago; any other mode only knows it of the question.
+fn aid(
+    encounter: &ReviewEncounter,
+    before: &ReviewConditions,
+    given: Option<&[LinkEnd]>,
+) -> Vec<Aid> {
     let conditions = match &encounter.capture {
         Some(capture) => &capture.conditions,
         None => before,
@@ -207,17 +211,17 @@ fn aid(encounter: &ReviewEncounter, before: &ReviewConditions) -> Vec<Aid> {
     ) {
         help.push(("not-heard-to-the-end", Share::Part));
     }
-    let gives = |share| {
-        encounter
-            .targets
-            .iter()
-            .map(move |target| (target.link.clone(), share))
+    let gives = |what: &str, share| {
+        let targets = encounter.targets.iter().map(|target| &target.link);
+        let given = given.filter(|_| what == "answer-before");
+        let helped = targets.filter(|link| given.is_none_or(|given| given.contains(link)));
+        helped.map(|link| (link.clone(), share)).collect()
     };
     help.into_iter()
         .map(|(what, share)| Aid {
             what: what.into(),
             ms: 0,
-            gives: gives(share).collect(),
+            gives: gives(what, share),
         })
         .collect()
 }
@@ -305,12 +309,15 @@ impl Writing<'_> {
                 item: material.0.clone(),
                 question: admission.probe.id.clone(),
             });
-        let help = aid(encounter, &before(self.db, encounter)?);
-        let pick: Option<String> = self.db.query_row(
-            "SELECT pick FROM review_encounters WHERE id=?1",
+        let (pick, shown): (Option<String>, Option<String>) = self.db.query_row(
+            "SELECT pick,given FROM review_encounters WHERE id=?1",
             [&encounter.id.0],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
+        let shown: Option<Vec<LinkEnd>> = shown
+            .map(|given| serde_json::from_str(&given))
+            .transpose()?;
+        let help = aid(encounter, &before(self.db, encounter)?, shown.as_deref());
         let pick = pick.map(|id| EventId::parse(&id)).transpose()?;
         let make = |stamp| {
             Event::Answer(Answer {

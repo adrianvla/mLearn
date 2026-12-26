@@ -54,7 +54,8 @@ record!(
         answers: f64,
         misses: f64,
         /// How likely it could be worked out from `through`. Neither is part of the chance.
-        /// Missing: nothing asks it yet, so nobody looked for a way.
+        /// Missing: nobody looked for a way, because nothing asks it or because that takes a
+        /// moment longer.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         works_out: Option<f64>,

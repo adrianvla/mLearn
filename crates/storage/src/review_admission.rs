@@ -1,6 +1,9 @@
 use crate::StorageError;
 use crate::material_validation::bounded;
-use mlearn_core::{history::EventId, *};
+use mlearn_core::{
+    history::{EventId, LinkEnd},
+    *,
+};
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -142,12 +145,13 @@ pub(crate) fn next(
     admit(db, session, admission.as_ref(), None, now)
 }
 
-/// Shows a question, or ends the session if there is none.
+/// Shows a question, or ends the session if there is none. Review says which choice led to it, and
+/// which of its links the learner saw a moment ago.
 pub(crate) fn admit(
     db: &Connection,
     session: &mut ReviewSession,
     admission: Option<&ReviewAdmission>,
-    pick: Option<&EventId>,
+    chosen: Option<(&EventId, &[LinkEnd])>,
     now: i64,
 ) -> Result<(), StorageError> {
     session.message = None;
@@ -201,8 +205,14 @@ pub(crate) fn admit(
             params![session.id.0, serde_json::to_string(&tested)?, now - FRESH],
             |row| row.get(0),
         )?;
-        // The chooser never takes what was just shown, and the brain knows when a part was asked.
-        if !session.mode.is_scheduled() && (disclosed || key_disclosed) {
+        let is_helped = match chosen {
+            Some((_, given)) if given.iter().all(|link| tested.contains(&link)) => {
+                !given.is_empty()
+            }
+            Some(_) => return Err(StorageError::Invalid("Help with nothing asked".into())),
+            None => disclosed || key_disclosed,
+        };
+        if is_helped {
             conditions
                 .assistance
                 .push(ReviewAssistance::PriorDisclosure);
@@ -237,13 +247,16 @@ pub(crate) fn admit(
             kept: None,
         };
         db.execute(
-            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick) VALUES(?1,?2,?3,?4,?5)",
+            "INSERT INTO review_encounters(id,session_id,work_id,projection,pick,given) VALUES(?1,?2,?3,?4,?5,?6)",
             params![
                 id.0,
                 session.id.0,
                 value.work_id.0,
                 serde_json::to_string(&encounter)?,
-                pick.map(EventId::as_str)
+                chosen.map(|(pick, _)| pick.as_str()),
+                chosen
+                    .map(|(_, given)| serde_json::to_string(given))
+                    .transpose()?
             ],
         )?;
         db.execute(

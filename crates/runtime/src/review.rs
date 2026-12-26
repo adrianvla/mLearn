@@ -1,6 +1,7 @@
 //! Package-owned questions, what is chosen from them, and durable Review admission.
 use crate::{
     Installed, Runtime,
+    exchange_write::now_ms,
     execution::{Cancellation, Failure},
     guest::{GuestWork, LanguageAction, LanguageWork, Prepared},
     guest_gate::GuestGate,
@@ -43,7 +44,6 @@ pub(super) struct ReviewWork {
     guest: Arc<GuestGate>,
     /// The question that was just missed again, without its guesses.
     missed: Option<MixUpQuestion>,
-    now: i64,
 }
 
 /// What a Review command has to save.
@@ -233,7 +233,6 @@ impl Runtime {
             learner: self.learner.learner.clone(),
             guest: Arc::clone(&self.guest),
             missed,
-            now,
         }))))
     }
 
@@ -378,9 +377,7 @@ impl ReviewWork {
                     ReviewCommand::Next { mutation } => &mutation.command_id,
                     _ => return Err(Failure::Operation("Invalid Review admission action".into())),
                 };
-                let chosen = self
-                    .learner
-                    .choose(&self.packages, command_id, self.now * 1000)?;
+                let chosen = self.learner.choose(&self.packages, command_id, now_ms())?;
                 ReviewReady::Chosen(Box::new(chosen))
             }
         })
@@ -445,8 +442,10 @@ impl ReviewWork {
                     // answer was shown.
                     let mut asked = BTreeSet::new();
                     questions.retain(|question| {
-                        let links = question.probe.targets.iter().map(|target| &target.link);
-                        links.fold(false, |fresh, link| asked.insert(link.clone()) || fresh)
+                        let before = asked.len();
+                        let targets = question.probe.targets.iter();
+                        asked.extend(targets.map(|target| target.link.clone()));
+                        asked.len() > before
                     });
                     return Ok(Some(questions));
                 }
