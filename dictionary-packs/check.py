@@ -257,7 +257,9 @@ def fields(found: dict, allowed: Fields, needed: tuple, where: str) -> list[str]
             empty = value in ("", [])
             said = f"{where} has an empty {CALLED.get(name, name)} (field {quote(name)})" if empty else (
                 f"{where} has {quote(value)} as {quote(name)}")
-            faults.append(f"{said}; it must be {allowed[name][1]}.")
+            loose = isinstance(value, str) and not unicodedata.is_normalized("NFC", value)
+            must = "composed (Unicode NFC), not a letter and its accent as two signs" if loose else allowed[name][1]
+            faults.append(f"{said}; it must be {must}.")
     return faults
 
 
@@ -451,14 +453,20 @@ class Pack:
             source = meaning.get("source")
             if isinstance(source, str) and source not in self.sources:
                 self.fault(f"{where} names the source {quote(source)}, which the metadata does not have.")
-            older.update(strings(meaning, "was"))
+            was = strings(meaning, "was")
+            if name in was:
+                self.fault(f"{where} gives its own name {quote(name)} as an older one.")
+            older.update(one for one in was if one != name)
             split.update(strings(meaning, "splitFrom"))
         for name, count in names.items():
             if count > 1:
                 kind = "anchor " + quote(name[1:]) if name[0] == "~" else "name " + quote(name)
                 self.fault(f"{item_text} has {count} meanings with the {kind}.")
         for name, count in older.items():
-            if count > 1 or name in names or name in split:
+            if name in split:
+                self.fault(f"{item_text} has the older name {quote(name)} in \"was\" and in \"splitFrom\"; if a meaning was "
+                           "divided, its parts name it only in \"splitFrom\".")
+            elif count > 1 or name in names:
                 self.fault(f"{item_text} gives the older name {quote(name)} to more than one meaning; if a meaning was "
                            "divided, its parts name it in \"splitFrom\".")
 
@@ -479,6 +487,7 @@ class Words:
             raise Fault("The word list does not say where its items are (field \"itemKeys\").")
         self.places: dict[str, str] = said
         self.release = found.get("release")
+        self.package = found.get("package")
 
     def value(self, key: str):
         row = self.db.execute("SELECT substr(value, 1, ?) FROM resource_entries WHERE key=?",
@@ -502,6 +511,10 @@ class Words:
 
 def compare(pack: Pack, words: Words) -> list[str]:
     """What the pack and the word list have in common. A word that only the pack has is no fault."""
+    made_for = pack.metadata["words"]["package"]
+    if words.package is not None and made_for != words.package:
+        pack.fault(f"The pack was made for the words of {quote(made_for)}, and this is the word list of {quote(words.package)}.")
+        return []
     counts = Counter()
     missing = []
     for (key,) in pack.db.execute("SELECT key FROM resource_entries WHERE key >= 'item/' AND key < 'item0'"):
@@ -531,7 +544,7 @@ def compare(pack: Pack, words: Words) -> list[str]:
         lines.append(f"Items of a kind that the word list cannot tell about: {counts['kinds']}.")
     if not words.has_anchors and pack.anchors:
         lines.append("The word list has no anchors, so the anchors of the pack were not checked.")
-    release = (pack.metadata.get("words") or {}).get("release")
+    release = pack.metadata["words"]["release"]
     if words.release is None:
         lines.append("The word list does not name its release.")
     elif release != words.release:
@@ -563,6 +576,8 @@ def run(path: Path, words: Path | None) -> tuple[list[str], bool]:
         return [*(pack.faults if pack else []), "The file is damaged, or takes too long to read."], False
     if pack.faults:
         return [*pack.faults, *([f"There are {pack.hidden} more faults."] if pack.hidden else [])], False
+    if words is None:
+        lines = ["The names of the words were not compared. With --words <word file> you see which ones nobody will find."]
     return summary(pack) + lines, True
 
 

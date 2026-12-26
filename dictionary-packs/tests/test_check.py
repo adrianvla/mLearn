@@ -92,12 +92,19 @@ class Check(unittest.TestCase):
         entries = valid()
         meanings(entries, SCHLOSS)[1]["was"] = ["palais"]
         self.refused(entries, SCHLOSS, '"palais"', "splitFrom")
+        entries = valid()
+        meanings(entries, SCHLOSS)[1]["splitFrom"] = ["palais"]
+        self.refused(entries, SCHLOSS, '"palais"', 'in "was" and in "splitFrom"')
+        entries = valid()
+        meanings(entries, SCHLOSS)[0]["was"] = ["chateau"]
+        self.refused(entries, SCHLOSS, "its own name", '"chateau"')
 
     def test_a_meaning_must_be_complete(self):
         for how, said in (
             (lambda m: without(m, "texts"), '"texts"'),
             (lambda m: m.update(texts=[]), '"texts"'),
             (lambda m: m["texts"][0].update(text=""), '"text"'),
+            (lambda m: m["texts"][0].update(text="cha\u0302teau"), "composed"),
             (lambda m: m.update(anchor="k7q2mx"), "either an anchor or a name"),
             (lambda m: m.update(source="x"), 'the source "x"'),
             (lambda m: m.update(lables=["rare"]), 'unknown field "lables"'),
@@ -158,6 +165,14 @@ class Check(unittest.TestCase):
         code, out = self.run_check(pack, "--words", str(write(self.folder / "words.sqlite", words)))
         self.assertEqual(code, 1)
         self.assertIn('no anchor "k7q2mx"', out)
+
+    def test_a_pack_belongs_to_one_language_package(self):
+        words = {"metadata": {"itemKeys": {"de:word/": "entry/"}, "release": "1", "package": "org.example.other"}}
+        pack = write(self.folder / "pack.sqlite", valid())
+        code, out = self.run_check(pack, "--words", str(write(self.folder / "words.sqlite", words)))
+        self.assertEqual((code, out.count("\n")), (1, 1), out)
+        self.assertIn("org.mlearn.german", out)
+        self.assertIn("org.example.other", out)
 
 
 if __name__ == "__main__":

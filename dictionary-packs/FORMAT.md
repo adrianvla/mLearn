@@ -140,7 +140,7 @@ The value is an object:
 | Field | |
 |---|---|
 | `meanings` | needed: 1 to 24 meanings, **in the order a learner should see them**. The most usual one is first |
-| `falseFriends` | 1 to 8 of `{"word": ..., "means": ...}`: a word of the meaning language that looks like this one, and what it means there |
+| `falseFriends` | 1 to 8 of `{"word": ..., "means": ...}`: a word of the meaning language that looks like this one, and what it means there, also said in the meaning language |
 | `word`, `was` | only for the pack's own words, see below |
 
 False friends belong to a pair of languages, so they stand in the pack: *Figur* misleads a French speaker, *Gift* an
@@ -297,7 +297,7 @@ A pack needs names, so a language package publishes two things.
 
 **1. Its word file**, which `--words` takes. It has the same table, and in it:
 
-- `metadata` with `release`, the release of its names, and `itemKeys`, which says where the items are:
+- `metadata` with `package`, its own id, `release`, the release of its names, and `itemKeys`, which says where the items are:
   `{"de:word/": "entry/"}` means that `de:word/Tisch/noun/der` is described under `entry/Tisch/noun/der`. There the
   escaped signs of a name are written as themselves.
 - In the description of an item `anchors`, the list of its anchors: `["k7q2mx", "p3ndw8"]`.
