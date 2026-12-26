@@ -26,7 +26,7 @@ function bundleKnowledgeScreen() {
       plugins: [{
         name: 'knowledge-host',
         setup(builder) {
-          builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|^\.\.\/(inspector|linguistic|collection)$/ },
+          builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|^\.\.\/(inspector|linguistic|collection|learner)$/ },
             args => ({ path: args.path, namespace: 'knowledge-host' }));
           builder.onLoad({ filter: /.*/, namespace: 'knowledge-host' }, args => {
             const common = `import React from 'react';`;
@@ -163,6 +163,10 @@ function bundleKnowledgeScreen() {
                         measure: () => {}, restoreFocus: () => target.focus() });
                     }}>{text}</button>;
                 `; break;
+              case '../learner':
+                contents = `export const useLearnerRead = () => ({ value: null, gettingReady: true, problem: null, retry() {} });
+                  export const learningChange = () => null;
+                  export const learningLines = () => [];`; break;
               case '../inspector':
                 contents = `${common}
                   export { knowledgeState } from './apps/client/src/features/inspector/knowledgeState';
@@ -189,6 +193,7 @@ function bundleKnowledgeScreen() {
                   export const Button = ({ label, accessibilityLabel, accessibilityState, disabled, onPress }) =>
                     <button aria-label={accessibilityLabel ?? label} aria-pressed={accessibilityState?.selected}
                       disabled={disabled} onClick={onPress}>{label}</button>;
+                  export const Trend = () => null;
                   export const Proportions = ({ parts, testID }) => <div data-testid={testID}>{parts.map(part => part.label + ' ' + part.count).join(' ')}</div>;
                   export const SegmentedControl = ({ value, options, onValueChange }) =>
                     <div>{options.map(option => <button key={option.value}

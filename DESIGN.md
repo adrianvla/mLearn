@@ -787,6 +787,26 @@ or introducing a feature-local pill. Material's explicit listening selection is
 a shared selected Button beside each actual audio attachment; editing the phrase
 clears that selection before another durable save.
 
+## What mLearn believes about the learner, 2026-12-26
+
+- **Review** goes on until the learner presses End Review or nothing is left to ask. The end is one line:
+  "You ended Review.", "There is nothing more to review right now." or "The other words were just seen and come later."
+  There are no due dates and no counts of waiting cards.
+- **The mix-up question** stands on the card that was missed, where the ratings stood: up to four guesses in
+  the ratings' grid with the keys 1 to 4, one field for anything else, and Skip on Esc.
+- **State and chance are never visible together.** The state label stays beside the word. The chance has a view
+  of its own behind Inspect, "Your chance", which takes the place of the entry and of its footer. It is one line:
+  "You'd know it about 9 in 10 times: you had it right 3 days ago". The last answer and its age carry it; the
+  misses are named only where they explain a low chance. If it can lie anywhere, the line says that it is hard to say.
+- **Progress** starts with how words stay a week after a right answer, because that is the one number of the
+  report a learner can picture. The graph shows the last year from none to all, so a small change looks small. It stays open
+  where nothing was answered, and its band
+  is where the number can lie. It is shown for the kinds of question with enough answers, the surest first,
+  because the average of all kinds stays unsure as long as one was never asked. A change is only named when it is larger than that doubt. The other numbers,
+  such as how strictly somebody rates, describe the learner rather than the learning and are not shown.
+- **Home and Plan** share one panel with the next step.
+- **Getting ready** is a muted line in the place of the answer, never a spinner and never an alert.
+
 ## Measured foundation, 2026-10-20
 
 Reference revision: `1788f9c74dc73dd884b687ec80d9550c3ebf6c6b`.

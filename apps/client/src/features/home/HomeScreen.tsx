@@ -17,6 +17,7 @@ import type { Conversation, ConversationPreview, DocumentRecord, SourceRecord, S
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { nativeTabBar } from '../../bootstrap/tabBar';
 import { useSourceImport } from '../source-entry';
+import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
 
@@ -171,6 +172,7 @@ export function HomeScreen() {
         onPress={() => void refresh().then(() => setError(null)).catch((cause: unknown) => setError(failure(cause, 'Your recent sources couldn’t be loaded.')))} />
     </FailureNotice></View> : null}
     <View style={styles.content(touch)}>
+      {host.available && selected ? <NextStep key={selected} client={host.client} packageId={selected} outcomeId={null} origin="home" /> : null}
       <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
           <ActivityCard title="Read" icon="book" onPress={openRead} disabled={busy || !selected} dense={touch}

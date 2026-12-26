@@ -21,7 +21,7 @@ function bundleHomeScreen() {
     plugins: [{
       name: 'home-host',
       setup(builder) {
-        builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|bootstrap\/tabBar$|^\.\.\/(source-entry|messenger|failure)$/ },
+        builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|bootstrap\/tabBar$|^\.\.\/(source-entry|messenger|failure|learner)$/ },
           args => ({ path: args.path, namespace: 'home-host' }));
         builder.onLoad({ filter: /.*/, namespace: 'home-host' }, args => {
           const common = `import React from 'react';`;
@@ -67,6 +67,8 @@ function bundleHomeScreen() {
               `; break;
             case '../messenger':
               contents = `export const conversationPreviewText = () => '';`; break;
+            case '../learner':
+              contents = `export const NextStep = () => null;`; break;
             case '../failure':
               contents = `export const failure = (_, message) => ({ message, detail: null });`; break;
             case '@mlearn/ui/brand':

@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { StyleSheet } from 'react-native-unistyles';
-import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewDelivery, ReviewEncounterId, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
+import type { AuthoredMediaId, AuthoredPracticePreview, ReviewAssistance, ReviewCommand, ReviewCommit, ReviewDelivery, ReviewEncounterId, MixUpAnswer, ReviewGrade, ReviewMode, ReviewSession, SourceAnchor, TaskResponse } from '@mlearn/contracts';
 import { RuntimeError, type RuntimeClient } from '@mlearn/runtime-client';
 import { AppShell, Panel, Row, Stack } from '@mlearn/ui/layout';
 import { Badge } from '@mlearn/ui/badge';
@@ -19,12 +19,13 @@ import { CapsuleDivider, ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { Menu } from '@mlearn/ui/menu';
 import { RatingMatrix } from './RatingMatrix';
-import { cardHeightShare, ratingLabel, tabletWidth } from './rating';
+import { cardHeightShare, keyCapWidth, ratingLabel, tabletWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 import { CalibrationSetup } from './CalibrationSetup';
 import { ExpertProbeSetup } from './ExpertProbeSetup';
 import { AssessmentStatus } from './AssessmentStatus';
-import { SessionEnd, nothingDue } from './SessionEnd';
+import { MixUp } from './MixUp';
+import { SessionEnd } from './SessionEnd';
 import { useAnswerTime } from './useAnswerTime';
 
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
@@ -63,8 +64,6 @@ const sourceKindLabel = {
 
 /** Characters past which an answer, such as a dictionary definition, reads at the focused size rather than the example size. */
 const longAnswer = 48;
-/** Below this window width the session controls drop Undo's key cap so they stay one row. */
-const keyCapWidth = 500;
 
 /** Why an answer counts as assisted, in the learner's words. */
 const assistanceLabel: Record<ReviewAssistance, string> = {
@@ -80,6 +79,9 @@ function assistanceReason(kind: ReviewAssistance, mode: ReviewMode): string {
       return assistanceLabel[kind];
   }
 }
+
+/** Sessions without a fixed end go on until the learner ends them or nothing is left. */
+const endsAnytime = (mode: ReviewMode) => mode.kind === 'continuous' || mode.kind === 'finite' || mode.kind === 'collection_practice';
 
 export function ReviewScreen() {
   const host = useRuntime();
@@ -106,6 +108,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const [session, setSession] = useState<ReviewSession | null>(null);
   const current = useRef<ReviewSession | null>(null);
   const [pending, setPending] = useState(false);
+  const [gettingReady, setGettingReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const [readError, setReadError] = useState<Failure | null>(null);
@@ -176,7 +179,19 @@ function ReviewWorkspace({ client, media, speech }: {
     validation.current = controller;
     setValidating(controller !== null); setStopping(false);
     setPending(true); setError(null);
-    const result = client.review(command, controller?.signal).then(commit => {
+    // What to ask is still being worked out for a moment after the app opened. The same command is sent again then.
+    const send = async (): Promise<ReviewCommit | null> => {
+      for (;;) {
+        try { return await client.review(command, controller?.signal); } catch (cause) {
+          if (!(cause instanceof RuntimeError && cause.code === 'getting_ready')) throw cause;
+          if (scope.current !== active) return null;
+          setGettingReady(true);
+          await client.learnerReady();
+        }
+      }
+    };
+    const result = send().then(commit => {
+      if (!commit) return null;
       if (commit.session.mode.kind === 'practice' && ['submit', 'correct'].includes(command.kind)) {
         void client.deliverManaged().catch(() => undefined);
       }
@@ -208,6 +223,7 @@ function ReviewWorkspace({ client, media, speech }: {
       return null;
     }).finally(() => {
       flight.current = null;
+      setGettingReady(false);
       if (validation.current === controller) validation.current = null;
       setValidating(false); setStopping(false);
       // Updating the saved-session route can renew focus during this write.
@@ -225,7 +241,7 @@ function ReviewWorkspace({ client, media, speech }: {
   }
   async function endPractice() {
     const value = current.current;
-    if (!value || value.mode.kind !== 'collection_practice' || flight.current || endingScope.current) return;
+    if (!value || !endsAnytime(value.mode) || flight.current || endingScope.current) return;
     const failed = failedCommand.current;
     if (failed === null) { await mutate({ kind: 'stop' }); return; }
     if (failed.kind !== 'next' || !scope.current) return;
@@ -243,7 +259,7 @@ function ReviewWorkspace({ client, media, speech }: {
       else
         await execute(client.prepareReviewMutation(restored, { kind: 'stop' }));
     } catch (cause) {
-      if (scope.current === active) setError(failure(cause, 'This practice couldn’t be ended.'));
+      if (scope.current === active) setError(failure(cause, 'This couldn’t be ended.'));
     } finally {
       endingScope.current = false;
       if (scope.current === active) setPending(false);
@@ -298,7 +314,7 @@ function ReviewWorkspace({ client, media, speech }: {
   }
   // Keep the write/retry owner alive for Back and gestures as well as Home.
   // Replay the original removal only after its audio interruption is durable.
-  usePreventRemove(focused && (pending || failed !== null || returning
+  usePreventRemove(focused && (pending && !gettingReady || failed !== null || returning
     || session?.state === 'active' && session.encounter?.requiredMedia != null
       && (session.encounter.conditions.delivery === 'pending' || session.encounter.conditions.delivery === 'started')),
   ({ data }) => { void depart(() => navigation.dispatch(data.action)); });
@@ -440,8 +456,19 @@ function ReviewWorkspace({ client, media, speech }: {
     return false;
   });
   async function advance(value: ReviewSession | null) {
-    if (scope.current && value?.state === 'active' && !value.encounter) await mutate({ kind: 'next' });
+    if (scope.current && value?.state === 'active' && !value.encounter && !value.mixUp) await mutate({ kind: 'next' });
   }
+  async function answerMixUp(answer: MixUpAnswer) {
+    // Going on without an answer drops the question.
+    if (answer.kind === 'skip') await mutate({ kind: 'next' });
+    else await advance(await mutate({ kind: 'mix_up', answer }));
+  }
+  const starts = params.activity === 'start';
+  useEffect(() => {
+    if (!starts || !focused || loading) return;
+    router.setParams({ activity: '' });
+    void start(false);
+  }, [starts, focused, loading]);
   async function submit(grades: ReviewGrade[]) {
     if (!canRate || !encounter) return;
     const ms = answerTime(encounter.id);
@@ -454,7 +481,7 @@ function ReviewWorkspace({ client, media, speech }: {
   const selectedScope = session ? practiceScope(session.mode) : null;
   const calibrationSetup = params.activity === 'calibration';
   const authoringSetup = params.activity === 'authoring';
-  const blockedBack = pending || returning || failed !== null;
+  const blockedBack = pending && !gettingReady || returning || failed !== null;
   const home = () => router.dismissTo('/');
   const wordSyncBack = params.origin === 'review'
     ? { label: 'Back to Review', onPress: () => router.canGoBack() ? router.back() : router.setParams({ activity: '', sessionId: '', origin: '' }) }
@@ -506,13 +533,13 @@ function ReviewWorkspace({ client, media, speech }: {
   const undoBlocked = undoReason !== null;
   const unfinished = session && session.state !== 'complete' && session.state !== 'stopped' ? session : null;
   const endActions = [
-    ...(unfinished?.mode.kind === 'collection_practice' ? [{ id: 'end-practice', label: 'End Practice',
+    ...(unfinished && endsAnytime(unfinished.mode) ? [{ id: 'end-practice', label: selectedScope ? 'End Practice' : 'End Review',
       disabled: pending || loading || returning || failed !== null && failed.kind !== 'next' || !!audioPlaying,
       onPress: () => void endPractice() }] : []),
     ...(unfinished && assessment ? [{ id: 'end-assessment', label: 'End assessment', disabled: blocked || !!audioPlaying,
       onPress: () => void mutate({ kind: 'stop' }) }] : []),
   ];
-  const nextItem = session && !encounter && (session.state === 'active' || session.state === 'unavailable')
+  const nextItem = session && !encounter && !session.mixUp && (session.state === 'active' || session.state === 'unavailable')
     ? <Button label={session.state === 'unavailable' ? 'Prepare next words' : 'Next'} disabled={blocked}
       onPress={() => void mutate({ kind: 'next' })} /> : null;
   const sessionActions = [{ id: 'sessions', label: 'Sessions', disabled: blocked || !!audioPlaying, onPress: leaveSession }, ...endActions];
@@ -530,10 +557,10 @@ function ReviewWorkspace({ client, media, speech }: {
       void execute(failed).then(value => {
         if (value && active && scope.current === active
           && (failed.kind === 'start' || failed.kind === 'resume' && !requestedSession)) router.setParams({ sessionId: value.id });
-        return failed.kind === 'submit' || failed.kind === 'correct' ? advance(value) : undefined;
+        return failed.kind === 'submit' || failed.kind === 'correct' || failed.kind === 'mix_up' ? advance(value) : undefined;
       });
     }} /> : null}</FailureNotice> : null;
-  const saving = pending ? <Text accessibilityLiveRegion="polite">Saving {purpose}…</Text> : null;
+  const saving = pending ? <Text accessibilityLiveRegion="polite" muted={gettingReady}>{gettingReady ? 'Getting ready…' : `Saving ${purpose}…`}</Text> : null;
   // Within an item, saving and its failure sit between the card and the rating that caused them.
   const besideItem = session?.state === 'active' && !!encounter;
   // Touch: the way back and the session's own controls sit in the capsule; the screen keeps the item and its answer.
@@ -604,7 +631,7 @@ function ReviewWorkspace({ client, media, speech }: {
         {session.state === 'paused' ? <Panel><Text>{purpose} paused</Text>
           <Button label="Resume" disabled={blocked} onPress={() => void mutate({ kind: 'resume' })} /></Panel>
           : session.state === 'stopped' || session.state === 'complete' ? <SessionEnd client={client} session={session}
-            purpose={purpose} onDone={leaveSession} onPractice={practice} />
+            purpose={purpose} onDone={leaveSession} />
           : session.state === 'unavailable' ? <Panel><Text>The next words need preparing first.</Text>{nextItem}</Panel>
           : encounter ? <>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
@@ -671,6 +698,12 @@ function ReviewWorkspace({ client, media, speech }: {
               <Button label="Retry" accessibilityLabel="Retry returning to source" variant="quiet" disabled={blocked || !!audioPlaying}
                 onPress={() => void returnSource()} />
             </FailureNotice> : null}
+          </> : session.mixUp ? <>
+            <View style={styles.face(tablet, viewport.height)} testID="review-cue">
+              <Text selectable align="center" variant={tablet ? 'reviewCueTablet' : 'reviewCue'}>{session.mixUp.cue}</Text>
+            </View>
+            <MixUp key={session.mixUp.encounterId} question={session.mixUp} disabled={blocked}
+              onAnswer={answer => void answerMixUp(answer)} />
           </> : nextItem}
       </> : null}
       {besideItem ? null : saving}

@@ -21,6 +21,7 @@ import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
 import { meaning, metItem, sound, title } from './word';
 import { Alternatives } from './Alternatives';
 import { KnowledgeEvidence } from './KnowledgeEvidence';
+import { LinkReason } from './LinkReason';
 import { RelatedDetails } from './RelatedDetails';
 import { PronunciationPlayback } from './PronunciationPlayback';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -118,6 +119,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
     const [evidenceCapability, setEvidenceCapability] = useState<string | null>(null);
     const evidenceTrigger = useRef<View>(null);
     const knowledgeTrigger = useRef<View>(null);
+    const [showChance, setShowChance] = useState(false);
+    const chanceTrigger = useRef<View>(null);
     const [showSource, setShowSource] = useState(false);
     const [showAlternatives, setShowAlternatives] = useState(false);
     const [showPronunciation, setShowPronunciation] = useState(false);
@@ -151,6 +154,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setRetry(null);
         setExpandedCapability(null);
         setEvidenceCapability(null);
+        setShowChance(false);
         setShowSource(false);
         setShowPronunciation(false);
         setSelectedSense(null);
@@ -176,6 +180,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         setRetry(null);
         setExpandedCapability(null);
         setEvidenceCapability(null);
+        setShowChance(false);
         setSelectedSense(null);
         setCaptureOpen(false);
         setCard(null);
@@ -418,7 +423,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     </> : null}
                     </>}
                 </View> : null}
-            footer={<>
+            footer={showChance ? undefined : <>
                 {materialContent && entry && !readOnlySourceReason ? <CaptureList
                     client={client} tone="media" presentation="actions" disabled={busy} renderMenu={moreMenu} leading={knowledgeControl} shownCard={card} onShowCard={toggleCard}
                     candidates={[{ key: entry.item, content: materialContent }]} refreshKey={captureRefresh}
@@ -449,6 +454,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                 onBack={() => {
                     setExpandedCapability(evidenceCapability); setEvidenceCapability(null);
                     requestAnimationFrame(() => evidenceTrigger.current?.focus());
+                }} /> : result && showChance && wordLink ? <LinkReason client={client} word={result} link={wordLink} onBack={() => {
+                    setShowChance(false);
+                    requestAnimationFrame(() => chanceTrigger.current?.focus());
                 }} /> : entry ? <>
                 {inspection.sourceForm !== title(entry)
                     ? <Text tone="media" muted variant="caption" selectable>In text: {inspection.sourceForm}</Text> : null}
@@ -497,6 +505,8 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                             result.states])}
                         client={client} packageId={packageId} targetId={entry.item}
                         packageRevision={result.packageRevision} onInspectTarget={inspectRelated} /> : null}
+                    {wordLink ? <Button ref={chanceTrigger} size="compact" label="Your chance" variant="disclosure" surface="media" icon="chevronRight" iconPosition="trailing"
+                        disabled={busy} onPress={() => { setCard(null); setExpandedCapability(null); setShowChance(true); }} /> : null}
                     </> : null}
                     {showSource ? <Text tone="media" muted variant="caption" selectable>{entry.attribution}</Text> : null}
                 {materialContent && !readOnlySourceReason ? <Dialog open={captureOpen} onOpenChange={setCaptureOpen} title="Capture Material"

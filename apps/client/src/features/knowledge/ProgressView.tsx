@@ -13,6 +13,7 @@ import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { divider } from '@mlearn/ui/surface';
 import { failure, type Failure } from '../failure';
 import { placeLabel, verdict } from '../results';
+import { LearningView } from './LearningView';
 
 /** The Knowledge view progress can be narrowed to: its language, search and filters. */
 export interface ProgressLanguage {
@@ -93,6 +94,7 @@ export function ProgressView({ client, language, compact, onReview, onClearSearc
       {page.assessed ? <Stat value={`${Math.round(page.fluent / page.assessed * 100)}%`} label="correct" /> : null}
       {page.assessed ? <View style={styles.results}><Proportions testID="progress-results" parts={results(page)} /></View> : null}
     </View> : null}
+    {page?.attempts ? <LearningView client={client} packageId={query?.packageId ?? null} /> : null}
     <View accessibilityLiveRegion="polite">
       {pending && !page ? <View style={styles.notice}><Text>Loading progress…</Text></View> : null}
       {error ? <View style={styles.notice}><FailureNotice message={error.message} detail={error.detail}>

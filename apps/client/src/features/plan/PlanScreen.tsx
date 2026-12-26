@@ -17,7 +17,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { failure, type Failure } from '../failure';
 import { Coverage } from './Coverage';
 import { AssessmentResultView } from './AssessmentResultView';
-import { NextAction } from './NextAction';
+import { NextStep } from '../learner';
 import { duration } from './limits';
 import { divider } from '@mlearn/ui/surface';
 
@@ -154,7 +154,7 @@ export function PlanScreen() {
       </Panel> : null}
       {packages && packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
         options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))} /> : null}
-      {client && packageId && !result ? <NextAction key={`${packageId}/${outcome?.id ?? ''}`}
+      {client && packageId && !result ? <NextStep key={`${packageId}/${outcome?.id ?? ''}`} origin="plan"
         client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
       {packageId && description?.packageId === packageId && !outcomes.length
         ? <Panel>

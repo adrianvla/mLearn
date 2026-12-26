@@ -7,28 +7,30 @@ import { Text } from '@mlearn/ui/text';
 
 type Sharing = { readonly title: string; readonly institution: string; readonly queued: boolean; readonly shared: boolean };
 
-/** A Review with nothing admitted ended because nothing was due; that is not a failure. */
-export function nothingDue(session: ReviewSession): boolean {
-  return session.mode.kind === 'continuous' && session.state === 'complete' && session.completed === 0;
+/** Why Review is over: the learner ended it, or there is nothing left to ask. Neither is a failure. */
+function reason({ mode, state, end, completed }: ReviewSession): string | null {
+  if (mode.kind !== 'continuous' && mode.kind !== 'finite') return null;
+  if (state === 'stopped') return 'You ended Review.';
+  switch (end) {
+    case 'just_seen': return completed ? 'The other words were just seen and come later.' : 'These words were just seen and come later.';
+    case 'nothing_helps': return completed ? 'There is nothing more to review right now.' : 'There is nothing to review right now.';
+    case undefined: return null;
+  }
 }
 
-export function SessionEnd({ client, session, purpose, onDone, onPractice }: {
+export function SessionEnd({ client, session, purpose, onDone }: {
   readonly client: RuntimeClient;
   readonly session: ReviewSession;
   readonly purpose: string;
   readonly onDone: () => void;
-  readonly onPractice: () => void;
 }) {
   const sharing = useAssignment(client, session);
-  if (nothingDue(session)) return <Panel>
-    <Text>Nothing is due now.</Text>
-    <Button label="Word Practice" onPress={onPractice} />
-  </Panel>;
+  const why = reason(session);
   const done = `${session.completed} ${session.completed === 1 ? 'item' : 'items'} done`;
   const ended = session.state === 'stopped' ? 'ended' : 'complete';
   return <Panel>
-    <Text variant="listTitle">{sharing ? `${sharing.title} ${ended}` : `${purpose} ${ended}`}</Text>
-    <Text variant="caption" muted>{done}</Text>
+    <Text variant="listTitle">{why ?? (sharing ? `${sharing.title} ${ended}` : `${purpose} ${ended}`)}</Text>
+    {why && !session.completed ? null : <Text variant="caption" muted>{done}</Text>}
     {sharing?.shared ? <Text variant="caption" muted testID="assignment-sharing">
       {sharing.queued ? `${sharing.institution} gets this when you’re back online.` : `Shared with ${sharing.institution}.`}
     </Text> : null}

@@ -128,11 +128,11 @@ async function start(page: Page, dark: boolean, finite = false, audio = false, p
           const identity = command.kind === 'start' ? command.start : command.mutation;
           const receipt = receipts.get(identity.commandId);
           if (!receipt) {
-            // As in storage, a Review with nothing due finishes at once instead of waiting as unavailable.
+            // As in storage, a Review with nothing to ask is over at once and says why.
             if (command.kind === 'start') state.session = {
               id: command.start.sessionId, revision: 1, mode: command.start.mode, state: state.due ? 'active' : 'complete',
               completed: 0, total: command.start.mode.kind === 'finite' ? 3 : null, encounter: state.due ? structuredClone(encounter) : null,
-              canUndo: false, message: null,
+              canUndo: false, message: null, ...(state.due ? {} : { end: 'nothing_helps' }),
             };
             else {
               const value = state.session;
@@ -426,14 +426,13 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
   });
 }
 
-test('nothing due finishes without a failure and leaves Start Review as the way in @review', async ({ page }, info) => {
+test('nothing to ask ends without a failure and leaves Start Review as the way in @review', async ({ page }, info) => {
   await start(page, info.project.name.endsWith('dark'), false, false, false, false, false);
-  await expect(page.getByText('Nothing is due now.', { exact: true })).toBeVisible();
+  await expect(page.getByText('There is nothing to review right now.', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Retry/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Word Practice', exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('nothing-due.png') });
-  await page.getByRole('button', { name: 'Sessions', exact: true }).click();
+  await page.screenshot({ path: info.outputPath('nothing-to-ask.png') });
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   // The finished empty session is not offered to continue, so Start Review stays the primary way in.
   await expect(page.getByRole('button', { name: /^Continue / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start Review', exact: true })).toBeEnabled();

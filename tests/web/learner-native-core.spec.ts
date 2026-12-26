@@ -1,0 +1,153 @@
+/// <reference types="node" />
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { expect, installPackage, test } from './journeys/fixture';
+import { english, learnForMonths, missUntilAsked, saveCard } from './learner-history';
+import { mainLink, named } from './words';
+
+/** What the learner said a missed part was, as the history keeps it. */
+function mixed(profile: string): { readonly with: readonly string[]; readonly text: string | null }[] {
+  const db = new DatabaseSync(path.join(profile, 'profile.sqlite3'), { readOnly: true });
+  try {
+    return db.prepare("SELECT body FROM event WHERE json_extract(body,'$.k')='say/1' ORDER BY n").all()
+      .map(row => JSON.stringify(JSON.parse(String(row.body)).said ?? JSON.parse(String(row.body))))
+      .filter(said => said.includes('mixed'))
+      .map(said => ({ with: said.match(/en:[^"]+/g) ?? [], text: /"text":"([^"]+)"/.exec(said)?.[1] ?? null }));
+  } finally { db.close(); }
+}
+
+test('a second miss asks what it was taken for, by key, in words, or not at all @review', async ({ page, nativeCore }) => {
+  test.setTimeout(240_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await installPackage(page);
+  await saveCard(client, 'promise');
+  const question = page.getByTestId('review-mix-up');
+  const over = page.getByRole('button', { name: 'Done', exact: true }).or(page.getByRole('button', { name: 'Reveal', exact: true }));
+
+  let session = await missUntilAsked(client, nativeCore);
+  await page.goto(`/review?sessionId=${session.id}`);
+  await expect(question.getByText('What did you think it was?', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('review-cue').getByText('promise', { exact: true })).toBeVisible();
+  // A word of the same meaning, such as "assure", cannot be what it was mixed up with.
+  await expect(question.getByRole('button', { name: /^(?!Skip)/ })).toHaveText([/^premise/]);
+  await page.keyboard.press('1');
+  await expect(over).toBeVisible();
+  await expect(question).toHaveCount(0);
+  expect(mixed(nativeCore.profile).map(said => said.with.some(link => link.includes('/premise/')))).toEqual([true]);
+
+  session = await missUntilAsked(client, nativeCore);
+  await page.goto(`/review?sessionId=${session.id}`);
+  await question.getByRole('textbox', { name: 'Something else', exact: true }).fill('proposal');
+  await page.keyboard.press('Enter');
+  await expect(over).toBeVisible();
+  expect(mixed(nativeCore.profile).at(-1)?.text).toBe('proposal');
+
+  session = await missUntilAsked(client, nativeCore);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/review?sessionId=${session.id}`);
+  // On a phone nothing but a button can send what was typed.
+  const other = question.getByRole('textbox', { name: 'Something else', exact: true });
+  await other.fill('proposal');
+  expect((await question.getByRole('button', { name: 'Save', exact: true }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await other.fill('');
+  await question.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(over).toBeVisible();
+  expect(mixed(nativeCore.profile)).toHaveLength(2);
+});
+
+test('Review says whether the learner ended it or the words were just seen @review', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await installPackage(page);
+  await saveCard(client, 'harbour');
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Start Review', exact: true }).click();
+  await expect(page.getByTestId('review-cue')).toBeVisible();
+  await page.getByRole('button', { name: 'End Review', exact: true }).click();
+  await expect(page.getByText('You ended Review.', { exact: true })).toBeVisible();
+
+  await client.meet(client.prepareMeeting({ packageId: english, at: 'reader', source: { id: 'page', revision: '1' }, began: Date.now() - 1000,
+    shownMs: 900, played: null, acts: [{ open: { ms: 100, entry: 0 } }],
+    things: [{ place: [0, 7], candidates: [{ item: 'wordnet:harbour', seen: [], link: null }], soundShown: false, meaningShown: false }] }, randomUUID()));
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Start Review', exact: true }).click();
+  await expect(page.getByText('These words were just seen and come later.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('the chance and its reason stand behind Inspect, and never beside the state @inspector @knowledge', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await installPackage(page);
+  const known = await client.lookUp(named(english, 'wordnet:anywhere'));
+  await client.tap(client.prepareTap(named(english, 'wordnet:anywhere'), mainLink(known, `${english}:meaning`), 'known', [{ ch: 'text', v: 'anywhere' }]));
+  const document = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
+  const panel = page.getByTestId('inspector-panel');
+  const [chance, state] = [panel.getByTestId('link-reason'), panel.getByTestId('knowledge-state')];
+  const claim = panel.getByRole('button', { name: 'Known', exact: true });
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/reader?id=${document.source.id}`);
+    await page.getByRole('document', { name: 'Document text' }).getByRole('button', { name: /^anywhere: / }).first().click();
+    await expect(state).toBeVisible();
+    await panel.getByRole('button', { name: 'Inspect', exact: true }).click();
+    await expect(claim).toBeVisible();
+    await expect(chance).toHaveCount(0);
+
+    await panel.getByRole('button', { name: 'Your chance', exact: true }).click();
+    await expect(chance).toHaveText(/you said so today$/);
+    await expect(chance).not.toHaveText(/%/);
+    await expect(state).toHaveCount(0);
+    await expect(claim).toHaveCount(0);
+
+    await panel.getByRole('button', { name: 'Back to entry', exact: true }).click();
+    await expect(state).toBeVisible();
+    await expect(chance).toHaveCount(0);
+  }
+});
+
+test('Progress shows how learning changes, or says that there is too little data @knowledge', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await nativeCore.invoke('seed_review_history', {});
+  await installPackage(page);
+  const open = async () => {
+    await page.goto('/knowledge?view=progress');
+    await page.getByRole('combobox', { name: /^Knowledge language: / }).click();
+    await page.getByRole('option', { name: 'All languages', exact: true }).click();
+  };
+  await open();
+  const learning = page.getByTestId('learning-change');
+  await expect(learning.getByText('There are too few answers yet to show how this changes.', { exact: true })).toBeVisible();
+  await expect(learning.getByTestId('learning-trend')).toHaveCount(0);
+
+  await learnForMonths(client, nativeCore, ['harbour', 'lantern', 'anchor', 'bridge', 'candle', 'meadow', 'thunder', 'whisper',
+    'pillow', 'garden', 'copper', 'shadow', 'ribbon', 'orchard', 'kettle', 'compass', 'feather', 'blanket', 'ladder', 'window']);
+  await open();
+  await expect(learning.getByTestId('learning-trend')).toBeVisible({ timeout: 60_000 });
+  // The totals above it are about the same answers: 24 from before and 60 for each of 20 words.
+  await expect(page.getByTestId('progress-totals').getByLabel(/^1,?224 answers$/)).toBeVisible();
+  await expect(learning.getByText(/^A week after a right answer you still know .* That is more than in /)).toBeVisible();
+});
+
+test('Home names the next step as Plan does @home @plan', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await installPackage(page);
+  await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
+  const next = page.getByTestId('learning-next-action');
+  for (const screen of ['/plan', '/']) {
+    await page.goto(screen);
+    await expect(next.getByText('Continue reading', { exact: true })).toBeVisible();
+  }
+  await next.getByRole('button', { name: 'Open activity', exact: true }).click();
+  await expect(page.getByRole('document', { name: 'Document text' })).toBeVisible();
+  // Where Review is the next step, it starts by itself, once.
+  await saveCard(client, 'harbour');
+  await page.goto('/review?activity=start');
+  await expect(page.getByTestId('review-cue')).toBeVisible();
+  await expect(page).toHaveURL(/sessionId=/);
+  expect(await client.reviewSessions()).toHaveLength(1);
+});

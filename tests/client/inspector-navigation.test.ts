@@ -150,6 +150,10 @@ test('Inspector graph navigation keeps source identity separate from active targ
                 <button onClick={onBack}>Back to entry</button></section>;
           `,
         }));
+        builder.onResolve({ filter: /^\.\.\/learner$/ }, () => ({ path: 'learner', namespace: 'learner' }));
+        builder.onLoad({ filter: /.*/, namespace: 'learner' }, () => ({ contents: `
+          export const useLearnerRead = () => ({ value: null, gettingReady: true, problem: null, retry() {} });
+          export const chanceLine = () => '';` }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|expo-router|@mlearn\/ui\/.*)$/ }, args =>
           ({ path: args.path, namespace: 'presentation' }));
         builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({

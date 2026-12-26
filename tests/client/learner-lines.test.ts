@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { LearningLine, LinkChance } from '@mlearn/contracts';
+import { chanceLine } from '../../apps/client/src/features/learner/chance';
+import { learningChange, learningLines } from '../../apps/client/src/features/learner/learning';
+
+const DAY = 86_400_000;
+const now = Date.UTC(2026, 11, 26);
+const chance = (change: Partial<LinkChance>): LinkChance => ({ link: 'x:word/sense>end', manages: 0.9, between: [0.8, 0.95], basis: 'answers',
+    answers: 60, misses: 25, last: { at: now - 3 * DAY, right: true, said: false }, through: [], ...change });
+const said = (change: Partial<LinkChance>) => chanceLine(chance(change), now);
+
+test('the reason is what carries the chance: the last answer, and the misses only where they explain a low one', () => {
+    assert.equal(said({}), 'You’d know it about 9 in 10 times: you had it right 3 days ago');
+    assert.match(said({ last: { at: now - 5, right: false, said: false } }), /9 in 10 times: mostly right, but missed today$/);
+    assert.match(said({ manages: 0.2, last: { at: now - DAY, right: false, said: false } }), /2 in 10 times: you missed it yesterday$/);
+    assert.match(said({ manages: 0.3, last: { at: now - 200 * DAY, right: true, said: false } }), /3 in 10 times: you had it right 6 months ago$/);
+    assert.match(said({ manages: 0.3, answers: 4, misses: 3 }), /3 in 10 times: 3 of 4 missed$/);
+    assert.match(said({ last: undefined }), /60 answers$/);
+    // The learner’s own word is no answer, however the chance counts it.
+    assert.match(said({ manages: 0.98, answers: 1, misses: 0, last: { at: now, right: true, said: true } }), /nearly always: you said so today$/);
+});
+test('the line never claims more than is known', () => {
+    assert.match(said({ basis: 'usual', answers: 0, misses: 0, last: undefined }), /not asked yet/);
+    assert.doesNotMatch(said({ between: [0.01, 0.99] }), /in 10/);
+});
+test('what a word could be worked out from stands apart from the chance', () => {
+    const helped = chanceLine(chance({}), now, ['walk']);
+    assert.ok(helped.startsWith(said({})) && helped.endsWith('worked out from walk'));
+});
+
+const line = (value: number, error: number, before: LearningLine['before'], tooLittle = false): LearningLine =>
+    ({ about: 'holds', packageId: null, label: null, now: { value, error }, before, tooLittle });
+
+test('a change is only named when it is larger than the doubt', () => {
+    // What is older than a year says nothing about how it is going.
+    const before = [{ at: now - 900 * DAY, value: 3, error: 0.1 }, { at: now - 200 * DAY, value: 0, error: 0.2 }];
+    const [sure, unsure] = [learningChange(line(1, 0.2, before), now), learningChange(line(0.3, 0.2, before), now)];
+    assert.match(sure.line, /7 in 10.*more than in June 2026/);
+    assert.match(unsure.line, /No clear change/);
+    assert.deepEqual(sure.points.map(point => [point.at, Math.round(point.value * 100)]), [[now - 200 * DAY, 50], [now, 73]]);
+    assert.ok(sure.points.every(point => point.low < point.value && point.value < point.high));
+});
+test('only what has enough data is shown: the average first, then the surest kind of question', () => {
+    const kind = (label: string | null, packageId: string | null, error: number, tooLittle = false): LearningLine =>
+        ({ ...line(0, error, [], tooLittle), label, packageId });
+    const report = { pause: null, lines: [kind('Speaking', 'x', 0.7, true), kind('Listening', 'x', 0.4), kind('Meaning', 'x', 0.2),
+        kind('Meaning', 'y', 0.1), kind(null, null, 0.5), { ...kind('Meaning', 'x', 0.1), about: 'known_before' as const }] };
+    const shown = (packageId: string | null) => learningLines(report, packageId).map(item => [item.packageId, item.label]);
+    assert.deepEqual(shown('x'), [[null, null], ['x', 'Meaning'], ['x', 'Listening']]);
+    assert.deepEqual(shown(null).at(1), ['y', 'Meaning']);
+    assert.deepEqual(learningLines({ pause: null, lines: [kind('Speaking', 'x', 0.7, true)] }, null), []);
+});
