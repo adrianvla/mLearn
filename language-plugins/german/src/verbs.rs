@@ -5,7 +5,7 @@ use crate::{
     choose::{governs, holds_article},
     clauses::{COORDINATORS, Clause, finite_verb, text_of},
     expressions::preposition_in,
-    lexicon::{Entry, Lexicon, Line, fold},
+    lexicon::{Entry, Lexicon, Line, fold, work},
     links,
     read::{Extra, Word, places_of},
 };
@@ -350,7 +350,7 @@ fn asks_for(entry: &Entry, case: &str) -> bool {
 
 /// The cases that the noun or pronoun at `place` can have as an object or subject. None: it is neither, or
 /// it belongs to a preposition.
-fn object_cases(words: &[Word], clause: &Clause, place: usize) -> u8 {
+pub fn object_cases(words: &[Word], clause: &Clause, place: usize) -> u8 {
     let word = &words[clause.words[place]];
     let names = |r: &&Reading| r.is(Class::Noun) || r.is(Class::Pronoun);
     let case = |word: &Word, pass: &dyn Fn(&&Reading) -> bool| {
@@ -388,15 +388,38 @@ fn accusative_object(words: &[Word], clause: &Clause) -> bool {
     several > 1 && objects > 0
 }
 
-/// Whether the clause has a preposition that the verb asks for.
-fn asked_preposition(words: &[Word], clause: &Clause, entry: &Entry) -> bool {
-    let mut wanted = entry.asks.iter().filter_map(|a| a.preposition.as_deref());
-    wanted.any(|wanted| {
-        clause.words.iter().any(|&at| {
-            let text = text_of(&words[at]);
-            text == wanted || preposition_in(text) == Some(wanted)
-        })
-    })
+/// What a verb asks of its clause, looked for once however many verbs there are.
+#[derive(Default)]
+struct Around {
+    object: Option<bool>,
+    prepositions: Option<Vec<String>>,
+}
+
+impl Around {
+    fn object(&mut self, words: &[Word], clause: &Clause) -> bool {
+        *self
+            .object
+            .get_or_insert_with(|| accusative_object(words, clause))
+    }
+
+    /// Whether the clause has a preposition that the verb asks for.
+    fn asked(&mut self, words: &[Word], clause: &Clause, entry: &Entry) -> bool {
+        let there = self.prepositions.get_or_insert_with(|| {
+            let mut there: Vec<String> = Vec::new();
+            for &at in &clause.words {
+                let text = text_of(&words[at]);
+                let alone = words[at].has(Class::Preposition).then_some(text);
+                for found in [alone, preposition_in(text)].into_iter().flatten() {
+                    if !there.iter().any(|known| known == found) {
+                        there.push(found.to_owned());
+                    }
+                }
+            }
+            there
+        });
+        let mut wanted = entry.asks.iter().filter_map(|a| a.preposition.as_deref());
+        wanted.any(|wanted| there.iter().any(|known| known == wanted))
+    }
 }
 
 /// Of a separable verb and its inseparable twin, drops the one that does not go with what the clause
@@ -407,6 +430,7 @@ fn twins(
     words: &mut [Word],
     clause: &Clause,
     at: usize,
+    around: &mut Around,
     lexicon: &Lexicon<'_>,
 ) -> Result<(), String> {
     let [one, other] = &words[at].readings[..] else {
@@ -417,9 +441,10 @@ fn twins(
     if one.line.lemma() != other.line.lemma() || !twins {
         return Ok(());
     }
+    lexicon.work(work::TWINS)?;
     let entries = [known(lexicon, one)?, known(lexicon, other)?];
     let object = entries.each_ref().map(|entry| asks_for(entry, "acc"));
-    let wrong = if accusative_object(words, clause) {
+    let wrong = if around.object(words, clause) {
         // *das Problem umgehen*: a verb with *sein* has no object.
         let moves = entries.each_ref().map(|entry| entry.auxiliary == ["sein"]);
         (0..2).find(|&n| {
@@ -428,7 +453,7 @@ fn twins(
     } else {
         let asked = entries
             .each_ref()
-            .map(|entry| asked_preposition(words, clause, entry));
+            .map(|entry| around.asked(words, clause, entry));
         (0..2).find(|&n| asked[1 - n] && !asked[n] && !object[1 - n])
     };
     if let Some(wrong) = wrong {
@@ -541,7 +566,8 @@ fn beside(
     let mut fits: Vec<String> = Vec::new();
     let mut asked: Vec<String> = Vec::new();
     let dative = dative_object(words, clause);
-    let accusative = accusative_object(words, clause);
+    let mut around = Around::default();
+    let accusative = around.object(words, clause);
     // How well each verb goes with what the clause has, and how usual the whole verb is.
     let mut ranks: Vec<(String, u8, u32)> = Vec::new();
     for reading in words[done].readings.iter().filter(|r| participle(r)) {
@@ -550,7 +576,7 @@ fn beside(
         let known = !entry.auxiliary.is_empty();
         if entry.auxiliary.iter().any(|a| a == with) || !known && with == "haben" {
             fits.push(id.clone());
-            let rank = if asked_preposition(words, clause, &entry) {
+            let rank = if around.asked(words, clause, &entry) {
                 3
             } else if dative && asks_for(&entry, "dat") {
                 2
@@ -640,11 +666,12 @@ pub fn rules(
                 out.push(rule("zu-infinitive", words, &[zu, then])?);
             }
         }
+        let mut around = Around::default();
         for &at in &clause.words {
             if words[at].zu() {
                 out.push(rule("zu-infinitive", words, &[at])?);
             }
-            twins(words, clause, at, lexicon)?;
+            twins(words, clause, at, &mut around, lexicon)?;
         }
     }
     let mut je: Option<usize> = None;

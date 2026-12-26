@@ -17,8 +17,12 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const NAME: &str = "de";
 pub const TEXT: &str = shared::TEXT;
 pub const SOUND: &str = shared::SOUND;
-pub const ATTRIBUTION: &str =
-    "Wiktionary (English and German editions, kaikki.org extracts), CC BY-SA 4.0. Rules: mLearn.";
+const WIKTIONARY: &str =
+    "Wiktionary (English and German editions, kaikki.org extracts), CC BY-SA 4.0";
+/// What the whole dictionary is made from, as `LICENSES.md` says.
+const SOURCES: &str = "Wiktionary (English and German editions, kaikki.org extracts); \
+    FrequencyWords by Hermit Dave (OpenSubtitles 2018); UD German GSD; all CC BY-SA 4.0. \
+    Rules and some meanings: mLearn";
 const RULES_ATTRIBUTION: &str = "Grammar rules written for mLearn";
 /// An item names this many meanings at most; the rest come in its senses.
 const MAX_SENSES: usize = 24;
@@ -317,7 +321,7 @@ pub fn describe() -> Result<Description, String> {
     Ok(Description {
         language: "de".into(),
         label: "German".into(),
-        attribution: ATTRIBUTION.into(),
+        attribution: SOURCES.into(),
         channels: vec![
             channel(TEXT, "Text", Unit::Text),
             channel(SOUND, "Sound", Unit::Time),
@@ -376,6 +380,26 @@ fn region_label(code: &str) -> String {
         "IT" | "IT-BZ" => "South Tyrol".into(),
         other => other.into(),
     }
+}
+
+/// Who the meanings of an item come from. The rest of a word, such as its gender, is from Wiktionary.
+fn attribution(senses: &[Sense]) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for sense in senses.iter().filter(|sense| !sense.glosses.is_empty()) {
+        let name = match sense.source.as_str() {
+            "en" => "English Wiktionary",
+            "de" => "German Wiktionary",
+            "hand" => "mLearn",
+            _ => continue,
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    if names.is_empty() {
+        return WIKTIONARY.into();
+    }
+    format!("Meanings: {}. Word: {WIKTIONARY}", names.join(", "))
 }
 
 fn class_label(class: &str) -> String {
@@ -649,21 +673,21 @@ fn word_links(id: &str, entry: &Entry, lemma: &str, hints: &[String]) -> Result<
         facts.push(fact(
             "Variant of",
             vec![format!("{}{kind}", lemma_of(of))],
-            ATTRIBUTION,
+            WIKTIONARY,
         ));
     }
     if !entry.region.is_empty() {
         facts.push(fact(
             "Used in",
             entry.region.iter().map(|r| region_label(r)).collect(),
-            ATTRIBUTION,
+            WIKTIONARY,
         ));
     }
     if let Some(resembles) = &entry.resembles {
         facts.push(fact(
             "Not the English word",
             vec![format!("{} ({})", resembles.word, resembles.means)],
-            ATTRIBUTION,
+            WIKTIONARY,
         ));
     }
     let prefix = format!("seen/{id}/");
@@ -678,13 +702,13 @@ fn word_links(id: &str, entry: &Entry, lemma: &str, hints: &[String]) -> Result<
     }
     if entry.incomplete {
         let missing = vec!["Some of it cannot be read".into()];
-        facts.push(fact("Dictionary entry", missing, ATTRIBUTION));
+        facts.push(fact("Dictionary entry", missing, WIKTIONARY));
     }
     if senses.is_empty() && !entry.incomplete {
         facts.push(fact(
             "Meaning",
             vec!["Not in the dictionaries".into()],
-            ATTRIBUTION,
+            WIKTIONARY,
         ));
     }
     facts.truncate(mlearn_core::package::MAX_FACTS);
@@ -752,7 +776,7 @@ fn word_item(
         senses: built.senses,
         presentation: None,
         facts: built.facts,
-        attribution: ATTRIBUTION.into(),
+        attribution: attribution(&entry.senses),
     })
 }
 
@@ -886,7 +910,7 @@ fn expression_item(
         vec![fact(
             "Meaning",
             vec!["Not in the dictionaries".into()],
-            ATTRIBUTION,
+            WIKTIONARY,
         )]
     } else {
         Vec::new()
@@ -905,7 +929,7 @@ fn expression_item(
         senses,
         presentation: None,
         facts,
-        attribution: ATTRIBUTION.into(),
+        attribution: attribution(&expression.senses),
     })
 }
 
@@ -935,7 +959,7 @@ fn english_item(item: &Dot, word: &str, means: &str) -> Result<Item, String> {
         senses: Vec::new(),
         presentation: None,
         facts: Vec::new(),
-        attribution: ATTRIBUTION.into(),
+        attribution: WIKTIONARY.into(),
     })
 }
 
@@ -1077,13 +1101,14 @@ fn around(item: &Dot, after: Option<&str>, lexicon: &Lexicon<'_>) -> Result<Link
         } else {
             "meaning"
         };
-        let to = match main_of(&other_item, ability) {
-            Some(to) => Some(to.clone()),
-            None => other_item.links.first().map(|link| LinkEnd {
-                link: link.link.clone(),
+        let to = main_of(&other_item, ability).cloned().or_else(|| {
+            let mut links = other_item.links.iter();
+            let meant = links.find(|link| link.ends.iter().any(|(end, _)| *end == sense))?;
+            Some(LinkEnd {
+                link: meant.link.clone(),
                 end: sense.clone(),
-            }),
-        };
+            })
+        });
         if let (Some(from), Some(to)) = (main_of(&center, ability), to) {
             bridges.push(Bridge {
                 kind: (*kind).into(),

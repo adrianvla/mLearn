@@ -883,9 +883,12 @@ fn a_verb_is_connected_with_its_preposition_each_time() {
         )
     });
     assert_eq!(there, twice);
-    let text = "Ich warte darauf.";
-    let places = vec![place(text, "warte", 0), place(text, "darauf", 0)];
-    assert!(rules(&read(text)).contains(&(name, places)));
+    // *darauf* stands for a thing, never for a person.
+    assert!(expressions("Ich warte darauf.").is_empty());
+    assert_eq!(
+        expressions("Ich freue mich darauf."),
+        ["sich auf etwas freuen"]
+    );
 }
 
 #[test]
@@ -1206,6 +1209,133 @@ fn an_expression_of_small_words_needs_them_in_their_order() {
     }
 }
 
+/// The names of the expressions in a text.
+fn expressions(text: &str) -> Vec<String> {
+    let found = read(text);
+    let named = rules(&found).into_iter();
+    named
+        .filter_map(|(name, _)| name.strip_prefix("de:expression/"))
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn an_expression_is_named_only_where_its_words_belong_together() {
+    for (text, expected) in [
+        // The open place needs a person, and the verb is the main one.
+        ("Du kannst mich mal!", &["jemanden mal können"][..]),
+        ("Kannst du mir mal helfen?", &[]),
+        ("Kannst du mal kommen?", &[]),
+        ("Kannst du den Baum mal sehen?", &[]),
+        // An adjective belongs to its noun, and a greeting has no article.
+        ("Na, altes Haus!", &["altes Haus"]),
+        ("Mein altes Haus ist gut.", &[]),
+        ("Das Haus ist alt.", &[]),
+        ("Der alte Mann sieht das Haus.", &[]),
+        // The reflexive pronoun is that of the subject.
+        ("Er lässt sich gehen.", &["sich gehen lassen"]),
+        ("Lass dich nicht gehen.", &["sich gehen lassen"]),
+        ("Lass uns gehen.", &[]),
+        ("Er kommt zu sich.", &["zu sich kommen"]),
+        ("Ich komme zu dir.", &[]),
+        // The noun is an object by itself.
+        ("Du hast recht.", &["Recht haben"]),
+        ("Er hat Recht.", &["Recht haben"]),
+        ("Er hat ein Recht.", &[]),
+        ("Sie trifft auf eine Entscheidung.", &[]),
+        (
+            "Sie trifft eine gute Entscheidung.",
+            &["eine Entscheidung treffen"],
+        ),
+        // A wish, and two things that are only two things.
+        ("Ich hätte gern den Tisch.", &[]),
+        ("Ich sehe Tische und Bäume.", &[]),
+    ] {
+        assert_eq!(expressions(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn der_before_a_number_in_a_relative_clause_is_a_pronoun() {
+    for text in [
+        "Der Mann, der drei Tische hat, kommt.",
+        "Der Mann, der 3 Tische hat, kommt.",
+    ] {
+        let found = read(text);
+        let der = place(text, "der ", 0);
+        let der = (der.0, der.1 - 1);
+        assert_eq!(words_at(&found, &[der]), ["de:word/der/pronoun/rel"]);
+        assert!(
+            rules(&found)
+                .iter()
+                .all(|(name, _)| *name != "de:rule/genitive"),
+            "{text}"
+        );
+    }
+    let text = "Die Hand der drei Lehrer ist gut.";
+    assert_eq!(word(text, "der"), ["de:word/der/article"]);
+}
+
+#[test]
+fn a_bridge_leads_only_to_a_meaning_that_is_there() {
+    let mut fixture = Fixture::load();
+    let entry = json!({"lemma": "See", "class": "noun", "gender": ["die"], "ipa": ["zeː"]});
+    let key = "entry/See/noun/die";
+    fixture
+        .values
+        .insert(key.into(), entry.to_string().into_bytes());
+    let request = json!({"of": "around", "item": "de:word/See/noun/der", "after": null});
+    let page = links(&fixture, request);
+    assert!(page.bridges.is_empty(), "{:?}", page.bridges);
+}
+
+#[test]
+fn damaged_data_is_an_error_of_its_own() {
+    let read = |fixture: &Fixture, text: &str| {
+        let request = json!({"content": [{"ch": "text", "v": text}]});
+        call(fixture, "read", request)
+    };
+    for (key, value) in [
+        ("form/haus", &b"\xff\xfe"[..]),
+        ("form/haus", b"no line"),
+        ("joins/geben", b"\xff\xfe"),
+        ("expression/geben", b"[{\"name\":"),
+    ] {
+        let mut fixture = Fixture::load();
+        fixture.values.insert(key.into(), value.to_vec());
+        let refused = read(&fixture, "Es gibt das Haus auf.").unwrap_err();
+        assert_eq!(refused, "The dictionary is damaged", "{key}");
+    }
+    let mut fixture = Fixture::load();
+    let list = b"[{\"name\":".to_vec();
+    fixture.values.insert("expression/geben".into(), list);
+    let request = json!({"of": "items", "items": ["de:expression/es gibt"], "seen": []});
+    let refused = call(&fixture, "links", request).unwrap_err();
+    assert_eq!(refused, "The dictionary is damaged");
+}
+
+#[test]
+fn a_meaning_is_credited_to_who_wrote_it() {
+    let mut fixture = Fixture::load();
+    let mut credit = |source: &str| {
+        let entry = json!({"lemma": "Tisch", "class": "noun", "gender": ["der"],
+            "senses": [{"glosses": ["table"], "source": source}]});
+        let key = "entry/Tisch/noun/der";
+        fixture
+            .values
+            .insert(key.into(), entry.to_string().into_bytes());
+        let request = json!({"of": "items", "items": ["de:word/Tisch/noun/der"], "seen": []});
+        links(&fixture, request).items[0].attribution.clone()
+    };
+    assert!(credit("hand").starts_with("Meanings: mLearn."));
+    assert!(credit("en").starts_with("Meanings: English Wiktionary."));
+    assert!(credit("de").starts_with("Meanings: German Wiktionary."));
+    let all = language().attribution;
+    for source in ["Wiktionary", "FrequencyWords", "UD German GSD"] {
+        assert!(all.contains(source), "{source}");
+    }
+}
+
 #[test]
 fn ss_for_sharp_s_reaches_every_word_of_the_form() {
     let text = "Ich weiss, daß er kommt.";
@@ -1304,6 +1434,36 @@ fn bad_input_is_refused_cleanly() {
     )
     .unwrap();
     assert_eq!(empty, json!({"found": [[]]}));
+}
+
+#[test]
+fn prose_up_to_the_limit_passes_and_a_longer_text_is_refused() {
+    let sentence = "Er sieht den alten Mann und geht nach Hause. ";
+    let limit = crate::read::MAX_BYTES;
+    let text = sentence.repeat(limit / sentence.len() + 1);
+    let read = |text: &str| {
+        let request = json!({"content": [{"ch": "text", "v": text}]});
+        call(&Fixture::load(), "read", request)
+    };
+    assert!(read(&text[..limit]).is_ok());
+    assert_eq!(read(&text[..=limit]).unwrap_err(), "Too much text at once");
+}
+
+/// A clause full of twins once went through itself for each of them.
+#[test]
+fn twins_cost_no_more_in_a_long_clause() {
+    let fixture = Fixture::load();
+    let work = |count: usize| {
+        let source: &dyn Source = &fixture;
+        let lexicon = crate::lexicon::Lexicon::new(source);
+        let text = vec!["umgehen"; count].join(" ");
+        let request = json!({"content": [{"ch": "text", "v": text}]});
+        crate::read::read(&serde_json::from_value(request).unwrap(), &lexicon).unwrap();
+        lexicon.worked()
+    };
+    let (short, long) = (work(100), work(200));
+    assert!(long - short >= 100 * crate::lexicon::work::TWINS);
+    assert!(long < 3 * short, "{short} and {long}");
 }
 
 /// Every participle after *ist* needs its entry, the most expensive step of all.

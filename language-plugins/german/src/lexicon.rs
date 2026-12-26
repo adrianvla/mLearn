@@ -1,6 +1,8 @@
 //! Every read of the dictionary goes through [`Lexicon`]: each key once per call, within a budget.
 use crate::{
     analyses::{self, Class, Form},
+    choose::holds_article,
+    expressions::open_case,
     links,
 };
 use miniz_oxide::inflate::decompress_slice_iter_to_slice;
@@ -32,6 +34,8 @@ pub mod work {
     pub const GLUED: usize = 60;
     /// A form that a word of the text can be.
     pub const FORM: usize = 2;
+    /// A word that a word of the text can be, beside the first two.
+    pub const DOUBT: usize = 15;
     // For each block of bytes.
     pub const FIND: usize = 33;
     pub const LINES: usize = 45;
@@ -39,6 +43,10 @@ pub mod work {
     pub const JOINS: usize = 17;
     /// For 64 comparisons of an expression with a word.
     pub const MATCH: usize = 58;
+    /// For 16 words that an expression with all its words is looked for in.
+    pub const CANDIDATE: usize = 12;
+    /// A verb with a prefix and its twin.
+    pub const TWINS: usize = 12;
 }
 
 /// Something of this length in blocks of 256, at least one.
@@ -46,6 +54,8 @@ pub fn blocks(length: usize) -> usize {
     1 + length / 256
 }
 pub const TOO_MUCH: &str = "Too much text at once";
+/// Never hidden as a word or an expression that is not there.
+pub const DAMAGED: &str = "The dictionary is damaged";
 /// The longest value the host hands over, and more than any entry has once it is unpacked.
 const MAX_UNPACKED: usize = 64 * 1024;
 const SCHEMA: &str = "org.mlearn.german.lexicon";
@@ -292,11 +302,52 @@ const GAPS: [&str; 14] = [
     "irgendwie",
 ];
 
-/// No article is longer either.
-const LONGEST_GAP: usize = "irgendwie".len();
-
 pub fn is_article(folded: &str) -> bool {
     ARTICLES.contains(&folded)
+}
+
+/// One word of an expression, or a place that the text fills. All texts are folded.
+#[derive(Debug)]
+pub enum Piece {
+    Word {
+        text: String,
+        lemma: String,
+        class: Class,
+        /// An adjective or a number, which has endings.
+        inflects: bool,
+    },
+    /// The article of a noun: *die Klappe*, *eine Entscheidung*.
+    Article { definite: bool },
+    /// *sich*, which stands for every reflexive pronoun.
+    Reflexive,
+    /// *seinen*, which stands for *meinen* and the others too.
+    Possessive,
+    /// *jemanden*, *etwas*.
+    Open { case: u8, person: bool },
+    /// *…*: any words.
+    Words,
+}
+
+impl Piece {
+    pub fn noun(&self) -> bool {
+        matches!(
+            self,
+            Self::Word {
+                class: Class::Noun,
+                ..
+            }
+        )
+    }
+
+    /// Also with its article in it: *im*.
+    pub fn preposition(&self) -> bool {
+        matches!(self, Self::Word { text, class, .. }
+            if *class == Class::Preposition || holds_article(text))
+    }
+
+    pub fn plural(&self) -> bool {
+        self.noun() && matches!(self, Self::Word { text, lemma, .. } if text != lemma)
+    }
 }
 
 /// What a text must have for an expression, without its meanings: a text is compared with many
@@ -304,11 +355,53 @@ pub fn is_article(folded: &str) -> bool {
 #[derive(Debug)]
 pub struct Pattern {
     pub name: String,
-    /// The folded words that must stand in the clause; *sich* stands for every reflexive pronoun.
-    pub wanted: Vec<String>,
-    pub article: bool,
-    /// Something may stand between the words.
-    pub gap: bool,
+    pub pieces: Vec<Piece>,
+    /// It is said to someone, and otherwise the words mean what they say: *altes Haus*.
+    pub greeting: bool,
+}
+
+impl Pattern {
+    /// Whether it has at least two words that a text can show.
+    pub fn several(&self) -> bool {
+        let shown = |piece: &&Piece| matches!(piece, Piece::Word { .. } | Piece::Reflexive);
+        self.pieces.iter().filter(shown).count() > 1
+    }
+
+    /// Its last verb: the place, the form it has, and the basic form.
+    pub fn verb(&self) -> Option<(usize, &str, &str)> {
+        let mut all = self.pieces.iter().enumerate().rev();
+        all.find_map(|(at, piece)| match piece {
+            Piece::Word {
+                text,
+                lemma,
+                class: Class::Verb,
+                ..
+            } => Some((at, text.as_str(), lemma.as_str())),
+            _ => None,
+        })
+    }
+
+    /// The pieces without the verb at `verb`, cut into phrases that stay whole in a sentence.
+    pub fn phrases(&self, verb: usize) -> Vec<&[Piece]> {
+        let mut out = Vec::new();
+        for side in [&self.pieces[..verb], &self.pieces[verb + 1..]] {
+            let mut start = 0;
+            for at in 1..=side.len() {
+                let whole = matches!(side[at - 1], Piece::Reflexive | Piece::Open { .. });
+                let cut = side.get(at).is_none_or(|piece| {
+                    whole
+                        || piece.preposition()
+                        || !side[at - 1].preposition()
+                            && !matches!(piece, Piece::Word { .. } | Piece::Words)
+                });
+                if cut {
+                    out.push(&side[start..at]);
+                    start = at;
+                }
+            }
+        }
+        out
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -316,50 +409,94 @@ struct PatternPiece<S> {
     text: Option<S>,
     lemma: Option<S>,
     gap: Option<S>,
+    id: Option<S>,
 }
 
 #[derive(Deserialize)]
 struct PatternRow<S> {
     name: S,
     words: Vec<PatternPiece<S>>,
+    #[serde(skip)]
+    greeting: bool,
+}
+
+impl<S: AsRef<str>> PatternPiece<S> {
+    /// `noun`: a noun follows, so an article belongs to it.
+    fn piece(&self, noun: bool) -> Piece {
+        let text = fold(self.text.as_ref().map_or("", AsRef::as_ref));
+        let person = text.starts_with("jemand") || text.starts_with("jmd");
+        match self.gap.as_ref().map(AsRef::as_ref) {
+            Some("reflexive") => return Piece::Reflexive,
+            Some("possessive") => return Piece::Possessive,
+            Some("words") => return Piece::Words,
+            Some(gap) => {
+                let case = open_case(gap);
+                return Piece::Open { case, person };
+            }
+            None => {}
+        }
+        if noun && is_article(&text) {
+            let definite = text.starts_with('d');
+            return Piece::Article { definite };
+        }
+        if GAPS.contains(&text.as_str()) {
+            let case = open_case("");
+            return if text == "..." || text == "…" {
+                Piece::Words
+            } else {
+                Piece::Open { case, person }
+            };
+        }
+        let id = self.id.as_ref().map_or("", AsRef::as_ref);
+        let class = id.split('/').nth(1).unwrap_or_default();
+        let lemma = self.lemma.as_ref().map(|lemma| fold(lemma.as_ref()));
+        Piece::Word {
+            lemma: lemma.unwrap_or_else(|| text.clone()),
+            text,
+            class: analyses::class_of(class),
+            inflects: class == "adjective" || class.starts_with("num"),
+        }
+    }
+
+    fn has_class(&self, classes: &[&str]) -> bool {
+        let id = self.id.as_ref().map_or("", AsRef::as_ref);
+        id.split('/')
+            .nth(1)
+            .is_some_and(|class| classes.contains(&class))
+    }
 }
 
 impl<S: AsRef<str>> PatternRow<S> {
     fn pattern(self) -> Pattern {
-        let mut wanted = Vec::with_capacity(self.words.len());
-        let mut article = false;
-        let mut gap = false;
-        for piece in &self.words {
-            let text = piece.text.as_ref().map_or("", AsRef::as_ref);
-            match piece.gap.as_ref().map(AsRef::as_ref) {
-                Some("reflexive") => wanted.push("sich".to_owned()),
-                Some(_) => gap = true,
-                None => {
-                    let short = (text.len() <= LONGEST_GAP).then(|| fold(text));
-                    let short = short.as_deref().unwrap_or_default();
-                    if is_article(short) {
-                        article = true;
-                    } else if GAPS.contains(&short) {
-                        gap = true;
-                    } else {
-                        wanted.push(fold(piece.lemma.as_ref().map_or(text, AsRef::as_ref)));
-                    }
-                }
-            }
-        }
+        let noun_after = |at: usize| {
+            let mut later = self.words[at + 1..].iter();
+            later
+                .find(|piece| !piece.has_class(&["adjective", "numeral"]))
+                .is_some_and(|piece| piece.has_class(&["noun"]))
+        };
+        let pieces = self.words.iter().enumerate();
         Pattern {
             name: self.name.as_ref().to_owned(),
-            wanted,
-            article,
-            gap,
+            pieces: pieces
+                .map(|(at, piece)| piece.piece(noun_after(at)))
+                .collect(),
+            greeting: self.greeting,
         }
     }
 }
 
+const GREETING: &str = "greeting";
+
 #[inline(never)]
-fn any_rows(text: &str) -> Rc<[Pattern]> {
-    let rows: Vec<PatternRow<String>> = serde_json::from_str(text).unwrap_or_default();
-    rows.into_iter().map(PatternRow::pattern).collect()
+fn any_rows(text: &str) -> Result<Rc<[Pattern]>, String> {
+    let rows: Vec<PatternRow<String>> = serde_json::from_str(text).map_err(|_| DAMAGED)?;
+    let meanings: Vec<Expression> = serde_json::from_str(text).map_err(|_| DAMAGED)?;
+    let rows = rows.into_iter().zip(meanings).map(|(row, meant)| {
+        let mut glosses = meant.senses.iter().flat_map(|sense| &sense.glosses);
+        let greeting = glosses.any(|gloss| gloss.contains(GREETING));
+        PatternRow { greeting, ..row }.pattern()
+    });
+    Ok(rows.collect())
 }
 
 /// The next text in quotation marks from `from` on, and where it ends.
@@ -382,7 +519,7 @@ fn quoted(text: &str, from: usize) -> Option<(&str, usize)> {
 /// This costs the guest a third of what a reader for any JSON does. `None`: written in another way.
 #[inline(never)]
 fn plain_rows(text: &str) -> Option<Vec<PatternRow<&str>>> {
-    if !text.starts_with("[{\"") || text.contains('\\') {
+    if !text.starts_with("[{\"") || !text.ends_with("}]") || text.contains('\\') {
         return None;
     }
     let mut rows: Vec<PatternRow<&str>> = Vec::new();
@@ -403,6 +540,7 @@ fn plain_rows(text: &str) -> Option<Vec<PatternRow<&str>>> {
                 "text" => piece.text = Some(found),
                 "lemma" => piece.lemma = Some(found),
                 "gap" => piece.gap = Some(found),
+                "id" => piece.id = Some(found),
                 _ => {}
             }
             if after == b'}' {
@@ -410,18 +548,22 @@ fn plain_rows(text: &str) -> Option<Vec<PatternRow<&str>>> {
                 in_words = text.as_bytes().get(end + 1) == Some(&b',');
             }
         } else if key == "name" {
-            let words = Vec::new();
-            rows.push(PatternRow { name: found, words });
+            rows.push(PatternRow {
+                name: found,
+                words: Vec::new(),
+                greeting: false,
+            });
+        } else if key == "glosses" {
+            rows.last_mut()?.greeting |= found.contains(GREETING);
         }
     }
     Some(rows)
 }
 
-/// A list that cannot be decoded names no expression; the words of the text stay.
 #[inline(never)]
-fn patterns(text: &str) -> Rc<[Pattern]> {
+fn patterns(text: &str) -> Result<Rc<[Pattern]>, String> {
     match plain_rows(text) {
-        Some(rows) => rows.into_iter().map(PatternRow::pattern).collect(),
+        Some(rows) => Ok(rows.into_iter().map(PatternRow::pattern).collect()),
         None => any_rows(text),
     }
 }
@@ -501,6 +643,12 @@ impl<'a> Lexicon<'a> {
         Ok(())
     }
 
+    /// The work counted so far.
+    #[cfg(test)]
+    pub fn worked(&self) -> usize {
+        self.worked.get()
+    }
+
     /// The one place that reads a value.
     fn fetch(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
         if key.is_empty() || key.len() > 256 {
@@ -539,13 +687,14 @@ impl<'a> Lexicon<'a> {
         if !value.is_empty() {
             self.work(work::LINES * blocks(value.len()))?;
         }
-        let text = std::str::from_utf8(&value).unwrap_or_default();
+        let text = std::str::from_utf8(&value).map_err(|_| DAMAGED)?;
+        let parsed = text.split('\n').filter(|line| !line.is_empty());
+        let parsed: Option<Vec<Line>> = parsed.map(Line::parse).collect();
         // An infinitive with *zu* is one word only when written together: *aufzustehen*, never *zu*.
         let alone = |line: &Line| folded == "zu" && line.forms.iter().any(|form| form.zu);
-        let lines: Rc<[Rc<Line>]> = text
-            .split('\n')
-            .filter(|line| !line.is_empty())
-            .filter_map(Line::parse)
+        let lines: Rc<[Rc<Line>]> = parsed
+            .ok_or(DAMAGED)?
+            .into_iter()
             .filter(|line| !alone(line))
             .map(Rc::new)
             .collect();
@@ -586,11 +735,10 @@ impl<'a> Lexicon<'a> {
     pub fn joins(&self, lemma: &str, prefix: Option<&str>) -> Result<Vec<String>, String> {
         let value = self.raw(&["joins/", lemma].concat())?;
         self.work(work::JOINS * blocks(value.as_ref().map_or(0, |value| value.len())))?;
-        let text = value.as_deref().map(std::str::from_utf8);
+        let text = std::str::from_utf8(value.as_deref().unwrap_or_default());
         let ids = text
-            .and_then(Result::ok)
-            .into_iter()
-            .flat_map(|text| text.split('\n'))
+            .map_err(|_| DAMAGED)?
+            .split('\n')
             .filter_map(|line| line.split_once('\t'))
             .filter(|(with, _)| {
                 prefix.is_none_or(|p| *with == p || !with.is_ascii() && fold(with) == p)
@@ -602,8 +750,10 @@ impl<'a> Lexicon<'a> {
     /// The fixed expressions kept under this word, with their meanings.
     pub fn expressions(&self, word: &str) -> Result<Vec<Expression>, String> {
         let text = self.unpacked(&["expression/", word].concat())?;
-        let list = text.map(|text| serde_json::from_str(&text));
-        Ok(list.and_then(Result::ok).unwrap_or_default())
+        text.map_or_else(
+            || Ok(Vec::new()),
+            |text| serde_json::from_str(&text).map_err(|_| DAMAGED.into()),
+        )
     }
 
     /// The same expressions as patterns to find in a text, prepared once in a call.
@@ -615,7 +765,7 @@ impl<'a> Lexicon<'a> {
         if let Some(text) = &text {
             self.work(work::EXPRESSIONS * blocks(text.len()))?;
         }
-        let list = text.map_or_else(Rc::default, |text| patterns(&text));
+        let list = text.map_or_else(|| Ok(Rc::default()), |text| patterns(&text))?;
         self.patterns.borrow_mut().insert(word.into(), list.clone());
         Ok(list)
     }

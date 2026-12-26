@@ -217,6 +217,12 @@ struct Phrase {
     governed: bool,
 }
 
+/// The phrase of the noun `at`. The phrases of a clause are in the order of its words.
+fn phrase_of(phrases: &[Phrase], at: usize) -> Option<&Phrase> {
+    let found = phrases.binary_search_by_key(&at, |phrase| phrase.noun);
+    found.ok().map(|found| &phrases[found])
+}
+
 pub fn choose(
     words: &mut [Word],
     clauses: &[Clause],
@@ -570,13 +576,32 @@ fn noun_phrases(
             .is_some_and(|next| words[next].capital() && words[next].head().is_empty());
         if unknown_noun && words[at].has(Class::Article) {
             keep(&mut words[at].readings, |r| r.is(Class::Article));
-        } else if !leading.contains(&at) && words[at].has(Class::Pronoun) {
+        } else if leading.binary_search(&at).is_err() && words[at].has(Class::Pronoun) {
             keep(&mut words[at].readings, |reading| {
                 !reading.is(Class::Article)
             });
         }
     }
     Ok(phrases)
+}
+
+/// *ein König, der drei Töchter hatte*: the *der* before a number is who has them, not their article.
+fn relative_before_number(words: &[Word], clause: &Clause, at: usize) -> bool {
+    let numeral = |&next: &usize| {
+        let mut readings = words[next].readings.iter();
+        readings.any(|r| r.class().starts_with("num"))
+    };
+    let relative = |r: &Reading| r.is(Class::Pronoun) && r.line.mark() == Some("rel");
+    let ends_in_verb = clause.words.last().is_some_and(|&last| {
+        let mut readings = words[last].readings.iter();
+        readings.any(|r| r.is(Class::Verb) && r.finite())
+    });
+    clause.sub
+        && clause.words[0] == at
+        && words[at].readings.iter().any(relative)
+        && (words[at].number_next || clause.words.get(1).is_some_and(numeral))
+        && ends_in_verb
+        && !zu_later(words, clause)
 }
 
 /// The noun at `place` of the clause with the article or preposition before it.
@@ -597,6 +622,7 @@ fn noun_phrase(
     let candidate = before.checked_sub(1).map(|at| clause.words[at]);
     // A comma or a full stop between them divides article and noun.
     let candidate = candidate
+        .filter(|&at| !relative_before_number(words, clause, at))
         .filter(|_| (before..=place).all(|p| p == 0 || words[clause.words[p - 1]].goes_on));
     let shrunk = candidate.and_then(|at| contraction(&words[at]).map(|form| (at, form)));
     let article =
@@ -614,11 +640,8 @@ fn noun_phrase(
         return Ok(());
     }
     let allowed = match (article, shrunk) {
-        (Some(article), _) => clause
-            .words
-            .iter()
-            .position(|&w| w == article)
-            .and_then(|at| at.checked_sub(1))
+        (Some(_), _) => before
+            .checked_sub(2)
             .and_then(|at| preposition(&words[clause.words[at]])),
         (None, Some((_, form))) => Some(form.case),
         (None, None) => candidate.and_then(|at| preposition(&words[at])),
@@ -790,20 +813,15 @@ fn subject(words: &mut [Word], clause: &Clause, phrases: &[Phrase]) {
             fits_verb(&only, &forms)
         });
     }
-    let in_phrase = |at: usize| phrases.iter().any(|p| p.article == Some(at));
-    let governed = |at: usize| {
-        let phrase = phrases.iter().find(|p| p.noun == at);
-        phrase.is_some_and(|p| p.governed)
-    };
+    let articles: Vec<usize> = phrases.iter().filter_map(|p| p.article).collect();
     let mut candidates: Vec<(usize, Option<Vec<Form>>)> = Vec::new();
     for &at in &clause.words {
-        if at == verb || in_phrase(at) || governed(at) {
+        let phrase = phrase_of(phrases, at);
+        let governed = phrase.is_some_and(|p| p.governed);
+        if at == verb || governed || articles.binary_search(&at).is_ok() {
             continue;
         }
-        let article = phrases
-            .iter()
-            .find(|p| p.noun == at)
-            .and_then(|p| p.article);
+        let article = phrase.and_then(|p| p.article);
         let leads: Option<Vec<Form>> = article.map(|article| {
             let readings = words[article].readings.iter();
             readings.flat_map(|r| r.forms().iter().copied()).collect()
@@ -818,12 +836,9 @@ fn subject(words: &mut [Word], clause: &Clause, phrases: &[Phrase]) {
     }
     // *Sie sieht die Frau*: beside a pronoun next to the verb, a noun in doubt is the object.
     if candidates.len() > 1 {
-        let next_to_verb = |at: usize| {
-            let place = |of: usize| clause.words.iter().position(|&w| w == of);
-            place(at)
-                .zip(place(verb))
-                .is_some_and(|(a, b)| a.abs_diff(b) == 1)
-        };
+        let place = clause.words.iter().position(|&w| w == verb).unwrap_or(0);
+        let beside = [place.wrapping_sub(1), place + 1].map(|place| clause.words.get(place));
+        let next_to_verb = |at: usize| beside.contains(&Some(&at));
         let certain = |leads: &Option<Vec<Form>>| {
             leads
                 .as_ref()
@@ -963,14 +978,14 @@ fn dropped_subject(
             .all(|f| f.number == analyses::SING && (f.person == 1 || knows && f.person == 4));
     let has_subject = clause.words.iter().skip(1).any(|&at| {
         let word = &words[at];
-        phrases.iter().any(|p| {
+        phrase_of(phrases, at).is_some_and(|p| {
             let form = Form {
                 case: p.case,
                 number: p.number,
                 person: 4,
                 ..Form::default()
             };
-            p.noun == at && fits_verb(&form, &forms)
+            fits_verb(&form, &forms)
         }) || word
             .readings
             .iter()

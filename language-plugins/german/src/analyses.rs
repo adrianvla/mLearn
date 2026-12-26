@@ -382,7 +382,8 @@ fn matching(lexicon: &Lexicon<'_>, text: &str) -> Result<Vec<Reading>, String> {
     }
     // The rules look at every form a word can be: *a* is two nouns with seven forms each.
     let forms: usize = readings.iter().map(|r| 1 + r.forms().len()).sum();
-    lexicon.work(work::FORM * forms)?;
+    // Each word it can be is also compared, chosen and written into the answer: *OP* is four of them.
+    lexicon.work(work::FORM * forms + work::DOUBT * readings.len().saturating_sub(2))?;
     Ok(readings)
 }
 

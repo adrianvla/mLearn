@@ -15,9 +15,11 @@ use mlearn_core::{
 };
 
 const MAX_PIECES: usize = 16;
-const MAX_PIECE_BYTES: usize = 4096;
-const MAX_BYTES: usize = 8192;
-const MAX_WORDS: usize = 1400;
+/// Ordinary prose of this size passes, so a caller can cut a text by it. A text that needs more work than
+/// prose does can still be refused.
+pub const MAX_BYTES: usize = 3200;
+/// Prose of the longest size has about 600.
+const MAX_WORDS: usize = 850;
 /// How many words after *Haupt-* its last part can come: *Haupt-, Neben- und Gliedsatz*.
 const CUT_BEFORE_HEAD: usize = 8;
 
@@ -115,13 +117,7 @@ pub fn places_of(words: &[Word], at: &[usize]) -> Vec<(usize, usize)> {
 
 pub fn read(request: &ReadRequest, lexicon: &Lexicon<'_>) -> Result<ReadPage, String> {
     let bytes: usize = request.content.iter().map(|piece| piece.v.len()).sum();
-    if request.content.len() > MAX_PIECES
-        || bytes > MAX_BYTES
-        || request
-            .content
-            .iter()
-            .any(|piece| piece.v.len() > MAX_PIECE_BYTES)
-    {
+    if request.content.len() > MAX_PIECES || bytes > MAX_BYTES {
         return Err(TOO_MUCH.into());
     }
     if request.content.iter().any(|piece| piece.ch != links::TEXT) {
