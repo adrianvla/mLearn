@@ -61,6 +61,9 @@ test('chances come back for exactly the links that were asked', async () => {
   const query = { packageId: 'x', links: [{ link: 'x:a>end', kind: 'means' }] };
   const reply = (chances: unknown) => createLearnerClient(async () => ({ type: 'link_chances', chances })).linkChances(query);
   assert.deepEqual(await reply([chance]), [chance]);
+  const workedOut = { ...chance, basis: 'worked_out', answers: 0, misses: 0 };
+  assert.deepEqual(await reply([workedOut]), [workedOut]);
+  await assert.rejects(reply([{ ...chance, basis: 'guessed' }]), { code: 'protocol' });
   assert.equal(await reply(null), null);
   await assert.rejects(reply([{ ...chance, link: 'x:b>end' }]), { code: 'protocol' });
   await assert.rejects(reply([{ ...chance, manages: 1.2 }]), { code: 'protocol' });

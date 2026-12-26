@@ -1,4 +1,4 @@
-import type { LearningLine, LearningReport, LearningTrait, LinkChance, LinkChanceQuery, Request } from '@mlearn/contracts';
+import type { ChanceBasis, LearningLine, LearningReport, LearningTrait, LinkChance, LinkChanceQuery, Request } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -7,6 +7,7 @@ const number = (value: unknown): value is number => typeof value === 'number' &&
 const share = (value: unknown): value is number => number(value) && value >= 0 && value <= 1;
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const count = (value: unknown): value is number => number(value) && value >= 0;
+const bases: Record<ChanceBasis, true> = { answers: true, usual: true, worked_out: true, unproven: true };
 const traits: Record<LearningTrait, true> = {
   known_before: true, order_matters: true, holds: true, own_rating_weaker: true,
   haste_weaker: true, rates_high: true, part_help_enough: true, works_out: true,
@@ -15,7 +16,7 @@ const traits: Record<LearningTrait, true> = {
 function chance(value: unknown): value is LinkChance {
   return object(value) && text(value.link) && share(value.manages)
     && Array.isArray(value.between) && value.between.length === 2 && value.between.every(share)
-    && (value.basis === 'answers' || value.basis === 'usual') && count(value.answers) && count(value.misses)
+    && typeof value.basis === 'string' && Object.hasOwn(bases, value.basis) && count(value.answers) && count(value.misses)
     && (value.last === undefined || object(value.last) && number(value.last.at) && typeof value.last.right === 'boolean' && typeof value.last.said === 'boolean')
     && (value.worksOut === undefined || share(value.worksOut))
     && Array.isArray(value.through) && value.through.every(text);

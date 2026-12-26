@@ -1,14 +1,24 @@
-import type { LinkChance } from '@mlearn/contracts';
+import type { ChanceBasis, LinkChance } from '@mlearn/contracts';
 
 const DAY = 86_400_000;
 /** Half of the scale: a chance that can lie anywhere says nothing. */
 const UNSURE = 0.5;
 /** After this many days it is the time that explains a low chance. */
 const LONG_AGO = 30;
+/** Why nothing the learner did counts for the chance. */
+const UNPROVEN: Record<Exclude<ChanceBasis, 'answers'>, string> = {
+  usual: 'not asked yet',
+  worked_out: 'asked, but worked out each time',
+  unproven: 'asked, but not yet recalled without help',
+};
 
 function share(manages: number): string {
   const often = Math.round(manages * 10);
   return often >= 10 ? 'nearly always' : often <= 0 ? 'hardly ever' : `about ${often} in 10 times`;
+}
+
+function daysSince(at: number, now: number): number {
+  return Math.max(0, Math.floor((now - at) / DAY));
 }
 
 function ago(days: number): string {
@@ -18,17 +28,29 @@ function ago(days: number): string {
   return days < 60 ? `${Math.floor(days / 7)} weeks ago` : `${Math.floor(days / 30)} months ago`;
 }
 
+function isMostlyRight({ answers, misses }: LinkChance): boolean {
+  const whole = Math.max(1, Math.round(answers));
+  return Math.min(whole, Math.round(misses)) * 2 < whole;
+}
+
+/** Mostly missed and still likely: then it is the answer shown after the miss that is remembered. */
+function freshMiss(chance: LinkChance): LinkChance['last'] {
+  const { manages, last } = chance;
+  return last && !last.said && !last.right && manages >= 0.5 && !isMostlyRight(chance) ? last : undefined;
+}
+
 /** What carries the chance: the last answer and how long ago it was. The misses only where they explain a low chance. */
-function reason({ manages, basis, answers, misses, last }: LinkChance, now: number): string {
-  if (basis === 'usual') return 'not asked yet, so what is usual for you';
+function reason(chance: LinkChance, now: number): string {
+  const { manages, basis, answers, misses, last } = chance;
+  if (basis !== 'answers') return `${UNPROVEN[basis]}, so what is usual for you`;
   const whole = Math.max(1, Math.round(answers));
   const missed = Math.min(whole, Math.round(misses));
   const isLow = manages < 0.5;
   const often = `${missed} of ${whole} missed`;
   if (!last) return isLow && missed ? often : `${whole} ${whole === 1 ? 'answer' : 'answers'}`;
-  const days = Math.max(0, Math.floor((now - last.at) / DAY));
+  const days = daysSince(last.at, now);
   if (last.said) return `${last.right ? 'you said so' : 'you said you don’t know it'} ${ago(days)}`;
-  if (!last.right) return missed * 2 < whole && !isLow ? `mostly right, but missed ${ago(days)}` : `you missed it ${ago(days)}`;
+  if (!last.right) return isMostlyRight(chance) && !isLow ? `mostly right, but missed ${ago(days)}` : `you missed it ${ago(days)}`;
   return isLow && days < LONG_AGO && missed ? often : `you had it right ${ago(days)}`;
 }
 
@@ -39,5 +61,7 @@ export function chanceLine(chance: LinkChance, now: number, through: readonly st
   const unsure = between[1] - between[0] > UNSURE;
   const expected = unsure ? 'Hard to say whether you’d know it' : `You’d know it ${share(manages)}`;
   const help = through.length ? ` · could be worked out from ${through.join(', ')}` : '';
+  const fresh = freshMiss(chance);
+  if (fresh) return `You missed it ${ago(daysSince(fresh.at, now))}, and the answer is still fresh${help}`;
   return `${expected}: ${reason(chance, now)}${help}`;
 }

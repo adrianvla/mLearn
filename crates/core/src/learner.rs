@@ -37,8 +37,12 @@ record!(
 pub enum ChanceBasis {
     /// The learner's own answers about this very link.
     Answers,
-    /// It was never answered: what is usual for this learner and this kind of link.
+    /// It was never asked: what is usual for this learner and this kind of link.
     Usual,
+    /// The same, although it was answered: it was worked out each time.
+    WorkedOut,
+    /// The same, although it was asked: with help, by luck or worked out, or it was passed over.
+    Unproven,
 }
 
 record!(

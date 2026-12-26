@@ -3,13 +3,13 @@
 use super::{Names, read, views};
 use crate::{ProfileStore, StorageError};
 use mlearn_core::{
-    LastAnswer,
+    ChanceBasis, LastAnswer,
     history::{
         Answer, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Origin, Record, Settled,
-        settled,
+        Statement, Told, Way, settled, statements,
     },
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
 pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
     Ok(db.execute_batch(
@@ -30,29 +30,65 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
 }
 
 impl ProfileStore {
-    /// The newest answer that proves whether a link is managed: given here, without help, and as
-    /// it counts now. What the learner said themself stands in its place if that is newer.
-    pub fn last_answer(&self, link: &LinkEnd) -> Result<Option<LastAnswer>, StorageError> {
-        let mut newest = self.connection.prepare_cached(
-            "SELECT a.t,r.right FROM result r JOIN answered a ON a.id=r.id
-             WHERE r.link=?1 AND r.right IS NOT NULL ORDER BY a.t DESC,a.id DESC LIMIT 1",
-        )?;
-        let read = |row: &rusqlite::Row<'_>| {
-            Ok(LastAnswer {
-                at: row.get::<_, i64>(0)? * 1_000,
-                right: row.get(1)?,
+    /// What a chance about a link rests on, and the newest answer that proves whether it is managed:
+    /// given here, without help and not soon after its solution was shown, as it counts now. What
+    /// the learner said themself stands in its place if that is newer.
+    pub fn grounds(
+        &self,
+        link: &LinkEnd,
+    ) -> Result<(ChanceBasis, Option<LastAnswer>), StorageError> {
+        let (db, names) = (&self.connection, &self.names);
+        let link = names.links.same(link);
+        let records = views::about_link(db, names, link)?;
+        let told = statements(link, &names.links, &records);
+        let is_worked_out = |told: &Told| match told {
+            Told::Result { outcomes, .. } => {
+                let mut ways = outcomes.iter().map(|outcome| outcome.way);
+                ways.all(|way| way == Some(Way::Worked))
+            }
+            Told::Joint(outcome) => outcome.way == Some(Way::Worked),
+            Told::Given | Told::Said(_) => false,
+        };
+        let is_answer = |statement: &&Statement| !matches!(statement.told, Told::Said(_));
+        let mut answers = told.iter().filter(is_answer).peekable();
+        let mut asked = db.prepare_cached("SELECT EXISTS(SELECT 1 FROM result WHERE link=?1)")?;
+        let unproven = if answers.peek().is_some() && answers.all(|one| is_worked_out(&one.told)) {
+            ChanceBasis::WorkedOut
+        } else if asked.query_row([link.to_string()], |row| row.get(0))? {
+            ChanceBasis::Unproven
+        } else {
+            ChanceBasis::Usual
+        };
+        let proving = views::proving(told, &records);
+        let answer = proving.iter().filter_map(|statement| {
+            let Told::Result {
+                clear: Some((_, got)),
+                ..
+            } = &statement.told
+            else {
+                return None;
+            };
+            let record = records.iter().find(|record| record.id == statement.id)?;
+            Some(LastAnswer {
+                at: record.event.stamp()?.t,
+                right: *got == Got::Right,
                 said: false,
             })
+        });
+        let answer = answer.max_by_key(|last| last.at);
+        let basis = if answer.is_some() {
+            ChanceBasis::Answers
+        } else {
+            unproven
         };
-        let name = self.names.links.same(link).to_string();
-        let answer = newest.query_row([name], read).optional()?;
-        let said = views::standing(&self.connection, &self.names, link)?.said;
+        let said = views::standing(db, names, link)?.said;
         let said = said.map(|mark| LastAnswer {
             at: mark.at,
             right: mark.state == KnowledgeState::Known,
             said: true,
         });
-        Ok(answer.into_iter().chain(said).max_by_key(|last| last.at))
+        let last = answer.into_iter().chain(said).max_by_key(|last| last.at);
+        Ok((basis, last))
     }
 }
 

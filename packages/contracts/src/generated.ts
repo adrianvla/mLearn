@@ -761,7 +761,7 @@ export type ProgressPage = { attempts: number,
  */
 assessed: number, fluent: number, almost: number, items: Array<HistoryEntry>, next: string | null, };
 
-export type ChanceBasis = "answers" | "usual";
+export type ChanceBasis = "answers" | "usual" | "worked_out" | "unproven";
 
 export type LinkAsked = { link: LinkEnd,
 /**

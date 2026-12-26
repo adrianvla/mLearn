@@ -809,35 +809,39 @@ impl Learner {
     ) -> Result<Option<Vec<LinkChance>>, Failure> {
         let store = self.store()?;
         self.catch_up(&store)?;
-        let last = query.links.iter();
-        let last = last.map(|asked| store.last_answer(&asked.link).map_err(storage_failure));
-        let last = last.collect::<Result<Vec<_>, _>>()?;
+        let grounds = query.links.iter();
+        let grounds = grounds.map(|asked| store.grounds(&asked.link).map_err(storage_failure));
+        let grounds = grounds.collect::<Result<Vec<_>, _>>()?;
         let is_near = self.askable().is_near;
         let mind = self.mind();
         Ok(mind.as_ref().map(|mind| {
-            let each = query.links.iter().zip(last).map(|(asked, last)| {
-                let link = &asked.link;
-                let is_known = mind.knows(link);
-                // Nobody answered it and nothing asks it, so it is as likely as any of its kind.
-                let kind = questions::kind(&query.package_id, &asked.kind, link.end.as_str());
-                let usual = questions::usual(&kind).filter(|_| !is_known);
-                let chance = mind.brain.chance(usual.as_ref().unwrap_or(link), now);
-                LinkChance {
-                    link: link.clone(),
-                    manages: chance.manages,
-                    between: chance.between,
-                    basis: if chance.why.answers > 0.0 {
-                        ChanceBasis::Answers
-                    } else {
-                        ChanceBasis::Usual
-                    },
-                    answers: chance.why.answers,
-                    misses: chance.why.misses,
-                    last,
-                    works_out: (is_known && is_near).then_some(chance.works_out),
-                    through: chance.why.through,
-                }
-            });
+            let each = query
+                .links
+                .iter()
+                .zip(grounds)
+                .map(|(asked, (basis, last))| {
+                    let link = &asked.link;
+                    let is_known = mind.knows(link);
+                    // Nobody answered it and nothing asks it, so it is as likely as any of its kind.
+                    let kind = questions::kind(&query.package_id, &asked.kind, link.end.as_str());
+                    let usual = questions::usual(&kind).filter(|_| !is_known);
+                    let chance = mind.brain.chance(usual.as_ref().unwrap_or(link), now);
+                    LinkChance {
+                        link: link.clone(),
+                        manages: chance.manages,
+                        between: chance.between,
+                        basis: if chance.why.answers > 0.0 {
+                            ChanceBasis::Answers
+                        } else {
+                            basis
+                        },
+                        answers: chance.why.answers,
+                        misses: chance.why.misses,
+                        last,
+                        works_out: (is_known && is_near).then_some(chance.works_out),
+                        through: chance.why.through,
+                    }
+                });
             each.collect()
         }))
     }

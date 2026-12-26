@@ -111,10 +111,19 @@ fn meant(link: &LinkEnd) -> Event {
 
 /// An answer in Review, saved at another time or on another device.
 fn answered(root: &Path, name: &str, link: &LinkEnd, at: i64, got: &str) {
+    answer_as(root, name, at, json!([]), link, json!({"got": got}));
+}
+
+/// The same with the help there was, and with more about how it was answered.
+fn answer_as(root: &Path, name: &str, at: i64, aid: Value, link: &LinkEnd, more: Value) {
     let mut store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+    let mut part = json!({"need": link, "got": "right", "judge": "self"});
+    for (key, value) in more.as_object().unwrap() {
+        part[key] = value.clone();
+    }
     let make = |stamp: Stamp| {
-        let answer = json!({"k": "answer/1", "at": "review", "rel": {TIDE: "1"}, "cue": [], "aid": [],
-            "origin": stamp, "task": "old", "parts": [{"need": link, "got": got, "judge": "self"}]});
+        let answer = json!({"k": "answer/1", "at": "review", "rel": {TIDE: "1"}, "cue": [], "aid": aid,
+            "origin": stamp, "task": "old", "parts": [part]});
         Event::parse(&answer.to_string()).unwrap()
     };
     let id = EventId::of("test", &[name]);
@@ -497,6 +506,73 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     call(&app, json!({"type": "tap", "tap": tap}));
     let said = last().remove(0).expect("the learner's word");
     assert!(said.said && !said.right && said.at > right);
+}
+
+/// Why the chance of a link is what it is, as the Inspector reads it.
+fn grounds(app: &RuntimeExecutor, link: &LinkEnd) -> (Value, Value) {
+    learner(app);
+    let query = json!({"packageId": TIDE, "links": [{"link": link, "kind": "means"}]});
+    let chance = call(app, json!({"type": "link_chances", "query": query}))["chances"][0].clone();
+    (chance["basis"].clone(), chance["last"].clone())
+}
+
+#[test]
+fn a_word_that_was_asked_but_never_recalled_is_not_called_unasked() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    save(&app, "wave");
+    let (worked, helped, unasked) = (
+        link("boat", "idea"),
+        link("wave", "idea"),
+        link("wave", "sign"),
+    );
+    let by_hand = json!({"way": "worked", "by": "learner"});
+    let shown = json!([{"what": "hint", "ms": 0, "gives": {helped.to_string(): "all"}}]);
+    for days in [30, 20, 10] {
+        let at = now_ms() - days * DAY;
+        let name = format!("{days}");
+        answer_as(
+            profile.path(),
+            &format!("worked {name}"),
+            at,
+            json!([]),
+            &worked,
+            json!({"how": by_hand}),
+        );
+        answer_as(
+            profile.path(),
+            &format!("helped {name}"),
+            at,
+            shown.clone(),
+            &helped,
+            json!({}),
+        );
+    }
+    assert_eq!(grounds(&app, &worked), (json!("worked_out"), Value::Null));
+    assert_eq!(grounds(&app, &helped), (json!("unproven"), Value::Null));
+    assert_eq!(grounds(&app, &unasked), (json!("usual"), Value::Null));
+    answered(profile.path(), "recalled", &worked, now_ms() - DAY, "right");
+    assert_eq!(grounds(&app, &worked).0, "answers");
+}
+
+#[test]
+fn a_right_answer_soon_after_the_solution_is_not_the_last_one_that_proves_something() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let boat = link("boat", "idea");
+    let missed = (now_ms() / 1_000 - 7_200) * 1_000;
+    answered(profile.path(), "missed", &boat, missed, "wrong");
+    answered(profile.path(), "soon", &boat, missed + 600_000, "right");
+    let miss = json!({"at": missed, "right": false, "said": false});
+    assert_eq!(grounds(&app, &boat).1, miss);
+    let later = missed + 600_000 + FRESH_MS;
+    answered(profile.path(), "later", &boat, later, "right");
+    assert_eq!(
+        grounds(&app, &boat).1,
+        json!({"at": later, "right": true, "said": false})
+    );
 }
 
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {

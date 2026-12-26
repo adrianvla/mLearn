@@ -24,6 +24,18 @@ test('the line never claims more than is known', () => {
     assert.match(said({ basis: 'usual', answers: 0, misses: 0, last: undefined }), /not asked yet/);
     assert.doesNotMatch(said({ between: [0.01, 0.99] }), /in 10/);
 });
+test('a word that was asked but never recalled is not called one that was not asked', () => {
+    const none = { answers: 0, misses: 0, last: undefined };
+    assert.match(said({ ...none, basis: 'worked_out' }), /: asked, but worked out each time, so what is usual for you$/);
+    assert.match(said({ ...none, basis: 'unproven' }), /: asked, but not yet recalled without help, so what is usual for you$/);
+});
+test('while a miss is so fresh that its answer carries the chance, that is said and no frequency', () => {
+    const missed = { answers: 1, misses: 1, last: { at: now - 60_000, right: false, said: false } };
+    assert.equal(said({ ...missed, manages: 0.99 }), 'You missed it today, and the answer is still fresh');
+    assert.match(said({ ...missed, manages: 0.3, last: { ...missed.last, at: now - 9 * DAY } }), /about 3 in 10 times: you missed it 9 days ago$/);
+    // The learner's own word shows no answer.
+    assert.match(said({ ...missed, manages: 0.9, last: { ...missed.last, said: true } }), /: you said you don’t know it today$/);
+});
 test('what a word could be worked out from stands apart from the chance', () => {
     const helped = chanceLine(chance({}), now, ['walk']);
     assert.ok(helped.startsWith(said({})) && helped.endsWith('worked out from walk'));
