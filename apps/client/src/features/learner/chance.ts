@@ -28,9 +28,11 @@ function ago(days: number): string {
   return days < 60 ? `${Math.floor(days / 7)} weeks ago` : `${Math.floor(days / 30)} months ago`;
 }
 
+/** Asked where the last answer was a miss. The chance leaves a miss out if its answer had just been shown. */
 function isMostlyRight({ answers, misses }: LinkChance): boolean {
-  const whole = Math.max(1, Math.round(answers));
-  return Math.min(whole, Math.round(misses)) * 2 < whole;
+  const leftOut = Math.round(misses) < 1 ? 1 : 0;
+  const whole = Math.max(1, Math.round(answers) + leftOut);
+  return Math.min(whole, Math.round(misses) + leftOut) * 2 < whole;
 }
 
 /** Mostly missed, today or yesterday, and still likely: then it is the answer shown after the miss that is remembered. */

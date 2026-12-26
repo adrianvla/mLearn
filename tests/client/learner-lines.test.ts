@@ -27,6 +27,14 @@ test('an answer that was only just right, or right in part, is called neither ri
     // Older misses do not turn it into one.
     assert.match(today('shaky', { answers: 3, misses: 2 }), /: you only just had it right today$/);
 });
+test('a miss that the chance leaves out, because its answer was just shown, still makes nothing mostly right', () => {
+    const missed = { misses: 0, last: { at: now - 60_000, got: 'wrong' as const, said: false } };
+    for (const answers of [0, 1]) {
+        assert.equal(said({ ...missed, answers }), 'You missed it today, and the answer is still fresh');
+        assert.match(said({ ...missed, answers, manages: 0.3 }), /3 in 10 times: you missed it today$/);
+    }
+    assert.match(said({ ...missed, answers: 5 }), /: mostly right, but missed today$/);
+});
 test('the line never claims more than is known', () => {
     assert.match(said({ basis: 'usual', answers: 0, misses: 0, last: undefined }), /not asked yet/);
     assert.doesNotMatch(said({ between: [0.01, 0.99] }), /in 10/);
@@ -37,7 +45,7 @@ test('a word that was asked but never recalled is not called one that was not as
     assert.match(said({ ...none, basis: 'unproven' }), /: asked, but not yet recalled without help, so what is usual for you$/);
 });
 test('while a miss is so fresh that its answer carries the chance, that is said and no frequency', () => {
-    const missed = { answers: 1, misses: 1, last: { at: now - 60_000, got: 'wrong', said: false } };
+    const missed = { answers: 1, misses: 1, last: { at: now - 60_000, got: 'wrong' as const, said: false } };
     assert.equal(said({ ...missed, manages: 0.99 }), 'You missed it today, and the answer is still fresh');
     assert.equal(said({ ...missed, manages: 0.7, last: { ...missed.last, at: now - DAY } }), 'You missed it yesterday, and the answer is still fresh');
     assert.equal(said({ ...missed, manages: 0.6, last: { ...missed.last, at: now - 5 * DAY } }), 'You’d know it about 6 in 10 times: you missed it 5 days ago');
