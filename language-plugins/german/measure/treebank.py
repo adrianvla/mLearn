@@ -105,7 +105,12 @@ def basic_form(found: list[host.Found], entry: host.Found, text: bytes) -> str |
 def lookup(database: sqlite3.Connection, form: str) -> str | None:
     key = "form/" + form.lower().replace("ß", "ss")
     row = database.execute("SELECT value FROM resource_entries WHERE key=?", (key,)).fetchone()
-    return row[0].decode().split("/", 1)[0] if row else None
+    if not row:
+        return None
+    lines = [line.split("\t") for line in row[0].decode().splitlines()]
+    # A capital may only mark the start of a sentence, but a small letter is never a noun.
+    small = [fields for fields in lines if fields[1] == form] if form.islower() else []
+    return (small or lines)[0][0].split("/", 1)[0]
 
 
 def participle_of(database: sqlite3.Connection, form: str, verb: str) -> bool:
@@ -165,7 +170,10 @@ def main(path: Path, limit: int | None) -> None:
                 silent[word.form, word.kind] += 1
             elif answer not in word.basic:
                 mistakes[word.form, answer, "|".join(sorted(word.basic)), word.kind] += 1
-        labelled = {(one.words[verb].place, one.words[prefix].place) for verb, prefix in one.pairs}
+        labelled = {
+            tuple(sorted((one.words[verb].place, one.words[prefix].place))): one.words[verb].basic
+            for verb, prefix in one.pairs
+        }
         verbs = [e for e in words if len(e.places) == 2 and e.words() and e.words()[0][1] == "verb"]
         given = {tuple(e.places): e.words()[0][0] for e in verbs}
         for verb, prefix in one.pairs:
@@ -177,7 +185,7 @@ def main(path: Path, limit: int | None) -> None:
                 missed.append((one.text, sorted(one.words[verb].basic)[0], given.get(places)))
         for places, basic in given.items():
             joined_there += 1
-            if places in {tuple(sorted(pair)) for pair in labelled}:
+            if basic in labelled.get(places, ()):
                 joined_right += 1
             else:
                 wrong.append((one.text, basic))

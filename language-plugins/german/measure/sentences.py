@@ -19,6 +19,8 @@ import host  # noqa: E402
 
 GENDERS = {"der", "die", "das"}
 BY_HAND = "right word, its mark is to be compared by hand"
+CLAIMED = "claims a word that is in no dictionary"
+NOT_FIRST = ("not found", "another word", "right one is not first", "split wrongly", CLAIMED)
 # Dictionaries draw these borders differently. All other classes are kept apart.
 SAME_CLASS = [
     {"noun", "name"},
@@ -137,7 +139,7 @@ def judge(entry: dict, text: str, found: list[host.Found]) -> tuple[str, list]:
     if readings[0]["basic"] is None:
         parts = [found[at] for one in here for at in one.parts]
         if answers:
-            return "claims a word that is in no dictionary", answers
+            return CLAIMED, answers
         split = [form for part in parts for form, *_ in part.words()[:1]]
         allowed = [readings[0].get("parts", []), *readings[0].get("partsAlso", [])]
         return ("right" if split in allowed else "split wrongly"), split
@@ -180,7 +182,7 @@ def main(name: str, files: list[Path]) -> None:
     report = {"refused": errors, "lines": {}, "details": details}
     for line, counts in sorted(verdicts.items()):
         good, bad = whole[line, True], whole[line, False]
-        first_right = counts.total() - sum(counts[v] for v in ("not found", "another word", "right one is not first"))
+        first_right = counts.total() - sum(counts[verdict] for verdict in NOT_FIRST)
         report["lines"][line] = {
             "sentences right": f"{good} of {good + bad}",
             "words right": f"{counts['right'] / counts.total():.1%} of {counts.total()}",
