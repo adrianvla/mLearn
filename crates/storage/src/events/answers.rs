@@ -60,7 +60,8 @@ impl ProfileStore {
             ChanceBasis::Usual
         };
         let proving = views::proving(told, &records);
-        let answer = proving.iter().filter_map(|statement| {
+        // The state goes by this order too. The clocks of two devices can say another.
+        let answer = proving.iter().rev().find_map(|statement| {
             let Told::Result {
                 clear: Some((_, got)),
                 ..
@@ -69,26 +70,34 @@ impl ProfileStore {
                 return None;
             };
             let record = records.iter().find(|record| record.id == statement.id)?;
-            Some(LastAnswer {
+            let last = LastAnswer {
                 at: record.event.stamp()?.t,
-                right: *got == Got::Right,
+                got: *got,
                 said: false,
-            })
+            };
+            Some((statement.at, last))
         });
-        let answer = answer.max_by_key(|last| last.at);
         let basis = if answer.is_some() {
             ChanceBasis::Answers
         } else {
             unproven
         };
         let said = views::standing(db, names, link)?.said;
-        let said = said.map(|mark| LastAnswer {
-            at: mark.at,
-            right: mark.state == KnowledgeState::Known,
-            said: true,
+        let said = said.map(|mark| {
+            let got = if mark.state == KnowledgeState::Known {
+                Got::Right
+            } else {
+                Got::Wrong
+            };
+            let last = LastAnswer {
+                at: mark.at,
+                got,
+                said: true,
+            };
+            (mark.at, last)
         });
-        let last = answer.into_iter().chain(said).max_by_key(|last| last.at);
-        Ok((basis, last))
+        let last = answer.into_iter().chain(said).max_by_key(|(at, _)| *at);
+        Ok((basis, last.map(|(_, last)| last)))
     }
 }
 

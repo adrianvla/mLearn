@@ -1,6 +1,9 @@
 //! What mLearn believes about the learner, as the screens read it: numbers and what they rest
 //! on, never finished sentences. Nothing here is stored.
-use crate::{ReviewEncounterId, history::LinkEnd};
+use crate::{
+    ReviewEncounterId,
+    history::{Got, LinkEnd},
+};
 use serde::{Deserialize, Serialize};
 
 macro_rules! record {
@@ -51,8 +54,8 @@ record!(
         /// In milliseconds since 1970.
         #[cfg_attr(feature = "typescript", ts(type = "number"))]
         at: i64,
-        /// Right, or said to be known.
-        right: bool,
+        /// What was said to be known is right, and what was said to be unknown is wrong.
+        got: Got,
         /// Nobody asked: the learner said so.
         said: bool,
     }

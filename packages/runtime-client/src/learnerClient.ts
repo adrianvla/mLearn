@@ -1,5 +1,6 @@
 import type { ChanceBasis, LearningLine, LearningReport, LearningTrait, LinkChance, LinkChanceQuery, Request } from '@mlearn/contracts';
 import { RuntimeError } from './errors';
+import { isGot } from './knowledgeProtocol';
 
 const object = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -17,7 +18,7 @@ function chance(value: unknown): value is LinkChance {
   return object(value) && text(value.link) && share(value.manages)
     && Array.isArray(value.between) && value.between.length === 2 && value.between.every(share)
     && typeof value.basis === 'string' && Object.hasOwn(bases, value.basis) && count(value.answers) && count(value.misses)
-    && (value.last === undefined || object(value.last) && number(value.last.at) && typeof value.last.right === 'boolean' && typeof value.last.said === 'boolean')
+    && (value.last === undefined || object(value.last) && number(value.last.at) && isGot(value.last.got) && typeof value.last.said === 'boolean')
     && (value.worksOut === undefined || share(value.worksOut))
     && Array.isArray(value.through) && value.through.every(text);
 }

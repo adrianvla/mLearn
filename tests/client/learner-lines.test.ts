@@ -7,18 +7,25 @@ import { learningChange, learningLines } from '../../apps/client/src/features/le
 const DAY = 86_400_000;
 const now = Date.UTC(2026, 11, 26);
 const chance = (change: Partial<LinkChance>): LinkChance => ({ link: 'x:word/sense>end', manages: 0.9, between: [0.8, 0.95], basis: 'answers',
-    answers: 60, misses: 25, last: { at: now - 3 * DAY, right: true, said: false }, through: [], ...change });
+    answers: 60, misses: 25, last: { at: now - 3 * DAY, got: 'right', said: false }, through: [], ...change });
 const said = (change: Partial<LinkChance>) => chanceLine(chance(change), now);
 
 test('the reason is what carries the chance: the last answer, and the misses only where they explain a low one', () => {
     assert.equal(said({}), 'You’d know it about 9 in 10 times: you had it right 3 days ago');
-    assert.match(said({ last: { at: now - 5, right: false, said: false } }), /9 in 10 times: mostly right, but missed today$/);
-    assert.match(said({ manages: 0.2, last: { at: now - DAY, right: false, said: false } }), /2 in 10 times: you missed it yesterday$/);
-    assert.match(said({ manages: 0.3, last: { at: now - 200 * DAY, right: true, said: false } }), /3 in 10 times: you had it right 6 months ago$/);
+    assert.match(said({ last: { at: now - 5, got: 'wrong', said: false } }), /9 in 10 times: mostly right, but missed today$/);
+    assert.match(said({ manages: 0.2, last: { at: now - DAY, got: 'wrong', said: false } }), /2 in 10 times: you missed it yesterday$/);
+    assert.match(said({ manages: 0.3, last: { at: now - 200 * DAY, got: 'right', said: false } }), /3 in 10 times: you had it right 6 months ago$/);
     assert.match(said({ manages: 0.3, answers: 4, misses: 3 }), /3 in 10 times: 3 of 4 missed$/);
     assert.match(said({ last: undefined }), /60 answers$/);
     // The learner’s own word is no answer, however the chance counts it.
-    assert.match(said({ manages: 0.98, answers: 1, misses: 0, last: { at: now, right: true, said: true } }), /nearly always: you said so today$/);
+    assert.match(said({ manages: 0.98, answers: 1, misses: 0, last: { at: now, got: 'right', said: true } }), /nearly always: you said so today$/);
+});
+test('an answer that was only just right, or right in part, is called neither right nor missed', () => {
+    const today = (got: 'shaky' | 'part', change: Partial<LinkChance> = {}) => said({ answers: 1, misses: 0, last: { at: now, got, said: false }, ...change });
+    assert.match(today('shaky'), /: you only just had it right today$/);
+    assert.match(today('part', { misses: 0.5 }), /: you had part of it right today$/);
+    // Older misses do not turn it into one.
+    assert.match(today('shaky', { answers: 3, misses: 2 }), /: you only just had it right today$/);
 });
 test('the line never claims more than is known', () => {
     assert.match(said({ basis: 'usual', answers: 0, misses: 0, last: undefined }), /not asked yet/);
@@ -30,7 +37,7 @@ test('a word that was asked but never recalled is not called one that was not as
     assert.match(said({ ...none, basis: 'unproven' }), /: asked, but not yet recalled without help, so what is usual for you$/);
 });
 test('while a miss is so fresh that its answer carries the chance, that is said and no frequency', () => {
-    const missed = { answers: 1, misses: 1, last: { at: now - 60_000, right: false, said: false } };
+    const missed = { answers: 1, misses: 1, last: { at: now - 60_000, got: 'wrong', said: false } };
     assert.equal(said({ ...missed, manages: 0.99 }), 'You missed it today, and the answer is still fresh');
     assert.equal(said({ ...missed, manages: 0.7, last: { ...missed.last, at: now - DAY } }), 'You missed it yesterday, and the answer is still fresh');
     assert.equal(said({ ...missed, manages: 0.6, last: { ...missed.last, at: now - 5 * DAY } }), 'You’d know it about 6 in 10 times: you missed it 5 days ago');

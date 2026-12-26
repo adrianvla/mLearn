@@ -777,9 +777,9 @@ export type LastAnswer = {
  */
 at: number,
 /**
- * Right, or said to be known.
+ * What was said to be known is right, and what was said to be unknown is wrong.
  */
-right: boolean,
+got: Got,
 /**
  * Nobody asked: the learner said so.
  */

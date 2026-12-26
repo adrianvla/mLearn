@@ -108,6 +108,28 @@ test('the chance and its reason stand behind Inspect, and never beside the state
   }
 });
 
+test('an answer that only just came is called neither right nor missed @inspector @review', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await installPackage(page);
+  const document = await client.openDocument(path.resolve('tests/fixtures/reader/war-and-peace-pg2600.epub'), english);
+  const known = await saveCard(client, 'anywhere');
+  const { session } = await client.review(client.prepareReviewStart({ kind: 'target_practice', items: [{
+    packageId: english, targetId: known.item.item, packageRevision: known.packageRevision, capabilities: [`${english}:meaning`], source: null }] }));
+  expect(session.encounter?.targets.map(target => target.link)).toEqual([mainLink(known, `${english}:meaning`)]);
+  await page.goto(`/review?sessionId=${session.id}`);
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click();
+  await page.getByRole('button', { name: /^Struggled/ }).click();
+  await expect(page.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
+
+  await page.goto(`/reader?id=${document.source.id}`);
+  await page.getByRole('document', { name: 'Document text' }).getByRole('button', { name: /^anywhere: / }).first().click();
+  const panel = page.getByTestId('inspector-panel');
+  await panel.getByRole('button', { name: 'Inspect', exact: true }).click();
+  await panel.getByRole('button', { name: 'Your chance', exact: true }).click();
+  await expect(panel.getByTestId('link-reason')).toHaveText(/: you only just had it right today$/);
+});
+
 test('Progress shows how learning changes, or says that there is too little data @knowledge', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
   const client = createRuntimeBrowserClient(nativeCore);

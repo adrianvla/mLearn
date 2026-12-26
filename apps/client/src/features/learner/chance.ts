@@ -36,7 +36,7 @@ function isMostlyRight({ answers, misses }: LinkChance): boolean {
 /** Mostly missed, today or yesterday, and still likely: then it is the answer shown after the miss that is remembered. */
 function freshMiss(chance: LinkChance, now: number): LinkChance['last'] {
   const { manages, last } = chance;
-  if (!last || last.said || last.right || daysSince(last.at, now) >= 2) return undefined;
+  if (!last || last.said || last.got !== 'wrong' || daysSince(last.at, now) >= 2) return undefined;
   return manages >= 0.5 && !isMostlyRight(chance) ? last : undefined;
 }
 
@@ -50,9 +50,9 @@ function reason(chance: LinkChance, now: number): string {
   const often = `${missed} of ${whole} missed`;
   if (!last) return isLow && missed ? often : `${whole} ${whole === 1 ? 'answer' : 'answers'}`;
   const days = daysSince(last.at, now);
-  if (last.said) return `${last.right ? 'you said so' : 'you said you don’t know it'} ${ago(days)}`;
-  if (!last.right) return isMostlyRight(chance) && !isLow ? `mostly right, but missed ${ago(days)}` : `you missed it ${ago(days)}`;
-  return isLow && days < LONG_AGO && missed ? often : `you had it right ${ago(days)}`;
+  if (last.said) return `${last.got === 'right' ? 'you said so' : 'you said you don’t know it'} ${ago(days)}`;
+  if (last.got === 'wrong') return isMostlyRight(chance) && !isLow ? `mostly right, but missed ${ago(days)}` : `you missed it ${ago(days)}`;
+  return isLow && days < LONG_AGO && missed ? often : `${last.got === 'right' ? 'you had it right' : last.got === 'shaky' ? 'you only just had it right' : 'you had part of it right'} ${ago(days)}`;
 }
 
 /** Why mLearn believes what it does about one link. The words it could be worked out from only explain; they are no part

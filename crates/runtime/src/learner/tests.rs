@@ -6,7 +6,7 @@ use crate::{
 };
 use mlearn_core::{
     LinkAsked,
-    history::{EventId, Stamp},
+    history::{EventId, Got, Stamp},
 };
 use mlearn_language_host::CodePolicy;
 use mlearn_storage::{Clock, EntryKind};
@@ -496,7 +496,7 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
     };
     let newest = mlearn_core::LastAnswer {
         at: right,
-        right: true,
+        got: Got::Right,
         said: false,
     };
     assert_eq!(last(), [Some(newest), None]);
@@ -506,7 +506,7 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
         "cue": [], "aid": [], "minutesEast": 0});
     call(&app, json!({"type": "tap", "tap": tap}));
     let said = last().remove(0).expect("the learner's word");
-    assert!(said.said && !said.right && said.at > right);
+    assert!(said.said && said.got == Got::Wrong && said.at > right);
 }
 
 /// Why the chance of a link is what it is, as the Inspector reads it.
@@ -566,14 +566,92 @@ fn a_right_answer_soon_after_the_solution_is_not_the_last_one_that_proves_someth
     let missed = (now_ms() / 1_000 - 7_200) * 1_000;
     answered(profile.path(), "missed", &boat, missed, "wrong");
     answered(profile.path(), "soon", &boat, missed + 600_000, "right");
-    let miss = json!({"at": missed, "right": false, "said": false});
+    let miss = json!({"at": missed, "got": "wrong", "said": false});
     assert_eq!(grounds(&app, &boat).1, miss);
     let later = missed + 600_000 + FRESH_MS;
     answered(profile.path(), "later", &boat, later, "right");
     assert_eq!(
         grounds(&app, &boat).1,
-        json!({"at": later, "right": true, "said": false})
+        json!({"at": later, "got": "right", "said": false})
     );
+}
+
+/// Everything one device saved, as the other one gets it by sync.
+fn received(from: &Path, to: &Path) {
+    let secret = [5; 32];
+    let peer = format!("{:x}", Sha256::digest(secret));
+    let [from, mut to] = [from, to].map(|root| {
+        let store = ProfileStore::open(&root.join("profile.sqlite3")).unwrap();
+        store.pair_device(&peer, &secret, false).unwrap();
+        store
+    });
+    loop {
+        let (end, batch) = from.device_batch(&peer, false).unwrap();
+        if batch.is_empty() {
+            break;
+        }
+        for entry in batch.iter().filter(|entry| entry.kind == EntryKind::Event) {
+            to.receive_entry(&peer, entry).unwrap();
+        }
+        from.acknowledge_device(&peer, end, false).unwrap();
+    }
+}
+
+#[test]
+fn a_chance_says_how_the_last_answer_went_and_not_only_whether_it_was_right() {
+    let kinds = [
+        ("fluent", "right"),
+        ("struggled", "shaky"),
+        ("missed", "wrong"),
+    ];
+    for (pressed, got) in kinds {
+        let profile = NativeTestProfile::new();
+        let app = open(profile.path());
+        save(&app, "boat");
+        let mut review = Review::start(&app, "one");
+        let asked = review.links().remove(0);
+        review.answer(pressed);
+        assert_eq!(grounds(&app, &asked).1["got"], got, "{pressed}");
+    }
+    // Only a package that checks an answer finds a part of it right.
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let boat = link("boat", "idea");
+    answered(
+        profile.path(),
+        "partly",
+        &boat,
+        now_ms() - 7_200_000,
+        "part",
+    );
+    assert_eq!(grounds(&app, &boat).1["got"], "part");
+}
+
+/// The state goes by the order in which the learner answered, and so does the sentence.
+#[test]
+fn the_last_answer_is_the_one_the_state_rests_on_whatever_the_clocks_say() {
+    for (first, last, state) in [("right", "wrong", "unknown"), ("wrong", "right", "known")] {
+        let there = NativeTestProfile::new();
+        drop(open(there.path()));
+        let here = NativeTestProfile::beside(&there);
+        let app = open(here.path());
+        save(&app, "boat");
+        let boat = link("boat", "idea");
+        // The clock of the other device is a day ahead, and its answer two hours old.
+        let ahead = now_ms() + DAY - 7_200_000;
+        answered(there.path(), "there", &boat, ahead, first);
+        received(there.path(), here.path());
+        let now = now_ms();
+        answered(here.path(), "here", &boat, now, last);
+        let store = ProfileStore::open(&here.path().join("profile.sqlite3")).unwrap();
+        let states = store.link_states(std::slice::from_ref(&boat)).unwrap();
+        assert_eq!(states[0].name(), state);
+        assert_eq!(
+            grounds(&app, &boat).1,
+            json!({"at": now, "got": last, "said": false})
+        );
+    }
 }
 
 fn tap(app: &RuntimeExecutor, link: &LinkEnd, said: &str) {
