@@ -22,7 +22,7 @@ MEANING = {
     "hell": "place of the devil", "herd": "group of animals", "hose": "pipe for water", "hut": "small wooden house",
     "kind": "friendly, or a sort", "last": "final", "list": "names one below the other", "locker": "small cupboard with a lock",
     "lose": "no longer have", "mark": "spot or sign", "mess": "disorder", "mist": "thin fog", "mitten": "warm glove", "muster": "gather",
-    "mutter": "speak quietly", "not": "the opposite of yes", "nun": "woman in a convent", "parole": "early release from prison",
+    "mutter": "speak quietly", "not": "used to deny something", "nun": "woman in a convent", "parole": "early release from prison",
     "personal": "private", "pest": "harmful animal", "probe": "examine", "quote": "repeat the words of someone", "rat": "animal like a big mouse",
     "rent": "money for a flat", "rock": "stone", "roman": "of ancient Rome", "rot": "go bad", "same": "not different", "see": "use the eyes",
     "sensible": "reasonable", "smoking": "use of cigarettes", "spend": "pay out", "spot": "small mark", "stab": "wound with a knife",
