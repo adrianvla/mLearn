@@ -500,6 +500,16 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
 }
 
 #[test]
+fn waiting_until_the_learner_is_ready_takes_no_place_of_another_call() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    let _working = [(); 3].map(|()| app.admit().unwrap());
+    assert_eq!(ask(&app, json!({"type": "snapshot"}))["code"], "busy");
+    let ready = call(&app, json!({"type": "learner_ready"}));
+    assert_eq!(ready["ready"], true);
+}
+
+#[test]
 fn a_second_miss_asks_what_it_was_taken_for() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());

@@ -320,11 +320,17 @@ impl RuntimeExecutor {
         }
     }
     pub fn execute(&self, request: &str) -> String {
+        let request = parse(request);
+        if matches!(request, Ok(Request::LearnerReady)) {
+            // It only waits, for seconds at times, so it takes the place of no other call.
+            let ready = self.learner.is_ready();
+            return encode(Ok(Response::LearnerReady { ready }));
+        }
         let _permit = match self.admit() {
             Ok(permit) => permit,
             Err(error) => return encode(Err(error)),
         };
-        let response = encode(parse(request).and_then(|request| self.execute_request(request)));
+        let response = encode(request.and_then(|request| self.execute_request(request)));
         self.learner.wake(None);
         response
     }

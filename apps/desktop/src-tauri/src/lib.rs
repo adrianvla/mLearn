@@ -366,7 +366,8 @@ pub fn run() {
                 captures: Arc::new(media_capture::Captures::new()),
                 media_base: media_listener.base_url(),
                 runtime: Arc::new(RuntimeExecutor::new(runtime)),
-                permits: Arc::new(tokio::sync::Semaphore::new(3)),
+                // Three calls that work, and one that waits until the learner's owner is ready.
+                permits: Arc::new(tokio::sync::Semaphore::new(4)),
                 operation_controls: Arc::new(tokio::sync::Semaphore::new(2)),
                 material: material.clone(),
                 documents,

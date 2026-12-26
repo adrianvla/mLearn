@@ -155,7 +155,10 @@ export function createRuntimeClient(transport: Transport) {
     if(!capability)throw new RuntimeError('transport','This host does not support cancellable bounded reads.');
     return scopedRequest(command,capability,()=>capability.begin(),true,signal);
   }
+  let readiness:Promise<Response>|null=null;
   async function request(command:Request,signal?:AbortSignal):Promise<Response>{
+    // It answers when the learner's owner is ready, which can take seconds, so nothing waits behind it.
+    if(command.type==='learner_ready')return readiness??=execute(command).finally(()=>{readiness=null;});
     if(command.type==='progress'||command.type==='storage_usage')return boundedRead(command,signal);
     if(command.type==='search_document'||command.type==='evidence'||command.type==='related'||command.type==='prepare_source_practice'||command.type==='prepare_calibration'||command.type==='preview_authored_practice')return boundedRead(command,signal);
     if(command.type==='review'&&command.command.kind==='capture_response'){
@@ -165,13 +168,19 @@ export function createRuntimeClient(transport: Transport) {
     }
     if(command.type==='analyze_source'||command.type==='analyze_transcript'||command.type==='analyze_document'||command.type==='analyze_ocr'||command.type==='source_window'||command.type==='document_window'
       ||command.type==='conversation'&&(command.command.action==='analyze_visible_messages'||command.command.action==='analyze_message_source'))return displayRead(command);
+    if(signal?.aborted)throw cancelled();
     if(pending>=8)throw new RuntimeError('busy','Native request queue is full; retry the action.');
     // A queued lookup must not acquire the replacement source's native epoch.
     // Durable claims/checkpoints remain admitted across source cancellation.
     const epoch=sourceEpoch;const sourceAction=['open_source','resume_source','open_document','resume_document','import_image_collection','image_page','read_ocr','ocr_evidence','postprocess_ocr','set_document_language','attach_embedded_subtitles','document_contents','document_resource','attach_subtitles','set_source_language','look_up','inspect_targets','evidence','return_material_source','return_material_proposal_source','return_review_source','return_source_anchor'].includes(command.type);
     const queuedAt=performance.now();
     pending++;const previous=tail;let release=()=>{};tail=new Promise<void>(resolve=>{release=resolve;});
+    // A read that nobody waits for any more takes no place in the queue.
+    let queued=true;const leave=()=>{if(queued){queued=false;pending--;}};
+    signal?.addEventListener('abort',leave,{once:true});
     await previous;
+    signal?.removeEventListener('abort',leave);
+    if(!queued){release();throw cancelled();}
     if(process.env.EXPO_PUBLIC_MLEARN_METRICS==='1')
       console.info(`runtime-queue operation=${command.type} elapsed_ms=${(performance.now()-queuedAt).toFixed(3)}`);
     try{if(sourceAction&&cancelInFlight)await cancelInFlight;if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');const value=await execute(command);if(sourceAction&&epoch!==sourceEpoch)throw new RuntimeError('cancelled','Source opening cancelled.');return value;}finally{pending--;release();}
