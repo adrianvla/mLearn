@@ -252,6 +252,36 @@ fn a_link_shows_what_happened_with_it_and_what_its_state_rests_on() {
 }
 
 #[test]
+fn a_right_answer_soon_after_a_miss_is_shown_as_helped_also_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("profile.sqlite");
+    let mut store = ProfileStore::open(&path).expect("a new profile");
+    let query = EvidenceQuery {
+        link: LinkEnd::parse(LINK).expect("a link"),
+        after: None,
+    };
+    for (name, seconds, got) in [("missed", 0, "wrong"), ("soon", 86, "right")] {
+        let at = Clock {
+            t: NOON.t + seconds * 1_000,
+            z: 60,
+        };
+        let make = |stamp| answer(stamp, got, "self", &[]);
+        assert!(store.record_event(&id(name), at, &[], make).expect("saved"));
+    }
+    let page = store.evidence(&query).expect("a page");
+    assert_eq!(page.state, KnowledgeState::Unknown);
+    let [soon, missed] = page.items.as_slice() else {
+        panic!("two answers")
+    };
+    assert!((missed.now, soon.now) == (true, false));
+    assert!(matches!(soon.what, Told::Answered { helped: true, .. }));
+    assert!(matches!(missed.what, Told::Answered { helped: false, .. }));
+    drop(store);
+    let store = ProfileStore::open(&path).expect("the same profile");
+    assert_eq!(store.evidence(&query).expect("a page"), page);
+}
+
+#[test]
 fn what_happened_under_an_older_name_of_a_link_counts_under_both() {
     let folder = tempfile::tempdir().expect("a folder");
     let path = folder.path().join("profile.sqlite");

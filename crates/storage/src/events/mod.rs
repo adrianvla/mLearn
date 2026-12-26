@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules that made the views. A profile with other views gets new ones when it opens.
-const RULES: u32 = 1;
+const RULES: u32 = 2;
 
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(

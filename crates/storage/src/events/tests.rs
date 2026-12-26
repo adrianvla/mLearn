@@ -275,7 +275,8 @@ fn check(device: &Device, seed: u64) -> Vec<String> {
     let records = all(&device.db);
     for name in ["x:a>e", "x:b>e", "x:old>e", "x:new>e"] {
         let link = link(name);
-        let plain = Standing::of(&statements(&link, &device.names.links, &records));
+        let told = statements(&link, &device.names.links, &records);
+        let plain = Standing::of(&views::proving(told, &records));
         let shown = views::standing(&device.db, &device.names, &link).expect("a state");
         assert_eq!(
             shown, plain,
@@ -485,4 +486,114 @@ fn views_made_by_other_rules_are_made_again_when_the_profile_opens() {
         .expect("damaged");
     open(&device.db).expect("opened");
     assert_eq!(dump(&device.db, STATE), right);
+}
+
+const MINUTE: i64 = 60_000;
+
+/// An unaided answer about `x:a>e`, `at` after the start.
+fn give(device: &Device, name: &str, at: i64, got: Got) -> EventId {
+    let id = EventId::of("give", &[name]);
+    let make = |stamp| {
+        let event = json!({"k": "answer/1", "at": "review", "rel": {"x": "1"}, "task": "q", "cue": [],
+            "aid": [], "origin": stamp, "parts": [{"need": "x:a>e", "got": got, "judge": "self"}]});
+        Event::parse(&event.to_string()).expect("an answer")
+    };
+    let clock = Clock {
+        t: START + at + device.off,
+        z: 0,
+    };
+    assert!(record(&device.db, &device.names, &id, clock, make).expect("saved"));
+    id
+}
+
+fn edit(device: &Device, name: &str, at: i64, of: &EventId, change: Change) {
+    let id = EventId::of("edit", &[name]);
+    let of = of.clone();
+    let clock = Clock {
+        t: START + at + device.off,
+        z: 0,
+    };
+    let make = |stamp| Event::Edit(Edit { stamp, of, change });
+    assert!(record(&device.db, &device.names, &id, clock, make).expect("saved"));
+}
+
+fn state(device: &Device) -> KnowledgeState {
+    let standing = views::standing(&device.db, &device.names, &link("x:a>e"));
+    standing.expect("a state").state()
+}
+
+/// The same state after a rebuild and on a device that received everything in any order.
+fn everywhere(device: &Device) -> KnowledgeState {
+    let found = state(device);
+    let views = check(device, 0);
+    for seed in 0..20 {
+        let other = self::device(0);
+        send(&mut Dice(seed), device, &other);
+        assert_eq!(check(&other, seed), views);
+    }
+    found
+}
+
+#[test]
+fn a_right_answer_soon_after_the_solution_was_shown_is_no_evidence_but_a_miss_is() {
+    let device = device(0);
+    give(&device, "missed", 0, Got::Wrong);
+    give(&device, "soon", MINUTE, Got::Right);
+    assert_eq!(everywhere(&device), KnowledgeState::Unknown);
+    // The one a minute later showed the solution again.
+    give(&device, "an hour after the miss", 60 * MINUTE, Got::Right);
+    assert_eq!(everywhere(&device), KnowledgeState::Unknown);
+    give(&device, "an hour after that", 120 * MINUTE, Got::Right);
+    assert_eq!(everywhere(&device), KnowledgeState::Known);
+    give(&device, "missed soon", 121 * MINUTE, Got::Wrong);
+    assert_eq!(everywhere(&device), KnowledgeState::Unknown);
+}
+
+#[test]
+fn a_right_answer_soon_after_another_does_not_renew_known() {
+    let device = device(0);
+    give(&device, "right", 0, Got::Right);
+    let known = dump(&device.db, "SELECT CAST(answer_at AS TEXT) FROM state");
+    give(&device, "again", MINUTE, Got::Right);
+    assert_eq!(everywhere(&device), KnowledgeState::Known);
+    assert_eq!(
+        dump(&device.db, "SELECT CAST(answer_at AS TEXT) FROM state"),
+        known
+    );
+}
+
+#[test]
+fn a_changed_answer_changes_what_the_next_one_proves() {
+    let replaced = |got| Change::Replace {
+        rel: releases(),
+        parts: vec![Correction {
+            was: 1,
+            need: serde_json::from_value(json!("x:a>e")).expect("a need"),
+            got,
+            judge: Judge::Learner,
+            how: None,
+            free: false,
+            raw: None,
+        }],
+    };
+    let after = |change| {
+        let device = device(0);
+        let first = give(&device, "missed", 0, Got::Wrong);
+        give(&device, "soon", MINUTE, Got::Right);
+        edit(&device, "change", 2 * MINUTE, &first, change);
+        everywhere(&device)
+    };
+    assert_eq!(after(replaced(Got::Right)), KnowledgeState::Known);
+    assert_eq!(after(replaced(Got::Shaky)), KnowledgeState::Untracked);
+    assert_eq!(after(Change::Undo), KnowledgeState::Known);
+}
+
+#[test]
+fn a_clock_that_is_behind_still_shows_how_soon_an_answer_came() {
+    let (one, slow) = (device(0), device(-3 * DAY));
+    give(&one, "right", 0, Got::Right);
+    send(&mut Dice(1), &one, &slow);
+    give(&slow, "missed", DAY, Got::Wrong);
+    give(&slow, "soon", DAY + MINUTE, Got::Right);
+    assert_eq!(everywhere(&slow), KnowledgeState::Unknown);
 }

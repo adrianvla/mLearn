@@ -1,14 +1,18 @@
 //! What is worked out from the events. Nothing here is a fact that could be lost.
 use super::{Names, read};
-use crate::StorageError;
+use crate::{StorageError, review_admission::FRESH};
 use mlearn_core::history::{
-    Change, Dot, Edit, Event, EventId, LinkEnd, Mark, Place, Record, Said, Standing, statements,
+    Change, Dot, Edit, Event, EventId, Got, LinkEnd, Mark, Origin, Place, Record, Said, Standing,
+    Statement, Told, statements,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A link with more events than this is worked out right after the save, not during it.
 const AT_ONCE: usize = 2_000;
+
+/// `FRESH` in the unit of events.
+const FRESH_MS: i64 = FRESH * 1_000;
 
 fn link_key(link: &LinkEnd) -> String {
     format!("link:{link}")
@@ -263,8 +267,51 @@ fn moment(names: &Names, link: &LinkEnd, event: &Event) -> i64 {
     event.moment(|place| matches!(place, Place::Link(on) if names.links.is_same(on, link)))
 }
 
-/// The newest event on a link needs only the row of that link. Anything else is worked out
-/// from the events.
+/// When an event happened by its own clock.
+pub(super) fn time(event: &Event) -> Option<i64> {
+    match event {
+        Event::Answer(answer) => Some(match &answer.origin {
+            Origin::Device(stamp) => stamp.t,
+            Origin::Import(import) => import.t,
+        }),
+        _ => event.stamp().map(|stamp| stamp.t),
+    }
+}
+
+/// The statements about a link that its state may rest on, oldest first. Every answer shows the
+/// solution, so whatever comes soon after it counts as helped. Only a miss still says something.
+pub(super) fn proving(told: Vec<Statement>, records: &[Record]) -> Vec<Statement> {
+    let times: BTreeMap<_, _> = records
+        .iter()
+        .filter_map(|record| Some((&record.id, time(&record.event)?)))
+        .collect();
+    let mut shown = BTreeSet::new();
+    let mut proving = Vec::with_capacity(told.len());
+    for statement in told {
+        let at = times.get(&statement.id).copied();
+        let is_soon = at.is_some_and(|at| {
+            let near = at - FRESH_MS + 1..at + FRESH_MS;
+            shown.range(near).next().is_some()
+        });
+        if !matches!(statement.told, Told::Said(_)) {
+            shown.extend(at);
+        }
+        let is_missed = matches!(
+            &statement.told,
+            Told::Result {
+                clear: Some((_, Got::Wrong)),
+                ..
+            }
+        );
+        if !is_soon || is_missed || matches!(statement.told, Told::Said(_)) {
+            proving.push(statement);
+        }
+    }
+    proving
+}
+
+/// The newest event on a link needs only the row of that link, unless it is an answer that may
+/// have come soon after another one. Anything else is worked out from the events.
 pub(super) fn add_newest(
     db: &Connection,
     names: &Names,
@@ -272,11 +319,16 @@ pub(super) fn add_newest(
     record: Record,
 ) -> Result<(), StorageError> {
     let record = [record];
+    let is_answer = matches!(record[0].event, Event::Answer(_));
+    let answered = time(&record[0].event).filter(|_| is_answer);
     for link in links {
         let last_at = moment(names, link, &record[0].event);
         let mut standing = match row(db, link)? {
             Some(row) if row.stale => continue,
-            Some(row) if last_at <= row.last_at => {
+            Some(row)
+                if last_at <= row.last_at
+                    || answered.is_some_and(|at| at - row.last_at < FRESH_MS) =>
+            {
                 refresh(db, names, link)?;
                 continue;
             }
@@ -374,7 +426,8 @@ fn compute(db: &Connection, names: &Names, link: &LinkEnd) -> Result<Option<Row>
     let Some(last_at) = moments.max() else {
         return Ok(None);
     };
-    let standing = Standing::of(&statements(link, &names.links, &records));
+    let told = statements(link, &names.links, &records);
+    let standing = Standing::of(&proving(told, &records));
     Ok(Some(Row {
         standing,
         last_at,
