@@ -613,7 +613,8 @@ impl Learner {
     ) -> Option<Arc<Askable>> {
         let setting = review();
         let seed = u64::try_from(now).unwrap_or(0);
-        let short = shortlist::shortlist(questions, seed, &mut |block| {
+        let spare = (questions.len() < askable.all.len()).then(|| questions.clone());
+        let mut short = shortlist::shortlist(questions, seed, &mut |block| {
             if self.is_closed() {
                 return None;
             }
@@ -621,6 +622,8 @@ impl Learner {
             let choice = self.next(askable, &probes, &setting, now, 0)?;
             Some(shortlist::named(&choice, &probes, &places))
         })?;
+        // The spare ones go on being spare until everything is looked at again.
+        short.spare = spare.unwrap_or(short.spare);
         let shorter = Arc::new(askable.with_short(short));
         let lock = self.0.askable.write();
         let mut lock = lock.unwrap_or_else(PoisonError::into_inner);
@@ -753,7 +756,13 @@ impl Learner {
                 }
                 let releases = packages.values().map(|package| &package.manifest);
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
-                let Some(end) = self.end(&askable, &shown, minutes, now) else {
+                // Only Review says why it ends.
+                let end = if may_look {
+                    self.end(&askable, &shown, minutes, now)
+                } else {
+                    Some(ReviewEnd::NothingHelps)
+                };
+                let Some(end) = end else {
                     return Ok(None);
                 };
                 let releases = releases.collect();
