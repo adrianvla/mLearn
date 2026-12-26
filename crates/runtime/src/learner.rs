@@ -752,23 +752,21 @@ impl Learner {
         }
     }
 
-    /// Whether Review has something worth taking the learner away for.
-    pub fn is_worth_asking(&self, now: i64) -> Result<bool, Failure> {
+    /// Whether Review would ask something if it was opened now. Nothing is interrupted by it, so
+    /// anything that helps is enough.
+    pub fn has_question(&self, now: i64) -> Result<bool, Failure> {
         let store = self.store()?;
         self.catch_up(&store)?;
         let askable = self.askable();
-        let (shown, minutes) = self.around(&store, now)?;
-        let (probes, _) = askable.probes(askable.short.iter().copied(), &shown, minutes);
-        let setting = Setting {
-            at: "home".into(),
-            // Going to Review and coming back takes about as long as one question.
-            interruption: minutes,
-        };
-        let Some(choice) = self.next(&askable, &probes, &setting, now, 0) else {
+        if askable.all.is_empty() && askable.missing.is_some() {
+            return Ok(false);
+        }
+        let packages = held(&self.0.work).packages.clone();
+        let Some(chosen) = self.take(&store, &packages, now, 0, &mut HashMap::new())? else {
             self.problem()?;
             return Err(getting_ready());
         };
-        Ok(!choice.ask.is_empty())
+        Ok(chosen.admission.is_some())
     }
 
     /// What the learner may have taken a link for, the likeliest first.

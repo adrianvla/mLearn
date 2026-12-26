@@ -144,9 +144,13 @@ test('Home names the next step as Plan does @home @plan', async ({ page, nativeC
   }
   await next.getByRole('button', { name: 'Open activity', exact: true }).click();
   await expect(page.getByRole('document', { name: 'Document text' })).toBeVisible();
-  // Where Review is the next step, it starts by itself, once.
+  // Where Review has a question it is the next step, and its button starts it, once.
   await saveCard(client, 'harbour');
-  await page.goto('/review?activity=start');
+  for (const screen of ['/plan', '/']) {
+    await page.goto(screen);
+    await expect(next.getByText('Review', { exact: true })).toBeVisible();
+  }
+  await next.getByRole('button', { name: 'Open activity', exact: true }).click();
   await expect(page.getByTestId('review-cue')).toBeVisible();
   await expect(page).toHaveURL(/sessionId=/);
   expect(await client.reviewSessions()).toHaveLength(1);

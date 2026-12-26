@@ -38,7 +38,7 @@ impl LearnerWork {
             Question::Decision(decision, may_ask) => {
                 let mut decision = (**decision).clone();
                 if *may_ask {
-                    match self.learner.is_worth_asking(now_ms()) {
+                    match self.learner.has_question(now_ms()) {
                         Ok(true) => {
                             let other =
                                 std::mem::replace(&mut decision.action, LearningAction::Review);
@@ -73,7 +73,7 @@ impl Runtime {
         }))))
     }
 
-    /// What is open or was open last. Whether Review is worth more is asked afterwards.
+    /// What is open or was open last. Whether Review has something to ask is seen afterwards.
     pub(super) fn learning_decision(
         &self,
         package_id: &str,

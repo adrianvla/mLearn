@@ -659,6 +659,48 @@ fn what_another_device_says_is_unknown_is_asked_here() {
     );
 }
 
+/// What Home names as the next step.
+fn next_step(app: &RuntimeExecutor) -> Value {
+    learner(app);
+    let next = json!({"type": "learning_decision", "packageId": TIDE, "outcomeId": null});
+    let decision = call(app, next)["decision"].clone();
+    assert_eq!(decision["gettingReady"], false, "{decision}");
+    decision["action"]["kind"].clone()
+}
+
+#[test]
+fn home_names_review_whenever_review_has_a_question() {
+    let histories: [&[(i64, &str)]; 6] = [
+        &[],
+        &[(3, "wrong")],
+        &[(20, "wrong"), (10, "wrong"), (3, "wrong")],
+        &[(40, "right"), (10, "right")],
+        &[(190, "right"), (183, "right")],
+        &[(60, "right"), (30, "wrong")],
+    ];
+    for history in histories {
+        let profile = NativeTestProfile::new();
+        let app = open(profile.path());
+        for sign in ["boat", "wave"] {
+            save(&app, sign);
+            for (days, got) in history {
+                let at = now_ms() - days * DAY;
+                let name = format!("{sign} {days}");
+                answered(profile.path(), &name, &link(sign, "idea"), at, got);
+            }
+        }
+        assert_eq!(next_step(&app), "review", "{history:?}");
+        let mut review = Review::start(&app, "one");
+        assert!(!review.is_over(), "{history:?}");
+        while !review.is_over() {
+            review.answer("fluent");
+            review.send("next", json!({}));
+        }
+        assert_eq!(next_step(&app), "defer", "{history:?}");
+        assert!(Review::start(&app, "two").is_over(), "{history:?}");
+    }
+}
+
 #[test]
 fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     let profile = NativeTestProfile::new();
