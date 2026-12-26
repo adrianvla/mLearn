@@ -28,15 +28,15 @@ pub(crate) struct Worth {
 }
 
 impl Own {
-    /// This link after one checked answer.
+    /// This link after one more answer. Who will judge it is not known, so it is taken to be judged
+    /// like the ones before: otherwise a learner who rates themselves would seem to gain from any
+    /// question, only because a checked answer says more.
     fn after(own: Option<&Self>, grade: Grade, elapsed: f64, now: i64) -> Self {
         match own.filter(|own| own.weight > 0.0) {
             Some(own) => Self {
                 curve: own.curve.answered(grade, elapsed),
                 last: now,
                 weight: own.weight + 1.0,
-                said: 0.0,
-                haste: 0.0,
                 ..*own
             },
             None => Self {
@@ -60,6 +60,11 @@ impl State {
     /// they do not manage would not have come back by itself, so the answer is all they get.
     /// Something hard pays only after a few answers, so a question is worth the best average
     /// of the short plan it starts.
+    ///
+    /// An answer can only gain what is not there: what has faded since the last one, and what never
+    /// sat, unless that was shown a moment ago. As long as this is less than what the question is
+    /// worth by the curve, waiting makes it worth more, so it is not asked yet. How long that takes
+    /// follows from how fast this learner forgets this link.
     pub fn worth(
         &self,
         index: &Index,
@@ -109,12 +114,17 @@ impl State {
                     .sum()
             };
             let first = after(0);
+            let missing = own.map_or(1.0, |own| {
+                let sat = remembers(Some(own), Some(Elapsed::known(0.0)));
+                sat - view.remembers + (1.0 - fresh) * (1.0 - sat)
+            });
             // The later answers of the plan do not need this one if it adds nothing itself.
-            let saves = if first > 0.0 {
+            let plan = if first > 0.0 {
                 first.max(after(1) / 2.0).max(after(2) / 3.0)
             } else {
                 0.0
             };
+            let saves = if plan <= missing { plan } else { 0.0 };
             let worth = Worth {
                 saves: needed * saves,
                 waiting: needed / span * better(0, 0.5, unasked(0.5)),
