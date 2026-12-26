@@ -138,23 +138,24 @@ export function MaterialScreen() {
   }, [editor?.key]);
   useFocusEffect(useCallback(() => {
     if (!host.available) return;
-    let active = true;
+    const left = new AbortController();
+    const { signal } = left;
     setPending(true); setError(null);
     if (loadedQuery.current !== queryKey) setResult(null);
     void Promise.all([
       refreshQuery.current === queryKey
         ? host.client.refreshMaterialCollection({ ...collectionQuery, after })
-        : host.client.collection({ ...collectionQuery, after }),
-      host.client.snapshot(),
+        : host.client.collection({ ...collectionQuery, after }, signal),
+      host.client.snapshot(signal),
     ]).then(([value, snapshot]) => {
-      if (!active) return;
+      if (signal.aborted) return;
       const languages = snapshot.installedPlugins.filter(item => item.capabilities.includes('read'));
       setResult(value); setPackages(languages); loadedQuery.current = queryKey;
       setPackageId(previous => languages.some(item => item.id === previous) ? previous : languages[0]?.id || '');
     }).catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'Your Material list couldn’t be loaded.'));
-    }).finally(() => { if (active) setPending(false); });
-    return () => { active = false; };
+      if (!signal.aborted) setError(failure(cause, 'Your Material list couldn’t be loaded.'));
+    }).finally(() => { if (!signal.aborted) setPending(false); });
+    return () => left.abort();
   }, [host, after, collectionQuery, reload, queryKey]));
   const open = useCallback(async (id: string, trigger: string | null, returnToOrigin = false, step?: MaterialStep) => {
     if (!host.available || openRequest.current) return;

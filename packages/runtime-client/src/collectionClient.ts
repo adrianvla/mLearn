@@ -5,7 +5,7 @@ import type {
 import { isCollectionResponse } from './collectionProtocol';
 import { RuntimeError } from './errors';
 
-type Execute = (request: Request) => Promise<Response>;
+type Execute = (request: Request, signal?: AbortSignal) => Promise<Response>;
 
 function identity(item: CollectionItemId): string {
   switch (item.kind) {
@@ -18,7 +18,8 @@ function identity(item: CollectionItemId): string {
   }
 }
 
-export function createCollectionClient(request: Execute, commandId: () => string, execute: Execute) {
+export function createCollectionClient(request: Execute, commandId: () => string,
+  execute: (request: Request) => Promise<Response>) {
   async function control(command: Request, expectedId: string | null) {
     // Task control must not join the display queue behind its own pending call.
     const response = await execute(command);
@@ -81,8 +82,8 @@ export function createCollectionClient(request: Execute, commandId: () => string
         || response.id !== id)
         throw new RuntimeError('protocol', 'Mismatched selection release.');
     },
-    async collection(query: CollectionQuery) {
-      const response = await request({ type: 'collection', query });
+    async collection(query: CollectionQuery, signal?: AbortSignal) {
+      const response = await request({ type: 'collection', query }, signal);
       if (!isCollectionResponse(response) || response.type !== 'collection')
         throw new RuntimeError('protocol', 'Malformed bounded collection.');
       return response.result;

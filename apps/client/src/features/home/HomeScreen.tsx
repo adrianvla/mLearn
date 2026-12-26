@@ -55,40 +55,40 @@ export function HomeScreen() {
     setDocuments(recentDocuments);
   }
   useFocusEffect(useCallback(() => {
-    let active = true;
+    const left = new AbortController();
+    const { signal } = left;
     if (host.available) void (async () => {
-      const value = await host.client.snapshot();
-      if (!active) return;
-      const recentSources = await host.client.recentSources();
-      if (!active) return;
-      const recentDocuments = await host.client.recentDocuments();
-      if (!active) return;
+      const value = await host.client.snapshot(signal);
+      const recentSources = await host.client.recentSources(signal);
+      const recentDocuments = await host.client.recentDocuments(signal);
+      if (signal.aborted) return;
       setSnapshot(value);
       setSources(recentSources);
       setDocuments(recentDocuments);
       setError(null);
     })().catch((cause: unknown) => {
-      if (active) setError(failure(cause, 'Your recent sources couldn’t be loaded.'));
+      if (!signal.aborted) setError(failure(cause, 'Your recent sources couldn’t be loaded.'));
     });
-    return () => { active = false; };
+    return () => left.abort();
   }, [host]));
 
   useFocusEffect(useCallback(() => {
-    let active = true;
+    const left = new AbortController();
+    const { signal } = left;
     if (host.available) {
       setConversationPending(true);
       setConversationError(null);
-      void host.client.conversations('').then(page => {
-        if (!active) return;
+      void host.client.conversations('', null, signal).then(page => {
+        if (signal.aborted) return;
         const chat = page.items[0];
         setConversation(chat ? { chat, preview: page.previews.find(item => item.conversationId === chat.id) } : null);
       }).catch((cause: unknown) => {
-        if (active) setConversationError(failure(cause, 'Your latest conversation couldn’t be loaded.'));
+        if (!signal.aborted) setConversationError(failure(cause, 'Your latest conversation couldn’t be loaded.'));
       }).finally(() => {
-        if (active) setConversationPending(false);
+        if (!signal.aborted) setConversationPending(false);
       });
     }
-    return () => { active = false; };
+    return () => left.abort();
   }, [host, conversationReload]));
 
   function resume(source: SourceRecord) {

@@ -70,25 +70,27 @@ export function useMessenger(client: RuntimeClient, initialId: string, focusSequ
   // Read again whenever the learner comes back: they may have been away to install a language.
   useEffect(() => {
     if (!focused) return;
-    let active = true;
-    client.snapshot().then(value => {
-      if (active) { setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'))); settle('languages'); }
-    }).catch(cause => { if (active) settle('languages', failure(cause, 'Your languages couldn’t be loaded.')); });
-    return () => { active = false; };
+    const left = new AbortController();
+    const { signal } = left;
+    client.snapshot(signal).then(value => {
+      if (!signal.aborted) { setLanguages(value.installedPlugins.filter(plugin => plugin.capabilities.includes('read'))); settle('languages'); }
+    }).catch(cause => { if (!signal.aborted) settle('languages', failure(cause, 'Your languages couldn’t be loaded.')); });
+    return () => left.abort();
   }, [client, focused, languageAttempt, settle]);
   useEffect(() => {
-    let active = true;
+    const left = new AbortController();
+    const { signal } = left;
     ++listEpoch.current;
     setListsReady(false);
-    Promise.all([client.conversationContacts(listQuery, archived), client.conversations(listQuery)])
+    Promise.all([client.conversationContacts(listQuery, archived, null, signal), client.conversations(listQuery, null, signal)])
       .then(([people, conversations]) => {
-        if (!active) return;
+        if (signal.aborted) return;
         setContacts(people.items); setContactNext(people.next);
         setChats(conversations.items); setChatNext(conversations.next);
         setPreviews(conversations.previews); setPictures(conversations.pictures);
         setListsReady(true); settle('lists');
-      }).catch(cause => { if (active) settle('lists', failure(cause, 'Your conversations couldn’t be loaded.')); });
-    return () => { active = false; ++listEpoch.current; };
+      }).catch(cause => { if (!signal.aborted) settle('lists', failure(cause, 'Your conversations couldn’t be loaded.')); });
+    return () => { left.abort(); ++listEpoch.current; };
   }, [client, listQuery, archived, listAttempt, settle]);
   useEffect(() => {
     const owned = ++scope.current;

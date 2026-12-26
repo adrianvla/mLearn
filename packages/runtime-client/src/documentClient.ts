@@ -20,8 +20,8 @@ export function createDocumentClient(request: (command: Request, signal?: AbortS
       if (response.type !== 'document' || response.window.source.packageId !== packageId) throw malformed();
       return response.window;
     },
-    async recentDocuments() {
-      const response = await read({ type: 'recent_documents' });
+    async recentDocuments(signal?: AbortSignal) {
+      const response = await read({ type: 'recent_documents' }, signal);
       if (response.type !== 'documents' || new Set(response.sources.map(source => source.id)).size !== response.sources.length) throw malformed();
       return response.sources;
     },

@@ -202,8 +202,8 @@ export function createRuntimeClient(transport: Transport) {
     if (response.type === 'error') throw new RuntimeError(response.code, response.message);
     return response;
   }
-  async function watch(command:Request,waitForGuest=false) {
-    const response=await (waitForGuest?displayRead(command,true):request(command));
+  async function watch(command:Request,waitForGuest=false,signal?:AbortSignal) {
+    const response=await (waitForGuest?displayRead(command,true):request(command,signal));
     if(!isWatchResponse(response))throw new RuntimeError('protocol','Malformed bounded native response.');
     return response;
   }
@@ -292,7 +292,7 @@ export function createRuntimeClient(transport: Transport) {
       const ready=cancelSourceOpen();const epoch=sourceEpoch;
       return {ready,isCurrent:()=>epoch===sourceEpoch,cancel:()=>epoch===sourceEpoch?cancelSourceOpen():Promise.resolve()};
     },
-    async recentSources(){ const r=await watch({type:'recent_sources'}); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
+    async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},false,signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
     async availablePackages(){const r=await watch({type:'available_packages'});if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
     async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
@@ -369,8 +369,8 @@ export function createRuntimeClient(transport: Transport) {
     async keepMeeting(meeting:Meeting){const r=await watch({type:'keep_meeting',meeting});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     async saveKeptMeetings(){const r=await watch({type:'save_kept_meetings'});if(r.type!=='met')throw new RuntimeError('protocol','Missing meeting receipt');},
     async tap(tap:Tap){const r=await watch({type:'tap',tap});if(r.type!=='item'||r.item.packageId!==tap.met.packageId)throw new RuntimeError('protocol','Missing saved word');return r.item;},
-    async snapshot(): Promise<Snapshot> {
-      const response = await request({ type: 'snapshot' });
+    async snapshot(signal?: AbortSignal): Promise<Snapshot> {
+      const response = await request({ type: 'snapshot' }, signal);
       if (response.type !== 'snapshot' || response.snapshot.protocolVersion !== 1) throw new RuntimeError('protocol', 'Unsupported native protocol.');
       const view=response.snapshot.viewPreferences;
       if(view!==undefined&&view!==null&&(!Number.isInteger(view.revision)||view.revision<0||view.revision>4294967295

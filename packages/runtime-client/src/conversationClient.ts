@@ -5,10 +5,10 @@ import { encodedBytes } from './materialProtocol';
 import { isConversationResponse } from './conversationProtocol';
 
 type Command<A extends ConversationCommand['action']> = Extract<ConversationCommand, { action: A }>;
-export function createConversationClient(request: (request: Request) => Promise<unknown>, identity: () => string,
+export function createConversationClient(request: (request: Request, signal?: AbortSignal) => Promise<unknown>, identity: () => string,
   control: (request: Request) => Promise<unknown> = request) {
   const malformed = () => new RuntimeError('protocol', 'Malformed or mismatched conversation response.');
-  async function read(command: ConversationCommand): Promise<ConversationResult> {
+  async function read(command: ConversationCommand, signal?: AbortSignal): Promise<ConversationResult> {
     const snapshot = structuredClone(command);
     if (encodedBytes(snapshot) > 65536) throw new RuntimeError('invalid_request', 'Conversation command exceeds its byte budget.');
     // Explanation may await a provider; neither cancellation nor saved-history
@@ -17,7 +17,7 @@ export function createConversationClient(request: (request: Request) => Promise<
     // receipt, so Cancel can resolve the admitted generation identity.
     const execute = command.action === 'explain' || command.action === 'cancel_generation'
       || command.action === 'retry_generation' ? control : request;
-    const response = await execute({ type: 'conversation', command: snapshot });
+    const response = await execute({ type: 'conversation', command: snapshot }, signal);
     if (!isConversationResponse(response)) throw malformed();
     return response.result;
   }
@@ -32,8 +32,8 @@ export function createConversationClient(request: (request: Request) => Promise<
   }
   const ref = (message: MessageReference): MessageReference => ({ id: message.id, revision: message.revision });
   return {
-    async conversationContacts(query = '', archived: boolean | null = false, after: string | null = null) {
-      const r = await read({ action: 'list_contacts', query, archived, after });
+    async conversationContacts(query = '', archived: boolean | null = false, after: string | null = null, signal?: AbortSignal) {
+      const r = await read({ action: 'list_contacts', query, archived, after }, signal);
       if (r.kind !== 'contacts' || r.page.items.some(item => archived !== null && item.archived !== archived)) throw malformed();
       ordered(r.page.items, after, r.page.next); return r.page;
     },
@@ -54,8 +54,8 @@ export function createConversationClient(request: (request: Request) => Promise<
         || r.contact.revision !== command.expectedRevision + 1) throw malformed();
       return r.contact;
     },
-    async conversations(query = '', after: string | null = null) {
-      const r = await read({ action: 'list_conversations', query, after });
+    async conversations(query = '', after: string | null = null, signal?: AbortSignal) {
+      const r = await read({ action: 'list_conversations', query, after }, signal);
       if (r.kind !== 'conversations' || r.page.items.some(item => item.discarded)) throw malformed();
       ordered(r.page.items, after, r.page.next); return r.page;
     },

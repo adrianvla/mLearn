@@ -219,3 +219,24 @@ for (const recovery of ['stop', 'restart', 'provider failure'] as const) {
     if (heldRefresh) await page.screenshot({ path: testInfo.outputPath('message-dismissed-after-admitted-retry.png') });
   });
 }
+
+test('pages that were left on the way hold no place in the queue, so the conversations are there after a slow call @messenger @home @material', async ({ page, nativeCore }) => {
+  await openNativeConversation(page, nativeCore, 'Coach', { withProvider: false });
+  const events = new EventEmitter();
+  const released = once(events, 'released', { signal: AbortSignal.timeout(30_000) });
+  let isHeld = false;
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    const request = route.request().postDataJSON().args?.request;
+    if (!isHeld && typeof request === 'string' && JSON.parse(request).type === 'snapshot') {
+      isHeld = true;
+      await released;
+    }
+    await route.fallback();
+  });
+  for (const name of ['Home', 'Material', 'Home', 'Conversation'])
+    await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Contacts', exact: true })).toBeVisible();
+  expect(isHeld).toBe(true);
+  events.emit('released');
+  await expect(page.getByRole('button', { name: 'Coach', exact: true })).toBeVisible();
+});
