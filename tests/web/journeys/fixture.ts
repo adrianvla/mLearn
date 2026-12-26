@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { open, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
 import { promisify } from 'node:util';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
@@ -93,6 +94,26 @@ export async function attachNativeCore(page: Page, native: NativeCore) {
     const bytes = await readFile(location.path);
     await route.fulfill({ json: { value: `data:${location.mimeType};base64,${bytes.toString('base64')}` } });
   });
+}
+
+/**
+ * Moves everything the learner saw an hour and a bit into the past, and starts the runtime again.
+ * Review does not ask what was in front of the learner a moment ago, such as a word just captured
+ * or the other direction of a card. `last` is what the learner did last, which has to be saved first.
+ */
+export async function anHourLater(native: NativeCore, last: 'met/1' | 'answer/1' = 'met/1') {
+  const db = new DatabaseSync(path.join(native.profile, 'profile.sqlite3'), { timeout: 5_000 });
+  try {
+    // What was on a page is saved when the learner leaves it.
+    const saved = db.prepare("SELECT count(*) AS count FROM event WHERE json_extract(body,'$.k')=?");
+    await expect.poll(() => saved.get(last)?.count).toBeGreaterThan(0);
+    db.exec(`UPDATE event SET body=json_set(body,'$.stamp.t',json_extract(body,'$.stamp.t')-3700000)
+        WHERE json_extract(body,'$.k')='met/1';
+      UPDATE event SET body=json_set(body,'$.origin.t',json_extract(body,'$.origin.t')-3700000)
+        WHERE json_extract(body,'$.k')='answer/1' AND json_extract(body,'$.origin.t') IS NOT NULL;
+      UPDATE review_disclosures SET at=at-3700`);
+  } finally { db.close(); }
+  await native.crashRestart();
 }
 
 function mediaType(file: string) {

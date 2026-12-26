@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
 import { selectionAction } from '../collection-actions';
-import { test, expect, installPackage } from './fixture';
+import { test, expect, anHourLater, installPackage } from './fixture';
 import { openKnowledge, closeInspector, openSavedCard } from '../inspector-knowledge';
 import { colouringAbility } from '../words';
 
@@ -155,6 +155,7 @@ test('M10 dense Knowledge and Material management @knowledge @material @collecti
   // From the source, the word opens its saved Material with the change.
   await openSavedCard(inspector);
   await expect(page.getByRole('textbox', { name: 'Meaning', exact: true })).toHaveValue(meaning);
+  await anHourLater(nativeCore);
   await page.goto('/');
   await page.getByTestId('home-open-review').click();
   await page.getByRole('button', { name: 'Session size', exact: true }).click();

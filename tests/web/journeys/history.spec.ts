@@ -8,7 +8,7 @@ import type { ReviewEncounter } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { createRuntimeBrowserClient } from '../../../tools/runtime-browser-client';
 import { startRuntimeBrowserQa } from '../../../tools/runtime-browser-qa.mjs';
-import { attachNativeCore, createVideo, expect, installPackage, test } from './fixture';
+import { anHourLater, attachNativeCore, createVideo, expect, installPackage, test } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
 
 const packageId = 'org.mlearn.english';
@@ -65,15 +65,15 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     await installPackage(page);
     await installPackage(phone);
 
-    // Watches a film, looks five words up and saves them.
+    // Watches a film, looks six words up and saves them.
     const video = path.join(work, 'words.webm');
     await createVideo(video);
-    await writeFile(path.join(work, 'words.srt'), '1\n00:00:00,000 --> 00:00:10,000\ncat dog book house river\n\n2\n00:00:20,000 --> 00:00:30,000\ntree bird\n');
+    await writeFile(path.join(work, 'words.srt'), '1\n00:00:00,000 --> 00:00:10,000\ncat dog book house river lamp\n\n2\n00:00:20,000 --> 00:00:30,000\ntree bird\n');
     const { source } = await a.openSource(video, packageId);
     await a.attachSubtitles(source.id, path.join(work, 'words.srt'));
     await page.goto(`/watch?id=${encodeURIComponent(source.id)}`);
     const inspector = page.getByTestId('inspector-panel');
-    for (const word of ['cat', 'dog', 'book', 'house', 'river']) {
+    for (const word of ['cat', 'dog', 'book', 'house', 'river', 'lamp']) {
       await page.getByTestId('subtitle-window').getByText(word, { exact: true }).click();
       await inspector.getByRole('button', { name: `Capture ${word}`, exact: true }).click();
       await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
@@ -81,7 +81,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     }
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();
     await expect.poll(() => kinds(here, 'met/1').length).toBe(1);
-    expect(kinds(here, 'met/1')[0].acts?.filter(act => 'open' in act)).toHaveLength(5);
+    expect(kinds(here, 'met/1')[0].acts?.filter(act => 'open' in act)).toHaveLength(6);
 
     // Reads a page and looks a word up.
     const book = await a.openDocument(path.resolve('tests/fixtures/reader/continuity.txt'), packageId);
@@ -92,14 +92,15 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     await page.getByRole('button', { name: 'Home', exact: true }).first().click();
     await expect.poll(() => kinds(here, 'met/1').filter(event => event.at === 'reader').length).toBeGreaterThan(0);
 
-    // Reviews. Each card is asked in both directions, and the second one was seen a moment before,
-    // so it proves nothing. One of the first answers was a slip, noticed at least three answers later.
+    // Reviews an hour later. Each card is asked in one direction, because the answer shows the other
+    // one. One of the first answers was a slip, noticed three answers later.
+    await anHourLater(nativeCore);
+    await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
     await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('6');
     await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
     const tested: string[] = [];
-    const helped: boolean[] = [];
     const session = async () => (await a.reviewSessions())[0];
     const opened = async (completed: number) => {
       await expect.poll(async () => { const now = await session(); return [now?.completed, !!now?.encounter]; }).toEqual([completed, true]);
@@ -108,15 +109,13 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
     for (let answered = 0; answered < 5; answered++) {
       const card = await opened(answered);
       tested.push(asked(card));
-      helped.push(!!card?.conditions.assistance.length);
+      expect(card?.conditions.assistance).toEqual([]);
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       // A card that tests two things at once rates them together.
       await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     }
-    expect(helped).toContain(true);
-    // The order of the cards differs from profile to profile. The slip is an answer that counted.
-    const wrong = helped[2] ? 1 : 2;
-    expect(helped[wrong]).toBe(false);
+    expect(new Set(tested).size).toBe(5);
+    const wrong = 2;
     const before = await opened(5);
     const correcting = page.getByRole('button', { name: /^Keep / });
     for (let earlier = 4; earlier >= wrong; earlier--) {
@@ -134,7 +133,7 @@ test('a learner watches, reads, reviews, corrects a slip, syncs and restores, an
       for (const link of tested) found.push((await client.evidence({ link, after: null })).state);
       return found;
     };
-    const now = helped.map((help, at) => help ? 'untracked' : at === wrong ? 'unknown' : 'known');
+    const now = tested.map((_, at) => at === wrong ? 'unknown' : 'known');
     expect(await states(a)).toEqual(now);
     expect(kinds(here, 'answer/1')).toHaveLength(5);
     for (const { ms } of kinds(here, 'answer/1')) {

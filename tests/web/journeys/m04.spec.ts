@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRuntimeClient } from '@mlearn/runtime-client';
 import { emptyMaterial } from '../../../apps/client/src/features/material/content';
-import { test, expect, installPackage, execute } from './fixture';
+import { test, expect, anHourLater, installPackage, execute } from './fixture';
 import { closeInspector } from '../inspector-knowledge';
 
 /** One second of a quiet 440 Hz tone as 8 kHz mono 16-bit PCM WAV. */
@@ -44,36 +44,43 @@ test('M04 authored audio probe is presented as a listening encounter in Review @
     let readable = false;
     await page.route('**/invoke', route => !readable && route.request().postData()?.includes('authored_media_uri')
       ? route.abort('internetdisconnected') : route.fallback());
-    await page.goto('/');
-    await page.getByTestId('home-open-review').click();
-    await page.getByRole('button', { name: 'Session size', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('3');
-    await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
-    await expect(page.getByTestId('review-cue')).toBeVisible();
-    // Rate the written encounters until the listening encounter is presented. After a rating the
-    // next encounter is admitted asynchronously, so wait for it (or the end of the session).
-    const [started] = await client.reviewSessions();
-    if (!started) throw new Error('No Review session was admitted');
-    const settled = async (completed: number) => {
-      await expect.poll(async () => {
-        const value = await client.reviewSession(started.id);
-        return value.completed === completed && (value.encounter !== null || value.completed === value.total);
-      }, { timeout: 20_000 }).toBe(true);
-      return client.reviewSession(started.id);
+    const review = async () => {
+      const earlier = (await client.reviewSessions()).map(session => session.id);
+      await page.goto('/');
+      await page.getByTestId('home-open-review').click();
+      await page.getByRole('button', { name: 'Session size', exact: true }).click();
+      await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('3');
+      await page.getByRole('button', { name: 'Start finite Review', exact: true }).click();
+      await expect(page.getByTestId('review-cue')).toBeVisible();
+      const started = (await client.reviewSessions()).find(session => !earlier.includes(session.id));
+      if (!started) throw new Error('No Review session was admitted');
+      return started;
     };
-    let session = await settled(0);
+    let session = await review();
     const seen: string[] = [];
-    for (let turn = 0; turn < 3 && session.encounter; turn++) {
-      seen.push(session.encounter.direction);
-      if (session.encounter.direction === 'audio') break;
+    // The card is equally new in each of its three directions, so any of them can come first.
+    for (let turn = 0; turn < 2 && session.encounter?.direction !== 'audio'; turn++) {
+      const direction = session.encounter?.direction;
+      seen.push(direction ?? 'nothing');
       await page.getByRole('button', { name: 'Reveal', exact: true }).click();
       // Why an answer counts as assisted is stated in plain words, never as an internal id.
       expect(await page.locator('body').innerText()).not.toMatch(/\b(prior_disclosure|repeated_exposure)\b/);
       // Focused recall opens with per-capability ratings, so its whole-item action reads "All Fluent".
       await page.getByRole('button', { name: /^(All )?Fluent$/ }).first().click();
-      session = await settled(turn + 1);
+      // The next encounter is admitted asynchronously, so wait for it or for the end of the session.
+      const { id } = session;
+      await expect.poll(async () => {
+        session = await client.reviewSession(id);
+        return session.completed === 1 && (session.encounter !== null || session.total === 1);
+      }, { timeout: 20_000 }).toBe(true);
+      // The written word and its meaning say nothing about the sound, so listening may follow.
+      // From the meaning, the answer showed every direction, so Review ends and asks an hour later.
+      expect(session.encounter?.direction ?? 'nothing').toBe(direction === 'written' ? 'audio' : 'nothing');
+      if (session.encounter) break;
+      await anHourLater(nativeCore, 'answer/1');
+      session = await review();
     }
-    expect(session.encounter?.direction, `presented: ${seen.join(', ')} of ${session.total}`).toBe('audio');
+    expect(session.encounter?.direction, `presented before: ${seen.join(', ')}`).toBe('audio');
     expect(session.encounter?.requiredMedia).not.toBeNull();
     await expect(page.getByText('Authored audio', { exact: true })).toBeVisible();
     // A recording that cannot be read is one plain sentence with Retry; raw detail stays behind Details.
@@ -136,6 +143,9 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await expect(vocabulary).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await anHourLater(nativeCore);
+    await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
     await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('2');
@@ -160,7 +170,10 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
       }
       await route.continue();
     });
-    await page.getByRole('button', { name: 'Adjust', exact: true }).click();
+    // Both directions of a new card are equally good, so chance decides which one is asked. From the
+    // meaning, the ratings of the capabilities are open from the start.
+    if (started.encounter?.direction === 'written') await page.getByRole('button', { name: 'Adjust', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Close Adjust', exact: true })).toBeVisible();
     const capabilities = await page.getByRole('button', { name: /: Missed$/ }).evaluateAll(nodes =>
       nodes.map(node => (node.getAttribute('aria-label') ?? '').replace(/: Missed$/, '')));
     expect(capabilities.length).toBeGreaterThan(1);
@@ -181,7 +194,7 @@ test('M04 Review with mixed ratings, correction, failed write recovery, restart 
     await expect(correcting).toBeVisible();
     expect((await client.reviewSession(started.id)).completed).toBe(1);
     await expect(page.getByTestId('review-answer')).toBeVisible();
-    await page.getByRole('button', { name: 'Fluent', exact: true }).click();
+    await page.getByRole('button', { name: /^(All )?Fluent$/ }).click();
     await expect(correcting).toHaveCount(0);
     expect((await client.reviewSession(started.id)).completed).toBe(1);
 

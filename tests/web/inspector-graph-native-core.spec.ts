@@ -5,6 +5,7 @@ import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector, openSavedCard } from './inspector-knowledge';
+import { anHourLater } from './journeys/fixture';
 import { colouringAbility, mainLink, named, stateOf } from './words';
 
 test('Inspector related words refresh native states without transferring Knowledge or losing its source @inspector @knowledge @material @reader', async ({ page }, info) => {
@@ -225,7 +226,7 @@ test('packaged characters retain their identity from Knowledge through Material 
       page.getByRole('button', { name: 'Prepare Knowledge collection', exact: true }).click(),
     ]);
     expect(preparationResponse.ok()).toBe(true);
-    await expect(page.getByText('232,031 entries', { exact: true })).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText('231,775 entries', { exact: true })).toBeVisible({ timeout: 120_000 });
     await info.attach('character-catalog.json', {
       body: JSON.stringify({ packageId, preparationMs: performance.now() - preparationStarted }),
       contentType: 'application/json',
@@ -287,6 +288,9 @@ test('packaged characters retain their identity from Knowledge through Material 
     await expect(page.getByRole('heading', { name: 'Edit Material', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Close editor', exact: true }).click();
     await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await anHourLater(backend);
+    await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
     await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');

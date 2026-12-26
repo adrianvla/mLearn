@@ -7,6 +7,7 @@ import type { ReviewMode, ReviewSession } from '@mlearn/contracts';
 import { builtInThemes } from '../../packages/theme/src/theme';
 import { startRuntimeBrowserQa, attachRuntimeBrowserQa } from '../../tools/runtime-browser-qa.mjs';
 import { openKnowledge, closeInspector } from './inspector-knowledge';
+import { anHourLater } from './journeys/fixture';
 import { testedLink } from './words';
 
 test('active native Review survives management roundtrips without replacing its encounter @review @home @knowledge @material @reader @inspector', async ({ page }, info) => {
@@ -28,6 +29,9 @@ test('active native Review survives management roundtrips without replacing its 
     await expect(inspector.getByRole('button', { name: 'mLearn card', exact: true })).toBeVisible();
     await closeInspector(page);
     await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(page.getByTestId('home-open-review')).toBeVisible();
+    await anHourLater(backend);
+    await page.goto('/');
     await page.getByTestId('home-open-review').click();
     await page.getByRole('button', { name: 'Session size', exact: true }).click();
     await page.getByRole('textbox', { name: 'Finite Review limit', exact: true }).fill('1');
