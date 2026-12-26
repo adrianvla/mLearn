@@ -127,13 +127,19 @@ ENTRIES = [
      + forms_of("andere:m-ns", "andere:n-ns", "andere:n-as", "anderen:m-gs", "anderen:n-gs", "anderen:m-ds",
                 "anderen:n-ds", "anderen:f-gs", "anderen:f-ds", "andern:dp", "andern:m-as", "andern:m-ds", "andern:n-ds")},
 ]
+# How the usual meaning of the auxiliary and modal verbs begins. English Wiktionary starts with their use in tenses.
+FIRST_MEANING = {"sein/verb": "to be", "haben/verb": "to have", "werden/verb": "to become", "können/verb": "to be able",
+                 "müssen/verb": "to have to", "sollen/verb": "should", "wollen/verb": "to want",
+                 "dürfen/verb": "to be allowed", "mögen/verb": "to like"}
 # The usual one of several nouns with one spelling, where the sources point to another one.
 USUAL = ("Mal/noun/das/=time", "Plastik/noun/das", "Pony/noun/das", "Center/noun/das", "Single/noun/der")
 # The same words where the data files them under another basic form or class.
 FILED_ELSEWHERE = {("beide", "numeral"), ("einige", "numeral"), ("einig", "pronoun"), ("all", "pronoun"),
                    ("all", "determiner"), ("manch", "pronoun"), ("manch", "determiner"), ("solch", "pronoun"),
                    ("solch", "determiner"), ("welch", "pronoun"), ("welch", "determiner"), ("wenig", "adjective"), ("anderer", "adjective"), ("ander", "adjective"),
-                   ("dat", "pronoun"), ("dat", "determiner")}
+                   ("dat", "pronoun"), ("dat", "determiner"),
+                   # er ist weg: gone is the adverb; the adjective has only the colloquial side use (passed out).
+                   ("weg", "adjective")}
 
 PREPOSITION_ARTICLE = {
     "am": ("an", "dem"), "ans": ("an", "das"), "aufs": ("auf", "das"), "beim": ("bei", "dem"),

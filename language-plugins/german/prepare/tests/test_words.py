@@ -258,13 +258,48 @@ class FalseFriends(unittest.TestCase):
             entry("Summer/noun/der", ["buzzer"], 40000),
             entry("Sommer/noun/der", ["summer"], 40000)])
         german_text = {"gift", "geschenk", "arm", "bekommen", "werden", "suchen", "so", "okay", "ordnung", "sommer"}
-        found = {f["id"]: (f["word"], f["means"]) for f in falsefriends.find(entries, lambda lemma, cls: lemma.lower() in german_text)}
+        found = {f["id"]: (f["word"], f["means"]) for f in falsefriends.find(entries, lambda name, lemma, cls: lemma.lower() in german_text)}
         self.assertEqual(found["Gift/noun/das"], ("gift", "present"))
         self.assertEqual(found["bekommen/verb/insep"], ("become", "werden"), "get is bekommen's own meaning, so werden is named")
         self.assertNotIn("Arm/noun/der", found)
         self.assertNotIn("suchen/verb", found, "a verb stem alone (such) is no look-alike")
         self.assertNotIn("okay/adjective", found, "OK is okay shortened")
         self.assertNotIn("Summer/noun/der", found, "not in German text, its weight comes from English subtitles")
+
+
+    def test_near_spellings_and_words_with_a_rare_partner_are_found_but_shared_meanings_are_not(self):
+        def entry(name, weight, *senses):
+            return (name, name.split("/")[0], name.split("/")[1], [[g] for g in senses[:4]], list(senses), weight)
+        entries = sorted([
+            entry("Chef/noun/der", 12000, "boss, chief"), entry("Chefkoch/noun/der", 340, "chef"),
+            entry("Fabrik/noun/die", 3000, "plant"), entry("Stoff/noun/der", 9000, "cloth, fabric"),
+            entry("Rede/noun/die", 9000, "speech"), entry("Rot/noun/das", 900, "red"),
+            entry("spenden/verb", 2000, "to donate", "to cause", "to provide", "to administer", "to spend generously"),
+            entry("verbringen/verb/insep", 16000, "to spend, to pass"),
+            entry("gratis/adverb", 900, "free"), entry("umsonst/adverb", 5000, "gratis, free"),
+            entry("Berliner/adjective", 900, "of Berlin"), entry("Krapfen/noun/der", 900, "berliner"),
+            entry("Personal/noun/das", 3000, "staff, personnel"), entry("persönlich/adjective", 9000, "personal"),
+            entry("Wand/noun/die", 9000, "wall")])
+        found = {f["id"]: (f["word"], f["means"]) for f in falsefriends.find(entries, lambda name, lemma, cls: True)}
+        self.assertEqual(found, {"Chef/noun/der": ("chef", "Chefkoch"), "Fabrik/noun/die": ("fabric", "cloth"),
+                                 "Personal/noun/das": ("personal", "persönlich"),
+                                 "spenden/verb": ("spend", "pass"), "Wand/noun/die": ("wand", "Zauberstab")})
+
+
+class Meanings(unittest.TestCase):
+    def test_english_meanings_come_first_and_each_is_named_once(self):
+        def sense(gloss, source, *tags):
+            return {"glosses": [gloss], "source": source, "tags": list(tags)}
+        senses = merge.in_order([sense("can", "de"), sense("can", "de"), sense("stick", "de"), sense("to be able, can.", "en", "intransitive"),
+                                 sense("to be able, can.", "en")])
+        self.assertEqual([(s["glosses"][0], s["tags"]) for s in senses], [("to be able, can.", []), ("stick", [])])
+
+    def test_the_usual_meaning_of_an_auxiliary_verb_comes_first(self):
+        english = {"word": "werden", "pos": "verb", "lang_code": "de", "senses": [
+            {"glosses": ["will, forms the future tense"]}, {"glosses": ["forms the passive voice"]}, {"glosses": ["to become; to get"]}]}
+        entries, _ = built([], [english])
+        self.assertEqual([s["glosses"][0] for s in entries["werden/verb"]["senses"]],
+                         ["to become; to get", "will, forms the future tense", "forms the passive voice"])
 
 
 class Weights(unittest.TestCase):
@@ -344,6 +379,35 @@ class Lines(unittest.TestCase):
                            subtitles="keks 1000\nentschuldigung 1000\n")
         self.assertEqual(found["keks"][0][0], "Keks/noun/der")
         self.assertEqual(found["entschuldigung"][0][0], "Entschuldigung/interjection")
+
+    def test_a_participle_with_ge_inside_belongs_only_to_the_separable_verb(self):
+        def page(word, *participles):
+            return [verb(word, [(form, ["participle", "perfect"]) for form in participles], tags=[mark]) for mark in ("separable", "inseparable")]
+        done = ["participle", "perfect"]
+        rows = [verb("stellen", [("gestellt", done)]), verb("essen", [("gegessen", done), ("gessen", done)]),
+                *page("umstellen", "umgestellt", "umstellt"),
+                verb("überessen", [("übergegessen", done)], tags=["separable"]), verb("überessen", [("übergessen", done)], tags=["inseparable"])]
+        found = form_lines(rows)
+        self.assertEqual([name for name, *_ in found["umgestellt"]], ["umstellen/verb/sep"])
+        self.assertIn("umstellen/verb/insep", [name for name, *_ in found["umstellt"]])
+        self.assertIn("überessen/verb/insep", [name for name, *_ in found["übergessen"]])
+
+    def test_a_variant_that_other_verbs_are_built_on_keeps_its_forms(self):
+        now = ["third-person", "singular", "present", "active", "indicative"]
+        rows = [verb("gucken", [("guckt", now)]), verb("kucken", [("kuckt", now)]), verb("beißen", [("beißt", now)]),
+                verb("beissen", [("beisst", now)]), self.two_pieces("wegkucken", "weg", "kuckt", "kuck"),
+                self.two_pieces("zubeissen", "zu", "beisst", "beiss")]
+        variants = [{"word": word, "pos": "verb", "lang_code": "de", "senses": [
+            {"glosses": [f"alternative form of {usual}"], "alt_of": [{"word": usual}]}]} for word, usual in (("kucken", "gucken"), ("beissen", "beißen"))]
+        found = form_lines(rows, variants)
+        self.assertEqual({name for name, *_ in found["kuckt"]}, {"kucken/verb"})
+        self.assertEqual({name for name, *_ in found["beisst"]}, {"beißen/verb"})
+
+    def test_an_old_spelling_keeps_its_basic_form_beside_a_living_word(self):
+        old = {"word": "Haß", "pos": "noun", "lang_code": "de", "tags": ["alt-of", "obsolete"], "senses": [{"alt_of": [{"word": "Hass"}]}]}
+        hate = verb("hassen", [("hass!", ["imperative", "singular"]), ("haß!", ["imperative", "singular"])])
+        found = form_lines([noun("Hass", "masculine", "—"), old, hate])
+        self.assertIn(("Hass/noun/der", "Haß"), {(name, spelling) for name, spelling, _ in found["hass"]})
 
     def test_a_plural_like_the_singular_is_not_counted_against_the_word(self):
         rider = {"lemma": "Reiter", "class": "noun", "gender": ["der"], "plural": ["Reiter"], "translations": 40}

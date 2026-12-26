@@ -50,6 +50,11 @@ DEFAULTS = [
     "lookup is measured on.",
     "`means` of a false friend is an English word where a usual German word with that meaning has a second English "
     "meaning, else the German word (*Rat*: rat, Ratte).",
+    "A false friend needs another German word that is explained with the English word. *Gymnasium* and *Wand* have none "
+    "that is usual and are set by hand.",
+    "The first meaning of *sein, haben, werden* and the modal verbs is set by hand. Meanings from English Wiktionary come "
+    "before translations from the German one, and a meaning is named once.",
+    "*weg* has no adjective of its own (passed out), so that *er ist weg* leads to the adverb (away, gone).",
     "The mark after `=` is the first English meaning without brackets and without a, an, the or to at its start.",
     "*alle, einige, mehrere, beide, viel, wenig, anderer, mancher, solcher, jeder* are determiners written by hand. "
     "Their use as pronouns has no entry of its own.",
@@ -70,7 +75,9 @@ DEFAULTS = [
     "them. Five are set first by hand: *das Mal* (time), *das Plastik, das Pony, das Center, der Single*.",
     "The forms of a variant spelling carry the id of the usual word (*reisst* is `reißen/verb`). The variant keeps its "
     "entry with `variantOf`. A variant with a meaning of its own (*bummeln*, listed as an old form of *baumeln*) stays "
-    "a word.",
+    "a word. The treebank keeps old spellings as basic forms (*daß, Prozeß*), so each of them counts there as a mistake.",
+    "A variant with its own table that other verbs are built on (*kucken* in *wegkucken*, *endigen* in *beendigen*) keeps "
+    "its forms and is their `base`, unless it only differs in *ß* (*reissen*).",
 ]
 CONTRACT_CHANGES = [
     "In `README.md`, \"An entry\": each alternative in `contracts` is a list of `{\"text\", \"id\", \"codes\"}`, not of ids.",
@@ -84,7 +91,9 @@ WEAKNESSES = [
     "The treebank is news, reviews and wiki. Where it knows a form, its shares also decide for spoken German.",
     "First names and English words of the subtitles (*John*, *Mr.*, *the*) have no form line. Some abbreviations and "
     "names have a line but no meaning.",
-    "The false friends are found by rule and not checked by hand one by one.",
+    "The false friends are found by rule. The list was read once as a whole; some explanations are only a German word or a "
+    "rare meaning of the English one.",
+    "*fahren* starts with *to go at speed*, because English Wiktionary lists it first in one single etymology section.",
     "*ansamen* and the old spelling *mittheilen* are not found in two pieces. The obsolete base *samen* leaves *samt* and "
     "*samte* to living words.",
     "*radfahren* and *probefahren* have the base *fahren*, but no entry in `joins/`, because the data writes their "

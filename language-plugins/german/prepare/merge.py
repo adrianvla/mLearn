@@ -3,6 +3,7 @@ import json
 import re
 from collections import Counter, defaultdict
 
+import smallwords
 import verbs
 from labels import unique
 
@@ -180,7 +181,7 @@ def same_meaning(a: dict, b: dict) -> bool:
 def heads(entry: dict) -> set[str]:
     pieces = [piece for sense in entry.get("senses", []) for gloss in sense["glosses"]
               for piece in re.split(r"[;,]", re.sub(r"\([^)]*\)|\[[^\]]*\]", "", gloss.lower()))]
-    return {squeezed(re.sub(r"^(?:an?|the|to) (?=\S)", "", piece.strip())) for piece in pieces} - {""}
+    return {squeezed(re.sub(r"^(?:an?|the|to) (?=\S)", "", piece.strip(" ."))) for piece in pieces} - {""}
 
 
 def means_the_same(variant: dict, usual: dict) -> bool:
@@ -223,6 +224,26 @@ def absorb(target: dict, other: dict) -> None:
         target["plural"] = list(dict.fromkeys(target.get("plural", []) + other["plural"]))
 
 
+def in_order(senses: list[dict]) -> list[dict]:
+    """English Wiktionary comes first; a translation from the German one stays only if it says something else (backen,
+    stick). Every meaning is named once, without the limits of one of its uses."""
+    known = heads({"senses": [s for s in senses if s.get("source") == "en"]})
+    out = {}
+    for sense in sorted(senses, key=lambda s: s.get("source") == "de"):
+        if known and sense.get("source") == "de" and heads({"senses": [sense]}) <= known:
+            continue
+        kept = out.setdefault((tuple(sense["glosses"]), json.dumps(sense.get("asks", []))), sense)
+        if kept is not sense:
+            for field in ("tags", "region"):
+                kept[field] = [value for value in kept.get(field, []) if value in sense.get(field, [])]
+    return list(out.values())
+
+
+def usual_first(senses: list[dict], beginning: str) -> list[dict]:
+    at = next((i for i, sense in enumerate(senses) if sense["glosses"][0].startswith(beginning)), 0)
+    return senses[at:at + 1] + senses[:at] + senses[at + 1:]
+
+
 def free_gender(entry: dict, entries: list[dict]) -> None:
     """der or das Bauer (cage) is named by the gender that the usual word, der Bauer, does not have."""
     genders = entry.get("gender", [])
@@ -244,6 +265,8 @@ def named(entries: list[dict], stats: Stats) -> dict[str, dict]:
     out = {}
     for base_name, rows in by_name.items():
         group = words_of(rows, stats) if len(rows) > 1 else rows
+        for entry in group:
+            entry["senses"] = in_order(entry.get("senses", []))
         if len(group) == 1:
             out[base_name] = group[0]
             continue
@@ -255,8 +278,10 @@ def named(entries: list[dict], stats: Stats) -> dict[str, dict]:
                 continue
         for entry in group:
             out[f"{base_name}/={first_meaning(entry)}"] = entry
-    for entry in out.values():
+    for entry_name, entry in out.items():
         entry["living"] = is_living(entry)
+        if entry_name in smallwords.FIRST_MEANING:
+            entry["senses"] = usual_first(entry["senses"], smallwords.FIRST_MEANING[entry_name])
     return out
 
 

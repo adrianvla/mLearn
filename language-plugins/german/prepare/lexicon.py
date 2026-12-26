@@ -126,6 +126,10 @@ def own_codes(codes: str, spelling: str, prefix: str, has_base: bool) -> str:
     return " ".join(out)
 
 
+# German Wiktionary translates a word this often only when it is well known in German.
+MANY_TRANSLATIONS = 20
+
+
 class Build:
     def __init__(self, work: Path):
         self.db = staging.open_store(work)
@@ -195,6 +199,7 @@ class Build:
         self.contractions()
         self.variants()
         self.first_pieces()
+        self.forms_of_the_separable_twin()
         self.lead_variants()
         self.spoken_first_person()
         db.commit()
@@ -307,6 +312,7 @@ class Build:
         entries = [(name, json.loads(data)) for name, data in self.query("SELECT name, data FROM entry WHERE cls='verb' ORDER BY name")]
         lemmas = {entry["lemma"] for _, entry in entries}
         own_forms = {name for (name,) in self.query("SELECT DISTINCT name FROM line WHERE substr(code, 1, 2) IN ('pi', 'pk', 'ti', 'tk')")}
+        self.own_finite = own_forms
         bare = {entry["lemma"]: (name, entry.get("variantOf")) for name, entry in entries if name not in own_forms}
         plain = {entry["lemma"] for _, entry in entries if not entry.get("prefix") and not entry.get("variantOf")}
         self.without_base, added = set(), []
@@ -350,14 +356,38 @@ class Build:
                       for (spelling,) in self.query("SELECT DISTINCT spelling FROM line WHERE name=?", (name,))
                       if not spelling.lower().startswith(prefix)}
 
+    def forms_of_the_separable_twin(self) -> None:
+        """Both verbs of one spelling share a page of forms. umgestellt (um + gestellt) and umzustellen are only um·stellen;
+        the inseparable verb has umstellt. übergessen stays with überessen, because über·essen has übergegessen. A form
+        that the separable verb does not have is never dropped."""
+        for name, data in list(self.query("SELECT name, data FROM entry WHERE name LIKE '%/verb/insep' ORDER BY name")):
+            entry = json.loads(data)
+            twin = set(self.query("SELECT DISTINCT spelling, code FROM line WHERE name=?", (name.removesuffix("insep") + "sep",)))
+            if not twin or not entry.get("baseLemma"):
+                continue
+            prefix, base = entry["prefix"], entry["baseLemma"]
+            wrong = {(prefix + "zu" + base, "izu")}
+            for base_name in self.by_lemma_class.get((base, "verb"), []):
+                wrong |= {(prefix + spelling, code) for spelling, code in self.query(
+                    "SELECT DISTINCT spelling, code FROM line WHERE name=? AND code LIKE 'pp%'", (base_name,)) if spelling.startswith("ge")}
+            for spelling, code in sorted(wrong & twin):
+                self.counts["formsOfTheSeparableTwinDropped"] += self.db.execute(
+                    "DELETE FROM line WHERE name=? AND spelling=? AND code=?", (name, spelling, code)).rowcount
+
     def lead_variants(self) -> None:
         """The forms of a variant spelling get the id of the usual word (reisst is reißen), so that no word is named
-        twice. A variant that is explained with meanings of its own (nützen beside nutzen) stays a word."""
+        twice. A variant that is explained with meanings of its own (nützen beside nutzen) stays a word, and so does a
+        verb with its own table that other verbs are built on (kucken in wegkucken), unless it only differs in ß."""
+        entries = [(name, json.loads(data)) for name, data in self.query("SELECT name, data FROM entry ORDER BY name")]
+        inside = {entry["baseLemma"] for _, entry in entries if entry.get("baseLemma") and not entry.get("variantOf")}
         of = {}
-        for name, data in self.query("SELECT name, data FROM entry ORDER BY name"):
-            entry = json.loads(data)
-            if entry.get("variantOf") and not (entry.get("senses") and entry["variant"] == "other"):
-                of[name] = (entry["variantOf"], entry["variant"])
+        for name, entry in entries:
+            usual = entry.get("variantOf")
+            if not usual or entry.get("senses") and entry["variant"] == "other":
+                continue
+            if name in self.own_finite and entry["lemma"] in inside and fold(entry["lemma"]) != fold(lemma_of(usual)):
+                continue
+            of[name] = (usual, entry["variant"])
         self.lead, self.led, self.old_spellings = {}, {}, set()
         for name, (target, kind) in of.items():
             passed = {name}
@@ -464,7 +494,8 @@ class Build:
                 shown[(name, spelling)] = (codes, (name, spelling) in self.alone)
             living = [line for line, (codes, apart) in shown.items() if not is_faded(*line) and codes and not apart]
             if living:
-                kept = [row for row in group if not is_faded(row[2], row[3]) or row[3] == lemma_of(row[2]) or shown[(row[2], row[3])][1]]
+                kept = [row for row in group if not is_faded(row[2], row[3]) or row[3] in (lemma_of(row[2]), self.led.get((row[2], row[3])))
+                        or shown[(row[2], row[3])][1]]
                 self.counts["formsOfFadedWordsDropped"] += len(group) - len(kept)
                 group[:] = kept
             parts = [{"low": low, "spelling": spelling, "lemma": self.small_lemma.get(name, lemma_of(name)), "cls": class_of(name),
@@ -637,17 +668,19 @@ class Build:
         return {"text": text, "id": found[0], "codes": found[2]}
 
     def judge_false_friends(self) -> None:
-        rows = []
+        rows, translations = [], {}
         for name, data in self.query("SELECT name, data FROM entry ORDER BY name"):
             weight = self.entry_weight.get(name, 0)
             if weight <= 0:
                 continue
             entry = json.loads(data)
-            senses = [s for s in entry.get("senses", []) if s.get("source") in ("en", "de")]
+            senses = [s for s in entry.get("senses", []) if s.get("source") in ("en", "de") and "vulgar" not in s.get("tags", [])]
+            translations[name] = entry.get("translations", 0)
             if senses:
                 rows.append((name, entry["lemma"], entry["class"], [s["glosses"] for s in senses[:falsefriends.SENSES]],
                              [g for s in senses for g in s["glosses"]], weight))
-        found = falsefriends.find(rows, lambda lemma, cls: (lemma.lower(), weights.SAME_CLASS.get(cls, cls)) in self.in_treebank)
+        found = falsefriends.find(rows, lambda name, lemma, cls: translations[name] >= MANY_TRANSLATIONS
+                                  or (lemma.lower(), weights.SAME_CLASS.get(cls, cls)) in self.in_treebank)
         self.false_friends = {f["id"]: f for f in found}
 
     def expression_values(self, verb_senses) -> dict[str, list]:
