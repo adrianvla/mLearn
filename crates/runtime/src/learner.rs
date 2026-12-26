@@ -207,6 +207,10 @@ fn answered(records: &[Record]) -> BTreeMap<LinkEnd, String> {
     found
 }
 
+fn is_fresh(at: i64, now: i64) -> bool {
+    (0..FRESH_MS).contains(&(now - at))
+}
+
 impl Mind {
     fn new(
         map: Map,
@@ -279,15 +283,13 @@ impl Mind {
                 _ => {}
             }
         }
-        let newest = self.shown.iter().map(|(at, _)| *at).max().unwrap_or(0);
-        self.shown.retain(|(at, _)| newest - at < FRESH_MS);
+        // By the time it is here: the clock of another device can be ahead.
+        let now = now_ms();
+        self.shown.retain(|(at, _)| is_fresh(*at, now));
     }
 
     fn just_shown(&self, now: i64) -> impl Iterator<Item = &LinkEnd> {
-        let fresh = self
-            .shown
-            .iter()
-            .filter(move |(at, _)| (0..FRESH_MS).contains(&(now - at)));
+        let fresh = self.shown.iter().filter(move |(at, _)| is_fresh(*at, now));
         fresh.map(|(_, link)| link)
     }
 }

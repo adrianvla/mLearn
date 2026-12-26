@@ -987,6 +987,20 @@ fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
     learner(&app);
     let review = Review::start(&app, "again");
     assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+
+    // A device whose clock runs a day ahead changes nothing about that.
+    let ahead = now_ms() + DAY;
+    let still = link("still", "idea");
+    answered(profile.path(), "ahead", &still, ahead, "right");
+    let settled = learner(&app);
+    let review = Review::start(&app, "ahead");
+    assert_eq!(review.session["end"], "just_seen", "{}", review.session);
+    // Nor does it hold back anything when that day comes.
+    missed(-DAY);
+    learner(&app);
+    let packages = held(&settled.0.work).packages.clone();
+    let later = settled.choose(&packages, "later", ahead + 60_000).unwrap();
+    assert!(later.admission.is_some());
 }
 
 #[test]
