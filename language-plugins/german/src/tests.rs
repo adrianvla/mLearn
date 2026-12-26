@@ -505,6 +505,18 @@ fn a_word_glued_to_the_one_before_it_leaves_both_to_be_found() {
             "'s",
             ["de:word/werden/verb", "de:word/es/pronoun"],
         ),
+        (
+            "Das ist so’n Mann.",
+            "so",
+            "’n",
+            ["de:word/so/adverb", "de:word/ein/article"],
+        ),
+        (
+            "Geht's gut?",
+            "Geht",
+            "'s",
+            ["de:word/gehen/verb", "de:word/es/pronoun"],
+        ),
     ] {
         let from = text.find(&[first, second].concat()).unwrap() as u32;
         let middle = from + first.len() as u32;
@@ -903,6 +915,9 @@ fn a_command_starts_with_its_verb_although_it_looks_like_a_noun() {
     );
     assert_eq!(word("Lauf der Frau.", "Lauf")[0], "de:word/Lauf/noun/der");
     assert_eq!(word("Ruhe!", "Ruhe")[0], "de:word/Ruhe/noun/die");
+    // It is a command, so no *ich* is left out.
+    assert!(at(&read("Halt das fest."), &[(0, 0)]).is_empty());
+    assert_eq!(word("Aber das Haus!", "Aber"), ["de:word/aber/conjunction"]);
 }
 
 #[test]

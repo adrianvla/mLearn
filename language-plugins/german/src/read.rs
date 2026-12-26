@@ -222,7 +222,7 @@ fn look_up(
     }
     if !token.text.contains('\'') {
         if word.readings.is_empty() {
-            if let Some(two) = with_du(&word, lexicon)? {
+            if let Some(two) = with_du(text, &word, lexicon)? {
                 return Ok(two);
             }
             word.readings = analyses::find_shortened(lexicon, &token.text)?;
@@ -235,11 +235,14 @@ fn look_up(
     glued(text, word, lexicon)
 }
 
-/// The two words of `word`, cut at a byte of its text.
-fn cut_in_two(word: &Word, at: usize, readings: [Vec<Reading>; 2]) -> Vec<Word> {
+/// The two words of `word`, cut at a byte of its own text. In the text around it an apostrophe may be
+/// longer.
+fn cut_in_two(text: &str, word: &Word, at: usize, readings: [Vec<Reading>; 2]) -> Vec<Word> {
     let token = &word.token;
     let (left, right) = token.text.split_at(at);
-    let middle = token.start + at;
+    let mut places = text[token.start..token.end].char_indices();
+    let middle = places.nth(left.chars().count());
+    let middle = middle.map_or(token.end, |(at, _)| token.start + at);
     let first = Token {
         end: middle,
         text: left.into(),
@@ -276,6 +279,7 @@ fn contracted(text: &str, word: &Word, lexicon: &Lexicon<'_>) -> Result<Option<V
     if !usual || choose::holds_article(&token.text) || token.broken {
         return Ok(None);
     }
+    lexicon.work(work::GLUED)?;
     let entry = lexicon.entry(&short.line.id)?.unwrap_or_default();
     let mut readings = [Vec::new(), Vec::new()];
     let mut cut = 0;
@@ -304,19 +308,22 @@ fn contracted(text: &str, word: &Word, lexicon: &Lexicon<'_>) -> Result<Option<V
         );
         cut = cut.max(end);
     }
-    let same_bytes = text[token.start..token.end].len() == token.text.len();
-    if cut == 0 || cut == token.text.len() || !same_bytes {
+    // *hab's* is *hab* and *'s*, wherever the dictionary puts the apostrophe.
+    if token.text[..cut].ends_with('\'') {
+        cut -= 1;
+    }
+    if cut == 0 || cut == token.text.len() {
         return Ok(None);
     }
     if readings[0].iter().any(|r| r.is(Class::Preposition)) {
         return Ok(None);
     }
-    Ok(Some(cut_in_two(word, cut, readings)))
+    Ok(Some(cut_in_two(text, word, cut, readings)))
 }
 
 /// *meinste* is *meinst* and *du*, also when no dictionary has it.
 #[inline(never)]
-fn with_du(word: &Word, lexicon: &Lexicon<'_>) -> Result<Option<Vec<Word>>, String> {
+fn with_du(text: &str, word: &Word, lexicon: &Lexicon<'_>) -> Result<Option<Vec<Word>>, String> {
     let Some(verb) = word
         .token
         .text
@@ -333,7 +340,7 @@ fn with_du(word: &Word, lexicon: &Lexicon<'_>) -> Result<Option<Vec<Word>>, Stri
     }
     let mut du = analyses::find(lexicon, "du")?;
     du.retain(|r| r.is(Class::Pronoun) && r.line.spelling == "du" && r.line.lemma() == "du");
-    Ok(Some(cut_in_two(word, verb.len(), [readings, du])))
+    Ok(Some(cut_in_two(text, word, verb.len(), [readings, du])))
 }
 
 /// Before an apostrophe a verb may lack its last *e*: *würd's*.

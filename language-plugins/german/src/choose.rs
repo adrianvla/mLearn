@@ -881,6 +881,11 @@ fn dropped_subject(
     if clause.exclaimed && forms.iter().any(|f| f.imperative) {
         return Ok(None);
     }
+    // *Halt die Klappe.*: what is mostly no verb is one at the start only as a command.
+    let usual = lexicon.lines(text_of(&words[first]))?;
+    if usual.first().is_some_and(|line| line.kind != Class::Verb) {
+        return Ok(None);
+    }
     let forms: Vec<Form> = forms.into_iter().filter(|f| !f.imperative).collect();
     let first_person = !forms.is_empty()
         && forms

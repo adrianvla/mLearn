@@ -28,10 +28,14 @@ pub mod work {
     /// A word, a number or a mark.
     pub const TOKEN: usize = 10;
     pub const ENTRY: usize = 410;
+    /// A word that is cut in two, such as *gibt's*.
+    pub const GLUED: usize = 60;
+    /// A form that a word of the text can be.
+    pub const FORM: usize = 2;
     // For each block of bytes.
     pub const FIND: usize = 33;
-    pub const LINES: usize = 57;
-    pub const EXPRESSIONS: usize = 11;
+    pub const LINES: usize = 45;
+    pub const EXPRESSIONS: usize = 5;
     pub const JOINS: usize = 17;
     /// For 64 comparisons of an expression with a word.
     pub const MATCH: usize = 58;

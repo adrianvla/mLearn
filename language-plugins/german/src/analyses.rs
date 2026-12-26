@@ -368,6 +368,9 @@ fn matching(lexicon: &Lexicon<'_>, text: &str) -> Result<Vec<Reading>, String> {
     if readings.iter().any(|r| r.how != How::Sharp) {
         readings.retain(|r| r.how != How::Sharp);
     }
+    // The rules look at every form a word can be: *a* is two nouns with seven forms each.
+    let forms: usize = readings.iter().map(|r| 1 + r.forms().len()).sum();
+    lexicon.work(work::FORM * forms)?;
     Ok(readings)
 }
 
@@ -397,9 +400,13 @@ pub fn find(lexicon: &Lexicon<'_>, text: &str) -> Result<Vec<Reading>, String> {
     Ok(readings)
 }
 
-/// A verb that lost its last *e*: *würd*, *hätt*. Empty: there is none.
+/// A verb that lost its last *e*: *würd*, *hätt*. The others, such as *hab*, are in the dictionary.
+/// Empty: there is none.
 #[inline(never)]
 pub fn find_shortened(lexicon: &Lexicon<'_>, text: &str) -> Result<Vec<Reading>, String> {
+    if !text.ends_with(['d', 't']) {
+        return Ok(Vec::new());
+    }
     let mut readings = matching(lexicon, &format!("{text}e"))?;
     readings.retain(|r| r.is(Class::Verb) && r.finite());
     Ok(readings)

@@ -25,10 +25,10 @@ const DEGREES: [&str; 8] = [
     "besonders",
     "wie",
 ];
-/// These stand after a verb as words of their own, hardly ever as its prefix: in `gsd-train` 4 of 246
-/// times.
-const FREE: [&str; 9] = [
-    "gut", "gleich", "wieder", "da", "so", "dazu", "davon", "daran", "dabei",
+/// These stand after a verb as words of their own, hardly ever as its prefix: in `gsd-train` 4 of 240
+/// times. *daran* is not one of them: *Er machte sich daran*.
+const FREE: [&str; 8] = [
+    "gut", "gleich", "wieder", "da", "so", "dazu", "davon", "dabei",
 ];
 /// An adjective is a prefix only if it makes this verb at least once in so many uses.
 const ADJECTIVE_USES: u32 = 4000;

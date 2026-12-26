@@ -75,8 +75,12 @@ fn only_finite(word: &Word) -> bool {
         && word.readings.iter().any(finite)
 }
 
+fn conjunction(word: &Word) -> bool {
+    word.readings.iter().any(|r| r.class() == "conjunction")
+}
+
 /// Whether the word can well be a command at the start. *Ruhe!* and *Feuer!* are nouns, *Fest!* says how
-/// something is, and *Dank* and *Laut* are prepositions as well.
+/// something is, *Dank* and *Laut* are prepositions as well, and *Aber* only looks like a verb.
 pub fn can_command(word: &Word) -> bool {
     let weight = |pass: &dyn Fn(&Reading) -> bool| {
         let readings = word.readings.iter().filter(|r| pass(r));
@@ -88,6 +92,7 @@ pub fn can_command(word: &Word) -> bool {
     verb > 0
         && word.token.first
         && !word.has(Class::Preposition)
+        && !conjunction(word)
         && !(noun_ending && word.has(Class::Noun))
         && weight(&|r| r.is(Class::Adjective)) <= verb.saturating_mul(10)
 }
@@ -132,7 +137,8 @@ pub fn finite_verb(words: &[Word], clause: &Clause) -> Option<usize> {
     let likely_verb = all
         .iter()
         .any(|&at| can_be_finite(&words[at]) || only_finite(&words[at]));
-    if !likely_verb && !(starts && (clause.question || clause.exclaimed)) {
+    let begins = starts && (clause.question || clause.exclaimed);
+    if !likely_verb && (!begins || conjunction(&words[first])) {
         return None;
     }
     // *Bill kommt*: right before the finite verb, a capital at the start is a name.
@@ -394,6 +400,8 @@ pub fn split(tokens: &[Token], words: &[Word]) -> Vec<Clause> {
     let mut main: Option<usize> = None;
     let mut open: Option<usize> = None;
     let mut between = false;
+    // Whether the main clause has a verb so far.
+    let mut whole = false;
     let mut before: Option<&Word> = None;
     let cut = segments(tokens, words);
     let pieces = cut
@@ -402,7 +410,7 @@ pub fn split(tokens: &[Token], words: &[Word]) -> Vec<Clause> {
     for segment in pieces {
         if sentence != Some(segment.sentence) && !segment.inserted {
             sentence = Some(segment.sentence);
-            (main, open, between, before) = (None, None, false, None);
+            (main, open, between, whole, before) = (None, None, false, false, None);
         }
         let opener = opener(&segment, before, words);
         let verb = has_verb(&segment.words, words);
@@ -424,7 +432,6 @@ pub fn split(tokens: &[Token], words: &[Word]) -> Vec<Clause> {
                 .words
                 .last()
                 .is_some_and(|&last| can_be_finite(&words[last]));
-            let whole = main.is_some_and(|main| has_verb(&clauses[main].words, words));
             let to = match (open, main) {
                 (Some(open), _) if between && ends => Some(open),
                 (_, Some(main)) if !verb || between && !whole => Some(main),
@@ -434,6 +441,7 @@ pub fn split(tokens: &[Token], words: &[Word]) -> Vec<Clause> {
                 open = None;
             }
             if let Some(to) = to {
+                whole |= verb && main == Some(to);
                 clauses[to].words.extend(&clause.words);
                 clauses[to].question |= clause.question;
                 clauses[to].exclaimed |= clause.exclaimed;
@@ -447,6 +455,7 @@ pub fn split(tokens: &[Token], words: &[Word]) -> Vec<Clause> {
             open = Some(clauses.len());
         } else if !sub {
             main = Some(clauses.len());
+            whole = verb;
         }
         clauses.push(Clause {
             sub: sub || unfinished,
