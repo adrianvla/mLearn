@@ -172,11 +172,15 @@ test('Inspector evidence lists every answer and word of the learner through Undo
         targetId: target.id, quality: null, method: 'remembered', easy: false,
       })) },
     }))).session;
-    // An answer taken back stays listed; the state rests on the one before it.
+    // An answer taken back stays listed. The state rests on the first right one, because all the others came
+    // moments after a solution was shown and count as helped.
     const withdrawn = await client.evidence(query);
     expect(withdrawn.state).toBe('known');
     expect(withdrawn.items[0]).toEqual({ ...slip, undone: true, now: false });
-    expect(withdrawn.items[1]?.now).toBe(true);
+    expect(withdrawn.items[1]).toMatchObject({ what: { kind: 'answered', got: 'right', helped: true }, now: false });
+    expect(withdrawn.items.some(item => item.now)).toBe(false);
+    const earlier = await client.evidence({ ...query, after: withdrawn.next });
+    expect(earlier.items.at(-1)).toMatchObject({ what: { kind: 'answered', got: 'right', helped: false }, now: true });
     const again = (await client.review(client.prepareReviewMutation(takenBack, { kind: 'undo' }))).session;
     expect(again.encounter?.id).toBe(correction.id);
     await client.review(client.prepareReviewMutation(again, {
@@ -210,7 +214,7 @@ test('Inspector evidence lists every answer and word of the learner through Undo
     await expect(evidence.getByText(/The state comes from this/)).toHaveCount(1);
     await expect(events.first()).toContainText('The state comes from this');
     await expect(entry).toContainText('Almost');
-    await expect(entry).toContainText('Rated by you · Worked out · Corrected');
+    await expect(entry).toContainText('Rated by you · Worked out · With help · Corrected');
     await entry.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('evidence-corrected-desktop.png') });
     await evidence.getByRole('button', { name: 'Older evidence', exact: true }).click();
