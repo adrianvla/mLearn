@@ -16,7 +16,7 @@ use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, or
 use mlearn_core::{
     ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
     LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
-    history::{Answer, Event, LinkEnd, Record, Share},
+    history::{Answer, Event, LinkEnd, Origin, Record, Share},
 };
 use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, ProfileStore};
 use questions::{Askable, Packages};
@@ -90,7 +90,7 @@ struct Mind {
     mark: HistoryMark,
     position: i64,
     pace: Pace,
-    /// What texts and the Inspector showed, with the moment.
+    /// What texts, the Inspector and the solutions of answers showed, with the moment.
     shown: Vec<(i64, LinkEnd)>,
     /// Something was answered that is no candidate yet.
     has_new: bool,
@@ -255,8 +255,16 @@ impl Mind {
             match &record.event {
                 Event::Answer(answer) => {
                     self.pace.take(answer);
-                    let mut uses = answer.parts.iter().flat_map(|part| part.need.uses());
-                    self.has_new |= uses.any(|link| !self.knows(&link.of));
+                    let uses = answer.parts.iter().flat_map(|part| part.need.uses());
+                    let links: Vec<_> = uses.map(|link| &link.of).collect();
+                    self.has_new |= links.iter().any(|link| !self.knows(link));
+                    // An answer this soon after it proves nothing, however fast it seems to fade.
+                    let at = match &answer.origin {
+                        Origin::Device(stamp) => stamp.t,
+                        Origin::Import(import) => import.t,
+                    };
+                    let shown = links.into_iter().map(|link| (at, link.clone()));
+                    self.shown.extend(shown);
                 }
                 Event::Say(say) => {
                     self.has_new |= say.said.on().iter().any(|link| !self.knows(link));

@@ -775,6 +775,26 @@ fn a_plan_adds_its_words_and_silences_nothing_that_was_answered() {
 }
 
 #[test]
+fn a_plan_that_passes_while_the_app_is_open_leaves_what_was_answered() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    prepare_list(&app);
+    for (days, got) in [(60, "right"), (40, "wrong"), (20, "wrong")] {
+        let (name, at) = (format!("{days}"), now_ms() - days * DAY);
+        answered(profile.path(), &name, &link("boat", "idea"), at, got);
+    }
+    plan(&app, profile.path(), &["wave"], 14);
+    let settled = learner(&app);
+    let packages = held(&settled.0.work).packages.clone();
+    let chosen = |now| settled.choose(&packages, "one", now).unwrap();
+    assert_eq!(chosen(now_ms()).goals, [&format!("{TIDE}:list"), "own"]);
+    let later = chosen(now_ms() + 20 * DAY);
+    assert_eq!(later.goals, ["own"]);
+    let asked = later.admission.expect("the answered word");
+    assert_eq!(asked.item.as_deref(), Some("tide:sign/boat"));
+}
+
+#[test]
 fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
@@ -943,6 +963,30 @@ fn half_a_year_away_leaves_no_pile() {
     review.send("resume", json!({}));
     review.send("next", json!({}));
     assert_eq!(saved(profile.path(), "pick/1").len(), 2);
+}
+
+/// So often missed that it seems to fade within seconds: asked again at once, it would only take
+/// turns with the other one.
+#[test]
+fn what_was_answered_a_moment_ago_waits_however_often_it_was_missed() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    let links = ["boat", "wave"].map(|sign| ["sign", "idea"].map(|end| link(sign, end)));
+    save(&app, "boat");
+    save(&app, "wave");
+    let missed = |ago: i64| {
+        for link in links.as_flattened() {
+            let name = format!("{link} {ago}");
+            answered(profile.path(), &name, link, now_ms() - ago, "wrong");
+        }
+    };
+    (1..=30).rev().for_each(|days| missed(days * DAY));
+    learner(&app);
+    assert!(!Review::start(&app, "today").is_over());
+    missed(20_000);
+    learner(&app);
+    let review = Review::start(&app, "again");
+    assert_eq!(review.session["end"], "just_seen", "{}", review.session);
 }
 
 #[test]
