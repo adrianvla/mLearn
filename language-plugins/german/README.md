@@ -39,8 +39,10 @@ sign and the first English meaning are added to each instead (`de:word/Gericht/n
 meanings of one word. Never a number, because the order of a dictionary changes. Rules are
 `de:rule/<name>`, fixed expressions `de:expression/<words>`.
 
-A noun or verb with a prefix always has its mark, so a second word of the same spelling that is found
-later does not rename the first.
+A noun or verb with a prefix always has its mark, so a second word with another gender or prefix does not
+rename the first. **Not solved yet:** a second word with the same mark, or a changed first meaning after `=`,
+gives a new name, and nothing leads from the old one. Before a second dictionary is released, the build must
+read the names of the last one, keep those that still exist, and give the others as `same_as`.
 
 ## Resource `lexicon.sqlite`
 
