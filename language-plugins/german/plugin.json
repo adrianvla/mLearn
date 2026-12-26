@@ -1,0 +1,1 @@
+{"id":"org.mlearn.german","displayName":"German · Deutsch","version":"0.1.0-rules1","abiVersion":1,"capabilities":["describe","links","read","ask","check"],"execution":"persistent-v1","resources":{"lexicon.sqlite":"key-value-sqlite-v1"}}

@@ -1,0 +1,1188 @@
+use crate::{Source, answer, lexicon::MAX_LOOKUPS};
+use mlearn_core::package::{
+    AskPage, AskRequest, CheckRequest, CheckResult, Description, Found, LinksPage, ReadPage,
+    ReadRequest,
+};
+use mlearn_language_sdk::{
+    ResourceKeyPage,
+    serde_json::{self, Value, json},
+};
+use std::{cell::Cell, collections::BTreeMap};
+
+/// The dictionary of `tests/fixture.json`, in the key-value form of the real file.
+struct Fixture {
+    values: BTreeMap<String, Vec<u8>>,
+    reads: Cell<usize>,
+}
+
+impl Fixture {
+    fn load() -> Self {
+        let all: BTreeMap<String, Value> =
+            serde_json::from_str(include_str!("../tests/fixture.json")).unwrap();
+        let values = all
+            .into_iter()
+            .map(|(key, value)| {
+                let bytes = match value {
+                    Value::String(text) => text.into_bytes(),
+                    other => other.to_string().into_bytes(),
+                };
+                (key, bytes)
+            })
+            .collect();
+        Self {
+            values,
+            reads: Cell::new(0),
+        }
+    }
+}
+
+impl Source for Fixture {
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        self.reads.set(self.reads.get() + 1);
+        Ok(self.values.get(key).cloned())
+    }
+    fn keys(
+        &self,
+        prefix: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<ResourceKeyPage, String> {
+        let keys: Vec<String> = self
+            .values
+            .keys()
+            .filter(|key| key.starts_with(prefix) && after.is_none_or(|after| key.as_str() > after))
+            .take(limit + 1)
+            .cloned()
+            .collect();
+        let more = keys.len() > limit;
+        let keys: Vec<String> = keys.into_iter().take(limit).collect();
+        Ok(ResourceKeyPage {
+            next: more.then(|| keys[limit - 1].clone()),
+            keys,
+        })
+    }
+}
+
+fn call(fixture: &Fixture, name: &str, input: Value) -> Result<Value, String> {
+    answer(name, input, fixture).map(|raw| serde_json::from_str(raw.get()).unwrap())
+}
+
+fn language() -> Description {
+    serde_json::from_value(call(&Fixture::load(), "describe", json!({})).unwrap()).unwrap()
+}
+
+/// Reads one text and checks the answer as the host does.
+fn read(text: &str) -> Vec<Found> {
+    read_with(&Fixture::load(), text)
+}
+
+fn read_with(fixture: &Fixture, text: &str) -> Vec<Found> {
+    let request: ReadRequest =
+        serde_json::from_value(json!({"content": [{"ch": "text", "v": text}]})).unwrap();
+    let value = call(fixture, "read", serde_json::to_value(&request).unwrap()).unwrap();
+    let page: ReadPage = serde_json::from_value(value).unwrap();
+    page.check(&language(), &request).unwrap();
+    page.found.into_iter().next().unwrap()
+}
+
+fn place(text: &str, piece: &str, nth: usize) -> (u32, u32) {
+    let (start, _) = text.match_indices(piece).nth(nth).unwrap();
+    (start as u32, (start + piece.len()) as u32)
+}
+
+fn at<'a>(found: &'a [Found], places: &[(u32, u32)]) -> Vec<&'a Found> {
+    found.iter().filter(|one| one.places == places).collect()
+}
+
+fn names(found: &Found) -> Vec<&str> {
+    found.items.iter().map(|item| item.item.as_str()).collect()
+}
+
+/// The names of the words found at exactly these places.
+fn words_at<'a>(found: &'a [Found], places: &[(u32, u32)]) -> Vec<&'a str> {
+    let here = at(found, places);
+    here.iter()
+        .flat_map(|one| names(one))
+        .filter(|name| name.starts_with("de:word/"))
+        .collect()
+}
+
+fn rules(found: &[Found]) -> Vec<(&str, Vec<(u32, u32)>)> {
+    found
+        .iter()
+        .flat_map(|one| {
+            one.items
+                .iter()
+                .map(move |item| (item.item.as_str(), one.places.clone()))
+        })
+        .filter(|(name, _)| name.starts_with("de:rule/") || name.starts_with("de:expression/"))
+        .collect()
+}
+
+#[test]
+fn a_verb_in_two_pieces_is_one_word_in_two_places() {
+    let text = "Er fährt den Baum um.";
+    let found = read(text);
+    let places = [place(text, "fährt", 0), place(text, " um", 0)];
+    let places = [places[0], (places[1].0 + 1, places[1].1)];
+    assert_eq!(words_at(&found, &places), ["de:word/umfahren/verb/sep"]);
+    assert!(
+        words_at(&found, &[places[1]]).is_empty(),
+        "the prefix is no word of its own"
+    );
+}
+
+#[test]
+fn a_subordinate_clause_between_the_pieces_keeps_them_one_word() {
+    let text = "Er fährt, wenn es dunkel ist, den Baum um.";
+    let found = read(text);
+    let um = place(text, "um.", 0);
+    let places = [place(text, "fährt", 0), (um.0, um.0 + 2)];
+    assert_eq!(words_at(&found, &places), ["de:word/umfahren/verb/sep"]);
+}
+
+#[test]
+fn a_separable_verb_without_its_prefix_is_not_a_word_of_its_own() {
+    let text = "Er fährt nach Hause.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "fährt", 0)]),
+        ["de:word/fahren/verb"]
+    );
+}
+
+#[test]
+fn der_after_a_comma_is_relative_and_elsewhere_points() {
+    let text = "Der Mann, der kommt.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "der", 0)]),
+        ["de:word/der/pronoun/rel"]
+    );
+    let text = "Der kommt.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "Der", 0)]),
+        ["de:word/der/pronoun/dem"]
+    );
+}
+
+#[test]
+fn the_position_of_the_verb_decides_between_separable_and_inseparable() {
+    let text = "Er umfährt den Baum.";
+    let found = read(text);
+    assert_eq!(
+        words_at(&found, &[place(text, "umfährt", 0)]),
+        ["de:word/umfahren/verb/insep"]
+    );
+}
+
+#[test]
+fn two_readings_the_sentence_leaves_open_are_both_named_the_likeliest_first() {
+    let text = "Ich will den Baum umfahren.";
+    let found = read(text);
+    assert_eq!(
+        words_at(&found, &[place(text, "umfahren", 0)]),
+        ["de:word/umfahren/verb/sep", "de:word/umfahren/verb/insep"]
+    );
+}
+
+#[test]
+fn the_perfect_is_a_rule_beside_its_verb_and_chooses_the_participle() {
+    let text = "Er hat den Baum umfahren.";
+    let found = read(text);
+    let participle = place(text, "umfahren", 0);
+    assert_eq!(
+        words_at(&found, &[participle]),
+        ["de:word/umfahren/verb/insep"]
+    );
+    assert!(rules(&found).contains(&("de:rule/perfect", vec![place(text, "hat", 0), participle])));
+    let text = "Er hat viel gegessen.";
+    let found = read(text);
+    assert_eq!(
+        words_at(&found, &[place(text, "gegessen", 0)]),
+        ["de:word/essen/verb"]
+    );
+    assert_eq!(
+        words_at(&found, &[place(text, "hat", 0)]),
+        ["de:word/haben/verb"]
+    );
+}
+
+#[test]
+fn article_and_verb_decide_between_two_words_of_one_spelling() {
+    let text = "Der See ist tief.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "See", 0)]),
+        ["de:word/See/noun/der"]
+    );
+    let text = "Wir fahren an die See.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "See", 0)]),
+        ["de:word/See/noun/die"]
+    );
+    let text = "Die Bank ist zu.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "Bank", 0)]),
+        [
+            "de:word/Bank/noun/die/Bänke",
+            "de:word/Bank/noun/die/Banken"
+        ]
+    );
+}
+
+#[test]
+fn den_tisch_names_the_word_with_its_gender_and_the_rule_for_the_case() {
+    let text = "Ich sehe den Tisch.";
+    let found = read(text);
+    let tisch = at(&found, &[place(text, "Tisch", 0)]);
+    let item = &tisch[0].items[0];
+    assert_eq!(item.item.as_str(), "de:word/Tisch/noun/der");
+    assert!(item.dots.iter().any(|dot| dot.as_str() == "de:gender/der"));
+    assert!(rules(&found).contains(&(
+        "de:rule/accusative",
+        vec![place(text, "den", 0), place(text, "Tisch", 0)]
+    )));
+}
+
+#[test]
+fn spelling_falls_back_without_mixing_two_words() {
+    for (text, piece, word) in [
+        (
+            "Die Strasse ist lang.",
+            "Strasse",
+            "de:word/Straße/noun/die",
+        ),
+        ("Das Maedchen geht.", "Maedchen", "de:word/Mädchen/noun/das"),
+        ("Die Masse ist groß.", "Masse", "de:word/Masse/noun/die"),
+        ("Die Maße sind groß.", "Maße", "de:word/Maß/noun/das"),
+        ("Er sagt, daß es geht.", "daß", "de:word/dass/conjunction"),
+        ("Tisch und Baum.", "Tisch", "de:word/Tisch/noun/der"),
+    ] {
+        assert_eq!(
+            words_at(&read(text), &[place(text, piece, 0)]),
+            [word],
+            "{text}"
+        );
+    }
+    for sign in ["-", "\u{ad}", "‐", "¬", "- \r"] {
+        let text = format!("Die Zei{sign}\ntung ist da.");
+        let found = read(&text);
+        let start = place(&text, "Zei", 0).0;
+        let word = at(&found, &[(start, place(&text, "tung", 0).1)]);
+        assert_eq!(names(word[0]), ["de:word/Zeitung/noun/die"], "{text:?}");
+        assert_eq!(word[0].clean.as_deref(), Some("Zeitung"));
+    }
+}
+
+#[test]
+fn spoken_forms_keep_their_exact_places() {
+    let text = "Hab's gesehen, gibt's 'ne Zeit?";
+    let found = read(text);
+    assert_eq!(
+        words_at(&found, &[place(text, "Hab's", 0)]),
+        ["de:word/haben/verb"]
+    );
+    assert_eq!(
+        words_at(&found, &[place(text, "gibt", 0)]),
+        ["de:word/geben/verb"]
+    );
+    // Unknown words that start with a letter of two bytes once broke the reader.
+    assert!(
+        read("Über ärgert's Öl.")
+            .iter()
+            .all(|found| found.places[0].0 < 30)
+    );
+    let glued = place(text, "'s ", 1).0;
+    assert_eq!(
+        words_at(&found, &[(glued, glued + 2)]),
+        ["de:word/es/pronoun"]
+    );
+    assert_eq!(
+        words_at(&found, &[place(text, "'ne", 0)]),
+        ["de:word/ein/article"]
+    );
+}
+
+#[test]
+fn a_dropped_ich_is_a_word_with_no_length() {
+    let text = "Hab keine Zeit.";
+    let found = read(text);
+    assert_eq!(words_at(&found, &[(0, 0)]), ["de:word/ich/pronoun"]);
+    assert!(words_at(&read("Ich sehe den Tisch."), &[(0, 0)]).is_empty());
+}
+
+#[test]
+fn a_compound_in_no_dictionary_shows_its_parts_and_claims_no_word() {
+    let text = "Das Arbeitszimmer.";
+    let found = read(text);
+    let whole = at(&found, &[place(text, "Arbeitszimmer", 0)]);
+    assert_eq!(whole.len(), 1);
+    assert!(whole[0].items.is_empty());
+    let parts: Vec<_> = whole[0]
+        .of
+        .iter()
+        .map(|&part| &found[part as usize])
+        .collect();
+    assert_eq!(parts[0].places, [place(text, "Arbeit", 0)]);
+    assert_eq!(names(parts[0]), ["de:word/Arbeit/noun/die"]);
+    assert_eq!(names(parts[1]), ["de:word/Zimmer/noun/das"]);
+    let text = "Die Donaudampfschifffahrt.";
+    let found = read(text);
+    let whole = at(&found, &[place(text, "Donaudampfschifffahrt", 0)]);
+    let parts: Vec<_> = whole[0]
+        .of
+        .iter()
+        .map(|&part| names(&found[part as usize])[0])
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            "de:word/Donau/noun/die",
+            "de:word/Dampf/noun/der",
+            "de:word/Schiff/noun/das",
+            "de:word/Fahrt/noun/die"
+        ]
+    );
+    let text = "Der Handschuh.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "Handschuh", 0)]),
+        ["de:word/Handschuh/noun/der"]
+    );
+}
+
+/// The parts of a compound that claims no word, each with the words it can be.
+fn parts(text: &str, piece: &str) -> Vec<String> {
+    let found = read(text);
+    let whole = at(&found, &[place(text, piece, 0)]);
+    let [whole] = whole[..] else {
+        panic!("{piece} is there once: {text}")
+    };
+    assert!(whole.items.is_empty() && !whole.content, "{text}");
+    let parts = whole.of.iter().flat_map(|&at| names(&found[at as usize]));
+    parts.map(String::from).collect()
+}
+
+#[test]
+fn a_compound_with_a_capital_ends_in_a_noun_that_is_really_there() {
+    for (text, piece, expected) in [
+        (
+            "Der Xyzzo-Konzern kommt.",
+            "Xyzzo-Konzern",
+            &["de:word/Konzern/noun/der"][..],
+        ),
+        (
+            "Er kommt mit Online-Angeboten.",
+            "Online-Angeboten",
+            &["de:word/online/adjective", "de:word/Angebot/noun/das"],
+        ),
+        (
+            "Die Abrechnungspanne.",
+            "Abrechnungspanne",
+            &["de:word/Abrechnung/noun/die", "de:word/Panne/noun/die"],
+        ),
+        (
+            "Ich sehe den Betatest.",
+            "Betatest",
+            &["de:word/Beta/noun/das", "de:word/Test/noun/der"],
+        ),
+        ("Er kommt mit Sprach- und Xyzzo.", "Sprach-", &[]),
+    ] {
+        assert_eq!(parts(text, piece), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_word_that_differs_only_in_capitals_a_hyphen_or_its_full_stop_is_the_same_word() {
+    for (text, piece, expected) in [
+        ("Ich sehe die EMail.", "EMail", "de:word/Email/noun/die"),
+        (
+            "Ich sehe die WebSite.",
+            "WebSite",
+            "de:word/Website/noun/die",
+        ),
+        (
+            "Ich sehe die Web-Site.",
+            "Web-Site",
+            "de:word/Website/noun/die",
+        ),
+        ("Ich sehe es als pdf.", "pdf", "de:word/PDF/abbreviation"),
+        ("Ich warte ca 3 Tage.", "ca", "de:word/ca./abbreviation"),
+        (
+            "Ich warte 3 Std. auf dich.",
+            "Std.",
+            "de:word/Std./abbreviation",
+        ),
+    ] {
+        assert_eq!(word(text, piece), [expected], "{text}");
+    }
+    for (text, piece) in [("Es sind 5 mm lang.", "mm"), ("Ich sehe Ono.", "Ono")] {
+        assert!(word(text, piece).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_cut_compound_takes_the_last_part_of_the_next_one() {
+    let text = "Haupt- und Nebensatz";
+    let found = read(text);
+    let cut = at(&found, &[place(text, "Haupt-", 0)]);
+    assert_eq!(names(cut[0]), ["de:word/Hauptsatz/noun/der"]);
+}
+
+#[test]
+fn fixed_expressions_are_found_across_gaps() {
+    let text = "Sie trifft eine Entscheidung.";
+    let found = read(text);
+    let places = vec![
+        place(text, "trifft", 0),
+        place(text, "eine", 0),
+        place(text, "Entscheidung", 0),
+    ];
+    assert!(rules(&found).contains(&("de:expression/eine Entscheidung treffen", places)));
+    let text = "Ich freue mich auf den Urlaub.";
+    let found = read(text);
+    let expressions: Vec<_> = rules(&found)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|n| n.starts_with("de:expression/"))
+        .collect();
+    assert_eq!(expressions, ["de:expression/sich auf etwas freuen"]);
+    let text = "Ich warte auf dich.";
+    let places = vec![place(text, "warte", 0), place(text, "auf", 0)];
+    assert!(rules(&read(text)).contains(&("de:expression/auf jemanden warten", places)));
+}
+
+#[test]
+fn a_list_of_expressions_may_be_written_with_blanks_or_escaped_signs() {
+    let text = "Sie trifft eine Entscheidung.";
+    let usual = read(text);
+    assert!(
+        rules(&usual)
+            .iter()
+            .any(|(name, _)| name.starts_with("de:expression/"))
+    );
+    for written in [
+        |list: &str| list.replace(':', ": "),
+        |list: &str| list.replace("treffen", "tre\\u0066fen"),
+    ] {
+        let mut fixture = Fixture::load();
+        for (key, value) in &mut fixture.values {
+            if key.starts_with("expression/") {
+                *value = written(std::str::from_utf8(value).unwrap()).into_bytes();
+            }
+        }
+        assert_eq!(rules(&read_with(&fixture, text)), rules(&usual));
+    }
+}
+
+#[test]
+fn a_word_glued_to_the_one_before_it_leaves_both_to_be_found() {
+    for (text, first, second, expected) in [
+        (
+            "Willste schlafen?",
+            "Willst",
+            "e",
+            ["de:word/wollen/verb", "de:word/du/pronoun"],
+        ),
+        (
+            "Meinste das?",
+            "Meinst",
+            "e",
+            ["de:word/meinen/verb", "de:word/du/pronoun"],
+        ),
+        (
+            "Isses gut?",
+            "Iss",
+            "es",
+            ["de:word/sein/verb", "de:word/es/pronoun"],
+        ),
+        (
+            "Das ist so'n Mann.",
+            "so",
+            "'n",
+            ["de:word/so/adverb", "de:word/ein/article"],
+        ),
+        (
+            "Ich würd's sehen.",
+            "würd",
+            "'s",
+            ["de:word/werden/verb", "de:word/es/pronoun"],
+        ),
+    ] {
+        let from = text.find(&[first, second].concat()).unwrap() as u32;
+        let middle = from + first.len() as u32;
+        let found = read(text);
+        let names = [(from, middle), (middle, middle + second.len() as u32)]
+            .map(|place| words_at(&found, &[place]).concat());
+        assert_eq!(names, expected, "{text}");
+    }
+    assert_eq!(
+        word("Das würd' ich sehen.", "würd"),
+        ["de:word/werden/verb"]
+    );
+    assert_eq!(word("Im Garten.", "Im"), ["de:word/im/contraction"]);
+}
+
+#[test]
+fn an_adverb_that_is_free_is_no_prefix() {
+    for (text, piece, verb) in [
+        ("Mach's gut!", "Mach", "de:word/machen/verb"),
+        ("Er kommt gleich.", "kommt", "de:word/kommen/verb"),
+    ] {
+        assert_eq!(word(text, piece), [verb], "{text}");
+    }
+    let text = "Das kommt dem Mann gleich.";
+    assert_eq!(
+        pair(text, "kommt", "gleich"),
+        ["de:word/gleichkommen/verb/sep"]
+    );
+    let text = "Wir lernen uns kennen.";
+    assert_eq!(
+        pair(text, "lernen", "kennen"),
+        ["de:word/kennenlernen/verb/sep"]
+    );
+}
+
+#[test]
+fn a_verb_is_chosen_by_the_object_it_asks_for() {
+    for (text, piece, expected) in [
+        (
+            "Er hat den Baum gebraucht.",
+            "gebraucht",
+            &["de:word/brauchen/verb"][..],
+        ),
+        (
+            "Er hat an dem Baum gehorcht.",
+            "gehorcht",
+            &["de:word/horchen/verb"],
+        ),
+        (
+            "Er hat gehorcht.",
+            "gehorcht",
+            &["de:word/gehorchen/verb/insep", "de:word/horchen/verb"],
+        ),
+        (
+            "Er will den Satz übersetzen.",
+            "übersetzen",
+            &["de:word/übersetzen/verb/insep"],
+        ),
+        (
+            "Er will mit dem Mann übersetzen.",
+            "übersetzen",
+            &[
+                "de:word/übersetzen/verb/insep",
+                "de:word/übersetzen/verb/sep",
+            ],
+        ),
+    ] {
+        assert_eq!(word(text, piece), expected, "{text}");
+    }
+}
+
+#[test]
+fn the_verb_decides_between_sie_and_polite_sie() {
+    let text = "Sie geht nach Hause.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "Sie", 0)]),
+        ["de:word/sie/pronoun"]
+    );
+    let text = "Sie kommen.";
+    assert_eq!(
+        words_at(&read(text), &[place(text, "Sie", 0)]),
+        ["de:word/sie/pronoun", "de:word/Sie/pronoun"]
+    );
+}
+
+#[test]
+fn je_desto_and_zu_with_infinitive_are_rules() {
+    let text = "Je länger, desto besser.";
+    assert!(rules(&read(text)).contains(&(
+        "de:rule/je-desto",
+        vec![place(text, "Je", 0), place(text, "desto", 0)]
+    )));
+    let text = "Er versucht zu schlafen.";
+    assert!(rules(&read(text)).contains(&(
+        "de:rule/zu-infinitive",
+        vec![place(text, "zu", 0), place(text, "schlafen", 0)]
+    )));
+}
+
+/// The words at the place of one piece of the text.
+fn word(text: &str, piece: &str) -> Vec<String> {
+    let found = read(text);
+    let words = words_at(&found, &[place(text, piece, 0)]);
+    words.into_iter().map(String::from).collect()
+}
+
+/// The words in two places of the text.
+fn pair(text: &str, verb: &str, prefix: &str) -> Vec<String> {
+    let found = read(text);
+    let last = text.match_indices(prefix).count() - 1;
+    let words = words_at(&found, &[place(text, verb, 0), place(text, prefix, last)]);
+    words.into_iter().map(String::from).collect()
+}
+
+#[test]
+fn a_capital_at_the_start_or_in_a_text_in_capitals_marks_no_noun() {
+    for (text, piece, expected) in [
+        ("Für den Mann.", "Für", "de:word/für/preposition"),
+        ("Morgen kommt sie.", "Morgen", "de:word/morgen/adverb"),
+        ("Es kommt.", "Es", "de:word/es/pronoun"),
+        ("Im Garten.", "Im", "de:word/im/contraction"),
+        ("Spiele sind gut.", "Spiele", "de:word/Spiel/noun/das"),
+        ("RUHE BITTE", "BITTE", "de:word/bitte/adverb"),
+        ("Der Morgen kommt.", "Morgen", "de:word/Morgen/noun/der"),
+    ] {
+        assert_eq!(word(text, piece), [expected], "{text}");
+    }
+}
+
+#[test]
+fn quotations_brackets_and_inserted_clauses_leave_the_main_clause_whole() {
+    for text in [
+        "Sie ruft unter dem Titel \"Neue Wege\" den Mann auf.",
+        "Sie ruft (es ist früh) den Mann auf.",
+        "Sie ruft – es ist früh – den Mann auf.",
+        "Sie ruft,\nwenn es dunkel ist,\nden Mann auf.",
+    ] {
+        assert_eq!(
+            pair(text, "ruft", "auf"),
+            ["de:word/aufrufen/verb/sep"],
+            "{text}"
+        );
+    }
+    let text = "Er bot der Frau, die neben ihm saß, seinen Platz an.";
+    assert_eq!(pair(text, "bot", "an"), ["de:word/anbieten/verb/sep"]);
+    let text = "Wir laden euch ein zum Fest.";
+    assert_eq!(pair(text, "laden", "ein"), ["de:word/einladen/verb/sep"]);
+}
+
+#[test]
+fn a_verb_in_two_pieces_is_never_its_inseparable_twin() {
+    let text = "Er stellt die Uhr um.";
+    assert_eq!(pair(text, "stellt", "um"), ["de:word/umstellen/verb/sep"]);
+}
+
+#[test]
+fn a_verb_that_is_no_word_without_its_prefix_needs_the_prefix() {
+    let mut fixture = Fixture::load();
+    let line = "anstrengen/verb/sep\tstrengt\tpi3s- pi2p-\t9";
+    let entry = json!({"lemma": "anstrengen", "class": "verb", "prefix": "an", "separable": true});
+    fixture.values.insert("form/strengt".into(), line.into());
+    fixture.values.insert(
+        "entry/anstrengen/verb/sep".into(),
+        entry.to_string().into_bytes(),
+    );
+    let words = |text: &str, places: &[(u32, u32)]| -> Vec<String> {
+        let found = read_with(&fixture, text);
+        let words = words_at(&found, places);
+        words.into_iter().map(String::from).collect()
+    };
+    let text = "Das strengt den Mann an.";
+    assert_eq!(
+        words(text, &[place(text, "strengt", 0), place(text, "an", 1)]),
+        ["de:word/anstrengen/verb/sep"]
+    );
+    for text in ["Das strengt den Mann.", "Das strengt den Mann um."] {
+        assert!(
+            words(text, &[place(text, "strengt", 0)]).is_empty(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_noun_keeps_its_article_and_a_sure_last_part() {
+    let text = "Der Blorbax kommt.";
+    assert_eq!(word(text, "Der"), ["de:word/der/article"]);
+    let mut fixture = Fixture::load();
+    fixture.values.remove("form/donau");
+    let line = "Schifffahrt/noun/die\tSchifffahrt\tns gs ds as\t9";
+    fixture
+        .values
+        .insert("form/schifffahrt".into(), line.into());
+    let text = "Die Donauschifffahrt kommt.";
+    let found = read_with(&fixture, text);
+    let whole = at(&found, &[place(text, "Donauschifffahrt", 0)]);
+    let [last] = whole[0].of[..] else {
+        panic!("only the last part is known")
+    };
+    let last = &found[last as usize];
+    assert_eq!(names(last), ["de:word/Schifffahrt/noun/die"]);
+    assert_eq!(last.places, [place(text, "schifffahrt", 0)]);
+    assert!(whole[0].items.is_empty());
+    let text = "Das XYZ-Zimmer kommt.";
+    let found = read(text);
+    let whole = at(&found, &[place(text, "XYZ-Zimmer", 0)]);
+    let parts: Vec<_> = whole[0].of.iter().map(|&at| &found[at as usize]).collect();
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].places, [place(text, "Zimmer", 0)]);
+}
+
+#[test]
+fn a_polite_pronoun_has_a_capital() {
+    let mut fixture = Fixture::load();
+    let lines = "Du/pronoun\tdich\t3s-acc\t9\ndu/pronoun\tdich\t2s-acc\t9";
+    fixture.values.insert("form/dich".into(), lines.into());
+    let text = "Ich sehe dich.";
+    let found = read_with(&fixture, text);
+    assert_eq!(
+        words_at(&found, &[place(text, "dich", 0)]),
+        ["de:word/du/pronoun"]
+    );
+}
+
+#[test]
+fn a_verb_with_sich_asks_for_something_of_its_own_and_no_link_comes_twice() {
+    let mut fixture = Fixture::load();
+    let key = "entry/fahren/verb";
+    let mut entry: Value = serde_json::from_slice(&fixture.values[key]).unwrap();
+    entry["asks"] = json!([
+        {"case": "gen"}, {"case": "gen"}, {"reflexive": true},
+        {"case": "gen", "reflexive": true},
+        {"case": "acc", "preposition": "auf", "reflexive": true}
+    ]);
+    fixture
+        .values
+        .insert(key.into(), entry.to_string().into_bytes());
+    let request = json!({"of": "items", "items": ["de:word/fahren/verb"], "seen": []});
+    let page = links(&fixture, request);
+    let asks = page.items[0]
+        .links
+        .iter()
+        .filter(|link| link.kind == "asks");
+    let patterns: Vec<_> = asks
+        .flat_map(|link| link.ends.iter())
+        .filter(|(end, _)| end.as_str() == "pattern")
+        .map(|(_, meaning)| meaning.shown[0].v.as_str())
+        .collect();
+    assert_eq!(
+        patterns,
+        [
+            "+ genitive",
+            "sich",
+            "sich + genitive",
+            "sich auf + accusative"
+        ]
+    );
+}
+
+#[test]
+fn an_entry_that_cannot_be_read_costs_only_itself() {
+    let ids = ["de:word/Tisch/noun/der", "de:word/Baum/noun/der"];
+    let request = json!({"of": "items", "items": ids, "seen": []});
+    let mut fixture = Fixture::load();
+    let whole = links(&fixture, request.clone());
+    let key = "entry/Tisch/noun/der";
+    let mut entry: Value = serde_json::from_slice(&fixture.values[key]).unwrap();
+    entry["plural"] = json!({"not": "a list"});
+    fixture
+        .values
+        .insert(key.into(), entry.to_string().into_bytes());
+    let page = links(&fixture, request.clone());
+    assert_eq!(page.items[0].senses, whole.items[0].senses);
+    assert_eq!(page.items[1], whole.items[1]);
+    fixture.values.insert(key.into(), b"x broken".to_vec());
+    let page = links(&fixture, request);
+    assert!(page.items[0].senses.is_empty());
+    assert_eq!(page.items[1], whole.items[1]);
+}
+
+#[test]
+fn only_a_prefix_is_joined_to_the_verb() {
+    for (text, verb, other) in [
+        ("Er geht mit und ohne den Mann.", "geht", "mit"),
+        ("Er geht mit dem Mann.", "geht", "mit"),
+        ("Er schreibt gut.", "schreibt", "gut"),
+        ("Er kommt immer wieder.", "kommt", "wieder"),
+        ("Er geht mit und ohne den Mann schlafen.", "geht", "mit"),
+    ] {
+        assert!(pair(text, verb, other).is_empty(), "{text}");
+        assert_eq!(word(text, other).len(), 1, "{text}");
+    }
+    let text = "Er hält den Mann fest.";
+    assert_eq!(pair(text, "hält", "fest"), ["de:word/festhalten/verb/sep"]);
+    for text in ["Bill kommt.", "Ich sehe Bill."] {
+        assert!(word(text, "Bill").is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn small_words_have_the_class_of_their_place() {
+    for (text, piece, expected) in [
+        ("Er geht mit dem Mann.", "mit", "de:word/mit/preposition"),
+        (
+            "Während er schläft, kommt sie.",
+            "Während",
+            "de:word/während/conjunction",
+        ),
+        (
+            "Während der Fahrt schläft er.",
+            "Während",
+            "de:word/während/preposition",
+        ),
+        ("Den sehe ich.", "Den", "de:word/der/pronoun"),
+        ("Ich sehe den Mann.", "den", "de:word/der/article"),
+        ("Ich warte lange.", "lange", "de:word/lange/adverb"),
+        ("Er ist gut.", "gut", "de:word/gut/adjective"),
+        ("Er schläft gut.", "gut", "de:word/gut/adverb"),
+    ] {
+        assert_eq!(word(text, piece), [expected], "{text}");
+    }
+}
+
+#[test]
+fn what_a_verb_asks_for_decides_between_two_verbs_with_one_participle() {
+    assert_eq!(
+        word("Hast du das gehört?", "gehört"),
+        ["de:word/hören/verb"]
+    );
+    assert_eq!(word("Hast du das gehört?", "Hast"), ["de:word/haben/verb"]);
+    assert_eq!(
+        word("Das hat mir gehört.", "gehört"),
+        ["de:word/gehören/verb/insep"]
+    );
+}
+
+#[test]
+fn a_listed_contraction_is_still_its_two_words() {
+    for text in ["Gibt's das?", "Es ist, gibt's das?"] {
+        let piece = if text.starts_with('G') {
+            "Gibt"
+        } else {
+            "gibt"
+        };
+        assert_eq!(word(text, piece), ["de:word/geben/verb"], "{text}");
+        assert_eq!(word(text, "'s"), ["de:word/es/pronoun"], "{text}");
+    }
+}
+
+#[test]
+fn a_verb_is_connected_with_its_preposition_each_time() {
+    let text = "Wir warten auf den Mann, dann warten wir auf den Baum.";
+    let name = "de:expression/auf jemanden warten";
+    let found = read(text);
+    let mut there: Vec<_> = rules(&found)
+        .into_iter()
+        .filter(|(n, _)| *n == name)
+        .collect();
+    there.sort();
+    let twice = [0, 1].map(|nth| {
+        (
+            name,
+            vec![place(text, "warten", nth), place(text, "auf", nth)],
+        )
+    });
+    assert_eq!(there, twice);
+    let text = "Ich warte darauf.";
+    let places = vec![place(text, "warte", 0), place(text, "darauf", 0)];
+    assert!(rules(&read(text)).contains(&(name, places)));
+}
+
+#[test]
+fn an_unknown_word_is_found_with_its_place_and_nothing_else() {
+    let text = "Ich sehe Xyzzo 12.";
+    let found = read(text);
+    let unknown = at(&found, &[place(text, "Xyzzo", 0)]);
+    assert_eq!(unknown.len(), 1);
+    assert!(unknown[0].items.is_empty() && unknown[0].of.is_empty() && !unknown[0].content);
+    assert!(at(&found, &[place(text, "12", 0)]).is_empty());
+}
+
+#[test]
+fn a_command_starts_with_its_verb_although_it_looks_like_a_noun() {
+    let text = "Fang bitte an!";
+    assert_eq!(pair(text, "Fang", "an"), ["de:word/anfangen/verb/sep"]);
+    for text in ["Halt das fest!", "Halt das bitte fest!", "Halt das fest."] {
+        assert_eq!(
+            pair(text, "Halt", "fest"),
+            ["de:word/festhalten/verb/sep"],
+            "{text}"
+        );
+    }
+    assert_eq!(
+        word("Lauf!", "Lauf"),
+        ["de:word/laufen/verb", "de:word/Lauf/noun/der"]
+    );
+    assert_eq!(word("Lauf der Frau.", "Lauf")[0], "de:word/Lauf/noun/der");
+    assert_eq!(word("Ruhe!", "Ruhe")[0], "de:word/Ruhe/noun/die");
+}
+
+#[test]
+fn sein_with_a_participle_is_the_perfect_only_of_a_verb_with_sein() {
+    let names = |text: &str| -> Vec<String> {
+        let found = read(text);
+        let named = rules(&found).into_iter().map(|(name, _)| name.to_owned());
+        named.filter(|name| !name.ends_with("nominative")).collect()
+    };
+    assert_eq!(names("Er ist gelandet."), ["de:rule/perfect"]);
+    let text = "Die Tür ist geschlossen.";
+    assert_eq!(names(text), ["de:rule/state-passive"]);
+    assert_eq!(
+        word(text, "geschlossen"),
+        ["de:word/schließen/verb", "de:word/geschlossen/adjective"]
+    );
+    let text = "Das Haus ist gebaut worden.";
+    assert_eq!(names(text), ["de:rule/passive", "de:rule/perfect"]);
+    assert_eq!(word(text, "gebaut"), ["de:word/bauen/verb"]);
+}
+
+#[test]
+fn words_told_apart_by_their_meaning_are_both_named() {
+    let ids = [
+        "de:word/Gericht/noun/das/=court",
+        "de:word/Gericht/noun/das/=dish",
+    ];
+    assert_eq!(word("Das Gericht ist gut.", "Gericht"), ids);
+    let request = json!({"of": "items", "items": ids, "seen": []});
+    let page = links(&Fixture::load(), request);
+    assert!(page.items.iter().all(|item| {
+        item.facts
+            .iter()
+            .all(|fact| !format!("{fact:?}").contains('='))
+    }));
+}
+
+fn links(fixture: &Fixture, request: Value) -> LinksPage {
+    let in_list = request["of"] == "page";
+    let page: LinksPage = serde_json::from_value(call(fixture, "links", request).unwrap()).unwrap();
+    page.check(&language(), in_list).unwrap();
+    page
+}
+
+#[test]
+fn worked_out_values_are_facts_with_their_reason_and_stored_ones_are_links() {
+    let fixture = Fixture::load();
+    let page = links(
+        &fixture,
+        json!({"of": "items", "items": ["de:word/Handschuh/noun/der", "de:word/Zeitung/noun/die", "de:word/fahren/verb", "de:word/Gift/noun/das", "de:word/Velo/noun/das"], "seen": []}),
+    );
+    let [handschuh, zeitung, fahren, gift, velo] = &page.items[..] else {
+        panic!("five items")
+    };
+    assert!(!handschuh.links.iter().any(|link| link.kind == "gender"));
+    let gender = handschuh
+        .facts
+        .iter()
+        .find(|fact| fact.label == "Gender")
+        .unwrap();
+    assert_eq!(gender.values, ["der (like Schuh)"]);
+    assert!(
+        handschuh
+            .facts
+            .iter()
+            .any(|fact| fact.label == "Made of" && fact.values == ["Hand", "schuh"])
+    );
+    assert!(handschuh.senses[0].definitions == ["glove"]);
+    assert_eq!(zeitung.facts[0].values, ["die (ending -ung)"]);
+    let kinds: Vec<_> = fahren.links.iter().map(|link| link.kind.as_str()).collect();
+    for kind in [
+        "past",
+        "participle",
+        "present",
+        "auxiliary",
+        "written",
+        "heard",
+        "reading",
+    ] {
+        assert!(kinds.contains(&kind), "{kind}");
+    }
+    assert!(
+        gift.facts
+            .iter()
+            .any(|fact| fact.values == ["gift (present)"])
+    );
+    let written = velo
+        .links
+        .iter()
+        .find(|link| link.kind == "written")
+        .unwrap();
+    assert_eq!(written.place.as_deref(), Some("Switzerland"));
+}
+
+#[test]
+fn bridges_join_words_without_claiming_a_strength() {
+    let fixture = Fixture::load();
+    let page = links(
+        &fixture,
+        json!({"of": "around", "item": "de:word/vernehmen/verb/insep", "after": null}),
+    );
+    let bridge = page
+        .bridges
+        .iter()
+        .find(|bridge| bridge.kind == "same-base")
+        .unwrap();
+    assert!(bridge.to.link.as_str().contains("nehmen"));
+    assert_eq!((bridge.helps, bridge.confuses), (None, None));
+    let page = links(
+        &fixture,
+        json!({"of": "around", "item": "de:word/See/noun/der", "after": null}),
+    );
+    let kinds: Vec<_> = page
+        .bridges
+        .iter()
+        .map(|bridge| bridge.kind.as_str())
+        .collect();
+    assert_eq!(kinds, ["same-form", "same-sound"]);
+    let page = links(
+        &fixture,
+        json!({"of": "around", "item": "de:word/Gift/noun/das", "after": null}),
+    );
+    assert_eq!(page.bridges[0].kind, "false-friend");
+    let page = links(
+        &fixture,
+        json!({"of": "around", "item": "de:word/Handschuh/noun/der", "after": null}),
+    );
+    assert!(page.bridges.iter().all(|bridge| bridge.kind == "part-of") && page.bridges.len() == 2);
+}
+
+#[test]
+fn the_page_goes_through_every_entry_once() {
+    let fixture = Fixture::load();
+    let mut after = Value::Null;
+    let mut seen = Vec::new();
+    loop {
+        let page = links(&fixture, json!({"of": "page", "after": after, "limit": 5}));
+        assert_eq!(page.total, Some(38));
+        seen.extend(page.items.iter().map(|item| item.item.to_string()));
+        match page.next {
+            Some(next) => after = json!(next),
+            None => break,
+        }
+    }
+    let entries = fixture
+        .values
+        .keys()
+        .filter(|key| key.starts_with("entry/"))
+        .count();
+    assert_eq!(seen.len(), entries);
+}
+
+#[test]
+fn questions_are_asked_and_checked_through_the_shared_calls() {
+    let fixture = Fixture::load();
+    let request =
+        json!({"item": "de:word/Tisch/noun/der", "own": null, "links": [], "options": null});
+    let parsed: AskRequest = serde_json::from_value(request.clone()).unwrap();
+    let page: AskPage = serde_json::from_value(call(&fixture, "ask", request).unwrap()).unwrap();
+    page.check(&language(), &parsed).unwrap();
+    assert!(!page.questions.is_empty());
+    let gender = page
+        .questions
+        .iter()
+        .flat_map(|q| &q.parts)
+        .find(|part| part.ability.as_deref() == Some("de:gender"));
+    assert!(gender.is_some());
+    let meaning = page
+        .questions
+        .iter()
+        .find(|q| {
+            q.parts
+                .iter()
+                .any(|p| p.ability.as_deref() == Some("de:meaning"))
+        })
+        .unwrap();
+    let link = meaning.parts[0].id.clone();
+    let request = json!({"item": "de:word/Tisch/noun/der", "own": null, "links": [link], "options": {"seed": 7, "others": ["de:word/Baum/noun/der"]}});
+    let page: AskPage = serde_json::from_value(call(&fixture, "ask", request).unwrap()).unwrap();
+    let question = &page.questions[0];
+    let check = json!({"task": question.task, "response": {"chose": {"options": [], "chosen": 1}}});
+    let parsed: CheckRequest = serde_json::from_value(check.clone()).unwrap();
+    let result: CheckResult = serde_json::from_value(
+        call(&fixture, "check", serde_json::to_value(parsed).unwrap()).unwrap(),
+    )
+    .unwrap();
+    result
+        .check(question.parts.iter().map(|part| part.id.as_str()))
+        .unwrap();
+}
+
+#[test]
+fn bad_input_is_refused_cleanly() {
+    let fixture = Fixture::load();
+    let refused = |name: &str, input: Value| call(&fixture, name, input).unwrap_err();
+    assert_eq!(
+        refused("read", json!({"content": [{"ch": "sound", "v": "x"}]})),
+        "German is read from text"
+    );
+    assert_eq!(
+        refused(
+            "read",
+            json!({"content": [{"ch": "text", "v": "a ".repeat(3000)}]})
+        ),
+        "Too much text at once"
+    );
+    assert_eq!(
+        refused(
+            "links",
+            json!({"of": "items", "items": ["de:word/Nichts/noun/das"], "seen": []})
+        ),
+        "This dictionary has no such word"
+    );
+    assert!(
+        refused(
+            "links",
+            json!({"of": "items", "items": ["ja:form/x"], "seen": []})
+        )
+        .contains("German")
+    );
+    assert!(refused("teach", json!({})).contains("Not a call"));
+    let empty = call(
+        &fixture,
+        "read",
+        json!({"content": [{"ch": "text", "v": ""}]}),
+    )
+    .unwrap();
+    assert_eq!(empty, json!({"found": [[]]}));
+}
+
+/// Every participle after *ist* needs its entry, the most expensive step of all.
+#[test]
+fn a_text_that_needs_too_much_work_is_refused_before_the_host_ends_the_call() {
+    let mut fixture = Fixture::load();
+    let mut text = String::new();
+    for n in 0..200 {
+        let letters = |n: usize| char::from(b'a' + (n % 26) as u8);
+        let name = format!("{}{}", letters(n / 26), letters(n));
+        let id = format!("{name}en/verb");
+        fixture.values.insert(
+            format!("form/ge{name}t"),
+            format!("{id}\tge{name}t\tpp\t9").into_bytes(),
+        );
+        let entry = json!({"lemma": format!("{name}en"), "class": "verb", "auxiliary": ["sein"]});
+        fixture
+            .values
+            .insert(format!("entry/{id}"), entry.to_string().into_bytes());
+        text.push_str(&format!("Er ist ge{name}t. "));
+    }
+    let read = |text: &str| {
+        let request = json!({"content": [{"ch": "text", "v": text}]});
+        call(&fixture, "read", request)
+    };
+    assert_eq!(read(&text).unwrap_err(), "Too much text at once");
+    assert!(read(&text[..text.len() / 4]).is_ok());
+}
+
+#[test]
+fn nonsense_stays_inside_the_lookup_budget() {
+    let fixture = Fixture::load();
+    let mut seed = 7u32;
+    let letters: Vec<char> = "abcdefghijklmnopqrstuvwxyzäöüßÄÖÜE'-.".chars().collect();
+    let mut text = String::new();
+    while text.len() < 2048 - 40 {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let length = 2 + (seed >> 16) % 12;
+        for _ in 0..length {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            text.push(letters[(seed >> 16) as usize % letters.len()]);
+        }
+        text.push(' ');
+    }
+    let result = call(
+        &fixture,
+        "read",
+        json!({"content": [{"ch": "text", "v": text}]}),
+    );
+    assert!(fixture.reads.get() <= MAX_LOOKUPS);
+    match result {
+        Ok(page) => assert!(page["found"][0].as_array().is_some()),
+        Err(error) => assert_eq!(error, "Too much text at once"),
+    }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "mlearn-german"
+version = "0.1.0"
+edition = "2024"
+license-file = "../../LICENSE"
+publish = false
+
+# Keep the package's dependency resolution out of the application's Cargo.lock.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mlearn-core = { path = "../../crates/core" }
+mlearn-language-sdk = { path = "../../crates/language-sdk" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+miniz_oxide = "=0.8.9"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
