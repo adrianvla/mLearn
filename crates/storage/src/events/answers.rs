@@ -1,9 +1,15 @@
 //! Each answer given in mLearn as it counts now, for Review and Progress. Answers copied from
 //! another program are left out.
 use super::{Names, read, views};
-use crate::StorageError;
-use mlearn_core::history::{Answer, Event, EventId, Got, Judge, Origin, Record, Settled, settled};
-use rusqlite::{Connection, params};
+use crate::{ProfileStore, StorageError};
+use mlearn_core::{
+    LastAnswer,
+    history::{
+        Answer, Event, EventId, Got, Judge, KnowledgeState, LinkEnd, Origin, Record, Settled,
+        settled,
+    },
+};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
     Ok(db.execute_batch(
@@ -21,6 +27,33 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
             item TEXT NOT NULL, t INTEGER NOT NULL, id TEXT NOT NULL UNIQUE,
             PRIMARY KEY(item,t,id)) WITHOUT ROWID;",
     )?)
+}
+
+impl ProfileStore {
+    /// The newest answer that proves whether a link is managed: given here, without help, and as
+    /// it counts now. What the learner said themself stands in its place if that is newer.
+    pub fn last_answer(&self, link: &LinkEnd) -> Result<Option<LastAnswer>, StorageError> {
+        let mut newest = self.connection.prepare_cached(
+            "SELECT a.t,r.right FROM result r JOIN answered a ON a.id=r.id
+             WHERE r.link=?1 AND r.right IS NOT NULL ORDER BY a.t DESC,a.id DESC LIMIT 1",
+        )?;
+        let read = |row: &rusqlite::Row<'_>| {
+            Ok(LastAnswer {
+                at: row.get::<_, i64>(0)? * 1_000,
+                right: row.get(1)?,
+                said: false,
+            })
+        };
+        let name = self.names.links.same(link).to_string();
+        let answer = newest.query_row([name], read).optional()?;
+        let said = views::standing(&self.connection, &self.names, link)?.said;
+        let said = said.map(|mark| LastAnswer {
+            at: mark.at,
+            right: mark.state == KnowledgeState::Known,
+            said: true,
+        });
+        Ok(answer.into_iter().chain(said).max_by_key(|last| last.at))
+    }
 }
 
 /// The weakest part decides: 0 missed, 1 nearly, 2 right, 3 right and easy.

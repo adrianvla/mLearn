@@ -16,6 +16,7 @@ function chance(value: unknown): value is LinkChance {
   return object(value) && text(value.link) && share(value.manages)
     && Array.isArray(value.between) && value.between.length === 2 && value.between.every(share)
     && (value.basis === 'answers' || value.basis === 'usual') && count(value.answers) && count(value.misses)
+    && (value.last === undefined || object(value.last) && number(value.last.at) && typeof value.last.right === 'boolean' && typeof value.last.said === 'boolean')
     && (value.worksOut === undefined || share(value.worksOut))
     && Array.isArray(value.through) && value.through.every(text);
 }

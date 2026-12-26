@@ -269,6 +269,7 @@ fn main() {
         ChanceBasis::decl(),
         LinkAsked::decl(),
         LinkChanceQuery::decl(),
+        LastAnswer::decl(),
         LinkChance::decl(),
         LearningTrait::decl(),
         LearningValue::decl(),

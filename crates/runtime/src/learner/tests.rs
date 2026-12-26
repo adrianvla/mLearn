@@ -457,6 +457,49 @@ fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
 }
 
 #[test]
+fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the_learner() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let (asked, other) = (link("boat", "idea"), link("boat", "sign"));
+    let day = |days: i64| (now_ms() / 1_000 - days * DAY / 1_000) * 1_000;
+    let right = day(3);
+    for (name, at, got) in [
+        ("old", day(40), "wrong"),
+        ("right", right, "right"),
+        ("passed over", day(1), "skip"),
+    ] {
+        answered(profile.path(), name, &asked, at, got);
+    }
+    let links = [&asked, &other].map(|link| LinkAsked {
+        link: link.clone(),
+        kind: "means".into(),
+    });
+    let query = LinkChanceQuery {
+        package_id: TIDE.into(),
+        links: links.into(),
+    };
+    let last = || {
+        let chances = learner(&app).chances(&query, now_ms()).unwrap().unwrap();
+        let last = chances.into_iter().map(|chance| chance.last);
+        last.collect::<Vec<_>>()
+    };
+    let newest = mlearn_core::LastAnswer {
+        at: right,
+        right: true,
+        said: false,
+    };
+    assert_eq!(last(), [Some(newest), None]);
+
+    let met = json!({"packageId": TIDE, "expectedRevision": null, "item": "tide:sign/boat", "seen": [], "hints": []});
+    let tap = json!({"commandId": "tap", "met": met, "link": asked, "said": "unknown", "at": "inspector",
+        "cue": [], "aid": [], "minutesEast": 0});
+    call(&app, json!({"type": "tap", "tap": tap}));
+    let said = last().remove(0).expect("the learner's word");
+    assert!(said.said && !said.right && said.at > right);
+}
+
+#[test]
 fn a_second_miss_asks_what_it_was_taken_for() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());

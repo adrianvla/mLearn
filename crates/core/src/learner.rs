@@ -42,6 +42,19 @@ pub enum ChanceBasis {
 }
 
 record!(
+    /// The newest answer that proves something about a link, or the learner's own word if that is newer.
+    LastAnswer {
+        /// In milliseconds since 1970.
+        #[cfg_attr(feature = "typescript", ts(type = "number"))]
+        at: i64,
+        /// Right, or said to be known.
+        right: bool,
+        /// Nobody asked: the learner said so.
+        said: bool,
+    }
+);
+
+record!(
     /// How likely the learner manages a link right now, without help.
     LinkChance {
         link: LinkEnd,
@@ -53,6 +66,10 @@ record!(
         /// How many whole answers, and how many misses among them.
         answers: f64,
         misses: f64,
+        /// Missing: it was never answered here without help.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        last: Option<LastAnswer>,
         /// How likely it could be worked out from `through`. Neither is part of the chance.
         /// Missing: nobody looked for a way, because nothing asks it or because that takes a
         /// moment longer.

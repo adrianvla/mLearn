@@ -771,6 +771,20 @@ kind: string, };
 
 export type LinkChanceQuery = { packageId: string, links: Array<LinkAsked>, };
 
+export type LastAnswer = {
+/**
+ * In milliseconds since 1970.
+ */
+at: number,
+/**
+ * Right, or said to be known.
+ */
+right: boolean,
+/**
+ * Nobody asked: the learner said so.
+ */
+said: boolean, };
+
 export type LinkChance = { link: LinkEnd, manages: number,
 /**
  * Where the chance lies two times out of three.
@@ -780,6 +794,10 @@ between: [number, number], basis: ChanceBasis,
  * How many whole answers, and how many misses among them.
  */
 answers: number, misses: number,
+/**
+ * Missing: it was never answered here without help.
+ */
+last?: LastAnswer,
 /**
  * How likely it could be worked out from `through`. Neither is part of the chance.
  * Missing: nobody looked for a way, because nothing asks it or because that takes a
