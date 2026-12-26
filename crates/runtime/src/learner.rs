@@ -653,7 +653,7 @@ impl Learner {
         command_id.hash(&mut hash);
         let seed = hash.finish();
         let until = Instant::now() + PATIENCE;
-        let mut read_again = HashSet::new();
+        let mut read_again = HashMap::new();
         loop {
             self.catch_up(&store)?;
             let chosen = self.take(&store, packages, now, seed, &mut read_again)?;
@@ -672,7 +672,7 @@ impl Learner {
         packages: &Packages,
         now: i64,
         seed: u64,
-        read_again: &mut HashSet<String>,
+        read_again: &mut HashMap<String, Arc<questions::Subject>>,
     ) -> Result<Option<Chosen>, Failure> {
         let mut askable = self.askable();
         let mark = store.candidate_mark().map_err(storage_failure)?;
@@ -740,9 +740,13 @@ impl Learner {
                 )));
             }
             let key = questions::key(&subject.candidate);
-            if read_again.insert(key.clone()) {
-                held(&self.0.work).changed.push(key);
-                is_behind = true;
+            match read_again.insert(key.clone(), subject.clone()) {
+                None => {
+                    held(&self.0.work).changed.push(key);
+                    is_behind = true;
+                }
+                // It is still what was kept: the worker has not read it again yet.
+                Some(before) => is_behind |= Arc::ptr_eq(&before, &subject),
             }
             askable = Arc::new(askable.without(&subject));
         }

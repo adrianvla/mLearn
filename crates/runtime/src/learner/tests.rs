@@ -500,6 +500,32 @@ fn a_chance_names_the_last_answer_that_proves_something_or_the_newer_word_of_the
 }
 
 #[test]
+fn a_refused_card_is_only_passed_over_once_its_package_was_asked_again() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let settled = learner(&app);
+    // What was kept about the card no longer fits it.
+    let db = rusqlite::Connection::open(profile.path().join("profile.sqlite3")).unwrap();
+    let other = "UPDATE materials SET content=json_set(content,'$.targetId','tide:sign/wave')";
+    assert_eq!(db.execute(other, []).unwrap(), 1);
+    learner(&app);
+    let store = settled.store().unwrap();
+    assert_eq!(settled.askable().mark, store.candidate_mark().unwrap());
+    let packages = held(&settled.0.work).packages.clone();
+    let mut read_again = Default::default();
+    let mut is_asked = || {
+        let chosen = settled.take(&store, &packages, now_ms(), 1, &mut read_again);
+        chosen.unwrap().map(|chosen| chosen.admission.is_some())
+    };
+    assert_eq!(is_asked(), None);
+    // The worker ended a step that it began before.
+    assert_eq!(is_asked(), None);
+    learner(&app);
+    assert_eq!(is_asked(), Some(true));
+}
+
+#[test]
 fn waiting_until_the_learner_is_ready_takes_no_place_of_another_call() {
     let profile = NativeTestProfile::new();
     let app = open(profile.path());
