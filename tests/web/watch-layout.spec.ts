@@ -172,9 +172,11 @@ test(`focused live word card fits the ${width}px overlay when its close control 
     const cards = overlay.getByRole('button', { name: / · / });
     // At 320 px the notice about the video leaves room for three whole cards above the subtitle, or four where the font is lower.
     await expect(cards.nth(width === 320 ? 2 : 3)).toBeVisible();
-    const [lowest, subtitle] = await Promise.all([cards.last().boundingBox(), page.getByTestId('subtitle-window').boundingBox()]);
-    if (!lowest || !subtitle) throw new Error('Live word cards and subtitle are not laid out');
-    expect(lowest.y + lowest.height).toBeLessThanOrEqual(subtitle.y);
+    // A card that does not fit is only known once it was measured, and leaves then.
+    await expect.poll(async () => {
+      const [lowest, subtitle] = await Promise.all([cards.last().boundingBox(), page.getByTestId('subtitle-window').boundingBox()]);
+      return !!lowest && !!subtitle && lowest.y + lowest.height <= subtitle.y;
+    }).toBe(true);
     if (width < 720) {
       const close = overlay.getByRole('button', { name: 'Hide live word translator', exact: true });
       await expect(close).toBeEnabled();
