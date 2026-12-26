@@ -42,11 +42,13 @@ pub(crate) fn apply(
         ));
     }
     let mix_up = match command {
-        ReviewCommand::Next { .. } | ReviewCommand::Undo { .. } | ReviewCommand::MixUp { .. } => {
-            session.mix_up.take()
-        }
+        ReviewCommand::Next { .. }
+        | ReviewCommand::Undo { .. }
+        | ReviewCommand::MixUp { .. }
+        | ReviewCommand::Stop { .. } => session.mix_up.take(),
         _ => None,
     };
+    session.end = None;
     match command {
         ReviewCommand::Start { .. } | ReviewCommand::CaptureResponse { .. } => Err(
             StorageError::Invalid("Use the Review admission/capture entry point".into()),
@@ -54,9 +56,13 @@ pub(crate) fn apply(
         ReviewCommand::Next { .. } if corrects(session) => review_attempt::resume(db, session),
         ReviewCommand::Next { .. } => next(db, session, writing.now),
         ReviewCommand::Stop { .. } => {
-            if !assessment && !matches!(session.mode, ReviewMode::CollectionPractice { .. }) {
+            let is_review = session.mode.is_scheduled();
+            if !assessment
+                && !is_review
+                && !matches!(session.mode, ReviewMode::CollectionPractice { .. })
+            {
                 return Err(StorageError::Invalid(
-                    "Only collection Practice can end its frozen scope".into(),
+                    "This Practice goes on until its last item".into(),
                 ));
             }
             if assessment && session.state == ReviewSessionState::Paused {
@@ -65,11 +71,13 @@ pub(crate) fn apply(
             session.state = ReviewSessionState::Stopped;
             session.encounter = None;
             session.can_undo = false;
-            session.message = Some(if assessment {
-                "Assessment ended; unanswered items are not scored".into()
+            session.message = if assessment {
+                Some("Assessment ended; unanswered items are not scored".into())
+            } else if is_review {
+                None
             } else {
-                "Practice ended; completed responses are retained".into()
-            });
+                Some("Practice ended; completed responses are retained".into())
+            };
             Ok(())
         }
         ReviewCommand::Pause { .. } => {

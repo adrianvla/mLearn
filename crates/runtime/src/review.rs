@@ -244,9 +244,12 @@ impl Runtime {
         let session = self.store.review_session(&mutation.session_id);
         let session = session.map_err(storage_failure)?;
         let link = self.store.review_missed_again(&session, response);
-        Ok(link.map_err(storage_failure)?.map(|link| MixUpQuestion {
-            encounter_id: response.encounter_id.clone(),
+        let link = link.map_err(storage_failure)?;
+        let missed = link.zip(session.encounter);
+        Ok(missed.map(|(link, encounter)| MixUpQuestion {
+            encounter_id: encounter.id,
             link,
+            cue: encounter.cue,
             guesses: Vec::new(),
         }))
     }

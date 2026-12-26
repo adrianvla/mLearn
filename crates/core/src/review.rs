@@ -392,6 +392,16 @@ record!(ReviewEncounter {
     kept: Option<Vec<ReviewGrade>>
 });
 
+/// Why Review has nothing to ask.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub enum ReviewEnd {
+    NothingHelps,
+    /// Something would help, but it was in front of the learner a moment ago.
+    JustSeen,
+}
+
 record!(ReviewSession {
     id: ReviewSessionId,
     revision: u32,
@@ -405,7 +415,11 @@ record!(ReviewSession {
     /// Asked beside the next card, and gone once it is answered or passed over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
-    mix_up: Option<crate::MixUpQuestion>
+    mix_up: Option<crate::MixUpQuestion>,
+    /// Missing while it goes on, and if the learner ended it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    end: Option<ReviewEnd>
 });
 
 record!(ReviewStart {

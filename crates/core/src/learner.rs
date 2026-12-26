@@ -136,6 +136,8 @@ record!(
     MixUpQuestion {
         encounter_id: ReviewEncounterId,
         link: LinkEnd,
+        /// What stood on its card.
+        cue: String,
         /// At most four, the likeliest mix-up first.
         guesses: Vec<MixUpGuess>,
     }

@@ -13,7 +13,7 @@ use crate::{execution::Failure, guest_gate::GuestGate, review::storage_failure};
 use mlearn_brain::{Brain, Choice, Learning, Map, Probe, RULE, Setting, Trait, order};
 use mlearn_core::{
     ChanceBasis, LearningLine, LearningPause, LearningPoint, LearningReport, LearningTrait,
-    LearningValue, LinkChance, LinkChanceQuery, MixUpGuess,
+    LearningValue, LinkChance, LinkChanceQuery, MixUpGuess, ReviewEnd,
     history::{Answer, Event, LinkEnd, Record, Share},
 };
 use mlearn_storage::{BrainCache, Chosen, FRESH, HistoryMark, ProfileStore};
@@ -577,20 +577,49 @@ impl Learner {
         now: i64,
     ) -> Result<Option<Vec<usize>>, Failure> {
         let (shown, minutes) = self.around(store, now)?;
+        Ok(self.can_win(askable, &shown, minutes, now))
+    }
+
+    /// What can be the best choice after what was shown. Nothing: the brain is not there.
+    fn can_win(
+        &self,
+        askable: &Askable,
+        shown: &BTreeSet<LinkEnd>,
+        minutes: f64,
+        now: i64,
+    ) -> Option<Vec<usize>> {
         let setting = review();
         let seed = u64::try_from(now).unwrap_or(0);
-        Ok(shortlist::shortlist(
-            askable.all.len(),
-            seed,
-            &mut |block| {
-                if self.is_closed() {
-                    return None;
-                }
-                let (probes, places) = askable.probes(block.iter().copied(), &shown, minutes);
-                let choice = self.next(askable, &probes, &setting, now, 0)?;
-                Some(shortlist::named(&choice, &probes, &places))
-            },
-        ))
+        shortlist::shortlist(askable.all.len(), seed, &mut |block| {
+            if self.is_closed() {
+                return None;
+            }
+            let (probes, places) = askable.probes(block.iter().copied(), shown, minutes);
+            let choice = self.next(askable, &probes, &setting, now, 0)?;
+            Some(shortlist::named(&choice, &probes, &places))
+        })
+    }
+
+    /// Nothing helps now. Whether something would, if the learner had not just seen it.
+    fn end(
+        &self,
+        askable: &Askable,
+        shown: &BTreeSet<LinkEnd>,
+        minutes: f64,
+        now: i64,
+    ) -> Option<ReviewEnd> {
+        let unseen = BTreeSet::new();
+        if shown.is_empty() {
+            return Some(ReviewEnd::NothingHelps);
+        }
+        let later = self.can_win(askable, &unseen, minutes, now)?;
+        let (probes, _) = askable.probes(later, &unseen, minutes);
+        let choice = self.next(askable, &probes, &review(), now, 0)?;
+        Some(if choice.ask.is_empty() {
+            ReviewEnd::NothingHelps
+        } else {
+            ReviewEnd::JustSeen
+        })
     }
 
     /// What was shown a moment ago, and how long one part of a question takes.
@@ -678,7 +707,11 @@ impl Learner {
                 }
                 let releases = packages.values().map(|package| &package.manifest);
                 let releases = releases.map(|one| (one.id.clone(), one.version.clone()));
-                return Ok(Some(chosen(choice, None, Vec::new(), releases.collect())));
+                let Some(end) = self.end(&askable, &shown, minutes, now) else {
+                    return Ok(None);
+                };
+                let releases = releases.collect();
+                return Ok(Some(chosen(choice, None, end, Vec::new(), releases)));
             };
             let question = askable.question(places[first].0);
             let subject = askable.all[places[first].0].0.clone();
@@ -701,6 +734,7 @@ impl Learner {
                 return Ok(Some(chosen(
                     choice,
                     Some(admission),
+                    ReviewEnd::NothingHelps,
                     given,
                     releases.into(),
                 )));
@@ -869,11 +903,13 @@ fn given_away(probes: &[Probe], choice: &Choice) -> Vec<LinkEnd> {
 fn chosen(
     choice: Choice,
     admission: Option<mlearn_core::ReviewAdmission>,
+    end: ReviewEnd,
     given: Vec<LinkEnd>,
     releases: BTreeMap<String, String>,
 ) -> Chosen {
     Chosen {
         admission,
+        end,
         given,
         releases,
         options: choice.options,

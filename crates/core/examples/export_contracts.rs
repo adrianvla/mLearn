@@ -277,6 +277,7 @@ fn main() {
         LearningPause::decl(),
         LearningReport::decl(),
         MixUpGuess::decl(),
+        ReviewEnd::decl(),
         MixUpQuestion::decl(),
         MixUpAnswer::decl(),
         PlanGoalSave::decl(),

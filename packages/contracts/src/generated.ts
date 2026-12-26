@@ -455,7 +455,11 @@ export type ReviewSession = { id: ReviewSessionId, revision: number, mode: Revie
 /**
  * Asked beside the next card, and gone once it is answered or passed over.
  */
-mixUp?: MixUpQuestion, };
+mixUp?: MixUpQuestion,
+/**
+ * Missing while it goes on, and if the learner ended it.
+ */
+end?: ReviewEnd, };
 
 export type ReviewStart = { commandId: string, sessionId: ReviewSessionId, mode: ReviewMode, };
 
@@ -813,7 +817,13 @@ export type LearningReport = { lines: Array<LearningLine>, pause: LearningPause 
 
 export type MixUpGuess = { link: LinkEnd, shown: string, };
 
+export type ReviewEnd = "nothing_helps" | "just_seen";
+
 export type MixUpQuestion = { encounterId: ReviewEncounterId, link: LinkEnd,
+/**
+ * What stood on its card.
+ */
+cue: string,
 /**
  * At most four, the likeliest mix-up first.
  */

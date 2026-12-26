@@ -127,6 +127,7 @@ fn miss(
     let question = MixUpQuestion {
         encounter_id: missed.encounter_id,
         link,
+        cue: "word".into(),
         guesses: vec![MixUpGuess {
             link: tested("other", "meaning"),
             shown: "other".into(),
@@ -223,4 +224,33 @@ fn only_a_guess_or_words_are_saved_about_a_mix_up() {
         mixed("text", vec![], Some("mine")),
     ];
     assert_eq!(said, expected);
+}
+
+#[test]
+fn a_review_says_how_it_ended_and_the_learner_can_end_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = ProfileStore::open(&dir.path().join("profile")).unwrap();
+    let item = admission_for(&mut store, "card", "card");
+    let start = |id: &str| ReviewCommand::Start {
+        start: ReviewStart {
+            command_id: format!("{id}-start"),
+            session_id: ReviewSessionId(id.into()),
+            mode: ReviewMode::Continuous,
+        },
+    };
+    let mut nothing = chosen(None);
+    nothing.end = ReviewEnd::JustSeen;
+    let over = store.review_choose(&start("seen"), &nothing, 100).unwrap();
+    assert_eq!(over.session.state, ReviewSessionState::Complete);
+    assert_eq!(over.session.end, Some(ReviewEnd::JustSeen));
+
+    let open = store.review_choose(&start("open"), &chosen(Some(&item)), 100);
+    let open = open.unwrap().session;
+    assert_eq!(open.end, None);
+    let stop = ReviewCommand::Stop {
+        mutation: mutation(&open, "stop"),
+    };
+    let ended = store.review_apply(&stop, 101).unwrap().session;
+    assert_eq!(ended.state, ReviewSessionState::Stopped);
+    assert_eq!((ended.encounter, ended.end), (None, None));
 }

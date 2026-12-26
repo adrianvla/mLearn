@@ -239,7 +239,8 @@ function encounter(value: unknown): value is ReviewEncounter {
     : value.requiredMedia === null && conditions.delivery === 'not_required';
 }
 function mixUp(value: unknown): value is MixUpQuestion {
-  return record(value, ['encounterId', 'link', 'guesses']) && text(value.encounterId) && link(value.link)
+  return record(value, ['encounterId', 'link', 'cue', 'guesses']) && text(value.encounterId) && link(value.link)
+    && text(value.cue, 32768)
     && list(value.guesses, 4, (guess): guess is MixUpGuess =>
       record(guess, ['link', 'shown']) && link(guess.link) && text(guess.shown, 16384))
     && value.guesses.length > 0;
@@ -247,7 +248,9 @@ function mixUp(value: unknown): value is MixUpQuestion {
 export function isReviewSession(value: unknown): value is ReviewSession {
   const fields = ['id', 'revision', 'mode', 'state', 'completed', 'total', 'encounter', 'canUndo', 'message'];
   if (object(value) && Object.hasOwn(value, 'mixUp')) fields.push('mixUp');
+  if (object(value) && Object.hasOwn(value, 'end')) fields.push('end');
   if (!record(value, fields) || value.mixUp !== undefined && !mixUp(value.mixUp)
+    || value.end !== undefined && (value.state !== 'complete' || !member(value.end, ['nothing_helps', 'just_seen']))
     || !text(value.id) || !positive(value.revision) || !mode(value.mode)
     || !member(value.state, ['active', 'paused', 'complete', 'unavailable', 'stopped']) || !uint(value.completed)
     || !nullable(value.total, uint) || typeof value.canUndo !== 'boolean'
@@ -258,7 +261,7 @@ export function isReviewSession(value: unknown): value is ReviewSession {
   // Review asks what the learner rates. A question that is checked needs deliberate Practice.
   if ((value.mode.kind === 'continuous' || value.mode.kind === 'finite')
     && currentEncounter?.task !== undefined && currentEncounter.task.responseSpec.kind !== 'self_report') return false;
-  if (value.state === 'stopped' && (value.mode.kind !== 'collection_practice' && value.mode.kind !== 'assessment'
+  if (value.state === 'stopped' && (!['collection_practice', 'assessment', 'continuous', 'finite'].includes(value.mode.kind)
     || currentEncounter !== null || value.canUndo)) return false;
   switch (value.mode.kind) {
     case 'continuous': return value.total === null;

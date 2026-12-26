@@ -138,6 +138,7 @@ pub fn chosen(admission: Option<&ReviewAdmission>) -> Chosen {
     };
     Chosen {
         admission: admission.cloned(),
+        end: ReviewEnd::NothingHelps,
         given: vec![],
         releases: [("package".to_owned(), "1".to_owned())].into(),
         options: vec![history::PickOption {

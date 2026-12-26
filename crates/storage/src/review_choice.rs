@@ -8,8 +8,8 @@ use crate::{
     review_receipts::{commit, identity, receipt},
 };
 use mlearn_core::{
-    AttemptQuality, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit, ReviewMode,
-    ReviewResponse, ReviewSession, ReviewSessionState,
+    AttemptQuality, MixUpQuestion, ReviewAdmission, ReviewCommand, ReviewCommit, ReviewEnd,
+    ReviewMode, ReviewResponse, ReviewSession, ReviewSessionState,
     history::{LinkEnd, PickOption, Releases},
 };
 use rusqlite::{OptionalExtension, TransactionBehavior};
@@ -20,6 +20,8 @@ use std::collections::BTreeMap;
 pub struct Chosen {
     /// Missing: nothing was worth asking.
     pub admission: Option<ReviewAdmission>,
+    /// Why nothing was, if that is so.
+    pub end: ReviewEnd,
     /// The links it asks about that were shown a moment ago, as the chooser was told. They come
     /// along with something that helps, and the answer says that they prove nothing.
     pub given: Vec<LinkEnd>,
@@ -95,6 +97,7 @@ impl ProfileStore {
         } else if session.total.is_some() {
             session.total = Some(session.completed);
         }
+        session.end = chosen.admission.is_none().then_some(chosen.end);
         let admission = chosen.admission.as_ref();
         review_admission::admit(
             &tx,

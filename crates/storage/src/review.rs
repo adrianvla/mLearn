@@ -41,6 +41,7 @@ pub(crate) fn open_session(
         can_undo: false,
         message: None,
         mix_up: None,
+        end: None,
     };
     db.execute(
         "INSERT INTO review_sessions(id,projection,touched) VALUES(?1,?2,(SELECT coalesce(max(touched),0)+1 FROM review_sessions))",

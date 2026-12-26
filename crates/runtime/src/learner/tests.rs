@@ -414,6 +414,7 @@ fn a_sign_that_is_nothing_to_study_is_never_a_candidate() {
     );
     let review = Review::start(&app, "one");
     assert!(review.is_over(), "{}", review.session);
+    assert_eq!(review.session["end"], "nothing_helps");
     let next = json!({"type": "learning_decision", "packageId": TIDE, "outcomeId": null});
     assert_eq!(
         call(&app, next)["decision"]["action"],
@@ -429,6 +430,30 @@ fn a_sign_that_is_nothing_to_study_is_never_a_candidate() {
         practice["commit"]["session"]["encounter"]["materialId"],
         still
     );
+}
+
+#[test]
+fn a_word_seen_a_moment_ago_is_told_apart_from_nothing_that_helps() {
+    let profile = NativeTestProfile::new();
+    let app = open(profile.path());
+    save(&app, "boat");
+    let ended_after = |began: i64| {
+        let found = json!({"item": "tide:sign/boat", "seen": [], "link": null});
+        let meeting = json!({"commandId": format!("met-{began}"), "packageId": TIDE, "at": "reader",
+            "source": {"id": "page", "revision": "1"}, "began": began, "minutesEast": 0, "shownMs": 900,
+            "played": null, "acts": [{"open": {"ms": 100, "entry": 0}}],
+            "things": [{"place": [0, 1], "candidates": [found], "soundShown": false, "meaningShown": false}]});
+        call(&app, json!({"type": "meet", "meeting": meeting}));
+        learner(&app);
+        let review = Review::start(&app, &format!("after-{began}"));
+        (review.is_over(), review.session["end"].clone())
+    };
+    assert_eq!(
+        ended_after(now_ms() - 2 * FRESH_MS),
+        (false, Value::Null),
+        "long ago"
+    );
+    assert_eq!(ended_after(now_ms() - 1_000), (true, json!("just_seen")));
 }
 
 #[test]
