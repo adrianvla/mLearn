@@ -75,7 +75,10 @@ public static class SchoolScreen {
 }
 function Install($version) {
     $setup = Start-Process ".\installers\mLearn-TEST-ONLY-$version.exe" -ArgumentList '/S' -PassThru
-    if (!$setup.WaitForExit(240000) -or $setup.ExitCode -ne 0) { throw "Setup $version failed: $($setup.ExitCode)" }
+    $null = $setup.Handle
+    if (!$setup.WaitForExit(240000)) { throw "Setup $version timed out" }
+    if ($null -eq $setup.ExitCode) { throw "Setup $version returned no exit code" }
+    if ($setup.ExitCode -ne 0) { throw "Setup $version failed: $($setup.ExitCode)" }
     Wait-State "Expected $version in user registry and $exe" {
         (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion -eq $version -and (Test-Path $exe)
     }
@@ -84,13 +87,18 @@ function Install($version) {
 function Launch($stage, $port) {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows"
     $p = Start-Process $exe -PassThru
+    $null = $p.Handle
     try {
         $limit = [datetime]::UtcNow.AddSeconds(45)
         while ($p.MainWindowHandle -eq [IntPtr]::Zero -and !$p.HasExited -and [datetime]::UtcNow -lt $limit) {
             Start-Sleep -Milliseconds 150
             $p.Refresh()
         }
-        if ($p.MainWindowHandle -eq [IntPtr]::Zero) { throw "$stage has no window: $($p.ExitCode)" }
+        if ($p.MainWindowHandle -eq [IntPtr]::Zero) {
+            if (!$p.HasExited) { throw "$stage timed out before showing its window" }
+            if ($null -eq $p.ExitCode) { throw "$stage app exited with no exit code" }
+            throw "$stage has no window: $($p.ExitCode)"
+        }
         Write-Host "$stage PID $($p.Id) window $($p.MainWindowHandle)"
         # Keep the original process handle through exit. Windows PowerShell's redirected
         # Start-Process can return a wrapper with no ExitCode after WaitForExit.
@@ -101,6 +109,7 @@ function Launch($stage, $port) {
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
         $driver = [Diagnostics.Process]::Start($info)
+        $null = $driver.Handle
         $stdout = $driver.StandardOutput.ReadToEndAsync()
         $stderr = $driver.StandardError.ReadToEndAsync()
         try {
@@ -109,6 +118,7 @@ function Launch($stage, $port) {
             $stdout.Result | Set-Content "evidence\$stage.txt" -Encoding utf8
             $stderr.Result | Set-Content "evidence\$stage.log" -Encoding utf8
             Write-Host "$stage driver exit $code : $($stdout.Result)"
+            if ($null -eq $code) { throw "$stage driver returned no exit code" }
             if ($code -ne 0) { throw "$stage Reader exit $code : $($stderr.Result)" }
             $receipt = if ($stage -eq 'first') { 'saved' } else { 'reopened' }
             if (!$stdout.Result.TrimEnd().EndsWith("$stage $receipt")) { throw "Missing $stage $receipt" }
@@ -123,9 +133,13 @@ function Launch($stage, $port) {
     }
 }
 function Close-App($process) {
-    if (!$process.CloseMainWindow() -or !$process.WaitForExit(20000) -or $process.ExitCode -ne 0) {
-        throw "Unclean exit $($process.Id)"
-    }
+    $process.Refresh()
+    Write-Host "Closing PID $($process.Id) window $($process.MainWindowHandle)"
+    if (!$process.CloseMainWindow()) { throw "Cannot close window $($process.Id)" }
+    if (!$process.WaitForExit(20000)) { throw "App $($process.Id) did not exit" }
+    if ($null -eq $process.ExitCode) { throw "App $($process.Id) returned no exit code" }
+    if ($process.ExitCode -ne 0) { throw "App $($process.Id) exited $($process.ExitCode)" }
+    Write-Host "App $($process.Id) exited 0"
 }
 try {
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -171,9 +185,14 @@ try {
         Close-App (Launch upgraded 9344)
         Pass upgrade '3.0.2 replaced 3.0.1, same card without recapture'
         $before = (Get-FileHash $db).Hash
-        $remove = Start-Process "$app\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
+        $remove = Start-Process "$app\uninstall.exe" -ArgumentList '/S' -PassThru
+        $null = $remove.Handle
+        if (!$remove.WaitForExit(60000)) { throw 'Uninstaller timed out' }
+        if ($null -eq $remove.ExitCode) { throw 'Uninstaller returned no exit code' }
         if ($remove.ExitCode -ne 0) { throw "Uninstaller exited $($remove.ExitCode)" }
-        Wait-State 'Removal incomplete' { !(Test-Path $exe) -and !(Test-Path $key) }
+        Wait-State 'Removal incomplete' {
+            !(Test-Path $exe) -and !(Test-Path $key) -and !(Test-Path "$app\uninstall.exe")
+        }
         if ((Get-FileHash $db).Hash -ne $before) { throw 'Profile changed on removal' }
         Pass uninstall "EXE and registration gone; database unchanged $before; folder remains: $(Test-Path $app)"
     }

@@ -24,7 +24,10 @@ function Probe {
     $start.Arguments += " $ip"
     try {
         $test = [Diagnostics.Process]::Start($start)
-        if (!$test.WaitForExit(20000) -or $test.ExitCode -notin 0,42) { throw "Probe failed: $($test.ExitCode)" }
+        $null = $test.Handle
+        if (!$test.WaitForExit(20000)) { throw 'Probe timed out' }
+        if ($null -eq $test.ExitCode) { throw 'Probe returned no exit code' }
+        if ($test.ExitCode -notin 0,42) { throw "Probe failed: $($test.ExitCode)" }
         return $test.ExitCode -eq 0
     } finally { $start.Arguments = $original }
 }
@@ -64,11 +67,19 @@ try {
         foreach ($file in $before | Where-Object { $_ -like '*.exe' }) {
             $setup = Join-Path (Split-Path $file) 'Installer\setup.exe'
             if (Test-Path $setup) {
-                $p = Start-Process $setup -ArgumentList '--uninstall --msedgewebview --system-level --force-uninstall --verbose-logging' -Wait -PassThru
+                $p = Start-Process $setup -ArgumentList '--uninstall --msedgewebview --system-level --force-uninstall --verbose-logging' -PassThru
+                $null = $p.Handle
+                if (!$p.WaitForExit(120000)) { throw 'WebView2 removal timed out' }
+                if ($null -eq $p.ExitCode) { throw 'WebView2 removal returned no exit code' }
                 Write-Host "WebView2 uninstall exit $($p.ExitCode)"
             }
         }
+        $deadline = [datetime]::UtcNow.AddSeconds(30)
         $left = @(Runtime-State)
+        while ($left.Count -and [datetime]::UtcNow -lt $deadline) {
+            Start-Sleep -Milliseconds 250
+            $left = @(Runtime-State)
+        }
         @{before=$before; remaining=$left} | ConvertTo-Json | Set-Content "$out\runtime.json"
         Write-Host "WebView2 remaining: $left"
     }
@@ -83,6 +94,7 @@ try {
             -RemoteAddress '0.0.0.1-126.255.255.255','128.0.0.0-255.255.255.254','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff' | Out-Null
         if (Probe) { throw 'Firewall did not block baseline' }
         $student = [Diagnostics.Process]::Start($start)
+        $null = $student.Handle
         $end = [datetime]::UtcNow.AddSeconds(260)
         while (!(Test-Path "$out\installed") -and !$student.HasExited -and [datetime]::UtcNow -lt $end) {
             Start-Sleep -Milliseconds 200
@@ -95,7 +107,9 @@ try {
     if (!(Probe)) { throw 'Baseline failed after firewall removal' }
     $proof = "${ip}:443 connected before, blocked before and after /S, connected after rule removal"
     Write-Host $proof
-    if (!$student.WaitForExit(540000) -or $student.ExitCode -ne 0) { throw 'Student test failed' }
+    if (!$student.WaitForExit(540000)) { throw 'Student test timed out' }
+    if ($null -eq $student.ExitCode) { throw 'Student test returned no exit code' }
+    if ($student.ExitCode -ne 0) { throw "Student test exited $($student.ExitCode)" }
     if ($missing) {
         if ($left.Count) { throw "Cannot prove absence: $left" }
     } else {
