@@ -110,7 +110,7 @@ function glyph(image, area) {
     }
     return sum / 9;
   });
-  return { ink: out, amount: amount / (w * (y1 - y0)) };
+  return { ink: out, amount: amount / ((right - left) * (bottom - top)) };
 }
 /** 0: the same shape. It is one minus the correlation, at the best of nine places. */
 function distance(a, b) {
@@ -134,19 +134,33 @@ export function rowsOf(image, name, count) {
     left: area.left + column * w, right: area.left + (column + 1) * w, top: area.top + row * h, bottom: area.top + (row + 1) * h })));
 }
 /** The language whose fonts draw a character most like this, and how far away that and the expected one are. */
-function named(drawn, column, wanted, references, families) {
+function named(drawn, column, wanted, references, families, undecided) {
   if (!drawn) return { language: 'nothing drawn', best: 1, own: 1 };
-  const known = references.flatMap((row, at) => row[column] ? [{ language: families[at][0], glyph: row[column], away: distance(drawn, row[column]) }] : []);
+  const known = references.flatMap((row, at) => row[column] ? [{ language: families[at][0], font: families[at][1], glyph: row[column], away: distance(drawn, row[column]) }] : []);
   const nearest = known.reduce((a, b) => b.away < a.away ? b : a);
   const wantedOnes = known.filter(({ language }) => language === wanted);
   const own = Math.min(1, ...wantedOnes.map(({ away }) => away));
-  const isWanted = own - nearest.away < same || wantedOnes.some(({ glyph }) => distance(nearest.glyph, glyph) < alike);
+  const isWanted = own - nearest.away < same || wantedOnes.some(({ glyph }) => distance(nearest.glyph, glyph) < alike)
+    || wantedOnes.some(({ font }) => undecided.some(pair => pair.fonts.includes(font) && pair.fonts.includes(nearest.font) && pair.columns.includes(column)));
   return { language: isWanted ? wanted : nearest.language, best: nearest.away, own };
 }
 
-export function judge(rows, labels, references, families) {
+/** On which characters two known fonts of different languages decide nothing: there they are closer to each other than one
+ * of them is to itself in another size and weight. Only the known fonts say so, before any row of the app is judged. */
+function undecidedPairs(regular, check, families) {
+  return families.flatMap((one, a) => families.slice(0, a).flatMap((other, b) => one[0] === other[0] ? [] : [{ fonts: [one[1], other[1]],
+    columns: letters.flatMap((_, column) => {
+      const [oneHere, oneThere, otherHere, otherThere] = [regular[a], check[a], regular[b], check[b]].map(row => row[column]);
+      const between = Math.min(...[oneHere, oneThere].flatMap(x => [otherHere, otherThere].map(y => distance(x, y))));
+      return between < Math.max(distance(oneHere, oneThere), distance(otherHere, otherThere)) ? [column] : [];
+    }) }]));
+}
+/** So many characters have to tell any two known fonts apart. Which ones differs: Noto draws 直骨角令 alike for ja and ko. */
+const decisive = 4;
+
+export function judge(rows, labels, references, families, undecided) {
   return rows.map((row, at) => {
-    const results = row.map((drawn, column) => named(drawn, column, labels[at][0], references, families));
+    const results = row.map((drawn, column) => named(drawn, column, labels[at][0], references, families, undecided));
     return { label: labels[at], wrong: results.flatMap((result, column) => result.language === labels[at][0] ? []
       : [`${letters[column]} looks like ${result.language} (${result.best.toFixed(3)}, its own ${result.own.toFixed(3)})`]),
     worst: Math.max(...results.map(result => result.own)), ink: row.reduce((sum, drawn) => sum + (drawn?.amount ?? 0), 0) / row.length };
@@ -180,17 +194,22 @@ export async function compare(file, system, referenceFile = file) {
   let passes = true;
   // In a size and a weight that no reference has.
   const check = rowsOf(known, 'check', families.length);
-  if (check) passes = report('The reference fonts themselves', judge(check, families, references, languages)) && passes;
+  const undecided = check ? undecidedPairs(regular, check, families) : [];
+  for (const { fonts: pair, columns } of undecided) {
+    if (columns.length) console.log(`${pair.join(' and ')} decide nothing on ${columns.map(column => letters[column]).join('')}`);
+    if (letters.length - columns.length < decisive) throw new Error(`${pair.join(' and ')} cannot be told apart`);
+  }
+  if (check) passes = report('The reference fonts themselves', judge(check, families, references, languages, undecided)) && passes;
   const text = rowsOf(image, 'text', tags.length * 2);
   const page = rowsOf(image, 'document', tags.length * 3);
   if (!text || !page) throw new Error('The drawn text is not in the picture');
-  const results = judge(text, ['body', 'heading'].flatMap(role => tags.map(tag => [tag, role])), references, languages);
+  const results = judge(text, ['body', 'heading'].flatMap(role => tags.map(tag => [tag, role])), references, languages, undecided);
   passes = report('Interface text', results) && passes;
   // The language must not take the weight of a text role away.
   tags.forEach((tag, at) => {
     if (results[at + tags.length].ink < results[at].ink * 1.05) { passes = false; console.log(`  WRONG  ${tag}: a heading is not heavier than the body`); }
   });
-  return report('Document and canvas', judge(page, ['serif', 'sans', 'canvas'].flatMap(font => tags.map(tag => [tag, font])), references, languages)) && passes;
+  return report('Document and canvas', judge(page, ['serif', 'sans', 'canvas'].flatMap(font => tags.map(tag => [tag, font])), references, languages, undecided)) && passes;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
