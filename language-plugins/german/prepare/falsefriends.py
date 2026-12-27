@@ -147,20 +147,25 @@ def find(entries, is_german, language: str = "en", explained=lambda word, cls: N
         same, *near = german_looks(lemma, cls, language) or [""]
         exact = [] if cls == "verb" or cls == "adjective" and lemma[0].isupper() else by_look.get(same, []) if by_look else [same]
         for english in exact + [word for look in near for word in (by_look.get(look, []) if by_look else [look])]:
+            # Rock is a skirt and has a twin that is rock. The page is about both, so only the meanings of its own count.
+            twin = language != "en" and any(p[1] != name and p[2:4] == (lemma, cls) and headwords(p[4], language)[:1] == [english] for p in main.get(english, []))
+            shown = [g for sense in firsts for g in sense]
+            words, heads = (all_words(shown), set(headwords(shown, language))) if twin else (own_words, own_heads)
             partners = [p for p in main.get(english, [])
                         if len(english) >= 3 and (english in exact and (language != "ru" or p[3] == cls)
                                                   or p[3] == cls and p[0] >= MIN_NEAR_PARTNER)]
-            if not partners or english in unmistaken or english in own_words or is_cognate(english, own_heads):
+            if not partners or english in unmistaken or english in words or is_cognate(english, heads):
                 continue
-            if language != "en" and is_related(english, own_words, language):
+            if language != "en" and is_related(english, words, language):
                 continue
             _, other, other_lemma, _, sense = max(partners, key=lambda p: (p[3] == cls, p[0]))
             # gratis is explained as free, and so is umsonst (gratis, free): the same meaning in both languages.
-            if other_lemma.lower() == lemma.lower() or english in exact and own_heads & set(headwords(sense, language)):
+            if other_lemma.lower() == lemma.lower() and not twin or english in exact and heads & set(headwords(sense, language)):
                 continue
-            means = known.get(english) or next((w for w in headwords(sense, language) if w != english and w not in own_heads), None)
+            means = known.get(english) or next((w for w in headwords(sense, language) if w != english and w not in heads), None)
             means = means or explained(english, cls)
-            if means is None:
+            # uni is short for université, and so is Uni.
+            if means is None or language != "en" and all_words([means]) <= words:
                 continue
             out.append({"id": name, "word": english, "means": means, "other": other})
             break

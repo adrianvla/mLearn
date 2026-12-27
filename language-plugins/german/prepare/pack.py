@@ -17,7 +17,7 @@ from pathlib import Path
 import falsefriends
 import merge
 from fold import escaped, fold
-from glosses import EXPLAINS, GERMAN, LEFTOVER, MAX_NOTE, Pages, clean, is_whole, key, pieces
+from glosses import EXPLAINS, GERMAN, LEFTOVER, MAX_NOTE, Gloss, Pages, clean, is_whole, key, pieces, plain_spelling, sound
 from lexicon import NAMES, OUTPUT, PACKAGE, PIN_PATH, ROOT, SOURCES, SUBTITLES, log
 from names import alike, kept
 
@@ -46,8 +46,16 @@ ALIKE = ({"article", "pronoun", "determiner", "numeral"}, {"determiner", "numera
          {"adverb", "particle", "conjunction", "interjection"}, {"adverb", "preposition"}, {"contraction", "preposition"})
 # The spelling under which the Wiktionaries explain a word of the closed list.
 FILED_AS = {"alle": "all", "solcher": "solch", "mancher": "manch", "anderer": "andere"}
-# Translations that are only said elsewhere: courriel (Canada) never stands before e-mail.
-ELSEWHERE = re.compile(r"(?i)canad|kanada|québec|quebec|belgi|louisiana|acadi|prinz-edward|luxemb|archaic|outdated|obsolete|rare|regional|dialect|selten|veralte|landschaftl|mundart")
+# Translations that are only said elsewhere: courriel (Canada) never stands before e-mail, nor fraunceiz (Gallo) beside français.
+ELSEWHERE = re.compile(r"(?i)canad|kanada|québec|quebec|belgi|louisiana|[ak]c?k?adi|prinz-edward|luxemb|archaic|outdated|obsolete|rare|regional|dialect|selten|veralte|landschaftl|mundart|"
+                       r"\bgallo\b|normand|normann|walloni|neubraunschweig|neuschottland|neufundland|magdalenen|gaspé|kap-breton|haiti|kongo|burundi|ruanda|elfenbein|zentralafrik|"
+                       r"madagask|neukaledoni|réunion|antillen|saint-pierre|bas-maine|(?:nord|süd)frankreich|els(?:ass|aß)|lothring")
+# Switzerland is not elsewhere for a class in Switzerland: nonante (Swiss Standard German, Belgien) stays.
+HERE = re.compile(r"(?i)schweiz|swiss")
+MAX_EXPLANATION, CLAUSE = 80, re.compile(r"[,;] | — | qui ")
+KINDS_OF_NAMES = {"patronyme", "prénom", "ville", "commune"}
+# An elision before a consonant is written speech: d’la s’cousse.
+SWALLOWED = re.compile(r"(?i)\b[cdjlmst]['’](?=[bcdfgjklmnpqrstvwxz])")
 # What is true of ich is false of mir, which leads to the same word: première personne du singulier au nominatif.
 ONE_FORM = re.compile(r"(?i)nominati|accusati|dati[fv]|g[ée]niti[fv]|personne du (?:singulier|pluriel)|(?:именительн|дательн|винительн|родительн)")
 SPOKEN = re.compile(r"(?i)colloquial|slang|vulgar|umgangs")
@@ -82,6 +90,8 @@ class Meaning:
         self.score = 0.0
         self.languages = 0
         self.borrowed = False
+        # The anchor that a reader took back: older names that led to it lead here.
+        self.given_up: str | None = None
         self.written: dict[str, dict] = {}
         # The texts under which an older build may know this meaning.
         self.known_as = [known_text(texts)]
@@ -161,6 +171,9 @@ class Own:
                     # Other words may be another meaning: only the same ones in another order keep the name.
                     same = any(set(text.split()) == set(known.split()) for known in best.known_as)
                     (found if same else parted)[name] = best
+        for name, text in waiting.items():
+            if name not in found and name not in parted and name[0] != "=" and old[name][0] != "*":
+                self.lead(name, text, old[name][0], meanings, found, parted)
         used, out = set(old), {}
         for meaning in meanings:
             olds = [name for name, m in found.items() if m is meaning]
@@ -185,7 +198,7 @@ class Own:
             for name in before:
                 out[name] = ((">" if len(before) == 1 else "<") + now, "")
             for name, (state, _) in old.items():
-                if state[:1] in ("<", ">") and (state[1:] == now or out.get(state[1:], ("",))[0][1:] == now):
+                if state[:1] in ("<", ">") and (state[1:] in (now, f"~{meaning.given_up}") or out.get(state[1:], ("",))[0][1:] == now):
                     joined = "<" in state[0] + out.get(state[1:], ("",))[0][:1]
                     (meaning.split if joined else meaning.was).append(name)
                     out[name] = (("<" if joined else ">") + now, "")
@@ -193,6 +206,22 @@ class Own:
             out.setdefault(name, (state if state[:1] in ("<", ">", "*") else "-", text))
         if out:
             self.new[item] = out
+
+    @staticmethod
+    def lead(name: str, text: str, state: str, meanings: list[Meaning], found: dict[str, Meaning], parted: dict[str, Meaning]) -> None:
+        """Where a name leads whose meaning has other words now. entretenir, le soigner transitif is still entretenir without the
+        rest. With more words, or beside a meaning that has a name already, who knew the old one does not know all of the new."""
+        def base(one: str) -> str:
+            return re.sub(r"-\d+$", "", one)
+
+        def share(meaning: Meaning) -> float:
+            return sum(f" {kept(one)} " in f" {text} " for one in meaning.texts) / len(meaning.texts)
+        best = max(meanings, key=lambda meaning: (share(meaning) > 0, slug(meaning.texts[0]) == base(name), share(meaning)))
+        if not share(best):
+            return
+        names = [one for one, meaning in found.items() if meaning is best and one[0] != "="]
+        same = not best.anchor and share(best) == 1 and slug(best.texts[0]) == base(name)
+        (found if same and (not names or state == "-" and all(base(one) == base(name) for one in names)) else parted)[name] = best
 
     def write(self, path: Path) -> None:
         for item in self.old.keys() - self.new.keys():
@@ -239,10 +268,18 @@ class Pack:
         self.gender, self.tagged = defaultdict(set), Counter()
         self.coarse = pages[language].coarse if language in pages else {}
         self.behind: dict[str, int] = {}
+        # French word -> how many meanings of both dictionaries use it, and the known words by their sound.
+        self.used, self.sounds = Counter(), defaultdict(set)
         if language in pages:
             self.count_behind()
         if language == "fr":
             self.know_genders()
+            self.know_spellings()
+        # Anchors that a reader took back, because the source put the text at the wrong definition: Humor is no humeur.
+        self.taken_back = {(item, anchor): text for item, anchor, text, _ in table(DATA / f"{language}-anchors.tsv")}
+        self.spelling = {text: verdict for text, verdict, _ in table(DATA / f"{language}-spelling.tsv")}
+        texts = DATA / f"{language}-texts.json"
+        self.said = json.loads(texts.read_text(encoding="utf-8")) if texts.exists() else {}
 
     def count_behind(self) -> None:
         """How many German words the French or Russian side translates with a word."""
@@ -266,10 +303,37 @@ class Pack:
             if genders:
                 self.gender[word] = set(genders)
 
-    def translated(self, one: dict, sure: bool) -> tuple[list[str], dict[str, set[str]]]:
-        """The translations of a numbered meaning as single words, those said everywhere first, and the tags of each word that
-        was written alone: in "paragraphe, partie" nobody knows whose gender the tag is."""
-        found, alone = {}, {}
+    def know_spellings(self) -> None:
+        for word in self.written:
+            if word[:1].islower():
+                self.sounds[sound(key(word, "fr"))].add(key(word, "fr"))
+        for entry in self.words.entries.values():
+            for one in entry.get("meant", []):
+                self.used.update({key(text, "fr") for word, *_ in one.get("fr", []) for text in pieces(word)})
+        for rows in self.pages["fr"].page.values():
+            self.used.update(key(word, "fr") for row in rows for one in row[2] if not one.explains for word in one.words)
+
+        for word, times in self.used.items():
+            if times >= FEW and word[:1].islower():
+                self.sounds[sound(word)].add(word)
+
+    def right_spelling(self, text: str) -> set[str]:
+        """être for etre, attraper for attrapper, au-dessus for au dessus: no French page has the text, and a word that sounds the
+        same is used far more often. That no page has it is not enough: assentiment and expérimentation are missing there too."""
+        ours = key(text, "fr")
+        if self.language != "fr" or text in self.written or ours in self.written:
+            return set()
+        return {one for one in self.sounds.get(sound(ours), ()) if plain_spelling(one) != plain_spelling(ours) and self.used[one] > 2 * self.used[ours]}
+
+    def misspelt(self, text: str) -> bool:
+        if verdict := self.spelling.get(text):
+            return verdict == "wrong"
+        return self.language == "fr" and bool(SWALLOWED.search(text) or self.right_spelling(text))
+
+    def translated(self, one: dict, sure: bool, on_page=()) -> tuple[list[str], dict[str, set[str]], dict[str, int]]:
+        """The translations of a numbered meaning as single words, those said everywhere first, the tags of each word that was
+        written alone (in "paragraphe, partie" nobody knows whose gender the tag is), and how far away the others are said."""
+        found, alone, together = {}, {}, set()
         for word, is_sure, tags in one.get(self.language, []):
             if is_sure != sure or self.language == "fr" and " " in word and LOST & set(tags):
                 continue
@@ -279,14 +343,21 @@ class Pack:
                 if text and len(text) <= 200 and is_whole(text) and not (" " in text and GERMAN.search(text) and self.language != "en") and re.search(r"\w", text) and (self.language != "ru" or re.search("[а-яё]", text, re.I)):
                     found.setdefault(text, set()).update(tags)
                     alone.setdefault(text, set()).update(tags if len(said_together) == 1 else ())
+                    # "bus, baby-car" (Neukaledonien): the tag stands behind the last one and may be true of it alone.
+                    if text != clean(said_together[-1]):
+                        together.add(text)
 
         def rank(text: str) -> int:
             said = " ".join(found[text])
-            return 2 if ELSEWHERE.search(said) else 1 if SPOKEN.search(said) else 0
+            if ELSEWHERE.search(said):
+                return 1 if HERE.search(said) else 2 if text in together else 3
+            return 1 if SPOKEN.search(said) else 0
         texts = sorted(found, key=rank)
-        if texts and rank(texts[0]) < 2:
-            texts = [text for text in texts if rank(text) < 2]
-        return [text for text in texts if text[-1:] != "e" or text[:-1] not in texts], alone
+        if texts and (best := rank(texts[0])) < 3:
+            # Nobody knows whether "bus, baby-car" is said everywhere. Then car (Réunion) stays, because the page of Bus has it too.
+            texts = [text for text in texts if rank(text) <= max(1, best) or best == 2 and key(text, self.language) in on_page]
+        far = {text: rank(text) for text in texts if ELSEWHERE.search(" ".join(found[text]))}
+        return [text for text in texts if text[-1:] != "e" or text[:-1] not in texts], alone, far
 
     def whole_verb(self, text: str, tags: set[str], page: list[tuple[int, str]], german: list[str], turned: dict) -> str:
         """se battre and être assis: the extract keeps the small word as a tag or loses it. Then the page of the German word
@@ -360,7 +431,8 @@ class Pack:
         twins = [other for other in self.words.of_lemma[entry["lemma"]] if self.words.entries[other]["class"] == entry["class"]]
         if genders and len(twins) > 1:
             rows = [row for row in rows if not row[1] or set(row[1]) & set(genders)]
-        return rows
+        # das Franken is a region and der Franken is money. The page of a name helps against its gender only if there is no other.
+        return [row for row in rows if not (row[3] and row[1] and genders and not set(row[1]) & set(genders))] or rows
 
     def is_alone(self, item: str) -> bool:
         """No second word with this spelling, class and gender, to which a page could belong as well."""
@@ -398,6 +470,9 @@ class Pack:
         most = max((one.get("languages", 0) for one in meant), default=0) or 1
         elsewhere = self.order_elsewhere(item, meant)
         page = [(one, row[3]) for row in self.rows_of(item) for one in row[2]] if self.language in self.pages else []
+        page = [(common, False) if is_name and (common := self.no_name(one, entry["lemma"])) else (one, is_name) for one, is_name in page]
+        if entry["class"] == "contraction":
+            page = [(one, is_name) for one, is_name in page if one.contracts]
         said = [(at, word) for at, (gloss, _) in enumerate(page) for word in gloss.words]
         page_first = {}
         for at, (one, _) in enumerate(page):
@@ -408,13 +483,14 @@ class Pack:
         uses = Counter(word for one, _ in page for word in {self.exact(word) for word in one.words})
         for at, one in enumerate(meant):
             for sure in (True, False):
-                texts, tags = self.translated(one, sure)
+                texts, tags, far = self.translated(one, sure, page_first)
                 if not texts:
                     continue
                 if self.language == "fr" and entry["class"] == "verb":
                     texts = list(dict.fromkeys(self.whole_verb(text, tags.get(text, set()), said, one["tags"], turned) for text in texts))
-                texts = self.best_first(texts, page_first, turned)
-                anchor = one.get("anchor") if sure else None
+                # foehn is said in Switzerland and stays behind sèche-cheveux, whatever the other sources name first.
+                texts = sorted(self.best_first(texts, page_first, turned), key=lambda text: far.get(text, 0))
+                anchor = self.anchor_of(item, one) if sure else None
                 if anchor and (same := next((m for m in found if m.anchor == anchor), None)):
                     same.texts = list(dict.fromkeys(same.texts + texts))[:MAX_TEXTS]
                     continue
@@ -422,6 +498,7 @@ class Pack:
                 meaning.score = (1 / (1 + at) + 2 * elsewhere[at] + 1.5 * one["languages"] / most
                                  + 0.5 * max(min(1.0, turned.get(key(text, self.language), 0.0)) for text in texts))
                 meaning.languages = one["languages"]
+                meaning.given_up = one.get("anchor") if sure and not anchor else None
                 self.write_texts(meaning, entry, tags)
                 found.append(meaning)
         for at, (one, is_name) in enumerate(page):
@@ -471,7 +548,23 @@ class Pack:
         if self.is_alone(item) and (not found or found[0].source.endswith("turned")):
             found += [Meaning([self.cased(one.words[0], is_name)], f"{self.language}-wiktionary", None, one.labels, one.regions, one.notes)
                       for one, is_name in page if one.explains and one.says]
+        if entry["class"] == "numeral" and found:
+            # huit heures and âgé de vingt ans are uses of the number and no meanings: halb acht is not 8:30.
+            number = set(found[0].texts[0].split())
+            found = [meaning for meaning in found if not number < set(meaning.texts[0].split())]
         for meaning in found:
+            self.keep_good_texts(meaning, entry)
+        for meaning in [one for one in found if len(one.texts) == 1]:
+            # attrapper alone is no second meaning beside attraper.
+            right = self.right_spelling(meaning.texts[0])
+            if right and (beside := next((m for m in found if right & {key(text, "fr") for text in m.texts}), None)):
+                beside.took_in += meaning.known_as + meaning.took_in
+                found.remove(meaning)
+        for meaning in found:
+            # Spital is old in Germany and the usual word in Switzerland, where English Wiktionary knows it without that label.
+            if FADED & set(meaning.labels) and any(set(meaning.regions) & set(sense.get("region", [])) and not FADED & set(sense.get("tags", []))
+                                                   for sense in entry.get("senses", []) if sense.get("source") == "en"):
+                meaning.labels = [label for label in meaning.labels if label not in FADED]
             if not (MARKED | {"colloquial"}) & set(meaning.labels) and all(self.coarse.get(key(text, self.language)) for text in meaning.texts):
                 meaning.labels.append(self.coarse[key(meaning.texts[0], self.language)])
             meaning.score -= self.disfavour(meaning)
@@ -479,6 +572,48 @@ class Pack:
                 meaning.notes = [note for note in meaning.notes if not ONE_FORM.search(note)]
         found.sort(key=lambda m: -m.score)
         return self.joined(found)
+
+    def anchor_of(self, item: str, one: dict) -> str | None:
+        """The anchor of a numbered meaning, unless a reader took it back. A row counts only for the text that was read."""
+        row = (f"de:word/{escaped(item)}", one.get("anchor"))
+        if self.taken_back.get(row) not in [word for word, *_ in one.get(self.language, [])]:
+            return one.get("anchor")
+        self.counts["anchorsTakenBack"] += 1
+        del self.taken_back[row]
+        return None
+
+    def no_name(self, one: Gloss, lemma: str) -> Gloss | None:
+        """The meaning of a page that is filed as a name but gives a common word, in small letters: Franc Suisse, Vendredi saint."""
+        if self.language != "fr" or one.explains or len(one.words) != 1 or one.words[0] in self.written or one.words[0].lower() in KINDS_OF_NAMES:
+            return None
+        small = one.words[0].lower()
+        return Gloss([small], one.notes, one.labels, one.regions, False, one.says) if small in self.written and fold(small) != fold(lemma) else None
+
+    def keep_good_texts(self, meaning: Meaning, entry: dict) -> None:
+        """Leaves out a misspelt text and the word for a man beside the one for a woman (Lehrerin: enseignante, not maître), as
+        long as the meaning has another text."""
+        good = [text for text in meaning.texts if not self.misspelt(text)] or meaning.texts
+        if entry["class"] == "noun" and entry.get("gender") == ["die"] and entry["lemma"].endswith("in") and any(
+                "der" in self.words.entries[name].get("gender", []) for name in self.words.of_lemma.get(entry["lemma"][:-2], [])):
+            def gender(text: str) -> str:
+                said = meaning.written.get(text, {})
+                return {"le": "m", "la": "f"}.get(said.get("article", ""), said.get("gender", ""))
+            if any(gender(text) == "f" for text in good):
+                good = [text for text in good if gender(text) != "m"]
+        self.counts["textsLeftOut"] += len(meaning.texts) - len(good)
+        meaning.texts = good
+
+    def note_registers(self, meaning: Meaning, cls: str | None) -> None:
+        """A familiar or coarse French word beside a neutral one has no label of its own, so a note names it: gosse : familier.
+        Only an entry of the same class counts, because the slang verb reporter says nothing about le report. An expression has none."""
+        if self.language != "fr" or (MARKED | {"colloquial"}) & set(meaning.labels):
+            return
+        for text in meaning.texts:
+            labels = [label for theirs, label in self.pages["fr"].familiar.get(key(text, "fr"), {}).items() if cls is None or fits(cls, theirs)]
+            label = labels[0] if labels and all(labels) else ""
+            # The source calls laps de temps and confiance en soi familiar, so of the phrases only the coarse ones are named.
+            if label and (label != "colloquial" or " " not in text) and (said := self.said.get(f"label.{label}")):
+                meaning.notes = [*meaning.notes, f"{text} : {said}"]
 
     def exact(self, text: str) -> str:
         """As key, but s'asseoir is not asseoir."""
@@ -556,7 +691,7 @@ class Pack:
                 by_hand.append(known_text(sense["glosses"]))
                 continue
             head = key(firsts[at], "en")
-            mine = [i for i, keys in enumerate(of_german) if head in keys and german[i].anchor]
+            mine = [i for i, keys in enumerate(of_german) if head in keys and (german[i].anchor or german[i].given_up)]
             others = sum(head in {key(p, "en") for g in s["glosses"] for p in pieces(re.sub(r"\([^)]*\)", "", g))} for s in senses)
             texts = [text for text in (clean_gloss(gloss_) for gloss_ in sense["glosses"]) if text]
             if not texts:
@@ -591,6 +726,10 @@ class Pack:
         for item in self.words.entries:
             if meanings := self.meanings(item):
                 self.records[f"de:word/{escaped(item)}"] = meanings
+        if gone := sorted(text for text in self.spelling if not {key(text, self.language)} & (self.used.keys() | self.behind.keys())):
+            raise SystemExit(f"{self.language}-spelling.tsv: no source has the text {', '.join(gone)}")
+        if self.taken_back:
+            raise SystemExit(f"{self.language}-anchors.tsv: no source gives this text at this anchor: {sorted(self.taken_back)}")
         self.lead_on()
         for name, said in self.words.expressions.items():
             if meanings := self.expression(name, said):
@@ -600,6 +739,10 @@ class Pack:
             del meanings[MAX_MEANINGS:]
             self.own.name(item, meanings)
         self.find_friends()
+        classes = {f"de:word/{escaped(item)}": entry["class"] for item, entry in self.words.entries.items()}
+        for item, meanings in self.records.items():
+            for meaning in meanings:
+                self.note_registers(meaning, classes.get(item))
 
     def lead_on(self) -> None:
         """A word without a meaning takes that of the usual word to which its own entry leads (nix: nichts), never as an
@@ -645,13 +788,16 @@ class Pack:
     def expression(self, name: str, said: dict) -> list[Meaning]:
         out = []
         for one in self.words.phrases.get(name, []):
-            texts, _ = self.translated(one, True)
+            texts, *_ = self.translated(one, True)
             if texts:
                 out.append(Meaning(texts[:MAX_TEXTS], "de-wiktionary", None, one["tags"], one["region"]))
         if self.language == "en":
-            texts = [text for text in map(clean_gloss, said["glosses"]) if text]
+            # The word file explains an expression with the translations of German Wiktionary too. They are a meaning of their own here.
+            german = {word for one in self.words.phrases.get(name, []) for word, is_sure, _ in one.get("en", []) if is_sure}
+            glosses = [gloss for gloss in said["glosses"] if said["source"] == "hand" or gloss not in german]
+            texts = [text for text in map(clean_gloss, glosses) if text]
             meaning = Meaning(texts, "mlearn" if said["source"] == "hand" else "en-wiktionary")
-            meaning.known_as = [known_text(said["glosses"])]
+            meaning.known_as = [known_text(glosses)]
             return self.joined([meaning, *out]) if texts else out
         pages = self.pages[self.language]
         for _, _, glosses, _ in pages.page.get(name, []):
@@ -711,19 +857,24 @@ class Pack:
         found = falsefriends.find(rows, lambda name, *_: name in self.words.german, self.language, self.explained)
         friends = {f"de:word/{escaped(f['id'])}": {"word": f["word"], "means": f["means"]} for f in found}
         for item, word, means, _ in table(DATA / f"{self.language}-friends.tsv"):
+            if item not in self.records:
+                raise SystemExit(f"{self.language}-friends.tsv: the pack has no word {item}")
             if word == "-":
                 friends.pop(item, None)
-            elif item in self.records:
-                friends[item] = {"word": word, "means": means}
             else:
-                raise SystemExit(f"{self.language}-friends.tsv: the pack has no word {item}")
+                friends[item] = {"word": word, "means": means}
         self.friends = {item: [friend] for item, friend in friends.items() if item in self.records}
 
     def explained(self, word: str, cls: str) -> str | None:
-        """How the Wiktionary of its own language explains a word, if it does so shortly."""
+        """How the Wiktionary of its own language explains a word. Of a long French explanation the first clauses are enough: dose is
+        quantité et proportion déterminées des ingrédients, without qui entrent dans la composition d’un remède. A long Russian one
+        begins with its field and says nothing when it is cut (хим.)."""
         glosses = self.pages[self.language].own.get((word, cls), ([], []))[0] if self.language in self.pages else []
         text = clean(re.sub(r"\([^()]*\)", " ", glosses[0])) if glosses else ""
-        return self.cased(text, False) if 0 < len(text) <= 80 else None
+        if len(text) > MAX_EXPLANATION:
+            ends = [found.start() for found in CLAUSE.finditer(text) if found.start() <= MAX_EXPLANATION] if self.language == "fr" else []
+            text = text[:ends[-1]] if ends else ""
+        return self.cased(text, False) if text else None
 
     def write(self, path: Path, release: str, pins: dict[str, dict]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

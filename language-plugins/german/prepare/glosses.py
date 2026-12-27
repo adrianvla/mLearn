@@ -42,7 +42,7 @@ NO_TRANSLATION = re.compile(r"(?i)^(?:(?:sans|autres?) traductions?\b|exemples? 
 SYNONYM = re.compile(r"(?i)^synonyme d(?:e |['’])([^\s,;(]+?)\.?$")
 TWICE = re.compile(r"\b(que|de|le|la|les|un|une|à|et) \1\b")
 # A sentence about the word instead of a word.
-EXPLAINS = {"fr": re.compile(r"(?i)^(?:l[ea] |l['’]|une? )?(?:qui |que |(?:suf|pré)fixe |employée? (?:avec|pour|comme|surtout|dans (?!une? ))|relati(?:f|ve) (?:à|aux?) |(?:action|fait|manière|sorte|type|ensemble) d(?:es? |['’])|état d['’](?:être|une?) |"
+EXPLAINS = {"fr": re.compile(r"(?i)^(?:l[ea] |l['’]|une? )?(?:qui |que |(?:suf|pré)fixe |employée?,? (?:avec|pour|comme|surtout|dans (?!une? ))|relati(?:f|ve) (?:à|aux?) |(?:action|fait|manière|sorte|type|ensemble) d(?:es? |['’])|état d['’](?:être|une?) |"
                              r"personne (?:qui|d|ayant|chargée|à)|nom (?:de (?!famille|domaine|guerre|jeune|baptême|plume)|d['’]une? |donné)|ancien nom|"
                              r"(?:indique|désigne|souligne|intensifie|renforce|caractérise|exprime|introduit|sert)(?: |$)|(?:utilisée?s?|suivie?) |marque (?:l[ae' ’]|un)|"
                              r"terme (?:d|qui|pour|utilisé|général|courtois|péjoratif)|se dit|forme (?:d|abrégée|contractée|courte|verbale)|"
@@ -83,16 +83,35 @@ def pieces(text: str) -> list[str]:
 
 
 def is_whole(text: str) -> bool:
-    """Not one half of a bracket, and no phonetic writing."""
-    return not re.search(r"[()\[\]{}<>|~=\\]| \+ |^zu | (?:transitif|intransitif)$", text)
+    """Not one half of a bracket, no phonetic writing, and no part of a web address (j%C3%A4germeister)."""
+    return not re.search(r"[()\[\]{}<>|~=\\]| \+ |^zu | (?:transitif|intransitif)$|%[0-9A-F]{2}", text)
+
+
+def plain_spelling(text: str) -> str:
+    """Without the marks that French writes or leaves out: boîte and boite, cœur and coeur are both right."""
+    return text.lower().replace("’", "'").replace("œ", "oe").translate(str.maketrans("îïûü", "iiuu"))
+
+
+def sound(text: str) -> str:
+    """What a French word and its usual misspellings have in common: etre, attrapper, quelquonque, enbarquement, au dessus.
+    An accent at the end stays, because casse is not cassé, and so does ss, because caser is not casser."""
+    text = plain_spelling(text)
+    end = re.search(r"[éèê]e?s?$", text)
+    text, end = (text[:end.start()], end[0]) if end else (text, "")
+    text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    text = re.sub(r"^(au|par|vis|vis-a) (?=\w)", r"\1-", re.sub(r"^vis a vis$", "vis-a-vis", text))
+    text = re.sub(r"n(?=[bp])", "m", re.sub(r"qu(?=[aeio])|c(?![eiyh])", "k", re.sub(r"([b-df-hj-np-rtv-z])\1", r"\1", text)))
+    return text + end
 
 
 class Gloss:
     """One meaning of a page: its words, or an explanation if it has none. A longer phrase that says the same (se promener
     sans but précis) counts as an explanation too, but `says` that it may stand for a word that has nothing else."""
 
-    def __init__(self, words: list[str], notes: list[str], labels: list[str], regions: list[str], explains: bool, says: bool):
+    def __init__(self, words: list[str], notes: list[str], labels: list[str], regions: list[str], explains: bool, says: bool, contracts: bool = False):
         self.words, self.notes, self.labels, self.regions, self.explains, self.says = words, notes, labels, regions, explains, says
+        # The words stand for both parts of a contraction: du for vom, not le for am before a date.
+        self.contracts = contracts
 
 
 def is_german(text: str, lemma: str) -> bool:
@@ -113,8 +132,9 @@ def gloss(text: str, language: str, tags: list[str], lemma: str = "") -> Gloss |
         regions += [REGIONS[found[1]]] if found[1] in REGIONS else []
         text = text[found.end():]
     text = re.sub(r"(?i)^(?:ou|et) (?=\w)", "", LEFTOVER.sub("", re.sub(r"\([^()]*→[^()]*\)", " ", text)))
-    if language == "fr" and (found := CONTRACTION.match(text)):
-        text = found[1] or found[2]
+    contracts = language == "fr" and CONTRACTION.match(text)
+    if contracts:
+        text = contracts[1] or contracts[2]
     if language == "fr" and (found := ONLY.search(text)):
         labels.append({"pluriel": "plural-only", "singulier": "singular-only"}[found[1].lower()])
         text = ONLY.sub(" ", text)
@@ -141,13 +161,13 @@ def gloss(text: str, language: str, tags: list[str], lemma: str = "") -> Gloss |
         return None
     # "seulement, exprime une référence exclusive": the word stays, the remark goes.
     named = [word for word in takewhile(lambda word: not EXPLAINS[language].match(word), words) if len(word.split()) <= WORDS[language]]
-    explains = not named or named[0] != words[0]
+    explains = not named or named[0] != words[0] or bool(EXPLAINS[language].match(head))
     words = [head] if explains else named
     words = [word for word in dict.fromkeys(words) if len(word) <= MAX_TEXT and is_whole(word)]
     if not words:
         return None
     return Gloss(words, [n for n in dict.fromkeys(notes) if n and len(n) <= MAX_NOTE][:2], list(dict.fromkeys(labels)),
-                 sorted(set(regions)), explains, not EXPLAINS[language].match(head) and len(head.split()) <= 2 * WORDS[language])
+                 sorted(set(regions)), explains, not EXPLAINS[language].match(head) and len(head.split()) <= 2 * WORDS[language], bool(contracts))
 
 
 class Pages:
@@ -169,6 +189,9 @@ class Pages:
         self.coarse = {}
         # Those with an entry that begins without such a label: boule is a ball, whatever its homograph means.
         self.plain = set()
+        # Foreign word -> class -> the label of its first meaning, or "" if that has none (apathique) or more than one living
+        # meaning has none (bousculer). One is allowed: flic, mec and marrant have a rare neutral use.
+        self.familiar = {}
 
     def read(self, path) -> "Pages":
         with gzip.open(path, "rt", encoding="utf-8") as lines:
@@ -204,14 +227,20 @@ class Pages:
         if cls == "noun":
             gender = [short for tag, short in (("masculine", "m"), ("feminine", "f")) if tag in tags]
             self.gender.setdefault(word, set()).update(gender)
-            if "plural" in tags:
+            if {"plural", "plural-only"} & set(tags):
                 (self.unchanging if {"singular", "invariable"} & set(tags) else self.plural).add(word)
             ipa = " ".join(sound.get("ipa", "") for sound in row.get("sounds", []))
             if "h aspiré" in ipa or "h muet" in ipa:
                 self.breaks[word] = "h aspiré" in ipa
         glosses = [sense["glosses"][-1] for sense in row.get("senses", []) if sense.get("glosses")]
         said = [set(sense_tags(sense.get("tags", []))) | {LABELS.get(self.language, {}).get(tag) for tag in sense.get("tags", [])} for sense in row.get("senses", [])]
-        living = [labels for labels in said if not labels & {"dated", "obsolete", "archaic", "historical"}][:2]
+        living = [labels for labels in said if not labels & {"dated", "obsolete", "archaic", "historical"}]
+        if said:
+            registers = ("vulgar", "slang", "colloquial")
+            first = next((label for label in registers if label in said[0]), "")
+            classes = self.familiar.setdefault(key(word, self.language), {})
+            classes[cls] = classes.get(cls, first) if first and sum(not labels & set(registers) for labels in living) <= 1 else ""
+        living = living[:2]
         if living:
             one, label = key(word, self.language), next((label for label in ("vulgar", "slang", "colloquial") if label in living[0]), "")
             if label or "vulgar" in living[-1]:

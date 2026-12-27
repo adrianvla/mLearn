@@ -1,4 +1,5 @@
 import json
+import lzma
 import re
 import sys
 import tempfile
@@ -40,12 +41,12 @@ class Packs(unittest.TestCase):
         data.start()
         self.addCleanup(data.stop)
 
-    def build(self, language, entries, rows=(), expressions=None, leads=None):
+    def build(self, language, entries, rows=(), expressions=None, leads=None, phrases=None):
         """The pack from these words and rows of the French Wiktionary, with the own names of the last call."""
         words = pack.Words.__new__(pack.Words)
         words.entries = dict(entries)
         words.weight, words.german = dict.fromkeys(words.entries, 5000), set(words.entries)
-        words.of_lemma, words.phrases, words.expressions = defaultdict(list), defaultdict(list), expressions or {}
+        words.of_lemma, words.phrases, words.expressions = defaultdict(list), phrases or {}, expressions or {}
         words.leads = leads or {}
         for name, one in words.entries.items():
             words.of_lemma[one["lemma"]].append(name)
@@ -218,6 +219,45 @@ class Packs(unittest.TestCase):
             record = self.build("en", [entry("Fußwaschung/noun/die", ["a"], senses=senses)]).records["de:word/Fußwaschung/noun/die"][0].record()
         self.assertEqual((sorted(record["splitFrom"]), "was" in record), (["=0f2e3d4c5b6a", "=1f2e3d4c5b6a"], False))
 
+    def test_a_name_is_not_lost_when_its_meaning_has_fewer_or_more_words(self):
+        names = self.folder / "own.tsv.xz"
+        def build(*some, older="x\tentretenir\t\tentretenir le soigner transitif\n"):
+            with lzma.open(names, "wt", encoding="utf-8") as out:
+                out.write(older)
+            own = pack.Own(names, {})
+            meanings = [pack.Meaning(texts, "fr-wiktionary", anchor) for texts, anchor in some]
+            own.name("x", meanings)
+            return [one.record() for one in meanings], own.new["x"]
+        def names_of(record):
+            return record.get("name") or record["anchor"], record.get("was"), record.get("splitFrom")
+        self.assertEqual(names_of(build((["entretenir"], None))[0][0]), ("entretenir", None, None))
+        self.assertEqual(names_of(build((["entretenir", "nourrir", "garder"], None))[0][0]), ("entretenir-2", None, ["entretenir"]))
+        self.assertEqual(names_of(build((["soigner", "entretenir"], "k7q2mx"))[0][0]), ("k7q2mx", None, ["entretenir"]))
+        self.assertEqual(build((["attendre"], None))[1]["entretenir"][0], "-")
+        lost = "x\tentretenir\t-\tentretenir le soigner transitif\nx\tentretenir-2\t\tentretenir\n"
+        self.assertEqual(names_of(build((["entretenir"], None), older=lost)[0][0]), ("entretenir-2", ["entretenir"], None))
+
+    def test_an_expression_keeps_its_english_name_beside_the_translations_of_german_wiktionary(self):
+        name = "auf dem absteigenden Ast sein"
+        own, theirs = "to go south, to take a turn for the worse", ["be headed south", "go south, really"]
+        phrases = {name: [{"tags": [], "region": [], "en": [[word, True, []] for word in theirs]}]}
+
+        def meanings(*glosses):
+            built = self.build("en", [], expressions={name: {"glosses": list(glosses), "source": "en"}}, phrases=phrases)
+            return [(one["name"], one["source"], one.get("splitFrom")) for one in (m.record() for m in built.records[f"de:expression/{name}"])]
+        before = meanings(own)
+        self.assertEqual([source for _, source, _ in before], ["en-wiktionary", "de-wiktionary"])
+        self.assertEqual(meanings(*theirs, own), before)
+        self.assertEqual([one[:2] for one in meanings(*theirs)], [one[:2] for one in before[1:]])
+
+    def test_an_expression_loses_no_english_text_that_only_looks_like_a_translation(self):
+        def texts(gloss, word, is_sure):
+            phrases = {"Armer Ritter": [{"tags": [], "region": [], "en": [[word, is_sure, []]]}]}
+            built = self.build("en", [], expressions={"Armer Ritter": {"glosses": [gloss], "source": "en"}}, phrases=phrases)
+            return [m.texts for m in built.records["de:expression/Armer Ritter"]]
+        self.assertEqual(texts("French toast", "french toast", True), [["French toast"], ["french toast"]])
+        self.assertEqual(texts("french toast", "french toast", False), [["french toast"]])
+
     def test_a_word_without_a_meaning_follows_its_own_entry_to_the_usual_word(self):
         usual = entry("herausfinden/verb/sep", ["entdecken"], [("1", "entdecken", "fr", "découvrir")])
         short, other = entry("rausfinden/verb/sep", ["kurz für herausfinden"]), entry("rumfinden/verb/sep", ["etwas anderes"])
@@ -331,6 +371,140 @@ class Packs(unittest.TestCase):
             texts = self.texts(self.build("fr", [word], [turned]), "abnehmen/verb")
             self.assertEqual((texts[0], len(texts)), (wanted, pack.MAX_MEANINGS))
 
+    def test_a_contraction_has_only_a_meaning_that_stands_for_both_its_parts(self):
+        rows = [self.page("am", "prep", "Le, introduit la date.", "employé, avec la forme substantivée du verbe, pour exprimer une action en cours:."),
+                self.page("vom", "prep", "Contraction de von dem: du..")]
+        built = self.build("fr", [entry("am/contraction", []), entry("vom/contraction", [])], rows)
+        self.assertEqual({item: m[0].texts for item, m in built.records.items()}, {"de:word/vom/contraction": ["du"]})
+
+    def test_a_use_of_a_number_is_no_meaning_of_it(self):
+        page = self.page("acht", "num", "Huit (8).", "Huit heures.", "Âgé de huit ans.", "Multitude.")
+        self.assertEqual(self.texts(self.build("fr", [entry("acht/numeral", ["a"], [("1", "a", "fr", "huit")])], [page]), "acht/numeral"), ["huit", "multitude"])
+
+    def test_a_word_is_not_old_where_another_source_knows_it_as_usual(self):
+        def labels(*english):
+            word = entry("Spital/noun/das", ["Krankenhaus"], [("1", "Krankenhaus", "fr", "hôpital")], senses=[{"glosses": ["hospital"], "source": "en", **one} for one in english])
+            word[1]["meant"][0].update(tags=["archaic"], region=["AT", "CH"])
+            return self.build("fr", [word]).records["de:word/Spital/noun/das"][0].labels
+        self.assertEqual(labels({"region": ["CH"]}), [])
+        self.assertEqual(labels({"region": ["DE-N"]}), ["archaic"])
+        self.assertEqual(labels({"region": ["CH"], "tags": ["dated"]}), ["archaic"])
+
+    def test_a_common_word_filed_as_a_name_is_a_meaning_and_a_name_of_another_gender_is_not(self):
+        franc = {"word": "franc suisse", "pos": "noun", "lang_code": "fr", "tags": ["masculine"], "translations": []}
+        rows = [self.page("Franken", "name", "Franconie.", tags=["neuter"]), self.page("Franken", "name", "Franc Suisse."), franc]
+        record = [m.record()["texts"] for m in self.build("fr", [entry("Franken/noun/der", ["a"])], rows).records["de:word/Franken/noun/der"]]
+        self.assertEqual(record, [[{"text": "franc suisse", "article": "le"}]])
+        self.assertEqual(self.texts(self.build("fr", [entry("Franken/noun/der", ["a"])], rows[:1]), "Franken/noun/der"), ["Franconie"])
+
+    def test_a_misspelt_text_is_left_out_only_beside_another_one(self):
+        known = [{"word": word, "pos": "verb", "lang_code": "fr", "translations": []} for word in ("attraper", "être", "quelconque", "boîte", "casser", "au-dessus")]
+        pages = [self.page(f"wort{at}", "verb", f"{word}.") for word in ("Attraper", "Être", "Quelconque", "Boîte", "Casser", "Au-dessus") for at in range(9)]
+        built = self.build("fr", [], known + pages)
+        for text, wrong in (("attrapper", True), ("etre", True), ("quelquonque", True), ("au dessus", True), ("d’la s’cousse", True),
+                            ("attraper", False), ("boite", False), ("caser", False), ("assentiment", False), ("cassé", False)):
+            self.assertEqual(built.misspelt(text), wrong, text)
+        words = [entry("fangen/verb", ["a"], [("1", "a", "fr", "attrapper"), ("1", "a", "fr", "saisir")]), entry("packen/verb", ["b"], [("1", "b", "fr", "attrapper")])]
+        built = self.build("fr", words, known + pages)
+        self.assertEqual([built.records[f"de:word/{word}/verb"][0].texts for word in ("fangen", "packen")], [["saisir"], ["attrapper"]])
+
+    def test_a_woman_is_not_named_by_the_word_for_a_man(self):
+        def texts(*others):
+            word = entry("Lehrerin/noun/die", ["a"], [("1", "a", "fr", "maître", "masculine"), ("1", "a", "fr", "enseignante", "feminine")])
+            return self.build("fr", [word, *others]).records["de:word/Lehrerin/noun/die"][0].texts
+        self.assertEqual(texts(entry("Lehrer/noun/der", ["b"])), ["enseignante"])
+        self.assertEqual(texts(), ["maître", "enseignante"])
+
+    def test_a_tag_behind_several_words_does_not_drop_the_first(self):
+        word = entry("Bus/noun/der", ["a"], [("1", "a", "fr", "bus, baby-car", "Neukaledonien veraltend"), ("1", "a", "fr", "car", "Réunion")])
+        self.assertEqual(self.build("fr", [word]).records["de:word/Bus/noun/der"][0].texts, ["bus"])
+
+    def test_a_familiar_word_beside_a_neutral_one_is_named_in_a_note(self):
+        (self.folder / "fr-texts.json").write_text('{"label.colloquial": "familier"}', encoding="utf-8")
+        gosse = {"word": "gosse", "pos": "noun", "lang_code": "fr", "senses": [{"glosses": ["Enfant."], "tags": ["familiar"]}], "translations": []}
+        word = entry("Kind/noun/das", ["a"], [("1", "a", "fr", "enfant"), ("1", "a", "fr", "gosse")])
+        record = self.build("fr", [word], [gosse]).records["de:word/Kind/noun/das"][0].record()
+        self.assertEqual((record["notes"], "labels" in record), (["gosse : familier"], False))
+        familiar, neutral, old = gosse["senses"][0], {"glosses": ["Garçon."]}, {"glosses": ["Valet."], "tags": ["dated"]}
+        for change, named in (({"pos": "verb"}, False), ({"senses": [familiar, neutral, old, old]}, True),
+                              ({"senses": [old, familiar]}, False), ({"senses": [familiar, neutral, neutral]}, False)):
+            record = self.build("fr", [word], [{**gosse, **change}]).records["de:word/Kind/noun/das"][0].record()
+            self.assertEqual("notes" in record, named, change)
+
+    def test_a_reader_takes_back_the_anchor_of_a_text_at_the_wrong_definition(self):
+        calm, mood = "gelassene Haltung", "gute Laune"
+        word = entry("Humor/noun/der", [calm, mood], [("1", calm, "fr", "humeur"), ("1", calm, "en", "humour"), ("2", mood, "fr", "bonne humeur")])
+        rows = self.folder / "fr-anchors.tsv"
+        rows.write_text(f"de:word/Humor/noun/der\t{token(calm)}\thumeur\tnot a mood\n", encoding="utf-8")
+        records = {m.record()["texts"][0]["text"]: m.record() for m in self.build("fr", [word]).records["de:word/Humor/noun/der"]}
+        self.assertEqual((records["humeur"]["name"], "anchor" in records["humeur"], records["bonne humeur"]["anchor"]), ("humeur", False, token(mood)))
+        self.assertEqual(self.build("en", [word]).records["de:word/Humor/noun/der"][0].anchor, token(calm))
+        for wrong in (f"{token(calm)}\tcaprice", "aaaaaa\thumeur"):
+            rows.write_text(f"de:word/Humor/noun/der\t{wrong}\tnot a mood\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                self.build("fr", [word])
+
+    def test_a_row_for_something_that_is_gone_stops_the_build_and_names_it(self):
+        word = entry("Hund/noun/der", ["a"], [("1", "a", "fr", "chien")])
+        for file, row, named in (("order", "de:word/Katze/noun/die\tchat\tb", "de:word/Katze/noun/die"), ("order", "de:word/Hund/noun/der\tcabot\tb", "cabot"),
+                                 ("friends", "de:word/Katze/noun/die\t-\t-\tb", "de:word/Katze/noun/die"), ("friends", "de:word/Katze/noun/die\tchat\tb\tc", "de:word/Katze/noun/die"),
+                                 ("anchors", "de:word/Katze/noun/die\taaaaaa\tchat\tb", "de:word/Katze/noun/die"), ("spelling", "chein\twrong\tb", "chein")):
+            path = self.folder / f"fr-{file}.tsv"
+            path.write_text(row + "\n", encoding="utf-8")
+            with self.assertRaises(SystemExit) as stopped:
+                self.build("fr", [word])
+            self.assertIn(named, str(stopped.exception))
+            path.unlink()
+
+    def test_the_last_of_several_rows_of_a_reader_stands_first(self):
+        word = entry("vor/preposition", ["a", "b", "c"], [("1", "a", "fr", "de"), ("2", "b", "fr", "devant"), ("3", "c", "fr", "avant")])
+        (self.folder / "fr-order.tsv").write_text("de:word/vor/preposition\tdevant\tb\nde:word/vor/preposition\tavant\tc\n", encoding="utf-8")
+        self.assertEqual(self.texts(self.build("fr", [word]), "vor/preposition"), ["avant", "devant", "de"])
+
+    def test_a_word_said_elsewhere_never_pushes_the_usual_one_from_its_place(self):
+        word = entry("möglicherweise/adverb", ["a"], [("1", "a", "fr", "éventuellement"), ("1", "a", "fr", "possiblement", "Canada")])
+        page = self.page("möglicherweise", "adv", "Possiblement, peut-être.")
+        texts = [m.texts for m in self.build("fr", [word], [page]).records["de:word/möglicherweise/adverb"]]
+        self.assertEqual(texts, [["éventuellement"], ["possiblement", "peut-être"]])
+
+    def test_a_word_said_in_switzerland_is_not_said_elsewhere(self):
+        def texts(tag):
+            word = entry("neunzig/numeral", ["a"], [("1", "a", "fr", "quatre-vingt-dix"), ("1", "a", "fr", "nonante", tag)])
+            return self.build("fr", [word]).records["de:word/neunzig/numeral"][0].texts
+        self.assertEqual((texts("Swiss Standard German Belgien"), texts("Belgien")), (["quatre-vingt-dix", "nonante"], ["quatre-vingt-dix"]))
+
+    def test_a_word_said_in_switzerland_stays_behind_the_one_said_everywhere(self):
+        word = entry("Föhn/noun/der", ["Wind", "Haartrockner"], [("1", "Wind", "fr", "foehn"), ("2", "Haartrockner", "fr", "sèche-cheveux"),
+                                                                  ("2", "Haartrockner", "fr", "foehn", "regional", "Schweiz")])
+        built = self.build("fr", [word], [self.page("Föhn", "noun", "Foehn.", "Sèche-cheveux.")])
+        self.assertEqual([m.texts for m in built.records["de:word/Föhn/noun/der"]], [["foehn"], ["sèche-cheveux", "foehn"]])
+
+    def test_a_word_said_elsewhere_stays_if_no_word_is_surely_said_everywhere(self):
+        word = entry("Bus/noun/der", ["a"], [("1", "a", "fr", "bus, baby-car", "Neukaledonien"), ("1", "a", "fr", "car", "Réunion")])
+        page = self.page("Bus", "noun", "Bus, autobus.", "Autocar, car.")
+        self.assertEqual(self.build("fr", [word], [page]).records["de:word/Bus/noun/der"][0].texts[:2], ["bus", "car"])
+
+    def test_an_anchor_taken_back_keeps_its_older_names(self):
+        duty = "Pflicht, etwas zu tun"
+        word = entry("Schuld/noun/die", [duty], [("1", duty, "en", "guilt")], senses=[{"glosses": ["guilt"], "source": "en"}])
+        (self.folder / "en-anchors.tsv").write_text(f"de:word/Schuld/noun/die\t{token(duty)}\tguilt\ta duty\n", encoding="utf-8")
+        own = pack.Own(self.folder / "none", {})
+        own.old["de:word/Schuld/noun/die"] = {"=1f2e3d4c5b6a": (f">~{token(duty)}", "")}
+        with mock.patch.object(pack, "Own", return_value=own):
+            records = [m.record() for m in self.build("en", [word]).records["de:word/Schuld/noun/die"]]
+        self.assertEqual([(one.get("name"), one.get("was")) for one in records], [("guilt", ["=1f2e3d4c5b6a"])])
+
+    def test_an_anchor_taken_back_makes_no_new_match(self):
+        discuss, consider = "erörtern, diskutieren", "etwas als etwas einschätzen"
+        word = entry("betrachten/verb", [discuss, consider], [("1", discuss, "en", "regard"), ("2", consider, "en", "regard")],
+                     senses=[{"glosses": ["to regard, look upon"], "source": "en"}])
+
+        def anchors():
+            return [m.anchor for m in self.build("en", [word]).records["de:word/betrachten/verb"]]
+        before = anchors()
+        (self.folder / "en-anchors.tsv").write_text(f"de:word/betrachten/verb\t{token(discuss)}\tregard\tto discuss\n", encoding="utf-8")
+        self.assertEqual((before, anchors()), ([None], [None]))
+
     def test_the_file_is_a_valid_pack_and_the_same_every_time(self):
         texts = self.folder / "fr-texts.json"
         texts.write_text('{"case.dat": "datif"}', encoding="utf-8")
@@ -365,6 +539,25 @@ class FrenchFriends(unittest.TestCase):
         self.assertEqual(self.found(("Figur/noun/die", "silhouette"), ("Gesicht/noun/das", "visage, figure")), {"Figur/noun/die": ("figure", "visage")})
         self.assertEqual(self.found(("Figur/noun/die", "silhouette", "figure"), ("Gesicht/noun/das", "visage, figure")), {})
         self.assertEqual(self.found(("blamieren/verb", "ridiculiser"), ("tadeln/verb", "blâmer, réprimander")), {"blamieren/verb": ("blâmer", "réprimander")})
+
+    def test_a_twin_with_the_same_spelling_does_not_hide_a_false_friend(self):
+        page = ["jupe", "rock", "université", "uni"]
+        def found(ours, theirs, says):
+            rows = [("X/noun/der/~a", "X", "noun", [ours], page, 9000), ("X/noun/der/~b", "X", "noun", [theirs], page, 900)]
+            rows = [(name, theirs[0].capitalize(), *rest) for name, _, *rest in rows]
+            return {f["id"]: (f["word"], f["means"]) for f in falsefriends.find(rows, lambda *_: True, "fr", lambda *_: says)}
+        self.assertEqual(found(["jupe"], ["rock"], "style de musique"), {"X/noun/der/~a": ("rock", "style de musique")})
+        self.assertEqual(found(["université"], ["uni"], "université"), {})
+
+    def test_a_long_explanation_is_cut_at_a_clause(self):
+        said = {("dose", "noun"): "Quantité et proportion déterminées des ingrédients qui entrent dans la composition d’un remède.",
+                ("art", "noun"): "Création.", ("long", "noun"): "Un " + "très " * 30 + "long texte."}
+        pages = glosses.Pages("fr")
+        pages.own = {word: ([text], []) for word, text in said.items()}
+        pages.written = {word for word, _ in said}
+        one = mock.Mock(language="fr", pages={"fr": pages}, cased=lambda text, _: text[:1].lower() + text[1:])
+        self.assertEqual([pack.Pack.explained(one, word, "noun") for word in ("dose", "art", "long")],
+                         ["quantité et proportion déterminées des ingrédients", "création", None])
 
 
 if __name__ == "__main__":

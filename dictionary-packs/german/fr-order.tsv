@@ -1,4 +1,5 @@
 # item	meaning that comes first (a source gives it)	reason
+# Several rows of one item are followed one after the other, so the last one stands first.
 de:word/Ahnung/noun/die	idée	« keine Ahnung » est l’emploi courant
 de:word/Auto/noun/das	voiture	mot courant ; automobile est vieilli
 de:word/Bahnhof/noun/der	gare	gare suffit
@@ -28,13 +29,15 @@ de:word/Nachricht/noun/die	nouvelle	plus courant qu’information
 de:word/Opfer/noun/das	victime	plus fréquent que le sacrifice
 de:word/Pistole/noun/die	pistolet	la pistole est une monnaie
 de:word/Raum/noun/der	pièce	la pièce d’une maison avant l’espace
-de:word/Rechnung/noun/die	addition	au restaurant ; compte est trop large
+de:word/Rechnung/noun/die	facture	le document à payer en général ; l’addition ne vaut qu’au restaurant
 de:word/Regal/noun/das	étagère	mot courant pour un meuble
 de:word/Schloss/noun/das	château	premier sens enseigné, plus fréquent que la serrure
 de:word/Sendung/noun/die	émission	à la télévision, avant l’envoi
 de:word/Spaß/noun/der	plaisir	plus courant que divertissement
 de:word/Sprache/noun/die	langue	une langue avant le langage
 de:word/Stand/noun/der	état	plus fréquent que la position debout
+de:word/Stock/noun/der	étage	« im dritten Stock » est l’emploi courant
+de:word/Tasche/noun/die	sac	« die Tasche packen » ; la poche vient après
 de:word/Uhr/noun/die	montre	objet le plus courant
 de:word/Verzeihung/interjection	pardon	le nom à côté a le même sens
 de:word/Wagen/noun/der	voiture	sens courant aujourd’hui
@@ -85,6 +88,9 @@ de:word/erwischen/verb/insep	attraper	choper est familier
 de:word/faul/adjective	paresseux	se dit le plus souvent d’une personne
 de:word/feuern/verb	tirer	plus courant que chauffer
 de:word/früh/adjective	tôt	sens courant du mot seul
+de:word/früher/adjective	autrefois	deuxième sens ; ancien ne vaut que devant un nom
+de:word/früher/adjective	avant	« früher war alles besser » est l’emploi courant
+de:word/früher/adverb	avant	mot courant ; auparavant est plus écrit
 de:word/gar/adverb	du tout	se dit surtout dans « gar nicht »
 de:word/genau/adjective	précis	adjectif avant l’adverbe
 de:word/genauso/adverb	de même	exactement traduit genau
@@ -96,8 +102,10 @@ de:word/heiß/adjective	très chaud	sens général ; torride ne vaut que pour le
 de:word/heraus/adverb	dehors	seul mot que donne la page
 de:word/herkommen/verb/sep	venir	sens courant du verbe
 de:word/hilfreich/adjective	utile	plus courant que secourable
+de:word/hinein/adverb	dedans	le seul adverbe qu’une source écrit sans faute ; dans est une préposition
 de:word/hinsetzen/verb/sep	s’asseoir	« setz dich hin » est l’emploi courant
 de:word/holen/verb	aller chercher	sens général du mot
+de:word/hängen/verb	être accroché	« das Bild hängt an der Wand » est l’emploi courant
 de:word/in/preposition	dans	sens de lieu, premier sens enseigné
 de:word/jeder/determiner	chaque	devant un nom, comme déterminant
 de:word/jemals/adverb	jamais	dans les questions ; jadis est faux aujourd’hui
@@ -109,6 +117,10 @@ de:word/landen/verb	atterrir	plus fréquent qu’aborder
 de:word/leisten/verb	se permettre	« sich etwas leisten » est l’emploi courant
 de:word/locken/verb	attirer	boucler ne vaut que pour les cheveux
 de:word/mehr/adverb	plus	« mehr als » ; davantage est plus rare
+de:word/mögen/verb	vouloir	« ich möchte », deuxième emploi
+de:word/mögen/verb	aimer	« ich mag », premier emploi
+de:word/natürlich/adjective	bien sûr	dans une phrase, presque toujours adverbe
+de:word/natürlich/adverb	bien sûr	plus courant que naturellement
 de:word/nennen/verb	appeler	premier sens enseigné ; nommer est plus étroit
 de:word/paar/adjective	quelques	« ein paar » ; « géminé » est rare
 de:word/passieren/verb	arriver	« was ist passiert? » est l’emploi courant
@@ -132,7 +144,8 @@ de:word/stoßen/verb	heurter	plus large que cogner
 de:word/süß/adjective	sucré	le goût ; doux est plus large
 de:word/treten/verb	marcher sur	fouler aux pieds est littéraire
 de:word/tschüs/interjection	salut	mot courant pour partir
-de:word/um/preposition	autour de	la préposition entière, avant l’heure
+de:word/um/preposition	autour de	« um den Tisch », deuxième emploi
+de:word/um/preposition	à	« um acht Uhr », premier emploi enseigné
 de:word/umgehen/verb/sep	traiter	« mit jemandem umgehen » ; brasser est rare
 de:word/verbessern/verb/insep	améliorer	sens général, avant corriger
 de:word/verbieten/verb/insep	interdire	défendre a aussi un autre sens
@@ -146,9 +159,13 @@ de:word/verschwenden/verb/insep	gaspiller	plus courant que dilapider
 de:word/verstecken/verb/insep	cacher	« sich verstecken » vient après
 de:word/versuchen/verb/insep	essayer	plus courant que tenter
 de:word/verwandeln/verb/insep	transformer	« sich verwandeln » vient après
+de:word/vor/preposition	il y a	« vor zwei Jahren », avant la cause
+de:word/vor/preposition	devant	« vor dem Bahnhof », deuxième sens enseigné
+de:word/vor/preposition	avant	« vor dem Essen », premier sens
 de:word/vorstellen/verb/sep	présenter	sens courant ; avancer se dit d’une montre
 de:word/was/pronoun	quoi	mot courant pour la question
 de:word/weit/adjective	loin	« wie weit », « weit weg » ; la distance avant la largeur
+de:word/wohl/adverb	sans doute	« er ist wohl krank » est l’emploi courant
 de:word/wunderbar/adjective	merveilleux	miraculeux est le sens étroit
 de:word/zu/preposition	à	sens le plus courant ; « chez » seulement devant une personne
 de:word/Ärztin/noun/die	la médecin	doctoresse est vieilli
