@@ -40,12 +40,37 @@ try {
       const [event] = await once(socket, 'message', { signal: deadline });
       const reply = JSON.parse(event.data);
       if (reply.id !== id) continue;
-      assert.ifError(reply.error);
+      if (reply.error) throw new Error(`${method}: ${reply.error.message}`);
       return reply.result;
     }
   }
+  // The target URL changes before the initial blank renderer is replaced.
+  // Observe only; never repeat an install or a capture when a context goes away.
+  async function home() {
+    let last;
+    while (!deadline.aborted) {
+      try {
+        const { result } = await command('Runtime.evaluate', {
+          expression: `({
+            url: location.href, state: document.readyState, text: document.body?.innerText.slice(0, 300),
+            ready: document.readyState === 'complete' && !!window.__TAURI_INTERNALS__ &&
+              !!document.querySelector('[data-testid="home-open-read"]')?.getClientRects().length
+          })`, returnByValue: true,
+        });
+        last = result.value;
+        if (last?.ready) return;
+      } catch (error) {
+        if (!(error instanceof Error) || !/Execution context was destroyed|Cannot find context/.test(error.message)) throw error;
+        last = error.message;
+      }
+      await delay(150);
+    }
+    throw new Error(`Home did not load: ${JSON.stringify(last)}`);
+  }
   try {
     await command('Page.bringToFront', {});
+    await home();
+    console.log('Installed Home ready');
     const file = resolve('tests/fixtures/reader/continuity.txt');
     const result = await command('Runtime.evaluate', {
       expression: `(${readCard})(${JSON.stringify(file)})`, awaitPromise: true, returnByValue: true,
@@ -53,9 +78,12 @@ try {
     assert.equal(result.result.value, stage === 'first' ? 'saved' : 'reopened', JSON.stringify(result));
     console.log(stage, result.result.value);
   } finally {
-    const { data } = await command('Page.captureScreenshot', { format: 'png' });
-    await writeFile(`evidence/${stage}.png`, Buffer.from(data, 'base64'));
-    socket.close();
+    try {
+      const { data } = await command('Page.captureScreenshot', { format: 'png' });
+      await writeFile(`evidence/${stage}.png`, Buffer.from(data, 'base64'));
+    } finally {
+      socket.close();
+    }
   }
 } finally {
   catalog.close();

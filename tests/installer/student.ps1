@@ -26,12 +26,60 @@ $app = "$env:LOCALAPPDATA\mLearn TEST ONLY"
 $exe = "$app\mlearn-desktop.exe"
 $db = "$env:APPDATA\net.kikan.mlearn.installertest\profile.sqlite3"
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\mLearn TEST ONLY'
+function Wait-State($description, $ready) {
+    $limit = [datetime]::UtcNow.AddSeconds(20)
+    while (!(& $ready)) {
+        if ([datetime]::UtcNow -ge $limit) { throw "Timed out: $description" }
+        Start-Sleep -Milliseconds 150
+    }
+}
+function Check-Capture($stage, $window) {
+    $file = "C:\School\evidence\$stage.png"
+    Add-Type -AssemblyName System.Drawing
+    $shot = [Drawing.Bitmap]::new($file)
+    try {
+        $first = $shot.GetPixel(0,0).ToArgb()
+        for ($x = 0; $x -lt $shot.Width; $x += 12) {
+            for ($y = 0; $y -lt $shot.Height; $y += 12) {
+                if ($shot.GetPixel($x,$y).ToArgb() -ne $first) { return }
+            }
+        }
+    } finally { $shot.Dispose() }
+    # On some hosted desktops DevTools captures a black surface. Read the actual window.
+    if (!('SchoolScreen' -as [type])) {
+        Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+public static class SchoolScreen {
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    public static void Save(IntPtr h, string path) {
+        Rect r;
+        SetForegroundWindow(h);
+        if (GetForegroundWindow()!=h || DwmFlush()!=0 || !GetWindowRect(h,out r))
+            throw new Exception("No foreground mLearn window");
+        using (var image = new Bitmap(r.Right-r.Left,r.Bottom-r.Top))
+        using (var graphics = Graphics.FromImage(image)) {
+            graphics.CopyFromScreen(r.Left,r.Top,0,0,image.Size);
+            image.Save(path,System.Drawing.Imaging.ImageFormat.Png);
+        }
+    }
+}
+'@
+    }
+    [SchoolScreen]::Save($window, "C:\School\evidence\$stage-window.png")
+}
 function Install($version) {
     $setup = Start-Process ".\installers\mLearn-TEST-ONLY-$version.exe" -ArgumentList '/S' -PassThru
     if (!$setup.WaitForExit(240000) -or $setup.ExitCode -ne 0) { throw "Setup $version failed: $($setup.ExitCode)" }
-    $registered = (Get-ItemProperty $key).DisplayVersion
-    Write-Host "Installed $registered at $exe"
-    if ($registered -ne $version -or !(Test-Path $exe)) { throw "Expected $version in user registry and $exe" }
+    Wait-State "Expected $version in user registry and $exe" {
+        (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion -eq $version -and (Test-Path $exe)
+    }
+    Write-Host "Installed $version at $exe"
 }
 function Launch($stage, $port) {
     $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows"
@@ -49,6 +97,7 @@ function Launch($stage, $port) {
         if (!$driver.WaitForExit(110000) -or $driver.ExitCode -ne 0) {
             throw "$stage Reader failed: $(Get-Content "evidence\$stage.log" -Raw)"
         }
+        Check-Capture $stage $p.MainWindowHandle
         return $p
     } catch {
         if (!$p.HasExited) { $p.Kill() }
@@ -77,30 +126,36 @@ try {
     $one = Launch first 9341
     Close-App $one
     $two = Launch restart 9342
-    if (!(Test-Path $db)) { throw "Missing $db" }
+    Wait-State "Missing $db" { Test-Path $db }
     if (Test-Path evidence\missing-test) {
         Close-App $two
-        $installed = (Get-ItemProperty $runtime).pv
-        if (!(Test-Path "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application\$installed\msedgewebview2.exe")) {
-            throw 'No matching student WebView2 binary after setup'
+        Wait-State 'Student WebView2 registration and binary' {
+            $pv = (Get-ItemProperty $runtime -ErrorAction SilentlyContinue).pv
+            $pv -and (Test-Path "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application\$pv\msedgewebview2.exe")
         }
+        $installed = (Get-ItemProperty $runtime).pv
         Pass webview2 "Installed WebView2 $installed, captured and reopened"
     } else {
         Pass standard-user "$($me.Name) non-admin; $exe"
         Pass accent "$db"
         Pass silent '3.0.1 /S exited 0, Reader saved and reopened'
         $three = Launch concurrent 9342
+        $two.Refresh()
+        if ($two.HasExited -or $two.MainWindowHandle -eq [IntPtr]::Zero -or $two.Id -eq $three.Id) {
+            throw 'The first Reader window did not survive the second launch'
+        }
         Close-App $three
         Close-App $two
         Pass twice "Two windows read the card, PIDs $($two.Id), $($three.Id)"
         $old = (Get-FileHash $exe).Hash
         Install '3.0.2'
-        if ($old -eq (Get-FileHash $exe).Hash) { throw 'Upgrade left the old binary' }
+        Wait-State 'Upgrade left the old binary' { $old -ne (Get-FileHash $exe).Hash }
         Close-App (Launch upgraded 9344)
         Pass upgrade '3.0.2 replaced 3.0.1, same card without recapture'
         $before = (Get-FileHash $db).Hash
         $remove = Start-Process "$app\uninstall.exe" -ArgumentList '/S' -Wait -PassThru
-        if ($remove.ExitCode -ne 0 -or (Test-Path $exe) -or (Test-Path $key)) { throw 'Removal incomplete' }
+        if ($remove.ExitCode -ne 0) { throw "Uninstaller exited $($remove.ExitCode)" }
+        Wait-State 'Removal incomplete' { !(Test-Path $exe) -and !(Test-Path $key) }
         if ((Get-FileHash $db).Hash -ne $before) { throw 'Profile changed on removal' }
         Pass uninstall "EXE and registration gone; database unchanged $before; folder remains: $(Test-Path $app)"
     }

@@ -6,17 +6,16 @@ export async function readCard(path) {
     if (value.type !== expected) throw new Error(raw.slice(0, 300));
     return value;
   }
-  async function visible(label, selector = `:is(button,[role="button"])[aria-label="${label}"]`, text) {
+  const control = label => `:is(button,[role="button"])[aria-label="${label}"]`;
+  async function visible(label, selector = control(label), ready = () => true) {
     const deadline = Date.now() + 20000;
     do {
-      const button = Array.from(document.querySelectorAll(selector))
-        .find(node => node.getClientRects().length && !node.closest('[aria-hidden="true"]')
-          && (!text || node.textContent === text)
-          && !node.matches(':disabled,[aria-disabled="true"]'));
-      if (button) {
+      for (const button of document.querySelectorAll(selector)) {
+        if (!button.getClientRects().length || button.closest('[aria-hidden="true"]')
+          || button.matches(':disabled,[aria-disabled="true"]') || !ready(button)) continue;
         button.scrollIntoView({ block: 'nearest' });
         const r = button.getBoundingClientRect();
-        if (button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return button;
+        if (r.width && r.height && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return button;
       }
       await new Promise(resolve => requestAnimationFrame(resolve));
     } while (Date.now() < deadline);
@@ -29,18 +28,19 @@ export async function readCard(path) {
     await native({ type: 'install_plugin', pluginId: packageId }, 'installed');
     await native({ type: 'open_document', path, packageId }, 'document');
     (await visible('Settings')).click();
-    await visible('Settings heading', 'h1,h2,h3,[role="heading"],[role="header"]', 'Settings');
+    await visible('Settings heading', 'h1,h2,h3,[role="heading"],[role="header"]', node => node.textContent === 'Settings');
     (await visible('Home')).click();
     await visible('Open document', '[data-testid="home-open-read"]');
   }
   (await visible('Continue continuity')).click();
-  const word = await visible('Children: untracked');
-  if (!word.closest('[data-testid="reader-document-ready"]')?.innerText.includes('walked')) {
-    throw new Error('English sentence not shown in Reader');
-  }
+  const page = '[data-testid="reader-document-ready"] [role="document"]';
+  const word = await visible('Children walked home.', `${page} ${control('Children: untracked')}`,
+    node => node.closest('section')?.textContent.replace(/\s+/g, ' ').includes('Children walked home.'));
   word.click();
-  if (first) (await visible('Capture Children')).click();
-  await visible('mLearn card');
+  const footer = '[data-testid="inspector-panel"] [data-testid="inspector-footer"]';
+  const action = label => visible(label, `${footer} ${control(label)}`);
+  if (first) (await action('Capture Children')).click();
+  await action('mLearn card');
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return first ? 'saved' : 'reopened';
 }
