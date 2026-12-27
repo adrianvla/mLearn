@@ -12,6 +12,7 @@ use crate::{
     read::{Extra, InPhrase, Word, places_of},
     verbs::MODALS,
 };
+use std::rc::Rc;
 
 /// A reading this many times rarer than the most usual one is no real doubt.
 const RARE: u32 = 100;
@@ -120,6 +121,16 @@ pub fn prepare(words: &mut [Word]) {
         if words[at].has(Class::Article) && noun_after(words, at).is_some() {
             keep(&mut words[at].readings, |r| !r.is(Class::Verb));
         }
+        // *Schöne Ferien!*, *Liebe Grüße*: an adjective with an ending goes with the noun after it.
+        let ending = |r: &Reading| r.is(Class::Adjective) && !uninflected(r);
+        let noun = |word: &Word| word.capital() && word.has(Class::Noun);
+        if words[at].token.first
+            && words[at].goes_on
+            && words[at].readings.iter().any(ending)
+            && words.get(at + 1).is_some_and(noun)
+        {
+            keep(&mut words[at].readings, |r| !r.is(Class::Verb));
+        }
     }
 }
 
@@ -185,6 +196,17 @@ fn rare(readings: &mut Vec<Reading>, spare: impl Fn(&Reading) -> bool) {
     keep(readings, |r| r.line.weight >= least || twin(r) || spare(r));
 }
 
+/// Whether one of `all`, which can stand here, is far more usual than this word of the same spelling and class. What a
+/// rule has put first stays: *Rasen ist gefährlich*.
+fn rare_twin(one: &Line, all: &[Rc<Line>]) -> bool {
+    all.first().is_some_and(|first| first.id != one.id)
+        && all.iter().any(|other| {
+            other.lemma() == one.lemma()
+                && other.class() == one.class()
+                && other.weight / RARE > one.weight
+        })
+}
+
 /// Drops a word that is far rarer than another of the same spelling and class, once every rule has
 /// spoken: nothing in *jeden Tag* asks for the *Tag* with the plural *Tags*.
 pub fn rare_twins(words: &mut [Word]) {
@@ -192,17 +214,8 @@ pub fn rare_twins(words: &mut [Word]) {
         let parts = word.parts.iter_mut().map(|part| &mut part.readings);
         for readings in std::iter::once(&mut word.readings).chain(parts) {
             let all: Vec<_> = readings.iter().map(|r| r.line.clone()).collect();
-            // What a rule has put first stays: *Rasen ist gefährlich*.
-            let first = readings.first().map(|r| r.line.id.clone());
             readings.retain(|r| {
-                r.is(Class::Article)
-                    || r.is(Class::Pronoun)
-                    || Some(&r.line.id) == first.as_ref()
-                    || !all.iter().any(|other| {
-                        other.lemma() == r.line.lemma()
-                            && other.class() == r.class()
-                            && other.weight / RARE > r.line.weight
-                    })
+                r.is(Class::Article) || r.is(Class::Pronoun) || !rare_twin(&r.line, &all)
             });
         }
     }
@@ -295,6 +308,8 @@ pub fn choose(
     Ok(extras)
 }
 
+/// Where somebody is, said in one word.
+const PLACES: [&str; 6] = ["da", "hier", "dort", "weg", "zurück", "wieder"];
 /// What signs say with a participle that is also a present: *Parken erlaubt*.
 const ALLOWING: [&str; 3] = ["erlauben", "gestatten", "untersagen"];
 
@@ -670,8 +685,30 @@ fn one_class(words: &mut [Word], clause: &Clause, verb: Option<usize>) {
     }
 }
 
+/// *Ich bin gleich da* says when, *Das ist mir gleich* says how. In *Wir sind gleich alt* and *Wir sind gleich fertig* only
+/// the content tells, so both are named.
+fn at_once(words: &mut [Word], clause: &Clause, place: usize) -> bool {
+    let word = &words[clause.words[place]];
+    let says = |class: &str| word.readings.iter().any(|r| r.class() == class);
+    if text_of(word) != "gleich" || !says("adverb") || !says("adjective") {
+        return false;
+    }
+    let Some(next) = next_in(words, clause, place) else {
+        return false;
+    };
+    let next = &words[next];
+    let when = place == 0 || next.has(Class::Preposition) || PLACES.contains(&text_of(next));
+    let readings = &mut words[clause.words[place]].readings;
+    readings.retain(|r| r.class() == "adverb" || !when && r.is(Class::Adjective));
+    readings.sort_by_key(|r| r.class() != "adverb");
+    true
+}
+
 #[inline(never)]
 fn class_here(words: &mut [Word], clause: &Clause, place: usize, copula: bool) {
+    if copula && at_once(words, clause, place) {
+        return;
+    }
     let at = clause.words[place];
     let next = next_in(words, clause, place);
     let describes_next = next.is_some_and(|next| {
@@ -804,7 +841,12 @@ fn can_lead(reading: &Reading) -> bool {
 /// A word that can stand between an article and its noun.
 fn describes(word: &Word) -> bool {
     let describing = |r: &Reading| {
-        r.is(Class::Adjective) || r.class().starts_with("num") || r.class().starts_with("adv")
+        let class = r.class();
+        r.is(Class::Adjective)
+            || class.starts_with("num")
+            || class.starts_with("adv")
+            // *die beiden Bilder*
+            || r.line.lemma() == "beide"
     };
     !word.capital()
         && word.readings.iter().any(describing)
@@ -838,14 +880,20 @@ fn noun_phrases(
         {
             continue;
         }
+        measure_first(words, clause, place);
         noun_phrase(words, clause, place, &mut phrases, &mut leading, extras)?;
     }
     // An article with no noun after it is a pronoun, where the dictionary has one. A word with a
     // capital that no dictionary knows is a noun too: *der Blorbax*.
     for (place, &at) in clause.words.iter().enumerate() {
-        let unknown_noun = next_in(words, clause, place)
-            .is_some_and(|next| words[next].capital() && words[next].head().is_empty());
-        if unknown_noun && words[at].has(Class::Article) {
+        let before_noun = next_in(words, clause, place).is_some_and(|next| {
+            let next = &words[next];
+            next.capital() && next.head().is_empty()
+                || matches!(text_of(&words[at]), "das" | "die")
+                    && (next.capital() && next.has(Class::Noun) || text_of(next) == "beiden")
+                    && !stands_alone(words, clause, place)
+        });
+        if before_noun && leading.binary_search(&at).is_err() && words[at].has(Class::Article) {
             keep(&mut words[at].readings, |r| r.is(Class::Article));
         } else if leading.binary_search(&at).is_err() && words[at].has(Class::Pronoun) {
             keep(&mut words[at].readings, |reading| {
@@ -854,6 +902,33 @@ fn noun_phrases(
         }
     }
     Ok(phrases)
+}
+
+/// *das Geld, das Männer verdienen*, *Sind das Äpfel?*: here *das* can stand right before a noun and is no article.
+/// Elsewhere it is one, also if the dictionary knows only another gender: *das Tram*.
+fn stands_alone(words: &[Word], clause: &Clause, place: usize) -> bool {
+    let is = |&at: &usize| {
+        let mut readings = words[at].readings.iter();
+        readings.any(|r| COPULAS.contains(&r.line.lemma()))
+    };
+    clause.sub && place == 0 || clause.words[..place].last().is_some_and(is)
+}
+
+/// *fünf Franken*: after a number, what is counted by its basic form comes before the plural of another word.
+fn measure_first(words: &mut [Word], clause: &Clause, place: usize) {
+    let noun = clause.words[place];
+    let number = |&at: &usize| {
+        let word = &words[at];
+        word.goes_on && word.readings.first().is_some_and(Reading::counts)
+    };
+    if words[noun].after_number || clause.words[..place].last().is_some_and(number) {
+        let unit = |r: &Reading| {
+            r.is(Class::Noun)
+                && r.line.lemma() == r.line.spelling
+                && r.line.codes().any(|code| code == "np")
+        };
+        words[noun].readings.sort_by_key(|r| !unit(r));
+    }
 }
 
 /// *ein König, der drei Töchter hatte*: the *der* before a number is who has them, not their article.
@@ -939,13 +1014,22 @@ fn noun_phrase(
         (None, None) => Vec::new(),
     };
     let head = words[noun].head().to_vec();
+    let stands = |r: &&Reading| {
+        let mut forms = r.forms().iter().filter(|form| form.case & allowed != 0);
+        r.is(Class::Noun)
+            && forms.any(|form| {
+                lead_forms.is_empty() || lead_forms.iter().flatten().any(|lead| agree(lead, form))
+            })
+    };
+    let standing: Vec<Rc<Line>> = head.iter().filter(stands).map(|r| r.line.clone()).collect();
     let mut case = 0;
     let mut number = 0;
     let mut cells = 0;
     let mut fits = vec![false; head.len()];
     let mut leads = vec![false; lead_forms.len()];
     for (n, reading) in head.iter().enumerate() {
-        if !reading.is(Class::Noun) {
+        // *Der Bus* is no dative of a *die Bus* that hardly anybody says.
+        if !reading.is(Class::Noun) || rare_twin(&reading.line, &standing) {
             continue;
         }
         for noun_form in reading.forms() {
@@ -1032,7 +1116,7 @@ fn noun_phrase(
     words[noun].phrase = Some(InPhrase {
         cells,
         governed: allowed != analyses::ANY_CASE,
-        article: article.is_some() || shrunk.is_some(),
+        article: article.or(shrunk.map(|(at, _)| at)),
     });
     phrases.push(Phrase {
         article,
@@ -1147,7 +1231,19 @@ fn subject(words: &mut [Word], clause: &Clause, phrases: &[Phrase]) {
     let [(only, leads)] = &candidates[..] else {
         return;
     };
+    // *Mia kennt sie*: the name before it does it, and then nothing says which *sie* this is. *Nach Bern fährt sie*.
     let only = *only;
+    let certain = leads
+        .as_ref()
+        .is_some_and(|leads| leads.iter().all(|lead| lead.case == NOM));
+    let mut before = clause.words.iter().take_while(|&&at| at != only);
+    let named = |&at: &usize| {
+        let governed = at > 0 && words[at - 1].has(Class::Preposition);
+        words[at].readings.is_empty() && !words[at].names.is_empty() && !governed
+    };
+    if !certain && before.any(named) {
+        return;
+    }
     if let Some(article) = phrases
         .iter()
         .find(|p| p.noun == only)

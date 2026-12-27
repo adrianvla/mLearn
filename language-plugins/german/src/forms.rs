@@ -6,8 +6,9 @@ use crate::{
     analyses::{ANY_CASE, Class, Form, GEN, NOM, PLUR, Reading, SING, cells},
     choose::{COPULAS, preposition},
     clauses::{COORDINATORS, Clause, finite_verb, text_of},
+    lexicon::Lexicon,
     read::{Extra, Word},
-    verbs::{MODALS, object_cases},
+    verbs::{MODALS, object_cases, only_dative},
 };
 
 const TELLS: u8 = 1;
@@ -38,6 +39,10 @@ impl Default for Allowed {
 }
 
 impl Allowed {
+    pub fn plural(self) -> bool {
+        self.cells & cells(ANY_CASE, SING) == 0
+    }
+
     fn fits(self, class: Class, form: &Form) -> bool {
         if class != Class::Verb {
             return form.cells() & self.cells != 0;
@@ -166,7 +171,7 @@ fn part(words: &[Word], clause: &Clause, place: usize) -> Option<Part> {
             of(Class::Noun).flat_map(fits).collect()
         };
         let governed = phrase.governed && !apart;
-        let bare = !governed && (apart || !phrase.article);
+        let bare = !governed && (apart || phrase.article.is_none());
         let described = place > 0 && words[clause.words[place - 1]].has(Class::Adjective);
         // *der Preis frischer Milch*: without a word that shows it, a genitive cannot stand alone.
         if bare && !described && forms.iter().any(|form| form.case != GEN) {
@@ -174,7 +179,7 @@ fn part(words: &[Word], clause: &Clause, place: usize) -> Option<Part> {
         }
         // *Der Kellner bringt*: a genitive plural follows the noun it belongs to.
         if !governed
-            && phrase.article
+            && phrase.article.is_some()
             && forms.iter().any(|form| form.case & NOM != 0)
             && !after_noun(words, clause, place)
         {
@@ -264,8 +269,66 @@ fn telling(word: &Word) -> Vec<Form> {
     forms
 }
 
+/// How sure it is that a name does what the verb of one person says.
+#[derive(Clone, Copy, PartialEq)]
+enum Named {
+    No,
+    Perhaps,
+    Does,
+}
+
+/// *Mia hatte Angst*, *Dann zog Mia ihre Jacke an*: a name before everything else that could do it does it. In *Das Bild
+/// malte Mia* it may, and in *Mia gefällt das Bild* the verb has a dative and nothing says who does it.
+fn named(
+    words: &[Word],
+    clause: &Clause,
+    verb: usize,
+    parts: &[Part],
+    lexicon: &Lexicon<'_>,
+) -> Result<Named, String> {
+    let one = telling(&words[verb])
+        .iter()
+        .any(|form| form.person == 4 && form.number & SING != 0);
+    let noun = |word: &Word| word.head().iter().any(|r| r.is(Class::Noun));
+    let does = |place: usize| {
+        let word = &words[clause.words[place]];
+        let near = |place: Option<usize>| place.and_then(|place| clause.words.get(place));
+        let before = near(place.checked_sub(1)).map(|&at| &words[at]);
+        let before = before.filter(|word| word.goes_on);
+        let next = near(Some(place + 1)).map(|&at| &words[at]);
+        // *mit Mia*, *meine Freundin Mia*, *Mias Jacke*, *Mia, kommt deine Mutter?*
+        let free = before.is_none_or(|before| {
+            !before.has(Class::Preposition)
+                && !noun(before)
+                && before.names.is_empty()
+                && !matches!(text_of(before), "als" | "wie")
+        });
+        let owner = word.folded.ends_with('s') && next.is_some_and(noun);
+        !word.names.is_empty() && free && !owner && (word.goes_on || next.is_none())
+    };
+    let Some(place) = (0..clause.words.len())
+        .find(|&place| does(place))
+        .filter(|_| one)
+    else {
+        return Ok(Named::No);
+    };
+    let name = clause.words[place];
+    let mut others = parts.iter().filter(|p| !p.governed && !p.compared);
+    let first = others.all(|part| part.at >= name);
+    if first && !only_dative(&words[verb], lexicon)? {
+        Ok(Named::Does)
+    } else {
+        Ok(Named::Perhaps)
+    }
+}
+
 /// Says of every word which of its forms can stand in its clause.
-pub fn narrow(words: &mut [Word], clauses: &[Clause], extras: &[Extra]) {
+pub fn narrow(
+    words: &mut [Word],
+    clauses: &[Clause],
+    extras: &[Extra],
+    lexicon: &Lexicon<'_>,
+) -> Result<(), String> {
     for clause in clauses {
         let verb = finite_verb(words, clause);
         for &at in clause.words.iter().filter(|&&at| Some(at) != verb) {
@@ -281,9 +344,18 @@ pub fn narrow(words: &mut [Word], clauses: &[Clause], extras: &[Extra]) {
             words[part.at].allowed.cells = own;
         }
         if let Some(verb) = verb {
-            subject(words, clause, verb, &parts, extras);
+            let named = named(words, clause, verb, &parts, lexicon)?;
+            subject(words, clause, verb, &parts, named, extras);
+        }
+        for part in &parts {
+            // *die Karten*: that the article is a plural decides how other languages say it.
+            let cells = words[part.at].allowed.cells;
+            if let Some(article) = words[part.at].phrase.and_then(|phrase| phrase.article) {
+                words[article].allowed.cells = cells;
+            }
         }
     }
+    Ok(())
 }
 
 /// Whether somebody is told to do it: *Öffne die Tür.*
@@ -324,7 +396,14 @@ fn tells_everybody(words: &[Word], clause: &Clause, verb: usize, opens: bool) ->
 }
 
 /// The verb and its subject agree, and nothing else in the clause is a subject.
-fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], extras: &[Extra]) {
+fn subject(
+    words: &mut [Word],
+    clause: &Clause,
+    verb: usize,
+    parts: &[Part],
+    named: Named,
+    extras: &[Extra],
+) {
     let tells = telling(&words[verb]);
     let start = words[verb].token.start;
     let dropped = extras.iter().any(|extra| extra.places == [(start, start)]);
@@ -336,6 +415,11 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
     if sure.iter().any(pronoun) {
         sure.retain(pronoun);
     }
+    let named = if told || dropped || !sure.is_empty() {
+        Named::No
+    } else {
+        named
+    };
     let subjects = if sure.is_empty() { &all } else { &sure };
     let opens = clause.words[0].checked_sub(1);
     let opens = opens.is_none_or(|before| words[before].sentence != words[verb].sentence);
@@ -348,7 +432,7 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
         COMMANDS
     } else if everybody || after_zu {
         INFINITIVE
-    } else if dropped || !subjects.is_empty() || clause.sub {
+    } else if dropped || named == Named::Does || !subjects.is_empty() || clause.sub {
         TELLS
     } else {
         TELLS | COMMANDS
@@ -359,6 +443,8 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
     }
     if dropped {
         (allowed.person, allowed.number) = (1, SING);
+    } else if named == Named::Does {
+        (allowed.person, allowed.number) = (4, SING);
     } else if !told && !subjects.is_empty() {
         let agreeing = subjects.iter().flat_map(|part| part.subject_of(&tells));
         let who = agreeing.fold((0, 0), |all, (_, v)| (all.0 | v.person, all.1 | v.number));
@@ -372,7 +458,7 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
     let joined = clause.words[1..]
         .iter()
         .any(|&at| COORDINATORS.contains(&text_of(&words[at])));
-    let found = told || dropped || !sure.is_empty();
+    let found = told || dropped || named == Named::Does || !sure.is_empty();
     for part in parts.iter().filter(|part| !part.governed && !part.compared) {
         let is_subject = sure.iter().any(|one| one.at == part.at);
         let fits = part.can_be_subject(&tells);
@@ -388,7 +474,8 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
     }
     // *Dass er lügt, ärgert sie*, *Jeder weiß das*: the subject can also be a clause, a word that is
     // listed as an article only, or a name that no dictionary has.
-    let hidden = clause.words[0] == verb && !clause.question
+    let hidden = named == Named::Perhaps
+        || clause.words[0] == verb && !clause.question
         || clause.words.iter().any(|&at| {
             let word = &words[at];
             word.has(Class::Article) && !word.leads || word.capital() && word.head().is_empty()

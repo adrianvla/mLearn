@@ -1420,6 +1420,25 @@ fn a_word_far_rarer_than_its_twin_is_named_only_where_the_form_is_its_own() {
 }
 
 #[test]
+fn a_twin_of_another_gender_that_hardly_anybody_says_adds_no_case() {
+    let bus = "Bus/noun/der\tBus\tns ds as\t7253\nBus/noun/die\tBus\tns gs ds as\t";
+    let forms = |weight: &str, text: &str| {
+        let lines = [bus, weight].concat();
+        let fixture = with_words(Fixture::load(), &[("form/bus", &lines)]);
+        let found = read_with(&fixture, text);
+        let word = at(&found, &[place(text, "Bus", 0)])[0];
+        let hints = word.items.iter().flat_map(|item| item.hints.clone());
+        hints.collect::<Vec<_>>()
+    };
+    assert_eq!(forms("0", "Der Bus nach Bern"), ["seen/Bus/noun/der/ns"]);
+    assert_eq!(forms("0", "Die Bus nach Bern"), ["seen/Bus/noun/die/ns as"]);
+    // A twin that people do say keeps its forms.
+    let both = forms("264", "Der Bus nach Bern");
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(both[1].contains("ds"));
+}
+
+#[test]
 fn bad_input_is_refused_cleanly() {
     let fixture = Fixture::load();
     let refused = |name: &str, input: Value| call(&fixture, name, input).unwrap_err();
@@ -1908,4 +1927,118 @@ fn a_relative_clause_after_its_noun_shows_that_somebody_really_has_it() {
         let named = named.any(|(name, _)| name == "de:expression/einen Baum haben");
         assert_eq!(named, there, "{text}");
     }
+}
+
+/// Each row is a word in a sentence, what it is, and which of its forms the sentence allows.
+#[test]
+fn what_a_student_stumbled_over_stays_repaired() {
+    let words = [
+        ("form/wo", "wo/adverb\two\t-\t900"),
+        (
+            "form/umsteigen",
+            "umsteigen/verb/sep\tumsteigen\tinf pi1p+ pi3p+\t90",
+        ),
+        ("form/mia", "Mia/name/person\tMia\tfirst starts mostly\t9"),
+        ("form/hatte", "haben/verb\thatte\tti1s ti3s\t900"),
+        ("form/gefällt", "gefallen/verb/insep\tgefällt\tpi3s\t90"),
+        (
+            "entry/gefallen/verb/insep",
+            r#"{"lemma":"gefallen","class":"verb","asks":[{"case":"dat"}]}"#,
+        ),
+        ("form/tram", "Tram/noun/die\tTram\tns gs ds as\t9"),
+        ("form/bilder", "Bild/noun/das\tBilder\tnp gp ap\t90"),
+        (
+            "form/beiden",
+            "beide/determiner\tbeiden\tp-dp p-ap p-np\t90",
+        ),
+        ("form/äpfel", "Apfel/noun/der\tÄpfel\tnp gp ap\t90"),
+        (
+            "form/schöne",
+            "schön/adjective\tschöne\tpos-e\t900\nschönen/verb\tschöne\timp-s pi1s\t20",
+        ),
+        ("form/ferien", "Ferien/noun/pl\tFerien\tnp gp dp ap\t90"),
+        ("form/fertig", "fertig/adjective\tfertig\tpos-\t90"),
+        (
+            "form/franken",
+            "Franke/noun/der\tFranken\tgs ds as np gp dp ap\t300\nFranken/noun/der\tFranken\tns ds as np gp dp ap\t4",
+        ),
+        ("form/fünf", "fünf/numeral\tfünf\t-\t90"),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    for (text, piece, word, forms) in [
+        (
+            "Wo muss ich umsteigen?",
+            "umsteigen",
+            "umsteigen/verb/sep",
+            "inf",
+        ),
+        (
+            "Wo muss Mia umsteigen?",
+            "umsteigen",
+            "umsteigen/verb/sep",
+            "inf",
+        ),
+        (
+            "Er sieht, wo wir umsteigen.",
+            "umsteigen",
+            "umsteigen/verb/sep",
+            "pi1p+",
+        ),
+        ("Mia hatte Angst.", "Angst", "Angst/noun/die", "ds as"),
+        ("Dann hatte Mia Angst.", "Angst", "Angst/noun/die", "ds as"),
+        (
+            "Die Zeitung sieht Mia.",
+            "Zeitung",
+            "Zeitung/noun/die",
+            "ns as",
+        ),
+        (
+            "Mia gefällt die Zeitung.",
+            "Zeitung",
+            "Zeitung/noun/die",
+            "ns as",
+        ),
+        ("Mia sieht der Lehrer.", "Lehrer", "Lehrer/noun/der", "ns"),
+        ("Das Tram hält.", "Das", "der/article", ""),
+        (
+            "Die beiden Bilder sind alt.",
+            "Die",
+            "der/article",
+            "p-np p-ap",
+        ),
+        ("Sind das Äpfel?", "das", "der/pronoun", "n-ns n-as"),
+        ("Schöne Ferien!", "Schöne", "schön/adjective", "pos-e"),
+        ("Ich bin gleich da.", "gleich", "gleich/adverb", "-"),
+        ("Das ist gleich.", "gleich", "gleich/adjective", "pos-"),
+        (
+            "Das hat fünf Franken.",
+            "Franken",
+            "Franken/noun/der",
+            "dp ap",
+        ),
+        ("Die Franken sind da.", "Franken", "Franke/noun/der", "np"),
+        ("Es ist 16.45 Uhr.", "Uhr", "Uhr/noun/die", "16:45"),
+        ("Es geht zu fahren.", "zu", "zu/particle", "zu-infinitive"),
+        ("Es ist zu tief.", "zu", "zu/particle", ""),
+    ] {
+        let found = read_with(&fixture, text);
+        let first = &at(&found, &[place(text, piece, 0)])[0].items[0];
+        assert_eq!(first.item.as_str(), format!("de:word/{word}"), "{text}");
+        let noted = first.hints.first();
+        let noted = noted.and_then(|hint| hint.rsplit('/').next());
+        assert_eq!(noted.unwrap_or_default(), forms, "{piece} in {text}");
+    }
+    let expressions = |text| {
+        let found = read_with(&fixture, text);
+        let named = rules(&found).into_iter().map(|(name, _)| name.to_owned());
+        named.collect::<Vec<_>>()
+    };
+    let warten = "de:expression/auf jemanden warten".to_owned();
+    assert!(expressions("Er kann auf dich warten.").contains(&warten));
+    assert!(!expressions("Er kann sich auf dich warten.").contains(&warten));
+    // Where only the content tells, both are named.
+    let text = "Ich bin gleich fertig.";
+    let both = ["de:word/gleich/adverb", "de:word/gleich/adjective"];
+    let found = read_with(&fixture, text);
+    assert_eq!(words_at(&found, &[place(text, "gleich", 0)]), both);
 }

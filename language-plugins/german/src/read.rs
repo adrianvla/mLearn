@@ -71,8 +71,8 @@ pub struct InPhrase {
     pub cells: u8,
     /// After a preposition.
     pub governed: bool,
-    /// With an article, also with one inside a preposition: *im*.
-    pub article: bool,
+    /// The word with its article, also a preposition that has one in it: *im*.
+    pub article: Option<usize>,
 }
 
 impl Word {
@@ -257,7 +257,7 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Pie
     extras.extend(verbs::rules(&mut words, &clauses, lexicon)?);
     choose::rare_twins(&mut words);
     proper::choose(&mut words, &clauses);
-    forms::narrow(&mut words, &clauses, &extras);
+    forms::narrow(&mut words, &clauses, &extras, lexicon)?;
     clock::tell(&mut words, tokens);
     Ok(Piece {
         words,
@@ -577,7 +577,10 @@ fn items(
     ids.into_iter()
         .map(|(id, same)| {
             let names = same[0].line.names()?;
-            let told = |r: &&&Reading| content(r) || r.is(Class::Pronoun);
+            let plural = allowed.is_some_and(forms::Allowed::plural);
+            let told = |r: &&&Reading| {
+                content(r) || r.is(Class::Pronoun) || plural && r.class() == "article"
+            };
             let mut codes: Vec<&str> = Vec::new();
             if let Some(allowed) = allowed {
                 let said = same.iter().filter(told);

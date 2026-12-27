@@ -348,6 +348,15 @@ fn asks_for(entry: &Entry, case: &str) -> bool {
     plain.any(|asks| asks.case.as_deref() == Some(case))
 }
 
+/// *gefallen*, *gehören*: the verb asks for a dative and for no accusative.
+pub fn only_dative(verb: &Word, lexicon: &Lexicon<'_>) -> Result<bool, String> {
+    let Some(reading) = verb.readings.iter().find(|r| r.is(Class::Verb)) else {
+        return Ok(false);
+    };
+    let entry = known(lexicon, reading)?;
+    Ok(asks_for(&entry, "dat") && !asks_for(&entry, "acc"))
+}
+
 /// The cases that the noun or pronoun at `place` can have as an object or subject. None: it is neither, or
 /// it belongs to a preposition.
 pub fn object_cases(words: &[Word], clause: &Clause, place: usize) -> u8 {
@@ -663,13 +672,14 @@ pub fn rules(
                 // A separable verb has its *zu* inside: *umzufahren*.
                 keep(&mut words[then].readings, |r| r.line.mark() != Some("sep"));
                 keep(&mut words[zu].readings, |r| !r.is(Class::Preposition));
-                out.push(rule("zu-infinitive", words, &[zu, then])?);
+                words[zu].said = Some(links::ZU.into());
+                out.push(rule(links::ZU, words, &[zu, then])?);
             }
         }
         let mut around = Around::default();
         for &at in &clause.words {
             if words[at].zu() {
-                out.push(rule("zu-infinitive", words, &[at])?);
+                out.push(rule(links::ZU, words, &[at])?);
             }
             twins(words, clause, at, &mut around, lexicon)?;
         }

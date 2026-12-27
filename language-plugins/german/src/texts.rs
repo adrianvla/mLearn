@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 /// In the order of the names, because a text is looked up by halving.
-pub const ENGLISH: [(&str, &str); 194] = [
+pub const ENGLISH: [(&str, &str); 195] = [
     ("ability.asks", "What it asks for"),
     ("ability.auxiliary", "Auxiliary"),
     ("ability.gender", "Gender"),
@@ -208,6 +208,10 @@ pub const ENGLISH: [(&str, &str); 194] = [
     (
         "value.pack-new",
         "A chosen dictionary needs a newer version of mLearn",
+    ),
+    (
+        "value.pack-other",
+        "A chosen dictionary is made for other words",
     ),
     ("variant.old", "old"),
     ("variant.other", "other"),

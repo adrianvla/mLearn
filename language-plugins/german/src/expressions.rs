@@ -163,6 +163,14 @@ impl<'a> View<'a> {
         })
     }
 
+    /// *sich auf die Bank setzen* is another verb than *auf etwas setzen*. A *sich* after a preposition is none of the verb.
+    fn has_sich(&self) -> bool {
+        (0..self.len()).any(|place| {
+            let before = place.checked_sub(1).map(|before| self.word(before));
+            self.reflexive(place) && !before.is_some_and(|word| word.has(Class::Preposition))
+        })
+    }
+
     /// Whether the word is this word of the expression. `free`: no preposition before it fixes its form.
     fn fits(&self, place: usize, piece: &Piece, free: bool) -> bool {
         let Piece::Word {
@@ -206,6 +214,11 @@ impl<'a> View<'a> {
         let word = self.word(place);
         let text = text_of(word);
         let inside = preposition_in(text) == Some(preposition);
+        // *bis zum 15. Juni*: after *bis* it says how far, and no verb asks for it.
+        let bis = |before: usize| self.word(before).goes_on && text_of(self.word(before)) == "bis";
+        if place.checked_sub(1).is_some_and(bis) {
+            return false;
+        }
         if text == preposition && word.has(Class::Preposition) || inside && holds_article(text) {
             let filler = self.next(place).map(|next| text_of(self.word(next)));
             return filler != Some("sich") && governs(self.words, self.clause, place);
@@ -442,6 +455,12 @@ impl<'a> View<'a> {
         if helper && small {
             // *Da ist er* is not *da sein*.
             return whole().filter(|_| !matches!(pieces, [first, _] if first.preposition()));
+        }
+        let only_verb = pieces.iter().enumerate().all(|(n, piece)| {
+            n == at || piece.preposition() || matches!(piece, Piece::Open { .. })
+        });
+        if only_verb && self.has_sich() {
+            return None;
         }
         let phrases = pattern.phrases(at);
         let mut verbs = (0..self.len()).rev().filter(|&place| is_verb(place));

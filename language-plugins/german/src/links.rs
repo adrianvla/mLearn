@@ -11,7 +11,7 @@ use crate::{
 };
 use mlearn_core::{
     Meaning,
-    history::{Dot, LinkEnd, Shown},
+    history::{Dot, Link, LinkEnd, Shown},
     package::{
         Ability, Bridge, BridgeKind, Channel, Description, EndKind, Fact, Item, ItemLink, LinkKind,
         LinksPage, LinksRequest, Listed, MAX_FACTS, MAX_LINKS, Situation, Unit,
@@ -92,12 +92,14 @@ const BRIDGES: [&str; 5] = [
     "same-sound",
 ];
 
+/// The rule for *zu* before an infinitive.
+pub const ZU: &str = "zu-infinitive";
 const RULES: [&str; 10] = [
     "perfect",
     "passive",
     "state-passive",
     "future",
-    "zu-infinitive",
+    ZU,
     "je-desto",
     "nominative",
     "accusative",
@@ -496,6 +498,10 @@ fn told<'a>(items: &[&str], lexicon: &Lexicon<'a>) -> Result<Told<'a>, String> {
                 say(texts.say("value.pack-new"));
                 continue;
             }
+            State::OtherWords => {
+                say(texts.say("value.pack-other"));
+                continue;
+            }
             State::Ready(pack) => pack,
         };
         if pack.without_texts {
@@ -508,7 +514,12 @@ fn told<'a>(items: &[&str], lexicon: &Lexicon<'a>) -> Result<Told<'a>, String> {
             match lexicon.meant(file, item)? {
                 Meant::Nothing => continue,
                 Meant::Damaged => say(texts.fill("value.pack-item-damaged", &pack.name)),
-                Meant::Item(item) => told.by.push((file, pack, item)),
+                Meant::Item(item) => {
+                    if item.incomplete {
+                        say(texts.say("value.entry-damaged"));
+                    }
+                    told.by.push((file, pack, item));
+                }
             }
             break;
         }
@@ -637,8 +648,7 @@ fn group_of(meaning: &PackMeaning, texts: &Texts) -> String {
 }
 
 /// Says that no dictionary is chosen, that a meaning is missing or that a pack could not be used, never
-/// one for the other. `parts`: what an expression is made of. Its words have their meanings, so it says that
-/// instead of missing one.
+/// one for the other. `parts`: what an expression is made of. Its words have their meanings, so it says that too.
 fn say_about_packs(told: Told<'_>, parts: Option<String>, out: &mut Built, packs: &Packs) {
     let texts = &packs.texts;
     let source = || texts.say("source.read");
@@ -656,12 +666,12 @@ fn say_about_packs(told: Told<'_>, parts: Option<String>, out: &mut Built, packs
         told.said
     } else if none {
         vec![texts.say("value.no-pack")]
-    } else if let Some(parts) = parts {
-        let source = texts.say("source.parts");
-        out.facts
-            .push(fact("fact.made-of", vec![parts], source, texts));
-        return;
     } else {
+        if let Some(parts) = parts {
+            let source = texts.say("source.parts");
+            out.facts
+                .push(fact("fact.made-of", vec![parts], source, texts));
+        }
         vec![texts.say("value.missing")]
     };
     out.facts
@@ -749,7 +759,12 @@ fn word_facts(
                 .push(fact(label, values, texts.say(source), texts));
         }
     };
-    let parts = entry.parts.iter().map(|part| part.text.clone());
+    // *Eis* is not made of *E* and *is*: such parts tell nobody anything.
+    let letters = |text: &str| text.chars().count();
+    let small = entry.parts.iter().all(|part| letters(&part.text) < 3)
+        && entry.parts.iter().any(|part| letters(&part.text) == 1);
+    let parts = entry.parts.iter().filter(|_| !small);
+    let parts = parts.map(|part| part.text.clone());
     tell("fact.made-of", parts.collect(), "source.parts");
     let ways = entry.contracts.iter().map(|way| {
         let words: Vec<&str> = way.iter().map(|word| word.text.as_str()).collect();
@@ -913,7 +928,26 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
     let mut named = vec![today.as_str()];
     let whole = older.iter().filter(|(_, older)| !older.divided);
     named.extend(whole.map(|(_, older)| older.name.as_str()));
-    let told = told(&named, lexicon)?;
+    let asked = word_id(item.as_str()).unwrap_or_default();
+    let said = noted("said/", [&id, &asked], met.hints);
+    let mut said: Vec<String> = said.map(String::from).collect();
+    let forms = noted("seen/", [&id, &asked], met.hints);
+    let mut codes = forms.flat_map(|codes| codes.split(' ')).peekable();
+    let plural = codes.peek().is_some() && codes.all(|code| code.ends_with('p'));
+    let mut told = told(&named, lexicon)?;
+    // *zu regnen*: this *zu* has no meaning of its own, and *zu groß* is another one.
+    let by_rule = said.iter().any(|said| said == ZU);
+    if by_rule {
+        told.by.clear();
+    }
+    if plural && entry.class == "article" {
+        // *die Karten* is *les cartes*.
+        let texts = told
+            .by
+            .iter_mut()
+            .flat_map(|(_, _, item)| &mut item.meanings);
+        texts.for_each(|one| one.texts.sort_by_key(|text| !text.plural()));
+    }
     let owners = older
         .iter()
         .map(|(id, older)| (Owner::word(id), older.divided));
@@ -955,9 +989,17 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
         let friends = fact("fact.false-friend", friends, source, texts);
         built.facts.push(friends);
     }
-    let asked = word_id(item.as_str()).unwrap_or_default();
-    let said = noted("said/", [&id, &asked], met.hints);
-    let said: Vec<String> = said.map(String::from).collect();
+    // *zum* is *zu + dem* or *zu + einem*, and the text can say which.
+    for fact in &mut built.facts {
+        if fact.values.len() > 1
+            && let Some(one) = said.iter().position(|one| fact.values.contains(one))
+        {
+            fact.values = vec![said.remove(one)];
+        }
+    }
+    if by_rule {
+        said = vec![texts.say("rule.zu-infinitive.name")];
+    }
     if !said.is_empty() {
         let source = texts.say("source.read");
         built
@@ -976,7 +1018,9 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
             .push(fact(label, forms, texts.say("source.read"), texts));
     }
     let attribution = attribution(&told, texts);
-    say_about_packs(told, None, &mut built, lexicon.packs);
+    if !by_rule {
+        say_about_packs(told, None, &mut built, lexicon.packs);
+    }
     finish(&mut built);
     let main = main_links(&built.links, met.seen, texts)?;
     let mut title = shown(TEXT, &lemma);
@@ -1285,8 +1329,8 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, S
     told.by
         .retain(|(_, pack, item)| pack.id == id && item.word.is_some());
     let own = told.by.first();
-    let Some((pack, record, own)) =
-        own.and_then(|(_, pack, item)| Some((*pack, item, item.word.as_ref()?)))
+    let Some((file, pack, record, own)) =
+        own.and_then(|(file, pack, item)| Some((*file, *pack, item, item.word.as_ref()?)))
     else {
         return Err(told.said.pop().unwrap_or_else(|| NO_WORD.into()));
     };
@@ -1295,19 +1339,22 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, S
         values: vec![one.value.clone()],
         attribution: pack.name.clone(),
     });
-    let older = record.was.iter().filter_map(|old| {
-        let before = old
-            .strip_prefix(ADDED)?
-            .strip_prefix(id)?
-            .strip_prefix('/')?;
-        (before != word).then(|| (Owner::added(id, &unescape(before)), false))
-    });
+    let mut older = Vec::new();
+    for old in &record.was {
+        let before = old.strip_prefix(ADDED).and_then(|old| old.strip_prefix(id));
+        let before = before.and_then(|before| before.strip_prefix('/'));
+        if let Some(before) = before.filter(|before| *before != word)
+            && lexicon.was_renamed(file, old, item.as_str())?
+        {
+            older.push((Owner::added(id, &unescape(before)), false));
+        }
+    }
     let title = own.title.clone();
     let plain = Plain {
         kind: "word",
         label: "class.own-word",
         title: &title,
-        owners: Owners::new(Owner::added(id, &unescape(word)), older.collect()),
+        owners: Owners::new(Owner::added(id, &unescape(word)), older),
         facts: facts.collect(),
         verb: None,
         parts: None,
@@ -1322,6 +1369,9 @@ struct Lookalike<'a> {
     label: &'a str,
     word: &'a str,
     means: &'a str,
+    /// The pack that names it and the parts of the German word it stands at. *mal* beside *Mal* is not *mal* beside
+    /// the adverb. The names from before there were packs do not say it.
+    at: Option<(&'a str, &'a [String])>,
     attribution: String,
 }
 
@@ -1331,10 +1381,18 @@ impl Lookalike<'_> {
             language,
             word,
             means,
+            at,
             ..
         } = self;
+        let named = |kind: &'static str| -> Vec<&str> {
+            let Some((pack, id)) = at else {
+                return vec![kind, word, means];
+            };
+            let id = id.iter().map(String::as_str);
+            [kind, language, word, pack].into_iter().chain(id).collect()
+        };
         let mut link = link(
-            &["lookalike", language, word],
+            &named(if at.is_some() { "lookalike" } else { "english" }),
             "written",
             [
                 (
@@ -1342,18 +1400,19 @@ impl Lookalike<'_> {
                     dot(&["lookalike-form", language, word])?,
                     shown(TEXT, word),
                 ),
-                (
-                    "sense",
-                    dot(&["lookalike-sense", language, word])?,
-                    shown(TEXT, means),
-                ),
+                ("sense", dot(&named("lookalike-sense"))?, shown(TEXT, means)),
             ],
             None,
         )?;
-        if language == ENGLISH {
-            let older = shared::name(NAME, &["english", word, means]);
-            let older = mlearn_core::history::Link::parse(&older);
-            link.same_as.push(older.map_err(|error| error.to_string())?);
+        if at.is_some() {
+            // Neither says at which German word, so what was known under it belongs to none of them alone.
+            let mut older = vec![shared::name(NAME, &["lookalike", language, word])];
+            if language == ENGLISH {
+                older.push(shared::name(NAME, &["english", word, means]));
+            }
+            // What is too long for a name was never one.
+            let older = older.iter().map(|name| Link::parse(name));
+            link.split_from.extend(older.flatten());
         }
         Ok(Item {
             item: item.clone(),
@@ -1388,6 +1447,7 @@ fn lookalike_item(item: &Dot, parts: &[String], lexicon: &Lexicon<'_>) -> Result
         label: &pack.meaning_language_name,
         word,
         means: &friend.means,
+        at: Some((&pack.id, id)),
         attribution: pack.attribution.clone(),
     };
     lookalike.item(item)
@@ -1421,6 +1481,7 @@ pub fn inspect(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, 
             label: "English",
             word,
             means,
+            at: None,
             attribution: lexicon.packs.texts.say("source.wiktionary"),
         };
         return lookalike.item(item);

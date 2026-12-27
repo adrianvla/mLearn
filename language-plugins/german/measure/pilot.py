@@ -12,14 +12,17 @@ starts       the right word stands first. "both" as above.
 compounds    the parts are `parts` or a list of `parts_also`. A word of the dictionary has them in its entry.
 class        basic form, class and gender stand first. The first meaning of the French pack is compared with
              `fr`; one that is not in the list is "to be read" by a person, not wrong.
-friends      the first meaning is in `fr` and none of its wordings is in `not`. A false friend is named where the
-             line has `not`, and none is named where the word means the same.
+friends      the first meaning is in `fr` and none of its wordings is in `not`. Where the line has `not`, two things are
+             counted: a warning is there, and it names a word of `not`. No warning is there where the word means the same.
+
+What the package refused to answer is "refused" in every kind and never right.
 
 Every line that is not right is printed; --each prints all of them.
 """
 from collections import Counter
 from pathlib import Path
 import argparse
+import functools
 import json
 import re
 import sqlite3
@@ -31,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host  # noqa: E402
 import meaning  # noqa: E402
 
-RIGHT, BOTH, POSSIBLE = "right", "right, both named", "right, called possible"
+RIGHT, BOTH, POSSIBLE, REFUSED, NOTHING = "right", "right, both named", "right, called possible", "refused", "nothing found"
 SAME_CLASS = [{"adjective", "adverb"}, {"adverb", "particle"}, {"numeral", "number"}, {"determiner", "pronoun"}]
 # Words of an expression that dictionaries write in different ways or leave out.
 LOOSE = re.compile(r"^(jemand\w*|jmdn?\.|jmdm\.|etwas|etw\.|sich|der|die|das|den|dem|ein|eine|einen|einem|einer|es|haben|sein)$")
@@ -67,14 +70,24 @@ def is_name(word: dict, parts: list[str]) -> bool:
     return parts[0] == "name" and parts[1] == word["lemma"] and parts[2] == word["sort"]
 
 
+def refusals_apart(score):
+    """No answer looks like an answer without the expression or the warning, but it says nothing about either."""
+    @functools.wraps(score)
+    def scored(rows: list[dict], found: list) -> list[tuple]:
+        refused = {id(row) for row, entries in zip(rows, found) if entries is None}
+        return [(group, REFUSED if id(row) in refused else result, row, *rest) for group, result, row, *rest in score(rows, found)]
+    return scored
+
+
 def verdict(items: list[list[str]], fits) -> str:
     if not items:
-        return "nothing found"
+        return NOTHING
     if not fits(items[0]):
         return "later" if any(map(fits, items)) else "another"
     return BOTH if len(items) > 1 else RIGHT
 
 
+@refusals_apart
 def names(rows: list[dict], found: list) -> list[tuple]:
     out = []
     for row, entries in zip(rows, found):
@@ -91,6 +104,7 @@ def core(expression: str) -> set[str]:
     return {word.lower() for word in expression.split() if not LOOSE.match(word.lower())}
 
 
+@refusals_apart
 def expressions(rows: list[dict], found: list) -> list[tuple]:
     out = []
     for row, entries in zip(rows, found):
@@ -103,7 +117,7 @@ def expressions(rows: list[dict], found: list) -> list[tuple]:
         near = [parts for parts in there if parts not in same and len(core(parts[1]) & core(row["expression"])) > 0]
         if row["meant"]:
             found_it = RIGHT if any(tuple(parts) not in doubtful for parts in same) else POSSIBLE
-            result = found_it if same else "only a part or a longer one" if near else "nothing found"
+            result = found_it if same else "only a part or a longer one" if near else NOTHING
         else:
             wrong = same + [p for p in near if core(row["expression"]) >= core(p[1]) and len(core(p[1])) > 1]
             sure = any(tuple(parts) not in doubtful for parts in wrong)
@@ -112,6 +126,7 @@ def expressions(rows: list[dict], found: list) -> list[tuple]:
     return out
 
 
+@refusals_apart
 def starts(rows: list[dict], found: list) -> list[tuple]:
     out = []
     for row, entries in zip(rows, found):
@@ -127,6 +142,7 @@ def entry_of(database: sqlite3.Connection, name: str) -> dict:
     return json.loads(zlib.decompress(value) if value[:1] == b"x" else value)
 
 
+@refusals_apart
 def compounds(rows: list[dict], found: list) -> list[tuple]:
     database = sqlite3.connect(f"file:{host.LEXICON}?mode=ro", uri=True)
     out = []
@@ -145,24 +161,27 @@ def compounds(rows: list[dict], found: list) -> list[tuple]:
     return out
 
 
-def shown(rows: list[dict], found: list) -> list[tuple[dict, dict, list[list[str]], dict]]:
-    """Each word with what was found there, and what the package shows for the first of it."""
+def shown(rows: list[dict], found: list) -> list[tuple[dict, dict, list[list[str]], dict | None]]:
+    """Each word with what was found there, and what the package shows for the first of it. `None`: it refused."""
     asked = [(row, word, items_at(entries or [], places(row, word), ("word", "name")))
              for row, entries in zip(rows, found) for word in row["words"]]
     escaped = lambda parts: "de:" + "/".join(re.sub("[%/>#]", lambda sign: urllib.parse.quote(sign[0], safe=""), part) for part in parts)
     calls = [{"call": "links", "input": {"of": "items", "items": [escaped(items[0])], "seen": []}} for _, _, items in asked if items]
     answers = iter(host.call_shared(calls))
-    return [(row, word, items, next(answers).get("ok", {"items": [{}]})["items"][0] if items else {}) for row, word, items in asked]
+    return [(row, word, items, next(answers).get("ok", {"items": [None]})["items"][0] if items else {}) for row, word, items in asked]
 
 
-def first_meaning(word: dict, item: dict) -> tuple[str, str]:
+def first_meaning(word: dict, item: dict | None) -> tuple[str, str]:
     """The verdict on the meaning that is shown first, and its text."""
+    if item is None:
+        return REFUSED, "–"
     senses = item.get("senses", [])
     judged, mixed = meaning.judge(senses[0] if senses else None, word["fr"], word.get("not", []))
     result = "to be read" if judged == meaning.UNKNOWN else "right with a wrong wording" if mixed else judged
     return result, ", ".join(senses[0]["definitions"]) if senses else "–"
 
 
+@refusals_apart
 def class_words(rows: list[dict], found: list) -> list[tuple]:
     out = []
     for row, word, items, item in shown(rows, found):
@@ -180,17 +199,28 @@ def label_of_friends() -> str:
     return json.loads(zlib.decompress(value) if value[:1] == b"x" else value)["fact.false-friend"]
 
 
+def warnings(word: dict, items: list, item: dict | None, named: list[str]) -> list[tuple[str, str]]:
+    """Friseur must not be confused with frisé; a warning about friser is there, but it is not that one."""
+    def bare(text: str) -> str:
+        return text.partition(" (")[0].casefold()
+    unasked = REFUSED if item is None else NOTHING if not items else None
+    if "not" not in word:
+        return [("means the same", unasked or ("named as false" if named else RIGHT))]
+    there = unasked or (RIGHT if named else "not named")
+    right = any(bare(one) in map(bare, word["not"]) for one in named)
+    return [("a warning is there", there), ("the right warning", RIGHT if right else "another word" if named else there)]
+
+
+@refusals_apart
 def friends(rows: list[dict], found: list) -> list[tuple]:
     label, out = label_of_friends(), []
     for row, word, items, item in shown(rows, found):
         out.append(("the word", verdict(items, lambda parts: is_word(word, parts)), row, word["text"], items))
         result, text = first_meaning(word, item)
         out.append(("first meaning", result, row, word["text"], [text, "wanted: " + ", ".join(word["fr"])]))
-        named = [value for fact in item.get("facts", []) if fact["label"] == label for value in fact["values"]]
-        if "not" in word:
-            out.append(("a false friend", RIGHT if named else "not named", row, word["text"], [*named, "wanted: " + ", ".join(word["not"])]))
-        else:
-            out.append(("means the same", "named as false" if named else RIGHT, row, word["text"], named))
+        named = [value for fact in (item or {}).get("facts", []) if fact["label"] == label for value in fact["values"]]
+        wanted = ["wanted: " + ", ".join(word["not"])] if "not" in word else []
+        out += [(group, result, row, word["text"], [*named, *wanted]) for group, result in warnings(word, items, item, named)]
     return out
 
 

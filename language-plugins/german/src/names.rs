@@ -75,7 +75,8 @@ pub struct MeaningName {
 impl MeaningName {
     fn of(pack: &Pack, meaning: &PackMeaning, anchors: &[String]) -> Option<Self> {
         let keys = |names: &[String]| {
-            let keys = names.iter().map(|name| older_key(pack, name));
+            let names = names.iter().filter(|name| pack.knows(name));
+            let keys = names.map(|name| older_key(pack, name));
             keys.collect::<BTreeSet<Key>>().into_iter().collect()
         };
         let named = meaning.named()?;

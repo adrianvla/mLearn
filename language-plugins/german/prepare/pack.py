@@ -23,7 +23,8 @@ from names import alike, kept
 
 DATA = ROOT / "dictionary-packs/german"
 LANGUAGES = {"fr": ("Allemand – français", "français"), "en": ("German – English", "English"), "ru": ("Немецкий – русский", "русский")}
-VERSION = "1.0"
+# Another one for every build that is passed on: `check.py --before` refuses other content under the same version.
+VERSION = "1.1"
 LICENSE = "CC-BY-SA-4.0"
 MAX_MEANINGS, MAX_TEXTS, MAX_KEY, MAX_VALUE = 24, 6, 251, 16 * 1024
 WIKTIONARY = {"de": "German", "en": "English", "fr": "French", "ru": "Russian"}
@@ -90,8 +91,10 @@ class Meaning:
         self.score = 0.0
         self.languages = 0
         self.borrowed = False
-        # The anchor that a reader took back: older names that led to it lead here.
-        self.given_up: str | None = None
+        # Anchors that a reader took back or that were not certain: older names that led to them lead here.
+        self.given_up: list[str] = []
+        # The source gives its first word at several definitions, so the word does not tell which one is meant.
+        self.shared = False
         self.written: dict[str, dict] = {}
         # The texts under which an older build may know this meaning.
         self.known_as = [known_text(texts)]
@@ -198,7 +201,7 @@ class Own:
             for name in before:
                 out[name] = ((">" if len(before) == 1 else "<") + now, "")
             for name, (state, _) in old.items():
-                if state[:1] in ("<", ">") and (state[1:] in (now, f"~{meaning.given_up}") or out.get(state[1:], ("",))[0][1:] == now):
+                if state[:1] in ("<", ">") and (state[1:] in (now, *(f"~{anchor}" for anchor in meaning.given_up)) or out.get(state[1:], ("",))[0][1:] == now):
                     joined = "<" in state[0] + out.get(state[1:], ("",))[0][:1]
                     (meaning.split if joined else meaning.was).append(name)
                     out[name] = (("<" if joined else ">") + now, "")
@@ -498,7 +501,7 @@ class Pack:
                 meaning.score = (1 / (1 + at) + 2 * elsewhere[at] + 1.5 * one["languages"] / most
                                  + 0.5 * max(min(1.0, turned.get(key(text, self.language), 0.0)) for text in texts))
                 meaning.languages = one["languages"]
-                meaning.given_up = one.get("anchor") if sure and not anchor else None
+                meaning.given_up = [one["anchor"]] if sure and not anchor and one.get("anchor") else []
                 self.write_texts(meaning, entry, tags)
                 found.append(meaning)
         for at, (one, is_name) in enumerate(page):
@@ -571,6 +574,11 @@ class Pack:
             if entry["class"] in ("pronoun", "article", "determiner"):
                 meaning.notes = [note for note in meaning.notes if not ONE_FORM.search(note)]
         found.sort(key=lambda m: -m.score)
+        if item == "der/article" and found and self.language in self.pages:
+            self.add_forms(found[0])
+        given = Counter(word for one in meant for word in {self.exact(clean(text)) for said, *_ in one.get(self.language, []) for text in pieces(said)})
+        for meaning in found:
+            meaning.shared = given[self.exact(meaning.texts[0])] > 1
         return self.joined(found)
 
     def anchor_of(self, item: str, one: dict) -> str | None:
@@ -638,7 +646,8 @@ class Pack:
 
     @staticmethod
     def joined(meanings: list[Meaning]) -> list[Meaning]:
-        """The same words are shown once: beaucoup, not beaucoup three times. An anchor stays rather than an own name.
+        """The same words are shown once: beaucoup, not beaucoup three times. An anchor stays rather than an own name, but only
+        if the word stands at one definition: horse, the animal, is not the anchor of horse, vaulting horse.
         entendre stays beside comprendre, entendre: it is another meaning."""
         out: list[Meaning] = []
         for meaning in meanings:
@@ -647,7 +656,11 @@ class Pack:
             if twin is None:
                 out.append(meaning)
                 continue
-            stays, goes = (meaning, twin) if not twin.anchor and meaning.anchor else (twin, meaning)
+            stays, goes = (meaning, twin) if meaning.anchor and not (twin.anchor or twin.given_up) else (twin, meaning)
+            if stays is meaning and stays.shared:
+                stays.given_up.append(stays.anchor)
+                stays.anchor = None
+            stays.given_up += goes.given_up
             # What is true of one use only is no label of all: pierre, singular-only as a material.
             stays.labels = [label for label in stays.labels if label in goes.labels]
             out[out.index(twin)] = stays
@@ -672,6 +685,13 @@ class Pack:
             if fits(entry["class"], cls):
                 out[word] = max(out[word], 1 / (1 + number) / (1 + place / 2))
         return out
+
+    def add_forms(self, meaning: Meaning) -> None:
+        """The article for a feminine and a plural: le, la, les for der, die, das. The pages of la and les name die."""
+        pages = self.pages[self.language]
+        others = dict.fromkeys(word for form in ("die", "das") for cls, word, *_ in pages.turned.get(form, []) if cls == "article")
+        meaning.texts += [word for word in sorted(others, key=lambda word: word in pages.plural) if word not in meaning.texts]
+        meaning.written.update({word: {"text": word, "gender": "pl"} for word in meaning.texts if word in pages.plural})
 
     def write_texts(self, meaning: Meaning, entry: dict, tags: dict[str, set[str]]) -> None:
         if self.language == "fr" and entry["class"] == "noun":
@@ -841,7 +861,7 @@ class Pack:
         return found and found.copy(found.notes)
 
     def find_friends(self) -> None:
-        rows, everything = [], {}
+        rows = []
         for item, entry in self.words.entries.items():
             meanings = self.records.get(f"de:word/{escaped(item)}", [])
             if self.words.weight[item] <= 0 or not meanings:
@@ -850,7 +870,6 @@ class Pack:
             if self.language in self.pages:
                 all_texts += [word for row in self.page_rows(self.language, item) for one in row[2] for word in one.words + one.notes]
                 all_texts += [word for _, word, _, _ in self.pages[self.language].turned.get(entry["lemma"], [])]
-            everything[item] = all_texts
             usual = [m.texts for m in meanings if "vulgar" not in m.labels]
             if usual:
                 rows.append((item, entry["lemma"], entry["class"], usual[:falsefriends.SENSES], all_texts, self.words.weight[item]))

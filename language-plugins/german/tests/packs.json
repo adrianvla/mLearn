@@ -1,6 +1,6 @@
 {
   "en": {
-    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":1,"id":"org.example.de-en","version":"1","name":"German – English","language":"de","meaningLanguage":"en","meaningLanguageName":"English","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"enwikt","name":"English Wiktionary","license":"CC-BY-SA-4.0","attribution":"English Wiktionary"},{"id":"dewikt","name":"German Wiktionary","license":"CC-BY-SA-4.0","attribution":"German Wiktionary"},{"id":"mlearn","name":"mLearn","license":"CC-BY-SA-4.0","attribution":"mLearn"}],"items":53},
+    "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":1,"id":"org.mlearn.de-en","version":"1","name":"German – English","language":"de","meaningLanguage":"en","meaningLanguageName":"English","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"enwikt","name":"English Wiktionary","license":"CC-BY-SA-4.0","attribution":"English Wiktionary"},{"id":"dewikt","name":"German Wiktionary","license":"CC-BY-SA-4.0","attribution":"German Wiktionary"},{"id":"mlearn","name":"mLearn","license":"CC-BY-SA-4.0","attribution":"mLearn"}],"items":53},
     "item/de:expression/eine Entscheidung treffen": {"meanings":[{"name":"make-a-decision","texts":[{"text":"to make a decision"}],"source":"mlearn","was":["=872ef7a2b931"]}]},
     "item/de:expression/auf jemanden warten": {"meanings":[{"name":"wait-for-someone","texts":[{"text":"to wait for someone"}],"source":"enwikt","was":["=7648cb7b198e"]}]},
     "item/de:expression/sich auf etwas freuen": {"meanings":[{"name":"look-forward-to","texts":[{"text":"to look forward to"}],"source":"enwikt","was":["=ce7aa2c3154a"]}]},
@@ -68,6 +68,7 @@
   "school": {
     "metadata": {"schema":"org.mlearn.dictionary-pack","schemaVersion":1,"id":"ch.school.2a","version":"1","name":"Classe 2a","language":"de","meaningLanguage":"fr","meaningLanguageName":"français","words":{"package":"org.mlearn.german","release":"1"},"license":"CC-BY-SA-4.0","attribution":"mLearn tests","sources":[{"id":"list","name":"Liste de la classe","license":"CC-BY-SA-4.0","attribution":"Liste de la classe"}],"items":2},
     "item/de:word/Tisch/noun/der": {"meanings":[{"name":"pupitre","texts":[{"text":"pupitre","article":"le"}],"source":"list"}]},
+    "older/pack:ch.school.2a/Znueni": ["pack:ch.school.2a/Znüni"],
     "item/pack:ch.school.2a/Znüni": {"meanings":[{"name":"dix-heures","texts":[{"text":"dix-heures","article":"les","gender":"m pl"}],"source":"list"}],"word":{"title":"Znüni","facts":[{"label":"Pluriel","value":"Znüni"}]},"was":["pack:ch.school.2a/Znueni"]},
     "form/znüni": ["pack:ch.school.2a/Znüni"]
   }

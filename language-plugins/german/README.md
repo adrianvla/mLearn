@@ -45,8 +45,11 @@ of its own. When a form needs a word and a rule, such as *den Tisch*, both are n
   So a word that only a pack has is not found in a text; it is an item for `links` and `ask`.
 - Without a meaning, gender, forms, sound, rules and the questions about them stay, and a fact says that the
   meaning is missing. A pack that is damaged or needs a newer mLearn is named in that fact instead.
-- One damaged entry of a pack costs only itself. That is also an entry with two meanings of one name, with an empty
-  word, or with a text that no name can hold. An empty text of `texts` is shown in English.
+- A pack for the words of another package is not used, and that is said too.
+- One damaged entry of a pack costs only itself. That is also an entry with two meanings of one name, or with more names than
+  `FORMAT.md` allows. What only helps, such as a false friend, a label or a note, is left out alone if it is bad, and so is a meaning
+  whose source the pack does not name. The rest is shown, and a fact says that some of it cannot be read. An empty text
+  of `texts` is shown in English.
 - `links` answers the items in the order they were asked for, and stops before the first one that it cannot answer or that
   no longer fits. `next` names that one. If it is the first, the answer is the reason.
 - A meaning from the second pack has its language in the heading: *Meanings (English)*. One of a school has the name
@@ -62,16 +65,23 @@ of its own. When a form needs a word and a rule, such as *den Tisch*, both are n
   One form is *In this sentence*, several are *Possible in this sentence*. If none fits, nothing is said.
   After a number a noun is plural (*zwei Brötchen*), if it has one there. An infinitive at the end is a request to everybody (*Bitte nicht
   rauchen!*), and a sign without a verb names a thing and a participle (*Betreten verboten!*, *Eintritt verboten!*).
+  A name before everything else that could do it is the subject (*Mia hatte Angst*). After it (*Das Bild malte Mia*), or with a verb that has
+  a dative and no accusative (*Mia gefällt das Bild*), both forms stay possible.
+- **The article** says its form only in the plural. Then a text that the pack marks as plural (`gender`: `pl`) stands first: *les* for *die Karten*.
+- ***zu* before an infinitive** shows no meaning, only the name of its rule: *trop* is the *zu* of *zu groß*.
+- ***gleich* after *sein*** is the adverb before a place (*Ich bin gleich da*) and the adjective at the end (*Das ist mir gleich*). Before
+  anything else (*gleich alt*, *gleich fertig*) only the content tells, and both are named.
 - **The time of day** (`src/clock.rs`) is said in figures at each of its words: *halb acht* is 7:30. The rule knows *halb*, *Viertel* and
   *drei viertel*, with *vor*, *nach* and the Swiss *ab*, and *fünf* or *zehn* before or after *halb*. *kein … mehr* is said at both its words.
+  A number in digits is no word, so the word after it says it: *16:45* at *Uhr* in *16.45 Uhr*, *15. Juni* at *Juni*.
 - **A comparative with an adverb of its own** (*später, früher, lieber, besser*) is that adverb. Before a noun, a name or after *sein* the
   adjective can stand first or alone (*ein später Zug, lieber Paul*). *lauter* is the one exception, by hand. *am liebsten* is *gern*.
 - **The plural** is the usual one. One that English Wiktionary marks as colloquial, regional, dated or rare (*Mädchens*) is still found in a
   text, but not taught, unless it is the only one. The names of words are made with all plurals, so a mark never changes a name.
-- **A contraction** says what it is made of (*in + das*). Without a meaning of its own it shows those of its preposition.
-- **An expression without a meaning** is no failure, because its words have theirs. If it is only a verb with *sich* or a preposition
+- **A contraction** says what it is made of (*in + das*); *zum* before a date is only *zu + dem*. Without a meaning of its own it shows those of its preposition.
+- **An expression without a meaning** has words that have theirs. If it is only a verb with *sich* or a preposition
   (*sich auf etwas freuen*, *nach etwas schmecken*), it shows the meanings of the verb, first those the pack marks as going with *sich*. Any
-  other says what it is made of (*an + der + Ecke*).
+  other says what it is made of (*an + der + Ecke*) and that its meaning is missing.
 - **An expression whose words can also mean what they say** (*ein Auge zudrücken*: a verb and a noun with an article, a preposition or a
   describing word) stands after the words, is *Possible in this sentence*, and `read` does not call it content. Grammar cannot tell the two apart.
 - **A separable verb** without a meaning says what it is made of (*mit + gehen*).
@@ -111,7 +121,7 @@ de:written/Tisch/noun/der/~k7q2mx                      an anchor, the same in ev
 de:written/See/noun/der/org.example.de-fr~lac          a name of this pack alone
 de:gender/Tisch%2Fnoun%2Fder                           no meaning; the word is one part of the name
 de:asks/warten%2Fverb/auf+acc                          a code and not a text
-de:lookalike/en/gift                                   the English word that *Gift* is mistaken for
+de:lookalike/en/gift/org.mlearn.de-en/Gift/noun/das    the English word that *Gift* is mistaken for
 ```
 
 **Older names.** `older/<old name>` leads from an older name of a word to the names of today. `links` answers under both.
@@ -122,6 +132,11 @@ de:lookalike/en/gift                                   the English word that *Gi
   one meaning for ever.
 - A name that a word or a link has today is never the older name of another, and a name that two links claim is given
   to neither as `same_as`.
+- A name from before the packs (`=` and 12 digits) counts only in the pack `org.mlearn.de-en`, which followed the dictionary of that
+  time. The guest cannot hold the list of 141,000 such names, so `check.py` compares each one with `names/de-en.tsv.xz`.
+- An own word of a pack has an older name only if the pack says it twice, in `was` and under `older/`, and has no such word any more.
+- The word that a false friend looks like was once named without the German word and the pack. Two could share that name, so it is
+  only `split_from`.
 - Older names of a word are found among those of the same lemma (`older/de:word/<lemma>/`). A word whose lemma
   itself changes is still found under its old name, but its links do not name their older ones.
 
@@ -323,6 +338,7 @@ word, a source or the name of a pack and must stay in the text.
 | `value.pack-damaged` | A chosen dictionary cannot be read |
 | `value.pack-item-damaged` | The entry in {} cannot be read |
 | `value.pack-new` | A chosen dictionary needs a newer version of mLearn |
+| `value.pack-other` | A chosen dictionary is made for other words |
 | `variant.old` | old |
 | `variant.other` | other |
 | `variant.spoken` | spoken |
@@ -437,10 +453,13 @@ copies that one here, and only then do its names count as given.
   article comes only from the gender of this very word, and is left out where the sources disagree.
 - **An anchor** only where the translation names the number and the definition it repeats agrees with that number. In English
   a meaning of English Wiktionary takes the anchor if exactly one numbered meaning and no other English one has its word.
+  Two meanings with the same words are shown as one. It has the anchor of the more usual one. If that has none, it takes the other's only if the
+  source gives the word at no second definition: *horse*, the animal, is not the anchor of *horse, vaulting horse*.
 - **The first meaning** is chosen by several signs: the order in German Wiktionary, how early the English, French and Russian
   pages name it, into how many languages it is translated, and labels such as old, rare or regional.
 - `dictionary-packs/german/<language>-order.tsv` (item, meaning, reason) puts another meaning first. It can only choose among
-  what the sources give. `<language>-friends.tsv` adds or removes a false friend, `<language>-texts.json` has the texts.
+  what the sources give. `<language>-anchors.tsv` takes an anchor back where a reader saw that the source has the word at the wrong
+  definition. `<language>-friends.tsv` adds or removes a false friend, `<language>-texts.json` has the texts.
 
 ## Sources
 

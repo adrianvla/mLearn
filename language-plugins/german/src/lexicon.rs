@@ -928,9 +928,9 @@ impl<'a> Lexicon<'a> {
     /// What this pack says about an item. A value that cannot be read costs only itself.
     pub fn meant(&self, file: File, item: &str) -> Result<Meant, String> {
         let key = ["item/", item].concat();
-        if self.packs.ready(file).is_none() || key.len() > 256 {
+        let Some(pack) = self.packs.ready(file).filter(|_| key.len() <= 256) else {
             return Ok(Meant::Nothing);
-        }
+        };
         self.spend()?;
         let Ok(value) = self.source.get(file, &key) else {
             return Ok(Meant::Damaged);
@@ -941,7 +941,23 @@ impl<'a> Lexicon<'a> {
         self.work(work::PACK)?;
         let plain = packs::plain(value);
         self.work(work::PACKED * blocks(plain.len()))?;
-        Ok(PackItem::read(&plain).map_or(Meant::Damaged, Meant::Item))
+        Ok(PackItem::read(&plain, pack).map_or(Meant::Damaged, Meant::Item))
+    }
+
+    /// Whether the pack says itself, under `older/`, that its own word `old` is only `now` today. A name that
+    /// is still a word, or that a second word claims, is no older name.
+    pub fn was_renamed(&self, file: File, old: &str, now: &str) -> Result<bool, String> {
+        self.work(work::OLDER)?;
+        let [live, leads] = ["item/", OLDER].map(|kind| [kind, old].concat());
+        if live.len().max(leads.len()) > 256 {
+            return Ok(false);
+        }
+        self.spend()?;
+        self.spend()?;
+        let found = |key: &str| self.source.get(file, key).ok().flatten();
+        let names = found(&leads).map(packs::plain);
+        let names = names.and_then(|names| serde_json::from_slice::<Vec<String>>(&names).ok());
+        Ok(names.is_some_and(|names| names == [now]) && found(&live).is_none())
     }
 
     pub fn metadata(&self) -> Result<Metadata, String> {

@@ -1,5 +1,5 @@
-//! The time of day in words. *halb acht* is half an hour before eight, which nobody can guess who knows both
-//! words. Every word of it says the time in figures.
+//! Times and dates. *halb acht* is half an hour before eight, which nobody can guess who knows both words. Every word of
+//! it says the time in figures. A number in digits is no word, so the word after it says it: *16.45 Uhr*, *15. Juni*.
 use crate::{
     lexicon::fold,
     read::Word,
@@ -72,7 +72,58 @@ fn time(tokens: &[Token], at: usize) -> Option<(usize, usize)> {
     }
 }
 
+const MONTHS: [&str; 13] = [
+    "januar",
+    "jänner",
+    "februar",
+    "märz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+];
+
+/// What the word after a number in digits says with it.
+fn with_digits(number: &str, word: &Token) -> Option<String> {
+    let digits = |text: &str| text.bytes().all(|b| b.is_ascii_digit()) && !text.is_empty();
+    if word.text == "Uhr" {
+        let (hour, minutes) = number.split_once(['.', ':']).unwrap_or((number, "00"));
+        let fits = digits(hour) && hour.len() < 3 && digits(minutes) && minutes.len() == 2;
+        return fits.then(|| format!("{hour}:{minutes}"));
+    }
+    let day = number.strip_suffix('.').filter(|day| digits(day))?;
+    MONTHS
+        .contains(&fold(&word.text).as_str())
+        .then(|| format!("{day}. {}", word.text))
+}
+
+fn tell_digits(words: &mut [Word], tokens: &[Token]) {
+    for at in 0..words.len() {
+        if !words[at].after_number {
+            continue;
+        }
+        let number = &tokens[words[at].token_at - 1].text;
+        let Some(told) = with_digits(number, &words[at].token) else {
+            continue;
+        };
+        // *bis zum 15. Juni*: no *zu einem* has a date after it.
+        if let Some(before) = at.checked_sub(1).map(|before| &mut words[before])
+            && before.number_next
+            && before.folded == "zum"
+        {
+            before.said = Some("zu + dem".into());
+        }
+        words[at].said = Some(told);
+    }
+}
+
 pub fn tell(words: &mut [Word], tokens: &[Token]) {
+    tell_digits(words, tokens);
     let mut at = 0;
     while at < tokens.len() {
         let Some((minutes, length)) = time(tokens, at) else {

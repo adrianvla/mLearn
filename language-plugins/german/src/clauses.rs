@@ -4,6 +4,7 @@
 use crate::{
     analyses::{Class, NOM, Reading},
     read::Word,
+    verbs::MODALS,
     words::{Kind, Token},
 };
 
@@ -262,7 +263,24 @@ fn opener<'a>(segment: &Segment, before: Option<&Word>, words: &'a [Word]) -> Op
 }
 
 fn ends_in_verb(at: &[usize], words: &[Word]) -> bool {
-    at.len() > 1 && at.last().is_some_and(|&last| can_be_finite(&words[last]))
+    at.len() > 1
+        && at.last().is_some_and(|&last| can_be_finite(&words[last]))
+        && !waits_for_infinitive(at, words)
+}
+
+/// *Wo muss ich umsteigen?*: a modal verb in second place leaves its infinitive for the end, and no subordinate clause
+/// has it there. In *dass wir kommen können* it is the last word itself.
+fn waits_for_infinitive(at: &[usize], words: &[Word]) -> bool {
+    let [_, middle @ .., last] = at else {
+        return false;
+    };
+    let modal = |&at: &usize| {
+        let mut readings = words[at].readings.iter().filter(|r| finite(r));
+        readings.any(|r| r.line.lemma() == "werden" || MODALS.contains(&r.line.lemma()))
+    };
+    let mut forms = words[*last].readings.iter().flat_map(|r| r.forms());
+    // *Wie lange muss ich warten?*
+    middle.iter().take(2).any(modal) && !modal(last) && forms.any(|form| form.infinitive)
 }
 
 /// *um den Baum zu fällen*, and after a comma also without *um*.

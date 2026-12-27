@@ -163,7 +163,7 @@ fn a_swap_keeps_the_names_of_what_is_known() {
     );
     assert_eq!(
         written(english, see),
-        ["de:written/See/noun/der/org.example.de-en~lake"]
+        ["de:written/See/noun/der/org.mlearn.de-en~lake"]
     );
     let without = |set| {
         let item = item(&Fixture::with(set), TISCH);
@@ -205,8 +205,56 @@ fn every_name_of_the_old_build_leads_to_its_link() {
         &fixture,
         json!({"of": "around", "item": "de:word/Gift/noun/das", "after": null}),
     );
-    assert_eq!(gift.links, page.items[0].links);
-    assert_eq!(gift.links[0].link.as_str(), "de:lookalike/en/gift");
+    assert_eq!(gift.links[0].link.as_str(), "de:english/gift/present");
+    let link = &page.items[0].links[0];
+    assert_eq!(
+        link.link.as_str(),
+        "de:lookalike/en/gift/org.mlearn.de-en/Gift/noun/das"
+    );
+    // Another German word may be mistaken for the same one, so the older names are not the same link.
+    let older = ["de:lookalike/en/gift", "de:english/gift/present"];
+    assert_eq!(names_of(&link.split_from), older);
+    assert!(link.same_as.is_empty());
+}
+
+#[test]
+fn two_words_that_look_like_one_french_word_have_two_links() {
+    let mut fixture = Fixture::with(FRENCH);
+    let see = "de:word/See/noun/der";
+    let mut lookalike = |name: &str, means: &str| {
+        change(fixture.first(), &format!("item/{name}"), |item| {
+            item["falseFriends"] = json!([{"word": "mal", "means": means}]);
+        });
+        let request = json!({"of": "around", "item": name, "after": null});
+        let near = links(&fixture, request).items;
+        let found = near.into_iter().find(|one| one.shown[0].v == "mal");
+        found.unwrap().links.remove(0)
+    };
+    let (one, other) = (lookalike(TISCH, "douleur"), lookalike(see, "mauvais"));
+    assert_ne!(one.link, other.link);
+    let sense = |link: &ItemLink| {
+        link.ends
+            .values()
+            .map(|end| end.dot.clone())
+            .collect::<Vec<_>>()
+    };
+    let (one, other) = (sense(&one), sense(&other));
+    let shared = one.iter().filter(|dot| other.contains(dot)).count();
+    assert_eq!(shared, 1, "only the written form is the same");
+}
+
+#[test]
+fn a_name_from_before_the_packs_counts_only_in_the_pack_that_followed() {
+    let mut fixture = Fixture::with(FRENCH);
+    change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
+        item["meanings"][0]["was"] = json!(["=0d4fc4a78d37", "planche"]);
+        item["meanings"][0]["splitFrom"] = json!(["=9eb473b0b2d8"]);
+    });
+    let tisch = item(&fixture, TISCH);
+    let written = of_kind(&tisch, "written")[0];
+    let own = "de:written/Tisch/noun/der/org.example.de-fr~planche";
+    assert_eq!(names_of(&written.same_as), [own]);
+    assert!(written.split_from.is_empty());
 }
 
 #[test]
@@ -320,6 +368,16 @@ fn a_pack_that_cannot_be_used_is_said_and_the_rest_works() {
     assert_eq!(said(&metadata("schema", json!("other"))), [broken]);
     assert_eq!(said(&metadata("id", json!("a/b"))), [broken]);
     assert_eq!(said(&metadata("meaningLanguage", json!("a\n"))), [broken]);
+    assert_eq!(said(&metadata("schemaVersion", json!(true))), [broken]);
+    assert_eq!(said(&metadata("schemaVersion", json!(1.0))), [broken]);
+    assert_eq!(said(&metadata("name", json!("漢".repeat(267)))), [broken]);
+    assert_eq!(
+        said(&metadata(
+            "words",
+            json!({"package": "org.other.de", "release": "1"})
+        )),
+        ["A chosen dictionary is made for other words"]
+    );
     assert_eq!(said(&|values| drop(values.remove("metadata"))), [broken]);
     assert_eq!(
         said(&metadata("schemaVersion", json!(2))),
@@ -329,6 +387,8 @@ fn a_pack_that_cannot_be_used_is_said_and_the_rest_works() {
     for value in [
         &b"x broken"[..],
         b"{}",
+        br#"{"meanings":[{"name":"a","texts":[{"text":"a"}]}]}"#,
+        br#"{"meanings":[{"name":"a","texts":[{"text":"a"}],"source":"unknown"}]}"#,
         br#"{"meanings":[{"name":"A/B","texts":[{"text":"a"}]}]}"#,
         br#"{"meanings":[{"name":"a","texts":[{"text":"a"}]},{"name":"a","texts":[{"text":"b"}]}]}"#,
         br#"{"meanings":[{"anchor":"a","texts":[{"text":"a"}]},{"anchor":"a","texts":[{"text":"b"}]}]}"#,
@@ -373,10 +433,15 @@ fn a_fault_of_a_pack_never_costs_the_good_words_beside_it() {
         ),
         ("was", json!(["pack:ch.school.2a/Z\n"])),
     ] {
+        let left = if wrong["facts"].is_array() || field == "was" {
+            2
+        } else {
+            1
+        };
         let mut fixture = Fixture::with(ALL);
         let school = fixture.packs[2].as_mut().unwrap();
         change(school, &format!("item/{own}"), |item| item[field] = wrong);
-        assert_eq!(both(&fixture), 1);
+        assert_eq!(both(&fixture), left, "{field}");
     }
     let mut fixture = Fixture::with(ALL);
     let school = fixture.packs[2].as_mut().unwrap();
@@ -395,6 +460,62 @@ fn a_fault_of_a_pack_never_costs_the_good_words_beside_it() {
 }
 
 #[test]
+fn a_bad_optional_part_is_left_out_alone_and_that_is_said() {
+    let friend = |word: &str| json!({"word": word, "means": "m"});
+    let show = |field: &'static str, wrong: Value| {
+        let mut fixture = Fixture::with(FRENCH);
+        change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
+            let at = if field == "falseFriends" {
+                item
+            } else {
+                &mut item["meanings"][0]
+            };
+            at[field] = wrong;
+        });
+        let tisch = item(&fixture, TISCH);
+        assert_eq!(tisch.senses[0].definitions, ["la table"], "{field}");
+        let said =
+            fact(&tisch, "Dictionary").is_some_and(|said| said == ["Some of it cannot be read"]);
+        let friends = fact(&tisch, "Do not confuse with").map_or(0, <[String]>::len);
+        let sense = &tisch.senses[0];
+        (said, friends, sense.labels.len(), sense.notes.len())
+    };
+    // 33 of these signs have 99 bytes, 70 have 210.
+    let (fits, long) = ("漢".repeat(33), "漢".repeat(70));
+    assert!(!show("falseFriends", json!([friend(&fits)])).0);
+    for wrong in [
+        friend(&long),
+        friend(&"/".repeat(34)),
+        friend("a\n"),
+        json!(5),
+    ] {
+        let shown = show("falseFriends", json!([wrong, friend("tache")]));
+        assert_eq!((shown.0, shown.1), (true, 1));
+    }
+    assert_eq!(show("falseFriends", json!("x")), (true, 0, 0, 0));
+    assert_eq!(show("labels", json!(["dated", 5])), (true, 0, 1, 0));
+    assert_eq!(show("labels", json!(5)), (true, 0, 0, 0));
+    let notes = json!(["漢".repeat(401), "n"]);
+    assert_eq!(show("notes", notes), (true, 0, 0, 1));
+}
+
+#[test]
+fn a_meaning_without_a_source_is_credited_to_nobody_and_not_shown() {
+    let mut fixture = Fixture::with(FRENCH);
+    change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
+        let all = item["meanings"].as_array_mut().unwrap();
+        all.push(json!({"name": "a", "texts": [{"text": "a"}]}));
+    });
+    let tisch = item(&fixture, TISCH);
+    assert_eq!(tisch.senses.len(), 1);
+    assert_eq!(
+        fact(&tisch, "Dictionary").unwrap(),
+        ["Some of it cannot be read"]
+    );
+    assert!(tisch.attribution.starts_with("Meanings: Wiktionnaire,"));
+}
+
+#[test]
 fn an_answer_that_is_too_long_leaves_the_later_items_for_the_next_call() {
     let mut fixture = Fixture::load();
     let names: Vec<String> = (0..8)
@@ -408,7 +529,7 @@ fn an_answer_that_is_too_long_leaves_the_later_items_for_the_next_call() {
             .insert(format!("entry/{id}"), entry.to_string().into_bytes());
         let texts = vec![json!({"text": "x".repeat(200)}); 3];
         let meanings: Vec<_> = (0..24)
-            .map(|at| json!({"name": format!("m{at}"), "texts": texts}))
+            .map(|at| json!({"name": format!("m{at}"), "texts": texts, "source": "enwikt"}))
             .collect();
         fixture.first().insert(
             format!("item/{name}"),
@@ -468,6 +589,86 @@ fn a_word_of_a_school_is_an_item_with_its_facts() {
 }
 
 #[test]
+fn a_word_of_a_school_was_another_only_if_the_pack_is_sure() {
+    let (own, old) = ("pack:ch.school.2a/Znüni", "pack:ch.school.2a/Znueni");
+    let older = |key: String, value: Value| {
+        let mut fixture = Fixture::with(ALL);
+        let school = fixture.packs[2].as_mut().unwrap();
+        school.insert(key, value.to_string().into_bytes());
+        let shown = item(&fixture, own);
+        of_kind(&shown, "written")[0].same_as.len()
+    };
+    let leads = format!("older/{old}");
+    assert_eq!(older(leads.clone(), json!([own])), 1);
+    assert_eq!(
+        older(leads.clone(), json!([own, "pack:ch.school.2a/Zmorge"])),
+        0
+    );
+    assert_eq!(older(leads.clone(), json!(["pack:ch.school.2a/Zmorge"])), 0);
+    assert_eq!(older(leads, json!([])), 0);
+    let live = json!({"word": {"title": "Znueni"}, "meanings": [{"name": "a", "texts": [{"text": "a"}], "source": "list"}]});
+    assert_eq!(older(format!("item/{old}"), live), 0);
+}
+
+/// The largest item a pack may have, with the longest names, opens in one call. One name more is refused as
+/// an entry that cannot be read, and never as too much text.
+#[test]
+fn every_item_within_the_bound_of_names_can_be_opened() {
+    let mut fixture = Fixture::with(ALL);
+    let name = |at: usize| format!("{at:0>32}");
+    let meanings = |count: usize, older: usize, source: &str| {
+        let mut all: Vec<_> = (0..count)
+            .map(|at| json!({"name": name(at), "texts": [{"text": "mot"}], "source": source, "was": [], "splitFrom": []}))
+            .collect();
+        for old in 0..older {
+            let field = if old < count * 16 { "was" } else { "splitFrom" };
+            let list = all[old % count][field].as_array_mut().unwrap();
+            list.push(json!(name(1000 + old)));
+        }
+        all
+    };
+    let mut names = |count: usize, older: usize| {
+        change(fixture.first(), "item/de:word/Tisch/noun/der", |item| {
+            item["meanings"] = json!(meanings(count, older, "w"));
+        });
+        let tisch = item(&fixture, TISCH);
+        let mine = tisch
+            .links
+            .iter()
+            .filter(|link| link.link.as_str().contains("de-fr"));
+        mine.map(|link| link.same_as.len()).sum::<usize>()
+    };
+    assert_eq!(names(24, 104), 2 * 104, "for its form and for its sound");
+    assert_eq!(names(4, 64), 2 * 64);
+    assert_eq!(names(24, 105), 0);
+
+    let own = "pack:ch.school.2a/Znüni";
+    let old = |at: usize| format!("pack:ch.school.2a/{at:0>225}");
+    let mut renamed = |count: usize, older: usize, words: usize| {
+        let school = fixture.packs[2].as_mut().unwrap();
+        for at in 0..words {
+            let key = format!("older/{}", old(at));
+            school.insert(key, json!([own]).to_string().into_bytes());
+        }
+        change(school, &format!("item/{own}"), |item| {
+            item["was"] = (0..words).map(old).collect();
+            item["meanings"] = json!(meanings(count, older, "list"));
+        });
+        let request = json!({"of": "items", "items": [own], "seen": []});
+        call(&fixture, "links", request)
+    };
+    let older = |answer: Result<Value, String>| {
+        let page: LinksPage = serde_json::from_value(answer.unwrap()).unwrap();
+        let links = page.items[0].links.iter();
+        links.map(|link| link.same_as.len()).sum::<usize>()
+    };
+    assert_eq!(older(renamed(7, 0, 16)), 7 * 16);
+    assert_eq!(older(renamed(2, 30, 3)), 4 * 30 + 3 * 2);
+    let refused = renamed(8, 0, 16).unwrap_err();
+    assert_eq!(refused, "The entry in Classe 2a cannot be read");
+}
+
+#[test]
 fn a_full_call_with_the_most_meanings_stays_inside_the_budget() {
     let mut fixture = Fixture::load();
     let mut names = Vec::new();
@@ -478,12 +679,12 @@ fn a_full_call_with_the_most_meanings_stays_inside_the_budget() {
             .values
             .insert(format!("entry/{id}"), entry.to_string().into_bytes());
         let was = |at: usize| {
-            (0..16)
+            (0..4)
                 .map(|old| format!("old-{at}-{old}"))
                 .collect::<Vec<_>>()
         };
         let meanings: Vec<_> = (0..24)
-            .map(|at| json!({"name": format!("m{at}"), "texts": [{"text": "mot"}], "source": "w", "was": was(at)}))
+            .map(|at| json!({"name": format!("m{at}"), "texts": [{"text": "mot"}], "source": "enwikt", "was": was(at)}))
             .collect();
         let item = json!({"meanings": meanings});
         fixture
@@ -593,7 +794,7 @@ fn an_expression_without_a_meaning_shows_the_one_its_verb_has_with_sich() {
         fact(&idiom, "Made of").unwrap(),
         ["sich + ein + Bein + freuen"]
     );
-    assert!(fact(&idiom, "Sens").is_none());
+    assert_eq!(fact(&idiom, "Sens").unwrap(), ["Absent des dictionnaires"]);
 }
 
 #[test]
@@ -675,4 +876,88 @@ fn a_separable_verb_without_a_meaning_shows_its_two_parts() {
     assert!(verb.senses.is_empty());
     assert_eq!(fact(&verb, "Made of").unwrap(), ["mit + gehen"]);
     assert_eq!(fact(&verb, "Sens").unwrap(), ["Absent des dictionnaires"]);
+}
+
+#[test]
+fn a_date_says_its_number_and_belongs_to_no_verb() {
+    let zum = r#"{"lemma":"zum","class":"contraction","contracts":[
+        [{"id":"zu/preposition","text":"zu","codes":"-"},{"id":"der/article","text":"dem","codes":"m-ds"}],
+        [{"id":"zu/preposition","text":"zu","codes":"-"},{"id":"ein/article","text":"einem","codes":"m-ds"}]]}"#;
+    let anmelden = r#"[{"name":"zu etwas kommen","words":[{"id":"zu/preposition","lemma":"zu","text":"zu"},
+        {"gap":"thing","text":"etwas"},{"id":"warten/verb","lemma":"warten","text":"warten"}]}]"#;
+    let words = [
+        ("entry/zum/contraction", zum),
+        ("expression/warten", anmelden),
+        ("form/bis", "bis/preposition\tbis\t-\t900"),
+        ("form/juni", "Juni/noun/der\tJuni\tns ds as\t90"),
+        ("entry/Juni/noun/der", r#"{"lemma":"Juni","class":"noun"}"#),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    let expression = |text: &str| {
+        let found = read_with(&fixture, text);
+        let mut all = found.iter().flat_map(names);
+        all.any(|name| name == "de:expression/zu etwas kommen")
+    };
+    assert!(expression("Wir warten zum Fest."));
+    assert!(!expression("Wir warten bis zum Fest."));
+
+    let text = "Wir warten bis zum 15. Juni.";
+    assert!(!expression(text));
+    let found = read_with(&fixture, text);
+    let told = |piece: &str| {
+        let word = &at(&found, &[place(text, piece, 0)])[0].items[0];
+        met(&fixture, word.item.as_str(), &word.hints[0])
+    };
+    let juni = told("Juni");
+    assert_eq!(fact(&juni, "In this sentence").unwrap(), ["15. Juni"]);
+    let zum = told("zum");
+    assert_eq!(fact(&zum, "Made of").unwrap(), ["zu + dem"]);
+    assert!(fact(&zum, "In this sentence").is_none());
+    let alone = item(&fixture, "de:word/zum/contraction");
+    assert_eq!(fact(&alone, "Made of").unwrap().len(), 2);
+}
+
+#[test]
+fn a_small_word_shows_what_it_says_in_its_sentence() {
+    let entry = |class: &str| format!(r#"{{"lemma":"x","class":"{class}"}}"#);
+    let words = [
+        ("entry/zu/particle", entry("particle")),
+        ("entry/der/article", entry("article")),
+    ];
+    let words = words.each_ref().map(|(key, entry)| (*key, entry.as_str()));
+    let mut fixture = with_words(Fixture::with(FRENCH), &words);
+    for (name, texts) in [
+        ("zu/particle", json!([{"text": "trop"}])),
+        (
+            "der/article",
+            json!([{"text": "le"}, {"text": "la"}, {"text": "les", "gender": "pl"}]),
+        ),
+    ] {
+        let value = json!({"meanings": [{"name": "a", "texts": texts, "source": "w"}]});
+        let key = ["item/de:word/", name].concat();
+        fixture.first().insert(key, value.to_string().into_bytes());
+    }
+    let (zu, der) = ("de:word/zu/particle", "de:word/der/article");
+    assert_eq!(item(&fixture, zu).senses[0].definitions, ["trop"]);
+    let before_verb = met(&fixture, zu, "said/zu/particle/zu-infinitive");
+    assert!(before_verb.senses.is_empty());
+    assert!(fact(&before_verb, "Sens").is_none(), "nothing is missing");
+    let shown = |hint: &str| met(&fixture, der, hint).senses[0].definitions.clone();
+    assert_eq!(shown("seen/der/article/p-np"), ["les (pl)", "le", "la"]);
+    assert_eq!(shown("seen/der/article/f-ns"), ["le", "la", "les (pl)"]);
+}
+
+#[test]
+fn a_word_is_not_made_of_single_letters() {
+    let words = [
+        ("Eis/noun/das", ["E", "is"]),
+        ("ölig/adjective", ["öl", "ig"]),
+    ];
+    for (id, parts) in words {
+        let parts = parts.map(|text| json!({"text": text}));
+        let entry = json!({"lemma": id, "class": "noun", "parts": parts}).to_string();
+        let fixture = with_words(Fixture::load(), &[(&format!("entry/{id}"), &entry)]);
+        let made = item(&fixture, &format!("de:word/{id}"));
+        assert_eq!(fact(&made, "Made of").is_some(), id.starts_with('ö'));
+    }
 }

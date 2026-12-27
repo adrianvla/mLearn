@@ -106,6 +106,18 @@ class Packs(unittest.TestCase):
         self.assertEqual(built.french("paroles", set()), {"text": "paroles", "gender": "f"})
         self.assertEqual(built.french("poste de travail", set()), {"text": "poste de travail"})
 
+    def test_the_article_has_its_feminine_and_plural_from_the_pages_that_name_die(self):
+        rows = [{"word": word, "pos": "article", "lang_code": "fr", "tags": tags, "translations": [{"lang_code": "de", "word": "die"}]}
+                for word, tags in (("les", ["plural"]), ("la", ["feminine"]))]
+        built = self.build("fr", [entry("der/article", ["a"], [("1", "a", "fr", "le")]), entry("ein/article", ["a"], [("1", "a", "fr", "un")])], rows)
+        texts = [built.records[f"de:word/{item}"][0].record()["texts"] for item in ("der/article", "ein/article")]
+        self.assertEqual(texts, [[{"text": "le"}, {"text": "la"}, {"text": "les", "gender": "pl"}], [{"text": "un"}]])
+
+    def test_a_bracket_in_a_remark_is_no_note_of_the_word(self):
+        zu = glosses.gloss("Pour, devant un verbe à l’infinitif employé seul ; cet infinitif devient un substantif (dont le genre est neutre) en prenant une majuscule.", "fr", [])
+        self.assertEqual((zu.words, zu.notes), (["Pour"], []))
+        self.assertEqual(glosses.gloss("Serrure (d’une porte), exprime une fermeture.", "fr", []).notes, ["d’une porte"])
+
     def test_a_note_about_one_form_of_a_pronoun_is_left_out(self):
         page = {"word": "ich", "pos": "pron", "lang_code": "de", "senses": [{"glosses": ["Je (première personne du singulier au nominatif)."]}]}
         built = self.build("fr", [entry("ich/pronoun", ["a"], [("1", "a", "fr", "je")])], [page])
@@ -506,6 +518,19 @@ class Packs(unittest.TestCase):
         before = anchors()
         (self.folder / "en-anchors.tsv").write_text(f"de:word/betrachten/verb\t{token(discuss)}\tregard\tto discuss\n", encoding="utf-8")
         self.assertEqual((before, anchors()), ([None], [None]))
+
+    def test_a_usual_word_does_not_get_the_anchor_of_a_special_meaning_with_the_same_word(self):
+        animal, gym, chess = "ein Haustier, das Hauspferd", "ein Sportgerät im Turnsport", "eine Schachfigur, der Springer"
+        senses = [{"glosses": ["horse"], "source": "en"}]
+        special = [("2", gym, "en", "horse"), ("2", gym, "en", "vaulting horse")]
+        for beside, anchor in (([("1", animal, "en", "horse")], None), ([("3", chess, "en", "horse")], None), ([], token(gym))):
+            word = entry("Pferd/noun/das", [animal, gym, chess], [*beside, *special], senses=senses)
+            own = pack.Own(self.folder / "none", {})
+            own.old["de:word/Pferd/noun/das"] = {"=1f2e3d4c5b6a": (f">~{token(gym)}", "")}
+            with self.subTest(anchor), mock.patch.object(pack, "Own", return_value=own):
+                records = [m.record() for m in self.build("en", [word]).records["de:word/Pferd/noun/das"]]
+                self.assertEqual([(one.get("anchor"), one["was"]) for one in records], [(anchor, ["=1f2e3d4c5b6a"])])
+                self.assertEqual([text["text"] for text in records[0]["texts"]], ["horse", "vaulting horse"])
 
     def test_the_file_is_a_valid_pack_and_the_same_every_time(self):
         texts = self.folder / "fr-texts.json"

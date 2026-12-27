@@ -162,6 +162,10 @@ def gloss(text: str, language: str, tags: list[str], lemma: str = "") -> Gloss |
     # "seulement, exprime une référence exclusive": the word stays, the remark goes.
     named = [word for word in takewhile(lambda word: not EXPLAINS[language].match(word), words) if len(word.split()) <= WORDS[language]]
     explains = not named or named[0] != words[0] or bool(EXPLAINS[language].match(head))
+    if not explains and len(named) < len(words):
+        # "Pour, devant un verbe ; il devient un substantif (dont le genre est neutre)": a bracket behind the last word is about the remark.
+        remark = text.find(words[len(named)])
+        notes = [note for note in notes if remark < 0 or text.find(note) < remark]
     words = [head] if explains else named
     words = [word for word in dict.fromkeys(words) if len(word) <= MAX_TEXT and is_whole(word)]
     if not words:
@@ -224,6 +228,8 @@ class Pages:
     def foreign(self, row: dict, cls: str) -> None:
         word, tags = row["word"], row.get("tags", [])
         self.written.add(word)
+        if cls == "article" and "plural" in tags:
+            self.plural.add(word)
         if cls == "noun":
             gender = [short for tag, short in (("masculine", "m"), ("feminine", "f")) if tag in tags]
             self.gender.setdefault(word, set()).update(gender)
