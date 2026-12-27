@@ -73,6 +73,8 @@ jobs:
         shell: bash
         env:
           GDK_SCALE: '2'
+          # The acceptance before it leaves double text size in its profile, too big for the cells of the page.
+          XDG_DATA_HOME: ${{ github.workspace }}/.mlearn/shapes-data
         run: |
           set -o pipefail
           mkdir -p test-results/letter-shapes
