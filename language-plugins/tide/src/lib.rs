@@ -63,6 +63,7 @@ fn describe() -> Result<Description, String> {
         language: "x-tide".into(),
         label: "Tide".into(),
         attribution: "Invented for tests".into(),
+        writing: None,
         channels: vec![channel(HANDS, "Hands"), channel(PICTURE, "Picture")],
         kinds: vec![LinkKind {
             id: "means".into(),

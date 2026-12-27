@@ -1,7 +1,7 @@
 //! Every worked example of the knowledge plan, and the rules that decide between events.
 use mlearn_core::history::{
     Dot, Event, EventId, Got, Judge, KnowledgeState, Lineage, LinkEnd, MAX_EVENT_BYTES, Outcome,
-    Record, Refused, Said, Share, Standing, Statement, Told, Way, meetings, statements,
+    Record, Refused, Said, Share, Standing, Statement, Told, Way, WritingTag, meetings, statements,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -521,4 +521,16 @@ fn an_event_that_could_not_be_read_again_is_not_written() {
     };
     answer.parts[0].raw = Some(json!({"quality": null}));
     assert_eq!(event.to_text(), Err(Refused::Null));
+}
+
+#[test]
+fn a_writing_is_a_well_formed_tag_with_one_spelling() {
+    for good in ["ja", "zh-Hans", "zh-Hant-HK", "sr-Cyrl", "es-419", "de-1996", "x-tide", "zh-Latn-x-old"] {
+        assert_eq!(WritingTag::parse(good).unwrap().as_str(), good);
+    }
+    let long = format!("zh-{}", ["abcdefgh"; 4].join("-"));
+    for bad in ["", "-", "j", "x", "JA", "zh-hans", "zh-HANS", "zh_Hans", "zh-Hans-", "zh--Hans", "zh-x",
+        "es-abcdefghi", "日本", "ja>x", " ja", long.as_str()] {
+        assert!(WritingTag::parse(bad).is_err(), "{bad}");
+    }
 }

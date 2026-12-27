@@ -1,7 +1,7 @@
 //! The seven kinds of event. The list is closed: a new kind or meaning gets a new number.
 //!
 //! A missing optional field was not recorded; an empty list means there was none.
-use super::{Dot, End, EventId, Link, LinkEnd, Need, Place};
+use super::{Dot, End, EventId, Link, LinkEnd, Need, Place, WritingTag};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
@@ -90,6 +90,10 @@ record!(
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional, type = "[number, number]"))]
         span: Option<Span>,
+        /// In which letter shapes. Missing: nobody claims any, as for a sound or a page image.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        writing: Option<WritingTag>,
     }
 );
 impl Eq for Shown {}
@@ -325,6 +329,9 @@ record!(
         at: String,
         from: Source,
         rel: Releases,
+        /// In which letter shapes its text was drawn. Missing: nobody claims any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        writing: Option<WritingTag>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         runs: Vec<Run>,
         occ: Vec<Occurrence>,

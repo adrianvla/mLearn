@@ -7,7 +7,7 @@ use crate::{
 use mlearn_core::history::{
     Aid, Answer, Change, Correction, Edit, Event, EventId, Got, How, ItemQuestion, Judge, LinkEnd,
     LinkUse, Met, Need, Origin, Part, Pick, Releases, Response, SOLUTION, Said, Say, Share, Shown,
-    Source, Way, WaySource,
+    Source, Way, WaySource, WritingTag,
 };
 use mlearn_core::*;
 use rusqlite::Connection;
@@ -83,6 +83,7 @@ fn text(value: &str) -> Shown {
         ch: "text".into(),
         v: value.into(),
         span: None,
+        writing: None,
     }
 }
 
@@ -240,11 +241,22 @@ fn aid(
         .collect()
 }
 
+/// A writing counts as shown only if this device had the letter shapes for it.
+fn in_shapes(writing: Option<WritingTag>, drawn: &[WritingTag]) -> Option<WritingTag> {
+    writing.filter(|writing| drawn.contains(writing))
+}
+
 /// What the learner typed or chose, with every option that was there.
-fn given(encounter: &ReviewEncounter) -> Option<Response> {
+fn given(encounter: &ReviewEncounter, drawn: &[WritingTag]) -> Option<Response> {
     let capture = encounter.capture.as_ref()?;
     let task = encounter.task.as_ref()?;
-    capture.response.given(&task.response_spec)
+    let mut given = capture.response.given(&task.response_spec)?;
+    if let Response::Chose { options, .. } = &mut given {
+        for option in options {
+            option.shown.writing = in_shapes(option.shown.writing.take(), drawn);
+        }
+    }
+    Some(given)
 }
 
 impl Writing<'_> {
@@ -287,9 +299,14 @@ impl Writing<'_> {
         session: &ReviewSession,
         encounter: &ReviewEncounterId,
         admission: ReviewAdmission,
+        drawn: &[WritingTag],
     ) -> Result<(), StorageError> {
         let answer = new_answer_id(self.db, &session.id, encounter)?;
         let rel = releases(&admission);
+        // A solution in several writings has no one of its own.
+        let mut all = admission.probe.answer_writing.iter().map(|part| &part.writing);
+        let writing = all.next().filter(|first| all.all(|other| other == *first));
+        let writing = in_shapes(writing.cloned(), drawn);
         let shown = match admission.task {
             Some(task) => task.answer_supplied,
             None => {
@@ -307,6 +324,7 @@ impl Writing<'_> {
                     revision: admission.package_revision,
                 },
                 rel,
+                writing,
                 runs: Vec::new(),
                 occ: Vec::new(),
                 aid: vec![Aid {
@@ -349,7 +367,10 @@ impl Writing<'_> {
                 ch: "sound".into(),
                 ..text(&media.0)
             },
-            None => text(&encounter.cue),
+            None => Shown {
+                writing: in_shapes(encounter.cue_writing.clone(), &response.drawn),
+                ..text(&encounter.cue)
+            },
         };
         let item = admission
             .subject
@@ -377,7 +398,7 @@ impl Writing<'_> {
                 session: Some(session.id.0.clone()),
                 cue: vec![cue],
                 aid: Some(help),
-                resp: given(encounter),
+                resp: given(encounter, &response.drawn),
                 ms: response.ms.clone(),
                 away: None,
                 parts,

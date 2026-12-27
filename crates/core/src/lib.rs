@@ -182,6 +182,10 @@ pub struct PluginSummary {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// The writing its name quotes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub writing: Option<history::WritingTag>,
     pub version: String,
     pub capabilities: Vec<String>,
 }

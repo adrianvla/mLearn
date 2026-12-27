@@ -74,6 +74,7 @@ impl Person {
             ch: "prompt".to_owned(),
             v: format!("{} {}", probe.task, probe.about),
             span: None,
+            writing: None,
         });
         let answer = Answer {
             origin,

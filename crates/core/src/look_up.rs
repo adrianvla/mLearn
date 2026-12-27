@@ -1,7 +1,7 @@
 //! A looked-up item with what the learner's history says about it, and what they say about it.
 use crate::{
     Candidate,
-    history::{Act, Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span},
+    history::{Act, Aid, Dot, Got, Judge, KnowledgeState, LinkEnd, Shown, Source, Span, WritingTag},
     package::Item,
 };
 use serde::{Deserialize, Serialize};
@@ -93,6 +93,11 @@ record!(
         /// The environment, such as reader or watch.
         at: String,
         source: Source,
+        /// The letter shapes its text was really drawn in. Missing: this device claims none, as for
+        /// the print of a page image.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        writing: Option<WritingTag>,
         /// In milliseconds since 1970.
         #[cfg_attr(feature = "typescript", ts(type = "number"))]
         began: i64,

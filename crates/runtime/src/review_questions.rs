@@ -1,7 +1,7 @@
 //! The questions of a language package, as Review asks them.
 use super::*;
 use mlearn_core::{
-    ChoiceRequest, ResponseSpec, ReviewDirection, ReviewTarget, TaskContract,
+    ChoiceRequest, ResponseSpec, ReviewDirection, ReviewTarget, TaskContract, Written,
     history::{Dot, Event, LinkEnd, Need, Share, Shown},
     package::{AskRequest, Options, OwnContent, Question},
 };
@@ -48,6 +48,22 @@ fn asked(
         .collect();
     let plays = recording.is_some_and(|id| question.cue.iter().any(|shown| shown.v == id));
     let cue = text(&question.cue);
+    let cue_writing = question.cue.first().and_then(|shown| shown.writing.clone());
+    let mut answer_writing = Vec::new();
+    let mut from = 0;
+    for shown in &question.answer {
+        let to = from + shown.v.len();
+        if let Some(writing) = shown.writing.clone() {
+            let place = |at: usize| u32::try_from(at).map_err(|_| unsupported("Too long an answer"));
+            answer_writing.push(Written {
+                from: place(from)?,
+                to: place(to)?,
+                writing,
+            });
+        }
+        // The line break that `text` puts between two.
+        from = to + 1;
+    }
     let targets = question.parts.into_iter().map(|part| {
         let Need::Link(tested) = part.need else {
             return Err(Failure::Operation(
@@ -76,7 +92,9 @@ fn asked(
             () => ReviewDirection::Focused,
         },
         cue: if plays { "Listen".into() } else { cue },
+        cue_writing: cue_writing.filter(|_| !plays),
         answer: text(&question.answer),
+        answer_writing,
         targets: targets.collect::<Result<_, _>>()?,
         supplied: given_away(question.gives),
         required_media: recording

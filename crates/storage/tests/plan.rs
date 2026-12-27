@@ -207,6 +207,8 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                     }],
                     supplied: vec![],
                     required_media: None,
+                    cue_writing: None,
+                    answer_writing: Vec::new(),
                 },
                 task: Some(TaskContract {
                     response_spec: if checked {
@@ -215,6 +217,7 @@ fn admissions(sections: &[AssessmentDraw]) -> Vec<ReviewAdmission> {
                                 .map(|n| ChoiceOption {
                                     id: n.to_string(),
                                     label: format!("word {n}"),
+                                    writing: None,
                                 })
                                 .collect(),
                         }
@@ -277,6 +280,7 @@ fn answer(
         ReviewCommand::Reveal {
             mutation: mutation(session, &format!("reveal-{tag}")),
             encounter_id,
+            drawn: Vec::new(),
         },
         now,
     );
@@ -631,6 +635,7 @@ fn checked_choice_draws_alternatives_from_the_section_list_and_scores_the_valida
             ReviewCommand::Reveal {
                 mutation: mutation(&session, &format!("reveal-{index}")),
                 encounter_id: encounter.id,
+                drawn: Vec::new(),
             },
             110,
         );

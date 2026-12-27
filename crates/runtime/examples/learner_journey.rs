@@ -156,6 +156,7 @@ fn answer(
         let reveal = ReviewCommand::Reveal {
             mutation: mutation(&current, &format!("{device}-show-{t}")),
             encounter_id: current.encounter.as_ref().unwrap().id.clone(),
+            drawn: Vec::new(),
         };
         current = store.review_apply(&reveal, t + 10).unwrap().session;
         // Each card is hard now and then.
@@ -226,6 +227,7 @@ fn checked(store: &mut ProfileStore, device: &str, card: &ReviewAdmission, at: i
     let reveal = ReviewCommand::Reveal {
         mutation: mutation(&session, &format!("{device}-reveal-{at}")),
         encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+        drawn: Vec::new(),
     };
     let session = store.review_apply(&reveal, at + 10).unwrap().session;
     let mut graded = response(&session, Some(AttemptQuality::Fluent));

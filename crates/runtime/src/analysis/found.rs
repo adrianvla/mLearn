@@ -78,6 +78,7 @@ impl LanguageWork {
                 ch: channel.id.clone(),
                 v: text.into(),
                 span: None,
+                writing: None,
             }],
         };
         let page = self.read(&language, &request)?;

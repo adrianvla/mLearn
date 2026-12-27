@@ -250,6 +250,7 @@ impl Runtime {
             encounter_id: encounter.id,
             link,
             cue: encounter.cue,
+            writing: encounter.cue_writing,
             guesses: Vec::new(),
         }))
     }

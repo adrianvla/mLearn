@@ -125,6 +125,8 @@ pub fn admission_for(store: &mut ProfileStore, command: &str, target: &str) -> R
             ],
             supplied: vec![],
             required_media: None,
+            cue_writing: None,
+            answer_writing: Vec::new(),
         },
     }
 }
@@ -213,6 +215,7 @@ pub fn reveal(store: &mut ProfileStore, session: &ReviewSession, id: &str) -> Re
             &ReviewCommand::Reveal {
                 mutation: mutation(session, id),
                 encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+                drawn: Vec::new(),
             },
             101,
         )
@@ -238,6 +241,7 @@ pub fn response(session: &ReviewSession, quality: Option<AttemptQuality>) -> Rev
                 easy: false,
             })
             .collect(),
+        drawn: Vec::new(),
     }
 }
 
@@ -275,6 +279,7 @@ pub fn meant(package: &str, link: &history::LinkEnd) -> history::Event {
             ch: "text".into(),
             v: end.into(),
             span: None,
+            writing: None,
         };
         let meaning = history::EndMeaning {
             dot: history::Dot::parse(&format!("{name}/{end}")).unwrap(),

@@ -152,6 +152,8 @@ pub fn admissions(item: &TargetPracticeItem) -> Vec<ReviewAdmission> {
                     }],
                     supplied: vec![],
                     required_media: None,
+                    cue_writing: None,
+                    answer_writing: Vec::new(),
                 },
                 task: Some(TaskContract {
                     response_spec: ResponseSpec::SelfReport,

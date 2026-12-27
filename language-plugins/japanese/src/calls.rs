@@ -43,6 +43,7 @@ pub(super) fn describe() -> Result<Description, String> {
             characters::ATTRIBUTION,
             characters::COMPONENT_ATTRIBUTION
         ),
+        writing: Some(shared::writing(links::WRITING)?),
         channels: links::channels(),
         kinds: links::kinds()?,
         abilities: links::abilities()?.to_vec(),

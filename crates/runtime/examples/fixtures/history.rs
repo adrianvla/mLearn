@@ -31,6 +31,7 @@ pub fn seed(profile: &std::path::Path) -> Result<(), mlearn_storage::StorageErro
                 &ReviewCommand::Reveal {
                     mutation: mutation(&initial, &format!("show-{month}")),
                     encounter_id,
+                    drawn: Vec::new(),
                 },
                 at + 1,
             )?

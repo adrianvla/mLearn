@@ -13,7 +13,7 @@ use mlearn_core::{
     CollectionLevelMembership, Meaning,
 };
 use mlearn_language_sdk::{
-    links::{self as shared, end, shown, SOUND, TEXT},
+    links::{self as shared, end, shown, written, SOUND, TEXT},
     serde_json::Value,
 };
 use sha2::{Digest, Sha256};
@@ -24,6 +24,8 @@ use std::{
 
 /// The start of every name this package gives.
 const NAME: &str = "ja";
+/// The writing of everything in Japanese. The meanings of the dictionary are not.
+pub(super) const WRITING: &str = "ja";
 /// An entry with this many links names no further meanings, unless `seen` does.
 pub(super) const ENOUGH_LINKS: usize = 96;
 /// The display groups an entry may have before the rest share one.
@@ -131,7 +133,7 @@ pub(super) fn own(own: &OwnContent) -> Result<(Vec<ItemLink>, Vec<LinkEnd>), Str
         ("reading", ["form", "sound"]),
         ("heard", ["sound", "sense"]),
     ];
-    let links = shared::own_links(NAME, own, &kinds)?;
+    let links = shared::own_links(NAME, Some(WRITING), own, &kinds)?;
     let main = shared::main_links(&links, &abilities()?);
     Ok((links, main.into_iter().map(|(_, link)| link).collect()))
 }
@@ -271,13 +273,16 @@ fn meaning_link(
         (Some((dot, form)), None) => link(
             &["written", owner, &form, id],
             "written",
-            [("form", dot, shown(TEXT, &form)), ("sense", sense, text)],
+            [("form", dot, written(WRITING, TEXT, &form)), ("sense", sense, text)],
             group,
         ),
         (None, Some((dot, sound))) => link(
             &["heard", owner, &sound, id],
             "heard",
-            [("sound", dot, shown(SOUND, &sound)), ("sense", sense, text)],
+            [
+                ("sound", dot, written(WRITING, SOUND, &sound)),
+                ("sense", sense, text),
+            ],
             group,
         ),
         _ => Err("A meaning belongs to one form or one sound".into()),
@@ -301,7 +306,7 @@ pub(super) fn show_form(links: &mut [ItemLink], text: &str) -> Result<(), String
         .filter(|link| !link.ends.contains_key(&sound))
     {
         if let Some(end) = link.ends.get_mut(&form) {
-            end.shown = shared::shown(TEXT, text);
+            end.shown = written(WRITING, TEXT, text);
         }
     }
     Ok(())
@@ -380,8 +385,8 @@ fn word_links(
                     &["reading", form, sound],
                     "reading",
                     [
-                        ("form", form_dot.clone(), shown(TEXT, form)),
-                        ("sound", sound_dot.clone(), shown(SOUND, sound)),
+                        ("form", form_dot.clone(), written(WRITING, TEXT, form)),
+                        ("sound", sound_dot.clone(), written(WRITING, SOUND, sound)),
                     ],
                     None,
                 )?);
@@ -409,11 +414,11 @@ fn word_links(
                 &["melody", owner, sound, &number],
                 "melody",
                 [
-                    ("sound", sound_dot.clone(), shown(SOUND, sound)),
+                    ("sound", sound_dot.clone(), written(WRITING, SOUND, sound)),
                     (
                         "tune",
                         dot(&["tune", sound, &number])?,
-                        shown(TEXT, &presentation::marked(sound, drop)),
+                        written(WRITING, TEXT, &presentation::marked(sound, drop)),
                     ),
                 ],
                 None,
@@ -509,7 +514,7 @@ fn item(
         more = true;
     }
     listed.unasked = shared::unasked(&all, &main, &super::ask::UNASKED, &super::ask::visible);
-    let mut title = shown(TEXT, &page.headword);
+    let mut title = written(WRITING, TEXT, &page.headword);
     let heard = all.iter().find_map(|link| link.ends.get(&sound));
     let heard = heard.and_then(|end| end.shown.first()).cloned();
     let heard = heard.filter(|sound| sound.v != title[0].v);
@@ -680,8 +685,8 @@ fn links_of_character(facts: CharacterFacts) -> Result<Links, String> {
             &["reading", &owner, sound],
             "reading",
             [
-                ("form", form.clone(), shown(TEXT, &facts.literal)),
-                ("sound", sound_dot(sound)?, shown(SOUND, sound)),
+                ("form", form.clone(), written(WRITING, TEXT, &facts.literal)),
+                ("sound", sound_dot(sound)?, written(WRITING, SOUND, sound)),
             ],
             None,
         )?);

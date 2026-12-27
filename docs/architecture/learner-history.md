@@ -47,6 +47,12 @@ or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
 - **A meeting** lists what was there with its places. Several places are scattered, a
   place with no length is invisible, and entries can be built from other entries.
 - **Places** in text count UTF-8 bytes, places in time milliseconds.
+- **Letter shapes.** The same character can have another shape in another language. A package names
+  the writing of its texts as a language tag, and `writing` keeps it: on everything shown (`cue`, the
+  options of an answer, what a link meant) and on a meeting. It says what the device really drew.
+  Missing means that nobody claims a shape: a sound, the learner's own meaning, the print of a page
+  image, a package that names no writing, or a device without a font for it. Nothing reads it yet,
+  and it never makes something known: a link of another language is another link.
 - **One check** (`Event::parse`) covers every way in: made here, imported or received. An
   event is at most 1 MiB. What fails is kept and passed on, but not read.
 - **The text of an event is stored as it was first written** and is never written again.

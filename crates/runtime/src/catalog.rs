@@ -30,6 +30,10 @@ pub struct Manifest {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// The writing its name quotes. A list shows the name before the package was ever started. What
+    /// the package describes must agree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writing: Option<mlearn_core::history::WritingTag>,
     pub version: String,
     pub abi_version: u32,
     pub capabilities: Vec<String>,

@@ -2,7 +2,9 @@
 //! are; this shows one end, asks for the other, and works out what that gives away.
 use mlearn_core::{
     choice_mix,
-    history::{Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Share, Shown},
+    history::{
+        Dot, End, EndMeaning, Got, Link, LinkEnd, LinkUse, Need, Response, Share, Shown, WritingTag,
+    },
     package::{
         Ability, AskPage, AskRequest, AskedPart, CheckRequest, CheckResult, CheckedPart, ItemLink,
         Options, OwnContent, Question,
@@ -53,7 +55,24 @@ pub fn shown(channel: &str, value: &str) -> Vec<Shown> {
         ch: channel.into(),
         v: value.into(),
         span: None,
+        writing: None,
     }]
+}
+
+/// The writing of a package's own texts, for its description.
+pub fn writing(tag: &str) -> Result<WritingTag, String> {
+    WritingTag::parse(tag).map_err(|error| error.to_string())
+}
+
+/// The same for a text in the language itself. A tag that is not well formed is refused with the
+/// description, before anything is shown.
+#[must_use]
+pub fn written(tag: &str, channel: &str, value: &str) -> Vec<Shown> {
+    let mut all = shown(channel, value);
+    for shown in &mut all {
+        shown.writing = WritingTag::parse(tag).ok();
+    }
+    all
 }
 
 pub fn link(
@@ -93,9 +112,11 @@ pub fn main_links(links: &[ItemLink], abilities: &[Ability]) -> Vec<(String, Lin
 
 /// The learner's own card. Its links are named by the card and not by its text, so an edited
 /// card keeps its history. `kinds` names each kind with its two ends out of `form`, `sound` and
-/// `sense`.
+/// `sense`. `tag` is the writing of the form and the sound; the learner may write a meaning in
+/// any language.
 pub fn own_links(
     package: &str,
+    tag: Option<&str>,
     own: &OwnContent,
     kinds: &[(&str, [&str; 2])],
 ) -> Result<Vec<ItemLink>, String> {
@@ -119,8 +140,9 @@ pub fn own_links(
         }
         let [first, second] = [0, 1].map(|at| {
             let (channel, text) = texts[at];
-            dot(package, &["own", &own.id, ends[at]])
-                .map(|dot| (ends[at], dot, shown(channel, text)))
+            let tag = tag.filter(|_| matches!(ends[at], "form" | "sound"));
+            let text = tag.map_or_else(|| shown(channel, text), |tag| written(tag, channel, text));
+            dot(package, &["own", &own.id, ends[at]]).map(|dot| (ends[at], dot, text))
         });
         links.push(link(
             package,
@@ -141,6 +163,7 @@ pub fn without_text(links: &[ItemLink], card: &str) -> Vec<ItemLink> {
     let ends = links.iter_mut().flat_map(|link| link.ends.values_mut());
     for shown in ends.flat_map(|end| &mut end.shown) {
         shown.v = card.into();
+        shown.writing = None;
     }
     links
 }
@@ -382,22 +405,26 @@ fn choices(
     {
         return Err("Options need one to seven other items".into());
     }
+    let writing = |shown: &[Shown]| shown.first().and_then(|shown| shown.writing.clone());
     let mut labels = Vec::with_capacity(options.others.len() + 1);
     for item in &options.others {
         let links = other(item)?;
         let same = links.iter().find(|link| link.kind == part.kind);
         let end = same.and_then(|link| link.ends.get(&part.link.end));
-        labels.push(text(&end.ok_or("An option has no such link")?.shown));
+        let shown = &end.ok_or("An option has no such link")?.shown;
+        labels.push((text(shown), writing(shown)));
     }
-    labels.insert(right_place(options, &part.link), text(&part.answer.shown));
-    if labels.iter().collect::<BTreeSet<_>>().len() != labels.len() {
+    let right = &part.answer.shown;
+    labels.insert(right_place(options, &part.link), (text(right), writing(right)));
+    if labels.iter().map(|(label, _)| label).collect::<BTreeSet<_>>().len() != labels.len() {
         return Err("Two options look the same".into());
     }
     let numbered = labels.into_iter().enumerate();
     Ok(numbered
-        .map(|(at, label)| ChoiceOption {
+        .map(|(at, (label, writing))| ChoiceOption {
             id: (at + 1).to_string(),
             label,
+            writing,
         })
         .collect())
 }

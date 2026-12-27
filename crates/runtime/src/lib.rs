@@ -118,6 +118,7 @@ fn summary(manifest: &Manifest) -> PluginSummary {
     PluginSummary {
         id: manifest.id.clone(),
         display_name: manifest.display_name.clone(),
+        writing: manifest.writing.clone(),
         version: manifest.version.clone(),
         capabilities: manifest.capabilities.clone(),
     }

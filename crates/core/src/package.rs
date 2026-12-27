@@ -13,6 +13,7 @@
 use crate::{
     history::{
         Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
+        WritingTag,
     },
     CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
     ResponseSpec, TextColoring,
@@ -106,6 +107,11 @@ record!(
     language: String,
     label: String,
     attribution: String,
+    /// The writing of its texts, so that they are drawn in the right letter shapes. Missing: it
+    /// claims none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    writing: Option<WritingTag>,
     channels: Vec<Channel>,
     kinds: Vec<LinkKind>,
     /// The first one colours content.
@@ -567,6 +573,9 @@ impl AskPage {
 impl Question {
     fn check(&self, language: &Description) -> Result<(), Refused> {
         rule(!self.cue.is_empty(), "a question shows or plays something")?;
+        let mut cue = self.cue.iter().map(|shown| &shown.writing);
+        let first = cue.next();
+        rule(cue.all(|writing| Some(writing) == first), "a question is in one writing")?;
         rule(!self.parts.is_empty(), "a question asks something")?;
         rule(
             distinct(self.parts.iter().map(|part| &part.id)),

@@ -7,6 +7,7 @@ fn description() -> Description {
         language: "ja".into(),
         label: "Japanese".into(),
         attribution: ATTRIBUTION.into(),
+        writing: Some(shared::writing(WRITING).unwrap()),
         channels: channels(),
         kinds: kinds().unwrap(),
         abilities: abilities().unwrap().to_vec(),

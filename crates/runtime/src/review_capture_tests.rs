@@ -194,6 +194,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
             &ReviewCommand::Reveal {
                 mutation: mutation(&resumed, "reveal"),
                 encounter_id: resumed.encounter.as_ref().unwrap().id.clone(),
+                drawn: Vec::new(),
             },
         );
         let current = shown.encounter.as_ref().unwrap();
@@ -207,6 +208,7 @@ fn real_bundled_lexical_tasks_keep_requested_keys_without_materials() {
                 easy: false,
             }],
             capture_id: None,
+            drawn: Vec::new(),
         };
         let completed = execute(
             &mut runtime,
@@ -343,6 +345,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                 "type":"review","command":ReviewCommand::Reveal {
                     mutation: mutation(&commit.session, "canonical-reveal"),
                     encounter_id: commit.session.encounter.as_ref().unwrap().id.clone(),
+                    drawn: Vec::new(),
                 }
             })
             .to_string(),
@@ -382,6 +385,7 @@ fn canonical_grammar_executes_captured_validation_without_authored_identity() {
                             target_id: current.targets[0].id.clone(), quality: None,
                             method: ResponseMethod::Remembered, easy: false,
                         }],
+                        drawn: Vec::new(),
                     },
                 }
             })
@@ -685,6 +689,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
         &ReviewCommand::Reveal {
             mutation: mutation(&captured, "reveal"),
             encounter_id: captured.encounter.as_ref().unwrap().id.clone(),
+            drawn: Vec::new(),
         },
     );
     let encounter = revealed.encounter.as_ref().unwrap();
@@ -711,6 +716,7 @@ fn actual_package_capture_restarts_reveals_and_submits_exactly_once() {
                 method: ResponseMethod::Remembered,
                 easy: false,
             }],
+            drawn: Vec::new(),
         },
     };
     let link = encounter.targets[0].link.clone();
@@ -813,6 +819,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
             &ReviewCommand::Reveal {
                 mutation: mutation(&session, &format!("reveal-{suffix}")),
                 encounter_id: encounter_id.clone(),
+                drawn: Vec::new(),
             },
         );
         let saved = session.encounter.as_ref().unwrap().capture.as_ref();
@@ -830,6 +837,7 @@ fn actual_contrast_and_recall_keep_validation_and_disclosure_distinct() {
                 method: ResponseMethod::Remembered,
                 easy: false,
             }],
+            drawn: Vec::new(),
         };
         session = execute(
             &mut runtime,

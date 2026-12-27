@@ -81,6 +81,7 @@ impl Story<'_> {
                 revision: "1".to_owned(),
             },
             rel: releases(RELEASE),
+            writing: None,
             runs: vec![Run {
                 source: (0, end),
                 shown: (0, end as u32),

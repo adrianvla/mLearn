@@ -1,7 +1,7 @@
 //! Original mLearn instructional content, distributed under the repository LICENSE.
 //! Reference facts are attributed separately; no curriculum or level is asserted.
 use super::PACKAGE;
-use super::links;
+use super::links::{self, WRITING};
 use mlearn_core::{
     Capability, ChoiceOption, LinguisticLabel, Meaning, ResponseSpec,
     history::{Dot, Got, LinkEnd, LinkUse, Need, Response, Share},
@@ -10,7 +10,7 @@ use mlearn_core::{
         ItemLink, Listed, Question,
     },
 };
-use mlearn_language_sdk::links::{self as shared, TEXT, end, shown};
+use mlearn_language_sdk::links::{self as shared, TEXT, end, written};
 use std::collections::BTreeMap;
 
 pub(super) const TARGET: &str = "org.mlearn.english:grammar/past-simple-negative";
@@ -48,11 +48,11 @@ fn unit() -> Result<ItemLink, String> {
     let parts = ["grammar", "past-simple-negative"];
     let dot = |end: &str| shared::dot(links::NAME, &[parts[0], parts[1], end]);
     let ends = [
-        ("form", dot("form")?, shown(TEXT, FORMATION)),
+        ("form", dot("form")?, written(WRITING, TEXT, FORMATION)),
         (
             "sense",
             dot("sense")?,
-            shown(TEXT, "An ordinary past event did not happen"),
+            written(WRITING, TEXT, "An ordinary past event did not happen"),
         ),
     ];
     shared::link(links::NAME, &parts, "grammar", ends, None)
@@ -64,7 +64,7 @@ pub(super) fn item() -> Result<Item, String> {
     Ok(Item {
         item: Dot::parse(TARGET).map_err(|error| error.to_string())?,
         label: "grammar construction".into(),
-        shown: shown(TEXT, "Past simple negative"),
+        shown: written(WRITING, TEXT, "Past simple negative"),
         main: main.into_iter().collect(),
         links,
         more: false,
@@ -120,6 +120,7 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
     let option = |id: &str, label: &str| ChoiceOption {
         id: id.into(),
         label: label.into(),
+        writing: shared::writing(WRITING).ok(),
     };
     let questions = [
         (
@@ -158,8 +159,8 @@ pub(super) fn ask(request: &AskRequest) -> Result<AskPage, String> {
         questions: asked
             .map(|(name, link, label, cue, answer, response)| Question {
                 task: task(name),
-                cue: shown(TEXT, cue),
-                answer: shown(TEXT, answer),
+                cue: written(WRITING, TEXT, cue),
+                answer: written(WRITING, TEXT, answer),
                 parts: vec![AskedPart {
                     id: link.to_string(),
                     label: label.into(),

@@ -1,7 +1,7 @@
 //! Native-owned Review admission, exposure and retrospective self-report.
 use crate::{
     AuthoredMediaId, CollectionSelectionId, KnowledgeKey, MaterialId, SourceAnchor,
-    history::LinkEnd,
+    history::{LinkEnd, WritingTag},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -20,7 +20,8 @@ identity!(ReviewWorkId);
 identity!(ReviewCaptureId);
 
 macro_rules! record {
-    ($name:ident { $($(#[$attr:meta])* $field:ident : $ty:ty),* $(,)? }) => {
+    ($(#[$doc:meta])* $name:ident { $($(#[$attr:meta])* $field:ident : $ty:ty),* $(,)? }) => {
+        $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         #[serde(rename_all = "camelCase")]
         #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -63,12 +64,29 @@ record!(ReviewTarget {
     ability: Option<String>
 });
 
+record!(
+    /// A stretch of a text, in bytes, that is in a writing the package named.
+    Written {
+        from: u32,
+        to: u32,
+        writing: WritingTag,
+    }
+);
+
 record!(ReviewProbe {
     id: String,
     contract_version: u32,
     direction: ReviewDirection,
     cue: String,
+    /// The writing of the cue. Missing: nobody claims any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    cue_writing: Option<WritingTag>,
     answer: String,
+    /// The parts of the answer in a named writing. The rest, such as a meaning, claims none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Written>>"))]
+    answer_writing: Vec<Written>,
     targets: Vec<ReviewTarget>,
     supplied: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>
@@ -88,6 +106,10 @@ impl ReviewProbe {
             || self.targets.is_empty()
             || self.targets.len() > 32
             || self.supplied.len() > 512
+            || self
+                .answer_writing
+                .iter()
+                .any(|part| self.answer.get(part.from as usize..part.to as usize).is_none())
         {
             return false;
         }
@@ -372,7 +394,13 @@ record!(ReviewEncounter {
     probe_contract_version: u32,
     direction: ReviewDirection,
     cue: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    cue_writing: Option<WritingTag>,
     answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Written>>"))]
+    answer_writing: Vec<Written>,
     targets: Vec<ReviewTarget>,
     supplied: Vec<LinkEnd>,
     required_media: Option<AuthoredMediaId>,
@@ -451,6 +479,11 @@ record!(ReviewResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     ms: Option<crate::history::Timing>,
+    /// The writings this device drew in their own letter shapes. One it has no font for is not here,
+    /// and the history claims nothing about it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<WritingTag>>"))]
+    drawn: Vec<WritingTag>,
 });
 
 /// Command identity covers the complete operation and payload, not just its ID.
@@ -471,6 +504,10 @@ pub enum ReviewCommand {
         mutation: ReviewMutation,
         #[serde(rename = "encounterId")]
         encounter_id: ReviewEncounterId,
+        /// As in an answer, for what the solution shows.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<WritingTag>>"))]
+        drawn: Vec<WritingTag>,
     },
     Delivery {
         mutation: ReviewMutation,
@@ -543,6 +580,8 @@ mod tests {
             }],
             supplied: vec![link("written")],
             required_media: None,
+            cue_writing: None,
+            answer_writing: Vec::new(),
         }
     }
 

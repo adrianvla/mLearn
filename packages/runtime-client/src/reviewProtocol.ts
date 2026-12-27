@@ -1,4 +1,4 @@
-import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult } from '@mlearn/contracts';
+import type { AssessmentDraw, AssessmentQuery, AuthoredPracticePreview, CalibrationQuery, ChoiceOption, ChoiceRequest, MixUpGuess, MixUpQuestion, PracticeItem, Response, ResponseSpec, ReviewCapture, ReviewCommand, ReviewConditions, ReviewEncounter, ReviewGrade, ReviewMode, ReviewProbe, ReviewSession, ReviewSubject, ReviewTask, TargetPracticeItem, TaskResponse, CheckResult, Written } from '@mlearn/contracts';
 import { isGot } from './knowledgeProtocol';
 import { encodedBytes, isSourceAnchor } from './materialProtocol';
 import { isCollectionFilter } from './collectionProtocol';
@@ -52,8 +52,17 @@ function target(value: unknown): value is ReviewEncounter['targets'][number] {
     && nullable(value.mnemonic, item => typeof item === 'string' && encoder.encode(item).length <= 16384)
     && link(value.link) && nullable(value.ability, text);
 }
+/** The fields that are only there if a text has a named writing. */
+const present = (value: unknown, names: readonly string[]) => object(value) ? names.filter(name => Object.hasOwn(value, name)) : [];
+const writing = (value: unknown): value is string => text(value, 35);
+const written = (value: unknown) => list(value, 32, (part): part is Written => record(part, ['from', 'to', 'writing'])
+  && uint(part.from) && uint(part.to) && part.from <= part.to && writing(part.writing));
+const drawn = (value: unknown) => list(value, 8, writing);
 function authoredProbe(value: unknown): value is ReviewProbe {
-  return record(value, ['id', 'contractVersion', 'direction', 'cue', 'answer', 'targets', 'supplied', 'requiredMedia'])
+  return record(value, ['id', 'contractVersion', 'direction', 'cue', 'answer', 'targets', 'supplied', 'requiredMedia',
+    ...present(value, ['cueWriting', 'answerWriting'])])
+    && (value.cueWriting === undefined || writing(value.cueWriting))
+    && (value.answerWriting === undefined || written(value.answerWriting))
     && text(value.id, 256) && value.contractVersion === 1
     && member(value.direction, ['written', 'focused', 'audio']) && text(value.cue, 16384)
     && text(value.answer, 16384) && list(value.targets, 32, target) && value.targets.length > 0
@@ -113,7 +122,8 @@ function responseSpec(value: unknown): value is ResponseSpec {
       && positive(value.maxBytes) && value.maxBytes <= 2048;
     case 'choice_id': return record(value, ['kind', 'options'])
       && list(value.options, 8, (item): item is ChoiceOption =>
-        record(item, ['id', 'label']) && text(item.id, 256) && text(item.label, 2048))
+        record(item, ['id', 'label', ...present(item, ['writing'])]) && text(item.id, 256) && text(item.label, 2048)
+        && (item.writing === undefined || writing(item.writing)))
       && value.options.length >= 2
       && new Set(value.options.map(option => option.id)).size === value.options.length;
     default: return false;
@@ -194,7 +204,7 @@ function mode(value: unknown): value is ReviewMode {
 function encounter(value: unknown): value is ReviewEncounter {
   const fields = ['id', 'workId', 'packageId', 'packageVersion',
     'packageRevision', 'probeId', 'probeContractVersion', 'direction', 'cue', 'answer', 'targets',
-    'supplied', 'requiredMedia', 'source', 'conditions', 'correction'];
+    'supplied', 'requiredMedia', 'source', 'conditions', 'correction', ...present(value, ['cueWriting', 'answerWriting'])];
   if (object(value) && Object.hasOwn(value, 'task')) fields.push('task');
   if (object(value) && Object.hasOwn(value, 'capture')) fields.push('capture');
   if (object(value) && Object.hasOwn(value, 'kept')) fields.push('kept');
@@ -206,6 +216,8 @@ function encounter(value: unknown): value is ReviewEncounter {
     || !text(value.probeId, 256) || value.probeContractVersion !== 1
     || !member(value.direction, ['written', 'focused', 'audio']) || !text(value.cue, 16384)
     || !nullable(value.answer, item => text(item, 16384))
+    || value.cueWriting !== undefined && !writing(value.cueWriting)
+    || value.answerWriting !== undefined && (value.answer === null || !written(value.answerWriting))
     || !list(value.targets, 32, target) || !value.targets.length || !list(value.supplied, 512, link)
     || !nullable(value.requiredMedia, text) || !nullable(value.source, isSourceAnchor)
     || typeof value.correction !== 'boolean'
@@ -239,7 +251,8 @@ function encounter(value: unknown): value is ReviewEncounter {
     : value.requiredMedia === null && conditions.delivery === 'not_required';
 }
 function mixUp(value: unknown): value is MixUpQuestion {
-  return record(value, ['encounterId', 'link', 'cue', 'guesses']) && text(value.encounterId) && link(value.link)
+  return record(value, ['encounterId', 'link', 'cue', 'guesses', ...present(value, ['writing'])]) && text(value.encounterId)
+    && (value.writing === undefined || writing(value.writing)) && link(value.link)
     && text(value.cue, 32768)
     && list(value.guesses, 4, (guess): guess is MixUpGuess =>
       record(guess, ['link', 'shown']) && link(guess.link) && text(guess.shown, 16384))
@@ -333,10 +346,11 @@ function timing(value: unknown) {
 const millis = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 0 && Number(value) < 2 ** 32;
 function response(value: unknown) {
   const fields = ['encounterId', 'grades'];
-  if (object(value)) fields.push(...['captureId', 'ms'].filter(name => Object.hasOwn(value, name)));
+  if (object(value)) fields.push(...present(value, ['captureId', 'ms', 'drawn']));
   return record(value, fields) && text(value.encounterId)
     && (value.ms === undefined || timing(value.ms))
     && (value.captureId === undefined || text(value.captureId))
+    && (value.drawn === undefined || drawn(value.drawn))
     && list(value.grades, 32, isReviewGrade)
     && value.grades.length > 0 && new Set(value.grades.map(row => row.targetId)).size === value.grades.length;
 }
@@ -348,8 +362,8 @@ export function isReviewCommand(value: unknown): value is ReviewCommand {
       && text(value.start.sessionId) && mode(value.start.mode);
     case 'next': case 'undo': case 'pause': case 'resume': case 'stop':
       return record(value, ['kind', 'mutation']) && mutation(value.mutation);
-    case 'reveal': return record(value, ['kind', 'mutation', 'encounterId'])
-      && mutation(value.mutation) && text(value.encounterId);
+    case 'reveal': return record(value, ['kind', 'mutation', 'encounterId', ...present(value, ['drawn'])])
+      && (value.drawn === undefined || drawn(value.drawn)) && mutation(value.mutation) && text(value.encounterId);
     case 'delivery': return record(value, ['kind', 'mutation', 'encounterId', 'delivery'])
       && mutation(value.mutation) && text(value.encounterId) && delivery(value.delivery);
     case 'assistance': return record(value, ['kind', 'mutation', 'encounterId', 'assistance'])

@@ -246,3 +246,18 @@ fn only_the_list_may_name_a_main_link_without_explaining_it() {
         "a main link belongs to its item and its ability",
     );
 }
+
+#[test]
+fn a_question_is_asked_in_one_writing() {
+    let language: Description = parsed(language());
+    let asked = |cue: Value| {
+        let mut question = question();
+        question["cue"] = cue;
+        let page: AskPage = parsed(json!({"questions": [question], "leftOut": []}));
+        page.check(&language, &ask_everything())
+    };
+    let part = |v: &str, writing: &str| json!({"ch": "hands", "v": v, "writing": writing});
+    assert!(asked(json!([part("a", "zh-Hans"), part("b", "zh-Hans")])).is_ok());
+    let mixed = asked(json!([part("a", "zh-Hans"), part("b", "zh-Hant")]));
+    refused(mixed, "a question is in one writing");
+}

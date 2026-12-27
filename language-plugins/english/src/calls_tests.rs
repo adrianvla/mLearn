@@ -189,8 +189,8 @@ fn requested_word_ends_are_asked_separately_without_giving_away_the_answer() {
         let [q] = page.questions.as_slice() else {
             panic!("one direction")
         };
-        assert_eq!(q.cue, shared::shown(TEXT, cue));
-        assert_eq!(q.answer, shared::shown(TEXT, text));
+        assert_eq!(q.cue, shared::written("en", TEXT, cue));
+        assert_eq!(q.answer, shared::written("en", TEXT, text));
         assert_eq!(q.parts.len(), 1);
         assert_eq!(q.parts[0].id, answer);
         assert_eq!(q.gives[&LinkEnd::parse(given).unwrap()], Share::All);

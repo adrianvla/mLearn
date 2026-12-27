@@ -390,11 +390,25 @@ export type ReviewTarget = { id: string, label: string, mnemonic: string | null,
  */
 link: LinkEnd, ability: string | null, };
 
-export type ReviewProbe = { id: string, contractVersion: number, direction: ReviewDirection, cue: string, answer: string, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
+export type Written = { from: number, to: number, writing: WritingTag, };
+
+export type ReviewProbe = { id: string, contractVersion: number, direction: ReviewDirection, cue: string,
+/**
+ * The writing of the cue. Missing: nobody claims any.
+ */
+cueWriting?: WritingTag, answer: string,
+/**
+ * The parts of the answer in a named writing. The rest, such as a meaning, claims none.
+ */
+answerWriting?: Array<Written>, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, };
 
 export type AuthoredPracticePreview = { materialId: MaterialId, materialRevision: number, packageRevision: string, fingerprint: string, probes: Array<ReviewProbe>, };
 
-export type ChoiceOption = { id: string, label: string, };
+export type ChoiceOption = { id: string, label: string,
+/**
+ * The writing of the label. Missing: the package claims none.
+ */
+writing?: WritingTag, };
 
 export type ChoiceRequest = { seed: number, distractors: Array<string>, };
 
@@ -444,7 +458,7 @@ export type ReviewAssistance = "inspector" | "source" | "prior_disclosure" | "re
 
 export type ReviewConditions = { revealed: boolean, exposureCount: number, assistance: Array<ReviewAssistance>, delivery: ReviewDelivery, };
 
-export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, answer: string | null, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
+export type ReviewEncounter = { id: ReviewEncounterId, workId: ReviewWorkId, packageId: string, packageVersion: string, packageRevision: string, probeId: string, probeContractVersion: number, direction: ReviewDirection, cue: string, cueWriting?: WritingTag, answer: string | null, answerWriting?: Array<Written>, targets: Array<ReviewTarget>, supplied: Array<LinkEnd>, requiredMedia: AuthoredMediaId | null, source: SourceAnchor | null, conditions: ReviewConditions, correction: boolean, task?: ReviewTask, capture?: ReviewCapture,
 /**
  * While an answer is corrected: what it counts as now. It is read from the history for
  * every reply and never stored with the card.
@@ -471,9 +485,18 @@ export type ReviewResponse = { encounterId: ReviewEncounterId, grades: Array<Rev
 /**
  * Missing if nobody saw how long it took.
  */
-ms?: Timing, };
+ms?: Timing,
+/**
+ * The writings this device drew in their own letter shapes. One it has no font for is not here,
+ * and the history claims nothing about it.
+ */
+drawn?: Array<WritingTag>, };
 
-export type ReviewCommand = { "kind": "start", start: ReviewStart, } | { "kind": "next", mutation: ReviewMutation, } | { "kind": "stop", mutation: ReviewMutation, } | { "kind": "reveal", mutation: ReviewMutation, encounterId: ReviewEncounterId, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "assistance", mutation: ReviewMutation, encounterId: ReviewEncounterId, assistance: ReviewAssistance, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "mix_up", mutation: ReviewMutation, answer: MixUpAnswer, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
+export type ReviewCommand = { "kind": "start", start: ReviewStart, } | { "kind": "next", mutation: ReviewMutation, } | { "kind": "stop", mutation: ReviewMutation, } | { "kind": "reveal", mutation: ReviewMutation, encounterId: ReviewEncounterId,
+/**
+ * As in an answer, for what the solution shows.
+ */
+drawn?: Array<WritingTag>, } | { "kind": "delivery", mutation: ReviewMutation, encounterId: ReviewEncounterId, delivery: ReviewDelivery, } | { "kind": "assistance", mutation: ReviewMutation, encounterId: ReviewEncounterId, assistance: ReviewAssistance, } | { "kind": "capture_response", mutation: ReviewMutation, encounterId: ReviewEncounterId, response: TaskResponse, } | { "kind": "submit", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "undo", mutation: ReviewMutation, } | { "kind": "correct", mutation: ReviewMutation, response: ReviewResponse, } | { "kind": "mix_up", mutation: ReviewMutation, answer: MixUpAnswer, } | { "kind": "pause", mutation: ReviewMutation, } | { "kind": "resume", mutation: ReviewMutation, };
 
 export type ReviewCommit = { commandId: string, committedRevision: number, session: ReviewSession, };
 
@@ -843,6 +866,10 @@ export type MixUpQuestion = { encounterId: ReviewEncounterId, link: LinkEnd,
  */
 cue: string,
 /**
+ * The writing of the cue and of every guess, which are of the same kind.
+ */
+writing?: WritingTag,
+/**
  * At most four, the likeliest mix-up first.
  */
 guesses: Array<MixUpGuess>, };
@@ -993,11 +1020,17 @@ export type End = string;
 
 export type LinkEnd = string;
 
+export type WritingTag = string;
+
 export type Shown = { ch: string, v: string,
 /**
  * A stretch of the source, or the time it was there.
  */
-span?: [number, number], };
+span?: [number, number],
+/**
+ * In which letter shapes. Missing: nobody claims any, as for a sound or a page image.
+ */
+writing?: WritingTag, };
 
 export type Share = "part" | "all";
 
@@ -1025,7 +1058,12 @@ export type Ability = { id: string, label: string, kind: string, end: End, };
 
 export type Situation = { id: string, label: string, ways: Array<Array<string>>, };
 
-export type Description = { language: string, label: string, attribution: string, channels: Array<Channel>, kinds: Array<LinkKind>,
+export type Description = { language: string, label: string, attribution: string,
+/**
+ * The writing of its texts, so that they are drawn in the right letter shapes. Missing: it
+ * claims none.
+ */
+writing?: WritingTag, channels: Array<Channel>, kinds: Array<LinkKind>,
 /**
  * The first one colours content.
  */
@@ -1191,6 +1229,11 @@ commandId: string, packageId: string,
  */
 at: string, source: Source,
 /**
+ * The letter shapes its text was really drawn in. Missing: this device claims none, as for
+ * the print of a page image.
+ */
+writing?: WritingTag,
+/**
  * In milliseconds since 1970.
  */
 began: number, minutesEast: number, shownMs: number,
@@ -1222,7 +1265,11 @@ inlineLevelScaleChosen: boolean, starCollapse: StarCollapse, };
 
 export type StarCollapse = "auto" | "always" | "never";
 
-export type PluginSummary = { id: string, displayName?: string | null, version: string, capabilities: Array<string>, };
+export type PluginSummary = { id: string, displayName?: string | null,
+/**
+ * The writing its name quotes.
+ */
+writing?: WritingTag, version: string, capabilities: Array<string>, };
 
 export type PackageIssue = { packageId: string, message: string, };
 

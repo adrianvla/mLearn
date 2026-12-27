@@ -74,6 +74,55 @@ name!(
     End
 );
 
+/// The writing of a text, as a well-formed language tag. A package names it, whoever draws the text
+/// hands it to the system, and nothing here knows what one means. Only the usual capitals pass, so
+/// that one writing never has two names.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(type = "string"))]
+pub struct WritingTag(String);
+
+impl WritingTag {
+    const MAX_BYTES: usize = 35;
+
+    pub fn parse(text: &str) -> Result<Self, Refused> {
+        let is = |part: &str, one: fn(&u8) -> bool| part.as_bytes().iter().all(one);
+        let small = |part: &str| is(part, |byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
+        let letters = |part: &str| is(part, u8::is_ascii_alphabetic);
+        let (mut fits, mut last) = (text.len() <= Self::MAX_BYTES, 0);
+        // What follows a single letter was named somewhere else, and all of it is small.
+        let mut is_private = false;
+        for (at, part) in text.split('-').enumerate() {
+            last = part.len();
+            fits &= (1..=8).contains(&last)
+                && match last {
+                    _ if at == 0 => small(part) && letters(part) && (last > 1 || part == "x"),
+                    2 if letters(part) && !is_private => is(part, u8::is_ascii_uppercase),
+                    4 if letters(part) && !is_private => {
+                        is(&part[..1], u8::is_ascii_uppercase) && small(&part[1..])
+                    }
+                    _ => small(part),
+                };
+            is_private |= last == 1;
+        }
+        if fits && last > 1 {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(Refused::Name(text.chars().take(80).collect()))
+        }
+    }
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+impl fmt::Display for WritingTag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+textual!(WritingTag);
+
 /// A link with the end that was asked for. This is the only thing knowledge is about.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]

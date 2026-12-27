@@ -59,6 +59,7 @@ pub fn shown(html: &str) -> Vec<Shown> {
         ch: "text".into(),
         v: value.chars().take(LINE_CHARS).collect(),
         span: None,
+        writing: None,
     };
     let sound = |value: &str| Shown {
         ch: "sound".into(),

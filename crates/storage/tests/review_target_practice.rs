@@ -35,6 +35,8 @@ fn canonical_scope_rejects_partial_foreign_and_duplicate_work_without_poisoning_
                 .into(),
             supplied: vec![],
             required_media: None,
+            cue_writing: None,
+            answer_writing: Vec::new(),
         },
         source: None,
         task: Some(TaskContract {

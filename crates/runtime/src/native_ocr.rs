@@ -401,6 +401,7 @@ impl NativeOcrModels {
                             plugin: PluginSummary {
                                 id: id.into(),
                                 display_name: Some(profile.label.clone()),
+                                writing: None,
                                 version: profile.revision()?,
                                 capabilities: vec!["native.ocr.v1".into()],
                             },

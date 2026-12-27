@@ -153,6 +153,7 @@ fn miss(
             link: tested("other", "meaning"),
             shown: "other".into(),
         }],
+        writing: None,
     };
     let asked = store.review_submit_asking(&command, question, 102).unwrap();
     assert!(asked.session.mix_up.is_some());

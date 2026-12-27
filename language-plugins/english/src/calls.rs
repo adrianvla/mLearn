@@ -49,6 +49,7 @@ pub(super) fn describe() -> Result<Description, String> {
         language: "en".into(),
         label: "English".into(),
         attribution: format!("{ATTRIBUTION} {}", grammar::ATTRIBUTION),
+        writing: Some(shared::writing(links::WRITING)?),
         channels: links::channels(),
         kinds: links::kinds()?,
         abilities: links::abilities()?,
@@ -394,7 +395,7 @@ fn ask(
                     let form = shared::end("form")?;
                     for link in &mut item.links {
                         if let Some(end) = link.ends.get_mut(&form) {
-                            end.shown = shared::shown(TEXT, phrase);
+                            end.shown = shared::written(links::WRITING, TEXT, phrase);
                         }
                     }
                     Some((item, meant))
@@ -412,7 +413,7 @@ fn ask(
                 ("written", ["form", "sense"]),
                 ("heard", ["sound", "sense"]),
             ];
-            let links = shared::own_links(links::NAME, own, &kinds)?;
+            let links = shared::own_links(links::NAME, Some(links::WRITING), own, &kinds)?;
             let meant = shared::without_text(&links, &own.id);
             (links, meant, "Your own card".to_owned())
         }

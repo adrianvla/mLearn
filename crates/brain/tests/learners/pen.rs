@@ -100,6 +100,7 @@ impl Pen {
                 ch: "prompt".to_owned(),
                 v: link.to_string(),
                 span: None,
+                writing: None,
             };
             let asked = of_thing.iter().filter(same).map(|&at| &land.spots[at]);
             let mut ends: BTreeMap<_, _> = asked

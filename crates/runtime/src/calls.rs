@@ -27,6 +27,12 @@ impl LanguageWork {
     pub(super) fn describe(&self) -> Result<Description, Failure> {
         let language: Description = self.call("describe", ())?;
         language.check().map_err(|refused| broken(&refused))?;
+        let named = &self.package.manifest.writing;
+        if named.is_some() && *named != language.writing {
+            return Err(Failure::Operation(
+                "The language package names two writings for its texts".into(),
+            ));
+        }
         let package = &self.package.manifest.id;
         crate::language::check_display(package, &language.level_scales, &language.text_coloring)?;
         if let Some(catalog) = &language.catalog {

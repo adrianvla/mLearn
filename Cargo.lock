@@ -3446,6 +3446,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlearn-example-standin"
+version = "0.1.0"
+dependencies = [
+ "mlearn-core",
+ "mlearn-language-sdk",
+ "serde",
+]
+
+[[package]]
 name = "mlearn-example-tide"
 version = "0.1.0"
 dependencies = [

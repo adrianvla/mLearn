@@ -161,6 +161,7 @@ impl Land {
                     ch: channel.to_owned(),
                     v: format!("{name}.{asked}"),
                     span: None,
+                    writing: None,
                 },
                 routes: Vec::new(),
             });

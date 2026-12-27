@@ -112,6 +112,7 @@ fn answer(dice: &mut Dice, stamp: Stamp) -> Event {
             ch: "text".into(),
             v: "a".into(),
             span: None,
+            writing: None,
         }],
         aid: Some(serde_json::from_value(aid).expect("help")),
         resp: None,

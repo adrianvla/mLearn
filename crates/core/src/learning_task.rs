@@ -1,5 +1,5 @@
 //! Package task and executed-validation wire contracts; no linguistic grading in core.
-use crate::history::{Choice, LinkEnd, Response, Shown};
+use crate::history::{Choice, LinkEnd, Response, Shown, WritingTag};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, fmt, num::NonZeroU32};
 
@@ -26,6 +26,10 @@ impl std::error::Error for TaskError {}
 pub struct ChoiceOption {
     pub id: String,
     pub label: String,
+    /// The writing of the label. Missing: the package claims none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub writing: Option<WritingTag>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +107,7 @@ impl TaskResponse {
             ch: "text".into(),
             v: value.into(),
             span: None,
+            writing: None,
         };
         match (self, specification) {
             (Self::TypedText { text: typed }, _) => {
@@ -115,7 +120,10 @@ impl TaskResponse {
                     options: options
                         .iter()
                         .map(|option| Choice {
-                            shown: text(&option.label),
+                            shown: Shown {
+                                writing: option.writing.clone(),
+                                ..text(&option.label)
+                            },
                             link: None,
                         })
                         .collect(),
@@ -215,10 +223,12 @@ mod tests {
                 ChoiceOption {
                     id: "a".into(),
                     label: "First".into(),
+                    writing: None,
                 },
                 ChoiceOption {
                     id: "b".into(),
                     label: "Second".into(),
+                    writing: None,
                 },
             ],
         };

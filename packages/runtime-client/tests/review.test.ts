@@ -601,7 +601,12 @@ test('Review rejects leaked answers malformed rows and incompatible delivery at 
     { ...encounter, conditions: { ...encounter.conditions, assistance: ['source', 'source'] } },
     { ...encounter, correction: true },
     { ...encounter, materialRevision: 0 },
+    { ...encounter, cueWriting: '' },
+    // The solution is not shown yet.
+    { ...encounter, answerWriting: [{ from: 0, to: 3, writing: 'zh-Hant' }] },
   ];
+  assert.equal(isReviewResponse({ type: 'review_session', session: { ...session,
+    encounter: { ...encounter, cueWriting: 'zh-Hant' } } }), true);
   // Then malformed content never acquires the generated Review type.
   for (const value of invalidEncounters)
     assert.equal(isReviewResponse({ type: 'review_session', session: { ...session, encounter: value } }), false);

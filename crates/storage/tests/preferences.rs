@@ -246,6 +246,7 @@ fn install_receipt_commit_preserves_accepted_state() {
     let plugin = PluginSummary {
         id: command.plugin_id.clone(),
         display_name: None,
+        writing: None,
         version: "two".into(),
         capabilities: vec!["example::hello".into()],
     };
@@ -257,6 +258,7 @@ fn install_receipt_commit_preserves_accepted_state() {
     let replacement = PluginSummary {
         id: command.plugin_id.clone(),
         display_name: None,
+        writing: None,
         version: "three".into(),
         capabilities: vec!["example::hello".into()],
     };

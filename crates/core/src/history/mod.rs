@@ -13,7 +13,7 @@ mod standing;
 
 pub use event::*;
 pub use lineage::Lineage;
-pub use names::{Dot, End, EventId, Link, LinkEnd, LinkUse, Place};
+pub use names::{Dot, End, EventId, Link, LinkEnd, LinkUse, Place, WritingTag};
 pub use need::{All, Any, Need};
 pub use reader::{
     LinkResult, Meetings, Outcome, PartNow, Record, Settled, Statement, Told, meetings, settled,

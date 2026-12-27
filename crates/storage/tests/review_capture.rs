@@ -63,6 +63,7 @@ fn reveal(store: &mut ProfileStore, session: &ReviewSession) -> ReviewSession {
             &ReviewCommand::Reveal {
                 mutation: mutation(session, "reveal"),
                 encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+                drawn: Vec::new(),
             },
             110,
         )

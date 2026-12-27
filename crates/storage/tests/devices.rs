@@ -213,6 +213,7 @@ fn answer(
             &ReviewCommand::Reveal {
                 mutation: mutation(session, &format!("{id}-reveal")),
                 encounter_id: session.encounter.as_ref().unwrap().id.clone(),
+                drawn: Vec::new(),
             },
             now,
         )

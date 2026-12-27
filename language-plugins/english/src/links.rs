@@ -6,12 +6,14 @@ use mlearn_core::{
     package::{Ability, Channel, EndKind, Item, ItemLink, LinkKind, Listed, Situation, Unit},
 };
 use mlearn_language_sdk::{
-    links::{self as shared, SOUND, TEXT, end, shown},
+    links::{self as shared, SOUND, TEXT, end},
     serde_json::Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const NAME: &str = "en";
+/// The writing of everything in English, the meanings of WordNet too.
+pub(super) const WRITING: &str = "en";
 const WORD: &str = "wordnet:";
 const ATTRIBUTION: &str = "Princeton WordNet 3.0";
 
@@ -248,14 +250,14 @@ fn word_links(meanings: &[Meaning], seen: &[Dot]) -> Result<Vec<ItemLink>, Strin
     let mut links = Vec::with_capacity(meanings.len() * 2);
     for meaning in meanings {
         let sense = shared::dot(NAME, &["sense", &meaning.id])?;
-        let text = shown(TEXT, plain(&meaning.definition));
+        let text = shared::written(WRITING, TEXT, plain(&meaning.definition));
         for (kind, from, dot, channel) in [
             ("written", "form", form_dot(&meaning.form)?, TEXT),
             ("heard", "sound", sound_dot(&meaning.form)?, SOUND),
         ] {
             let seen = seen.contains(&dot);
             let ends = [
-                (from, dot, shown(channel, &meaning.form)),
+                (from, dot, shared::written(WRITING, channel, &meaning.form)),
                 ("sense", sense.clone(), text.clone()),
             ];
             let parts = [kind, &meaning.form, &meaning.id];
@@ -340,7 +342,7 @@ fn build(
             .map(|group| part_of_speech(group))
             .collect::<Vec<_>>()
             .join(", "),
-        shown: shown(TEXT, &first.form),
+        shown: shared::written(WRITING, TEXT, &first.form),
         main,
         links,
         more: more || told.len() < meanings.len(),

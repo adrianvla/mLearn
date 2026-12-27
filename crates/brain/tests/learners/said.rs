@@ -13,6 +13,7 @@ fn garble(ch: &str, number: usize) -> Shown {
         ch: ch.to_owned(),
         v: format!("~{number}"),
         span: None,
+        writing: None,
     }
 }
 

@@ -2,7 +2,7 @@
 //! on, never finished sentences. Nothing here is stored.
 use crate::{
     ReviewEncounterId,
-    history::{Got, LinkEnd},
+    history::{Got, LinkEnd, WritingTag},
 };
 use serde::{Deserialize, Serialize};
 
@@ -162,6 +162,10 @@ record!(
         link: LinkEnd,
         /// What stood on its card.
         cue: String,
+        /// The writing of the cue and of every guess, which are of the same kind.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        writing: Option<WritingTag>,
         /// At most four, the likeliest mix-up first.
         guesses: Vec<MixUpGuess>,
     }

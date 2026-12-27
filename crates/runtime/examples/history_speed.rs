@@ -58,6 +58,7 @@ fn rate(
     let reveal = ReviewCommand::Reveal {
         mutation: mutation(session, &format!("{id}-show")),
         encounter_id: encounter.id.clone(),
+        drawn: Vec::new(),
     };
     let shown = review(app, &reveal);
     let submit = ReviewCommand::Submit {
@@ -194,6 +195,7 @@ fn main() {
                         ch: "text".into(),
                         v: "a word".into(),
                         span: None,
+                        writing: None,
                     };
                     let meaning = EndMeaning {
                         dot: Dot::parse(&format!("{}/{end}", on.link)).unwrap(),
@@ -217,6 +219,7 @@ fn main() {
                     ch: "text".into(),
                     v: "a word in a sentence".into(),
                     span: None,
+                    writing: None,
                 }],
                 aid: Some(Vec::new()),
                 resp: None,

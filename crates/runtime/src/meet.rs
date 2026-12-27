@@ -196,6 +196,7 @@ impl Runtime {
                 at: meeting.at.clone(),
                 from: meeting.source.clone(),
                 rel,
+                writing: meeting.writing.clone(),
                 runs: run.into_iter().collect(),
                 occ,
                 aid,
