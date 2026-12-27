@@ -448,3 +448,20 @@ test('the names of contacts claim no language @messenger', async ({ page, native
   await expect(dialog.getByRole('button', { name: 'Remove 山川', exact: true })).toBeVisible();
   await given(page, '山', 'nothing claimed', 'the participants');
 });
+
+test('Material says once for all cards that this device has no font @material', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  nativeCore.setWritingFont({ state: 'missing' });
+  await install(page, nativeCore);
+  const client = createRuntimeBrowserClient(nativeCore);
+  for (const [phrase, meaning] of language.words.slice(0, 3)) {
+    const { item, packageRevision } = await client.lookUp({ packageId: south, expectedRevision: null, item: `south:word/${phrase}`, seen: [] });
+    await client.createMaterial(client.prepareMaterial({ packageId: south, targetId: item.item, packageRevision, sense: null, phrase, sound: '',
+      meaning, context: '', notes: '', examples: [], source: null, attachments: [] }));
+  }
+  await page.goto('/materials');
+  await expect(page.getByTestId(/^material-card-/)).toHaveCount(3);
+  await expect(page.getByTestId('writing-notice').first()).toBeVisible();
+  await expect(page.getByTestId('writing-notice')).toHaveCount(1);
+});

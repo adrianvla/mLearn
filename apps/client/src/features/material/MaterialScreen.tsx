@@ -348,6 +348,8 @@ export function MaterialScreen() {
   };
   // Cards of all languages mix them, so there only a single installed language is certain.
   const language = collectionPackageId ?? (packages.length === 1 ? packages[0].id : null);
+  const cards = page?.items.flatMap(item => item.kind === 'material' ? [{ packageId: item.material.content.packageId,
+    text: [item.material.content.sound, item.material.content.phrase, item.material.content.meaning, item.material.content.context].join(' ') }] : []) ?? [];
   return <LanguageScope packageId={language}><AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
     <Row>
@@ -387,6 +389,7 @@ export function MaterialScreen() {
         <Row>{listControls}</Row>
       </> : <Row>{listControls}{viewControls}{filters}</Row>}
       <CollectionSelectionStatus state={selection} bulk={bulk} />
+      <WritingNotice of={cards} />
       </View>
       {opening?.trigger === null && !editor ? openStatus(opening.id) : null}
       {editor ? <MaterialEditor key={editor.key} ref={editorActions} client={host.client}
@@ -480,7 +483,6 @@ export function MaterialScreen() {
               variant="quiet" onPress={() => void returnSource(item.material, item.material.id)} /> : null}</Row></View>
           {!editor && opening?.trigger === item.material.id ? openStatus(item.material.id) : null}
           {returnStatus(item.material.id)}
-          <WritingNotice />
         </Panel></LanguageScope></View> : null)}
       </View>
       </View>
