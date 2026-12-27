@@ -99,8 +99,8 @@ export function useWritingOf(): (packageId: string) => string | null {
     return packageId => looks.get(packageId)?.writing ?? null;
 }
 
-const isUnread = ({ looks, failures }: Known, packageId: string) => failures.has(packageId) && !looks.has(packageId);
-const isUnknown = (now: Known, packageId: string) => isUnread(now, packageId) || now.absent.has(packageId);
+const isUnknown = ({ looks, failures, absent }: Known, packageId: string) =>
+    failures.has(packageId) && !looks.has(packageId) || absent.has(packageId);
 /** The language of this part of the screen could not be read or is not installed, so nobody knows its writing. */
 const UnreadLanguage = createContext(false);
 
@@ -128,14 +128,14 @@ export interface ListedText { readonly packageId: string; readonly text: string 
 
 /** Says beside the text that its letter shapes may be wrong: this device has no font for its language, or cannot tell, or
  * the language could not be read or is not installed. A list that mixes languages names its texts in `of` and says it once;
- * there a package that is not installed only counts for a text with letters that can be wrong. */
+ * there only a text with letters that can be wrong counts, whatever is not known about its language. */
 export function WritingNotice({ tone = 'content', of }: { readonly tone?: 'content' | 'media'; readonly of?: readonly ListedText[] }) {
     const listed = useKnown();
     const scope = useWritingTag(true);
     const scopeUnread = useContext(UnreadLanguage);
-    const missing = useMissingFont(of ? of.map(({ packageId }) => listed.looks.get(packageId)?.writing ?? null) : [scope]);
-    const unknownListed = of?.some(({ packageId, text }) => isUnread(listed, packageId) || listed.absent.has(packageId) && hasQuotedLetters(text));
-    return missing || (of ? unknownListed : scopeUnread) ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
+    const packages = of?.filter(({ text }) => hasQuotedLetters(text)).map(({ packageId }) => packageId);
+    const missing = useMissingFont(packages ? packages.map(id => listed.looks.get(id)?.writing ?? null) : [scope]);
+    return missing || (packages ? packages.some(id => isUnknown(listed, id)) : scopeUnread) ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
         On this device, some characters may have the shapes of another language.</Text> : null;
 }
 

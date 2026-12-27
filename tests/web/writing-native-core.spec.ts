@@ -289,7 +289,7 @@ test('without a font for the language the app says so beside the text, and the h
   try {
     nativeCore.setWritingFont({ state: 'missing' });
     await install(page, nativeCore);
-    const book = path.join(directory, 'book.txt');
+    const book = path.join(directory, '海.txt');
     await writeFile(book, sentence);
     const { source } = await createRuntimeBrowserClient(nativeCore).openDocument(book, south);
     await page.goto(`/reader?id=${source.id}`);
@@ -299,7 +299,7 @@ test('without a font for the language the app says so beside the text, and the h
     await expect(page.getByTestId('inspector-panel').getByTestId('writing-notice')).toBeVisible();
     await page.goto('/');
     // Once for the whole screen, although the title stands there twice.
-    await expect(page.getByTestId('learning-next-action').getByText('book')).toBeVisible();
+    await expect(page.getByTestId('learning-next-action').getByText('海')).toBeVisible();
     await expect(page.getByTestId('writing-notice')).toHaveCount(1);
     await expect.poll(() => events(nativeCore, 'met/1').length).toBeGreaterThan(0);
     expect(events(nativeCore, 'met/1').some(met => 'writing' in met)).toBe(false);
@@ -321,7 +321,7 @@ async function remove(page: Page, name: string) {
   await expect(page.getByLabel(new RegExp(`^${name}.* installed$`))).toHaveCount(0);
 }
 
-test('Home warns of a removed package only if one of its titles has letters that can be wrong, and never asks for it @home', async ({ page, nativeCore }) => {
+test('Home warns of a missing font, a failed read or a removed package only if a title has letters that can be wrong, and never asks for the removed one @home', async ({ page, nativeCore }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(30_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
@@ -335,7 +335,7 @@ test('Home warns of a removed package only if one of its titles has letters that
       await client.openDocument(book, packageId);
     };
     await add('War and Peace', 'war peace', latin.package);
-    await add('骨', sentence, south);
+    await add('Anna Karenina', '直。', south);
     await remove(page, 'Latin');
     const asked: string[] = [];
     page.on('request', request => {
@@ -344,6 +344,35 @@ test('Home warns of a removed package only if one of its titles has letters that
     });
     const notice = page.getByTestId('writing-notice');
     await page.clock.install();
+    nativeCore.setWritingFont({ state: 'missing' });
+    // Both are needed to know that the font is missing for this language.
+    const answers = Promise.all([
+      page.waitForResponse(response => !!response.request().postData()?.includes('writing_font')),
+      page.waitForResponse(response => response.url() === `${nativeCore.url}/invoke`
+        && requested(response.request())?.type === 'describe_language' && requested(response.request()).packageId === south),
+    ]);
+    await page.goto('/');
+    await expect(page.getByText('Anna Karenina', { exact: true }).first()).toBeVisible();
+    for (const answer of await answers) await answer.finished();
+    await page.clock.fastForward(20_000);
+    await expect(notice, 'a missing font and only Latin titles').toHaveCount(0);
+    nativeCore.setWritingFont({ state: 'by_language' });
+    const refused = await refuseDescription(page, nativeCore);
+    await page.goto('/');
+    await expect(page.getByText('Anna Karenina', { exact: true }).first()).toBeVisible();
+    await expect.poll(() => refused.times).toBe(1);
+    for (const times of [2, 3, 4]) {
+      await page.clock.fastForward(20_000);
+      await expect.poll(() => refused.times).toBe(times);
+    }
+    await expect(notice, 'a failed read and only Latin titles').toHaveCount(0);
+    refused.refusing = false;
+    nativeCore.setWritingFont({ state: 'missing' });
+    await add('骨', sentence, south);
+    await page.goto('/');
+    await expect(notice, 'a missing font and a title it is needed for').toHaveCount(1);
+    nativeCore.setWritingFont({ state: 'by_language' });
+
     await page.goto('/');
     await expect(page.getByText('War and Peace', { exact: true }).first()).toBeVisible();
     await given(page, '骨', writing, 'the title of the installed package');
