@@ -197,6 +197,20 @@ fn columns(
         other => Ok(other.map(|at| at - 1)),
     };
     let (word, meaning) = (asked(how.word_column)?, asked(how.meaning_column)?);
+    // 0 stands for no column with forms.
+    let named = how.form_columns.iter().flatten().filter(|at| **at != 0);
+    let named: Vec<usize> = named
+        .filter_map(|at| asked(Some(*at)).transpose())
+        .collect::<Result<_>>()?;
+    if word.is_some() && word == meaning
+        || [word, meaning]
+            .iter()
+            .flatten()
+            .any(|at| named.contains(at))
+    {
+        return Err("One column cannot be two things.".into());
+    }
+    let free = |at: &usize| !named.contains(at);
     let sample: Vec<&&Row> = rows.iter().take(SAMPLE).collect();
     let cell = |row: &Row, at: usize| row.cells.get(at).cloned().unwrap_or_default();
     let filled = |at: usize| {
@@ -207,8 +221,9 @@ fn columns(
     };
 
     let mut best = (0, 0, None);
-    for one in (0..width).filter(|at| word.is_none_or(|word| word == *at)) {
-        for other in (0..width).filter(|at| *at != one && meaning.is_none_or(|m| m == *at)) {
+    for one in (0..width).filter(|at| free(at) && word.is_none_or(|word| word == *at)) {
+        let others = (0..width).filter(|at| free(at) && *at != one);
+        for other in others.filter(|at| meaning.is_none_or(|m| m == *at)) {
             let (mut fit, mut titles) = (0, 0);
             for row in &sample {
                 let (together, title) =
@@ -232,26 +247,34 @@ fn columns(
                 .count()
         };
         let word = word.unwrap_or_else(|| {
-            let all = (0..width).filter(|at| Some(*at) != meaning);
+            let all = (0..width).filter(|at| free(at) && Some(*at) != meaning);
             all.rev().max_by_key(|at| known(*at)).unwrap_or(0)
         });
-        let others = (0..width).rev().filter(|at| *at != word && filled(*at) > 0);
+        let others = (0..width).rev().filter(|at| free(at) && *at != word);
+        let others = others.filter(|at| filled(*at) > 0);
         (
             word,
             meaning.or_else(|| others.max_by_key(|at| filled(*at) - known(*at).min(filled(*at)))),
         )
     };
-    let rest = (0..width).filter(|at| *at != word && Some(*at) != meaning && filled(*at) > 0);
-    let (forms, unused): (Vec<usize>, Vec<usize>) = match &how.form_columns {
-        Some(columns) => rest.partition(|at| columns.contains(&(at + 1))),
-        None => rest.partition(|&at| {
-            let rows = sample.iter().filter(|row| has_letters(&cell(row, at)));
-            let about = rows
-                .filter(|row| matcher.is_about(&cell(row, at), &cell(row, word)))
-                .count();
-            about * 10 >= filled(at) * 6
-        }),
+    // A column may be empty for many lines, so each is judged by the first lines that use it.
+    let users = |at: usize| -> Vec<&&Row> {
+        let rows = rows.iter().filter(|row| !cell(row, at).is_empty());
+        rows.take(SAMPLE).collect()
     };
+    let rest = (0..width).filter(|at| *at != word && Some(*at) != meaning);
+    let rest = rest.filter(|at| !free(at) || !users(*at).is_empty());
+    let (forms, unused): (Vec<usize>, Vec<usize>) = rest.partition(|at| {
+        if how.form_columns.is_some() {
+            return !free(at);
+        }
+        let users = users(*at);
+        let about = users
+            .iter()
+            .filter(|row| matcher.is_about(&cell(row, *at), &cell(row, word)))
+            .count();
+        about * 10 >= users.len() * 6
+    });
     if width > 1 {
         assumed.push(format!("Column {} has the words.", word + 1));
         if let Some(meaning) = meaning {

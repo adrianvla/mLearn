@@ -7,6 +7,7 @@ use mlearn_class_list::{
     matching::{Matcher, Reason, State},
     pack::{Notation, Pack},
     school,
+    staged::Staged,
     table::{self, HowToRead, MAX_FILE},
 };
 use sha2::{Digest, Sha256};
@@ -172,17 +173,12 @@ fn curriculum(path: &Path) -> Result<Curriculum> {
     Curriculum::parse(&text)
 }
 
-/// The old file stays until the new one is complete.
-fn save(path: &Path, text: &str) -> Result<()> {
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    let written = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path));
-    written.map_err(|_| format!("{} cannot be written.", path.display()))
-}
-
 fn read(args: &ReadList) -> Result<()> {
     if let Some(school) = &args.school {
         school::check_id(school)?;
+    }
+    if args.school_pack.as_ref() == Some(&args.out) {
+        return Err("The curriculum and the pack of the school need two files.".into());
     }
     let bytes = bytes(&args.list)?;
     let how = HowToRead {
@@ -244,18 +240,24 @@ fn read(args: &ReadList) -> Result<()> {
         sha256: format!("{:x}", Sha256::digest(&bytes)),
     };
     let list = Curriculum::build(frame, laid, &matcher, previous.as_ref())?;
-    save(&args.out, &list.json())?;
+    let mut staged = Staged::default();
+    staged.add(&args.out, |part| write(part, &list))?;
     let own = match (&args.school_pack, &pack) {
         (Some(path), Some(pack)) => {
             let about = school::About {
                 name: &args.school_name,
                 license: &args.school_license,
             };
-            Some(school::write(path, &list, pack, &about)?)
+            Some(staged.add(path, |part| school::write(part, &list, pack, &about))?)
         }
         _ => None,
     };
+    staged.finish()?;
     report(&list, own).map_err(|error| error.to_string())
+}
+
+fn write(path: &Path, list: &Curriculum) -> Result<()> {
+    std::fs::write(path, list.json()).map_err(|_| "The curriculum cannot be written.".into())
 }
 
 fn report(list: &Curriculum, own: Option<usize>) -> std::io::Result<()> {
@@ -289,7 +291,7 @@ fn report(list: &Curriculum, own: Option<usize>) -> std::io::Result<()> {
     let count = |state| list.entries().filter(|entry| entry.state == state).count();
     let of_list = list
         .entries()
-        .filter(|e| e.item.is_some() && e.has_own_meaning())
+        .filter(|e| e.state == State::Certain && e.has_own_meaning())
         .count();
     writeln!(
         out,
@@ -302,6 +304,12 @@ fn report(list: &Curriculum, own: Option<usize>) -> std::io::Result<()> {
         writeln!(
             out,
             "With the meaning of the list: the dictionary has this meaning at no other word, or at one that shares a meaning with this word. It cannot say whether the meaning is right."
+        )?;
+    }
+    if list.entries().any(|e| e.reason == Reason::Phrase) {
+        writeln!(
+            out,
+            "Phrases are not in the dictionary: they point at no word."
         )?;
     }
     if let Some(own) = own {
@@ -325,7 +333,9 @@ fn decide(args: &Decide) -> Result<()> {
         _ => return Err("Say --candidate, --item or --own.".into()),
     };
     list.decide(&args.entry, choice)?;
-    save(&args.curriculum, &list.json())
+    let mut staged = Staged::default();
+    staged.add(&args.curriculum, |part| write(part, &list))?;
+    staged.finish()
 }
 
 fn main() -> ExitCode {

@@ -8,7 +8,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const SCHEMA: &str = "org.mlearn.class-list";
 pub const SCHEMA_VERSION: u32 = 1;
@@ -34,15 +34,13 @@ record!(Source {
     lines: BTreeMap<String, usize>,
 });
 record!(
-    /// What the teacher chose. It holds as long as the line stays as it is.
+    /// What the teacher chose. It holds as long as the line stays as it is, in its chapter.
     Decision {
         /// Missing: a word of the school's own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         meaning: Option<String>,
-        /// How many equal lines the list had. If that changes, nobody knows which one was meant.
-        equal_lines: usize,
     }
 );
 record!(Entry {
@@ -63,6 +61,9 @@ record!(Entry {
     /// the one of the list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     meanings: Vec<String>,
+    /// Beside `meanings`: the parts of the cell that only the list has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    own_meanings: Vec<String>,
     /// The name in the layer of the school, for what the package does not have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     own: Option<String>,
@@ -115,6 +116,7 @@ impl Curriculum {
         previous: Option<&Self>,
     ) -> Result<Self> {
         let mut entries = Vec::new();
+        let mut titles = Vec::new();
         let mut lines = BTreeMap::new();
         let mut seen = BTreeMap::<String, usize>::new();
         let mut chapters = Vec::new();
@@ -162,6 +164,7 @@ impl Curriculum {
                     reason: verdict.reason,
                     item: verdict.item,
                     meanings: verdict.meanings,
+                    own_meanings: verdict.own_meanings,
                     own: None,
                     words: verdict.words,
                     candidates: verdict.candidates,
@@ -169,6 +172,7 @@ impl Curriculum {
                 };
                 entry.own = own(&entry, frame.school.as_deref());
                 entries.push(entry);
+                titles.push(chapter.title.clone());
             }
             chapters.push((chapter.title, chapter.date, chapter.lines.len()));
         }
@@ -176,27 +180,13 @@ impl Curriculum {
             twice(&mut entries);
         }
         if let Some(previous) = previous {
-            let decided = previous
-                .entries()
-                .filter_map(|e| Some((&e.id, e.decision.as_ref()?)));
-            let decided: BTreeMap<_, _> = decided.collect();
-            for entry in &mut entries {
-                if let Some(decision) = decided.get(&entry.id)
-                    && seen.get(base(&entry.id)) == Some(&decision.equal_lines)
-                {
-                    let gone = match &decision.item {
-                        Some(item) => matcher.asked.words(std::slice::from_ref(item))?.is_empty(),
-                        None => false,
-                    };
-                    if gone {
-                        entry.state = State::Unsure;
-                        entry.reason = Reason::ChoiceGone;
-                        (entry.item, entry.meanings, entry.own) = (None, Vec::new(), None);
-                    } else {
-                        entry.apply((*decision).clone(), frame.school.as_deref());
-                    }
-                }
-            }
+            keep_decisions(
+                &mut entries,
+                &titles,
+                previous,
+                matcher,
+                frame.school.as_deref(),
+            )?;
         }
         let mut entries = entries.into_iter();
         let chapters = chapters.into_iter().map(|(title, date, count)| Chapter {
@@ -244,10 +234,6 @@ impl Curriculum {
     /// Keeps what the teacher says about a line. `choice` is an item with one of its meanings,
     /// or `None` for a word of the school's own.
     pub fn decide(&mut self, id: &str, choice: Option<(String, Option<String>)>) -> Result<()> {
-        let equal_lines = self
-            .entries()
-            .filter(|entry| base(&entry.id) == base(id))
-            .count();
         let school = self.school.clone();
         if choice.is_none() && school.is_none() {
             return Err("An own word needs a school. Read the list again with --school.".into());
@@ -259,14 +245,7 @@ impl Curriculum {
         let entry = entries.find(|entry| entry.id == id);
         let entry = entry.ok_or_else(|| format!("The curriculum has no entry {id}."))?;
         let (item, meaning) = choice.map_or((None, None), |(item, meaning)| (Some(item), meaning));
-        entry.apply(
-            Decision {
-                item,
-                meaning,
-                equal_lines,
-            },
-            school.as_deref(),
-        );
+        entry.apply(Decision { item, meaning }, school.as_deref());
         Ok(())
     }
 }
@@ -281,14 +260,122 @@ impl Entry {
         self.reason = Reason::Teacher;
         self.item = decision.item.clone();
         self.meanings = decision.meaning.iter().cloned().collect();
+        self.own_meanings.clear();
         self.decision = Some(decision);
         self.own = own(self, school);
     }
 
-    /// Whether its meaning is only in the list.
-    pub fn has_own_meaning(&self) -> bool {
-        self.state != State::Unsure && self.meanings.is_empty() && !self.meaning.is_empty()
+    /// Takes back what is certain and offers it instead.
+    fn ask(&mut self, reason: Reason) {
+        if let Some(item) = self.item.take() {
+            let meanings = std::mem::take(&mut self.meanings).into_iter().map(Some);
+            let meanings: Vec<_> = meanings.collect();
+            let meanings = if meanings.is_empty() {
+                vec![None]
+            } else {
+                meanings
+            };
+            let offer = |meaning| Candidate {
+                item: item.clone(),
+                meaning,
+                shown: format!("{}: {}", self.title, self.meaning),
+            };
+            self.candidates = meanings.into_iter().map(offer).collect();
+        }
+        self.own_meanings.clear();
+        self.own = None;
+        self.state = State::Unsure;
+        self.reason = reason;
     }
+
+    /// Whether its meaning, or a part of it, is only in the list.
+    pub fn has_own_meaning(&self) -> bool {
+        self.state != State::Unsure
+            && !self.meaning.is_empty()
+            && (self.meanings.is_empty() || !self.own_meanings.is_empty())
+    }
+}
+
+/// The entries with the same cells in the chapters with one title.
+type Equal<'a> = BTreeMap<(&'a str, Option<&'a str>), Vec<usize>>;
+
+fn equal<'a>(lines: &[(&'a str, Option<&'a str>)]) -> Equal<'a> {
+    let mut all = Equal::new();
+    for (at, line) in lines.iter().enumerate() {
+        all.entry(*line).or_default().push(at);
+    }
+    all
+}
+
+/// A decision belongs to its line in its chapter. If it is not clear which line that is now, or
+/// if what was chosen no longer exists, the line is asked again.
+fn keep_decisions(
+    entries: &mut [Entry],
+    titles: &[Option<String>],
+    previous: &Curriculum,
+    matcher: &Matcher,
+    school: Option<&str>,
+) -> Result<()> {
+    let old: Vec<(&Entry, Option<&str>)> = previous
+        .chapters
+        .iter()
+        .flat_map(|c| c.entries.iter().map(|entry| (entry, c.title.as_deref())))
+        .collect();
+    let ids: Vec<String> = entries.iter().map(|e| base(&e.id).to_owned()).collect();
+    let titles = titles.iter().map(Option::as_deref);
+    let new_lines: Vec<_> = ids.iter().map(String::as_str).zip(titles).collect();
+    let old_lines: Vec<_> = old.iter().map(|(e, title)| (base(&e.id), *title)).collect();
+    let (new_equal, old_equal) = (equal(&new_lines), equal(&old_lines));
+    let chapter = |lines: &[(&str, Option<&str>)], title| -> Vec<String> {
+        let inside = lines.iter().filter(|line| line.1 == title);
+        inside.map(|line| line.0.to_owned()).collect()
+    };
+    let mut kept = BTreeSet::<usize>::new();
+    let mut open = Vec::<usize>::new();
+    for (line, places) in &new_equal {
+        let before = old_equal.get(line).map_or(&[][..], Vec::as_slice);
+        // Equal lines in one chapter are told apart only by their order.
+        let clear = before.len() == places.len()
+            && (places.len() == 1 || chapter(&new_lines, line.1) == chapter(&old_lines, line.1));
+        if !clear {
+            open.extend(places);
+            continue;
+        }
+        kept.extend(before);
+        for (&at, &from) in places.iter().zip(before) {
+            let Some(decision) = &old[from].0.decision else {
+                continue;
+            };
+            if exists(decision, matcher)? {
+                entries[at].apply(decision.clone(), school);
+            } else {
+                entries[at].ask(Reason::ChoiceGone);
+            }
+        }
+    }
+    let lost: BTreeSet<&str> = (0..old.len())
+        .filter(|at| !kept.contains(at) && old[*at].0.decision.is_some())
+        .map(|at| old_lines[at].0)
+        .collect();
+    for at in open {
+        if lost.contains(ids[at].as_str()) {
+            entries[at].ask(Reason::ChoiceUnclear);
+        }
+    }
+    Ok(())
+}
+
+fn exists(decision: &Decision, matcher: &Matcher) -> Result<bool> {
+    let Some(item) = &decision.item else {
+        return Ok(true);
+    };
+    if matcher.asked.words(std::slice::from_ref(item))?.is_empty() {
+        return Ok(false);
+    }
+    Ok(decision.meaning.as_ref().is_none_or(|name| {
+        let meanings = matcher.pack.map_or(&[][..], |pack| pack.meanings(item));
+        meanings.iter().any(|meaning| meaning.name == *name)
+    }))
 }
 
 /// Lines with the same word and another meaning, which only a pack could tell apart.

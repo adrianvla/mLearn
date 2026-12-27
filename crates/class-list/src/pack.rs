@@ -1,7 +1,7 @@
 //! What words mean, from a dictionary pack (`dictionary-packs/FORMAT.md`).
 use crate::{
     Result,
-    text::{bare, brackets, fold, has_letters, near, without_number},
+    text::{bare, brackets, fold, has_letters, kin, near, without_number},
 };
 use flate2::read::ZlibDecoder;
 use rusqlite::{Connection, OpenFlags};
@@ -29,6 +29,10 @@ pub struct Notation {
     /// What stands at the end of a meaning for somebody or something: `qn`.
     #[serde(default)]
     pub placeholders: Vec<String>,
+    /// Abbreviations that teachers write beside a word and that say nothing against it: `Pl`,
+    /// without the full stop.
+    #[serde(default)]
+    pub marks: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -93,6 +97,8 @@ pub struct Wanted(Vec<Part>);
 
 #[derive(Debug)]
 struct Part {
+    /// As it was written.
+    text: String,
     article: Option<String>,
     keys: Vec<String>,
     /// Without the endings of [`Many`].
@@ -102,6 +108,16 @@ struct Part {
 impl Wanted {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+    /// The places of its parts: the cell as a whole, then each meaning in it.
+    pub fn parts(&self) -> std::ops::Range<usize> {
+        0..self.0.len()
+    }
+    pub fn has_article(&self) -> bool {
+        self.0.iter().any(|part| part.article.is_some())
+    }
+    pub fn text(&self, part: usize) -> &str {
+        &self.0[part].text
     }
 }
 
@@ -113,13 +129,22 @@ pub enum Fit {
     Part(usize),
     /// Written nearly the same.
     Near(usize),
-    /// `article`: with the same article, or both without one. `all`: nothing in the cell is
-    /// missing.
+    /// `article`: with the same article, or both without one. `missing`: the parts of the cell
+    /// that the pack does not give the item.
     Yes {
         meanings: Vec<usize>,
         article: bool,
-        all: bool,
+        missing: Vec<usize>,
     },
+}
+
+/// A word of a phrase, beside the meaning of the phrase.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spoken {
+    pub text: String,
+    pub items: Vec<String>,
+    /// It is written as a dictionary has it, so its meaning would be too.
+    pub is_title: bool,
 }
 
 #[derive(Debug)]
@@ -273,6 +298,7 @@ impl Pack {
             let many = many.filter(|many| article.as_ref() == Some(&many.article));
             let single = many.map(|many| keys.iter().map(|key| many.without(key)).collect());
             parts.push(Part {
+                text: text.to_owned(),
                 article,
                 keys,
                 single: single.unwrap_or_default(),
@@ -293,7 +319,7 @@ impl Pack {
         };
         let (mut found, mut same_article) = (Vec::new(), false);
         // The first part is the cell as a whole. If that fits, its pieces do not matter.
-        let (mut whole, mut missing) = (false, false);
+        let (mut whole, mut missing) = (false, Vec::new());
         for (place, part) in wanted.0.iter().enumerate() {
             let fits = |keys: &[String]| {
                 let holds = |text: &Text| text.keys.iter().any(|key| keys.contains(key));
@@ -305,16 +331,19 @@ impl Pack {
                 if !found.contains(&at) {
                     found.push(at);
                 }
-            } else {
-                missing |= place > 0;
+            } else if place > 0 {
+                missing.push(place);
             }
         }
         if !found.is_empty() {
             found.sort_unstable();
+            if whole {
+                missing.clear();
+            }
             return Fit::Yes {
                 meanings: found,
                 article: same_article,
-                all: whole || !missing,
+                missing,
             };
         }
         let some = |test: fn(&str, &str) -> bool| {
@@ -335,15 +364,114 @@ impl Pack {
 
     /// Every item that has one of these meanings.
     pub fn items_with(&self, wanted: &Wanted) -> Vec<String> {
-        let keys = wanted
+        let items: BTreeSet<_> = wanted
             .0
             .iter()
-            .flat_map(|part| part.keys.iter().chain(&part.single));
-        let items: BTreeSet<_> = keys
-            .filter_map(|key| self.by_text.get(key))
-            .flatten()
+            .flat_map(|part| self.holders(part))
             .collect();
         items.into_iter().take(MAX_ALIKE).cloned().collect()
+    }
+
+    fn holders<'s>(&'s self, part: &'s Part) -> impl Iterator<Item = &'s String> {
+        let keys = part.keys.iter().chain(&part.single);
+        keys.filter_map(|key| self.by_text.get(key)).flatten()
+    }
+
+    /// Whether the pack has this part of the cell, but not at this item.
+    pub fn is_only_at_others(&self, item: &str, wanted: &Wanted, part: usize) -> bool {
+        let mut holders = self.holders(&wanted.0[part]).peekable();
+        holders.peek().is_some() && !holders.any(|other| other == item)
+    }
+
+    /// The same, and no word that has it shares a meaning with the item.
+    pub fn is_elsewhere(&self, item: &str, wanted: &Wanted, part: usize) -> bool {
+        self.is_only_at_others(item, wanted, part)
+            && !self
+                .holders(&wanted.0[part])
+                .any(|other| self.share_a_text(item, other))
+    }
+
+    /// Whether this part of the cell is written nearly like a meaning of the item.
+    pub fn is_slip(&self, item: &str, wanted: &Wanted, part: usize) -> bool {
+        let mut texts = self.meanings(item).iter().flat_map(|m| &m.texts);
+        texts.any(|text| {
+            let mut keys = wanted.0[part].keys.iter();
+            keys.any(|one| text.keys.iter().any(|key| near(one, key)))
+        })
+    }
+
+    /// Whether a word of the list is only an abbreviation about the word beside it.
+    pub fn is_mark(&self, text: &str) -> bool {
+        let text = fold(text);
+        let text = text.trim_end_matches('.');
+        self.notation.marks.iter().any(|mark| fold(mark) == text)
+    }
+
+    fn names_article(&self, word: &str) -> bool {
+        let mut articles = self.articles.iter();
+        articles.any(|one| one.trim_end_matches('\'') == word)
+    }
+
+    /// Whether the usual meaning of the first of these items is only an article.
+    pub fn is_article(&self, items: &[String]) -> bool {
+        let first = items.first().and_then(|item| self.meanings(item).first());
+        let key = first.and_then(|meaning| meaning.texts.first()?.keys.first());
+        key.is_some_and(|key| self.names_article(key))
+    }
+
+    /// Whether the meanings of its words speak for the meaning of a phrase that has no item.
+    /// One word may be left without its meaning if something in the meaning is left for it, as
+    /// with a verb in another form. A word in its usual form could have been compared.
+    pub fn supports(&self, phrase: &[Spoken], meaning: &str) -> bool {
+        let mut meaning = fold(meaning);
+        for (one, other) in &self.notation.same {
+            meaning = meaning.replace(one.as_str(), other);
+        }
+        let words = |text: &str| -> Vec<String> {
+            text.split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty() && !self.names_article(word))
+                .map(str::to_owned)
+                .collect()
+        };
+        let said = words(&meaning);
+        let mut explained = BTreeSet::new();
+        let (mut supported, mut unknown, mut left) = (0, 0, Vec::new());
+        for word in phrase {
+            let texts = || {
+                let items = word.items.iter();
+                items.flat_map(|item| self.meanings(item).iter().flat_map(|m| &m.texts))
+            };
+            let first = texts().next().and_then(|text| text.keys.first());
+            if self.is_article(&word.items) {
+                continue;
+            }
+            let same = fold(&word.text);
+            let places = |parts: &[String]| -> Option<Vec<usize>> {
+                let place = |part: &String| said.iter().position(|one| kin(one, part));
+                parts.iter().map(place).collect()
+            };
+            let keys = texts().flat_map(|text| &text.keys).map(|key| words(key));
+            let found: Vec<usize> = keys
+                .chain([vec![same]])
+                .filter(|parts| !parts.is_empty())
+                .filter_map(|parts| places(&parts))
+                .flatten()
+                .collect();
+            if !found.is_empty() {
+                supported += 1;
+                explained.extend(found);
+            } else if first.is_none() {
+                unknown += 1;
+            } else {
+                left.push(word);
+            }
+        }
+        let room = explained.len() < said.len();
+        supported > 0
+            && left.len() <= 1
+            && unknown <= 1
+            && (room || left.is_empty() && unknown == 0)
+            && !left.iter().any(|word| word.is_title)
     }
 
     /// Whether two items have a meaning that is written the same.

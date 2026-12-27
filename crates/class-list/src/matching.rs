@@ -2,9 +2,9 @@
 //! called certain is the worst result.
 use crate::{
     Result,
-    language::{Asked, Language, Word},
-    pack::{Fit, Pack, Wanted},
-    text::{brackets, fold, has_letters, near, short_form, without_number},
+    language::{Asked, Language, Piece, Word},
+    pack::{Fit, Pack, Spoken, Wanted},
+    text::{brackets, fold, has_letters, near, same_spelling, short_form, without_number},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, rc::Rc};
@@ -40,7 +40,9 @@ pub enum Reason {
     WordMissing,
     PerhapsHeading,
     SameWordTwice,
+    PhraseOpen,
     ChoiceGone,
+    ChoiceUnclear,
     NotInPackage,
 }
 
@@ -49,13 +51,15 @@ impl Reason {
         match self {
             Self::WordAndMeaning => "The word and its meaning are in the dictionary.",
             Self::SomeMeanings => {
-                "The word is in the dictionary. Some of its meanings are only in the list."
+                "The word is in the dictionary. Some of its meanings come only from the list."
             }
             Self::OnlyWord => {
                 "Only one word is written like this. The dictionary does not give it this meaning, so the meaning comes from the list."
             }
             Self::OnlyMeaning => "Only one word is written like this, and it has one meaning.",
-            Self::Phrase => "A phrase. Its meaning comes from the list.",
+            Self::Phrase => {
+                "A phrase that the dictionary does not have. Its meaning comes from the list, and the meanings of its words speak for it."
+            }
             Self::Teacher => "The teacher decided.",
             Self::SeveralWords => "Several words fit.",
             Self::SeveralMeanings => "The list does not say which meaning is meant.",
@@ -74,7 +78,15 @@ impl Reason {
             Self::SameWordTwice => {
                 "The list has this word with two meanings, and no dictionary tells them apart."
             }
-            Self::ChoiceGone => "The word that the teacher chose is no longer in the dictionary.",
+            Self::PhraseOpen => {
+                "A phrase that the dictionary does not have, and the meanings of its words do not speak for the meaning beside it."
+            }
+            Self::ChoiceGone => {
+                "The word or the meaning that the teacher chose is no longer in the dictionary."
+            }
+            Self::ChoiceUnclear => {
+                "The teacher decided about a line like this, and it is not clear whether it was this one."
+            }
             Self::NotInPackage => "The dictionary does not have this word.",
         }
     }
@@ -100,6 +112,8 @@ pub struct Verdict {
     pub item: Option<String>,
     /// Names of meanings in the pack. Empty for a certain item: the meaning is the list's.
     pub meanings: Vec<String>,
+    /// Beside `meanings`: the parts of the cell that only the list has.
+    pub own_meanings: Vec<String>,
     /// The items that the words of a phrase can be.
     pub words: Vec<Vec<String>>,
     pub candidates: Vec<Candidate>,
@@ -113,6 +127,7 @@ impl Verdict {
             reason,
             item: None,
             meanings: Vec::new(),
+            own_meanings: Vec::new(),
             words: Vec::new(),
             candidates: Vec::new(),
         }
@@ -139,11 +154,9 @@ struct Token {
     content: bool,
 }
 
-/// Something the line says about its word.
+/// Something the line says about its word: a form, or a remark in brackets.
 struct Claim {
     text: String,
-    /// It stood in brackets, where a remark can stand as well.
-    remark: bool,
 }
 
 struct Head {
@@ -161,9 +174,22 @@ struct Choice {
     usual: bool,
     /// How much of what the line says the package lists for it.
     confirmed: usize,
-    /// Small words beside it that say nothing about it.
+    /// Small words beside it that the package does not connect with it.
     strange: usize,
     wrong: Option<Reason>,
+}
+
+/// What a text beside a word says about it.
+#[derive(Clone, Copy, PartialEq)]
+enum Told {
+    /// It is a form of the word.
+    Form,
+    /// It speaks against the word, such as a form of another one.
+    Other,
+    /// Only what may stand beside this word, such as a preposition that it asks for.
+    Aside,
+    /// A part of it is not accounted for.
+    Unknown,
 }
 
 pub struct Matcher<'a> {
@@ -179,24 +205,19 @@ fn head(cell: &str) -> Head {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let mut text = segments.next().unwrap_or_default().to_owned();
-    let claim = |text: &str, remark| Claim {
+    let claim = |text: &str| Claim {
         text: text.trim().to_owned(),
-        remark,
     };
-    let mut claims: Vec<Claim> = segments.map(|one| claim(one, false)).collect();
+    let mut claims: Vec<Claim> = segments.map(claim).collect();
     while let Some((before, last)) = text.rsplit_once(' ') {
         if short_form("", last).is_none() {
             break;
         }
-        claims.push(claim(last, false));
+        claims.push(claim(last));
         text = before.trim().to_owned();
     }
     let inside = inside.iter().flat_map(|one| one.split(signs));
-    claims.extend(
-        inside
-            .filter(|one| !one.trim().is_empty())
-            .map(|one| claim(one, true)),
-    );
+    claims.extend(inside.filter(|one| !one.trim().is_empty()).map(claim));
     Head { text, claims }
 }
 
@@ -279,7 +300,7 @@ impl<'a> Matcher<'a> {
     }
 
     /// Letters that the package says nothing about. If they touch a word, all of it is unknown.
-    fn add_unread(&self, text: &str, pieces: &[crate::language::Piece], tokens: &mut Vec<Token>) {
+    fn add_unread(&self, text: &str, pieces: &[Piece], tokens: &mut Vec<Token>) {
         let read = |at: usize| {
             let mut places = pieces.iter().flat_map(|piece| &piece.places);
             places.any(|&(from, to)| from <= at && at < to)
@@ -398,10 +419,7 @@ impl<'a> Matcher<'a> {
         {
             let small = self.tokens(cell).unwrap_or_default();
             if small.is_empty() || small.iter().any(|token| token.content) {
-                head.claims.push(Claim {
-                    text: cell.clone(),
-                    remark: false,
-                });
+                head.claims.push(Claim { text: cell.clone() });
             } else {
                 beside.extend(small.into_iter().map(|token| token.text));
             }
@@ -415,6 +433,11 @@ impl<'a> Matcher<'a> {
             Some(pack) => self.asked.words(&pack.items_with(&wanted))?,
             None => Vec::new(),
         };
+
+        let is_mark = |token: &Token| self.pack.is_some_and(|pack| pack.is_mark(&token.text));
+        if !tokens.iter().all(is_mark) {
+            tokens.retain(|token| !is_mark(token));
+        }
 
         // A whole line can be one item, even if the package reads its words one by one.
         let whole = fold(&head.text);
@@ -436,6 +459,7 @@ impl<'a> Matcher<'a> {
             beside.extend(rest);
         }
 
+        let all = tokens.clone();
         let mut content: Vec<Token> = Vec::new();
         for token in tokens {
             if token.content {
@@ -450,22 +474,24 @@ impl<'a> Matcher<'a> {
         }
         let (known, unknown): (Vec<_>, Vec<_>) =
             content.into_iter().partition(|t| !t.items.is_empty());
+        let said = Said {
+            head: &head,
+            beside: &beside,
+            all: &all,
+            unread: !unknown.is_empty(),
+            meaning: &line.meaning,
+            has_meaning,
+            wanted: &wanted,
+        };
         match (&known[..], &unknown[..]) {
-            ([word], rest) => {
-                let line = Said {
-                    head: &head,
-                    beside: &beside,
-                    unread: !rest.is_empty(),
-                    has_meaning,
-                    wanted: &wanted,
-                };
-                let mut verdict = self.word(word, &line, &of_meaning)?;
-                if verdict.reason != Reason::Phrase {
+            ([word], _) => {
+                let mut verdict = self.word(word, &said, &of_meaning)?;
+                if !matches!(verdict.reason, Reason::Phrase | Reason::PhraseOpen) {
                     verdict.title = word.text.clone();
                 }
                 Ok(verdict)
             }
-            ([], []) => Ok(phrase(&known, has_meaning)),
+            ([], []) => self.phrase(&known, &said),
             ([], _) => {
                 let texts: Vec<_> = unknown.iter().map(|token| token.text.as_str()).collect();
                 let text = texts.join(" ");
@@ -473,11 +499,49 @@ impl<'a> Matcher<'a> {
                 verdict.title = text;
                 Ok(verdict)
             }
-            (_, []) if head.claims.iter().all(|claim| claim.remark) => {
-                Ok(phrase(&known, has_meaning))
-            }
+            (_, []) => self.phrase(&known, &said),
             _ => Ok(Verdict::unsure(Reason::NotUnderstood)),
         }
+    }
+
+    /// The package has no item for the whole of it. The line keeps the phrase, and nothing is
+    /// said about which word it is.
+    fn phrase(&self, words: &[Token], said: &Said) -> Result<Verdict> {
+        let mut spoken = Vec::new();
+        for token in said.all {
+            let words = self.asked.words(&token.items)?;
+            let text = fold(&token.text);
+            spoken.push(Spoken {
+                text: token.text.clone(),
+                items: token.items.clone(),
+                is_title: words.iter().any(|word| fold(&word.title) == text),
+            });
+        }
+        let is_mark = |token: &Token| self.pack.is_some_and(|pack| pack.is_mark(&token.text));
+        // Nothing says which word of a phrase a form or a remark is about.
+        let about = |claim: &Claim| {
+            let tokens = self.tokens(&claim.text);
+            tokens.is_ok_and(|tokens| tokens.iter().all(is_mark))
+        };
+        let mut verdict = if !said.has_meaning {
+            Verdict::unsure(Reason::MeaningMissing)
+        } else if !said.head.claims.iter().all(about) {
+            Verdict::unsure(Reason::NotUnderstood)
+        } else if self
+            .pack
+            .is_some_and(|pack| pack.supports(&spoken, said.meaning))
+        {
+            Verdict::new(State::Certain, Reason::Phrase)
+        } else {
+            Verdict::unsure(Reason::PhraseOpen)
+        };
+        verdict.words = words.iter().map(|token| token.items.clone()).collect();
+        if verdict.state == State::Unsure {
+            let items: Vec<String> = said.all.iter().flat_map(|t| t.items.clone()).collect();
+            let words = self.asked.words(&items)?;
+            verdict.candidates = self.candidates(words.iter(), said.wanted);
+        }
+        Ok(verdict)
     }
 
     /// The one word of a text that has the meaning, if the package lists all the others for it,
@@ -488,7 +552,9 @@ impl<'a> Matcher<'a> {
         tokens: &[Token],
         of_meaning: &[Rc<Word>],
     ) -> Result<Option<(Token, Vec<String>)>> {
-        let parts: Vec<&str> = text.split_whitespace().collect();
+        let says =
+            |part: &&str| has_letters(part) && !self.pack.is_some_and(|pack| pack.is_mark(part));
+        let parts: Vec<&str> = text.split_whitespace().filter(says).collect();
         if parts.len() < 2 {
             return Ok(None);
         }
@@ -578,7 +644,9 @@ impl<'a> Matcher<'a> {
         }
         let titled = |word: &Rc<Word>| fold(&word.title) == text;
         add(&mut words, others.into_iter().filter(titled));
-        let is_title = words.iter().any(titled);
+        let is_title = words
+            .iter()
+            .any(|word| titled(word) && !respelled(word, token));
         if is_title {
             words.retain(titled);
         }
@@ -591,7 +659,7 @@ impl<'a> Matcher<'a> {
             choices = self.choices(token, &words, said, is_title)?;
         }
         if choices.iter().any(fits) {
-            return Ok(self.by_meaning(&choices, &token.text, said.wanted));
+            return self.by_meaning(&choices, &token.text, said);
         }
 
         let unsure = |reason, first: &dyn Fn(&Choice) -> bool| {
@@ -625,8 +693,8 @@ impl<'a> Matcher<'a> {
             let reason = choices.first().and_then(|choice| choice.wrong);
             return Ok(unsure(reason.unwrap_or(Reason::NotUnderstood), &right));
         };
-        if first.strange > 0 && said.head.claims.iter().all(|claim| claim.remark) {
-            return Ok(phrase(std::slice::from_ref(token), said.has_meaning));
+        if first.strange > 0 {
+            return self.phrase(std::slice::from_ref(token), said);
         }
         let elsewhere = |choice: &Choice| !right(choice) && matches!(choice.fit, Fit::Part(_));
         if choices.iter().any(elsewhere) {
@@ -650,17 +718,15 @@ impl<'a> Matcher<'a> {
             };
             return Ok(unsure(reason, &right));
         }
-        if let Some(pack) = self.pack
-            && !of_meaning.is_empty()
-            && !of_meaning
-                .iter()
-                .any(|other| pack.share_a_text(&first.word.item, &other.item))
-        {
-            let mut verdict = Verdict::unsure(Reason::MeaningElsewhere);
-            let mut offers = self.offers(&first.word, &Wanted::default());
-            offers.extend(of_meaning.iter().flat_map(|w| self.offers(w, said.wanted)));
-            verdict.candidates = limited(offers);
-            return Ok(verdict);
+        if let Some(pack) = self.pack {
+            let mut parts = said.wanted.parts();
+            if parts.any(|part| pack.is_elsewhere(&first.word.item, said.wanted, part)) {
+                let mut verdict = Verdict::unsure(Reason::MeaningElsewhere);
+                let mut offers = self.offers(&first.word, &Wanted::default());
+                offers.extend(of_meaning.iter().flat_map(|w| self.offers(w, said.wanted)));
+                verdict.candidates = limited(offers);
+                return Ok(verdict);
+            }
         }
         let reason = if said.has_meaning {
             Reason::OnlyWord
@@ -679,11 +745,13 @@ impl<'a> Matcher<'a> {
     }
 
     /// The meaning beside the word chooses, and everything else in the line must agree.
-    fn by_meaning(&self, choices: &[Choice], text: &str, wanted: &Wanted) -> Verdict {
+    fn by_meaning(&self, choices: &[Choice], text: &str, said: &Said) -> Result<Verdict> {
+        let wanted = said.wanted;
         let fits = |choice: &Choice| matches!(choice.fit, Fit::Yes { .. });
+        let is_read = |choice: &Choice| choice.strange == 0 && !said.unread;
         let mut left: Vec<&Choice> = choices
             .iter()
-            .filter(|c| fits(c) && c.wrong.is_none())
+            .filter(|c| fits(c) && c.wrong.is_none() && is_read(c))
             .collect();
         let narrow = |left: &mut Vec<&Choice>, test: &dyn Fn(&Choice) -> bool| {
             if left.len() > 1 && left.iter().any(|choice| test(choice)) {
@@ -702,41 +770,63 @@ impl<'a> Matcher<'a> {
         }
         // Another word that is written exactly like this can be meant, with a wrong meaning beside it.
         let written = |choice: &Choice| choice.word.title == text;
+        let spelled = |choice: &Choice| same_spelling(&choice.word.title, text);
         let doubt = |choice: &Choice| {
             !written(choice)
                 && !choice.named
                 && choice.confirmed == 0
                 && choices.iter().any(written)
+                || fold(&choice.word.title) == fold(text)
+                    && !spelled(choice)
+                    && choices.iter().any(|other| other.usual && spelled(other))
         };
         if let ([choice], Some(pack)) = (&left[..], self.pack)
             && !doubt(choice)
             && let Fit::Yes {
-                meanings,
-                all: complete,
-                ..
+                meanings, missing, ..
             } = &choice.fit
         {
-            let reason = if *complete {
+            let item = &choice.word.item;
+            let mut parts = missing.iter();
+            let against = parts.find_map(|&part| {
+                if pack.is_slip(item, wanted, part) {
+                    Some(Reason::MeaningSpelling)
+                } else {
+                    // The pack knows what this word means, and this is not a part of it.
+                    pack.is_only_at_others(item, wanted, part)
+                        .then_some(Reason::MeaningElsewhere)
+                }
+            });
+            if let Some(reason) = against {
+                let others = self.asked.words(&pack.items_with(wanted))?;
+                let mut verdict = Verdict::unsure(reason);
+                let words = std::iter::once(&choice.word).chain(&others);
+                verdict.candidates = self.candidates(words, wanted);
+                return Ok(verdict);
+            }
+            let reason = if missing.is_empty() {
                 Reason::WordAndMeaning
             } else {
                 Reason::SomeMeanings
             };
             let mut verdict = Verdict::new(State::Certain, reason);
-            let all = pack.meanings(&choice.word.item);
-            verdict.item = Some(choice.word.item.clone());
+            let all = pack.meanings(item);
+            verdict.item = Some(item.clone());
             verdict.meanings = meanings.iter().map(|&at| all[at].name.clone()).collect();
-            return verdict;
+            verdict.own_meanings = missing.iter().map(|&at| wanted.text(at).into()).collect();
+            return Ok(verdict);
         }
         let wrong = choices
             .iter()
             .filter(|choice| fits(choice))
-            .find_map(|choice| choice.wrong);
+            .find_map(|choice| choice.wrong)
+            .or(Some(Reason::NotUnderstood));
         let reason = if left.is_empty() { wrong } else { None };
         let mut verdict = Verdict::unsure(reason.unwrap_or(Reason::SeveralWords));
         let (before, after): (Vec<_>, Vec<_>) = choices.iter().partition(|choice| fits(choice));
         let order = before.into_iter().chain(after).map(|choice| &choice.word);
         verdict.candidates = self.candidates(order, wanted);
-        verdict
+        Ok(verdict)
     }
 
     fn candidates<'w>(
@@ -803,23 +893,32 @@ impl<'a> Matcher<'a> {
                 usual: self.reads_as_itself(word),
                 confirmed: 0,
                 strange: 0,
-                wrong: None,
+                wrong: respelled(word, token).then_some(Reason::WordSpelling),
             };
             for small in said.beside {
-                match self.mark(word, small)? {
-                    // An article beside a form in the plural says nothing about the title.
-                    Some(false) if is_title => choice.wrong = Some(Reason::FormDiffers),
-                    Some(false) => {}
-                    Some(true) => choice.confirmed += 1,
-                    None => choice.strange += 1,
+                let mut mark = self.mark(word, small)?;
+                if mark.is_none() && self.is_article_for(word, small, &token.text, said.wanted) {
+                    mark = Some(true);
                 }
+                let agrees = if is_title {
+                    mark != Some(false)
+                } else {
+                    mark.is_none() || self.stands_before(word, small, &token.text)
+                };
+                if !agrees {
+                    choice.wrong = Some(Reason::FormDiffers);
+                }
+                choice.confirmed += usize::from(agrees && mark == Some(true));
+                choice.strange += usize::from(mark.is_none());
             }
             for claim in &said.head.claims {
                 match self.claim(word, words, claim)? {
-                    Some(true) => choice.confirmed += 1,
-                    Some(false) => choice.wrong = Some(Reason::FormDiffers),
-                    None if claim.remark => {}
-                    None => choice.wrong = choice.wrong.or(Some(Reason::NotUnderstood)),
+                    Told::Form => choice.confirmed += 1,
+                    Told::Other => choice.wrong = Some(Reason::FormDiffers),
+                    Told::Aside => {}
+                    Told::Unknown => {
+                        choice.wrong = choice.wrong.or(Some(Reason::NotUnderstood));
+                    }
                 }
             }
             choices.push(choice);
@@ -841,6 +940,12 @@ impl<'a> Matcher<'a> {
         if listed().any(|one| one.split(' ').any(|part| part == folded)) {
             return Ok(Some(true));
         }
+        Ok((!self.related(word, small).is_empty()).then_some(false))
+    }
+
+    /// The small words that the package lists for this word and that are the same item as this
+    /// one, such as every article.
+    fn related<'w>(&self, word: &'w Word, small: &str) -> Vec<&'w str> {
         let items = |text: &str| -> Option<Vec<String>> {
             match &self.tokens(text).ok()?[..] {
                 [one] if !one.content => Some(one.items.clone()),
@@ -848,22 +953,117 @@ impl<'a> Matcher<'a> {
             }
         };
         let Some(mine) = items(small) else {
-            return Ok(None);
+            return Vec::new();
         };
-        let other = word.listed.iter().filter_map(|one| items(one));
-        let related = other.flatten().any(|item| mine.contains(&item));
-        Ok(related.then_some(false))
+        let same = |one: &str| items(one).is_some_and(|all| all.iter().any(|i| mine.contains(i)));
+        let listed = word.listed.iter().map(String::as_str);
+        listed.filter(|one| same(one)).collect()
     }
 
-    /// A form that the line gives. None: it is not a form of any of these words.
-    fn claim(&self, word: &Word, all: &[Rc<Word>], claim: &Claim) -> Result<Option<bool>> {
+    /// Whether a small word can stand before a form that is not the title. The package must read
+    /// it as the same item that it reads before the title, and no construction of the two.
+    fn stands_before(&self, word: &Word, small: &str, form: &str) -> bool {
+        let listed = self.related(word, small);
+        if listed.is_empty() {
+            // It is only a part of what the package lists, such as a preposition.
+            return true;
+        }
+        let (here, tied) = self.read_before(small, form);
+        let mut usual = listed
+            .iter()
+            .flat_map(|one| self.read_before(one, &word.title).0);
+        !tied && usual.any(|item| here.contains(&item))
+    }
+
+    /// What the package reads a small word as before a text, and whether it sees a construction
+    /// of the two, such as a case.
+    fn read_before(&self, small: &str, text: &str) -> (Vec<String>, bool) {
+        let pieces = self.asked.read(&format!("{small} {text}"));
+        let pieces = pieces.unwrap_or_default();
+        let starts = |piece: &&Piece| piece.places.first().is_some_and(|place| place.0 == 0);
+        let (alone, tied): (Vec<_>, Vec<_>) = pieces
+            .iter()
+            .filter(starts)
+            .partition(|piece| piece.places == [(0, small.len())]);
+        let items = alone.into_iter().flat_map(|piece| piece.items.clone());
+        (items.collect(), !tied.is_empty())
+    }
+
+    /// Whether a small word is the article of a word for which the package lists none, such as a
+    /// noun that is always plural: the pack translates it by an article, as the list does.
+    fn is_article_for(&self, word: &Word, small: &str, text: &str, wanted: &Wanted) -> bool {
+        let is_small = |one: &String| {
+            let tokens = self.tokens(one).unwrap_or_default();
+            matches!(&tokens[..], [one] if !one.content)
+        };
+        let (items, tied) = self.read_before(small, text);
+        !tied
+            && !word.listed.iter().any(is_small)
+            && wanted.has_article()
+            && self.pack.is_some_and(|pack| pack.is_article(&items))
+    }
+
+    /// Whether every part of a text that has a form of the word belongs to that form: the package
+    /// ties it to the form, lists it for the word, or it may stand before the form.
+    fn is_accounted_for(&self, word: &Word, text: &str) -> Result<bool> {
+        let pieces = self.asked.read(text)?;
+        let meets = |one: &Piece, other: &Piece| {
+            let within =
+                |&(from, to): &(usize, usize)| one.places.iter().any(|&(x, y)| x < to && from < y);
+            other.places.iter().any(within)
+        };
+        let own: Vec<&Piece> = pieces
+            .iter()
+            .filter(|p| p.items.contains(&word.item))
+            .collect();
+        let tied: Vec<&Piece> = pieces
+            .iter()
+            .filter(|piece| own.iter().any(|one| meets(piece, one)))
+            .collect();
+        for token in self.tokens(text)? {
+            let inside = |piece: &&Piece| {
+                let mut places = piece.places.iter();
+                places.any(|&(from, to)| from <= token.from && token.from < to)
+            };
+            let is_mark = self.pack.is_some_and(|pack| pack.is_mark(&token.text));
+            if tied.iter().any(inside) || is_mark || self.lists_a_form_of(word, &token)? {
+                continue;
+            }
+            let form = own.first().and_then(|one| one.places.first());
+            let stands = form.is_none_or(|&(from, to)| {
+                let form = &text[from..to];
+                fold(form) == fold(&word.title) || self.stands_before(word, &token.text, form)
+            });
+            if self.mark(word, &token.text)?.is_none() || !stands {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether a word that carries meaning is a form of one that the package lists for this word,
+    /// such as the verb that helps it.
+    fn lists_a_form_of(&self, word: &Word, token: &Token) -> Result<bool> {
+        let listed = |one: &Rc<Word>| {
+            word.listed
+                .iter()
+                .any(|text| fold(text) == fold(&one.title))
+        };
+        Ok(token.content && self.asked.words(&token.items)?.iter().any(listed))
+    }
+
+    /// What a form or a remark of the line says about this word.
+    fn claim(&self, word: &Word, all: &[Rc<Word>], claim: &Claim) -> Result<Told> {
+        let told = |good: bool| if good { Told::Form } else { Told::Other };
         let listed: Vec<String> = word.listed.iter().map(|one| fold(one)).collect();
         let nearly = |text: &str| listed.iter().any(|one| near(one, text));
         let reads = |text: &str, item: &str| -> Option<String> {
-            let mut tokens = self.tokens(text).unwrap_or_default().into_iter();
-            tokens
-                .find(|t| t.items.iter().any(|one| one == item))
-                .map(|t| fold(&t.text))
+            let pieces = self.asked.read(text).unwrap_or_default();
+            let own = pieces
+                .iter()
+                .find(|p| p.items.iter().any(|one| one == item))?;
+            let places = own.places.iter().map(|&(from, to)| &text[from..to]);
+            Some(fold(&places.collect::<Vec<_>>().join(" ")))
         };
         if let Some(forms) = short_form(&word.title, &claim.text) {
             let known = forms.iter().any(|form| listed.contains(&fold(form)));
@@ -872,32 +1072,52 @@ impl<'a> Matcher<'a> {
                     .iter()
                     .any(|f| !nearly(&fold(f)) && reads(f, &word.item).is_some())
             };
-            return Ok(Some(known || read()));
+            return Ok(told(known || read()));
         }
         let text = fold(&claim.text);
+        if listed.contains(&text) {
+            return Ok(Told::Form);
+        }
         if let Some(form) = reads(&claim.text, &word.item) {
             let good = listed.contains(&form) || form == fold(&word.title) || !nearly(&form);
-            return Ok(Some(good));
-        }
-        if listed.contains(&text) {
-            return Ok(Some(true));
+            if good && !self.is_accounted_for(word, &claim.text)? {
+                return Ok(Told::Unknown);
+            }
+            return Ok(told(good));
         }
         let of_another = all
             .iter()
             .any(|one| one.item != word.item && reads(&claim.text, &one.item).is_some());
         if of_another || nearly(&text) {
-            return Ok(Some(false));
+            return Ok(Told::Other);
         }
-        Ok(None)
+        if self.is_accounted_for(word, &claim.text)? {
+            return Ok(Told::Aside);
+        }
+        // The package reads it, but as another word.
+        let tokens = self.tokens(&claim.text)?;
+        let is_other = tokens.iter().any(|t| t.content && !t.items.is_empty());
+        Ok(if is_other { Told::Other } else { Told::Unknown })
     }
+}
+
+/// Whether the title is equal to the text only if different letters count as the same, and the
+/// package itself does not name it for this text.
+fn respelled(word: &Word, token: &Token) -> bool {
+    fold(&word.title) == fold(&token.text)
+        && !same_spelling(&word.title, &token.text)
+        && !token.items.contains(&word.item)
 }
 
 /// What a line says beside its word.
 struct Said<'a> {
     head: &'a Head,
     beside: &'a [String],
+    /// Every word of the text, the small ones as well.
+    all: &'a [Token],
     /// Some letters were not read.
     unread: bool,
+    meaning: &'a str,
     has_meaning: bool,
     wanted: &'a Wanted,
 }
@@ -927,16 +1147,4 @@ fn add(words: &mut Vec<Rc<Word>>, more: impl Iterator<Item = Rc<Word>>) {
             words.push(word);
         }
     }
-}
-
-/// The package has no item for the whole of it. The line keeps the phrase, and nothing is said
-/// about which word it is.
-fn phrase(words: &[Token], has_meaning: bool) -> Verdict {
-    let mut verdict = if has_meaning {
-        Verdict::new(State::Certain, Reason::Phrase)
-    } else {
-        Verdict::unsure(Reason::MeaningMissing)
-    };
-    verdict.words = words.iter().map(|token| token.items.clone()).collect();
-    verdict
 }

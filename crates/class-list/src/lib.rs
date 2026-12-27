@@ -6,6 +6,7 @@ pub mod layout;
 pub mod matching;
 pub mod pack;
 pub mod school;
+pub mod staged;
 pub mod table;
 mod text;
 mod xlsx;

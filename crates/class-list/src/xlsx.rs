@@ -1,7 +1,7 @@
 //! The first sheet of an .xlsx file. Nothing in it is run, followed or expanded.
 use crate::{
     Result,
-    table::{MAX_CELL, MAX_COLUMNS, MAX_ROWS, Row, Table, clean},
+    table::{self, MAX_CELL, MAX_CELL_BYTES, MAX_COLUMNS, MAX_FILE, MAX_ROWS, Row, Table},
 };
 use quick_xml::{
     Reader, XmlVersion,
@@ -18,6 +18,8 @@ const MAX_PARTS: usize = 500;
 const MAX_UNPACKED: u64 = 32 * 1024 * 1024;
 /// How many times its packed size a part may have.
 const MAX_RATIO: u64 = 150;
+/// Texts that the cells of all sheets share.
+const MAX_TEXTS: usize = 200_000;
 
 const DAMAGED: &str = "The Excel file is damaged and cannot be read.";
 
@@ -65,12 +67,37 @@ fn attribute(tag: &BytesStart, name: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
-fn next<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>> {
-    match reader.read_event().map_err(damaged)? {
-        Event::DocType(_) => {
-            Err("The Excel file defines its own XML entities, which is not allowed.".into())
+/// The XML of one part. Its end counts only if everything in it is closed.
+struct Xml<'a> {
+    reader: Reader<&'a [u8]>,
+    open: usize,
+    begun: bool,
+}
+
+impl<'a> Xml<'a> {
+    fn new(text: &'a str) -> Self {
+        Self {
+            reader: Reader::from_str(text),
+            open: 0,
+            begun: false,
         }
-        event => Ok(event),
+    }
+
+    fn next(&mut self) -> Result<Event<'a>> {
+        let event = self.reader.read_event().map_err(damaged)?;
+        match &event {
+            Event::DocType(_) => {
+                return Err(
+                    "The Excel file defines its own XML entities, which is not allowed.".into(),
+                );
+            }
+            Event::Start(_) => (self.open, self.begun) = (self.open + 1, true),
+            Event::Empty(_) => self.begun = true,
+            Event::End(_) => self.open = self.open.checked_sub(1).ok_or(DAMAGED)?,
+            Event::Eof if self.open > 0 || !self.begun => return Err(DAMAGED.into()),
+            _ => {}
+        }
+        Ok(event)
     }
 }
 
@@ -92,9 +119,9 @@ fn sign(reference: &BytesRef) -> Result<char> {
 fn sheets(parts: &mut Parts) -> Result<Vec<(String, String)>> {
     let mut targets = BTreeMap::new();
     let links = parts.read("xl/_rels/workbook.xml.rels")?.ok_or(DAMAGED)?;
-    let mut reader = Reader::from_str(&links);
+    let mut reader = Xml::new(&links);
     loop {
-        match next(&mut reader)? {
+        match reader.next()? {
             Event::Start(tag) | Event::Empty(tag)
                 if tag.local_name().as_ref() == "Relationship" =>
             {
@@ -114,10 +141,10 @@ fn sheets(parts: &mut Parts) -> Result<Vec<(String, String)>> {
         }
     }
     let book = parts.read("xl/workbook.xml")?.ok_or(DAMAGED)?;
-    let mut reader = Reader::from_str(&book);
+    let mut reader = Xml::new(&book);
     let mut sheets = Vec::new();
     loop {
-        match next(&mut reader)? {
+        match reader.next()? {
             Event::Start(tag) | Event::Empty(tag) if tag.local_name().as_ref() == "sheet" => {
                 let id = attribute(&tag, "r:id")?.ok_or(DAMAGED)?;
                 let name = attribute(&tag, "name")?.unwrap_or_default();
@@ -131,12 +158,20 @@ fn sheets(parts: &mut Parts) -> Result<Vec<(String, String)>> {
     }
 }
 
-/// Every shared text. The reading help above letters (`rPh`) is not part of it.
+/// Every shared text. The reading help above letters (`rPh`) is not part of it. A text that is
+/// too long for a cell is cut, but stays too long: another sheet may use it.
 fn shared(xml: &str) -> Result<Vec<String>> {
-    let mut reader = Reader::from_str(xml);
+    let mut reader = Xml::new(xml);
     let (mut all, mut text, mut open, mut help) = (Vec::new(), String::new(), false, false);
+    let add = |text: &mut String, part: &str| {
+        let room = (MAX_CELL_BYTES + 1).saturating_sub(text.len());
+        text.push_str(&part[..part.ceil_char_boundary(room)]);
+    };
     loop {
-        match next(&mut reader)? {
+        if all.len() > MAX_TEXTS {
+            return Err("The Excel file has far more texts than a word list needs.".into());
+        }
+        match reader.next()? {
             Event::Start(tag) => match tag.local_name().as_ref() {
                 "si" => text.clear(),
                 "t" => open = !help,
@@ -150,9 +185,11 @@ fn shared(xml: &str) -> Result<Vec<String>> {
                 _ => {}
             },
             Event::Empty(tag) if tag.local_name().as_ref() == "si" => all.push(String::new()),
-            Event::Text(part) if open => text.push_str(&part.xml10_content()),
-            Event::CData(part) if open => text.push_str(&part.xml10_content()),
-            Event::GeneralRef(reference) if open => text.push(sign(&reference)?),
+            Event::Text(part) if open => add(&mut text, &part.xml10_content()),
+            Event::CData(part) if open => add(&mut text, &part.xml10_content()),
+            Event::GeneralRef(reference) if open => {
+                add(&mut text, sign(&reference)?.encode_utf8(&mut [0; 4]));
+            }
             Event::Eof => return Ok(all),
             _ => {}
         }
@@ -216,16 +253,35 @@ pub fn table(bytes: &[u8], wanted: Option<&str>) -> Result<Table> {
 }
 
 fn rows(xml: &str, texts: &[String]) -> Result<(Vec<Row>, usize)> {
-    let mut reader = Reader::from_str(xml);
+    let mut reader = Xml::new(xml);
     let (mut rows, mut formulas) = (Vec::<Row>::new(), 0);
     let (mut line, mut cell, mut open) = (0, Cell::default(), false);
+    // Where a cell without a name stands: after the one before it, whatever that holds.
+    let mut after = 0;
+    let mut size = 0;
     loop {
-        match next(&mut reader)? {
+        let event = reader.next()?;
+        if let Event::Start(tag) | Event::Empty(tag) = &event
+            && tag.local_name().as_ref() == "c"
+        {
+            let column = match attribute(tag, "r")? {
+                Some(name) => place(&name).ok_or(DAMAGED)?.0,
+                None => after,
+            };
+            after = column + 1;
+            cell = Cell {
+                column,
+                kind: attribute(tag, "t")?.unwrap_or_default(),
+                ..Cell::default()
+            };
+        }
+        match event {
             Event::Start(tag) | Event::Empty(tag) if tag.local_name().as_ref() == "row" => {
                 line = match attribute(&tag, "r")? {
-                    Some(number) => number.parse().map_err(damaged)?,
+                    Some(number) => number.parse::<u32>().map_err(damaged)? as usize,
                     None => line + 1,
                 };
+                after = 0;
                 if rows.len() >= MAX_ROWS * 4 {
                     return Err(format!("The list has more than {MAX_ROWS} lines."));
                 }
@@ -236,19 +292,6 @@ fn rows(xml: &str, texts: &[String]) -> Result<(Vec<Row>, usize)> {
                 });
             }
             Event::Start(tag) => match tag.local_name().as_ref() {
-                "c" => {
-                    let after = rows.last().ok_or(DAMAGED)?.cells.len();
-                    let column = match attribute(&tag, "r")? {
-                        Some(name) => place(&name).ok_or(DAMAGED)?.0,
-                        None => after,
-                    };
-                    let kind = attribute(&tag, "t")?.unwrap_or_default();
-                    cell = Cell {
-                        column,
-                        kind,
-                        ..Cell::default()
-                    };
-                }
                 "v" | "t" => open = true,
                 "f" => cell.formula = true,
                 _ => {}
@@ -265,13 +308,17 @@ fn rows(xml: &str, texts: &[String]) -> Result<(Vec<Row>, usize)> {
                     }
                     let value = if cell.kind == "s" {
                         let at: usize = cell.value.trim().parse().map_err(damaged)?;
-                        texts.get(at).ok_or(DAMAGED)?.clone()
+                        texts.get(at).ok_or(DAMAGED)?
                     } else {
-                        cell.value
+                        &cell.value
                     };
-                    let value = clean(&value);
+                    let value = table::cell(value, row.line)?;
                     if value.is_empty() {
                         continue;
+                    }
+                    size += value.len() as u64;
+                    if size > MAX_FILE {
+                        return Err("The sheet has more text than a word list needs.".into());
                     }
                     if cell.column >= MAX_COLUMNS {
                         return Err(format!(
@@ -292,7 +339,7 @@ fn rows(xml: &str, texts: &[String]) -> Result<(Vec<Row>, usize)> {
             Event::Eof => return Ok((rows, formulas)),
             _ => {}
         }
-        if cell.value.len() > MAX_CELL * 8 {
+        if cell.value.len() > MAX_CELL_BYTES {
             return Err(format!(
                 "Line {line} has a cell with more than {MAX_CELL} characters."
             ));
@@ -304,7 +351,7 @@ fn rows(xml: &str, texts: &[String]) -> Result<(Vec<Row>, usize)> {
 mod tests {
     use super::*;
     use std::io::Write;
-    use zip::{ZipWriter, write::SimpleFileOptions};
+    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
     const LINKS: &str =
         r#"<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>"#;
@@ -312,14 +359,27 @@ mod tests {
         r#"<workbook xmlns:r="r"><sheets><sheet name="A" r:id="r1"/></sheets></workbook>"#;
 
     fn file(sheet: &str) -> Vec<u8> {
+        packed("<sst/>", sheet, CompressionMethod::Deflated)
+    }
+
+    /// Not compressed, so that the limit on the ratio does not answer first.
+    fn file_with(texts: &str, sheet: &str) -> Vec<u8> {
+        packed(texts, sheet, CompressionMethod::Stored)
+    }
+
+    fn packed(texts: &str, sheet: &str, method: CompressionMethod) -> Vec<u8> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         for (name, text) in [
             ("xl/_rels/workbook.xml.rels", LINKS),
             ("xl/workbook.xml", BOOK),
+            ("xl/sharedStrings.xml", texts),
             ("xl/worksheets/sheet1.xml", sheet),
         ] {
             writer
-                .start_file(name, SimpleFileOptions::default())
+                .start_file(
+                    name,
+                    SimpleFileOptions::default().compression_method(method),
+                )
                 .unwrap();
             writer.write_all(text.as_bytes()).unwrap();
         }
@@ -336,6 +396,50 @@ mod tests {
             (3, &["".into(), "Ei & Tür".into()][..])
         );
         assert_eq!(table.assumed, ["1 cells with a formula are left out."]);
+    }
+
+    #[test]
+    fn empty_cells_and_formulas_keep_the_column_of_the_cells_after_them() {
+        let sheet = r#"<worksheet><sheetData><row><c t="str"><v>Ei</v></c><c/><c><f>1</f></c><c></c><c t="str"><v>egg</v></c></row></sheetData></worksheet>"#;
+        let table = table(&file(sheet), None).unwrap();
+        assert_eq!(table.rows[0].cells, ["Ei", "", "", "", "egg"]);
+    }
+
+    #[test]
+    fn a_sheet_that_does_not_end_is_refused() {
+        let whole =
+            r#"<worksheet><sheetData><row><c t="str"><v>Ei</v></c></row></sheetData></worksheet>"#;
+        assert!(table(&file(whole), None).is_ok());
+        for end in ["</row>", "</sheetData>", "</worksheet>"] {
+            let cut = &whole[..whole.find(end).unwrap()];
+            assert_eq!(table(&file(cut), None).unwrap_err(), DAMAGED, "{end}");
+        }
+        assert_eq!(table(&file(""), None).unwrap_err(), DAMAGED);
+    }
+
+    #[test]
+    fn a_shared_text_costs_no_more_than_a_cell_may_have() {
+        let long = format!("<sst><si><t>{}</t></si></sst>", "a".repeat(500_000));
+        assert_eq!(shared(&long).unwrap()[0].len(), MAX_CELL_BYTES + 1);
+        let row = r#"<row><c t="s"><v>0</v></c></row>"#;
+        let sheet = |rows| {
+            format!(
+                "<worksheet><sheetData>{}</sheetData></worksheet>",
+                row.repeat(rows)
+            )
+        };
+        assert_eq!(
+            table(&file_with(&long, &sheet(1)), None).unwrap_err(),
+            "Line 1 has a cell with more than 1000 characters."
+        );
+        // Each cell is small enough, but not all of them together.
+        let good = format!("<sst><si><t>{}</t></si></sst>", "ä".repeat(MAX_CELL));
+        assert_eq!(
+            table(&file_with(&good, &sheet(4500)), None).unwrap_err(),
+            "The sheet has more text than a word list needs."
+        );
+        let many = format!("<sst>{}</sst>", "<si/>".repeat(MAX_TEXTS + 1));
+        assert!(shared(&many).unwrap_err().contains("far more texts"));
     }
 
     #[test]

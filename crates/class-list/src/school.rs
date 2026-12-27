@@ -37,7 +37,12 @@ fn short(text: &str, limit: usize) -> String {
 }
 
 fn meaning(entry: &Entry, pack: &Pack) -> Option<(String, Value)> {
-    let texts: Vec<Value> = split(&entry.meaning)
+    let own = if entry.own_meanings.is_empty() {
+        entry.meaning.clone()
+    } else {
+        entry.own_meanings.join("; ")
+    };
+    let texts: Vec<Value> = split(&own)
         .into_iter()
         .take(12)
         .map(|text| match pack.with_article(text) {
@@ -48,7 +53,7 @@ fn meaning(entry: &Entry, pack: &Pack) -> Option<(String, Value)> {
     if texts.is_empty() {
         return None;
     }
-    let digest = format!("{:x}", Sha256::digest(fold(&entry.meaning)));
+    let digest = format!("{:x}", Sha256::digest(fold(&own)));
     let name = format!("list-{}", &digest[..12]);
     Some((
         name.clone(),
@@ -56,7 +61,7 @@ fn meaning(entry: &Entry, pack: &Pack) -> Option<(String, Value)> {
     ))
 }
 
-/// Writes the pack and says how many words it has.
+/// Writes the pack to a new file and says how many words it has.
 pub fn write(path: &Path, list: &Curriculum, pack: &Pack, about: &About) -> Result<usize> {
     let id = list
         .school
@@ -124,9 +129,6 @@ fn save(
     path: &Path,
     entries: &BTreeMap<String, Value>,
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-    if path.exists() {
-        std::fs::remove_file(path)?;
-    }
     let mut db = Connection::open(path)?;
     db.execute_batch(
         "CREATE TABLE resource_entries(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID;",

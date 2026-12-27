@@ -1,18 +1,27 @@
 //! Comparing texts by what Unicode says about them, and by nothing else.
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-/// Letters without their case and compatibility forms, with single blanks and one apostrophe.
-pub fn fold(text: &str) -> String {
-    let plain: String = text
-        .nfkc()
+/// Compatibility forms resolved, with one apostrophe.
+fn plain(text: &str) -> String {
+    text.nfkc()
         .map(|c| match c {
             '\u{2018}' | '\u{2019}' | '\u{02bc}' => '\'',
             other => other,
         })
-        .collect();
-    let folded = plain.to_uppercase().to_lowercase();
+        .collect()
+}
+
+/// Letters without their case and compatibility forms, with single blanks and one apostrophe.
+pub fn fold(text: &str) -> String {
+    let folded = plain(text).to_uppercase().to_lowercase();
     let words: Vec<_> = folded.split_whitespace().collect();
     words.join(" ").nfc().collect()
+}
+
+/// The same letters apart from their case. Two texts that are equal only after [`fold`], which
+/// can make one letter of two, are spelled differently.
+pub fn same_spelling(a: &str, b: &str) -> bool {
+    plain(a).to_lowercase() == plain(b).to_lowercase()
 }
 
 pub fn has_letters(text: &str) -> bool {
@@ -34,6 +43,12 @@ pub fn near(a: &str, b: &str) -> bool {
         _ => 2,
     };
     a.len().abs_diff(b.len()) <= allowed && (1..=allowed).contains(&slips(&a, &b))
+}
+
+/// The same word, perhaps with another ending: `coûte` and `coûter`.
+pub fn kin(a: &str, b: &str) -> bool {
+    let begins = |long: &str, short: &str| long.starts_with(short) && short.chars().count() >= 4;
+    a == b || near(a, b) && (begins(a, b) || begins(b, a))
 }
 
 /// Letters added, left out, changed, or two neighbours swapped.
@@ -173,8 +188,15 @@ mod tests {
     }
 
     #[test]
+    fn kin_differ_only_in_their_ending() {
+        assert!(kin("coûte", "coûter") && kin("petite", "petit") && kin("mal", "mal"));
+        assert!(!kin("chat", "char") && !kin("port", "sport") && !kin("une", "un"));
+    }
+
+    #[test]
     fn folding_follows_unicode() {
         assert_eq!(fold(" L’École "), "l'école");
         assert_eq!(fold("Straße"), fold("STRASSE"));
+        assert!(same_spelling("straße", "Straße") && !same_spelling("Straße", "Strasse"));
     }
 }
