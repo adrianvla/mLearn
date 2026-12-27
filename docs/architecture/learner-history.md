@@ -51,7 +51,8 @@ or erasing in `edit/1`; hovering in `met/1`; pauses in `answer/1`.
   the writing of its texts as a language tag, and `writing` keeps it: on everything shown (`cue`, the
   options of an answer, what a link meant) and on a meeting. It says what the device really drew.
   Missing means that nobody claims a shape: a sound, the learner's own meaning, the print of a page
-  image, a package that names no writing, or a device without a font for it. Nothing reads it yet,
+  image, a package that names no writing, a device without a font for it, or a text that was drawn
+  again in other shapes while it was in view, which stays one meeting. Nothing reads it yet,
   and it never makes something known: a link of another language is another link.
 - **One check** (`Event::parse`) covers every way in: made here, imported or received. An
   event is at most 1 MiB. What fails is kept and passed on, but not read.

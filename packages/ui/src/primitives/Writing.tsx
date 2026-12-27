@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 
 /** What this device has for a writing. `family` gives the font that draws it, where naming the language is not enough. */
@@ -47,6 +47,11 @@ export function useWritingFont(tag: string | null): WritingFont {
   return useSyncExternalStore(subscribe, () => tag ? fontOf(tag) : drawn, () => drawn);
 }
 
+/** Whether this device may draw any of these writings in the shapes of another language. */
+export function useMissingFont(tags: readonly (string | null)[]): boolean {
+  return useSyncExternalStore(subscribe, () => tags.some(tag => tag !== null && fontOf(tag).state === 'missing'), () => false);
+}
+
 type Type = { readonly fontFamily: string; readonly _web: { readonly fontFamily: string } };
 const web = Platform.OS === 'web';
 /** What a text needs so that the system draws it in the letter shapes of its writing. */
@@ -76,9 +81,17 @@ export function useDocumentWriting(writing: InWriting | undefined, themeFamily: 
   return { ...(tag ? { lang: tag } : {}), serif: family('serif'), sans: family('sans-serif'), theme: family(themeFamily) };
 }
 
-/** The writing a question or a meeting may say it was shown in: only one that this device can draw. A system can answer
- * after the text is there, and then the screen hears of it. */
-export function useDrawnWriting(tag: string | null | undefined): string | null {
-  const { state } = useWritingFont(tag || null);
-  return tag && state === 'drawn' ? tag : null;
+/** How the texts of a language are drawn. */
+export interface DrawnWriting {
+  /** Another value means that the same text was drawn again, in other letters. */
+  readonly look: string | null;
+  /** The writing a question or a meeting may say it was shown in: only one that this device can draw. */
+  readonly writing: string | null;
+}
+/** A system can answer after the text is there, and then the screen hears of it. The text only changes with the answer if
+ * the answer names a font. */
+export function useDrawnWriting(tag: string | null | undefined): DrawnWriting {
+  const font = useWritingFont(tag || null);
+  return useMemo(() => ({ look: tag ? font.state === 'drawn' && font.family ? `${tag} in its own font` : tag : null,
+    writing: tag && font.state === 'drawn' ? tag : null }), [tag, font]);
 }

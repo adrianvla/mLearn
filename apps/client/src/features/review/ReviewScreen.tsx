@@ -30,7 +30,7 @@ import { useAnswerTime } from './useAnswerTime';
 
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { useDrawnWriting } from '@mlearn/ui/writing';
+import { WritingScope, useDrawnWriting } from '@mlearn/ui/writing';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { failure, type Failure } from '../failure';
 import { verdict } from '../results';
@@ -445,8 +445,8 @@ function ReviewWorkspace({ client, media, speech }: {
     } catch (cause) { setError(failure(cause, 'Your answer couldn’t be checked.')); }
   }
   // What the history may say this question was shown in. A solution does not say its writing before it is shown.
-  const cueWriting = useDrawnWriting(encounter?.cueWriting);
-  const writing = useDrawnWriting(useLanguageLook(encounter?.packageId).writing);
+  const { writing: cueWriting } = useDrawnWriting(encounter?.cueWriting);
+  const { writing } = useDrawnWriting(useLanguageLook(encounter?.packageId).writing);
   const drawn = [...new Set([cueWriting, writing].flatMap(tag => tag ?? []))];
   function reveal() {
     if (actionable && canReveal && encounter && !encounter.conditions.revealed && !audioPlaying)
@@ -709,13 +709,14 @@ function ReviewWorkspace({ client, media, speech }: {
               <Button label="Retry" accessibilityLabel="Retry returning to source" variant="quiet" disabled={blocked || !!audioPlaying}
                 onPress={() => void returnSource()} />
             </FailureNotice> : null}
-          </LanguageScope> : session.mixUp ? <>
+          </LanguageScope> : session.mixUp ? <WritingScope.Provider value={session.mixUp.writing ?? null}>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
               <Text selectable align="center" variant={tablet ? 'reviewCueTablet' : 'reviewCue'} writing={session.mixUp.writing}>{session.mixUp.cue}</Text>
+              <WritingNotice />
             </View>
             <MixUp key={session.mixUp.encounterId} question={session.mixUp} disabled={blocked}
               onAnswer={answer => void answerMixUp(answer)} />
-          </> : nextItem}
+          </WritingScope.Provider> : nextItem}
       </> : null}
       {besideItem || besideStart ? null : saving}
       {saveFailure && !besideItem && !besideStart ? <Panel>{saveFailure}</Panel> : null}

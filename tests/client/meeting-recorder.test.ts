@@ -41,17 +41,46 @@ test('a text is one meeting with every word that came into view and what was don
     assert.deepEqual(meeting.things.map(met => [met.place[0], met.soundShown]), [[2, false], [4, true], [6, false]]);
     assert.deepEqual(meeting.acts, [{ open: { ms: 800, entry: 1 } }, { replay: { ms: 800, source: [100, 1800] } }]);
 });
-test('a meeting says in which writing its text was drawn, also if that is known a moment later', () => {
+test('a meeting says in which writing its text was drawn, also if the system says later that it could', () => {
     const { sent, kept, clock, pass, value } = recorder();
-    value.show([scene('a')]);
+    value.show([{ ...scene('a'), look: 'zh-Hant' }]);
     pass(1000);
     assert.equal('writing' in kept[0], false);
-    value.show([{ ...scene('a'), writing: 'zh-Hant' }]);
+    value.show([{ ...scene('a'), look: 'zh-Hant', writing: 'zh-Hant' }]);
     pass(1000);
     assert.equal(kept.at(-1)?.writing, 'zh-Hant');
     clock.now += 100;
     value.show([]);
     assert.equal(sent[0].writing, 'zh-Hant');
+});
+test('a text that was drawn in other shapes for a while is one meeting that claims no writing', () => {
+    const { sent, kept, ended, clock, pass, value } = recorder();
+    const right = { ...scene('a'), look: 'zh-Hant', writing: 'zh-Hant' };
+    value.show([scene('a')]);
+    pass(8000);
+    value.show([right]);
+    value.opened({ ...right, start: 0 });
+    clock.now += 2000;
+    value.show([]);
+    assert.deepEqual(sent.map(meeting => [meeting.shownMs, 'writing' in meeting]), [[10_000, false]]);
+    assert.deepEqual(new Set([...kept.map(meeting => meeting.command), ...ended]), new Set(['command-1']));
+
+    value.show([right]);
+    pass(1000);
+    assert.equal(kept.at(-1)?.writing, 'zh-Hant');
+    value.show([scene('a')]);
+    value.show([right]);
+    value.show([]);
+    assert.equal('writing' in sent[1], false, 'nor after its language was forgotten for a moment');
+});
+test('a text whose look is known before it could be met counts from then on', () => {
+    const { sent, clock, value } = recorder();
+    value.show([scene('a')]);
+    clock.now += 300;
+    value.show([{ ...scene('a'), look: 'zh-Hant', writing: 'zh-Hant' }]);
+    clock.now += 1000;
+    value.show([]);
+    assert.deepEqual(sent.map(meeting => [meeting.began, meeting.shownMs, meeting.writing]), [[10_300, 1000, 'zh-Hant']]);
 });
 test('a text that only flew past or has no words is not met', () => {
     const { sent, clock, value } = recorder();

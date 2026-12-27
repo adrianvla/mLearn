@@ -27,8 +27,11 @@ test('a second miss asks what it was taken for, by key, in words, or not at all 
   const over = page.getByRole('button', { name: 'Done', exact: true }).or(page.getByRole('button', { name: 'Reveal', exact: true }));
 
   let session = await missUntilAsked(client, nativeCore);
+  nativeCore.setWritingFont({ state: 'missing' });
   await page.goto(`/review?sessionId=${session.id}`);
   await expect(question.getByText('What did you think it was?', { exact: true })).toBeVisible();
+  // Letters that look alike are compared here, so it matters most that their shapes may be wrong.
+  await expect(page.getByTestId('writing-notice')).toBeVisible();
   await expect(page.getByTestId('review-cue').getByText('promise', { exact: true })).toBeVisible();
   // A word of the same meaning, such as "assure", cannot be what it was mixed up with.
   await expect(question.getByRole('button', { name: /^(?!Skip)/ })).toHaveText([/^premise/]);

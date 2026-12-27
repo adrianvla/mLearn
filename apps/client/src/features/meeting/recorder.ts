@@ -13,6 +13,8 @@ export interface Scene {
     readonly source: Source;
     /** The writing it is drawn in, if this device has the letter shapes for it. A page image names none. */
     readonly writing?: string;
+    /** How its letters are drawn. Another value: the same text was drawn again, in other letters. */
+    readonly look?: string | null;
     /** The stretch of the film it belongs to, in milliseconds. */
     readonly played: [number, number] | null;
     readonly words: readonly SceneWord[];
@@ -27,6 +29,8 @@ interface Open {
     readonly replays: Act[];
     /** The names its parts were sent under. */
     readonly commands: (string | undefined)[];
+    /** It stood there in more than one look, so nothing is said about its letter shapes. */
+    redrawn: boolean;
     changed: boolean;
 }
 
@@ -37,6 +41,9 @@ const STEP_MS = 1000;
 const WORDS = 1024;
 
 const keyOf = ({ packageId, source }: Scene) => JSON.stringify([packageId, source.id, source.revision]);
+
+const begin = (scene: Scene, began: number, words: Open['words'] = new Map(), opened: Open['opened'] = []): Open =>
+    ({ scene, began, words, opened, replays: [], commands: [], redrawn: false, changed: true });
 
 /** Takes a meeting, under the command of what was sent of it before, and returns its command. */
 type Send = (meeting: PreparedMeeting, command: string | undefined, over: boolean) => string | undefined;
@@ -67,12 +74,12 @@ export class MeetingRecorder {
         }
         for (const [key, scene] of present) {
             let open = this.open.get(key);
-            if (!open) {
-                open = { scene, began: this.now(), words: new Map(), opened: [], replays: [], commands: [], changed: true };
-                this.open.set(key, open);
-            }
-            // The language of a text can become known a moment after the text is there.
-            if (scene.writing !== open.scene.writing) { open.scene = scene; open.changed = true; }
+            const redrawn = !!open && open.scene.look !== scene.look;
+            // What was drawn again before it could be met is met from now on.
+            if (!open || redrawn && !this.isMet(open)) this.open.set(key, open = begin(scene, this.now()));
+            else if (redrawn) open.redrawn = true;
+            // The system can say a moment after the text is there that it has the letter shapes for it.
+            if (redrawn || scene.writing !== open.scene.writing) { open.scene = scene; open.changed = true; }
             for (const word of scene.words) {
                 const before = open.words.get(word.token.start);
                 const soundShown = before?.soundShown || word.soundShown;
@@ -100,8 +107,7 @@ export class MeetingRecorder {
             open.changed = true;
             this.keep();
         } else if (word) {
-            this.tell({ scene, began: this.now(), words: new Map([[start, word]]), opened: [{ ms: 0, start }], replays: [],
-                commands: [], changed: true }, true);
+            this.tell(begin(scene, this.now(), new Map([[start, word]]), [{ ms: 0, start }]), true);
         }
     }
 
@@ -143,10 +149,15 @@ export class MeetingRecorder {
         for (const open of this.open.values()) if (open.changed) open.changed = !this.tell(open, false);
     }
 
+    private isMet({ began, opened, replays }: Open) {
+        return this.now() - began >= GLANCE_MS || opened.length > 0 || replays.length > 0;
+    }
+
     /** `false`: it is not in view long enough yet to be met. */
-    private tell({ scene, began, words, opened, replays, commands }: Open, over: boolean): boolean {
+    private tell(open: Open, over: boolean): boolean {
+        if (!this.isMet(open)) return false;
+        const { scene, began, words, opened, replays, commands, redrawn } = open;
         const shownMs = this.now() - began;
-        if (shownMs < GLANCE_MS && !opened.length && !replays.length) return false;
         const met = [...words.values()].filter(({ token }) => token.candidates.length).sort((a, b) => a.token.start - b.token.start);
         for (let from = 0; from < met.length; from += WORDS) {
             const part = met.slice(from, from + WORDS);
@@ -156,7 +167,7 @@ export class MeetingRecorder {
             });
             const at = from / WORDS;
             commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source,
-                ...(scene.writing ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
+                ...(scene.writing && !redrawn ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
                 things: part.map(({ token, soundShown, meaningShown }) => ({
                     place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown,
                 })),

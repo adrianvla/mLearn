@@ -265,7 +265,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         navigate(nextTargetId === inspection.words[index].item
             ? [] : [...history, nextTargetId].slice(-16));
     }
-    const drawn = useDrawnWriting(useLanguageLook(packageId).writing);
+    const { writing: drawn } = useDrawnWriting(useLanguageLook(packageId).writing);
     const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said,
         [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }]));
     async function commit(change: Tap) {

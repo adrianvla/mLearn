@@ -1,9 +1,8 @@
 import type { AnalyzedToken, ConversationMessage, Cue, DocumentRecord, Candidate, Source, SourceAnchor, SourceRecord } from '@mlearn/contracts';
+import type { DrawnWriting } from '@mlearn/ui/writing';
 import type { Scene, SceneWord } from './recorder';
 
-/** The writing the device really draws a text in (`useDrawnWriting`). */
-type Writing = string | null;
-const drawnIn = (writing: Writing) => writing ? { writing } : {};
+const drawnIn = ({ look, writing }: DrawnWriting) => ({ look, ...(writing ? { writing } : {}) });
 
 /** A text has one name, whether it is in view or a word in it is looked up from somewhere else. */
 const text = {
@@ -31,7 +30,7 @@ const plain = (tokens: readonly AnalyzedToken[], readings: boolean): SceneWord[]
     tokens.map(token => ({ token, soundShown: readings && reads(token), meaningShown: false }));
 
 /** A subtitle, with the items whose meaning is shown beside the film. */
-export function cueScene(source: SourceRecord, packageId: string, writing: Writing, cue: Cue, tokens: readonly AnalyzedToken[], meanings: ReadonlySet<string>): Scene {
+export function cueScene(source: SourceRecord, packageId: string, writing: DrawnWriting, cue: Cue, tokens: readonly AnalyzedToken[], meanings: ReadonlySet<string>): Scene {
     const film = (ms: number) => Math.max(0, Math.round(ms - source.subtitleOffsetMs));
     return { packageId, at: 'watch', ...drawnIn(writing), source: text.cue(source.id, source.subtitleRevision, cue.index),
         played: [film(cue.startMs), film(cue.endMs)],
@@ -39,7 +38,7 @@ export function cueScene(source: SourceRecord, packageId: string, writing: Writi
 }
 
 /** The words of a passage between two places. */
-export function passageScene(source: DocumentRecord, packageId: string, writing: Writing, passage: { readonly resource: string; readonly blockId: string; readonly offset: number; readonly end: number },
+export function passageScene(source: DocumentRecord, packageId: string, writing: DrawnWriting, passage: { readonly resource: string; readonly blockId: string; readonly offset: number; readonly end: number },
     tokens: readonly AnalyzedToken[], authored: readonly { readonly start: number; readonly end: number }[], readings: boolean): Scene {
     const inView = tokens.filter(token => token.end > passage.offset && token.start < passage.end);
     const above = (token: AnalyzedToken) => authored.some(reading => reading.start < token.end && reading.end > token.start);
@@ -55,13 +54,13 @@ export function regionScene(source: DocumentRecord, packageId: string, resourceI
         source: text.region(source.id, source.contentRevision, recognition, resourceId, regionId) };
 }
 
-export function messageScene(message: ConversationMessage, conversationId: string, packageId: string, writing: Writing, tokens: readonly AnalyzedToken[], readings: boolean): Scene {
+export function messageScene(message: ConversationMessage, conversationId: string, packageId: string, writing: DrawnWriting, tokens: readonly AnalyzedToken[], readings: boolean): Scene {
     return { packageId, at: 'messenger', ...drawnIn(writing), played: null, source: text.message(conversationId, message.id, message.revision),
         words: plain(tokens, readings) };
 }
 
 /** The text a word was looked up in. A word from a list has none. */
-export function lookUpScene(at: Scene['at'], packageId: string, writing: Writing,
+export function lookUpScene(at: Scene['at'], packageId: string, writing: DrawnWriting,
     { sourceForm, words, sourceAnchor }: { readonly sourceForm: string; readonly words: readonly Candidate[]; readonly sourceAnchor: SourceAnchor | null }): Scene & { readonly start: number } {
     const locator = sourceAnchor?.locator;
     const before = locator && locator.kind !== 'video' ? locator.contextStart : 0;
