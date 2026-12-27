@@ -475,6 +475,46 @@ fn a_second_import_and_the_same_setup_again_add_nothing() {
     assert_eq!(states_before, states(profile.path()));
 }
 
+/// Two notes are too few to be sure about, so only what mLearn knows about its own notes can answer.
+#[test]
+fn what_mlearn_wrote_and_still_has_comes_back_without_a_question() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    let mut made = few("numbered");
+    made.notes.truncate(2);
+    let source = stage(&runtime, &made);
+    // First what is wrong is changed, and then the rest is said to be right.
+    for _ in 0..2 {
+        confirm(&runtime, &source, |layout| by_hand("numbered", layout));
+    }
+    assert_eq!(import(&runtime, &source)["created"], 2);
+    settled(&runtime);
+    let (before, words_before) = (copied(profile.path()), words(profile.path()));
+
+    let written = profile.path().join("written.apkg");
+    let command = json!({"action": "export", "path": written, "format": "anki_package"});
+    assert_eq!(exchange(&runtime, command)["exported"]["items"], 2);
+    let inspect = json!({"action": "inspect", "path": written});
+    let source = exchange(&runtime, inspect.clone())["preview"]["source"].clone();
+    let found = layouts(&runtime, &source);
+    assert_eq!(found[0]["state"], "ready", "{found:?}");
+    assert_eq!(found[0]["setup"]["language"]["packageId"], JAPANESE);
+    let again = import(&runtime, &source);
+    assert_eq!(
+        (&again["created"], &again["reused"]),
+        (&json!(0), &json!(2))
+    );
+    settled(&runtime);
+    assert!(before == copied(profile.path()));
+    assert_eq!(words_before, words(profile.path()));
+
+    // Whoever does not have the notes is asked as about every other two.
+    let other = tempfile::tempdir().unwrap();
+    let elsewhere = open(other.path(), &BOTH);
+    let source = exchange(&elsewhere, inspect)["preview"]["source"].clone();
+    assert_eq!(layouts(&elsewhere, &source)[0]["importable"], false);
+}
+
 /// The first notes of this collection are words and the others are not, so whoever looks only at
 /// what is here already would be sure about notes that the learner was asked to check.
 #[test]

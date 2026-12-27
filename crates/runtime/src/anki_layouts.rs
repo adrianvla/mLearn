@@ -6,10 +6,12 @@ use crate::{
     execution::Failure,
 };
 use mlearn_core::{
-    AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart, AnkiReason, AnkiSetup,
+    AnkiFields, AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart, AnkiReason, AnkiSetup,
 };
 use mlearn_storage::{
-    LayoutKey, StorageError, anki_front,
+    LayoutKey, StorageError,
+    anki_collection::OWN_FIELDS,
+    anki_front,
     anki_source::{AnkiKind, AnkiSource, SourceNote},
     anki_text,
 };
@@ -266,6 +268,46 @@ pub(crate) fn find(
         }
     }
     Ok(layouts)
+}
+
+/// How the notes that mLearn wrote itself are read, where all of them are items of this package here.
+pub(crate) fn own(readers: &Readers, package: &str) -> Result<Option<Layout>, Failure> {
+    let Some(reader) = readers.get(package) else {
+        return Ok(None);
+    };
+    let [word, reading, meaning, _, _, sentence, sound] = OWN_FIELDS.map(|name| Some(name.into()));
+    let setup = AnkiSetup {
+        left_out: false,
+        language: Some(AnkiLanguage {
+            package_id: Some(reader.id.clone()),
+            name: reader.label.clone(),
+        }),
+        fields: AnkiFields {
+            word,
+            reading,
+            meaning,
+            sound,
+            sentence,
+        },
+    };
+    let parts = [
+        AnkiPart::Language,
+        AnkiPart::Word,
+        AnkiPart::Reading,
+        AnkiPart::Meaning,
+        AnkiPart::Sound,
+        AnkiPart::Sentence,
+    ];
+    let findings = parts.map(|part| AnkiFinding {
+        part,
+        sure: true,
+        reason: AnkiReason::Own,
+    });
+    Ok(Some(Layout {
+        setup,
+        findings: findings.into(),
+        packages: readers.revisions()?,
+    }))
 }
 
 /// The layouts as a screen shows them, what is unsure first.

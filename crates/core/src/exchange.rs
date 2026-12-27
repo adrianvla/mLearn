@@ -217,6 +217,8 @@ pub enum AnkiPart {
 pub enum AnkiReason {
     /// The learner said so.
     Chosen,
+    /// mLearn wrote these notes itself, and they are all here.
+    Own,
     /// The package reads nearly all of it.
     Read,
     /// The dictionary says the same about the word.

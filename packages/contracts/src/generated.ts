@@ -252,7 +252,7 @@ export type AnkiSetup = { language: AnkiLanguage | null, fields: AnkiFields, lef
 
 export type AnkiPart = "language" | "word" | "reading" | "meaning" | "sound" | "sentence";
 
-export type AnkiReason = "chosen" | "read" | "agrees" | "holds_word" | "recordings" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
+export type AnkiReason = "chosen" | "own" | "read" | "agrees" | "holds_word" | "recordings" | "nothing_left" | "only_one_left" | "close" | "partly" | "unread" | "unexplained" | "few";
 
 export type AnkiFinding = { part: AnkiPart, sure: boolean, reason: AnkiReason, };
 

@@ -3,7 +3,7 @@
 use crate::{
     Runtime,
     anki_connect::{Peer, PeerError, Pulling},
-    anki_layouts::{self, Layout, Samples, layout_of, lock, stored},
+    anki_layouts::{self, Layout, Layouts, Samples, layout_of, lock, stored},
     anki_recognize::{Readers, SAMPLE},
     anki_work::{Background, Worker, current, left},
     exchange_anki::{self, StagedAnki},
@@ -19,7 +19,9 @@ use mlearn_core::{
     ExchangeProgress, ExchangeResult, ExchangeTally, MaterialId, MaterialOrigin, Response,
 };
 use mlearn_language_host::CodePolicy;
-use mlearn_storage::{ANKI_NOTE, LayoutKey, anki_source::SourceNote, anki_storage};
+use mlearn_storage::{
+    ANKI_NOTE, LayoutKey, anki_collection::own_kind, anki_source::SourceNote, anki_storage,
+};
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -119,12 +121,37 @@ impl StagedAnki {
                     let counts = runtime.store.anki_counts().map_err(stored)?;
                     (runtime.anki_layouts()?, counts.into_keys().collect())
                 };
-                anki_layouts::find(readers, &self.source, &samples, known, &here)?
+                let found = anki_layouts::find(readers, &self.source, &samples, known, &here)?;
+                self.with_own(runtime, readers, found)?
             }
         };
         let layouts = anki_layouts::renew(readers, &self.source, &samples, &layouts)?;
         self.layouts = Some(layouts);
         Ok(samples)
+    }
+
+    /// Nothing has to be asked about notes that mLearn wrote and that are all here.
+    fn with_own(
+        &self,
+        runtime: &Mutex<Runtime>,
+        readers: &Readers,
+        mut layouts: Layouts,
+    ) -> Result<Layouts, Failure> {
+        for (key, layout) in &mut layouts {
+            if key.kind != own_kind() || layout.setup.left_out || layout.is_importable(readers) {
+                continue;
+            }
+            let mine = self.source.notes.iter().filter(|note| {
+                note.kind == key.kind && key.deck.is_none_or(|deck| deck == note.deck())
+            });
+            let package = lock(runtime)?.store.anki_package(mine.map(|note| note.id));
+            if let Some(package) = package.map_err(stored)?
+                && let Some(own) = anki_layouts::own(readers, &package)?
+            {
+                *layout = own;
+            }
+        }
+        Ok(layouts)
     }
 }
 

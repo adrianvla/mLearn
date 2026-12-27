@@ -1,11 +1,11 @@
 //! Keeps what Anki gave, as it gave it, and how each note type is read. Cards and copied answers are
 //! worked out from here, so a new setup or a new package needs no second import.
 use crate::{
-    ProfileStore, StorageError,
     anki_collection::own_kind,
     anki_source::{AnkiCard, AnkiKind, AnkiReview, AnkiSource, SourceNote},
+    ProfileStore, StorageError, ANKI_NOTE,
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -204,6 +204,27 @@ impl ProfileStore {
         let counts =
             statement.query_map([], |row| Ok(((row.get(0)?, row.get(1)?), row.get(2)?)))?;
         Ok(counts.collect::<Result<_, _>>()?)
+    }
+
+    /// The package of the items that these notes are, if each of them is here and they agree.
+    pub fn anki_package(
+        &self,
+        notes: impl IntoIterator<Item = i64>,
+    ) -> Result<Option<String>, StorageError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT m.package_id FROM exchange_origins o JOIN materials m ON m.id=o.material_id
+             WHERE o.origin=?1",
+        )?;
+        let mut one: Option<String> = None;
+        for note in notes {
+            let found = statement.query_row([format!("{ANKI_NOTE}{note}")], |row| row.get(0));
+            let found: Option<String> = found.optional()?;
+            if found.is_none() || one.is_some() && one != found {
+                return Ok(None);
+            }
+            one = found;
+        }
+        Ok(one)
     }
 
     pub fn anki_notes(&self, ids: &[i64]) -> Result<Vec<SourceNote>, StorageError> {

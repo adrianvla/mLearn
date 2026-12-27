@@ -1,8 +1,8 @@
 //! Writes Anki collection files in the schema 11 layout, the layout every Anki version imports.
 use crate::StorageError;
 use mlearn_core::ImportedReview;
-use rusqlite::{Connection, params};
-use serde_json::{Value, json};
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use std::path::Path;
 
@@ -35,7 +35,9 @@ fn kind_id(name: &str, fields: &[impl AsRef<str>]) -> i64 {
     stable_id(&format!("note-type:{name}:{}", fields.join("\u{1f}")))
 }
 
-pub(crate) fn own_kind() -> i64 {
+/// The number of that note type. Anki keeps it, whatever the type is called there.
+#[must_use]
+pub fn own_kind() -> i64 {
     kind_id(OWN_TYPE, &OWN_FIELDS)
 }
 
