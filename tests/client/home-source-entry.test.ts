@@ -68,7 +68,8 @@ function bundleHomeScreen() {
             case '../messenger':
               contents = `export const conversationPreviewText = () => '';`; break;
             case '../linguistic':
-              contents = `export const LanguageScope = ({ children }) => children; export const WritingNotice = () => null;`; break;
+              contents = `export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
+                export const LanguageScope = ({ children }) => children; export const WritingNotice = () => null;`; break;
             case '../learner':
               contents = `export const NextStep = () => null;`; break;
             case '../failure':

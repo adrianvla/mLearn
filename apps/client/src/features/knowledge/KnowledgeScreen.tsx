@@ -14,7 +14,7 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { lookUpScene, useMeetings } from '../meeting';
-import { LinguisticWord, LanguageScope, WritingNotice, meaningLine, useLanguageLook } from '../linguistic';
+import { LinguisticWord, LanguageScope, WritingNotice, languageOption, meaningLine, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
@@ -231,8 +231,8 @@ export function KnowledgeScreen() {
   const progress = view === 'progress';
   const languageControl = !packages.length ? null : <Select label="Knowledge language" size="compact"
     value={progress && everyLanguage ? '*' : packageId}
-    options={[...progress ? [{ value: '*', label: 'All languages' }] : [], ...packages.map(item => ({ value: item.id, quotes: item.writing,
-      label: `${item.displayName ?? item.id}${progress && narrowed && item.id === packageId ? ' · matching words' : ''}` }))]}
+    options={[...progress ? [{ value: '*', label: 'All languages' }] : [], ...packages.map(item => languageOption(item)).map(item => ({ ...item,
+      label: `${item.label}${progress && narrowed && item.value === packageId ? ' · matching words' : ''}` }))]}
     onValueChange={value => {
       setEveryLanguage(value === '*');
       if (value === '*' || value === packageId) return;

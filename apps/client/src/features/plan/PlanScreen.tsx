@@ -13,7 +13,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { ActivityCapsule, ActivityNavigation } from '../navigation';
-import { LanguageScope } from '../linguistic';
+import { LanguageScope, languageOption } from '../linguistic';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { failure, type Failure } from '../failure';
 import { Coverage } from './Coverage';
@@ -154,7 +154,7 @@ export function PlanScreen() {
           onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
       </Panel> : null}
       {packages && packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
-        options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))} /> : null}
+        options={packages.map(item => languageOption(item))} /> : null}
       {client && packageId && !result ? <NextStep key={`${packageId}/${outcome?.id ?? ''}`} origin="plan"
         client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
       {packageId && description?.packageId === packageId && !outcomes.length

@@ -196,7 +196,8 @@ export function ConversationEditor({ actions, conversation, people, languages, l
     {conversation?.kind !== 'direct' ? <>
       <Text variant="caption">Participants ({participants.length}/8)</Text>
       {participants.map(id => <Row key={id}>
-        <Text>{nameOf(id)}</Text>
+        {/* Nobody knows the language of a name. */}
+        <Text quotes={null}>{nameOf(id)}</Text>
         {conversation?.kind === 'room' ? <Button label="Away" size="compact" variant="secondary"
           accessibilityLabel={`${nameOf(id)} is away`}
           accessibilityState={{ selected: absent.includes(id) }} disabled={actions.busy}
@@ -207,7 +208,7 @@ export function ConversationEditor({ actions, conversation, people, languages, l
       <TextField label="Search contacts" variant="search" value={query} onChangeText={setQuery} maxLength={256} />
       {peopleError ? <LoadFailure failure={peopleError} retry="Retry loading contacts" onRetry={() => setPeopleAttempt(value => value + 1)} />
         : available.filter(person => !participants.includes(person.id)).map(person => <Button key={person.id}
-        label={person.name} detail={person.description} variant="navigation" size="compact"
+        label={person.name} detail={person.description} quotes={null} variant="navigation" size="compact"
         disabled={participants.length >= 8 || actions.busy}
         onPress={() => { setParticipants(previous => [...previous, person.id]); setPicked(previous => [...previous, person]); }} />)}
       {next && !peopleError ? <Button label="More contacts" variant="quiet" onPress={() => {

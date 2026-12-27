@@ -292,7 +292,7 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     catalogRelease(pluginId, version) { release = { pluginId, version }; },
     /** What the host answers when it is asked for the font of a writing. */
     setWritingFont(font) { writingFont = font; },
-    /** Offers an invented written language beside the real packages: `language` is the asset of language-plugins/standin. */
+    /** Offers an invented language beside the real packages: `language` is the asset of language-plugins/standin. */
     async offerStandIn(language) {
       const directory = path.resolve('target/plugin-cdn');
       const artifact = async (bytes, folder, extension) => {
@@ -302,8 +302,9 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
         await writeFile(path.join(directory, relative), bytes);
         return { path: relative, sha256, byteLength: bytes.length };
       };
-      standIns.push({ id: language.package, displayName: language.label, writing: language.writing,
-        letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join(''), version: '1', abiVersion: 1,
+      standIns.push({ id: language.package, displayName: language.label, version: '1', abiVersion: 1,
+        // A package names a writing and its sample letters together, or neither.
+        ...(language.writing ? { writing: language.writing, letters: [...new Set(language.words.flatMap(([word]) => [...word]))].join('') } : {}),
         capabilities: ['describe', 'links', 'read', 'ask', 'check'],
         code: await artifact(await readFile('target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm'), 'modules', 'wasm'),
         assets: { 'language.json': await artifact(Buffer.from(JSON.stringify(language)), 'data', 'json') } });

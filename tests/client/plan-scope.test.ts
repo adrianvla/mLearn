@@ -67,7 +67,8 @@ function bundlePlanScreen() {
             case '../learner':
               contents = `export const NextStep = () => null;`; break;
             case '../linguistic':
-              contents = `export const LanguageScope = ({ children }) => children;`; break;
+              contents = `export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
+                export const LanguageScope = ({ children }) => children;`; break;
             case './Coverage': case './AssessmentResultView': case './OutcomeAttribution':
               contents = `export const ${args.path.slice(2)} = () => null;`; break;
             default:

@@ -9,6 +9,7 @@ import { Select } from '@mlearn/ui/select';
 import { divider } from '@mlearn/ui/surface';
 import { Text } from '@mlearn/ui/text';
 import { Trend } from '@mlearn/ui/trend';
+import { languageName, type LanguageName } from '../linguistic';
 import { learningChange, learningLines, useLearnerRead } from '../learner';
 
 const month = (at: number) => new Date(at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -30,16 +31,18 @@ export function LearningView({ client, packageId }: {
   const line = lines.find(item => nameOf(item) === chosen) ?? lines[0];
   const change = line ? learningChange(line, Date.now()) : null;
   const several = new Set(lines.flatMap(item => item.packageId ?? [])).size > 1;
-  const label = (item: LearningLine) => {
-    const language = several ? value?.languages.find(plugin => plugin.id === item.packageId)?.displayName : null;
-    return [item.label ?? 'All questions', language].filter(Boolean).join(' · ');
+  // The kind of question is in the words of its package, so the whole name is about that language.
+  const named = (item: LearningLine): LanguageName => {
+    const language = languageName(value?.languages.find(plugin => plugin.id === item.packageId), '');
+    return { label: [item.label ?? 'All questions', several ? language.label : ''].filter(Boolean).join(' · '), quotes: language.quotes };
   };
+  const shown = line ? named(line) : null;
   return <View style={styles.root} testID="learning-change">
     <View style={styles.heading}>
       <Text variant="listTitle" accessibilityRole="header">How words stay with you</Text>
       {lines.length > 1 ? <Select label="Kind of question" value={nameOf(line)} size="compact" onValueChange={setChosen}
-        options={lines.map(item => ({ value: nameOf(item), label: label(item) }))} />
-        : line ? <Text variant="caption" muted>{label(line)}</Text> : null}
+        options={lines.map(item => ({ value: nameOf(item), ...named(item) }))} />
+        : shown ? <Text variant="caption" muted quotes={shown.quotes}>{shown.label}</Text> : null}
     </View>
     {problem ? <FailureNotice message={problem.message} detail={problem.detail}>
       <Button label="Retry" accessibilityLabel="Retry loading how learning changes" variant="secondary" onPress={retry} />

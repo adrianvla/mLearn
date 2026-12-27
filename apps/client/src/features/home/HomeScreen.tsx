@@ -20,7 +20,7 @@ import { useSourceImport } from '../source-entry';
 import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
-import { LanguageScope, WritingNotice } from '../linguistic';
+import { LanguageScope, WritingNotice, languageOption } from '../linguistic';
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -129,7 +129,7 @@ export function HomeScreen() {
   const languageReason = snapshot && !selected ? <Text variant="caption" muted>Needs a language package.</Text> : null;
   const sourceTools = <>
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
-      options={languages.map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
+      options={languages.map(plugin => ({ ...languageOption(plugin), testID: `language-${plugin.id}` }))}
       onValueChange={choose} disabled={busy} placeholder="Source language" /></View> : null}
     <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />

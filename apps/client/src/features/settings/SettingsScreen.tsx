@@ -29,6 +29,7 @@ import { useLearningLanguage } from '../home';
 import { ManagedAccounts } from './ManagedAccounts';
 import { StorageHistory } from './StorageHistory';
 import { AnkiConnection, ExchangeExport, ExchangeImport, packageOptions } from '../exchange';
+import { languageOption } from '../linguistic';
 import { useDeveloperMode } from '../../bootstrap/presentationPreferences';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -218,7 +219,7 @@ export function SettingsScreen() {
             : <View style={styles.learning}>
               <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
                 placeholder={host.available && !loadError ? 'Loading…' : 'Unavailable'}
-                options={languages.map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? 'Unnamed language' }))}
+                options={languages.map(plugin => languageOption(plugin, 'Unnamed language'))}
                 onValueChange={choose} />
               {learningReady ? <Text variant="detail" tone="success" selectable={false}>Language data installed</Text> : null}
             </View>}

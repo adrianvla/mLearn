@@ -26,7 +26,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { LanguageScope, WritingNotice, useWritingOf } from '../linguistic';
+import { LanguageScope, WritingNotice, languageOption, useWritingOf } from '../linguistic';
 import { MissingSource, isSourceMissing } from '../source-entry';
 
 const orders = [
@@ -300,7 +300,7 @@ export function MaterialScreen() {
     {result?.state === 'unavailable' ? <Text accessibilityRole="alert">{result.message}</Text> : null}
   </View> : null;
   const collectionLanguage = <Select label="Material collection language" value={collectionPackageId ?? '*'} size="compact"
-    options={[{ value: '*', label: 'All languages' }, ...packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))]}
+    options={[{ value: '*', label: 'All languages' }, ...packages.map(item => languageOption(item))]}
     onValueChange={value => {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setCollectionPackageId(value === '*' ? null : value);
     }} />;
@@ -357,7 +357,7 @@ export function MaterialScreen() {
     {host.available ? <>
       <View style={styles.headerSpace} />
       {packages.length > 1 ? <Select label="New Material language" value={packageId} size="compact"
-        options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))}
+        options={packages.map(item => languageOption(item))}
         onValueChange={setPackageId} /> : null}
       <CollectionSelectionToggle state={selection} />
       {!compact ? addMaterial : null}

@@ -558,7 +558,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             {chat.participants.length > 1 ? <Select label="Responding participant" variant="status" value={participantId} onValueChange={setParticipantId}
               options={[...(chat.kind === 'room' ? [{ value: 'scene', label: 'Whoever the scene calls for' }] : []),
                 ...chat.participants.filter(id => !chat.absent.includes(id))
-                  .map(id => ({ value: id, label: nameOf(id) }))]} /> : null}
+                  .map(id => ({ value: id, label: nameOf(id), quotes: null }))]} /> : null}
           </View>
         </View>}
       </> : !messenger.pending ? <View style={styles.empty}>

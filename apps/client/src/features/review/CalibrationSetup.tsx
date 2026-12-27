@@ -8,7 +8,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { CollectionFilters } from '../collection';
-import { LanguageScope } from '../linguistic';
+import { LanguageScope, languageOption } from '../linguistic';
 
 type CalibrationMode = Extract<ReviewMode, { kind: 'calibration' }>;
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -125,7 +125,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
   return <LanguageScope packageId={packageId}><Stack>
     <SettingRow label="Language">
     <Select label="Word Sync language" value={packageId} disabled={loading} size="compact"
-      options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))}
+      options={packages.map(item => languageOption(item))}
       onValueChange={value => {
         changed(); setPackageId(value); setCapability(''); setText('');
         setFilter({ kind: 'all', filters: [] });

@@ -154,7 +154,8 @@ function bundleKnowledgeScreen() {
                     }>Filter</button>;
                 `; break;
               case '../linguistic':
-                contents = `${common}
+                contents = `export { languageName, languageOption } from './apps/client/src/features/linguistic/languageName';
+                ${common}
                   export const LanguageScope = ({ children }) => <>{children}</>;
                   export const WritingNotice = () => null;
                   export const useLanguageLook = () => ({ coloring: null, writing: null });

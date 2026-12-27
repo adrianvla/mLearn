@@ -11,6 +11,7 @@ import type { InspectionMode } from '@mlearn/ui/inline-word';
 import { Row, SettingRow } from '@mlearn/ui/layout';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
+import { languageOption } from '../linguistic';
 import { ImageLayoutControls, imageLayoutActions } from './ImageReaderControls';
 import { ReaderSearch } from './ReaderSearch';
 import { noticeActionLabel, notices, type ReaderNotice } from './readerNotice';
@@ -332,7 +333,7 @@ export function ReaderSourceLanguage({ source, reader }: {
 }) {
     return <SettingRow label="Source language"><Select testID="reader-language-select" label="Source language" size="compact"
         value={source.packageId} disabled={reader.pending}
-        options={reader.languages.map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? 'Unnamed language',
+        options={reader.languages.map(plugin => ({ ...languageOption(plugin, 'Unnamed language'),
             testID: `reader-language-${plugin.id}` }))}
         onValueChange={packageId => { if (packageId !== source.packageId) void reader.setLanguage(packageId); }} /></SettingRow>;
 }

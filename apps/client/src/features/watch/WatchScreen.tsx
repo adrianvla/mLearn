@@ -1,4 +1,4 @@
-import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
+import { LanguageScope, WritingNotice, languageOption, useLanguageLook } from '../linguistic';
 import { useDrawnWriting } from '@mlearn/ui/writing';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -861,7 +861,7 @@ function WatchWorkspace() {
                             onPress={() => void changeSource(client => client.setPlaybackRate(id, rate))} />)}</Row></> : null}
                         <Text>Source language</Text>
                         <Select label="Source language" value={window.source.packageId} disabled={busy}
-                          options={(languages ?? []).map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? plugin.id, testID: plugin.id }))}
+                          options={(languages ?? []).map(plugin => ({ ...languageOption(plugin), testID: plugin.id }))}
                           onValueChange={id => {
                             const plugin = languages?.find(value => value.id === id);
                             if (plugin && (window.source.packageId !== plugin.id || window.source.packageVersion !== plugin.version)) {

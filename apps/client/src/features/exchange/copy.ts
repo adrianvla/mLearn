@@ -1,6 +1,7 @@
-import type { ExchangeFormat, ExchangeGroup, ExchangeIssue, ExchangeTally, PluginSummary } from '@mlearn/contracts';
+import type { ExchangeFormat, ExchangeGroup, ExchangeIssue, ExchangeTally } from '@mlearn/contracts';
 import { RuntimeError } from '@mlearn/runtime-client';
 import { failure, type Failure } from '../failure';
+import type { LanguageOption } from '../linguistic';
 
 export const formatLabel: Record<ExchangeFormat, string> = {
   mlearn_archive: 'mLearn archive',
@@ -65,12 +66,7 @@ function languageName(code: string): string | null {
   catch { return null; }
 }
 
-export type PackageOption = { readonly value: string; readonly label: string };
-
-export function packageOptions(plugins: readonly PluginSummary[]): PackageOption[] {
-  return plugins.filter(plugin => plugin.capabilities.includes('read'))
-    .map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? 'Language package' }));
-}
+export type PackageOption = LanguageOption;
 
 export function groupLabel(group: ExchangeGroup, packages: readonly PackageOption[]): string {
   if (group.packageId) return packages.find(option => option.value === group.packageId)?.label ?? 'A language that isn’t installed';

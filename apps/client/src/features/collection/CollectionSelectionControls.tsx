@@ -7,6 +7,7 @@ import { Dialog } from '@mlearn/ui/dialog';
 import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { languageName, type LanguageName } from '../linguistic';
 import type { useCollectionSelection } from './useCollectionSelection';
 import type { CollectionBulkActions } from './useCollectionBulkActions';
 import { CollectionBulkBar, CollectionBulkConfirmation, CollectionBulkStatus } from './CollectionBulkActions';
@@ -42,8 +43,9 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
   const actions = useRef<View>(null);
   const retained = state.retained.filter(value => surface === 'knowledge'
     ? value.materialCount === 0 : value.targetCount === 0);
-  const language = (id: string | null) => id === null ? 'All languages'
-    : packages.find(value => value.id === id)?.displayName ?? id;
+  const language = (id: string | null): LanguageName => id === null ? { label: 'All languages', quotes: null }
+    : languageName(packages.find(value => value.id === id), id);
+  const elsewhere = state.selection && state.selection.packageId !== scope ? language(state.selection.packageId) : null;
   const retry = state.attempt && !state.pending ? <Button label="Retry" accessibilityLabel="Retry selection" variant="secondary"
     size="compact" onPress={state.retry} /> : null;
   // Trying again cannot help while the list of saved selections is full: one of them has to go first.
@@ -58,8 +60,7 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
       {retry}
     </>}
     {/* The selection's language is named only when it differs from the language picker beside the list. */}
-    {state.selection && state.selection.packageId !== scope
-      ? <Text variant="caption" muted>{language(state.selection.packageId)}</Text> : null}
+    {elsewhere ? <Text variant="caption" muted quotes={elsewhere.quotes}>{elsewhere.label}</Text> : null}
     <CollectionBulkBar bulk={bulk} surface={surface} retrying={retry !== null} menuRef={actions} additionalActions={[
       { id: 'matching', label: `Select all ${count.toLocaleString()} matching`, disabled: !ready || count === 0 || state.blocked, onPress: state.matching },
       { id: 'clear', label: 'Clear selection', disabled: !state.selection || state.blocked, onPress: () => void state.clear() },
@@ -73,10 +74,10 @@ export function CollectionSelectionBar({ state, bulk, count, ready, surface, sco
       focusTarget={() => actions.current}>
       <Select label="Retained selection" size="compact"
         value={state.selection?.id ?? ''} disabled={state.pending}
-        options={[{ value: '', label: 'No selection' }, ...retained.map((value, index) => ({
-          value: value.id,
-          label: `${index + 1}: ${value.targetCount + value.materialCount} items · ${language(value.packageId)}`,
-        }))]} onValueChange={id => { state.choose(id); setSavedOpen(false); }} />
+        options={[{ value: '', label: 'No selection' }, ...retained.map((value, index) => {
+          const { label, quotes } = language(value.packageId);
+          return { value: value.id, quotes, label: `${index + 1}: ${value.targetCount + value.materialCount} items · ${label}` };
+        })]} onValueChange={id => { state.choose(id); setSavedOpen(false); }} />
     </Dialog>
   </View>;
 }

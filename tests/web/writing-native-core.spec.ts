@@ -5,12 +5,16 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { createRuntimeBrowserClient } from '../../tools/runtime-browser-client';
+import { selectionAction } from './collection-actions';
 import { createVideo, expect, installPackage, test, type NativeCore } from './journeys/fixture';
 
 // Invented for this test: traditional shapes, which no system draws unless it is told to.
 const south = 'example.south', writing = 'zh-Hant';
 const sentence = '直骨令海。';
 const language = { package: south, name: 'south', label: 'South · 南', writing, words: [['直', 'straight'], ['骨', 'bone'], ['令', 'order'], ['海', 'sea']] };
+const north = { ...language, package: 'example.north', name: 'north', label: 'North · 北', writing: 'zh-Hans' };
+/** It names no writing, and its name has letters nobody knows the shapes of. */
+const bare = { package: 'example.bare', name: 'bare', label: 'Bare · 裸', words: [['wood', 'timber']] };
 
 /** Every text on the page in East Asian letters that the browser was not told the right language of: that of the stand-in,
  * except for the name of the Japanese package, which has its own. */
@@ -32,6 +36,21 @@ async function told(page: Page, where: string) {
   // The check itself saw something.
   expect(await page.locator(`[lang="${writing}"]`).count(), where).toBeGreaterThan(0);
 }
+/** Every writing that the texts with this letter are given on the page. */
+const writingsOf = (page: Page, letter: string) => page.evaluate(sought => {
+  const found = new Set<string>();
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) if (node.textContent?.includes(sought) && node.parentElement)
+    found.add(node.parentElement.closest('body [lang]')?.getAttribute('lang') ?? 'nothing claimed');
+  return [...found];
+}, letter);
+async function given(page: Page, letter: string, expected: string, where: string) {
+  await expect.poll(() => writingsOf(page, letter), { message: `${letter} in ${where}` }).toEqual([expected]);
+}
+const requested = (route: { postDataJSON(): any }) => {
+  const request = route.postDataJSON()?.args?.request;
+  return typeof request === 'string' ? JSON.parse(request) : null;
+};
 function events(native: NativeCore, kind: string) {
   const db = new DatabaseSync(path.join(native.profile, 'profile.sqlite3'), { readOnly: true });
   try {
@@ -292,4 +311,92 @@ test('without a font for the language the app says so beside the text, and the h
     await expect(page.getByRole('button', { name: /海/ }).first()).toBeVisible();
     await expect(page.getByTestId('writing-notice')).toHaveCount(1);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+/** The chosen language and two others beside it: one in another writing, one that names none. */
+async function installThree(page: Page, native: NativeCore) {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await install(page, native);
+  for (const other of [north, bare]) { await native.offerStandIn(other); await installPackage(page, new RegExp(other.label.split(' ')[0])); }
+}
+async function choose(page: Page, list: RegExp, option: RegExp) {
+  await page.getByRole('combobox', { name: list }).click();
+  await page.getByRole('option', { name: option }).click();
+}
+async function eachInItsOwn(page: Page, where: string) {
+  await given(page, '南', writing, where);
+  await given(page, '北', 'zh-Hans', where);
+  await given(page, '裸', 'nothing claimed', where);
+}
+
+test('a list of languages gives each name its own shapes, and none to a package without a writing @home @plan', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  await installThree(page, nativeCore);
+  await page.goto('/');
+  await choose(page, /^Source language/, /South/);
+  await page.getByRole('combobox', { name: /^Source language/ }).click();
+  await eachInItsOwn(page, 'the list on Home');
+  await page.goto(`/plan?packageId=${south}`);
+  await page.getByRole('combobox', { name: /^Language/ }).click();
+  await eachInItsOwn(page, 'the list on Plan');
+});
+
+for (const place of ['the bar', 'the saved selections']) {
+  test(`a selection in another language keeps the shapes of its name in ${place} @knowledge @collection`, async ({ page, nativeCore }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(30_000);
+    await installThree(page, nativeCore);
+    await page.goto(`/knowledge?packageId=${north.package}`);
+    await page.getByRole('button', { name: 'Prepare Knowledge collection' }).click();
+    await expect(page.getByRole('button', { name: /^骨: / })).toBeVisible();
+    await page.getByRole('button', { name: 'Select items', exact: true }).click();
+    await page.getByRole('button', { name: 'Select 骨', exact: true }).click();
+    await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+    await choose(page, /^Knowledge language/, /South/);
+    if (place === 'the saved selections') {
+      await selectionAction(page, 'Saved selections');
+      await page.getByRole('combobox', { name: /^Retained selection/ }).click();
+    }
+    const name = place === 'the bar' ? page.getByText(north.label, { exact: true }) : page.getByRole('option', { name: /North/ }).getByText('北', { exact: true });
+    await expect(name).toBeVisible();
+    await expect.poll(() => name.evaluate(node => (node.querySelector('[lang]') ?? node.closest('[lang]'))?.getAttribute('lang'))).toBe('zh-Hans');
+  });
+}
+
+test('the kinds of question of every language keep the shapes of its name @knowledge', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  await nativeCore.invoke('seed_review_history', {});
+  await installThree(page, nativeCore);
+  // Real answers of months in three languages take minutes, so the report is invented.
+  await page.route(`${nativeCore.url}/invoke`, async route => {
+    if (requested(route.request())?.type !== 'learning') { await route.fallback(); return; }
+    const line = (packageId: string, error: number) => ({ about: 'holds', packageId, label: 'Reading', now: { value: 1, error }, before: [], tooLittle: false });
+    await route.fulfill({ json: { value: JSON.stringify({ type: 'learning', report: { lines: [line(south, 0.1), line(north.package, 0.2), line(bare.package, 0.3)], pause: null } }) } });
+  });
+  await page.goto(`/knowledge?packageId=${south}&view=progress`);
+  await choose(page, /^Knowledge language/, /^All languages$/);
+  await page.getByRole('combobox', { name: /^Kind of question/ }).click();
+  await expect(page.getByRole('option', { name: /North/ })).toBeVisible();
+  await eachInItsOwn(page, 'the kinds of question');
+});
+
+test('the names of contacts claim no language @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  await install(page, nativeCore);
+  const client = createRuntimeBrowserClient(nativeCore);
+  await client.saveConversationContact(client.prepareConversationContact(
+    { name: '山川', description: '', voice: '', archived: false, picture: null }));
+  await page.goto('/messenger');
+  await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('直');
+  await expect(dialog.getByRole('textbox', { name: 'Title', exact: true })).toHaveAttribute('lang', writing);
+  await expect(dialog.getByRole('button', { name: /^山川/ })).toBeVisible();
+  await given(page, '山', 'nothing claimed', 'the contacts to choose from');
+  await dialog.getByRole('button', { name: /^山川/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Remove 山川', exact: true })).toBeVisible();
+  await given(page, '山', 'nothing claimed', 'the participants');
 });

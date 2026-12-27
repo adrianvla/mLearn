@@ -140,7 +140,7 @@ export function MemoryDialog({ client, conversation, people }: {
   return <Dialog open={open} onOpenChange={setOpen} title="What people remember"
     trigger={<Button label="What people remember" variant="quiet" size="compact" />}>
     <Select label="Person" value={personId} onValueChange={setPersonId}
-      options={conversation.participants.map(id => ({ value: id, label: name(id) }))} />
+      options={conversation.participants.map(id => ({ value: id, label: name(id), quotes: null }))} />
     {items === null && !error ? <Text accessibilityLiveRegion="polite">Reading…</Text> : null}
     {items?.length === 0 ? <Text muted>Nothing here yet.</Text> : null}
     {items?.map(message => <View key={message.id} style={styles.memory}>
