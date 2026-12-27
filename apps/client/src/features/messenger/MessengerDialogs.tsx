@@ -13,6 +13,7 @@ import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { LanguageScope } from '../linguistic';
 import { languageOptions, personName } from './conversationPreview';
 import { mediaImportOf, releaseStaged, stageFile, type MaterialMediaHost, type StagedMedia } from '../material';
 import { divider } from '@mlearn/ui/surface';
@@ -181,7 +182,7 @@ export function ConversationEditor({ actions, conversation, people, languages, l
   const blocked = conversation ? null : languageNotice?.(() => setOpen(false));
   const dialog = { open, onOpenChange: change, title: conversation ? 'Conversation details' : 'New conversation', trigger };
   if (blocked) return <Dialog {...dialog}>{blocked}</Dialog>;
-  return <Dialog {...dialog}>
+  return <LanguageScope packageId={packageId}><Dialog {...dialog}>
     {!conversation ? <SegmentedControl value={kind} onValueChange={value => setKind(value === 'room' ? 'room' : 'thread')}
       options={[{ value: 'thread', label: 'Separate history' }, { value: 'room', label: 'Shared history' }]} /> : null}
     <Text variant="caption" muted>{conversation?.kind === 'direct' ? 'Keeps the same person and language.'
@@ -219,7 +220,7 @@ export function ConversationEditor({ actions, conversation, people, languages, l
     <ActionFeedback actions={actions} origin="conversation-editor" />
     <Button label={conversation ? 'Save conversation' : kind === 'room' ? 'Create conversation' : 'Create Thread'} disabled={!!missing || actions.busy} onPress={save} />
     {missing ? <Text variant="caption" muted>{missing}</Text> : null}
-  </Dialog>;
+  </Dialog></LanguageScope>;
 }
 
 export function RuntimeTrace({ client, generationId, openRevision = 0 }: {

@@ -174,7 +174,95 @@ test('Messenger says the language of every learned text @messenger @inspector', 
   await expect(explanation.getByText('Here 骨 means bone')).not.toHaveAttribute('lang', writing);
 });
 
-test('without a font for the language the app says so beside the text, and the history claims no shape @reader', async ({ page, nativeCore }) => {
+/** Refuses to describe the stand-in as long as `refusing` is true. */
+async function refuseDescription(page: Page, native: NativeCore) {
+  const asked = { times: 0, refusing: true };
+  await page.route(`${native.url}/invoke`, async route => {
+    const request = route.request().postDataJSON()?.args?.request;
+    const wanted = typeof request === 'string' ? JSON.parse(request) : null;
+    if (wanted?.type !== 'describe_language' || wanted.packageId !== south) { await route.fallback(); return; }
+    asked.times += 1;
+    if (asked.refusing) await route.fulfill({ status: 500, json: { error: { code: 'busy', message: 'Native language execution is busy; retry the action' } } });
+    else await route.fallback();
+  });
+  return asked;
+}
+
+test('a language that could not be read is asked for again, says so meanwhile, and the history claims no shape for that time @reader', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
+  try {
+    await install(page, nativeCore);
+    const book = path.join(directory, 'book.txt');
+    await writeFile(book, sentence);
+    const { source } = await createRuntimeBrowserClient(nativeCore).openDocument(book, south);
+    const asked = await refuseDescription(page, nativeCore);
+    await page.clock.install();
+    await page.goto(`/reader?id=${source.id}`);
+    const word = page.getByRole('document', { name: 'Document text' }).getByRole('button', { name: /^骨: / });
+    const notice = page.getByTestId('writing-notice');
+    await expect(word).toBeVisible();
+    await expect(notice).toBeVisible();
+    // It is long in view in shapes that nobody can vouch for, and it is not asked for without end.
+    for (const times of [2, 3, 4]) {
+      await page.clock.fastForward(20_000);
+      await expect.poll(() => asked.times).toBe(times);
+    }
+    await page.clock.fastForward(120_000);
+    await expect(notice).toBeVisible();
+    expect(asked.times).toBe(4);
+    asked.refusing = false;
+    // The next place that needs it asks once more, and then the text stands there in its own shapes.
+    await word.click();
+    await expect(page.getByTestId('inspector-panel').getByText('bone').first()).toBeVisible();
+    await told(page, 'the text after the answer');
+    await expect(notice).toHaveCount(0);
+    await page.goto('/');
+    await expect.poll(() => events(nativeCore, 'met/1').length).toBe(1);
+    expect('writing' in events(nativeCore, 'met/1')[0]).toBe(false);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('what is typed or proposed in a language is drawn in its shapes @home @plan @material @review @messenger', async ({ page, nativeCore }) => {
+  test.setTimeout(120_000);
+  page.setDefaultTimeout(30_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
+  const typed = async (name: string, where: string) => {
+    await page.getByRole('textbox', { name, exact: true }).fill('直骨');
+    await told(page, where);
+  };
+  try {
+    await install(page, nativeCore);
+    const client = createRuntimeBrowserClient(nativeCore);
+    const book = path.join(directory, '海直.txt');
+    await writeFile(book, sentence);
+    await client.openDocument(book, south);
+    for (const place of ['/', '/plan']) {
+      await page.goto(place);
+      await expect(page.getByTestId('learning-next-action').getByText('海直')).toBeVisible();
+      await told(page, `the next step on ${place}`);
+    }
+    await page.goto('/materials');
+    await typed('Search Material', 'the search for cards');
+    await page.goto(`/review?activity=calibration&packageId=${south}`);
+    await page.getByRole('button', { name: 'Unmeasured items', exact: true }).click();
+    await typed('Scope text', 'the scope of Word Sync and the line that repeats it');
+    await page.goto(`/knowledge?packageId=${south}`);
+    await typed('Search Knowledge', 'the search for words');
+    await client.saveConversationContact(client.prepareConversationContact(
+      { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
+    await page.goto('/messenger');
+    await page.getByRole('button', { name: 'New Thread', exact: true }).click();
+    await page.getByRole('combobox', { name: /^Conversation language/ }).click();
+    await page.getByRole('option', { name: /South/ }).click();
+    await typed('Title', 'the title of a new thread');
+    await typed('Purpose', 'the purpose of a new thread');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('without a font for the language the app says so beside the text, and the history claims no shape @reader @home @messenger', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   page.setDefaultTimeout(30_000);
   const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
@@ -190,7 +278,18 @@ test('without a font for the language the app says so beside the text, and the h
     await page.getByRole('document', { name: 'Document text' }).getByRole('button', { name: /^骨: / }).click();
     await expect(page.getByTestId('inspector-panel').getByTestId('writing-notice')).toBeVisible();
     await page.goto('/');
+    // Once for the whole screen, although the title stands there twice.
+    await expect(page.getByTestId('learning-next-action').getByText('book')).toBeVisible();
+    await expect(page.getByTestId('writing-notice')).toHaveCount(1);
     await expect.poll(() => events(nativeCore, 'met/1').length).toBeGreaterThan(0);
     expect(events(nativeCore, 'met/1').some(met => 'writing' in met)).toBe(false);
+    const client = createRuntimeBrowserClient(nativeCore);
+    const person = await client.saveConversationContact(client.prepareConversationContact(
+      { name: 'Partner', description: 'Answers briefly.', voice: '', archived: false, picture: null }));
+    for (const title of ['海', '骨']) await client.createConversation(client.prepareConversation(
+      { kind: 'thread', title, purpose: '', packageId: south, participants: [person.id] }));
+    await page.goto('/messenger');
+    await expect(page.getByRole('button', { name: /海/ }).first()).toBeVisible();
+    await expect(page.getByTestId('writing-notice')).toHaveCount(1);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -20,7 +20,7 @@ function bundlePlanScreen() {
     plugins: [{
       name: 'plan-host',
       setup(builder) {
-        builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|^\.\.\/navigation$|^\.\.\/learner$|^\.\/(Coverage|AssessmentResultView|OutcomeAttribution)$/ },
+        builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|^\.\.\/navigation$|^\.\.\/(learner|linguistic)$|^\.\/(Coverage|AssessmentResultView|OutcomeAttribution)$/ },
           args => ({ path: args.path, namespace: 'plan-host' }));
         builder.onLoad({ filter: /.*/, namespace: 'plan-host' }, args => {
           const common = `import React from 'react';`;
@@ -66,6 +66,8 @@ function bundlePlanScreen() {
                 export const ActivityCapsule = () => null;`; break;
             case '../learner':
               contents = `export const NextStep = () => null;`; break;
+            case '../linguistic':
+              contents = `export const LanguageScope = ({ children }) => children;`; break;
             case './Coverage': case './AssessmentResultView': case './OutcomeAttribution':
               contents = `export const ${args.path.slice(2)} = () => null;`; break;
             default:

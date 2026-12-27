@@ -304,6 +304,8 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                 event.preventDefault(); submit();
               }
             }} /> : null;
+  // The open conversation says it for its own language.
+  const listed = chats.map(value => value.packageId).filter(id => !wide || id !== chat?.packageId);
   return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={styles.workspace}
     behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS !== 'web'}>
     {wide || rail ? <View style={styles.rail(wide, windowControlsWidth)}>
@@ -333,6 +335,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.railList, touch && { paddingBottom: clearance }]} keyboardShouldPersistTaps="handled">
         {tab === 'chats' ? <>
+          <WritingNotice of={listed} />
           {chats.map(value => {
             const preview = messenger.previews.find(item => item.conversationId === value.id);
             return <LanguageScope key={value.id} packageId={value.packageId}><Button label={value.title}

@@ -7,6 +7,7 @@ import { Text } from '@mlearn/ui/text';
 import { AnnotatedText } from '../annotated-text';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { LanguageScope } from '../linguistic';
 import { Inspector, type Inspection } from '../inspector';
 import { SourceActions } from '../explanation';
 import { messageAnchor } from './messageFlow';
@@ -65,7 +66,7 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
     original.anchor.locator.selectionStart, original.anchor.locator.selectionEnd,
   )) : '';
   return <>
-    <Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setInspection(null); }}
+    <LanguageScope packageId={original?.anchor.packageId}><Dialog open={open} onOpenChange={value => { setOpen(value); if (!value) setInspection(null); }}
       title="Captured message" description={original
         ? `${original.conversation.title} · original message revision ${original.message.revision}`
         : 'Restoring the saved source revision.'}
@@ -92,7 +93,7 @@ export function ConversationSource({ client, materialId, proposalId, reviewSessi
       {error ? <FailureNotice message={error.message} detail={error.detail}>
         <Button label="Retry original source" variant="secondary" onPress={() => setReload(value => value + 1)} /></FailureNotice> : null}
       <Button label="Close captured source" variant="secondary" onPress={() => { setOpen(false); setInspection(null); }} />
-    </Dialog>
+    </Dialog></LanguageScope>
     {inspection && original ? <Inspector inspection={inspection} packageId={original.anchor.packageId}
       client={client} readOnlySourceReason={readOnly} onClose={() => setInspection(null)}
       onChanged={async () => {

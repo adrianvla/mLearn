@@ -792,9 +792,12 @@ clears that selection before another durable save.
 Every text of a language that is learned is drawn in the letter shapes of that language, on every
 surface and also where an English sentence quotes it. Size, weight and colour stay those of the text
 role. Nothing on the screen says so, with one exception: a device that has no font for the language,
-or cannot tell, says it in one muted line beside the text ("On this device, some characters may have
-the shapes of another language."), because the learner would otherwise learn a wrong shape. A page
-image keeps its own print, and nothing is said about it.
+or cannot tell, or could not read the language of the text, says it in one muted line beside the text
+("On this device, some characters may have the shapes of another language."), because the learner
+would otherwise learn a wrong shape. The line also stands at the mix-up question, where letters that
+look alike are compared. Home and the list of conversations say it once for the whole screen, not
+beside each title. Settings, which only shows the names of languages, does not say it. A page image
+keeps its own print, and nothing is said about it while the app draws nothing over it or beside it.
 
 ## What mLearn believes about the learner, 2026-12-26
 

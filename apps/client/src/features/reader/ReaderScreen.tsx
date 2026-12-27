@@ -402,7 +402,8 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         <View style={[styles.screen(insets.top, touch ? 0 : insets.bottom), touch && styles.page(imageMode)]}>
         {touch ? <View style={styles.touchTitle}><Text variant="detail" tone={imageMode ? 'media' : 'content'} muted numberOfLines={1}
             accessibilityRole="header" testID="reader-title">{title}</Text></View> : <ReaderToolbar {...toolbar} />}
-        {imageMode ? null : <WritingNotice />}
+        {/* A page image shows its own print; only what the app draws over it or beside it can have other shapes. */}
+        {!imageMode || readingAnnotations.on || panel ? <WritingNotice tone={touch && imageMode ? 'media' : 'content'} /> : null}
         <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
             {showRail && sourceWindow ? <PageRail entries={railEntries} docked={wide} clearance={touch ? clearance : 0}
                 disabled={reader.pending || imageMode && imageReader.pending} /> : null}

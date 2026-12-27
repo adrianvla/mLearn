@@ -346,7 +346,9 @@ export function MaterialScreen() {
     setSearch(''); setQuery(''); setFilter({ kind: 'all', filters: [] });
     setSourceOnly(false); setAssigned(false); setAfter(null);
   };
-  return <AppShell contentInset="none"
+  // Cards of all languages mix them, so there only a single installed language is certain.
+  const language = collectionPackageId ?? (packages.length === 1 ? packages[0].id : null);
+  return <LanguageScope packageId={language}><AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="material" packageId={packageId} /> : undefined} header={<>
     <Row>
       <ActivityNavigation active="material" packageId={packageId}>
@@ -505,7 +507,7 @@ export function MaterialScreen() {
         onOpenMaterial={id => requestOpen(id, null)}
         onChanged={() => { refreshQuery.current = queryKey; setReload(value => value + 1); }} />
     </>}
-  </AppShell>;
+  </AppShell></LanguageScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

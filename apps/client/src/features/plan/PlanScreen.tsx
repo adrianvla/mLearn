@@ -13,6 +13,7 @@ import { TextField } from '@mlearn/ui/text-field';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { ActivityCapsule, ActivityNavigation } from '../navigation';
+import { LanguageScope } from '../linguistic';
 import { useFormFactor } from '@mlearn/ui/form-factor';
 import { failure, type Failure } from '../failure';
 import { Coverage } from './Coverage';
@@ -137,7 +138,7 @@ export function PlanScreen() {
     !== JSON.stringify([goal.groups, goal.deadline, goal.dailyMinutes]));
   const toggle = (id: string) => setDraft(value => ({ ...value,
     groups: value.groups.includes(id) ? value.groups.filter(item => item !== id) : [...value.groups, id] }));
-  return <AppShell capsule={touch ? <ActivityCapsule active="plan" {...(packageId ? { packageId } : {})} /> : undefined}
+  return <LanguageScope packageId={packageId}><AppShell capsule={touch ? <ActivityCapsule active="plan" {...(packageId ? { packageId } : {})} /> : undefined}
     header={<ActivityNavigation active="plan" {...(packageId ? { packageId } : {})}>
     <Text variant="heading" accessibilityRole="header">Plan</Text>
   </ActivityNavigation>}>
@@ -224,7 +225,7 @@ export function PlanScreen() {
         </Section>
       </> : null}
     </View>
-  </AppShell>;
+  </AppShell></LanguageScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

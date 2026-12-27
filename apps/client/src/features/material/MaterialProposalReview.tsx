@@ -162,7 +162,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
   const retryAction = retry ? conflict && proposal ? <Button label="Reload proposal revision" disabled={busy}
       onPress={() => { if (proposal) void show(proposal.id, true); }} />
     : <Button label="Retry proposal action" disabled={busy} onPress={() => void save(retry)} /> : null;
-  return <Dialog open={open} onOpenChange={onOpenChange} focusTarget={focusTarget}
+  return <LanguageScope packageId={seed?.content.packageId ?? source?.packageId}><Dialog open={open} onOpenChange={onOpenChange} focusTarget={focusTarget}
     title="Material proposals" description="Review source-grounded text before saving it as Material.">
     <MaterialGenerationControls client={client} open={open}
       basis={seed ? { kind: 'material', material: { id: seed.id, revision: seed.revision } }
@@ -221,7 +221,7 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
         <Button label="Next proposals page" variant="secondary" disabled={loading || !page?.next}
           onPress={() => setAfter(page?.next ?? null)} /></Row>
     </View>}
-  </Dialog>;
+  </Dialog></LanguageScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

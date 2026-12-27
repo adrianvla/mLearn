@@ -20,7 +20,7 @@ import { useSourceImport } from '../source-entry';
 import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
-import { LanguageScope } from '../linguistic';
+import { LanguageScope, WritingNotice } from '../linguistic';
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -134,7 +134,8 @@ export function HomeScreen() {
     <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
   </>;
-  return <AppShell capsule={touch ? <ControlCapsule label="Destinations">
+  const titled = [...documents, ...sources, ...conversation ? [conversation.chat] : []].map(value => value.packageId);
+  return <LanguageScope packageId={selected}><AppShell capsule={touch ? <ControlCapsule label="Destinations">
     {/* The platform tab bar already carries Plan, Knowledge and Material. */}
     {nativeTabBar ? null : <>
       <Button label="Plan" variant="capsule" size="compact" onPress={openPlan} />
@@ -173,6 +174,7 @@ export function HomeScreen() {
         onPress={() => void refresh().then(() => setError(null)).catch((cause: unknown) => setError(failure(cause, 'Your recent sources couldn’t be loaded.')))} />
     </FailureNotice></View> : null}
     <View style={styles.content(touch)}>
+      <WritingNotice of={titled} />
       {host.available && selected ? <NextStep key={selected} client={host.client} packageId={selected} outcomeId={null} origin="home" /> : null}
       <View style={styles.activities(touch)}>
         <View style={styles.activity(columns)}>
@@ -238,7 +240,7 @@ export function HomeScreen() {
         </View> : null}
       </View> : null}
     </View>
-  </AppShell>;
+  </AppShell></LanguageScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

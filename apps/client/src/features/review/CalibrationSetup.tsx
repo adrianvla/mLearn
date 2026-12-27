@@ -8,6 +8,7 @@ import { Select } from '@mlearn/ui/select';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
 import { CollectionFilters } from '../collection';
+import { LanguageScope } from '../linguistic';
 
 type CalibrationMode = Extract<ReviewMode, { kind: 'calibration' }>;
 import { FailureNotice } from '@mlearn/ui/failure-notice';
@@ -111,17 +112,17 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
       {capability ? <Text muted>{capabilities.find(item => item.id === capability)?.label ?? capability}</Text> : null}</Row>
     {scopeSummary}
   </>;
-  if (selecting) return <Stack>
+  if (selecting) return <LanguageScope packageId={packageId}><Stack>
     {selection}
     <Text accessibilityLiveRegion="polite">Selecting unmeasured targets...</Text>
     <Button label={cancelling ? 'Stopping selection' : 'Cancel selection'} variant="secondary"
       disabled={cancelling} onPress={() => { setCancelling(true); operation.current?.abort(); }} />
-  </Stack>;
-  if (disabled) return <Stack>
+  </Stack></LanguageScope>;
+  if (disabled) return <LanguageScope packageId={packageId}><Stack>
     {selection}
     {saving ? <Text accessibilityLiveRegion="polite">Starting Word Sync...</Text> : null}
-  </Stack>;
-  return <Stack>
+  </Stack></LanguageScope>;
+  return <LanguageScope packageId={packageId}><Stack>
     <SettingRow label="Language">
     <Select label="Word Sync language" value={packageId} disabled={loading} size="compact"
       options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))}
@@ -166,5 +167,5 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
       Recall is self-reported; typed and choice tasks use their declared validators.</Text> : null}
     <Button label="Open Knowledge catalog" variant="quiet" disabled={!packageId}
       onPress={() => onOpenKnowledge(packageId)} />
-  </Stack>;
+  </Stack></LanguageScope>;
 }
