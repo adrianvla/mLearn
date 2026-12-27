@@ -1,0 +1,5 @@
+{
+  "same": [["œ", "oe"], ["æ", "ae"]],
+  "many": { "article": "les", "endings": ["s", "x"] },
+  "placeholders": ["à qn", "de qn", "à qch", "de qch", "qn", "qqn", "qch", "qqch", "quelqu'un", "quelque chose"]
+}
