@@ -23,4 +23,4 @@ name: Letter shapes of each language
 # The document is a web page of its own and says nothing here once it is drawn.
 - waitForAnimationToEnd:
     timeout: 10000
-- takeScreenshot: ${PICTURE}
+- takeScreenshot: letter-shapes

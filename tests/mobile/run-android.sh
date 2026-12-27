@@ -64,8 +64,9 @@ run_flow() {
 shapes() {
   mkdir -p test-results/letter-shapes
   node tests/shapes/browser.mjs references:noto test-results/letter-shapes/references.png &&
-    maestro --device "$device" test -e FONTS=none -e PICTURE=test-results/letter-shapes/android \
-      --debug-output test-results/letter-shapes tests/mobile/letter-shapes.yaml &&
+    maestro --device "$device" test -e FONTS=none \
+      --test-output-dir test-results/letter-shapes --debug-output test-results/letter-shapes tests/mobile/letter-shapes.yaml &&
+    mv test-results/letter-shapes/*/*/takeScreenshot/letter-shapes.png test-results/letter-shapes/android.png &&
     node tests/shapes/compare.mjs test-results/letter-shapes/android.png noto test-results/letter-shapes/references.png
 }
 settle 0

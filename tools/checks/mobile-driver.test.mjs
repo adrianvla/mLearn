@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,29 @@ process.exit(code);
     assert.equal(invocations.length, 1);
     assert.equal(invocations[0].at(-1), 'tests/mobile/watch.yaml');
     assert.deepEqual(invocations[0].slice(0, 2), ['--device', 'retained-test-device']);
+  }
+});
+
+test('the letter shapes are judged on the picture where Maestro puts it, and a wrong shape fails', async t => {
+  const runner = fileURLToPath(new URL('../../tests/mobile/letter-shapes-ios.sh', import.meta.url));
+  for (const verdict of [0, 1]) {
+    const root = await mkdtemp(path.join(tmpdir(), 'mlearn letter shapes-'));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    // Maestro 2.11 keeps pictures in a folder of the run and the flow, wherever it was started.
+    await writeFile(path.join(root, 'maestro'), `#!/usr/bin/env node
+const fs = require('node:fs'), path = require('node:path');
+const args = process.argv.slice(2), at = args.indexOf('--test-output-dir');
+const folder = path.join(at < 0 ? 'home' : args[at + 1], '2026-01-02_030405', 'Letter shapes of each language', 'takeScreenshot');
+fs.mkdirSync(folder, { recursive: true });
+fs.writeFileSync(path.join(folder, 'letter-shapes.png'), 'picture');
+`, { mode: 0o755 });
+    await mkdir(path.join(root, 'tests/shapes'), { recursive: true });
+    await writeFile(path.join(root, 'tests/shapes/compare.mjs'),
+      `import { readFileSync } from 'node:fs'; process.exit(readFileSync(process.argv[2], 'utf8') === 'picture' ? ${verdict} : 9);`);
+    const result = spawnSync('bash', [runner, 'device'], { cwd: root, encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}` } });
+    assert.equal(result.status, verdict, result.stdout || result.error?.message);
+    assert.equal(await readFile(path.join(root, 'test-results/letter-shapes/ios.png'), 'utf8'), 'picture');
   }
 });
 
