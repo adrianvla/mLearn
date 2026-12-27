@@ -15,14 +15,14 @@ mod tests;
 use crate::{ProfileStore, StorageError};
 use mlearn_core::history::{
     Change, Dot, END_OF_TIME, Edit, Event, EventId, KnowledgeState, Lineage, LinkEnd, Meetings,
-    Place, Record, Stamp, meetings,
+    Origin, Place, Record, Stamp, Understood, meetings,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The rules that made the views. A profile with other views gets new ones when it opens.
-const RULES: u32 = 2;
+const RULES: u32 = 3;
 
 pub(crate) fn create(db: &Connection) -> Result<(), StorageError> {
     db.execute_batch(
@@ -173,10 +173,12 @@ pub(crate) fn insert(
     let previous = stored(db, id)?;
     let replaced = previous.is_some();
     if let Some((n, old)) = previous {
-        if old == raw || Sha256::digest(&old) < Sha256::digest(raw) {
+        let before = Event::parse(&old).ok();
+        let (here, new) = (understood(before.as_ref()), understood(event.as_ref()));
+        if old == raw || here > new || here == new && Sha256::digest(&old) < Sha256::digest(raw) {
             return Ok(false);
         }
-        if let Ok(old) = Event::parse(&old) {
+        if let Some(old) = before {
             links = views::touched(db, names, id, &old)?;
             views::unindex(db, n, &old)?;
         }
@@ -220,6 +222,17 @@ pub(crate) fn insert(
         views::refresh(db, names, link)?;
     }
     Ok(true)
+}
+
+/// Which reading of another program's record an answer is.
+pub(crate) fn understood(event: Option<&Event>) -> Option<&Understood> {
+    match event {
+        Some(Event::Answer(answer)) => match &answer.origin {
+            Origin::Import(import) => import.read.as_ref(),
+            Origin::Device(_) => None,
+        },
+        _ => None,
+    }
 }
 
 /// The latest moment anything counts for a place, under all of its names.

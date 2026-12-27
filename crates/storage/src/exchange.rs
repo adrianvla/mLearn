@@ -17,6 +17,17 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 const PAYLOAD_BYTES: usize = 65_536;
+/// How the origin of a note from Anki starts.
+pub const ANKI_NOTE: &str = "anki:note:";
+
+/// Anki, as a store that can hold cards.
+#[must_use]
+pub fn anki_storage() -> ExternalStorageRef {
+    ExternalStorageRef {
+        provider_id: "anki".into(),
+        label: "Anki".into(),
+    }
+}
 
 /// The text a source record supplies. A field its mapping does not name is None, and an update
 /// leaves that field as it is here.
@@ -69,10 +80,40 @@ pub struct ExchangeRecord {
     /// Source data without a v3 owner, kept for inspection and re-export.
     pub payload: serde_json::Value,
     pub peer_modified: Option<i64>,
+    /// Names the way the source was read. Another way changes an item that is still as it was read.
+    pub read_by: String,
     /// Earlier origins the source carried for the same item (an archive's Anki origin).
     pub linked: Vec<(String, ExchangeFormat, serde_json::Value)>,
     pub membership: Option<(ExternalStorageRef, String)>,
+    /// The source is left out: the item stays, and is not asked.
+    pub excluded: bool,
     pub now_ms: i64,
+}
+
+impl ExchangeRecord {
+    /// What the item is about, as the source is read now. An item that was captured from a text
+    /// keeps the word it was captured for.
+    fn meant(&self, content: &mut MaterialContent) {
+        if self.read_by.is_empty() || content.source.is_some() {
+            return;
+        }
+        if content.target_id != self.content.target_id {
+            content.sense = None;
+        }
+        content.package_id.clone_from(&self.content.package_id);
+        content.target_id.clone_from(&self.content.target_id);
+        content
+            .package_revision
+            .clone_from(&self.content.package_revision);
+        for binding in content
+            .attachments
+            .iter_mut()
+            .filter_map(|one| one.audio_binding.as_mut())
+        {
+            binding.package_id.clone_from(&self.content.package_id);
+            binding.target_id.clone_from(&self.content.target_id);
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -93,6 +134,8 @@ pub struct ExchangeLink {
     pub material_id: MaterialId,
     pub peer_modified: Option<i64>,
     pub current: bool,
+    /// How often the source was read in another way, and the name of the last one.
+    pub read: (u32, String),
 }
 
 pub struct ExchangeEntry {
@@ -125,14 +168,14 @@ fn material_exists(db: &Connection, id: &str) -> Result<bool, StorageError> {
 }
 
 fn link(db: &Connection, origin: &str) -> Result<Option<ExchangeLink>, StorageError> {
-    let row: Option<(String, u32, Option<i64>)> = db
+    let row: Option<(String, u32, Option<i64>, (u32, String))> = db
         .query_row(
-            "SELECT material_id,imported_revision,peer_modified FROM exchange_origins WHERE origin=?1",
+            "SELECT material_id,imported_revision,peer_modified,read_n,read_by FROM exchange_origins WHERE origin=?1",
             [origin],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, (r.get(3)?, r.get(4)?))),
         )
         .optional()?;
-    let Some((material_id, imported, peer_modified)) = row else {
+    let Some((material_id, imported, peer_modified, read)) = row else {
         return Ok(None);
     };
     let revision: Option<u32> = db
@@ -146,6 +189,7 @@ fn link(db: &Connection, origin: &str) -> Result<Option<ExchangeLink>, StorageEr
         material_id: MaterialId(material_id),
         peer_modified,
         current: revision == Some(imported),
+        read,
     }))
 }
 
@@ -154,6 +198,7 @@ fn write_origin(
     record: &ExchangeRecord,
     material_id: &str,
     current: bool,
+    read_n: u32,
 ) -> Result<(), StorageError> {
     let encode = |payload: &serde_json::Value| -> Result<String, StorageError> {
         let payload = serde_json::to_string(payload)?;
@@ -170,10 +215,11 @@ fn write_origin(
         |r| r.get(0),
     )?;
     db.execute(
-        "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at)
-         VALUES(?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(origin) DO UPDATE SET
-         imported_revision=excluded.imported_revision,peer_modified=excluded.peer_modified,payload=excluded.payload",
-        params![record.origin, format_name(record.format), material_id, revision, record.peer_modified, encode(&record.payload)?, record.now_ms],
+        "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at,read_n,read_by)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(origin) DO UPDATE SET
+         imported_revision=excluded.imported_revision,peer_modified=excluded.peer_modified,payload=excluded.payload,
+         read_n=excluded.read_n,read_by=excluded.read_by",
+        params![record.origin, format_name(record.format), material_id, revision, record.peer_modified, encode(&record.payload)?, record.now_ms, read_n, record.read_by],
     )?;
     for (origin, format, payload) in &record.linked {
         bounded(origin, 256)?;
@@ -195,24 +241,29 @@ pub(crate) struct ReceivedOrigin {
     peer_modified: Option<i64>,
     payload: serde_json::Value,
     imported_at: i64,
+    read_n: u32,
+    read_by: String,
 }
 
 impl ReceivedOrigin {
-    fn of(record: &ExchangeRecord) -> Self {
+    fn of(record: &ExchangeRecord, read_n: u32) -> Self {
         Self {
             origin: record.origin.clone(),
             format: format_name(record.format).into(),
             peer_modified: record.peer_modified,
             payload: record.payload.clone(),
             imported_at: record.now_ms,
+            read_n,
+            read_by: record.read_by.clone(),
         }
     }
 
     pub(crate) fn read(db: &Connection, origin: &str) -> Result<Self, StorageError> {
-        let (format, peer_modified, payload, imported_at): (String, Option<i64>, String, i64) = db.query_row(
-            "SELECT format,peer_modified,payload,imported_at FROM exchange_origins WHERE origin=?1",
+        type Row = (String, Option<i64>, String, i64, u32, String);
+        let (format, peer_modified, payload, imported_at, read_n, read_by): Row = db.query_row(
+            "SELECT format,peer_modified,payload,imported_at,read_n,read_by FROM exchange_origins WHERE origin=?1",
             [origin],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )?;
         Ok(Self {
             origin: origin.into(),
@@ -220,11 +271,14 @@ impl ReceivedOrigin {
             peer_modified,
             payload: serde_json::from_str(&payload)?,
             imported_at,
+            read_n,
+            read_by,
         })
     }
 
     /// Journals an imported content. It is named by its age and content: the same file imported on
-    /// two devices is one change, and of two files the newer one counts.
+    /// two devices is one change, and of two files the newer one counts. Of the same file the later
+    /// reading counts, by the same order as for its copied answers.
     pub(crate) fn journal(
         &self,
         tx: &Connection,
@@ -233,8 +287,10 @@ impl ReceivedOrigin {
         excluded: bool,
     ) -> Result<(), StorageError> {
         let command_id = format!(
-            "exchange:{:020}:{:x}",
+            "exchange:{:020}:{:010}:{}:{:x}",
             self.peer_modified.unwrap_or(0).max(0),
+            self.read_n,
+            self.read_by,
             Sha256::digest(serde_json::to_vec(&(id, content))?)
         );
         append_import(
@@ -251,12 +307,18 @@ impl ReceivedOrigin {
         bounded(&self.origin, 256)?;
         parse_format(&self.format)?;
         db.execute(
-            "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at)
-             VALUES(?1,?2,?3,CASE WHEN ?7 THEN coalesce((SELECT revision FROM materials WHERE id=?3),0) ELSE 0 END,?4,?5,?6)
+            "INSERT INTO exchange_origins(origin,format,material_id,imported_revision,peer_modified,payload,imported_at,read_n,read_by)
+             VALUES(?1,?2,?3,CASE WHEN ?7 THEN coalesce((SELECT revision FROM materials WHERE id=?3),0) ELSE 0 END,?4,?5,?6,?8,?9)
              ON CONFLICT(origin) DO UPDATE SET imported_revision=excluded.imported_revision,
-                peer_modified=excluded.peer_modified,payload=excluded.payload WHERE material_id=excluded.material_id",
-            params![self.origin, self.format, material_id, self.peer_modified, serde_json::to_string(&self.payload)?, self.imported_at, current],
+                peer_modified=excluded.peer_modified,payload=excluded.payload,read_n=excluded.read_n,
+                read_by=excluded.read_by WHERE material_id=excluded.material_id",
+            params![self.origin, self.format, material_id, self.peer_modified, serde_json::to_string(&self.payload)?, self.imported_at, current, self.read_n, self.read_by],
         )?;
+        if let Some(remote) = self.origin.strip_prefix(ANKI_NOTE)
+            && material_exists(db, material_id)?
+        {
+            membership(db, material_id, &anki_storage(), remote)?;
+        }
         Ok(())
     }
 
@@ -373,6 +435,29 @@ fn derived_id(origin: &str) -> String {
     )
 }
 
+/// An item with the same content that is already here. Another note about the same word is an item
+/// of its own.
+fn same_item(
+    tx: &Connection,
+    record: &ExchangeRecord,
+    value: &MaterialContent,
+) -> Result<Option<String>, StorageError> {
+    let first = |sql: &str, identity: &[u8]| tx.query_row(sql, [identity], |r| r.get(0)).optional();
+    if !record.origin.starts_with(ANKI_NOTE) {
+        let sql = "SELECT id FROM materials WHERE exact_identity=?1 ORDER BY id LIMIT 1";
+        return Ok(first(sql, &identity(value)?.exact)?);
+    }
+    let without_word = MaterialContent {
+        target_id: None,
+        package_revision: None,
+        ..value.clone()
+    };
+    let sql = "SELECT id FROM materials m WHERE exact_identity=?1 AND NOT EXISTS(
+        SELECT 1 FROM exchange_origins o WHERE o.material_id=m.id AND o.origin LIKE 'anki:note:%')
+        ORDER BY id LIMIT 1";
+    Ok(first(sql, &identity(&without_word)?.exact)?)
+}
+
 fn import(
     tx: &Connection,
     record: &ExchangeRecord,
@@ -385,13 +470,17 @@ fn import(
             .peer_modified
             .zip(existing.peer_modified)
             .is_some_and(|(incoming, known)| incoming > known);
+        let is_reread = record.read_by != existing.read.1;
+        let is_older = record.peer_modified < existing.peer_modified;
+        let read_n = existing.read.0 + u32::from(is_reread);
         let outcome = if !material_exists(tx, &id)? {
             // A removed Material is a learner decision; importing again does not resurrect it.
             ExchangeOutcome::Reused
-        } else if newer && existing.current {
+        } else if (newer || is_reread && !is_older) && existing.current {
             let current = read_material(tx, &existing.material_id)?;
             let mut content = current.content.clone();
             record.text.apply(&mut content);
+            record.meant(&mut content);
             let mut media_imports = Vec::new();
             let mut added: Vec<PreparedAuthoredMedia> = Vec::new();
             let mut left_out = Vec::new();
@@ -407,25 +496,32 @@ fn import(
                 media_imports.push(import.clone());
                 added.push(asset.clone());
             }
-            if content == current.content && added.is_empty() && left_out.is_empty() {
-                // Only the date of the file is newer.
-                write_origin(tx, record, &id, true)?;
+            if content == current.content
+                && record.excluded == current.excluded
+                && added.is_empty()
+                && left_out.is_empty()
+            {
+                // Only the date of the file or the way of reading it is another.
+                write_origin(tx, record, &id, true, read_n)?;
                 write_membership(tx, record, &id)?;
                 return Ok((ExchangeOutcome::Reused, existing.material_id));
             }
             let edit = MaterialEdit {
                 command_id: format!(
                     "exchange-update:{:x}",
-                    Sha256::digest(format!("{}:{:?}", record.origin, record.peer_modified))
+                    Sha256::digest(format!(
+                        "{}:{:?}:{read_n}:{}",
+                        record.origin, record.peer_modified, record.read_by
+                    ))
                 ),
                 id: existing.material_id.clone(),
                 expected_revision: current.revision,
                 content,
-                excluded: current.excluded,
+                excluded: record.excluded,
                 media_imports,
             };
-            update(tx, &edit, &added, Some(&ReceivedOrigin::of(record)))?;
-            write_origin(tx, record, &id, true)?;
+            update(tx, &edit, &added, Some(&ReceivedOrigin::of(record, read_n)))?;
+            write_origin(tx, record, &id, true, read_n)?;
             ExchangeOutcome::Updated { left_out }
         } else if newer {
             ExchangeOutcome::Conflict
@@ -438,13 +534,7 @@ fn import(
         return Ok((outcome, existing.material_id));
     }
     let value = prepared_content(&record.content, &record.media_imports, media)?;
-    let exact: Option<String> = tx
-        .query_row(
-            "SELECT id FROM materials WHERE exact_identity=?1 ORDER BY id LIMIT 1",
-            [identity(&value)?.exact],
-            |r| r.get(0),
-        )
-        .optional()?;
+    let exact = same_item(tx, record, &value)?;
     let mut known = None;
     if let Some((provider, remote_id)) = &record.membership {
         known = tx
@@ -484,6 +574,7 @@ fn import(
         let held = read_material(tx, &MaterialId(id.clone()))?.content;
         let mut supplied = held.clone();
         record.text.apply(&mut supplied);
+        record.meant(&mut supplied);
         current = supplied == held;
     }
     let (outcome, id) = match known.or(exact) {
@@ -500,11 +591,14 @@ fn import(
                 id = derived_id(&id);
             }
             insert_material(tx, &id, &value, media)?;
-            ReceivedOrigin::of(record).journal(tx, &id, &value, false)?;
+            if record.excluded {
+                tx.execute("UPDATE materials SET excluded=1 WHERE id=?1", [&id])?;
+            }
+            ReceivedOrigin::of(record, 1).journal(tx, &id, &value, record.excluded)?;
             (ExchangeOutcome::Created, id)
         }
     };
-    write_origin(tx, record, &id, current)?;
+    write_origin(tx, record, &id, current, 1)?;
     write_membership(tx, record, &id)?;
     Ok((outcome, MaterialId(id)))
 }
@@ -539,6 +633,26 @@ impl ProfileStore {
         tx.commit()?;
         Ok(result)
     }
+}
+
+/// Every store that holds a card about a word.
+pub(crate) fn stores_of(
+    db: &Connection,
+    package_id: &str,
+    target_id: &str,
+) -> Result<Vec<ExternalStorageRef>, StorageError> {
+    let mut statement = db.prepare_cached(
+        "SELECT DISTINCT e.provider_id,e.label FROM external_memberships e
+         JOIN materials m ON m.id=e.material_id WHERE m.package_id=?1 AND m.target_id=?2
+         ORDER BY e.provider_id LIMIT 8",
+    )?;
+    let stores = statement.query_map([package_id, target_id], |r| {
+        Ok(ExternalStorageRef {
+            provider_id: r.get(0)?,
+            label: r.get(1)?,
+        })
+    })?;
+    Ok(stores.collect::<Result<_, _>>()?)
 }
 
 pub(crate) fn memberships(

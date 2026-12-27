@@ -156,10 +156,28 @@ CREATE TABLE speech_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
 CREATE TABLE exchange_origins(
             origin TEXT PRIMARY KEY,format TEXT NOT NULL,material_id TEXT NOT NULL,
             imported_revision INTEGER NOT NULL,peer_modified INTEGER,
+            read_n INTEGER NOT NULL DEFAULT 0,read_by TEXT NOT NULL DEFAULT '',
             payload TEXT NOT NULL CHECK(length(CAST(payload AS BLOB))<=65536),imported_at INTEGER NOT NULL);
 CREATE TABLE external_memberships(
             material_id TEXT NOT NULL,provider_id TEXT NOT NULL,label TEXT NOT NULL,remote_id TEXT NOT NULL,
             PRIMARY KEY(material_id,provider_id));
+-- What Anki gave, as it gave it. Cards and copied answers are worked out from it and can be
+-- worked out again.
+CREATE TABLE anki_kinds(id INTEGER PRIMARY KEY,document TEXT NOT NULL);
+CREATE TABLE anki_decks(id INTEGER PRIMARY KEY,name TEXT NOT NULL);
+CREATE TABLE anki_notes(
+            id INTEGER PRIMARY KEY,kind INTEGER NOT NULL,deck INTEGER NOT NULL,guid TEXT NOT NULL,
+            modified INTEGER NOT NULL,tags TEXT NOT NULL,fields TEXT NOT NULL,
+            worked TEXT NOT NULL DEFAULT '');
+CREATE TABLE anki_cards(id INTEGER PRIMARY KEY,note INTEGER NOT NULL,ord INTEGER NOT NULL,deck INTEGER NOT NULL);
+CREATE TABLE anki_reviews(
+            card INTEGER NOT NULL,id INTEGER NOT NULL,ease INTEGER NOT NULL,days INTEGER NOT NULL,
+            ms INTEGER NOT NULL,PRIMARY KEY(card,id)) WITHOUT ROWID;
+-- How each note type is read. Deck 0: every deck without a row of its own.
+CREATE TABLE anki_layouts(
+            kind INTEGER NOT NULL,deck INTEGER NOT NULL,
+            document TEXT NOT NULL CHECK(length(CAST(document AS BLOB))<=65536),
+            PRIMARY KEY(kind,deck)) WITHOUT ROWID;
 CREATE TABLE anki_settings(id INTEGER PRIMARY KEY CHECK(id=1),
             data TEXT NOT NULL CHECK(length(CAST(data AS BLOB))<=8192));
 CREATE TABLE exchange_receipts(command_id TEXT PRIMARY KEY,digest BLOB NOT NULL);
@@ -231,6 +249,8 @@ CREATE INDEX material_proposals_pending ON material_proposals(pending,id);
 CREATE INDEX review_encounter_open ON review_encounters(asked_at) WHERE revealed_at IS NULL;
 CREATE INDEX review_collection_selection
             ON review_collection_scopes(selection_id);
+CREATE INDEX anki_notes_layout ON anki_notes(kind,deck);
+CREATE INDEX anki_cards_note ON anki_cards(note,ord);
 CREATE INDEX exchange_origins_material ON exchange_origins(material_id,origin);
 CREATE UNIQUE INDEX external_memberships_remote ON external_memberships(provider_id,remote_id);
 CREATE INDEX decision_unfinished_sessions ON review_sessions(touched DESC,id)
@@ -270,4 +290,4 @@ INSERT INTO conversation_provider VALUES(1,'{"revision":0,"endpoint":"","model":
 INSERT INTO view_preferences VALUES(1,0,NULL,'auto',0);
 INSERT INTO collection_revision VALUES(1,0);
 INSERT INTO speech_provider VALUES(1,'{"revision":0,"endpoint":"","synthesisModel":"","transcriptionModel":"","voice":"","sessionCredentialReady":false}');
-INSERT INTO anki_settings VALUES(1,'{"revision":0,"endpoint":"","deck":"","noteType":"Basic","phraseField":"Front","soundField":"","meaningField":"Back"}');
+INSERT INTO anki_settings VALUES(1,'{"revision":0,"endpoint":"","deck":"","noteType":""}');

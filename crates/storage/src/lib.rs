@@ -1,5 +1,7 @@
 pub mod anki_collection;
 pub mod anki_front;
+mod anki_mirror;
+pub mod anki_source;
 pub mod anki_text;
 mod assessment;
 mod assessment_result;
@@ -55,13 +57,17 @@ mod speech;
 mod storage_usage;
 mod view_preferences;
 mod watch;
+pub use anki_mirror::LayoutKey;
 pub use backup::{check_copy, complete_copy};
 pub use brain_cache::BrainCache;
 pub use candidates::{Candidate, Planned};
 pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
 pub use events::{Clock, HistoryMark};
-pub use exchange::{ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText};
-pub use imported::{OUTSIDE, review_key};
+pub use exchange::{
+    ANKI_NOTE, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
+    anki_storage,
+};
+pub use imported::{OUTSIDE, Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
 pub use review_admission::FRESH;
@@ -72,7 +78,7 @@ use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
 
 /// The only schema there is. A profile with another number is not opened and nothing upgrades it.
-const SCHEMA: u32 = 51;
+const SCHEMA: u32 = 53;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {

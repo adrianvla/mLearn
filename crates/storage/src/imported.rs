@@ -1,11 +1,15 @@
 //! Reviews copied from another program. Each is one answer in the history, named by its record
 //! there, so that importing it again or on another device adds nothing.
-use crate::{ProfileStore, StorageError, events};
+use crate::{
+    ProfileStore, StorageError,
+    events::{self, Names},
+};
 use mlearn_core::{
     ImportedReview, MaterialId,
-    history::{Answer, Event, EventId, Origin},
+    history::{Answer, Event, EventId, Got, Origin, Understood},
 };
 use rusqlite::{Connection, TransactionBehavior};
+use std::collections::BTreeSet;
 
 /// Where these answers were given.
 pub const OUTSIDE: &str = "anki";
@@ -55,8 +59,90 @@ pub(crate) fn of_item(
     Ok(answers.collect())
 }
 
+/// The copied reviews of an item as one setup understands them.
+#[derive(Clone)]
+pub struct Reading {
+    pub item: MaterialId,
+    pub read: Understood,
+    pub answers: Vec<Answer>,
+    /// What the links mean that the answers name.
+    pub meant: Vec<Event>,
+}
+
+fn save(
+    tx: &Connection,
+    names: &Names,
+    answers: Vec<Answer>,
+    meant: &[Event],
+) -> Result<u32, StorageError> {
+    let (mut added, mut changed) = (0, false);
+    for answer in answers {
+        let Origin::Import(import) = &answer.origin else {
+            return Err(StorageError::Invalid(
+                "Only copied answers are imported".into(),
+            ));
+        };
+        let id = EventId::of("import", &[&import.key]);
+        let known = events::read(tx, &id)?;
+        // Of the same reading, what is here stays.
+        if known.is_some() && events::understood(known.as_ref()) >= import.read.as_ref() {
+            continue;
+        }
+        let text = Event::Answer(answer).to_text()?;
+        let saved = events::insert(tx, names, &id, &text, None)?;
+        changed |= saved;
+        added += u32::from(saved && known.is_none());
+    }
+    if changed {
+        events::explain(tx, names, meant)?;
+    }
+    Ok(added)
+}
+
+/// The copied answers of an item that a newer reading leaves out, without their worth. The reviews
+/// stay in the history with their rating, and prove nothing.
+fn left_out(
+    db: &Connection,
+    item: &MaterialId,
+    read: &Understood,
+    kept: &BTreeSet<String>,
+) -> Result<Vec<Answer>, StorageError> {
+    let mut statement =
+        db.prepare_cached("SELECT e.body FROM copied c JOIN event e ON e.id=c.id WHERE c.item=?1")?;
+    let bodies = statement.query_map([item.0.as_str()], |r| r.get::<_, String>(0))?;
+    let mut answers = Vec::new();
+    for body in bodies {
+        if let Ok(Event::Answer(mut answer)) = Event::parse(&body?)
+            && let Origin::Import(import) = &mut answer.origin
+            && !kept.contains(&import.key)
+        {
+            import.read = Some(read.clone());
+            for part in &mut answer.parts {
+                part.got = Got::Unjudged;
+            }
+            answers.push(answer);
+        }
+    }
+    Ok(answers)
+}
+
 impl ProfileStore {
-    /// Saves copied answers with what their links mean, and says how many were new.
+    /// The latest reading of any copied review of an item, or nothing if it has none here.
+    pub fn copied_reading(&self, item: &MaterialId) -> Result<Option<Understood>, StorageError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT e.body FROM copied c JOIN event e ON e.id=c.id WHERE c.item=?1",
+        )?;
+        let bodies = statement.query_map([item.0.as_str()], |r| r.get::<_, String>(0))?;
+        let mut latest = None;
+        for body in bodies {
+            let event = Event::parse(&body?).ok();
+            latest = latest.max(events::understood(event.as_ref()).cloned());
+        }
+        Ok(latest)
+    }
+
+    /// Saves copied answers with what their links mean, and says how many were new. An answer that
+    /// is here already is replaced if it is a later reading of the same review.
     pub fn import_answers(
         &mut self,
         answers: Vec<Answer>,
@@ -65,27 +151,29 @@ impl ProfileStore {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let added = save(&tx, &self.names, answers, meant)?;
+        tx.commit()?;
+        Ok(added)
+    }
+
+    /// Saves how the reviews of some items are read now, all together, and says how many were new.
+    pub fn import_readings(&mut self, readings: Vec<Reading>) -> Result<u32, StorageError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut added = 0;
-        for answer in answers {
-            let Origin::Import(import) = &answer.origin else {
-                return Err(StorageError::Invalid(
-                    "Only copied answers are imported".into(),
-                ));
-            };
-            let id = EventId::of("import", &[&import.key]);
-            let text = Event::Answer(answer).to_text()?;
-            let known: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM event WHERE id=?1)",
-                [id.as_str()],
-                |r| r.get(0),
-            )?;
-            // What is here stays: a deck that went through mLearn has lost which side was shown.
-            if !known && events::insert(&tx, &self.names, &id, &text, None)? {
-                added += 1;
-            }
-        }
-        if added > 0 {
-            events::explain(&tx, &self.names, meant)?;
+        for reading in readings {
+            let kept = reading
+                .answers
+                .iter()
+                .filter_map(|answer| match &answer.origin {
+                    Origin::Import(import) => Some(import.key.clone()),
+                    Origin::Device(_) => None,
+                });
+            let kept = kept.collect();
+            added += save(&tx, &self.names, reading.answers, &reading.meant)?;
+            let silent = left_out(&tx, &reading.item, &reading.read, &kept)?;
+            save(&tx, &self.names, silent, &[])?;
         }
         tx.commit()?;
         Ok(added)

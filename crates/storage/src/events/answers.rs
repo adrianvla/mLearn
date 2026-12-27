@@ -1,5 +1,5 @@
-//! Each answer given in mLearn as it counts now, for Review and Progress. Answers copied from
-//! another program are left out.
+//! Each answer as it counts now, for Review and Progress. Answers copied from another program are
+//! among them, because the brain learns from them too.
 use super::{Names, read, views};
 use crate::{ProfileStore, StorageError};
 use mlearn_core::{
@@ -31,7 +31,7 @@ pub(super) fn create(db: &Connection) -> Result<(), StorageError> {
 
 impl ProfileStore {
     /// What a chance about a link rests on, and the newest answer that proves whether it is managed:
-    /// given here, without help and not soon after its solution was shown, as it counts now. What
+    /// without help and not soon after its solution was shown, as it counts now. What
     /// the learner said themself stands in its place if that is newer.
     pub fn grounds(
         &self,
@@ -71,7 +71,7 @@ impl ProfileStore {
             };
             let record = records.iter().find(|record| record.id == statement.id)?;
             let last = LastAnswer {
-                at: record.event.stamp()?.t,
+                at: views::time(&record.event)?,
                 got: *got,
                 said: false,
             };
@@ -138,7 +138,6 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
     let Some(event) = read(db, id)? else {
         return Ok(());
     };
-    // An answer from another program gives no progress here. Its card lists it.
     if let Event::Answer(Answer {
         origin: Origin::Import(import),
         item: Some(card),
@@ -148,7 +147,7 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
         db.prepare_cached("INSERT INTO copied VALUES(?1,?2,?3)")?
             .execute(params![card.item, import.t, id.as_str()])?;
     }
-    let Some(t) = event.stamp().map(|stamp| stamp.t) else {
+    let Some(t) = views::time(&event) else {
         return Ok(());
     };
     let mut records = views::changes(db, id)?;
@@ -166,6 +165,11 @@ fn write(db: &Connection, names: &Names, id: &EventId) -> Result<(), StorageErro
     else {
         return Ok(());
     };
+    let is_copied = matches!(answer.origin, Origin::Import(_));
+    // A copied review that says nothing, because its deck was left out, is only listed at its card.
+    if is_copied && settled.parts.iter().all(|part| part.got == Got::Unjudged) {
+        return Ok(());
+    }
     let card = answer.item.as_ref();
     db.prepare_cached("INSERT INTO answered VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)")?
         .execute(params![
