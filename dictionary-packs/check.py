@@ -552,6 +552,71 @@ def compare(pack: Pack, words: Words) -> list[str]:
     return lines
 
 
+def named(db: sqlite3.Connection) -> dict[str, dict[str, dict]]:
+    """The meanings of every item by their name; an anchor begins with ~."""
+    items = {}
+    for key, value in db.execute("SELECT key, value FROM resource_entries WHERE key >= 'item/' AND key < 'item0'"):
+        meanings = objects(decode(value), "meanings")
+        items[key.decode("utf-8")[len("item/"):]] = {
+            "~" + one["anchor"] if "anchor" in one else one["name"]: one for one in meanings}
+    return items
+
+
+def words_of(meaning: dict) -> set[str]:
+    return {one["text"] for one in objects(meaning, "texts")}
+
+
+def compare_versions(pack: Pack, before: sqlite3.Connection) -> list[str]:
+    """Whether the names still mean what they meant in the version before this one."""
+    old_id = decode(before.execute("SELECT value FROM resource_entries WHERE key='metadata'").fetchone()[0]).get("id")
+    if old_id != pack.metadata["id"]:
+        pack.fault(f"The version before is another pack: {quote(old_id)}, not {quote(pack.metadata['id'])}.")
+        return []
+    counts, unlike = Counter(), []
+    now = named(pack.db)
+    for item, olds in named(before).items():
+        if item not in now:
+            counts["items"] += 1
+            continue
+        news, where = now[item], quote(item)
+        said = {name: words_of(one) for name, one in olds.items()}
+        claimed = {older for one in news.values() for older in [*strings(one, "was"), *strings(one, "splitFrom")]}
+        for name, meaning in news.items():
+            claims = [one for one in (name, *strings(meaning, "was")) if one in olds]
+            words = words_of(meaning)
+            others = [one for one in olds if one not in claims and words & said[one]]
+            for claim in claims:
+                if words & said[claim]:
+                    continue
+                if others:
+                    pack.fault(f"{where}: the name {quote(claim)} now has the text of {quote(others[0])}; a name never moves "
+                               "to another meaning.")
+                elif len(unlike) < 5:
+                    unlike.append(f"{where} {quote(claim)}")
+                counts["unlike"] += not others
+            if len(claims) > 1:
+                pack.fault(f"{where}: {quote(name)} joins {len(claims)} meanings under \"was\"; a joined meaning names them "
+                           "in \"splitFrom\".")
+            for older in set(strings(olds.get(name, {}), "was")) - set(strings(meaning, "was")):
+                pack.fault(f"{where}: {quote(name)} no longer has its older name {quote(older)}.")
+        for name, meaning in olds.items():
+            for older in strings(meaning, "was"):
+                if older in news and name != older:
+                    pack.fault(f"{where}: {quote(older)} is an older name of {quote(name)} and cannot be given again.")
+            if name in news or name in claimed:
+                continue
+            heir = next((one for one, new in news.items() if one not in olds and words_of(new) & said[name]), None)
+            if heir and name[0] != "~":
+                pack.fault(f"{where}: {quote(name)} is gone, and the new {quote(heir)} has its text; it needs "
+                           f"{quote(name)} in \"was\" or \"splitFrom\".")
+            else:
+                counts["gone"] += 1
+    lines = [f"Since the version before: {counts['items']} items and {counts['gone']} meanings are gone."]
+    if counts["unlike"]:
+        lines.append(f"Names whose texts are all new, to be read by a person: {counts['unlike']}, such as {', '.join(unlike)}.")
+    return lines
+
+
 def summary(pack: Pack) -> list[str]:
     said, counts = pack.metadata, pack.counts
     return [f"Valid: {said['id']} {said['version']}, {said['language']} to {said['meaningLanguage']}, {said['license']}.",
@@ -559,7 +624,7 @@ def summary(pack: Pack) -> list[str]:
             f"with an anchor: {counts['anchored']}. False friends: {counts['falseFriends']}. Texts: {counts['texts']}."]
 
 
-def run(path: Path, words: Path | None) -> tuple[list[str], bool]:
+def run(path: Path, words: Path | None, before: Path | None = None) -> tuple[list[str], bool]:
     """The lines to print, and whether the pack is valid."""
     pack = None
     try:
@@ -569,6 +634,8 @@ def run(path: Path, words: Path | None) -> tuple[list[str], bool]:
             raise Fault("The pack is damaged: SQLite cannot read all of it.")
         pack.check()
         lines = compare(pack, Words(words)) if words and not pack.faults else []
+        if before and not pack.faults:
+            lines += compare_versions(pack, open_table(before, MAX_FILE, "version before"))
     except Fault as fault:
         return [*(pack.faults if pack else []), str(fault)], False
     except (sqlite3.Error, UnicodeDecodeError):
@@ -577,7 +644,7 @@ def run(path: Path, words: Path | None) -> tuple[list[str], bool]:
     if pack.faults:
         return [*pack.faults, *([f"There are {pack.hidden} more faults."] if pack.hidden else [])], False
     if words is None:
-        lines = ["The names of the words were not compared. With --words <word file> you see which ones nobody will find."]
+        lines.insert(0, "The names of the words were not compared. With --words <word file> you see which ones nobody will find.")
     return summary(pack) + lines, True
 
 
@@ -585,8 +652,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Checks a dictionary pack against FORMAT.md.")
     parser.add_argument("pack", type=Path)
     parser.add_argument("--words", type=Path, help="the lexicon.sqlite of the language package")
+    parser.add_argument("--before", type=Path, help="the version of this pack that learners have now")
     asked = parser.parse_args()
-    lines, valid = run(asked.pack, asked.words)
+    lines, valid = run(asked.pack, asked.words, asked.before)
     print("\n".join(lines))
     return 0 if valid else 1
 

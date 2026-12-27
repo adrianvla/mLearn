@@ -7,12 +7,13 @@ changed or removed without a new language package, and one language can have man
 This document is all you need to make a pack. Check it before you pass it on:
 
 ```sh
-python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>]
+python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version of the pack>]
 ```
 
 Exit code 0 means valid. Exit code 1 comes with one sentence for each fault. `--words` takes the word file of the
 language package and also compares the names: an anchor that it does not have is a fault, a word that it does not have is
-only counted. The tests of the checker:
+only counted. **Use `--before` for every new version:** a name that moved to another meaning, or that is gone although its text
+is still there, cannot be seen in one file alone, and learners would keep the damage. The tests of the checker:
 
 ```sh
 python3 -I -B -m unittest discover -s dictionary-packs/tests

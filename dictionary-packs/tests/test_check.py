@@ -174,6 +174,51 @@ class Check(unittest.TestCase):
         self.assertIn("org.mlearn.german", out)
         self.assertIn("org.example.other", out)
 
+    def since(self, how) -> tuple[int, str]:
+        """The valid pack is the version before; `how` changes the meanings of Schloss: chateau, serrure."""
+        entries = valid()
+        how(meanings(entries, SCHLOSS))
+        old, new = write(self.folder / "old.sqlite", valid()), write(self.folder / "new.sqlite", entries)
+        return self.run_check(new, "--before", str(old))
+
+    def test_a_new_version_may_correct_rename_divide_and_remove(self):
+        def correct(found):
+            found[0].update(name="palace", was=["palais", "chateau"], texts=[{"text": "château"}, {"text": "palais"}])
+            found[1].update(name="verrou", splitFrom=["serrure"])
+        for how in (lambda found: None, correct, lambda found: found.pop()):
+            code, out = self.since(how)
+            self.assertEqual(code, 0, out)
+
+    def test_a_new_version_keeps_what_every_name_means(self):
+        def exchange(field):
+            def how(found):
+                found[0][field], found[1][field] = found[1][field], found[0][field]
+            return how
+
+        def exchange_older(found):
+            found[0].update(name="a", was=["serrure"])
+            found[1].update(name="b", was=["chateau"])
+        broken = {
+            "never moves": exchange("name"),
+            "never moves to": exchange_older,
+            "needs \"serrure\"": lambda found: found[1].update(name="verrou"),
+            "joins 2": lambda found: (found[0].update(was=["palais", "serrure"]), found.pop()),
+            "cannot be given again": lambda found: (found[0].pop("was"), found[1].update(name="palais")),
+            "no longer has its older name": lambda found: found[0].pop("was")}
+        for said, how in broken.items():
+            with self.subTest(said):
+                code, out = self.since(how)
+                self.assertEqual(code, 1, out)
+                self.assertIn(said, out)
+
+    def test_only_versions_of_one_pack_are_compared(self):
+        other = valid()
+        other["metadata"]["id"] = "org.example.other"
+        pack = write(self.folder / "pack.sqlite", valid())
+        code, out = self.run_check(pack, "--before", str(write(self.folder / "other.sqlite", other)))
+        self.assertEqual(code, 1)
+        self.assertIn("another pack", out)
+
 
 if __name__ == "__main__":
     unittest.main()
