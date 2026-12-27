@@ -1,165 +1,213 @@
-//! Anki notes as Material: legacy-layout packages (.apkg/.colpkg) and notes from a live peer
-//! share one field mapping. Review log entries stay external history of their note.
+//! Notes from Anki that are staged: read from a package (.apkg/.colpkg) of either format or from a
+//! running Anki, with a way to get at the files they name.
 use crate::{
-    exchange_source::{Issues, Source, StagedItem, StagedMedia, io, media_kind, rejected},
+    anki_connect::Peer,
+    anki_layouts::Layouts,
+    exchange::peer_failure,
+    exchange_source::{Issues, Source, StagedMedia, io, media_kind, rejected},
     execution::Failure,
 };
-use mlearn_core::{EXCHANGE_ITEMS, ExchangeIssueReason};
-use mlearn_storage::{ExchangeText, anki_collection::AnkiNote, anki_text};
-use serde_json::{Map, Value};
+use mlearn_core::{EXCHANGE_ENTRIES, EXCHANGE_ITEMS, ExchangeIssueReason};
+use mlearn_storage::{
+    anki_source::{AnkiSource, media_list, package_version, read_anki_source},
+    anki_text,
+};
 use std::{collections::BTreeMap, path::Path};
+use tempfile::TempDir;
 
 const COLLECTION_BYTES: u64 = 256 * 1024 * 1024;
 const MEDIA_BYTES: u64 = 128 * 1024 * 1024;
+const LIST_BYTES: u64 = 64 * 1024 * 1024;
+/// The note about the version is two bytes long.
+const META_BYTES: u64 = 1024;
 
-/// Which note fields hold the phrase, sound and meaning. An explicit mapping must match;
-/// otherwise conventional names are tried and the first field is the phrase, as Anki sorts by it.
-pub(crate) struct FieldMapping {
-    pub phrase: Vec<String>,
-    pub sound: Vec<String>,
-    pub meaning: Vec<String>,
-    pub explicit: bool,
+enum Files {
+    Package {
+        source: Box<Source>,
+        /// The name of each file with the entry that holds it.
+        names: BTreeMap<String, String>,
+        is_packed: bool,
+    },
+    Peer(Peer),
 }
 
-impl FieldMapping {
-    pub fn conventional() -> Self {
-        let names = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect();
-        Self {
-            phrase: names(&["Phrase", "Expression", "Front", "Word"]),
-            sound: names(&["Reading", "Pronunciation"]),
-            meaning: names(&["Meaning", "Back", "Definition", "Translation"]),
-            explicit: false,
-        }
-    }
-}
-
-fn take(fields: &mut Vec<(String, String)>, names: &[String]) -> Option<String> {
-    let index = names
-        .iter()
-        .find_map(|name| fields.iter().position(|(field, _)| field.eq_ignore_ascii_case(name)))?;
-    Some(fields.remove(index).1)
-}
-
-/// Maps one note. `media` turns a referenced file name into a staged file, or None when absent or unsupported.
-pub(crate) fn map_note(
-    note: AnkiNote,
-    mapping: &FieldMapping,
-    issues: &mut Issues,
-    media: &mut dyn FnMut(&str) -> Result<Option<StagedMedia>, Failure>,
-) -> Result<Option<StagedItem>, Failure> {
-    let mut fields = note.fields;
-    let referenced: Vec<String> = fields.iter().flat_map(|(_, value)| anki_text::media(value)).collect();
-    let phrase = match take(&mut fields, &mapping.phrase) {
-        Some(phrase) => phrase,
-        None if mapping.explicit => {
-            issues.add(ExchangeIssueReason::MissingField, &note.note_type);
-            return Ok(None);
-        }
-        None if fields.is_empty() => String::new(),
-        None => fields.remove(0).1,
-    };
-    let phrase = anki_text::plain(&phrase);
-    if phrase.is_empty() {
-        issues.add(ExchangeIssueReason::Invalid, "note without a phrase");
-        return Ok(None);
-    }
-    let sound = take(&mut fields, &mapping.sound).map(|value| anki_text::plain(&value));
-    let meaning = take(&mut fields, &mapping.meaning).map(|value| anki_text::plain(&value));
-    let context = take(&mut fields, &["Context".into()]).map(|value| anki_text::plain(&value));
-    let notes = take(&mut fields, &["Notes".into()]).map(|value| anki_text::plain(&value));
-    let examples = take(&mut fields, &["Examples".into(), "Example".into(), "Sentence".into()])
-        .map(|value| anki_text::plain(&value).lines().map(str::to_owned).collect());
-    let mut unmapped = Map::new();
-    for (name, value) in fields {
-        if name.eq_ignore_ascii_case("Media") || value.trim().is_empty() {
-            continue;
-        }
-        issues.add(ExchangeIssueReason::Unmapped, &name);
-        unmapped.insert(name, Value::String(value.chars().take(4096).collect()));
-    }
-    let mut staged = Vec::new();
-    for name in referenced {
-        if staged.len() == 8 {
-            issues.add(ExchangeIssueReason::Invalid, "more than eight media files");
-            break;
-        }
-        match media(&name)? {
-            Some(file) => staged.push(file),
-            None => issues.add(ExchangeIssueReason::MissingMedia, &name),
-        }
-    }
-    let origin = format!("anki:note:{}", note.id);
-    Ok(Some(StagedItem {
-        reviews: note
-            .reviews
-            .into_iter()
-            .map(|(id, review)| (origin.clone(), format!("anki:revlog:{id}"), review))
-            .collect(),
-        origin,
-        language: None,
-        package_id: None,
-        material_id: None,
-        text: ExchangeText { phrase, sound, meaning, context, notes, examples },
-        full: None,
-        media: staged,
-        payload: serde_json::json!({
-            "guid": note.guid, "noteType": note.note_type, "tags": note.tags, "unmapped": unmapped,
-        }),
-        linked: Vec::new(),
-        peer_modified: Some(note.modified),
-    }))
+pub(crate) struct StagedAnki {
+    pub source: AnkiSource,
+    /// Found the first time they are asked for.
+    pub layouts: Option<Layouts>,
+    files: Files,
+    /// Holds the files of the notes that are just taken in, and is removed with this.
+    directory: TempDir,
+    counter: usize,
 }
 
 pub(crate) fn is_anki(source: &mut Source) -> bool {
-    ["collection.anki2", "collection.anki21", "collection.anki21b"]
-        .iter()
-        .any(|name| source.contains(name))
+    [
+        "collection.anki2",
+        "collection.anki21",
+        "collection.anki21b",
+        "meta",
+    ]
+    .iter()
+    .any(|name| source.contains(name))
 }
 
-pub(crate) fn read(source: &mut Source, staging: &Path, issues: &mut Issues) -> Result<Vec<StagedItem>, Failure> {
-    if source.contains("collection.anki21b") {
-        return Err(Failure::Protocol(
+/// The collection a package means, and whether it is compressed. Newer packages also hold an old
+/// collection with one invented note, so the old one is never taken in place of a missing new one.
+fn collection(source: &mut Source, staging: &Path) -> Result<(&'static str, bool), Failure> {
+    let note = staging.join("meta");
+    if !source.extract("meta", &note, META_BYTES)? {
+        let name = if source.contains("collection.anki21") {
+            "collection.anki21"
+        } else {
+            "collection.anki2"
+        };
+        return Ok((name, false));
+    }
+    match package_version(&std::fs::read(&note).map_err(io)?) {
+        Some(1) => Ok(("collection.anki2", false)),
+        Some(2) => Ok(("collection.anki21", false)),
+        Some(3) => Ok(("collection.anki21b", true)),
+        Some(_) => Err(Failure::Protocol(
             "exchange_newer_anki",
-            "This package uses a newer Anki format. In Anki, export it again with \"Support older Anki versions\" selected.".into(),
-        ));
+            "This file was made by a newer Anki than mLearn can read".into(),
+        )),
+        None => Err(rejected("The archive is damaged")),
     }
-    let collection = staging.join("collection.sqlite");
-    if !source.extract("collection.anki21", &collection, COLLECTION_BYTES)?
-        && !source.extract("collection.anki2", &collection, COLLECTION_BYTES)?
-    {
-        return Err(rejected("This file is not a supported export"));
-    }
-    let notes = mlearn_storage::anki_collection::read_anki_collection(&collection, EXCHANGE_ITEMS)
-        .map_err(|error| rejected(&error.to_string()))?;
-    std::fs::remove_file(&collection).map_err(io)?;
-    let names: BTreeMap<String, String> = match source.text("media", staging, 64 * 1024 * 1024)? {
-        Some(map) => serde_json::from_str::<BTreeMap<String, String>>(&map)
-            .map_err(|_| rejected("The package's media list can't be read"))?
+}
+
+fn media_names(
+    source: &mut Source,
+    staging: &Path,
+    is_packed: bool,
+) -> Result<BTreeMap<String, String>, Failure> {
+    if !is_packed {
+        // Some programs write a package without a list.
+        let Some(list) = source.text("media", staging, LIST_BYTES)? else {
+            return Ok(BTreeMap::new());
+        };
+        let list: BTreeMap<String, String> = serde_json::from_str(&list)
+            .map_err(|_| rejected("The package's media list can't be read"))?;
+        return Ok(list
             .into_iter()
             .map(|(entry, name)| (name, entry))
-            .collect(),
-        None => BTreeMap::new(),
-    };
-    let directory = staging.join("media");
-    std::fs::create_dir_all(&directory).map_err(io)?;
-    let mapping = FieldMapping::conventional();
-    let mut items = Vec::new();
-    let mut counter = 0usize;
-    for note in notes {
-        let mut resolve = |name: &str| -> Result<Option<StagedMedia>, Failure> {
-            let (Some(entry), Some(kind)) = (names.get(name), media_kind(name)) else {
-                return Ok(None);
-            };
-            counter += 1;
-            let path = directory.join(counter.to_string());
-            if !source.media(entry, &path, MEDIA_BYTES)? {
-                return Ok(None);
-            }
-            StagedMedia::supported(path, kind, name.to_owned())
+            .collect());
+    }
+    let list = staging.join("media-list");
+    if !source.unpack("media", &list, LIST_BYTES)? {
+        return Ok(BTreeMap::new());
+    }
+    let names = media_list(&std::fs::read(&list).map_err(io)?, EXCHANGE_ENTRIES);
+    let names = names.map_err(|error| rejected(&error.to_string()))?;
+    let names = names.into_iter().enumerate();
+    Ok(names
+        .map(|(entry, name)| (name, entry.to_string()))
+        .collect())
+}
+
+impl StagedAnki {
+    pub fn package(mut source: Source, directory: TempDir) -> Result<Self, Failure> {
+        let staging = directory.path();
+        let (name, is_packed) = collection(&mut source, staging)?;
+        let file = staging.join("collection.sqlite");
+        let is_there = if is_packed {
+            source.unpack(name, &file, COLLECTION_BYTES)?
+        } else {
+            source.extract(name, &file, COLLECTION_BYTES)?
         };
-        if let Some(item) = map_note(note, &mapping, issues, &mut resolve)? {
-            items.push(item);
+        if !is_there {
+            return Err(rejected("The archive is damaged"));
+        }
+        let anki = read_anki_source(&file, EXCHANGE_ITEMS);
+        let anki = anki.map_err(|error| rejected(&error.to_string()))?;
+        std::fs::remove_file(&file).map_err(io)?;
+        let names = media_names(&mut source, staging, is_packed)?;
+        Ok(Self {
+            source: anki,
+            layouts: None,
+            files: Files::Package {
+                source: Box::new(source),
+                names,
+                is_packed,
+            },
+            directory,
+            counter: 0,
+        })
+    }
+
+    pub fn peer(peer: Peer, source: AnkiSource, directory: TempDir) -> Self {
+        Self {
+            source,
+            layouts: None,
+            files: Files::Peer(peer),
+            directory,
+            counter: 0,
         }
     }
-    Ok(items)
+
+    /// How many files the notes name and how many reviews they have. Files that a package does not
+    /// hold are reported.
+    pub fn counts(&self, issues: &mut Issues) -> (u32, u32) {
+        let (mut files, mut reviews) = (0, 0);
+        for note in &self.source.notes {
+            reviews += note
+                .cards
+                .iter()
+                .map(|card| card.reviews.len())
+                .sum::<usize>();
+            for name in note.values.iter().flat_map(|value| anki_text::media(value)) {
+                let is_there = match &self.files {
+                    Files::Package { names, .. } => names.contains_key(&name),
+                    Files::Peer(_) => true,
+                };
+                if is_there && media_kind(&name).is_some() {
+                    files += 1;
+                } else {
+                    issues.add(ExchangeIssueReason::MissingMedia, &name);
+                }
+            }
+        }
+        (files, u32::try_from(reviews).unwrap_or(u32::MAX))
+    }
+
+    /// Gets a file that a note names.
+    pub fn file(&mut self, name: &str) -> Result<Option<StagedMedia>, Failure> {
+        let Some(kind) = media_kind(name) else {
+            return Ok(None);
+        };
+        self.counter += 1;
+        let path = self.directory.path().join(format!("file-{}", self.counter));
+        let is_there = match &mut self.files {
+            Files::Package {
+                source,
+                names,
+                is_packed,
+            } => match names.get(name) {
+                Some(entry) => source.media(entry, &path, MEDIA_BYTES, *is_packed)?,
+                None => false,
+            },
+            Files::Peer(peer) => match peer.media(name).map_err(peer_failure)? {
+                Some(bytes) => {
+                    std::fs::write(&path, bytes).map_err(io)?;
+                    true
+                }
+                None => false,
+            },
+        };
+        if !is_there {
+            return Ok(None);
+        }
+        StagedMedia::supported(path, kind, name.to_owned())
+    }
+
+    /// The files of the notes that were just taken in are saved with their cards by now.
+    pub fn clear(&mut self) -> Result<(), Failure> {
+        for entry in std::fs::read_dir(self.directory.path()).map_err(io)? {
+            let path = entry.map_err(io)?.path();
+            if path.is_file() {
+                std::fs::remove_file(path).map_err(io)?;
+            }
+        }
+        Ok(())
+    }
 }

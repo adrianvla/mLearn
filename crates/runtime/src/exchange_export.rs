@@ -12,7 +12,7 @@ use crate::{
 use mlearn_core::{ExchangeExportFormat, ExchangeExported, ExchangeFormat, MaterialMediaKind};
 use mlearn_storage::{
     ExchangeEntry,
-    anki_collection::{AnkiDeckExport, AnkiNote, write_anki_collection},
+    anki_collection::{AnkiDeckExport, AnkiNote, OWN_FIELDS, OWN_TYPE, write_anki_collection},
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -146,7 +146,7 @@ fn archive(runtime: &Arc<Mutex<Runtime>>, output: fs::File) -> Result<ExchangeEx
     Ok(counts)
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -210,7 +210,7 @@ fn anki_note(
     Ok(AnkiNote {
         id,
         guid,
-        note_type: "mLearn".into(),
+        note_type: OWN_TYPE.into(),
         fields: vec![
             ("Phrase".into(), escape(&content.phrase)),
             ("Reading".into(), escape(&content.sound)),
@@ -249,12 +249,8 @@ fn anki(
     let collection = directory.path().join("collection.anki2");
     let deck = AnkiDeckExport {
         deck: "mLearn".into(),
-        note_type: "mLearn".into(),
-        field_names: [
-            "Phrase", "Reading", "Meaning", "Context", "Notes", "Examples", "Media",
-        ]
-        .map(str::to_owned)
-        .to_vec(),
+        note_type: OWN_TYPE.into(),
+        field_names: OWN_FIELDS.map(str::to_owned).to_vec(),
         notes,
     };
     write_anki_collection(&collection, &deck, now)

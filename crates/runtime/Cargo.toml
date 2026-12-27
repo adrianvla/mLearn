@@ -24,10 +24,13 @@ mdns-sd = "0.13"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "macros", "net", "time", "io-util"] }
 zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# The newer Anki packages are compressed with it.
+zstd = { version = "0.13", default-features = false }
 # Reads tracks embedded in Matroska/WebM media without a system media tool.
 webm-iterable = "0.7"
 [dev-dependencies]
-rusqlite = "0.37"
+rusqlite = { version = "0.37", features = ["collation"] }
+sha1 = "0.10"
 tempfile = "3"
 
 [target.'cfg(target_os = "android")'.dependencies]

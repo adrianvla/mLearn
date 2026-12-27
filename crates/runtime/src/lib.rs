@@ -2,6 +2,9 @@ mod analysis;
 mod anki_connect;
 #[cfg(test)]
 mod anki_connect_tests;
+mod anki_layouts;
+mod anki_recognize;
+mod anki_work;
 mod backup;
 #[cfg(test)]
 mod backup_tests;

@@ -1,12 +1,26 @@
-//! A live Anki peer reached through the AnkiConnect add-on's local HTTP API (version 6).
+//! A running Anki, reached through the AnkiConnect add-on's local HTTP API (version 6). It gives the
+//! same notes, cards and card layouts as a file, so both are read by the same code.
 use base64::Engine;
-use mlearn_core::{AnkiPeer, AnkiSettings, ImportedReview};
-use mlearn_storage::{anki_collection::AnkiNote, anki_front};
+use mlearn_core::{AnkiPeer, AnkiSettings, EXCHANGE_CHUNK, EXCHANGE_ITEMS};
+use mlearn_storage::anki_source::{
+    AnkiCard, AnkiKind, AnkiReview, AnkiSource, FIELD_BYTES, SourceNote, anki_name,
+};
+use serde::{
+    Deserialize, Deserializer,
+    de::{DeserializeOwned, MapAccess, Visitor},
+};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    marker::PhantomData,
+    time::Duration,
+};
 
 const RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 const MEDIA_BYTES: usize = 32 * 1024 * 1024;
+/// How many reviews of one card are read.
+const REVIEWS: usize = 100_000;
 
 #[derive(Debug)]
 pub(crate) enum PeerError {
@@ -28,9 +42,110 @@ impl PeerError {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Peer {
     client: reqwest::Client,
     url: reqwest::Url,
+}
+
+/// A JSON object in the order it was written. The cards of a note type have no numbers there, only
+/// their order.
+struct Ordered<T>(Vec<(String, T)>);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Ordered<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Entries<T>(PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for Entries<T> {
+            type Value = Ordered<T>;
+            fn expecting(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+                out.write_str("an object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut entries = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    entries.push(entry);
+                }
+                Ok(Ordered(entries))
+            }
+        }
+        deserializer.deserialize_map(Entries(PhantomData))
+    }
+}
+
+#[derive(Deserialize)]
+struct Layout {
+    #[serde(rename = "Front")]
+    front: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Field {
+    value: String,
+    order: i64,
+}
+
+/// A note or a card that was deleted meanwhile comes back as an empty object.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Note {
+    note_id: Option<i64>,
+    #[serde(default)]
+    model_name: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    fields: BTreeMap<String, Field>,
+    #[serde(default, rename = "mod")]
+    modified: i64,
+    #[serde(default)]
+    cards: Vec<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Card {
+    card_id: Option<i64>,
+    #[serde(default)]
+    note: i64,
+    #[serde(default)]
+    ord: i64,
+    #[serde(default)]
+    deck_name: String,
+}
+
+#[derive(Deserialize)]
+struct Review {
+    id: i64,
+    ease: i64,
+    #[serde(default)]
+    ivl: i64,
+    #[serde(default)]
+    time: i64,
+}
+
+/// The notes of a running Anki that were read so far.
+pub(crate) struct Pulling {
+    pub peer: Peer,
+    pub source: AnkiSource,
+    ids: Vec<i64>,
+    kinds: BTreeMap<String, i64>,
+    decks: BTreeMap<String, i64>,
+    /// The home of each card that a filtered deck holds just now.
+    homes: BTreeMap<i64, String>,
+}
+
+fn quoted(deck: &str) -> String {
+    let mut out = String::from("deck:\"");
+    for letter in deck.chars() {
+        // In a search these stand for something else.
+        if matches!(letter, '\\' | '"' | '*' | '_') {
+            out.push('\\');
+        }
+        out.push(letter);
+    }
+    out.push('"');
+    out
 }
 
 impl Peer {
@@ -57,7 +172,7 @@ impl Peer {
         Ok(Self { client, url })
     }
 
-    fn call(&self, action: &str, params: Value) -> Result<Value, PeerError> {
+    fn call<T: DeserializeOwned>(&self, action: &str, params: Value) -> Result<T, PeerError> {
         let request = self
             .client
             .post(self.url.clone())
@@ -81,99 +196,98 @@ impl Peer {
                 }
                 Ok(body)
             })?;
-        let mut reply: Value =
-            serde_json::from_slice(&body).map_err(|_| PeerError::Rejected)?;
-        match reply.get("error") {
-            None | Some(Value::Null) => Ok(reply["result"].take()),
-            Some(_) => Err(PeerError::Rejected),
+        #[derive(Deserialize)]
+        struct Failed {
+            #[serde(default)]
+            error: Option<Value>,
         }
+        #[derive(Deserialize)]
+        struct Reply<T> {
+            result: T,
+        }
+        let failed: Failed = serde_json::from_slice(&body).map_err(|_| PeerError::Rejected)?;
+        if failed.error.is_some() {
+            return Err(PeerError::Rejected);
+        }
+        let reply: Reply<T> = serde_json::from_slice(&body).map_err(|_| PeerError::Rejected)?;
+        Ok(reply.result)
     }
 
     pub fn status(&self) -> Result<AnkiPeer, PeerError> {
-        let version = self.call("version", json!({}))?.as_i64().unwrap_or(0);
-        if version < 6 {
+        if self.call::<i64>("version", json!({}))? < 6 {
             return Err(PeerError::Rejected);
         }
-        let names = |value: Value| -> Vec<String> {
-            value.as_array().map(|list| list.iter().take(1000).filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+        let names = |action: &str| -> Result<Vec<String>, PeerError> {
+            let mut names: Vec<String> = self.call(action, json!({}))?;
+            names.truncate(1000);
+            Ok(names)
         };
         Ok(AnkiPeer::Connected {
-            decks: names(self.call("deckNames", json!({}))?),
-            note_types: names(self.call("modelNames", json!({}))?),
+            decks: names("deckNames")?,
+            note_types: names("modelNames")?,
         })
     }
 
-    pub fn note_ids(&self, deck: &str) -> Result<Vec<i64>, PeerError> {
-        let query = format!("deck:\"{}\"", deck.replace('\\', "\\\\").replace('"', "\\\""));
-        let mut ids: Vec<i64> = self
-            .call("findNotes", json!({ "query": query }))?
-            .as_array()
-            .map(|ids| ids.iter().filter_map(Value::as_i64).collect())
-            .unwrap_or_default();
-        ids.sort_unstable();
-        Ok(ids)
+    pub fn field_names(&self, kind: &str) -> Result<Vec<String>, PeerError> {
+        self.call("modelFieldNames", json!({ "modelName": kind }))
     }
 
-    pub fn notes(&self, ids: &[i64]) -> Result<Vec<AnkiNote>, PeerError> {
-        let infos = self.call("notesInfo", json!({ "notes": ids }))?;
-        let mut notes = Vec::new();
-        let mut cards: BTreeMap<i64, usize> = BTreeMap::new();
-        for info in infos.as_array().into_iter().flatten() {
-            let Some(id) = info["noteId"].as_i64() else { continue };
-            let mut fields: Vec<(i64, String, String)> = info["fields"]
-                .as_object()
-                .map(|fields| {
-                    fields.iter().take(256).map(|(name, field)| {
-                        (field["order"].as_i64().unwrap_or(0), name.clone(), field["value"].as_str().unwrap_or_default().chars().take(262_144).collect())
-                    }).collect()
-                })
-                .unwrap_or_default();
-            fields.sort();
-            for card in info["cards"].as_array().into_iter().flatten().filter_map(Value::as_i64) {
-                cards.insert(card, notes.len());
-            }
-            notes.push(AnkiNote {
-                id,
-                guid: String::new(),
-                note_type: info["modelName"].as_str().unwrap_or_default().chars().take(128).collect(),
-                fields: fields.into_iter().map(|(_, name, value)| (name, value)).collect(),
-                tags: info["tags"].as_array().map(|t| t.iter().take(64).filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
-                modified: info["mod"].as_i64().unwrap_or(0),
-                reviews: Vec::new(),
-            });
+    /// Asks what there is. The notes follow a few at a time.
+    pub fn pull(self) -> Result<Pulling, PeerError> {
+        let kinds: BTreeMap<String, i64> = self.call("modelNamesAndIds", json!({}))?;
+        let decks: BTreeMap<String, i64> = self.call("deckNamesAndIds", json!({}))?;
+        let mut ids: Vec<i64> = self.call("findNotes", json!({ "query": "deck:*" }))?;
+        if ids.len() > EXCHANGE_ITEMS {
+            return Err(PeerError::Rejected);
         }
-        if cards.is_empty() {
-            return Ok(notes);
-        }
-        let reviews = self.call("getReviewsOfCards", json!({ "cards": cards.keys().map(i64::to_string).collect::<Vec<_>>() }))?;
-        // Without this answer nobody knows what the fronts showed.
-        let infos = self.call("cardsInfo", json!({ "cards": cards.keys().collect::<Vec<_>>() })).unwrap_or_default();
-        let fronts: BTreeMap<i64, _> = infos
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|card| Some((card["cardId"].as_i64()?, anki_front::shown(card["question"].as_str()?))))
-            .collect();
-        for (card, entries) in reviews.as_object().into_iter().flatten() {
-            let Ok(card) = card.parse::<i64>() else { continue };
-            let Some(&note) = cards.get(&card) else { continue };
-            for entry in entries.as_array().into_iter().flatten().take(100_000) {
-                let (Some(id), Some(ease @ 1..=4)) = (entry["id"].as_i64(), entry["ease"].as_i64()) else { continue };
-                notes[note].reviews.push((id, ImportedReview {
-                    answered_at_ms: id,
-                    rating: ease as u8,
-                    interval_days: entry["ivl"].as_i64().unwrap_or(0).max(0),
-                    duration_ms: entry["time"].as_i64().unwrap_or(0).clamp(0, i64::from(u32::MAX)) as u32,
-                    card: Some(card),
-                    front: fronts.get(&card).cloned(),
-                }));
+        ids.sort_unstable();
+        let held: Vec<i64> = self.call("findCards", json!({ "query": "deck:filtered" }))?;
+        let held: BTreeSet<_> = held.into_iter().collect();
+        let mut homes: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+        for deck in decks.keys().filter(|_| !held.is_empty()) {
+            let query = format!("{} deck:filtered", quoted(deck));
+            let found: Vec<i64> = self.call("findCards", json!({ "query": query }))?;
+            for card in found {
+                homes.entry(card).or_default().push(deck.clone());
             }
         }
-        Ok(notes)
+        // The filtered deck finds the card too, and so does every deck above its home.
+        let mut home = BTreeMap::new();
+        let cards: Vec<_> = held.into_iter().collect();
+        for cards in cards.chunks(EXCHANGE_CHUNK as usize) {
+            for card in self.cards(cards)? {
+                let Some(id) = card.card_id else { continue };
+                let decks = homes.remove(&id).unwrap_or_default().into_iter();
+                let decks = decks.filter(|deck| *deck != card.deck_name);
+                if let Some(deck) = decks.max_by_key(String::len) {
+                    home.insert(id, deck);
+                }
+            }
+        }
+        Ok(Pulling {
+            source: AnkiSource {
+                kinds: BTreeMap::new(),
+                decks: decks
+                    .iter()
+                    .map(|(name, id)| (*id, anki_name(name)))
+                    .collect(),
+                notes: Vec::new(),
+            },
+            peer: self,
+            ids,
+            kinds,
+            decks,
+            homes: home,
+        })
+    }
+
+    fn cards(&self, ids: &[i64]) -> Result<Vec<Card>, PeerError> {
+        self.call("cardsInfo", json!({ "cards": ids }))
     }
 
     pub fn media(&self, name: &str) -> Result<Option<Vec<u8>>, PeerError> {
-        let Some(data) = self.call("retrieveMediaFile", json!({ "filename": name }))?.as_str().map(str::to_owned) else {
+        let found: Value = self.call("retrieveMediaFile", json!({ "filename": name }))?;
+        let Some(data) = found.as_str() else {
             return Ok(None);
         };
         if data.len() > MEDIA_BYTES / 3 * 4 + 4 {
@@ -182,12 +296,120 @@ impl Peer {
         Ok(base64::engine::general_purpose::STANDARD.decode(data).ok())
     }
 
-    pub fn add(&self, settings: &AnkiSettings, fields: BTreeMap<String, String>) -> Result<i64, PeerError> {
-        self.call("addNote", json!({ "note": {
-            "deckName": settings.deck, "modelName": settings.note_type, "fields": fields, "tags": ["mlearn"],
-            "options": { "allowDuplicate": false, "duplicateScope": "deck" },
-        }}))?
-        .as_i64()
-        .ok_or(PeerError::Rejected)
+    pub fn add(
+        &self,
+        settings: &AnkiSettings,
+        fields: BTreeMap<String, String>,
+    ) -> Result<i64, PeerError> {
+        self.call(
+            "addNote",
+            json!({ "note": {
+                "deckName": settings.deck, "modelName": settings.note_type, "fields": fields, "tags": ["mlearn"],
+                "options": { "allowDuplicate": false, "duplicateScope": "deck" },
+            }}),
+        )
+    }
+}
+
+impl Pulling {
+    pub fn total(&self) -> usize {
+        self.ids.len()
+    }
+
+    fn kind(
+        &mut self,
+        name: &str,
+        fields: &BTreeMap<String, Field>,
+    ) -> Result<Option<i64>, PeerError> {
+        let Some(id) = self.kinds.get(name).copied() else {
+            return Ok(None);
+        };
+        if let std::collections::btree_map::Entry::Vacant(place) = self.source.kinds.entry(id) {
+            let layouts: Ordered<Layout> = self
+                .peer
+                .call("modelTemplates", json!({ "modelName": name }))?;
+            let mut names: Vec<_> = fields
+                .iter()
+                .map(|(name, field)| (field.order, name))
+                .collect();
+            names.sort_unstable();
+            place.insert(AnkiKind {
+                name: anki_name(name),
+                fields: names.into_iter().map(|(_, name)| anki_name(name)).collect(),
+                fronts: (0..)
+                    .zip(layouts.0)
+                    .map(|(ord, (_, card))| (ord, card.front))
+                    .collect(),
+            });
+        }
+        Ok(Some(id))
+    }
+
+    /// Reads the next notes, and says up to where it is now.
+    pub fn next(&mut self, offset: usize) -> Result<usize, PeerError> {
+        let start = offset.min(self.ids.len());
+        let end = (start + EXCHANGE_CHUNK as usize).min(self.ids.len());
+        // A repeated call reads the same notes again and keeps them once.
+        let ids = self.ids[start..end].to_vec();
+        let Some(first) = ids.first().copied() else {
+            return Ok(end);
+        };
+        self.source.notes.retain(|note| note.id < first);
+        let notes: Vec<Note> = self.peer.call("notesInfo", json!({ "notes": ids }))?;
+        let cards: Vec<i64> = notes
+            .iter()
+            .flat_map(|note| note.cards.iter().copied())
+            .collect();
+        let mut found: BTreeMap<i64, Vec<AnkiCard>> = BTreeMap::new();
+        if !cards.is_empty() {
+            let names: Vec<_> = cards.iter().map(i64::to_string).collect();
+            let mut reviews: BTreeMap<String, Vec<Review>> = self
+                .peer
+                .call("getReviewsOfCards", json!({ "cards": names }))?;
+            for card in self.peer.cards(&cards)? {
+                let Some(id) = card.card_id else { continue };
+                let home = self.homes.get(&id).unwrap_or(&card.deck_name);
+                let reviews = reviews.remove(&id.to_string()).unwrap_or_default();
+                let reviews = reviews.into_iter().take(REVIEWS);
+                let reviews = reviews.filter(|review| (1..=4).contains(&review.ease));
+                let reviews = reviews.map(|review| AnkiReview {
+                    id: review.id,
+                    ease: review.ease as u8,
+                    interval_days: review.ivl.max(0),
+                    duration_ms: review.time.clamp(0, i64::from(u32::MAX)) as u32,
+                });
+                let mut reviews: Vec<_> = reviews.collect();
+                reviews.sort_by_key(|review| review.id);
+                found.entry(card.note).or_default().push(AnkiCard {
+                    id,
+                    ord: card.ord,
+                    deck: self.decks.get(home).copied().unwrap_or(0),
+                    reviews,
+                });
+            }
+        }
+        for note in notes {
+            let Some(id) = note.note_id else { continue };
+            let Some(kind) = self.kind(&note.model_name, &note.fields)? else {
+                continue;
+            };
+            let mut values: Vec<_> = note.fields.into_values().collect();
+            values.sort_by_key(|field| field.order);
+            if values.iter().any(|field| field.value.len() > FIELD_BYTES) {
+                return Err(PeerError::Rejected);
+            }
+            let mut cards = found.remove(&id).unwrap_or_default();
+            cards.sort_by_key(|card| (card.ord, card.id));
+            self.source.notes.push(SourceNote {
+                id,
+                guid: String::new(),
+                kind,
+                modified: note.modified,
+                tags: note.tags.into_iter().take(64).collect(),
+                values: values.into_iter().map(|field| field.value).collect(),
+                cards,
+            });
+        }
+        Ok(end)
     }
 }

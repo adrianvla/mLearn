@@ -15,6 +15,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// An archive may make the decoder keep at most 16 MiB. Anki asks for two.
+const WINDOW_LOG: u32 = 24;
+
 pub(crate) struct StagedMedia {
     pub path: PathBuf,
     pub kind: MaterialMediaKind,
@@ -49,21 +52,12 @@ pub(crate) struct StagedItem {
     pub package_id: Option<String>,
     pub material_id: Option<String>,
     pub text: ExchangeText,
-    /// Complete v3 content when the source carried it (an mLearn archive), without attachments.
-    pub full: Option<mlearn_core::MaterialContent>,
+    /// The whole item without its attachments.
+    pub content: mlearn_core::MaterialContent,
     pub media: Vec<StagedMedia>,
     pub reviews: Vec<(String, String, ImportedReview)>,
     pub payload: serde_json::Value,
     pub linked: Vec<(String, ExchangeFormat, serde_json::Value)>,
-    pub peer_modified: Option<i64>,
-}
-
-pub(crate) struct Staged {
-    pub id: String,
-    pub format: ExchangeFormat,
-    /// Owns the staged media; dropping the staged source removes them.
-    pub _directory: tempfile::TempDir,
-    pub items: Vec<StagedItem>,
 }
 
 pub(crate) fn rejected(message: &str) -> Failure {
@@ -149,13 +143,24 @@ impl Source {
     /// Copies one named entry to `destination`, enforcing the per-entry, ratio and total bounds
     /// on the bytes actually produced rather than on what the archive header claims.
     pub fn extract(&mut self, name: &str, destination: &Path, limit: u64) -> Result<bool, Failure> {
-        self.copy(name, destination, limit, true)
+        self.copy(name, destination, limit, true, false)
+    }
+
+    /// The same for an entry that is compressed once more inside the archive.
+    pub fn unpack(&mut self, name: &str, destination: &Path, limit: u64) -> Result<bool, Failure> {
+        self.copy(name, destination, limit, true, true)
     }
 
     /// Copies a media file; one that is absent or above the limit is false, so it costs its item
     /// nothing else. Silence and plain pictures compress far beyond the ratio, and the limit
     /// already bounds what one file can take.
-    pub fn media(&mut self, name: &str, destination: &Path, limit: u64) -> Result<bool, Failure> {
+    pub fn media(
+        &mut self,
+        name: &str,
+        destination: &Path,
+        limit: u64,
+        is_packed: bool,
+    ) -> Result<bool, Failure> {
         let size = match self.archive.index_for_name(name) {
             Some(index) => self
                 .archive
@@ -167,7 +172,7 @@ impl Source {
         if size > limit {
             return Ok(false);
         }
-        self.copy(name, destination, limit, false)
+        self.copy(name, destination, limit, false, is_packed)
     }
 
     fn copy(
@@ -176,6 +181,7 @@ impl Source {
         destination: &Path,
         limit: u64,
         bounded_ratio: bool,
+        is_packed: bool,
     ) -> Result<bool, Failure> {
         let limit = limit.min(EXCHANGE_ENTRY_BYTES);
         let output = |reader: &mut dyn Read, compressed: Option<u64>| -> Result<u64, Failure> {
@@ -214,7 +220,14 @@ impl Source {
             return Err(rejected("A file in the archive exceeds the size limit"));
         }
         let compressed = bounded_ratio.then_some(entry.compressed_size());
-        self.expanded += output(&mut entry, compressed)?;
+        self.expanded += if is_packed {
+            let damaged = |_| rejected("The archive is damaged");
+            let mut unpacked = zstd::stream::read::Decoder::new(&mut entry).map_err(damaged)?;
+            unpacked.window_log_max(WINDOW_LOG).map_err(damaged)?;
+            output(&mut unpacked, compressed)?
+        } else {
+            output(&mut entry, compressed)?
+        };
         if self.expanded > EXCHANGE_EXPANDED_BYTES {
             return Err(rejected("The archive expands beyond the import limit"));
         }

@@ -1,9 +1,9 @@
 //! Attacks on backup, restore and import by reviewers who wrote none of it.
 use mlearn_language_host::CodePolicy;
-use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor, catalog::Manifest};
-use mlearn_storage::anki_collection::{AnkiDeckExport, AnkiNote, write_anki_collection};
+use mlearn_runtime::{catalog::Manifest, BundledPlugin, Runtime, RuntimeExecutor};
+use mlearn_storage::anki_collection::{write_anki_collection, AnkiDeckExport, AnkiNote};
 use rusqlite::Connection;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -12,7 +12,7 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use zip::{CompressionMethod, write::SimpleFileOptions};
+use zip::{write::SimpleFileOptions, CompressionMethod};
 
 struct App {
     _dir: tempfile::TempDir,
@@ -315,7 +315,14 @@ fn inspected(name: &str, media: &[(&str, Vec<u8>, CompressionMethod)]) -> Value 
     let app = App::new();
     let path = app.file(name);
     deck(&path, media);
-    app.send(json!({"type": "exchange", "command": {"action": "inspect", "path": path}}))
+    let answer =
+        app.send(json!({"type": "exchange", "command": {"action": "inspect", "path": path}}));
+    assert_eq!(
+        answer["type"], "exchange",
+        "the whole deck is refused: {answer}"
+    );
+    let source = &answer["result"]["preview"]["source"];
+    app.send(json!({"type": "exchange", "command": {"action": "anki_layouts", "source": source}}))
 }
 
 /// Thirty seconds of silence compress far better than the archive limit allows.
@@ -326,10 +333,9 @@ fn r07_a_silent_recording_does_not_cost_the_deck() {
         &[("silence.wav", wav(3_000_000), CompressionMethod::Deflated)],
     );
     assert_eq!(
-        answer["type"], "exchange",
-        "the whole deck is refused: {answer}"
+        answer["result"]["layouts"]["layouts"][0]["notes"], 2,
+        "{answer}"
     );
-    assert_eq!(answer["result"]["preview"]["groups"][0]["items"], 2);
 }
 
 #[test]
@@ -343,10 +349,9 @@ fn r08_one_recording_over_the_size_limit_does_not_cost_the_deck() {
         )],
     );
     assert_eq!(
-        answer["type"], "exchange",
-        "the whole deck is refused: {answer}"
+        answer["result"]["layouts"]["layouts"][0]["notes"], 2,
+        "{answer}"
     );
-    assert_eq!(answer["result"]["preview"]["groups"][0]["items"], 2);
 }
 
 const ENGLISH: &str = "org.mlearn.english";
