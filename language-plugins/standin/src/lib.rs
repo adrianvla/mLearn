@@ -135,7 +135,12 @@ impl Language {
                         levels: Vec::new(),
                         unasked: Vec::new(),
                     }),
-                    senses: Vec::new(),
+                    senses: vec![mlearn_core::Meaning {
+                        heading: "Word".into(),
+                        labels: Vec::new(),
+                        definitions: vec![meaning.clone()],
+                        notes: Vec::new(),
+                    }],
                     presentation: None,
                     facts: Vec::new(),
                     not_studied: false,
