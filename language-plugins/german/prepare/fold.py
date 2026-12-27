@@ -15,6 +15,11 @@ def fold(text: str) -> str:
     return text.lower().replace("ß", "ss")
 
 
+def escaped(name: str) -> str:
+    """The name of a word as a part of the name of an item."""
+    return name.replace("%", "%25").replace(">", "%3E").replace("#", "%23")
+
+
 def without_apostrophes(text: str) -> str:
     return text.replace("'", "").replace("\u2019", "")
 

@@ -85,7 +85,7 @@ def fits(reading: dict, answer: Answer) -> bool:
 
 def comparable(reading: dict, answer: Answer) -> bool:
     mark = reading.get("mark", "")
-    if not mark or not answer.mark or mark.startswith("=") or answer.mark.startswith("="):
+    if not mark or not answer.mark or mark.startswith("=") or answer.mark.startswith(("=", "~")):
         return False
     return reading["kind"] in ("verb", "noun") or answer.mark in PERSONS
 

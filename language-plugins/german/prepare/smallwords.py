@@ -148,7 +148,8 @@ HAND_MEANING = {
 HAND_FORMS = [("derselbe/determiner", "selben", code) for code in ("m-ds", "n-ds", "f-ds", "f-gs", "m-as", "np", "gp", "dp", "ap")] + [
     ("derselbe/determiner", "selbe", code) for code in ("m-ns", "f-ns", "f-as", "n-ns", "n-as")]
 # The usual one of several nouns with one spelling, where the sources point to another one.
-USUAL = ("Mal/noun/das/=time", "Plastik/noun/das", "Pony/noun/das", "Center/noun/das", "Single/noun/der")
+USUAL = ("Mal/noun/das/~t7d4qq", "Plastik/noun/das", "Pony/noun/das", "Center/noun/das", "Single/noun/der",
+         "Fall/noun/der", "Wort/noun/das/Wörter")
 # The same words where the data files them under another basic form or class.
 FILED_ELSEWHERE = {("selbe", "pronoun"), ("selbe", "determiner"), ("beide", "numeral"), ("einige", "numeral"), ("einig", "pronoun"), ("all", "pronoun"),
                    ("all", "determiner"), ("manch", "pronoun"), ("manch", "determiner"), ("solch", "pronoun"),
@@ -214,6 +215,26 @@ PARTICLES = {
 }
 
 
+# The rows of German Wiktionary that explain a word of the closed list: its spelling there, the headings of the rows,
+# and the numbers if one row explains two words.
+POSSESSIVE, POINTING = ("Possessivpronomen",), ("Demonstrativpronomen",)
+PERSONAL, INDEFINITE = ("Personalpronomen", "Reflexivpronomen"), ("Indefinitpronomen", "Numerale")
+EXPLAINED_BY = {
+    "der/article": ("der", ("Artikel",), None), "der/pronoun/rel": ("der", ("Relativpronomen",), None),
+    "der/pronoun/dem": ("der", POINTING, None), "sie/pronoun/3s": ("sie", PERSONAL, "1"),
+    "sie/pronoun/3p": ("sie", PERSONAL, "23"), "man/pronoun": ("man", INDEFINITE, None),
+    "wer/pronoun": ("wer", ("Interrogativpronomen", "Relativpronomen", *INDEFINITE), None),
+    "was/pronoun": ("was", ("Pronomen", "Interrogativpronomen"), None),
+    "dieser/determiner": ("dieser", POINTING, None), "jener/determiner": ("jener", POINTING, None),
+    "solcher/determiner": ("solch", POINTING, None), "alle/determiner": ("all", INDEFINITE, None),
+    "welcher/determiner": ("welcher", ("Interrogativpronomen", *INDEFINITE), None),
+    **{f"{word}/pronoun": (word, PERSONAL, None) for word in ("ich", "du", "er", "es", "wir", "ihr", "Sie", "sich")},
+    **{f"{word}/determiner": (word, POSSESSIVE, None) for word in ("mein", "dein", "sein", "ihr", "unser", "euer", "Ihr")},
+    **{f"{word}/determiner": (word, INDEFINITE, None)
+       for word in ("kein", "jeder", "mancher", "einige", "mehrere", "beide", "viel", "wenig", "anderer")}}
+PARTICLE_ROWS = ("Partikel", "Modalpartikel", "Gradpartikel", "Fokuspartikel")
+
+
 def contractions() -> list[dict]:
     out = []
     for word, (preposition, article) in PREPOSITION_ARTICLE.items():
@@ -237,6 +258,14 @@ def contractions() -> list[dict]:
 def particles() -> list[dict]:
     return [{"id": f"{word}/particle", "class": "particle", "lemma": word, "senses": hand(meaning),
              "forms": [(word, "-")]} for word, meaning in PARTICLES.items()]
+
+
+def meant(small: dict, replaced: dict[str, list]) -> list[dict]:
+    """The numbered meanings of a word of the closed list, from the rows it replaces."""
+    particle = PARTICLE_ROWS if small["class"] == "particle" else ()
+    lemma, titles, numbers = EXPLAINED_BY.get(small["id"], (small["lemma"], particle, None))
+    found = [one for title, row in replaced.get(lemma, []) if title in titles for one in row]
+    return [one for at, one in enumerate(found, 1) if numbers is None or str(at) in numbers]
 
 
 def all_entries() -> list[dict]:

@@ -66,10 +66,10 @@ FACTS = [
     ("regions", "Velo/noun/das", "Used in", "Switzerland"),
     ("regions", "Jänner/noun/der", "Used in", "Austria"),
     ("regions", "parkieren/verb", "Used in", "Switzerland"),
-    ("false friends", "Gift/noun/das", "Not the English word", "gift"),
-    ("false friends", "bekommen/verb/insep", "Not the English word", "become"),
-    ("false friends", "also/adverb", "Not the English word", "also"),
-    ("false friends", "Chef/noun/der", "Not the English word", "chef"),
+    ("false friends", "Gift/noun/das", "Do not confuse with", "gift"),
+    ("false friends", "bekommen/verb/insep", "Do not confuse with", "become"),
+    ("false friends", "also/adverb", "Do not confuse with", "also"),
+    ("false friends", "Chef/noun/der", "Do not confuse with", "chef"),
     ("glued", "Handschuh/noun/der", "Gender", "Schuh"),
 ]
 
@@ -98,7 +98,8 @@ def main() -> None:
         failures[line] += [f"{text!r}: finds {name}" for name in every for part in forbidden if part in name]
     asked = [{"call": "links", "input": {"of": "items", "items": [f"de:word/{item}"], "seen": []}}
              for _, item, *_ in FACTS]
-    for (line, item, label, value), answer in zip(FACTS, host.call(asked)):
+    # The labels and the false friends are those of the English pack.
+    for (line, item, label, value), answer in zip(FACTS, host.call(asked, chosen=host.packs(host.ENGLISH))):
         items = answer.get("ok", {}).get("items", [])
         facts = [fact for one in items for fact in one.get("facts", []) if fact["label"] == label]
         if not any(value in text for fact in facts for text in fact["values"]):

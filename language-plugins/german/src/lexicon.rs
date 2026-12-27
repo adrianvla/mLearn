@@ -4,11 +4,12 @@ use crate::{
     choose::holds_article,
     expressions::open_case,
     links,
+    packs::{self, File, PackItem, Packs},
 };
 use miniz_oxide::inflate::decompress_slice_iter_to_slice;
 use mlearn_core::history::Dot;
 use mlearn_language_sdk::{
-    ResourceKeyPage,
+    RESOURCE_KEYS_MAX_PAGE_SIZE, ResourceKeyPage,
     serde_json::{self, Map, Value},
 };
 use serde::Deserialize;
@@ -24,8 +25,8 @@ pub const MAX_LOOKUPS: usize = 800;
 /// steps whose number depends on the text are counted before they are done, so that such a text is
 /// refused in time.
 const MAX_WORK: usize = 61_000;
-/// What the steps cost, in thousands of fuel. Fitted in the host to ordinary and to very hard texts, so
-/// that the sum is never below the fuel of a call; what happens between the steps is counted with them.
+/// What the steps cost, in thousands of fuel. Fitted in the host to ordinary and to very hard calls, so
+/// that no call needs more than the sum and the margin; what happens between the steps is counted with them.
 pub mod work {
     /// A word, a number or a mark.
     pub const TOKEN: usize = 10;
@@ -47,6 +48,22 @@ pub mod work {
     pub const CANDIDATE: usize = 12;
     /// A verb with a prefix and its twin.
     pub const TWINS: usize = 12;
+    /// Looking for the older names of a word.
+    pub const OLDER: usize = 60;
+    /// A word that this one was before.
+    pub const BEFORE: usize = 100;
+    /// An older name of a link.
+    pub const NAME: usize = 28;
+    /// What the older names of a link about a meaning begin with, for each name of its word.
+    pub const START: usize = 16;
+    /// A link that needs no pack.
+    pub const LINK: usize = 110;
+    /// A meaning with its links.
+    pub const MEANING: usize = 210;
+    /// Reading and unpacking what a pack says about an item.
+    pub const PACK: usize = 150;
+    /// The same for each block of its plain text.
+    pub const PACKED: usize = 80;
 }
 
 /// Something of this length in blocks of 256, at least one.
@@ -60,9 +77,9 @@ pub const DAMAGED: &str = "The dictionary is damaged";
 const MAX_UNPACKED: usize = 64 * 1024;
 const SCHEMA: &str = "org.mlearn.german.lexicon";
 
-/// Where the dictionary comes from: the host, or a fixture in tests.
+/// Where the files come from: the host, or a fixture in tests. Only the words are ever listed.
 pub trait Source {
-    fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String>;
+    fn get(&self, file: File, key: &str) -> Result<Option<Vec<u8>>, String>;
     fn keys(
         &self,
         prefix: &str,
@@ -199,15 +216,6 @@ fn fold_letters(text: &str) -> String {
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
-pub struct Sense {
-    pub glosses: Vec<String>,
-    pub tags: Vec<String>,
-    pub region: Vec<String>,
-    pub source: String,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
 pub struct Part {
     pub text: String,
     pub id: Option<String>,
@@ -220,13 +228,6 @@ pub struct Asks {
     pub preposition: Option<String>,
     /// With *sich*: *sich annehmen* asks for a genitive, *annehmen* does not.
     pub reflexive: bool,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct Resembles {
-    pub word: String,
-    pub means: String,
 }
 
 /// One of the words in a contraction: *willst* in *willste*.
@@ -250,7 +251,10 @@ pub struct Entry {
     pub plural_from: Option<String>,
     pub ipa: Vec<String>,
     pub parts: Vec<Part>,
-    pub senses: Vec<Sense>,
+    /// Some source once gave it a meaning. It never says which, and reading a text may use it.
+    pub has_meaning: bool,
+    /// The names of its meanings that every pack can share.
+    pub anchors: Vec<String>,
     pub prefix: Option<String>,
     pub separable: Option<bool>,
     pub base: Option<String>,
@@ -263,7 +267,6 @@ pub struct Entry {
     pub region: Vec<String>,
     pub variant_of: Option<String>,
     pub variant: Option<String>,
-    pub resembles: Option<Resembles>,
     /// How usual the word is in all its forms.
     pub weight: u32,
     /// The words of a contraction, in every way it can be read.
@@ -271,15 +274,6 @@ pub struct Entry {
     /// Something in the dictionary could not be decoded.
     #[serde(skip)]
     pub incomplete: bool,
-}
-
-/// A fixed expression with its meanings. DEFAULT: the contract does not fix its fields; the
-/// dictionary writes `name`, `words` and `senses`.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct Expression {
-    pub name: String,
-    pub senses: Vec<Sense>,
 }
 
 const ARTICLES: [&str; 12] = [
@@ -350,8 +344,8 @@ impl Piece {
     }
 }
 
-/// What a text must have for an expression, without its meanings: a text is compared with many
-/// expressions, and hardly any of them is there.
+/// What a text must have for an expression: a text is compared with many expressions, and hardly any
+/// of them is there.
 #[derive(Debug)]
 pub struct Pattern {
     pub name: String,
@@ -416,7 +410,7 @@ struct PatternPiece<S> {
 struct PatternRow<S> {
     name: S,
     words: Vec<PatternPiece<S>>,
-    #[serde(skip)]
+    #[serde(default)]
     greeting: bool,
 }
 
@@ -485,18 +479,10 @@ impl<S: AsRef<str>> PatternRow<S> {
     }
 }
 
-const GREETING: &str = "greeting";
-
 #[inline(never)]
 fn any_rows(text: &str) -> Result<Rc<[Pattern]>, String> {
     let rows: Vec<PatternRow<String>> = serde_json::from_str(text).map_err(|_| DAMAGED)?;
-    let meanings: Vec<Expression> = serde_json::from_str(text).map_err(|_| DAMAGED)?;
-    let rows = rows.into_iter().zip(meanings).map(|(row, meant)| {
-        let mut glosses = meant.senses.iter().flat_map(|sense| &sense.glosses);
-        let greeting = glosses.any(|gloss| gloss.contains(GREETING));
-        PatternRow { greeting, ..row }.pattern()
-    });
-    Ok(rows.collect())
+    Ok(rows.into_iter().map(PatternRow::pattern).collect())
 }
 
 /// The next text in quotation marks from `from` on, and where it ends.
@@ -532,7 +518,21 @@ fn plain_rows(text: &str) -> Option<Vec<PatternRow<&str>>> {
         let after = *text.as_bytes().get(end)?;
         if after == b':' {
             key = found;
-            in_words |= key == "words";
+            // The sign before the key and its quotation mark: the first key of an expression.
+            if !in_words && text.as_bytes()[end - found.len() - 3] == b'{' {
+                rows.push(PatternRow {
+                    name: "",
+                    words: Vec::new(),
+                    greeting: false,
+                });
+            }
+            match key {
+                "words" => in_words = true,
+                "greeting" if !in_words => {
+                    rows.last_mut()?.greeting = text[end + 1..].starts_with("true");
+                }
+                _ => {}
+            }
             continue;
         }
         if in_words {
@@ -548,16 +548,10 @@ fn plain_rows(text: &str) -> Option<Vec<PatternRow<&str>>> {
                 in_words = text.as_bytes().get(end + 1) == Some(&b',');
             }
         } else if key == "name" {
-            rows.push(PatternRow {
-                name: found,
-                words: Vec::new(),
-                greeting: false,
-            });
-        } else if key == "glosses" {
-            rows.last_mut()?.greeting |= found.contains(GREETING);
+            rows.last_mut()?.name = found;
         }
     }
-    Some(rows)
+    rows.iter().all(|row| !row.name.is_empty()).then_some(rows)
 }
 
 #[inline(never)]
@@ -579,8 +573,8 @@ pub struct Metadata {
 
 /// Unpacks a value in one go. With a vector that grows, every step costs as much as the first.
 #[inline(never)]
-fn unpack(packed: &[u8]) -> Vec<u8> {
-    let mut out = vec![0; MAX_UNPACKED];
+pub fn unpack(packed: &[u8], limit: usize) -> Vec<u8> {
+    let mut out = vec![0; limit];
     let whole = std::iter::once(packed);
     let size = decompress_slice_iter_to_slice(&mut out, whole, true, false).unwrap_or(0);
     out.truncate(size);
@@ -601,8 +595,26 @@ fn readable_part(text: &str) -> Entry {
     }
 }
 
+/// What a pack has for an item.
+pub enum Meant {
+    Nothing,
+    Item(PackItem),
+    Damaged,
+}
+
+/// A name that an item had before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Older {
+    pub name: String,
+    /// It leads to several items of today, so what was known under it belongs to none of them alone.
+    pub divided: bool,
+}
+
+const OLDER: &str = "older/";
+
 pub struct Lexicon<'a> {
     source: &'a dyn Source,
+    pub packs: &'a Packs,
     values: RefCell<BTreeMap<String, Option<Rc<[u8]>>>>,
     lines: RefCell<BTreeMap<String, Rc<[Rc<Line>]>>>,
     entries: RefCell<BTreeMap<String, Option<Rc<Entry>>>>,
@@ -612,9 +624,10 @@ pub struct Lexicon<'a> {
 }
 
 impl<'a> Lexicon<'a> {
-    pub fn new(source: &'a dyn Source) -> Self {
+    pub fn new(source: &'a dyn Source, packs: &'a Packs) -> Self {
         Self {
             source,
+            packs,
             values: RefCell::default(),
             lines: RefCell::default(),
             entries: RefCell::default(),
@@ -655,7 +668,7 @@ impl<'a> Lexicon<'a> {
             return Ok(None);
         }
         self.spend()?;
-        self.source.get(key)
+        self.source.get(File::Words, key)
     }
 
     /// A value that several calls ask for, read once.
@@ -709,7 +722,7 @@ impl<'a> Lexicon<'a> {
             return Ok(None);
         };
         let bytes = if bytes.first() == Some(&b'x') {
-            unpack(&bytes)
+            unpack(&bytes, MAX_UNPACKED)
         } else {
             bytes
         };
@@ -731,6 +744,11 @@ impl<'a> Lexicon<'a> {
         Ok(entry)
     }
 
+    /// Whether there is such a word, without reading what is known about it.
+    pub fn has_word(&self, id: &str) -> Result<bool, String> {
+        Ok(self.fetch(&["entry/", id].concat())?.is_some())
+    }
+
     /// The verbs that a verb makes with a prefix, which is already folded, or with any.
     pub fn joins(&self, lemma: &str, prefix: Option<&str>) -> Result<Vec<String>, String> {
         let value = self.raw(&["joins/", lemma].concat())?;
@@ -747,16 +765,8 @@ impl<'a> Lexicon<'a> {
         Ok(ids.collect())
     }
 
-    /// The fixed expressions kept under this word, with their meanings.
-    pub fn expressions(&self, word: &str) -> Result<Vec<Expression>, String> {
-        let text = self.unpacked(&["expression/", word].concat())?;
-        text.map_or_else(
-            || Ok(Vec::new()),
-            |text| serde_json::from_str(&text).map_err(|_| DAMAGED.into()),
-        )
-    }
-
-    /// The same expressions as patterns to find in a text, prepared once in a call.
+    /// The fixed expressions kept under this word, as patterns to find in a text, prepared once in a
+    /// call.
     pub fn patterns(&self, word: &str) -> Result<Rc<[Pattern]>, String> {
         if let Some(found) = self.patterns.borrow().get(word) {
             return Ok(found.clone());
@@ -768,6 +778,58 @@ impl<'a> Lexicon<'a> {
         let list = text.map_or_else(|| Ok(Rc::default()), |text| patterns(&text))?;
         self.patterns.borrow_mut().insert(word.into(), list.clone());
         Ok(list)
+    }
+
+    /// The names that an older name of an item leads to today.
+    pub fn names_of(&self, older: &str) -> Result<Vec<String>, String> {
+        let text = self.unpacked(&[OLDER, older].concat())?;
+        text.map_or_else(
+            || Ok(Vec::new()),
+            |text| serde_json::from_str(&text).map_err(|_| DAMAGED.into()),
+        )
+    }
+
+    /// The older names of a word. `lemma` is the start of its name up to the class: names are looked for
+    /// only among those of the same basic form.
+    #[inline(never)]
+    pub fn older(&self, item: &str, lemma: &str) -> Result<Vec<Older>, String> {
+        self.work(work::OLDER)?;
+        let prefix = [OLDER, lemma].concat();
+        if prefix.len() > 256 {
+            return Ok(Vec::new());
+        }
+        let mut older = Vec::new();
+        for key in self.keys(&prefix, None, RESOURCE_KEYS_MAX_PAGE_SIZE)?.keys {
+            self.work(work::BEFORE)?;
+            let name = &key[OLDER.len()..];
+            let now = self.names_of(name)?;
+            if now.iter().any(|now| now == item) && name != item {
+                older.push(Older {
+                    name: name.to_owned(),
+                    divided: now.len() > 1,
+                });
+            }
+        }
+        Ok(older)
+    }
+
+    /// What this pack says about an item. A value that cannot be read costs only itself.
+    pub fn meant(&self, file: File, item: &str) -> Result<Meant, String> {
+        let key = ["item/", item].concat();
+        if self.packs.ready(file).is_none() || key.len() > 256 {
+            return Ok(Meant::Nothing);
+        }
+        self.spend()?;
+        let Ok(value) = self.source.get(file, &key) else {
+            return Ok(Meant::Damaged);
+        };
+        let Some(value) = value else {
+            return Ok(Meant::Nothing);
+        };
+        self.work(work::PACK)?;
+        let plain = packs::plain(value);
+        self.work(work::PACKED * blocks(plain.len()))?;
+        Ok(PackItem::read(&plain).map_or(Meant::Damaged, Meant::Item))
     }
 
     pub fn metadata(&self) -> Result<Metadata, String> {

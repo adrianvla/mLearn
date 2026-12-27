@@ -106,6 +106,13 @@ class Meanings(unittest.TestCase):
         row = {"word": "drüber", "pos": "adv", "lang_code": "de", "senses": [
             {"glosses": ["contraction of darüber"], "tags": ["alt-of", "contraction"], "alt_of": [{"word": "darüber"}]}]}
         self.assertEqual(enwiktionary.parse(row), [("alt", "drüber", "darüber", "spoken", [])])
+
+    def test_a_shortened_word_names_the_whole_one(self):
+        row = {"word": "rausfinden", "lang_code": "de", "pos": "verb", "senses": [
+            {"glosses": ["clipping of herausfinden"], "tags": ["alt-of", "clipping"], "alt_of": [{"word": "herausfinden"}]}]}
+        self.assertEqual(enwiktionary.parse(row), [("lead", "rausfinden", "herausfinden")])
+        row = {"word": "rüber", "lang_code": "de", "pos": "adv", "etymology_texts": ["gekürzt aus herüber"], "senses": [{"glosses": ["hierher"]}]}
+        self.assertIn(("lead", "rüber", "herüber"), dewiktionary.parse(row))
         row = {"word": "jemandem", "pos": "pron", "lang_code": "de", "forms": [{"form": "jemandem", "tags": ["dative"]}],
                "senses": [{"glosses": ["dative of jemand"], "tags": ["dative", "form-of"], "form_of": [{"word": "jemand"}]}]}
         self.assertEqual(enwiktionary.parse(row), [("formof", "jemandem", "jemand", "pronoun", "3s-dat")])
@@ -122,8 +129,8 @@ class Meanings(unittest.TestCase):
                 "senses": [{"glosses": ["clipping of herumhängen"], "tags": ["alt-of", "clipping"],
                             "alt_of": [{"word": "herumhängen"}]}]}
         for row in (nose, hang):
-            self.assertEqual([record[0] for record in enwiktionary.parse(row)], ["entry"], row["word"])
-        self.assertIn(("rumgehangen", "pp"), enwiktionary.parse(hang)[0][1]["forms"])
+            self.assertEqual([record[0] for record in enwiktionary.parse(row) if record[0] != "lead"], ["entry"], row["word"])
+        self.assertIn(("rumgehangen", "pp"), enwiktionary.parse(hang)[-1][1]["forms"])
 
     def test_german_translations_are_grouped_by_sense(self):
         row = {"word": "Bank", "pos": "noun", "lang_code": "de", "tags": ["feminine"],

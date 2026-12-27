@@ -1,9 +1,18 @@
 # Licences of the German data
 
-`lexicon.sqlite` is made from the sources below by `python3 -I tools/prepare-german.py build`. Each source is
-pinned to one file with its checksum in `data-pin.json`. Because the Wiktionary and subtitle data are
-CC BY-SA 4.0, the file is shared under the same licence, CC BY-SA 4.0, with the attributions below. Every
-meaning in the file names its source (`"source": "en"`, `"de"` or `"hand"`).
+`lexicon.sqlite`, the word file, is made by `python3 -I tools/prepare-german.py build`, and the dictionary packs
+`de-fr.sqlite`, `de-en.sqlite` and `de-ru.sqlite` by `python3 -I tools/prepare-german.py pack`, from the sources below. Each
+source is pinned to one file with its checksum in `data-pin.json`. Because the Wiktionary and subtitle data are
+CC BY-SA 4.0, all four files and the lists in `names/` are shared under the same licence, CC BY-SA 4.0, with the
+attributions below. All were changed: selected, cut, ordered and joined. Every meaning in a pack names its source.
+
+| Source | In the word file | In the packs |
+|---|---|---|
+| German Wiktionary | yes | all three |
+| English Wiktionary | yes | meanings in `de-en`; the order in all three |
+| French Wiktionary | no | meanings in `de-fr`; the order in all three |
+| Russian Wiktionary | no | meanings in `de-ru`; the order in all three |
+| FrequencyWords, UD German GSD | weights | which words are usual enough for a false friend |
 
 ## English Wiktionary
 
@@ -19,9 +28,28 @@ meaning in the file names its source (`"source": "en"`, `"de"` or `"hand"`).
 
 - Content: Wiktionary contributors, <https://de.wiktionary.org>, licensed under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and the GNU Free Documentation License.
-- Extracted by Wiktextract, <https://kaikki.org/dewiktionary/rawdata.html>; the same citation applies.
-- Used for: gender, plural, inflection tables, form-of pages, pronunciation, the English translations used as
-  meanings where English Wiktionary has none, regions, old spellings and etymology parts.
+- Extracted by Wiktextract, <https://kaikki.org/dewiktionary/rawdata.html> (dump of 1 December 2026); the same
+  citation applies.
+- Used for: gender, plural, inflection tables, form-of pages, pronunciation, regions, old spellings and etymology
+  parts; the numbered definitions behind the names of meanings, whose first words are kept in `names/`; and its French,
+  English and Russian translations, which lead the packs.
+
+## French Wiktionary
+
+- Content: Wiktionnaire contributors, <https://fr.wiktionary.org>, licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and the GNU Free Documentation License.
+- Extracted by Wiktextract, <https://kaikki.org/frwiktionary/rawdata.html> (dump of 1 December 2026); the same
+  citation applies.
+- Used for: French meanings from its pages of German words and, turned round, from the German translations of its French
+  words; the gender of French nouns; how it explains a false friend.
+
+## Russian Wiktionary
+
+- Content: Викисловарь contributors, <https://ru.wiktionary.org>, licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and the GNU Free Documentation License.
+- Extracted by Wiktextract, <https://kaikki.org/ruwiktionary/rawdata.html> (dump of 2 December 2026); the same
+  citation applies.
+- Used for: Russian meanings, in the same two ways, and how it explains a false friend.
 
 ## FrequencyWords (subtitle counts)
 
@@ -39,13 +67,17 @@ meaning in the file names its source (`"source": "en"`, `"de"` or `"hand"`).
 - Used for: dividing the subtitle count of a spelling over its analyses. Only the train part is
   read; the dev and test parts measure the package. No treebank sentence is in the file, only weights.
 
-## Not used for the file
+## Not used for the files
 
 - UD German HDT (text from heise.de, for academic use only) is only for measuring and is never read by the
   build.
+- FreeDict German-French and German-Russian and the v2.9 pack `de-fr` are pinned for comparing only. They come from
+  Wiktionary too, and no meaning is taken from them.
 
 ## Written by hand
 
 - The closed classes in `prepare/smallwords.py` (articles, pronouns, determiners, contractions, spoken forms,
-  particles) and the few fixed expressions in `prepare/expressions.py` are written for this package; their
-  meanings carry `"source": "hand"`. They are released under the same CC BY-SA 4.0 licence.
+  particles) and the few fixed expressions in `prepare/expressions.py` are written for this package. Their English
+  meanings are in `de-en` only where no source has one, with the source `mlearn`.
+- The texts, the order and the false friends in `dictionary-packs/german`. They never add a meaning of a German word.
+- All of it is released under the same CC BY-SA 4.0 licence.

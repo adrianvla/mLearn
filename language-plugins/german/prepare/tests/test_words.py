@@ -14,17 +14,18 @@ import smallwords  # noqa: E402
 import staging  # noqa: E402
 import verbs  # noqa: E402
 import weights  # noqa: E402
+from names import Names as NameList, token  # noqa: E402
 
 
 def noun(word, gender, plural, english=None, extra=None):
-    row = {"word": word, "pos": "noun", "lang_code": "de", "tags": [gender], "senses": [{"glosses": ["x"], "sense_index": "1"}],
+    row = {"word": word, "pos": "noun", "lang_code": "de", "tags": [gender], "senses": [{"glosses": [f"Bedeutung {english or word}"], "sense_index": "1"}],
            "forms": [{"form": word, "tags": ["nominative", "singular"]}, {"form": plural, "tags": ["nominative", "plural"]}],
            "translations": [{"word": english or word.lower(), "lang_code": "en", "sense_index": "1"}]}
     row.update(extra or {})
     return row
 
 
-def built(german_rows, english_rows=()):
+def built(german_rows, english_rows=(), names=None):
     import dewiktionary
     import enwiktionary
     db = staging.open_store(":memory:")
@@ -34,9 +35,14 @@ def built(german_rows, english_rows=()):
         staging.store(db, "en", seq, enwiktionary.parse(row))
     staging.index(db)
     stats = merge.Stats()
-    entries = dict(merge.build(db, set(), stats))
+    entries = dict(merge.build(db, set(), stats, names or NameList()))
     db.close()
     return entries, stats
+
+
+def marked(base, english):
+    """The name of a word that another one of the same grammar stands beside."""
+    return f"{base}/~{token(f'Bedeutung {english}')}"
 
 
 def verb(word, forms, **extra):
@@ -82,15 +88,15 @@ def labelled(*words):
 
 
 class Names(unittest.TestCase):
-    def test_words_of_another_origin_get_their_first_meaning_and_the_same_meaning_stays_one_word(self):
+    def test_words_of_another_origin_get_a_mark_and_the_same_meaning_stays_one_word(self):
         court = noun("Gericht", "neuter", "Gerichte", "court", {"etymology_texts": ["zu gerecht"]})
         dish = noun("Gericht", "neuter", "Gerichte", "dish", {"etymology_texts": ["zu richten"]})
         english = [{"word": "Gericht", "pos": "noun", "lang_code": "de", "senses": [{"glosses": [gloss]}],
                     "head_templates": [{"expansion": "Gericht n (genitive Gerichts)"}]}
                    for gloss in ("dish (a type of prepared food)", "court (of justice)")]
         entries, _ = built([court, dish], english)
-        self.assertEqual(sorted(entries), ["Gericht/noun/das/=court", "Gericht/noun/das/=dish"])
-        self.assertEqual(entries["Gericht/noun/das/=dish"]["senses"][0]["glosses"], ["dish (a type of prepared food)"])
+        self.assertEqual(sorted(entries), sorted([marked("Gericht/noun/das", "court"), marked("Gericht/noun/das", "dish")]))
+        self.assertEqual(entries[marked("Gericht/noun/das", "dish")]["senses"][0]["glosses"], ["dish (a type of prepared food)"])
         hunt = noun("Hexenjagd", "feminine", "Hexenjagden", "witch-hunt")
         self.assertEqual(list(built([hunt, dict(hunt)])[0]), ["Hexenjagd/noun/die"])
 
@@ -118,12 +124,29 @@ class Names(unittest.TestCase):
 
     def test_a_meaning_without_plural_goes_to_the_row_without_plural(self):
         voice = noun("Tenor", "masculine", "Tenöre", "tenor", {"etymology_texts": ["italienisch tenore"]})
-        gist = noun("Tenor", "masculine", "—", extra={"translations": [], "etymology_texts": ["lateinisch tenor"]})
+        gist = noun("Tenor", "masculine", "—", "gist", {"translations": [], "etymology_texts": ["lateinisch tenor"]})
         english = [{"word": "Tenor", "pos": "noun", "lang_code": "de", "senses": [{"glosses": [gloss]}], "forms": forms,
                     "head_templates": [{"expansion": "Tenor m (strong)"}]}
                    for gloss, forms in (("tenor", [{"form": "Tenöre", "tags": ["plural"]}]), ("the general content; tenor", []))]
         self.assertEqual(sorted(built([voice, gist], english)[0]),
-                         ["Tenor/noun/der/=general content", "Tenor/noun/der/=tenor"])
+                         sorted([marked("Tenor/noun/der", "tenor"), marked("Tenor/noun/der", "gist")]))
+
+    def test_a_known_word_stays_a_word_when_a_source_calls_it_regional(self):
+        rows = [noun("Hader", "masculine", "Hader", english, {"etymology_texts": [origin]}) for english, origin in (("quarrel", "von hadu"), ("rag", "von hadara"))]
+        rows[1]["senses"][0]["tags"] = ["regional"]
+        self.assertEqual(len(built(rows)[0]), 1)
+        names = NameList()
+        for english in ("quarrel", "rag"):
+            name = marked("Hader/noun/der", english)
+            names.old[name] = {token(f"Bedeutung {english}"): ("", f"bedeutung {english}")}
+            names.of_word["Hader", "noun"].append(name)
+        self.assertEqual(set(built(rows, names=names)[0]), set(names.old))
+        # The same definition as the word beside it (Tate) is no sign of a second word.
+        names = NameList()
+        names.old["Hader/noun/der"] = {token("Bedeutung quarrel"): ("", "bedeutung quarrel")}
+        names.of_word["Hader", "noun"].append("Hader/noun/der")
+        rows[1]["senses"][0]["glosses"] = ["Bedeutung quarrel"]
+        self.assertEqual(set(built(rows, names=names)[0]), {"Hader/noun/der"})
 
     def test_two_words_of_one_spelling_are_told_apart_by_gender_then_plural(self):
         entries, _ = built([noun("See", "masculine", "Seen", "lake"), noun("See", "feminine", "Seen", "sea"),
@@ -316,12 +339,12 @@ class Taught(unittest.TestCase):
         page = [{"form": "er/sie/es " + form, "tags": third, "source": "Flexion:erschrecken"} for form in ("erschrak", "erschreckte")]
 
         def row(meaning, past):
-            return verb("erschrecken", [], etymology_texts=[meaning], translations=[{"word": meaning, "lang_code": "en", "sense_index": "1"}]) | {
+            return verb("erschrecken", [], senses=[{"glosses": [f"Bedeutung {meaning}"], "sense_index": "1"}], etymology_texts=[meaning], translations=[{"word": meaning, "lang_code": "en", "sense_index": "1"}]) | {
                 "forms": [{"form": past, "tags": ["past"]}, *page]}
         rows = [row("startle", "erschreckte"), row("be frightened", "erschrak")]
         counts = "erschreckte 100\nerschrak 100\n"
-        self.assertEqual(self.forms("erschrecken/verb/=be frightened", rows, subtitles=counts)["ti3s"], ["erschrak"])
-        self.assertEqual(self.forms("erschrecken/verb/=startle", rows, subtitles=counts)["ti3s"], ["erschreckte"])
+        self.assertEqual(self.forms(marked("erschrecken/verb", "be frightened"), rows, subtitles=counts)["ti3s"], ["erschrak"])
+        self.assertEqual(self.forms(marked("erschrecken/verb", "startle"), rows, subtitles=counts)["ti3s"], ["erschreckte"])
 
     def test_an_english_participle_gives_way_to_the_german_one(self):
         done = ["participle", "past"]
@@ -429,12 +452,12 @@ class Lines(unittest.TestCase):
         self.assertEqual([name for name, *_ in found["bummeln"]], ["bummeln/verb"])
 
     def test_a_variant_is_not_added_beside_a_word_with_meanings_of_its_own(self):
-        create = verb("schaffen", [], translations=[{"word": "create", "lang_code": "en", "sense_index": "1"}], etymology_texts=["eins"])
-        manage = verb("schaffen", [], translations=[{"word": "manage", "lang_code": "en", "sense_index": "1"}], etymology_texts=["zwei"])
+        create = verb("schaffen", [], senses=[{"glosses": ["Bedeutung create"], "sense_index": "1"}], translations=[{"word": "create", "lang_code": "en", "sense_index": "1"}], etymology_texts=["eins"])
+        manage = verb("schaffen", [], senses=[{"glosses": ["Bedeutung manage"], "sense_index": "1"}], translations=[{"word": "manage", "lang_code": "en", "sense_index": "1"}], etymology_texts=["zwei"])
         scoop = {"word": "schöpfen", "pos": "verb", "lang_code": "de", "senses": [
             {"glosses": ["to scoop up"]}, {"glosses": ["obsolete form of schaffen"], "alt_of": [{"word": "schaffen"}]}]}
         found = form_lines([create, manage], [scoop])
-        self.assertEqual({name for name, *_ in found["schaffen"]}, {"schaffen/verb/=create", "schaffen/verb/=manage"})
+        self.assertEqual({name for name, *_ in found["schaffen"]}, {marked("schaffen/verb", "create"), marked("schaffen/verb", "manage")})
         self.assertEqual({name for name, *_ in found["schöpfen"]}, {"schöpfen/verb"})
 
     def test_the_word_with_more_translations_stands_first(self):
@@ -442,7 +465,7 @@ class Lines(unittest.TestCase):
             return noun("Schöpfer", "masculine", "Schöpfer", meaning, {"etymology_texts": [meaning], "translations": [
                 {"word": meaning, "lang_code": "en", "sense_index": "1"}] + [{"word": "x", "lang_code": "fr"}] * count})
         found = form_lines([maker("ladle", 3), maker("creator", 30)], subtitles="schöpfer 1000\n")
-        self.assertEqual([name for name, *_ in found["schöpfer"]], ["Schöpfer/noun/der/=creator", "Schöpfer/noun/der/=ladle"])
+        self.assertEqual([name for name, *_ in found["schöpfer"]], [marked("Schöpfer/noun/der", "creator"), marked("Schöpfer/noun/der", "ladle")])
 
     def test_a_variant_counts_under_its_own_basic_form_and_does_not_borrow_that_of_the_usual_word(self):
         counts = Counter({("=ok", "ok", "adjective", ""): 3, ("ok", "ok", "adjective", ""): 3})
@@ -668,19 +691,19 @@ class Lines(unittest.TestCase):
     def test_the_region_of_a_word_without_a_translation_is_kept(self):
         import lexicon
         build = lexicon.Build.__new__(lexicon.Build)
-        build.entry_weight, build.false_friends = Counter(), {}
+        build.entry_weight, build.names = Counter(), NameList()
         entry = build.finish({"lemma": "heuer", "class": "adverb", "regionsBySense": [["AT"], ["CH", "AT"]]}, "heuer/adverb")
         self.assertEqual(entry["region"], ["AT", "CH"])
         entry = build.finish({"lemma": "nun", "class": "adverb", "regionsBySense": [["AT"], []]}, "nun/adverb")
         self.assertNotIn("region", entry)
 
-    def test_a_false_friend_is_written_as_the_contract_says(self):
+    def test_a_word_says_that_it_has_a_meaning_but_never_which(self):
         import lexicon
         build = lexicon.Build.__new__(lexicon.Build)
-        build.entry_weight = Counter()
-        build.false_friends = {"gift/adverb": {"word": "gift", "means": "present"}}
-        entry = build.finish({"lemma": "gift", "class": "adverb"}, "gift/adverb")
-        self.assertEqual(entry["resembles"], {"word": "gift", "means": "present"})
+        build.entry_weight, build.names = Counter(), NameList()
+        build.names.define("gift/adverb", [{"text": "ein Beispiel"}])
+        entry = build.finish({"lemma": "gift", "class": "adverb", "senses": [{"glosses": ["x"], "source": "en"}]}, "gift/adverb")
+        self.assertEqual(entry, {"lemma": "gift", "class": "adverb", "hasMeaning": True, "anchors": [token("ein Beispiel")], "weight": 0})
 
 
 class FormOfRows(unittest.TestCase):

@@ -137,7 +137,7 @@ class Lexicon:
         entry = self.entry(name)
         if not entry:
             return False
-        if entry.get("senses") or entry.get("contracts"):
+        if entry.get("hasMeaning") or entry.get("contracts"):
             return True
         return depth < 2 and bool(entry.get("variantOf")) and self.meaning(entry["variantOf"], depth + 1)
 
@@ -221,24 +221,17 @@ def write(path, lexicon_path, data: dict) -> None:
     md += ["", "## Separable verbs without a base verb", "",
            f"{len(alone)} verbs. Their finite forms and imperatives without the prefix have a line of the verb itself, with "
            "codes that end in `-`.", "", ", ".join(name.split("/")[0] for name in alone)]
-    md += ["", "## False friends found in the data", ""]
-    md += table([(f["id"], f["word"], f["means"], f["other"]) for f in summary["falseFriends"]],
-                ("Entry", "Looks like", "which means", "the meaning of"))
     md += ["", "## Fixed expressions of the brief", ""]
     for word, needle in BRIEF_EXPRESSIONS:
         value = lexicon.get("expression/" + fold(word))
         found = [item for item in json.loads(value)] if value else []
         hits = [item for item in found if needle in item["name"]]
-        md.append(f"- `expression/{fold(word)}` with “{needle}”: " + ("; ".join(
-            f"*{item['name']}* = {', '.join(item['senses'][0]['glosses'])}" for item in hits[:4]) or "NOT FOUND"))
+        md.append(f"- `expression/{fold(word)}` with “{needle}”: " + (", ".join(item["name"] for item in hits[:4]) or "NOT FOUND"))
     md += ["", "## Sample words: entries and form lines", ""]
     for word in SAMPLE_WORDS:
         md += [f"### {word}", ""]
         for name, entry in summary["samples"].get(word, []):
-            shown = dict(entry)
-            if len(shown.get("senses", [])) > 6:
-                shown["senses"] = shown["senses"][:6] + [f"… {len(entry['senses']) - 6} more"]
-            md += [f"`entry/{name}`", "", "```json", json.dumps(shown, ensure_ascii=False, indent=None), "```", ""]
+            md += [f"`entry/{name}`", "", "```json", json.dumps(entry, ensure_ascii=False, indent=None), "```", ""]
         lines = lexicon.lines(word)
         md += [f"`form/{fold(word)}` ({len(lines)} lines)", "", "```"] + ["\t".join(line) for line in lines[:20]]
         md += (["…"] if len(lines) > 20 else []) + ["```", ""]

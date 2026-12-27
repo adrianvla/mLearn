@@ -21,6 +21,7 @@ ALT_KINDS = (("switzerland", "swiss"), ("swiss", "swiss"), ("formerly standard",
              ("alternative", "other"), ("rare", "other"), ("uncommon", "other"))
 SKIPPED_ALT = ("abbreviation", "initialism", "acronym", "clipping", "ellipsis", "misspelling", "symbol",
                "contraction", "letter-case", "short for")
+SHORTENED = re.compile(r"(?i)\b(?:clipping|contraction|ellipsis|short) (?:of|for) ([\wäöüß]+)(?=[.,;]|$)")
 
 
 def short(gloss: str) -> str:
@@ -117,12 +118,15 @@ def parse(row: dict) -> list[tuple]:
             for target in sense["alt_of"]:
                 if kind:
                     out.append(("alt", word, re.split(r" (?:which|used|that) ", target["word"])[0], kind, regions_of(sense.get("tags", []))))
+            out += [("lead", word, found[1])] if kind is None and (found := SHORTENED.search(gloss)) else []
             if kind is None and "contraction" in gloss.lower() and (pieces := contraction_parts(gloss)):
                 out.append(("contraction", word, [pieces]))
             continue
         if sense.get("form_of"):
             tags = set(sense.get("tags", [])) - {"form-of"}
             for target in sense["form_of"]:
+                if cls == "adverb":
+                    out.append(("lead", word, target["word"]))
                 for spelling, code in form_codes(cls, word, tags, [], None, "dependent" in tags):
                     if "dependent" in tags and cls == "verb" and not code.endswith("+") and code[:1] in "pt":
                         code += "+"
@@ -170,5 +174,7 @@ def parse(row: dict) -> list[tuple]:
     if not senses and (len(set(forms)) < 2 or any(record[0] in ("formof", "oldform") for record in out)):
         return out
     entry["forms"] = forms
+    if found := SHORTENED.match(row.get("etymology_text", "")):
+        out.append(("lead", word, found[1]))
     out.append(("entry", entry))
     return out

@@ -11,7 +11,10 @@ mod links;
 // Only the guest uses it; the tests run it natively.
 #[cfg(any(target_arch = "wasm32", test))]
 mod memory;
+mod names;
+mod packs;
 mod read;
+mod texts;
 mod verbs;
 mod words;
 
@@ -20,29 +23,32 @@ mod tests;
 
 pub use lexicon::Source;
 use mlearn_language_sdk::{
-    MAX_MESSAGE_BYTES, Output, output,
+    Output, output,
     serde_json::{self, Value},
 };
-
-pub const RESOURCE: &str = "lexicon.sqlite";
+pub use packs::{File, Packs};
 
 fn input<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| error.to_string())
 }
 
-/// One call of the package contract, reading the dictionary through `source`.
-pub fn answer(call: &str, value: Value, source: &dyn Source) -> Result<Output, String> {
-    let lexicon = lexicon::Lexicon::new(source);
+/// One call of the package contract, reading the dictionary and its packs through `source`.
+pub fn answer(
+    call: &str,
+    value: Value,
+    source: &dyn Source,
+    packs: &Packs,
+) -> Result<Output, String> {
+    let lexicon = lexicon::Lexicon::new(source, packs);
     let answer = match call {
-        "describe" => output(&links::describe()?),
-        "links" => output(&links::find(input(value)?, &lexicon)?),
+        "describe" => output(&links::describe(packs)?),
+        "links" => links::answer(input(value)?, &lexicon),
         "read" => output(&read::read(&input(value)?, &lexicon)?),
         "ask" => output(&ask::ask(&input(value)?, &lexicon)?),
         "check" => output(&mlearn_language_sdk::links::check(&input(value)?)?),
         _ => Err("Not a call of the German package".into()),
     }?;
-    // The envelope around the answer needs a little room of its own.
-    if answer.get().len() > MAX_MESSAGE_BYTES - 1024 {
+    if answer.get().len() > links::MAX_ANSWER {
         return Err(lexicon::TOO_MUCH.into());
     }
     Ok(answer)
@@ -50,14 +56,18 @@ pub fn answer(call: &str, value: Value, source: &dyn Source) -> Result<Output, S
 
 #[cfg(target_arch = "wasm32")]
 mod host {
-    use super::{RESOURCE, Source, answer, lexicon};
+    use super::{File, Packs, Source, answer, lexicon};
     use mlearn_language_sdk::{Call, Output, ResourceKeyPage};
+    use std::sync::OnceLock;
 
     struct Host;
 
+    /// What the guest found when it started. It lives as long as its files do.
+    static PACKS: OnceLock<Packs> = OnceLock::new();
+
     impl Source for Host {
-        fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
-            mlearn_language_sdk::resource_get(RESOURCE, key)
+        fn get(&self, file: File, key: &str) -> Result<Option<Vec<u8>>, String> {
+            mlearn_language_sdk::resource_get(file.name(), key)
         }
         fn keys(
             &self,
@@ -65,16 +75,18 @@ mod host {
             after: Option<&str>,
             limit: usize,
         ) -> Result<ResourceKeyPage, String> {
-            mlearn_language_sdk::resource_keys(RESOURCE, prefix, after, limit)
+            mlearn_language_sdk::resource_keys(File::Words.name(), prefix, after, limit)
         }
     }
 
     fn initialize() -> Result<(), String> {
-        lexicon::Lexicon::new(&Host).metadata().map(|_| ())
+        let packs = PACKS.get_or_init(|| Packs::open(&Host));
+        lexicon::Lexicon::new(&Host, packs).metadata().map(|_| ())
     }
 
     fn handle(call: Call) -> Result<Output, String> {
-        answer(&call.capability, call.input, &Host)
+        let packs = PACKS.get_or_init(|| Packs::open(&Host));
+        answer(&call.capability, call.input, &Host, packs)
     }
 
     mlearn_language_sdk::export_plugin!(handle, initialize);

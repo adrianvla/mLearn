@@ -1,4 +1,5 @@
-"""The build command: the pinned sources to lexicon.sqlite and lexicon-report.md.
+"""The build command: the pinned sources and the last list of names to the word file lexicon.sqlite, its report, the next
+list of names, and rows.sqlite, which holds everything the dictionary packs are made from (`pack.py`).
 
 Python randomises the order of sets in every run, so every order that reaches the file comes from a sort
 or an ORDER BY."""
@@ -12,19 +13,21 @@ from pathlib import Path
 
 import derive
 import expressions
-import falsefriends
 import merge
 import report
 import smallwords
 import staging
 import verbs
 import weights
-from fold import MAX_KEY, MAX_VALUE, encoded, fold, packed, without_apostrophes
+from fold import MAX_KEY, MAX_VALUE, encoded, escaped, fold, packed, without_apostrophes
+from names import Names
 
 ROOT = Path(__file__).resolve().parents[3]
-PIN_PATH = ROOT / "language-plugins/german/data-pin.json"
+PIN_PATH = Path(os.environ.get("MLEARN_GERMAN_PIN", ROOT / "language-plugins/german/data-pin.json"))
 SOURCES = Path(os.environ.get("MLEARN_GERMAN_SOURCES", ROOT / ".mlearn/german-sources"))
 OUTPUT = Path(os.environ.get("MLEARN_GERMAN_OUTPUT", ROOT / ".mlearn/german-output"))
+NAMES = Path(os.environ.get("MLEARN_GERMAN_NAMES", ROOT / "language-plugins/german/names")) / "words.tsv.xz"
+PACKAGE = "org.mlearn.german"
 MAX_FILE = 120_000_000
 GERMAN, ENGLISH = "dewiktionary-german.jsonl.gz", "enwiktionary-german.jsonl.gz"
 SUBTITLES, TREEBANK = "subtitle-frequency.txt", "gsd-train.conllu"  # gsd-dev measures, so it must not teach
@@ -133,7 +136,8 @@ MIN_SECOND_FORM, MIN_BESIDE_REGULAR = 0.03, {"ti3s": 0.2, "pp": 0.1}
 
 
 class Build:
-    def __init__(self, work: Path):
+    def __init__(self, work: Path, names: Names | None = None):
+        self.names = names or Names()
         self.db = staging.open_store(work)
         self.stats = merge.Stats()
         self.counts = Counter()
@@ -149,7 +153,7 @@ class Build:
             CREATE TABLE entry(name TEXT PRIMARY KEY, lemma TEXT, cls TEXT, data TEXT) WITHOUT ROWID;
             CREATE TABLE owner(src TEXT, seq INTEGER, name TEXT, PRIMARY KEY(src, seq)) WITHOUT ROWID;
         """)
-        for name, entry in merge.build(self.db, smallwords.owned(), self.stats):
+        for name, entry in merge.build(self.db, smallwords.owned(), self.stats, self.names):
             if len(("entry/" + name).encode()) > MAX_KEY or "/" in entry["lemma"] or "\t" in entry["lemma"]:
                 self.counts["entriesWithUnusableName"] += 1
                 continue
@@ -159,6 +163,8 @@ class Build:
         self.small_lines = []
         for small in smallwords.all_entries():
             entry = {k: v for k, v in small.items() if k not in ("id", "forms", "gsd", "gsdLemma")}
+            entry["meant"] = smallwords.meant(small, self.stats.replaced)
+            self.names.define(small["id"], entry["meant"])
             self.db.execute("INSERT OR REPLACE INTO entry VALUES(?,?,?,?)",
                             (small["id"], small["lemma"], small["class"], dumps(entry)))
             self.small_lines += [(small["id"], spelling, code) for spelling, code in small["forms"]]
@@ -553,7 +559,18 @@ class Build:
         # A form that is also another word: that word keeps its weight and stands first.
         db.execute("""UPDATE wline SET weight=min(weight, 1, (SELECT min(o.weight) FROM wline o WHERE o.key=wline.key AND NOT o.apart))
                       WHERE apart AND EXISTS (SELECT 1 FROM wline o WHERE o.key=wline.key AND NOT o.apart)""")
+        self.keep_words_that_left()
         db.commit()
+
+    def keep_words_that_left(self) -> None:
+        """A word that no source has now is still found, with what its name says about it."""
+        present = {name for (name,) in self.query("SELECT name FROM entry")}
+        for name in self.names.settle(present):
+            lemma, cls, *marks = name.split("/")
+            entry = {"lemma": lemma, "class": cls, "gender": [m for m in marks[:1] if m in ("der", "die", "das")]}
+            self.db.execute("INSERT INTO entry VALUES(?,?,?,?)", (name, lemma, cls, dumps(entry)))
+            self.db.execute("INSERT INTO wline VALUES(?,?,?,?,0,0)", (fold(lemma), name, lemma, BASE_CODE.get(cls, "-")))
+            self.counts["wordsThatLeftTheSource"] += 1
 
     def subtitle_count(self, word: str) -> int:
         row = self.db.execute("SELECT count FROM sub WHERE low=?", (word.lower(),)).fetchone()
@@ -710,21 +727,17 @@ class Build:
                 entry.pop("separable", None)
         if "contractsText" in entry:
             entry["contracts"] = [[self.contract_part(text) for text in alternative] for alternative in entry.pop("contractsText")]
-        senses = entry.get("senses", [])
+        senses = entry.pop("senses", [])
         regions = [set(s.get("region", [])) for s in senses] or [set(r) for r in entry.get("regionsBySense", [])]
         if regions and all(regions) and not entry.get("region"):
             entry["region"] = sorted(set.union(*regions))
-        for sense in senses:
-            for field in ("tags", "region", "asks"):
-                if not sense.get(field):
-                    sense.pop(field, None)
-        if name in self.false_friends:
-            friend = self.false_friends[name]
-            entry["resembles"] = {"word": friend["word"], "means": friend["means"]}
+        entry["hasMeaning"] = bool(senses)
+        entry["anchors"] = self.names.anchors(name)
+        entry["splitFrom"] = self.names.split.get(name)
         entry["weight"] = self.entry_weight.get(name, 0)
         for field in INTERNAL:
             entry.pop(field, None)
-        return {k: v for k, v in entry.items() if v not in (None, [], "", {})}
+        return {k: v for k, v in entry.items() if v not in (None, [], "", {}) and (v or k != "hasMeaning")}
 
     def contract_part(self, text: str) -> dict:
         found = self.best(text) or self.best(text.capitalize())
@@ -733,21 +746,10 @@ class Build:
             return {"text": text}
         return {"text": text, "id": found[0], "codes": found[2]}
 
-    def judge_false_friends(self) -> None:
-        rows, translations = [], {}
-        for name, data in self.query("SELECT name, data FROM entry ORDER BY name"):
-            weight = self.entry_weight.get(name, 0)
-            if weight <= 0:
-                continue
-            entry = json.loads(data)
-            senses = [s for s in entry.get("senses", []) if s.get("source") in ("en", "de") and "vulgar" not in s.get("tags", [])]
-            translations[name] = entry.get("translations", 0)
-            if senses:
-                rows.append((name, entry["lemma"], entry["class"], [s["glosses"] for s in senses[:falsefriends.SENSES]],
-                             [g for s in senses for g in s["glosses"]], weight))
-        found = falsefriends.find(rows, lambda name, lemma, cls: translations[name] >= MANY_TRANSLATIONS
-                                  or (lemma.lower(), weights.SAME_CLASS.get(cls, cls)) in self.in_treebank)
-        self.false_friends = {f["id"]: f for f in found}
+    def is_german(self, entry: dict) -> bool:
+        """Known from German text or much translated. The count of the others (Summer) comes from English subtitles."""
+        return entry.get("translations", 0) >= MANY_TRANSLATIONS or (
+            entry["lemma"].lower(), weights.SAME_CLASS.get(entry["class"], entry["class"])) in self.in_treebank
 
     def expression_values(self, verb_senses) -> dict[str, list]:
         collected = {}
@@ -772,12 +774,21 @@ class Build:
                 self.counts["expressionsWithoutKey"] += 1
                 continue
             sense = collected[phrase]
-            by_key[key].append({"name": phrase, "words": words,
-                                "senses": [{"glosses": list(dict.fromkeys(sense["glosses"]))[:4], "source": sense["source"]}]})
+            glosses = list(dict.fromkeys(sense["glosses"]))[:4]
+            by_key[key].append({"name": phrase, "words": words, "glosses": glosses, "source": sense["source"],
+                                **({"greeting": True} if any("greeting" in gloss for gloss in glosses) else {})})
         return by_key
 
-    def write(self, path: Path, sources: list[dict], sample_words: set[str]) -> dict:
+    def write(self, path: Path, rows_path: Path, sources: list[dict], sample_words: set[str]) -> dict:
         path.unlink(missing_ok=True)
+        rows_path.unlink(missing_ok=True)
+        rows = sqlite3.connect(rows_path)
+        rows.executescript("""PRAGMA journal_mode=OFF;
+            CREATE TABLE word(name TEXT PRIMARY KEY, lemma TEXT, cls TEXT, weight INTEGER, german INTEGER, data TEXT) WITHOUT ROWID;
+            CREATE TABLE expression(name TEXT PRIMARY KEY, data TEXT) WITHOUT ROWID;
+            CREATE TABLE phrase(name TEXT, data TEXT);
+            CREATE TABLE proper(name TEXT PRIMARY KEY) WITHOUT ROWID;
+            CREATE TABLE lead(name TEXT, target TEXT, PRIMARY KEY(name, target)) WITHOUT ROWID;""")
         out = sqlite3.connect(path)
         out.execute("PRAGMA page_size=65536")
         out.execute("PRAGMA journal_mode=OFF")
@@ -785,7 +796,6 @@ class Build:
         summary = {"classes": Counter(), "samples": defaultdict(list), "forms": 0, "joins": 0, "expressions": 0,
                    "largestValue": 0, "expressionKeys": 0}
         self.joins = defaultdict(set)
-        self.judge_false_friends()
         verb_senses = []
         entries = 0
 
@@ -799,9 +809,14 @@ class Build:
             out.execute("INSERT INTO resource_entries VALUES(?,?)", (key, value))
 
         for name, data in self.query("SELECT name, data FROM entry ORDER BY name"):
-            entry = self.finish(json.loads(data), name)
+            full = json.loads(data)
+            senses = full.get("senses", [])
+            kept = {k: full[k] for k in ("senses", "meant", "gender", "plural", "variantOf", "variant") if full.get(k)}
+            rows.execute("INSERT INTO word VALUES(?,?,?,?,?,?)", (
+                name, full["lemma"], full["class"], self.entry_weight.get(name, 0), self.is_german(full), dumps(kept)))
+            entry = self.finish(full, name)
             if entry["class"] == "verb":
-                verb_senses += [(entry["lemma"], s) for s in entry.get("senses", []) if s.get("source") == "en" and s.get("asks")]
+                verb_senses += [(entry["lemma"], s) for s in senses if s.get("source") == "en" and s.get("asks")]
             put("entry/" + name, packed(entry))
             entries += 1
             summary["classes"][entry["class"]] += 1
@@ -824,6 +839,9 @@ class Build:
             summary["joins"] += 1
         for key, items in sorted(self.expression_values(verb_senses).items()):
             items.sort(key=lambda item: item["name"])
+            for item in items:
+                sense = {"glosses": item.pop("glosses"), "source": item.pop("source")}
+                rows.execute("INSERT INTO expression VALUES(?,?)", (item["name"], dumps(sense)))
             value = encoded(items) if len(encoded(items)) <= MAX_VALUE else None
             while value is None:
                 items.pop()
@@ -832,14 +850,24 @@ class Build:
             put("expression/" + key, value)
             summary["expressions"] += len(items)
             summary["expressionKeys"] += 1
-        put("metadata", encoded({"schema": "org.mlearn.german.lexicon", "schemaVersion": 1, "entries": entries,
+        for old, new in sorted(self.names.older.items()):
+            put(f"older/de:word/{escaped(old)}", encoded([f"de:word/{escaped(name)}" for name in new]))
+        rows.executemany("INSERT INTO phrase VALUES(?,?)", self.query("SELECT name, meant FROM phrase ORDER BY rowid"))
+        # Basic forms that a source calls a form (Kopfschmerzen, öfter) or another spelling (rausfinden) of a usual word.
+        rows.executemany("INSERT OR IGNORE INTO lead VALUES(?,?)", self.query("""SELECT DISTINCT e.lemma, x.target FROM entry e JOIN (
+            SELECT spelling, lemma AS target FROM formof UNION SELECT spelling, target FROM alt UNION SELECT name, target FROM lead) x
+            ON x.spelling=e.lemma AND x.target!=e.lemma ORDER BY 1, 2"""))
+        rows.executemany("INSERT INTO proper VALUES(?)", self.query("SELECT DISTINCT name FROM proper ORDER BY name"))
+        rows.commit()
+        rows.close()
+        put("metadata", encoded({"package": PACKAGE, "release": str(self.names.release), "itemKeys": {"de:word/": "entry/"},
+                                 "schema": "org.mlearn.german.lexicon", "schemaVersion": 1, "entries": entries,
                                  "sources": [{k: s[k] for k in ("file", "sha256", "license", "attribution")} for s in sources]}))
         out.commit()
         out.execute("VACUUM")
         out.close()
         summary["entries"] = entries
         summary["withoutBase"] = sorted(self.without_base - self.lead.keys())
-        summary["falseFriends"] = sorted(self.false_friends.values(), key=lambda f: f["id"])
         return summary
 
 
@@ -857,7 +885,7 @@ def main(arguments: list[str]) -> None:
 
 
 def make(sources: list[dict], work: Path, part: Path, started: float) -> None:
-    build = Build(work)
+    build = Build(work, Names.read(NAMES))
     log("staging both extracts")
     staged = staging.stage(build.db, SOURCES / GERMAN, SOURCES / ENGLISH, log)
     check_extract(sources, GERMAN, staged["de"])
@@ -869,7 +897,8 @@ def make(sources: list[dict], work: Path, part: Path, started: float) -> None:
     build.weigh()
     log("weights done")
     build.facts()
-    summary = build.write(part, sources, set(report.SAMPLE_WORDS))
+    build.names.write(OUTPUT / "names" / NAMES.name)
+    summary = build.write(part, OUTPUT / "rows.sqlite", sources, set(report.SAMPLE_WORDS))
     size = part.stat().st_size
     if size > MAX_FILE:
         raise SystemExit(f"lexicon.sqlite would be {size} bytes, more than {MAX_FILE}")

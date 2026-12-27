@@ -507,7 +507,7 @@ fn adjective_first(
     } else {
         return Ok(None);
     };
-    if entry.senses.iter().all(|sense| sense.glosses.is_empty()) {
+    if !entry.has_meaning {
         return Ok(None);
     }
     if is {

@@ -14,6 +14,9 @@ CREATE TABLE formof(spelling TEXT, lemma TEXT, cls TEXT, code TEXT, src TEXT, od
 CREATE TABLE alt(spelling TEXT, target TEXT, kind TEXT, regions TEXT, src TEXT);
 CREATE TABLE contraction(word TEXT, parts TEXT, src TEXT);
 CREATE TABLE expr(name TEXT, glosses TEXT);
+CREATE TABLE phrase(name TEXT, meant TEXT);
+CREATE TABLE proper(name TEXT);
+CREATE TABLE lead(name TEXT, target TEXT);
 """
 MAX_LINE = 64 * 1024 * 1024
 
@@ -44,6 +47,12 @@ def store(db: sqlite3.Connection, src: str, seq: int, records: list[tuple]) -> N
             db.execute("INSERT INTO contraction VALUES(?,?,?)", (record[1], json.dumps(record[2], ensure_ascii=False), src))
         elif kind == "expression":
             db.execute("INSERT INTO expr VALUES(?,?)", (record[1]["name"], json.dumps(record[1]["glosses"], ensure_ascii=False)))
+        elif kind == "proper":
+            db.execute("INSERT INTO proper VALUES(?)", (record[1],))
+        elif kind == "lead":
+            db.execute("INSERT INTO lead VALUES(?,?)", record[1:])
+        elif kind == "phrase":
+            db.execute("INSERT INTO phrase VALUES(?,?)", (record[1], json.dumps(record[2], ensure_ascii=False)))
 
 
 def load(db: sqlite3.Connection, path, src: str, parse, progress=print) -> dict:

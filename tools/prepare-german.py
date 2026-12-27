@@ -6,8 +6,9 @@ also the lines of that language with a German translation. A source that is not 
 refused, also when it is already there. `acquire --pin` records the identity of a source that has none yet.
 MLEARN_GERMAN_PIN and MLEARN_GERMAN_SOURCES name another pin file and folder, for a second version.
 
-`build` turns the pinned sources into lexicon.sqlite and its report, offline. Its parts are the modules in
-language-plugins/german/prepare.
+`build` turns the pinned sources into lexicon.sqlite and its report, offline. `pack [fr en ru]` then makes the dictionary
+packs. `release` keeps the names that both gave in language-plugins/german/names, where the next build reads them.
+Their parts are the modules in language-plugins/german/prepare.
 """
 from pathlib import Path
 import gzip
@@ -172,14 +173,15 @@ def acquire(source: dict, may_pin: bool) -> None:
 
 
 def main(arguments: list[str]) -> None:
-    if arguments[:1] == ["build"]:
+    if arguments[:1] in (["build"], ["pack"], ["release"]):
         sys.path.insert(0, str(ROOT / "language-plugins/german/prepare"))
         import lexicon
+        import pack
 
-        lexicon.main(arguments[1:])
+        {"build": lexicon.main, "pack": pack.main, "release": pack.release}[arguments[0]](arguments[1:])
         return
     if not arguments or arguments[0] != "acquire":
-        raise SystemExit("usage: prepare-german.py acquire [--pin] [FILE ...] | build")
+        raise SystemExit("usage: prepare-german.py acquire [--pin] [FILE ...] | build | pack [fr en ru] | release")
     may_pin = "--pin" in arguments
     wanted = {name for name in arguments[1:] if name != "--pin"}
     pin = json.loads(PIN_PATH.read_text())

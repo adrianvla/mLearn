@@ -1,4 +1,4 @@
-use crate::{Source, answer, lexicon::MAX_LOOKUPS};
+use crate::{File, Packs, Source, answer, lexicon::MAX_LOOKUPS};
 use mlearn_core::package::{
     AskPage, AskRequest, CheckRequest, CheckResult, Description, Found, LinksPage, ReadPage,
     ReadRequest,
@@ -9,37 +9,55 @@ use mlearn_language_sdk::{
 };
 use std::{cell::Cell, collections::BTreeMap};
 
-/// The dictionary of `tests/fixture.json`, in the key-value form of the real file.
+mod packs;
+
+type Values = BTreeMap<String, Vec<u8>>;
+
+/// The dictionary of `tests/fixture.json` with packs of `tests/packs.json`, in the key-value form of
+/// the real files.
 struct Fixture {
-    values: BTreeMap<String, Vec<u8>>,
+    values: Values,
+    /// In the order of `File::PACKS`.
+    packs: [Option<Values>; 3],
     reads: Cell<usize>,
 }
 
+fn stored(all: BTreeMap<String, Value>) -> Values {
+    let stored = all.into_iter().map(|(key, value)| match value {
+        Value::String(text) => (key, text.into_bytes()),
+        other => (key, other.to_string().into_bytes()),
+    });
+    stored.collect()
+}
+
 impl Fixture {
+    /// With the English pack as the only one.
     fn load() -> Self {
-        let all: BTreeMap<String, Value> =
-            serde_json::from_str(include_str!("../tests/fixture.json")).unwrap();
-        let values = all
-            .into_iter()
-            .map(|(key, value)| {
-                let bytes = match value {
-                    Value::String(text) => text.into_bytes(),
-                    other => other.to_string().into_bytes(),
-                };
-                (key, bytes)
-            })
-            .collect();
+        Self::with([Some("en"), None, None])
+    }
+
+    fn with(names: [Option<&str>; 3]) -> Self {
+        let words = serde_json::from_str(include_str!("../tests/fixture.json")).unwrap();
+        let packs: BTreeMap<String, BTreeMap<String, Value>> =
+            serde_json::from_str(include_str!("../tests/packs.json")).unwrap();
         Self {
-            values,
+            values: stored(words),
+            packs: names.map(|name| name.map(|name| stored(packs[name].clone()))),
             reads: Cell::new(0),
         }
+    }
+
+    fn first(&mut self) -> &mut Values {
+        self.packs[0].as_mut().unwrap()
     }
 }
 
 impl Source for Fixture {
-    fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+    fn get(&self, file: File, key: &str) -> Result<Option<Vec<u8>>, String> {
         self.reads.set(self.reads.get() + 1);
-        Ok(self.values.get(key).cloned())
+        let at = File::PACKS.iter().position(|pack| *pack == file);
+        let values = at.map_or(Some(&self.values), |at| self.packs[at].as_ref());
+        Ok(values.ok_or("no such file")?.get(key).cloned())
     }
     fn keys(
         &self,
@@ -64,7 +82,9 @@ impl Source for Fixture {
 }
 
 fn call(fixture: &Fixture, name: &str, input: Value) -> Result<Value, String> {
-    answer(name, input, fixture).map(|raw| serde_json::from_str(raw.get()).unwrap())
+    let packs = Packs::open(fixture);
+    fixture.reads.set(0);
+    answer(name, input, fixture, &packs).map(|raw| serde_json::from_str(raw.get()).unwrap())
 }
 
 fn language() -> Description {
@@ -793,7 +813,12 @@ fn an_entry_that_cannot_be_read_costs_only_itself() {
     assert_eq!(page.items[1], whole.items[1]);
     fixture.values.insert(key.into(), b"x broken".to_vec());
     let page = links(&fixture, request);
-    assert!(page.items[0].senses.is_empty());
+    assert!(
+        page.items[0]
+            .links
+            .iter()
+            .all(|link| link.kind == "written")
+    );
     assert_eq!(page.items[1], whole.items[1]);
 }
 
@@ -945,8 +970,8 @@ fn sein_with_a_participle_is_the_perfect_only_of_a_verb_with_sein() {
 #[test]
 fn words_told_apart_by_their_meaning_are_both_named() {
     let ids = [
-        "de:word/Gericht/noun/das/=court",
-        "de:word/Gericht/noun/das/=dish",
+        "de:word/Gericht/noun/das/~z7ewum",
+        "de:word/Gericht/noun/das/~n3db5z",
     ];
     assert_eq!(word("Das Gericht ist gut.", "Gericht"), ids);
     let request = json!({"of": "items", "items": ids, "seen": []});
@@ -954,7 +979,7 @@ fn words_told_apart_by_their_meaning_are_both_named() {
     assert!(page.items.iter().all(|item| {
         item.facts
             .iter()
-            .all(|fact| !format!("{fact:?}").contains('='))
+            .all(|fact| !format!("{fact:?}").contains('~'))
     }));
 }
 
@@ -1005,7 +1030,7 @@ fn worked_out_values_are_facts_with_their_reason_and_stored_ones_are_links() {
     assert!(
         gift.facts
             .iter()
-            .any(|fact| fact.values == ["gift (present)"])
+            .any(|fact| fact.values == ["gift (present) – English"])
     );
     let written = velo
         .links
@@ -1279,11 +1304,7 @@ fn der_before_a_number_in_a_relative_clause_is_a_pronoun() {
 #[test]
 fn a_bridge_leads_only_to_a_meaning_that_is_there() {
     let mut fixture = Fixture::load();
-    let entry = json!({"lemma": "See", "class": "noun", "gender": ["die"], "ipa": ["zeː"]});
-    let key = "entry/See/noun/die";
-    fixture
-        .values
-        .insert(key.into(), entry.to_string().into_bytes());
+    fixture.first().remove("item/de:word/See/noun/die");
     let request = json!({"of": "around", "item": "de:word/See/noun/der", "after": null});
     let page = links(&fixture, request);
     assert!(page.bridges.is_empty(), "{:?}", page.bridges);
@@ -1316,22 +1337,21 @@ fn damaged_data_is_an_error_of_its_own() {
 
 #[test]
 fn a_meaning_is_credited_to_who_wrote_it() {
-    let mut fixture = Fixture::load();
-    let mut credit = |source: &str| {
-        let entry = json!({"lemma": "Tisch", "class": "noun", "gender": ["der"],
-            "senses": [{"glosses": ["table"], "source": source}]});
-        let key = "entry/Tisch/noun/der";
-        fixture
-            .values
-            .insert(key.into(), entry.to_string().into_bytes());
-        let request = json!({"of": "items", "items": ["de:word/Tisch/noun/der"], "seen": []});
+    let fixture = Fixture::load();
+    let credit = |item: &str| {
+        let request = json!({"of": "items", "items": [item], "seen": []});
         links(&fixture, request).items[0].attribution.clone()
     };
-    assert!(credit("hand").starts_with("Meanings: mLearn."));
-    assert!(credit("en").starts_with("Meanings: English Wiktionary."));
-    assert!(credit("de").starts_with("Meanings: German Wiktionary."));
+    let hand = credit("de:expression/eine Entscheidung treffen");
+    assert!(hand.starts_with("Meanings: mLearn, CC-BY-SA-4.0. Word: Wiktionary"));
+    assert!(credit("de:word/Tisch/noun/der").starts_with("Meanings: English Wiktionary,"));
     let all = language().attribution;
-    for source in ["Wiktionary", "FrequencyWords", "UD German GSD"] {
+    for source in [
+        "Wiktionary",
+        "FrequencyWords",
+        "UD German GSD",
+        "mLearn tests",
+    ] {
         assert!(all.contains(source), "{source}");
     }
 }
@@ -1455,7 +1475,8 @@ fn twins_cost_no_more_in_a_long_clause() {
     let fixture = Fixture::load();
     let work = |count: usize| {
         let source: &dyn Source = &fixture;
-        let lexicon = crate::lexicon::Lexicon::new(source);
+        let packs = Packs::open(source);
+        let lexicon = crate::lexicon::Lexicon::new(source, &packs);
         let text = vec!["umgehen"; count].join(" ");
         let request = json!({"content": [{"ch": "text", "v": text}]});
         crate::read::read(&serde_json::from_value(request).unwrap(), &lexicon).unwrap();

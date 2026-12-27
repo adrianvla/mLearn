@@ -1,8 +1,10 @@
 """One row of the German Wiktionary extract to plain records: an entry, form-of rows or a variant."""
 import re
+from collections import defaultdict
 
 import tagcodes
 from labels import ODD_FORM, asks_from_label, regions_of, sense_tags
+from names import plain
 
 CLASSES = {"noun": "noun", "verb": "verb", "adj": "adjective", "adv": "adverb", "pron": "pronoun",
            "prep": "preposition", "postp": "preposition", "conj": "conjunction", "particle": "particle",
@@ -12,6 +14,9 @@ FORM_PAGES = ("Konjugierte Form", "Deklinierte Form", "Komparativ", "Superlativ"
               "Erweiterter Infinitiv")
 COMPOUND = re.compile(r"(?i)kompositum|zusammensetzung|zusammengesetzt|zusammenrückung|fugenelement")
 FADED = {"obsolete", "archaic", "dated", "outdated"}
+TRANSLATED = ("en", "fr", "ru")
+SHORT_FOR = re.compile(r"(?i)\b(?:kurz(?:form|wort)?|kose(?:form|wort)|verkürzt|umgangssprachlich)\b[^:;]*?\b(?:für|von)\b:? ?[„‚]?([\wäöüß]+)")
+SHORTENED = re.compile(r"(?i)\b(?:ge|ver)kürzt (?:aus|von) „?([\wäöüß]+)“?(?=[.,;]|$)")
 PERSON = re.compile(r"(\d)\. Person (Singular|Plural)")
 
 
@@ -65,6 +70,49 @@ def senses_from_translations(row: dict) -> list[dict]:
     if rest:
         senses.append({"glosses": list(dict.fromkeys(rest))[:6], "tags": [], "region": [], "source": "de"})
     return senses
+
+
+def agreement(said: str, definition: str) -> float:
+    """How well the definition a translation repeats fits a numbered one."""
+    ours, theirs = plain(said), plain(definition)
+    if not ours or not theirs:
+        return 0.0
+    if ours in theirs or theirs in ours:
+        return 1.0
+    a, b = ({word for word in text.split() if len(word) > 2} for text in (ours, theirs))
+    return len(a & b) / max(1, min(len(a), len(b)))
+
+
+def numbered(row: dict) -> list[dict]:
+    """The numbered meanings with what each means in other languages. A translation is `sure` of its number only if the
+    definition it repeats agrees: numbers move (Bürger 1 became 1a and 1b), and some translations were left behind."""
+    out, by_number = [], defaultdict(list)
+    for sense in row.get("senses", []):
+        labels = sense.get("tags", []) + sense.get("raw_tags", [])
+        one = {"text": (sense.get("glosses") or [""])[-1], "tags": sense_tags(labels), "region": regions_of(labels), "languages": set()}
+        if found := SHORT_FOR.search(" ".join([one["text"], *sense.get("raw_tags", [])])):
+            one["shortFor"] = found[1]
+        if number := sense.get("sense_index"):
+            by_number[number].append(one)
+        out.append(one)
+    defined = list(out)
+    for translation in row.get("translations", []):
+        code, word, number = (translation.get(key, "") for key in ("lang_code", "word", "sense_index"))
+        if not word:
+            continue
+        said = translation.get("sense", "")
+        if number not in by_number:
+            by_number[number].append({"text": "", "tags": [], "region": [], "languages": set()})
+            out.append(by_number[number][0])
+        one = max(by_number[number], key=lambda sense: agreement(said, sense["text"]))
+        one["languages"].add(code)
+        if code in TRANSLATED:
+            own = agreement(said, one["text"])
+            sure = own >= 0.3 and all(agreement(said, other["text"]) <= own + 0.3 for other in defined)
+            one.setdefault(code, []).append([word, sure, translation.get("tags", []) + translation.get("raw_tags", [])])
+    for one in out:
+        one["languages"] = len(one["languages"])
+    return out
 
 
 def german_asks(row: dict) -> list[dict]:
@@ -252,11 +300,14 @@ def parse(row: dict) -> list[tuple]:
                 out.append(("alt", word, target["word"], kind, regions_of(sense.get("tags", []))))
         return out
     cls = word_class(row)
+    extra = [("phrase", word, numbered(row))] if " " in word and "form-of" not in tags and row.get("translations") else []
+    if row.get("pos") == "name" or cls == "noun" and {"name", "proper-noun"} & tags:
+        extra.append(("proper", word))
     if cls is None:
-        return []
+        return extra
     if cls == "verb" and " " in word:
         glosses = [gloss for sense in senses_from_translations(row) for gloss in sense["glosses"]]
-        return [("expression", {"name": word, "glosses": list(dict.fromkeys(glosses))[:4]})] if glosses else []
+        return extra + ([("expression", {"name": word, "glosses": list(dict.fromkeys(glosses))[:4]})] if glosses else [])
     senses = row.get("senses", [])
     if "form-of" in tags or any(page in str(row.get("pos_title", "")) for page in FORM_PAGES):
         out = []
@@ -268,7 +319,8 @@ def parse(row: dict) -> list[tuple]:
         return out
     entry = {"lemma": word, "class": cls, "source": "de", "ipa": ipa_list(row),
              "senses": senses_from_translations(row), "asks": german_asks(row),
-             "label": row.get("raw_tags", []), "parts": [], "compound": False}
+             "label": row.get("raw_tags", []), "parts": [], "compound": False,
+             "meant": numbered(row), "title": row.get("pos_title", "")}
     labels = [label for sense in row.get("senses", []) for label in sense.get("tags", []) + sense.get("raw_tags", [])]
     entry["regionsBySense"] = [regions_of(s.get("tags", []) + s.get("raw_tags", [])) for s in row.get("senses", [])]
     entry["obsolete"] = every_sense(senses, {"obsolete", "archaic"})
@@ -290,4 +342,5 @@ def parse(row: dict) -> list[tuple]:
         entry["parts"] = links
         entry["compound"] = bool(COMPOUND.search(texts))
     entry["forms"], entry["odd"] = table_forms(row, cls, facts)
-    return [("entry", entry)]
+    extra += [("lead", word, found[1]) for text in row.get("etymology_texts", []) if (found := SHORTENED.search(text))]
+    return [("entry", entry), *extra]

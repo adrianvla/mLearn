@@ -1,15 +1,13 @@
 //! Questions about German links, through the shared `ask` of the SDK.
 use crate::{
     lexicon::{Lexicon, fold},
-    links,
+    links::{self, Met},
 };
 use mlearn_core::{
     history::LinkEnd,
     package::{AskPage, AskRequest, ItemLink},
 };
 use mlearn_language_sdk::links::{self as shared, Subject};
-
-const OWN_CARD: &str = "Your own card";
 
 /// Whether the answer stands in the cue as a word of its own: *der* stands in *der Tisch*, not in
 /// *Leder*.
@@ -24,11 +22,12 @@ pub fn visible(answer: &str, cue: &str) -> bool {
 }
 
 pub fn ask(request: &AskRequest, lexicon: &Lexicon<'_>) -> Result<AskPage, String> {
-    let abilities = links::abilities()?;
+    let texts = &lexicon.packs.texts;
+    let abilities = links::abilities(texts)?;
     let (shown, meant, main, attribution): (Vec<ItemLink>, Vec<ItemLink>, Vec<LinkEnd>, String) =
         match (&request.item, &request.own) {
             (Some(item), _) => {
-                let item = links::inspect(item, &[], lexicon)?;
+                let item = links::inspect(item, Met::default(), lexicon)?;
                 let main = abilities
                     .iter()
                     .filter_map(|ability| item.main.get(&ability.id).cloned())
@@ -48,7 +47,7 @@ pub fn ask(request: &AskRequest, lexicon: &Lexicon<'_>) -> Result<AskPage, Strin
                     own_links,
                     meant,
                     main.into_iter().map(|(_, link)| link).collect(),
-                    OWN_CARD.into(),
+                    texts.say("source.own-card"),
                 )
             }
             (None, None) => return Err("Nothing to ask about".into()),
@@ -63,6 +62,6 @@ pub fn ask(request: &AskRequest, lexicon: &Lexicon<'_>) -> Result<AskPage, Strin
         visible: &visible,
     };
     shared::ask(request, &subject, &|other| {
-        Ok(links::inspect(other, &[], lexicon)?.links)
+        Ok(links::inspect(other, Met::default(), lexicon)?.links)
     })
 }

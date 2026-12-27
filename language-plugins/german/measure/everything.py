@@ -50,7 +50,7 @@ def main(stage: str, proof: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     identity = [
         f"{path.name} {hashlib.sha256(path.read_bytes()).hexdigest()}"
-        for path in (OUTPUT / "german.wasm", OUTPUT / "lexicon.sqlite")
+        for path in (OUTPUT / "german.wasm", OUTPUT / "lexicon.sqlite", OUTPUT / "packs/de-fr.sqlite")
     ]
     (folder / "measured-with.txt").write_text("\n".join(identity) + "\n")
     planned = runs(stage, proof)

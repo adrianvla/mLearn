@@ -73,7 +73,8 @@ def main(path: Path) -> None:
         for name in flat
     ]
     items, errors = {}, []
-    for name, answer in zip(flat, host.call_shared(requests)):
+    # Without a pack the labels of the facts are in English, and nothing else here needs one.
+    for name, answer in zip(flat, host.call_shared(requests, host.packs())):
         if "ok" in answer:
             items[name] = answer["ok"]["items"][0]
         else:

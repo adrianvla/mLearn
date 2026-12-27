@@ -13,6 +13,7 @@ HOST = ROOT / ".mlearn/german-target/debug/examples/calls"
 RELEASE_HOST = ROOT / ".mlearn/german-target/release/examples/calls"
 MODULE = OUTPUT / "german.wasm"
 LEXICON = OUTPUT / "lexicon.sqlite"
+FRENCH, ENGLISH, RUSSIAN = (OUTPUT / f"packs/de-{language}.sqlite" for language in ("fr", "en", "ru"))
 MAX_PIECES = 16
 MAX_BYTES = 3200
 HOSTS = 4
@@ -33,10 +34,18 @@ class Found:
         return [(p[1], p[2], "/".join(p[3:])) for p in plain if p[0] == "word" and len(p) > 2]
 
 
-def call(requests: list[dict], metrics: Path | None = None) -> list[dict]:
-    """Sends the calls to one persistent guest, in order."""
+def packs(first: Path | None = None, second: Path | None = None, school: Path | None = None) -> dict[str, Path]:
+    """The dictionary packs for a call, under the names the package knows them by."""
+    files = {"meanings.sqlite": first, "meanings-2.sqlite": second, "school.sqlite": school}
+    return {name: path for name, path in files.items() if path}
+
+
+def call(requests: list[dict], metrics: Path | None = None, chosen: dict[str, Path] | None = None) -> list[dict]:
+    """Sends the calls to one persistent guest, in order. The French pack is chosen unless others are named."""
     host = RELEASE_HOST if RELEASE_HOST.exists() else HOST
-    command = ["nice", "-n", "10", str(host), str(MODULE), "persistent", f"lexicon.sqlite=table:{LEXICON}"]
+    files = {"lexicon.sqlite": LEXICON, **(packs(FRENCH) if chosen is None else chosen)}
+    tables = [f"{name}=table:{path}" for name, path in files.items()]
+    command = ["nice", "-n", "10", str(host), str(MODULE), "persistent", *tables]
     lines = "".join(json.dumps(request, ensure_ascii=False) + "\n" for request in requests)
     environment = {**os.environ, **({"MLEARN_PLUGIN_METRICS": "1"} if metrics else {})}
     done = subprocess.run(command, input=lines.encode(), capture_output=True, env=environment)
@@ -50,12 +59,13 @@ def call(requests: list[dict], metrics: Path | None = None) -> list[dict]:
     return answers
 
 
-def call_shared(requests: list[dict]) -> list[dict]:
+def call_shared(requests: list[dict], chosen: dict[str, Path] | None = None) -> list[dict]:
     """The same answers in the same order, from several hosts at once. Not for measuring speed."""
     size = max(1, -(-len(requests) // HOSTS))
     shares = [requests[at : at + size] for at in range(0, len(requests), size)]
     with ThreadPoolExecutor(HOSTS) as pool:
-        return [answer for answers in pool.map(call, shares) for answer in answers]
+        done = pool.map(lambda share: call(share, chosen=chosen), shares)
+        return [answer for answers in done for answer in answers]
 
 
 def request(texts: list[str]) -> dict:

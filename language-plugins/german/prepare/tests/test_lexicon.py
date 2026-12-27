@@ -16,10 +16,10 @@ TEXTS = [str]
 ENTRY = {
     "lemma": str, "class": str, "gender": TEXTS, "genderFrom": str, "plural": TEXTS, "pluralFrom": str, "ipa": TEXTS,
     "parts": [{"text": str, "id": str}],
-    "senses": [{"glosses": TEXTS, "tags": TEXTS, "region": TEXTS, "source": str}],
+    "hasMeaning": bool, "anchors": TEXTS,
     "prefix": str, "separable": bool, "base": str, "past": TEXTS, "participle": TEXTS, "present": TEXTS,
     "formsFrom": str, "auxiliary": TEXTS, "asks": [{"case": str, "preposition": str}], "region": TEXTS,
-    "variantOf": str, "variant": str, "resembles": {"word": str, "means": str},
+    "variantOf": str, "variant": str,
 }
 
 
