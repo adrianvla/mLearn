@@ -4,7 +4,7 @@ use crate::{
     analyses::{self, Class, Reading},
     choose, clauses,
     compounds::{self, Part},
-    expressions,
+    expressions, forms,
     lexicon::{Lexicon, Line, TOO_MUCH, fold, work},
     links, verbs,
     words::{self, Kind, Token},
@@ -45,6 +45,22 @@ pub struct Word {
     pub shouted: bool,
     /// Its first letter is a capital.
     upper: bool,
+    /// The noun of a phrase: what its article and preposition say.
+    pub phrase: Option<InPhrase>,
+    /// The article of a noun.
+    pub leads: bool,
+    pub allowed: forms::Allowed,
+}
+
+/// What the words before a noun say about it.
+#[derive(Clone, Copy, Debug)]
+pub struct InPhrase {
+    pub case: u8,
+    pub number: u8,
+    /// After a preposition.
+    pub governed: bool,
+    /// With an article, also with one inside a preposition: *im*.
+    pub article: bool,
 }
 
 impl Word {
@@ -63,6 +79,9 @@ impl Word {
             folded: String::new(),
             shouted: false,
             upper: false,
+            phrase: None,
+            leads: false,
+            allowed: forms::Allowed::default(),
         }
     }
 
@@ -185,6 +204,7 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec
     let mut extras = choose::choose(&mut words, &clauses, lexicon)?;
     extras.extend(verbs::rules(&mut words, &clauses, lexicon)?);
     choose::rare_twins(&mut words);
+    forms::narrow(&mut words, &clauses, &extras);
     extras.extend(expressions::find(&words, &clauses, lexicon)?);
     build(&words, extras)
 }
@@ -477,8 +497,10 @@ fn content(reading: &Reading) -> bool {
     ) || reading.class().starts_with("adv")
 }
 
-/// The items of a word: one for each word it can be, the likeliest first.
-fn items(readings: &[Reading]) -> Result<Vec<FoundItem>, String> {
+/// The items of a word: one for each word it can be, the likeliest first. `allowed`: what the sentence
+/// says about its form. It says nothing about a part that only stands before another: *Kaffee* in
+/// *Kaffeetasse*.
+fn items(readings: &[Reading], allowed: Option<forms::Allowed>) -> Result<Vec<FoundItem>, String> {
     let mut ids: Vec<(&str, Vec<&Reading>)> = Vec::new();
     for reading in readings {
         match ids.iter_mut().find(|(id, _)| *id == reading.line.id) {
@@ -489,9 +511,14 @@ fn items(readings: &[Reading]) -> Result<Vec<FoundItem>, String> {
     ids.into_iter()
         .map(|(id, same)| {
             let names = same[0].line.names()?;
-            let mut codes: Vec<&str> = same.iter().flat_map(|r| r.line.codes()).collect();
-            codes.dedup();
-            let hints = if content(same[0]) && !codes.is_empty() {
+            let told = |r: &&&Reading| content(r) || r.is(Class::Pronoun);
+            let mut codes: Vec<&str> = Vec::new();
+            if let Some(allowed) = allowed {
+                let said = same.iter().filter(told);
+                codes.extend(said.flat_map(|r| allowed.codes(r)));
+                codes.dedup();
+            }
+            let hints = if !codes.is_empty() {
                 vec![links::seen_hint(id, &codes.join(" "))]
             } else {
                 Vec::new()
@@ -520,7 +547,7 @@ fn build(words: &[Word], extras: Vec<Extra>) -> Result<Vec<Found>, String> {
             .collect::<Result<Vec<_>, _>>()?;
         if !word.readings.is_empty() {
             out.push(Found {
-                items: items(&word.readings)?,
+                items: items(&word.readings, Some(word.allowed))?,
                 places,
                 of: Vec::new(),
                 clean: word.clean.clone(),
@@ -530,10 +557,11 @@ fn build(words: &[Word], extras: Vec<Extra>) -> Result<Vec<Found>, String> {
             continue;
         }
         let mut of = Vec::with_capacity(word.parts.len());
-        for part in &word.parts {
+        for (n, part) in word.parts.iter().enumerate() {
+            let last = n + 1 == word.parts.len() && !word.token.cut;
             of.push(u32::try_from(out.len()).map_err(|error| error.to_string())?);
             out.push(Found {
-                items: items(&part.readings)?,
+                items: items(&part.readings, last.then_some(word.allowed))?,
                 places: vec![place((part.from, part.to))?],
                 of: Vec::new(),
                 clean: None,

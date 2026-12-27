@@ -499,3 +499,100 @@ fn a_full_call_with_the_most_meanings_stays_inside_the_budget() {
         assert_eq!(page.next.as_deref(), left.first().map(String::as_str));
     }
 }
+
+fn met(fixture: &Fixture, name: &str, hint: &str) -> Item {
+    let request = json!({"of": "items", "items": [name], "seen": [], "hints": [hint]});
+    links(fixture, request).items.remove(0)
+}
+
+#[test]
+fn several_forms_are_said_to_be_possible_and_one_to_be_there() {
+    let fixture = Fixture::load();
+    let one = met(&fixture, TISCH, "seen/Tisch/noun/der/as");
+    assert_eq!(
+        fact(&one, "In this sentence").unwrap(),
+        ["accusative singular"]
+    );
+    let two = met(&fixture, TISCH, "seen/Tisch/noun/der/ds as");
+    assert!(fact(&two, "In this sentence").is_none());
+    assert_eq!(
+        fact(&two, "Possible in this sentence").unwrap(),
+        ["dative singular", "accusative singular"]
+    );
+    let mir = met(&fixture, "de:word/ich/pronoun", "seen/ich/pronoun/1s-dat");
+    assert_eq!(fact(&mir, "In this sentence").unwrap(), ["dative"]);
+}
+
+const INS: &str = r#"{"lemma":"ins","class":"contraction","contracts":[[
+    {"id":"in/preposition","text":"in","codes":"-"},{"id":"der/article","text":"das","codes":"n-as"}]]}"#;
+const IN: &str = r#"{"meanings":[{"name":"dans","texts":[{"text":"dans"}],"source":"w"}]}"#;
+
+#[test]
+fn a_contraction_says_what_it_is_made_of_and_borrows_the_meaning_of_its_preposition() {
+    let mut fixture = with_words(Fixture::with(FRENCH), &[("entry/ins/contraction", INS)]);
+    let bare = item(&fixture, "de:word/ins/contraction");
+    assert_eq!(fact(&bare, "Made of").unwrap(), ["in + das"]);
+    assert_eq!(fact(&bare, "Sens").unwrap(), ["Absent des dictionnaires"]);
+    let mut add = |name: &str, value: &str| {
+        let key = ["item/de:word/", name].concat();
+        fixture.first().insert(key, value.as_bytes().into());
+    };
+    add("in/preposition", IN);
+    let ins = item(&fixture, "de:word/ins/contraction");
+    assert_eq!(ins.senses[0].definitions, ["dans"]);
+    assert_eq!(ins.senses[0].heading, "in");
+    assert!(ins.links.is_empty(), "it is known under the name of *in*");
+    assert!(fact(&ins, "Sens").is_none());
+    let mut add = |name: &str, value: &str| {
+        let key = ["item/de:word/", name].concat();
+        fixture.first().insert(key, value.as_bytes().into());
+    };
+    add(
+        "ins/contraction",
+        &IN.replace("\"text\":\"dans", "\"text\":\"dans le"),
+    );
+    let own = item(&fixture, "de:word/ins/contraction");
+    assert_eq!(own.senses[0].definitions, ["dans le"]);
+    assert_eq!(of_kind(&own, "written").len(), 1);
+}
+
+const FREUEN: &str = r#"{"meanings":[
+    {"name":"rejouir","texts":[{"text":"réjouir"}],"source":"w","labels":["transitive"]},
+    {"name":"se-rejouir","texts":[{"text":"se réjouir"}],"source":"w","labels":["reflexive"]}]}"#;
+
+#[test]
+fn an_expression_without_a_meaning_shows_the_one_its_verb_has_with_sich() {
+    let words = [("form/freuen", "freuen/verb\tfreuen\tinf pi1p pi3p\t100")];
+    let mut fixture = with_words(Fixture::with(FRENCH), &words);
+    let name = "de:expression/sich auf etwas freuen";
+    assert!(item(&fixture, name).senses.is_empty());
+    let key = "item/de:word/freuen/verb".to_owned();
+    fixture.first().insert(key, FREUEN.as_bytes().into());
+    let borrowed = item(&fixture, name);
+    let senses: Vec<_> = borrowed
+        .senses
+        .iter()
+        .map(|sense| (&*sense.heading, &*sense.definitions[0]))
+        .collect();
+    assert_eq!(senses, [("freuen", "se réjouir")]);
+    assert!(borrowed.links.is_empty());
+    // With a noun of its own the verb alone says nothing.
+    let trap = r#"[{"name":"sich ein Bein freuen","words":[{"text":"sich","gap":"reflexive"},
+        {"text":"ein","lemma":"ein","id":"ein/article"},{"text":"Bein","lemma":"Bein","id":"Bein/noun/das"},
+        {"text":"freuen","lemma":"freuen","id":"freuen/verb"}]}]"#;
+    let fixture = with_words(fixture, &[("expression/bein", trap)]);
+    let idiom = item(&fixture, "de:expression/sich ein Bein freuen");
+    assert!(idiom.senses.is_empty());
+    assert_eq!(fact(&idiom, "Sens").unwrap(), ["Absent des dictionnaires"]);
+}
+
+#[test]
+fn a_separable_verb_without_a_meaning_shows_its_two_parts() {
+    let entry = r#"{"lemma":"mitgehen","class":"verb","prefix":"mit","separable":true,"base":"gehen/verb"}"#;
+    let words = [("entry/mitgehen/verb/sep", entry)];
+    let fixture = with_words(Fixture::with(FRENCH), &words);
+    let verb = item(&fixture, "de:word/mitgehen/verb/sep");
+    assert!(verb.senses.is_empty());
+    assert_eq!(fact(&verb, "Made of").unwrap(), ["mit + gehen"]);
+    assert_eq!(fact(&verb, "Sens").unwrap(), ["Absent des dictionnaires"]);
+}

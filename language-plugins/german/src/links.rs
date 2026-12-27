@@ -3,7 +3,8 @@
 //! out is a fact with its reason. What a word means comes from the dictionary packs, and everything the
 //! learner reads from the table of texts.
 use crate::{
-    lexicon::{Entry, Lexicon, Meant, fold, work},
+    analyses::Class,
+    lexicon::{Entry, Lexicon, Meant, Pattern, Piece, fold, work},
     names::{self, MeaningName, Owner, Owners},
     packs::{File, Pack, PackItem, PackMeaning, PackText, Packs, State},
     texts::Texts,
@@ -333,6 +334,20 @@ fn describe_code(code: &str, texts: &Texts) -> Option<String> {
     }
     if code.starts_with("imp-") {
         return find("form.imp".into()).map(String::from);
+    }
+    // The case of a pronoun: `1s-dat`.
+    if let Some((_, case)) = code.split_once('-') {
+        let case = case
+            .get(..1)
+            .filter(|_| case.len() == 2)
+            .map_or(case, |letter| match letter {
+                "n" => "nom",
+                "g" => "gen",
+                "d" => "dat",
+                "a" => "acc",
+                _ => case,
+            });
+        return find(["case.", case].concat()).map(String::from);
     }
     let letters: Vec<char> = code.chars().collect();
     match letters.as_slice() {
@@ -708,6 +723,11 @@ fn word_facts(
     };
     let parts = entry.parts.iter().map(|part| part.text.clone());
     tell("fact.made-of", parts.collect(), "source.parts");
+    let ways = entry.contracts.iter().map(|way| {
+        let words: Vec<&str> = way.iter().map(|word| word.text.as_str()).collect();
+        words.join(" + ")
+    });
+    tell("fact.made-of", ways.collect(), "source.wiktionary");
     let variant = entry.variant_of.iter().map(|of| {
         let kind = entry.variant.as_ref();
         let kind = kind.map(|kind| format!(" ({})", texts.say(&["variant.", kind].concat())));
@@ -730,10 +750,16 @@ fn seen_forms(ids: [&str; 2], hints: &[String], texts: &Texts) -> Vec<String> {
         ids.iter()
             .find_map(|id| rest.strip_prefix(id)?.strip_prefix('/'))
     });
-    codes
+    let mut forms: Vec<String> = Vec::new();
+    for form in codes
         .flat_map(|codes| codes.split(' '))
         .filter_map(|code| describe_code(code, texts))
-        .collect()
+    {
+        if !forms.contains(&form) {
+            forms.push(form);
+        }
+    }
+    forms
 }
 
 fn finish(out: &mut Built) {
@@ -785,6 +811,55 @@ fn word_of_today(item: &Dot, lexicon: &Lexicon<'_>) -> Result<Option<String>, St
 
 const NO_WORD: &str = "This dictionary has no such word";
 
+/// The meanings of the word `id` that pass, under its own name and only to be read: what is known about
+/// them is kept with that word, so they are no links here.
+fn borrow<'a>(
+    id: &str,
+    pass: impl Fn(&PackMeaning) -> bool,
+    brief: bool,
+    lexicon: &Lexicon<'a>,
+    out: &mut Built,
+) -> Result<Told<'a>, String> {
+    let mut told = told(&[word_dot(id)?.as_str()], lexicon)?;
+    for (_, _, item) in &mut told.by {
+        item.meanings.retain(&pass);
+        item.false_friends.clear();
+    }
+    told.by.retain(|(_, _, item)| !item.meanings.is_empty());
+    let owners = Owners::new(Owner::word(id), Vec::new());
+    let meanings = Meanings {
+        owners: &owners,
+        form: (&form_dot(lemma_of(id))?, lemma_of(id)),
+        sound: None,
+        region: &[],
+        anchors: &[],
+        brief,
+    };
+    let mut lent = Built::default();
+    meanings.build(&told, lexicon, &mut lent)?;
+    for sense in &mut lent.senses {
+        sense.heading = lemma_of(id).into();
+    }
+    out.senses.append(&mut lent.senses);
+    Ok(told)
+}
+
+/// *ins* means what *in* means, where no pack has a meaning of its own for it.
+fn lend<'a>(
+    entry: &Entry,
+    told: Told<'a>,
+    brief: bool,
+    lexicon: &Lexicon<'a>,
+    out: &mut Built,
+) -> Result<Told<'a>, String> {
+    let mut words = entry.contracts.iter().flatten();
+    let preposition = words.find(|word| word.id.split('/').nth(1) == Some("preposition"));
+    match preposition {
+        Some(word) => borrow(&word.id, |_| true, brief, lexicon, out),
+        None => Ok(told),
+    }
+}
+
 fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Result<Item, String> {
     let texts = &lexicon.packs.texts;
     let id = word_of_today(item, lexicon)?.ok_or(NO_WORD)?;
@@ -822,6 +897,19 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
         brief,
     };
     meanings.build(&told, lexicon, &mut built)?;
+    let told = if built.senses.is_empty() {
+        lend(&entry, told, brief, lexicon, &mut built)?
+    } else {
+        told
+    };
+    if built.senses.is_empty()
+        && entry.separable == Some(true)
+        && let (Some(prefix), Some(base)) = (&entry.prefix, &entry.base)
+    {
+        let parts = vec![format!("{prefix} + {}", lemma_of(base))];
+        let source = texts.say("source.parts");
+        built.facts.push(fact("fact.made-of", parts, source, texts));
+    }
     let friends = told.friends().map(|(pack, one)| {
         let language = &pack.meaning_language_name;
         format!("{} ({}) – {language}", one.word, one.means)
@@ -835,10 +923,14 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
     let asked = word_id(item.as_str()).unwrap_or_default();
     let forms = seen_forms([&id, &asked], met.hints, texts);
     if !forms.is_empty() {
-        let source = texts.say("source.read");
+        let label = if forms.len() > 1 {
+            "fact.possible-in-sentence"
+        } else {
+            "fact.in-sentence"
+        };
         built
             .facts
-            .push(fact("fact.in-sentence", forms, source, texts));
+            .push(fact(label, forms, texts.say("source.read"), texts));
     }
     let attribution = attribution(&told, texts);
     say_about_packs(told, &mut built, lexicon.packs);
@@ -904,9 +996,35 @@ fn rule_item(item: &Dot, name: &str, met: Met<'_>, texts: &Texts) -> Result<Item
     })
 }
 
-/// Whether there is an expression with this name. It is kept under the basic form of one of its words, which the name
+/// The verb whose meanings with *sich* say what an expression means: *sich auf etwas freuen* has no word
+/// of its own beside *freuen*. *sich in die Hosen machen* has some, and then the verb alone says nothing.
+fn verb_with_sich(pattern: &Pattern, lexicon: &Lexicon<'_>) -> Result<Option<String>, String> {
+    let small = |piece: &Piece| {
+        let verb = matches!(piece, Piece::Word { class, .. } if *class == Class::Verb);
+        verb || piece.preposition() || matches!(piece, Piece::Reflexive | Piece::Open { .. })
+    };
+    let sich = |piece: &Piece| matches!(piece, Piece::Reflexive);
+    if !pattern.pieces.iter().any(sich) || !pattern.pieces.iter().all(small) {
+        return Ok(None);
+    }
+    let Some((_, _, lemma)) = pattern.verb() else {
+        return Ok(None);
+    };
+    let lines = lexicon.lines(lemma)?;
+    let verbs = lines.iter().filter(|line| line.kind == Class::Verb);
+    let ids = verbs.filter(|line| line.folded_lemma() == lemma);
+    let ids: BTreeSet<&str> = ids.map(|line| line.id.as_str()).collect();
+    let only = ids.first().filter(|_| ids.len() == 1);
+    Ok(only.map(|id| (*id).to_owned()))
+}
+
+/// The word that the expression with this name is kept under: the basic form of one of its words, which the name
 /// need not show: *es gibt* is under *geben*. A hint only saves the search.
-fn has_expression(name: &str, hints: &[String], lexicon: &Lexicon<'_>) -> Result<bool, String> {
+fn key_of_expression(
+    name: &str,
+    hints: &[String],
+    lexicon: &Lexicon<'_>,
+) -> Result<Option<String>, String> {
     let under = |key: &str| -> Result<bool, String> {
         Ok(lexicon.patterns(key)?.iter().any(|one| one.name == name))
     };
@@ -926,7 +1044,7 @@ fn has_expression(name: &str, hints: &[String], lexicon: &Lexicon<'_>) -> Result
     }
     for word in &words {
         if under(word)? {
-            return Ok(true);
+            return Ok(Some(word.clone()));
         }
     }
     let mut tried = words.clone();
@@ -937,12 +1055,12 @@ fn has_expression(name: &str, hints: &[String], lexicon: &Lexicon<'_>) -> Result
                 continue;
             }
             if under(lemma)? {
-                return Ok(true);
+                return Ok(Some(lemma.to_owned()));
             }
             tried.push(lemma.to_owned());
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 /// An item that is only a form with its meanings.
@@ -952,6 +1070,8 @@ struct Plain<'a> {
     title: &'a str,
     owners: Owners,
     facts: Vec<Fact>,
+    /// The verb whose meanings with *sich* are shown if no pack has one of its own.
+    verb: Option<String>,
 }
 
 impl Plain<'_> {
@@ -976,6 +1096,16 @@ impl Plain<'_> {
             brief: false,
         };
         meanings.build(&told, lexicon, &mut built)?;
+        let told = match &self.verb {
+            Some(verb) if built.senses.is_empty() => {
+                let with_sich = |meaning: &PackMeaning| {
+                    let has = |label: &str| meaning.labels.iter().any(|own| own == label);
+                    has("reflexive") && !has("transitive")
+                };
+                borrow(verb, with_sich, false, lexicon, &mut built)?
+            }
+            _ => told,
+        };
         let attribution = attribution(&told, texts);
         say_about_packs(told, &mut built, lexicon.packs);
         finish(&mut built);
@@ -1004,15 +1134,22 @@ fn expression_item(
 ) -> Result<Item, String> {
     let mut name = asked.to_owned();
     let mut divided = false;
-    if !has_expression(&name, met.hints, lexicon)? {
+    let mut key = key_of_expression(&name, met.hints, lexicon)?;
+    if key.is_none() {
         let today = lexicon.names_of(item.as_str())?;
         divided = today.len() > 1;
         let today = today.first().and_then(|name| parts_of(name, "expression"));
         name = today.map(|parts| parts.join("/")).unwrap_or_default();
-        if name.is_empty() || !has_expression(&name, &[], lexicon)? {
-            return Err("This dictionary has no such expression".into());
+        if !name.is_empty() {
+            key = key_of_expression(&name, &[], lexicon)?;
         }
     }
+    let key = key.ok_or("This dictionary has no such expression")?;
+    let patterns = lexicon.patterns(&key)?;
+    let pattern = patterns.iter().find(|one| one.name == name);
+    let verb = pattern
+        .map(|one| verb_with_sich(one, lexicon))
+        .transpose()?;
     let older = (name != asked).then(|| (Owner::expression(asked), divided));
     let plain = Plain {
         kind: "expression",
@@ -1020,6 +1157,7 @@ fn expression_item(
         title: &name,
         owners: Owners::new(Owner::expression(&name), older.into_iter().collect()),
         facts: Vec::new(),
+        verb: verb.flatten(),
     };
     let told = told(&[expression_dot(&name)?.as_str()], lexicon)?;
     plain.item(item, told, met, lexicon)
@@ -1059,6 +1197,7 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, S
         title: &title,
         owners: Owners::new(Owner::added(id, &unescape(word)), older.collect()),
         facts: facts.collect(),
+        verb: None,
     };
     plain.item(item, told, met, lexicon)
 }

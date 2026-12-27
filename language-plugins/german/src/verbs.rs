@@ -11,7 +11,7 @@ use crate::{
 };
 use std::rc::Rc;
 
-const MODALS: [&str; 7] = [
+pub const MODALS: [&str; 7] = [
     "wollen", "können", "müssen", "sollen", "dürfen", "mögen", "möchten",
 ];
 /// After these an adjective or adverb stands on its own: *sehr gut*.

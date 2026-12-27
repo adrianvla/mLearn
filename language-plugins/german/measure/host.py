@@ -8,7 +8,7 @@ import subprocess
 import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[3]
-OUTPUT = ROOT / ".mlearn/german-output"
+OUTPUT = Path(os.environ.get("MLEARN_GERMAN_OUTPUT", ROOT / ".mlearn/german-output"))
 HOST = ROOT / ".mlearn/german-target/debug/examples/calls"
 RELEASE_HOST = ROOT / ".mlearn/german-target/release/examples/calls"
 MODULE = OUTPUT / "german.wasm"

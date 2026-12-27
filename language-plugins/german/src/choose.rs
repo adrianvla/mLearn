@@ -9,13 +9,13 @@ use crate::{
     clauses::{COORDINATORS, Clause, can_command, finite_verb, subordinator, text_of},
     lexicon::Lexicon,
     links,
-    read::{Extra, Word, places_of},
+    read::{Extra, InPhrase, Word, places_of},
 };
 
 /// A reading this many times rarer than the most usual one is no real doubt.
 const RARE: u32 = 100;
 /// Verbs whose adjective says what something is.
-const COPULAS: [&str; 4] = ["sein", "werden", "bleiben", "scheinen"];
+pub const COPULAS: [&str; 4] = ["sein", "werden", "bleiben", "scheinen"];
 
 /// Prepositions, folded, with the cases they take, and contractions with the article in them.
 const PREPOSITIONS: [(&str, u8); 31] = [
@@ -67,7 +67,8 @@ const CONTRACTIONS: [(&str, u8, u8); 13] = [
     ("übers", ACC, analyses::NEUT),
 ];
 
-fn preposition(word: &Word) -> Option<u8> {
+/// The cases that a preposition takes.
+pub fn preposition(word: &Word) -> Option<u8> {
     let text = text_of(word);
     let found = PREPOSITIONS.iter().find(|(p, _)| *p == text);
     found.map(|&(_, case)| case)
@@ -743,6 +744,15 @@ fn noun_phrase(
             });
         }
     }
+    if let Some(article) = article {
+        words[article].leads = true;
+    }
+    words[noun].phrase = Some(InPhrase {
+        case,
+        number,
+        governed: allowed != analyses::ANY_CASE,
+        article: article.is_some() || shrunk.is_some(),
+    });
     phrases.push(Phrase {
         article,
         noun,

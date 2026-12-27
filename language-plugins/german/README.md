@@ -53,6 +53,19 @@ of its own. When a form needs a word and a rule, such as *den Tisch*, both are n
   of its pack there.
 - Labels are in the language of the first usable pack, and in English without one.
 
+## What is shown for a word in its sentence
+
+- **The meanings keep the order of the pack.** The sentence decides which word it is (*der See*, *die See*), but not which
+  of its meanings. An order made from *sich*, the prepositions and the number was tried and taken out: it won 2 of 150
+  sentences. `measure/meaning.py` counts this again for another pack.
+- **The form** is what the sentence allows (`src/forms.rs`): article, preposition, subject and the rules found leave out the rest.
+  One form is *In this sentence*, several are *Possible in this sentence*. If none fits, nothing is said.
+- **A contraction** says what it is made of (*in + das*). Without a meaning of its own it shows those of its preposition.
+- **An expression with *sich*** and nothing else but a verb and a preposition, such as *sich auf etwas freuen*, shows the
+  meanings that its verb has with *sich*, if the pack has none for the expression. Any other says that the meaning is missing.
+- **A separable verb** without a meaning says what it is made of (*mit + gehen*).
+- What is borrowed has the word it comes from as its heading, and no link: it is known under the name of that word.
+
 ## Names
 
 **A word** is `de:word/<lemma>/<class>[/<mark>]`. The mark is what tells two words of one spelling apart: the gender
@@ -153,6 +166,7 @@ word, a source or the name of a pack and must stay in the text.
 | `fact.made-of` | Made of |
 | `fact.meaning` | Meaning |
 | `fact.pack` | Dictionary |
+| `fact.possible-in-sentence` | Possible in this sentence |
 | `fact.used-in` | Used in |
 | `fact.variant-of` | Variant of |
 | `form.imp` | imperative |

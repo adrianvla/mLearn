@@ -6,6 +6,7 @@ mod choose;
 mod clauses;
 mod compounds;
 mod expressions;
+mod forms;
 mod lexicon;
 mod links;
 // Only the guest uses it; the tests run it natively.

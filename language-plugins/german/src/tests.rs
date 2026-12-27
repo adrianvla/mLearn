@@ -1540,3 +1540,69 @@ fn nonsense_stays_inside_the_lookup_budget() {
         Err(error) => assert_eq!(error, "Too much text at once"),
     }
 }
+
+/// Adds lines and entries of the real dictionary that the small one of the tests lacks.
+fn with_words(mut fixture: Fixture, words: &[(&str, &str)]) -> Fixture {
+    for (key, value) in words {
+        fixture
+            .values
+            .insert((*key).into(), value.as_bytes().into());
+    }
+    fixture
+}
+
+const MORE_WORDS: [(&str, &str); 14] = [
+    (
+        "form/freue",
+        "freuen/verb\tfreue\tpi1s pk1s pk3s imp-s\t100",
+    ),
+    ("form/mach", "machen/verb\tmach\timp-s pi1s\t3000"),
+    ("form/aus", "aus/preposition\taus\t-\t3000"),
+    ("joins/machen", "aus\tausmachen/verb/sep"),
+    ("form/friseur", "Friseur/noun/der\tFriseur\tns ds as\t90"),
+    (
+        "form/schneidet",
+        "schneiden/verb\tschneidet\tpi3s pi2p imp-p\t90",
+    ),
+    ("form/mir", "ich/pronoun\tmir\t1s-dat\t900"),
+    ("form/haare", "Haar/noun/das\tHaare\tnp gp ap\t90"),
+    ("form/lerne", "lernen/verb\tlerne\tpi1s pk1s pk3s imp-s\t90"),
+    ("form/deutsch", "Deutsch/noun/das\tDeutsch\tns\t90"),
+    ("form/kocht", "kochen/verb\tkocht\tpi3s pi2p imp-p\t90"),
+    ("form/am", "am/contraction\tam\t-\t900"),
+    ("form/liebsten", "lieb/adjective\tliebsten\tsup- sup-en\t90"),
+    ("form/fisch", "Fisch/noun/der\tFisch\tns ds as\t90"),
+];
+
+#[test]
+fn only_the_forms_that_the_sentence_allows_are_noted() {
+    let fixture = with_words(Fixture::load(), &MORE_WORDS);
+    for (text, piece, forms) in [
+        ("Der Friseur schneidet mir die Haare.", "Friseur", "ns"),
+        ("Der Friseur schneidet mir die Haare.", "schneidet", "pi3s"),
+        ("Der Friseur schneidet mir die Haare.", "mir", "1s-dat"),
+        ("Der Friseur schneidet mir die Haare.", "Haare", "ap"),
+        ("Ich freue mich.", "freue", "pi1s"),
+        ("Ich freue mich.", "mich", "1s-acc"),
+        ("Ich sehe den Tisch.", "Tisch", "as"),
+        // What nothing decides stays open.
+        ("Der Friseur kocht am liebsten Fisch.", "Fisch", "ds as"),
+        // The dictionary has only a nominative, and that cannot stand here.
+        ("Ich lerne Deutsch.", "Deutsch", ""),
+        ("Er sieht mit Deutsch.", "Deutsch", ""),
+    ] {
+        let found = read_with(&fixture, text);
+        let word = at(&found, &[place(text, piece, 0)])[0];
+        let hint = word.items[0].hints.iter().find(|h| h.starts_with("seen/"));
+        let noted = hint.and_then(|hint| hint.rsplit('/').next());
+        assert_eq!(noted.unwrap_or_default(), forms, "{piece} in {text}");
+    }
+    let text = "Mach den Tisch aus.";
+    let found = read_with(&fixture, text);
+    let hints = found
+        .iter()
+        .flat_map(|one| &one.items)
+        .flat_map(|i| &i.hints);
+    let mut verb = hints.filter(|hint| hint.starts_with("seen/ausmachen/"));
+    assert_eq!(verb.next().unwrap(), "seen/ausmachen/verb/sep/imp-s");
+}
