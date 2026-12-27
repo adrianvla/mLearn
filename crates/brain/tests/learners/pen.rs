@@ -37,6 +37,7 @@ impl Pen {
         Origin::Import(Import {
             key: format!("card-{}", self.imported),
             t: now,
+            read: None,
         })
     }
 

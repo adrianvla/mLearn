@@ -235,8 +235,9 @@ impl Mind {
             has_new: false,
         };
         drop(map);
-        // While it is built there can be two brains, so the history is given back as it is taken:
-        // changes first and then in order, so that nothing has to be worked out twice.
+        // While it is built there can be two brains, so what the events hold is given back as they
+        // are taken: changes first and then in order, so that nothing has to be worked out twice.
+        // The list itself stays as long as it is, because a shorter one would be another copy.
         records.sort_by_cached_key(|record| {
             let is_change = matches!(record.event, Event::Edit(_));
             Reverse((!is_change, order(record)))
@@ -244,7 +245,6 @@ impl Mind {
         while !records.is_empty() {
             let mut next = records.split_off(records.len().saturating_sub(HANDFUL));
             next.reverse();
-            records.shrink_to_fit();
             mind.take(next);
         }
         mind.has_new = false;
