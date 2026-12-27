@@ -1,16 +1,17 @@
 import type { WritingFont } from '@mlearn/ui/writing';
 
 /** What the desktop host knows about a writing. `by_language`: its web view picks the right font by the language alone. */
-export type SystemFont = { readonly state: 'by_language' } | { readonly state: 'font'; readonly family: string } | { readonly state: 'missing' };
+export type SystemFont = { readonly state: 'by_language' } | { readonly state: 'font'; readonly family: string; readonly serif: string | null } | { readonly state: 'missing' };
 
 /** The generic family at the end of a font list takes any font of the system, so the right one goes before it. A text that
  * asks for nothing but a generic family, such as serif, keeps that one for its own letters. */
 export function desktopWritingFont(font: SystemFont): WritingFont {
   if (font.state === 'missing') return { state: 'missing' };
   if (font.state === 'by_language') return { state: 'drawn' };
-  const family = JSON.stringify(font.family);
+  const { family: plain, serif } = font;
   return { state: 'drawn', family: base => {
     const generic = base.lastIndexOf(',');
+    const family = JSON.stringify(base.slice(generic + 1).trim() === 'serif' ? serif ?? plain : plain);
     return generic < 0 ? `${base}, ${family}` : `${base.slice(0, generic)}, ${family}${base.slice(generic)}`;
   } };
 }

@@ -27,10 +27,14 @@ test('a text says which of its stretches are in a writing, in bytes', () => {
 });
 
 test('a font of the system goes before the generic family that would take any font, and never before one that was chosen', () => {
-  const font = desktopWritingFont({ state: 'font', family: 'Example "Sans"' });
+  const font = desktopWritingFont({ state: 'font', family: 'Example "Sans"', serif: null });
   assert.ok(font.state === 'drawn' && font.family);
   assert.equal(font.family('"Helvetica Neue", Arial, sans-serif'), '"Helvetica Neue", Arial, "Example \\"Sans\\"", sans-serif');
   assert.equal(font.family('serif'), 'serif, "Example \\"Sans\\""');
+  const both = desktopWritingFont({ state: 'font', family: 'Example Sans', serif: 'Example Serif' });
+  assert.ok(both.state === 'drawn' && both.family);
+  assert.deepEqual(['serif', 'sans-serif', 'Georgia, serif'].map(both.family),
+    ['serif, "Example Serif"', 'sans-serif, "Example Sans"', 'Georgia, "Example Serif", serif']);
   assert.deepEqual(desktopWritingFont({ state: 'by_language' }), { state: 'drawn' });
   assert.deepEqual(desktopWritingFont({ state: 'missing' }), { state: 'missing' });
 });

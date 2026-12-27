@@ -12,7 +12,7 @@ pub enum SystemFont {
     #[cfg_attr(target_os = "linux", allow(dead_code))]
     ByLanguage,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    Font { family: String },
+    Font { family: String, serif: Option<String> },
     Missing,
 }
 
@@ -30,7 +30,7 @@ pub struct Writing {
 /// What fontconfig prints of its best match in `FORMAT`: the first family, the languages, and the
 /// letters as ranges of hexadecimal numbers.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn matching(printed: &str, language: &str, region: Option<&str>, letters: &str) -> SystemFont {
+fn matching(printed: &str, language: &str, region: Option<&str>, letters: &str) -> Option<String> {
     let mut lines = printed.lines();
     let mut line = || lines.next().unwrap_or_default();
     let (family, languages, has) = (line(), line(), line());
@@ -49,11 +49,9 @@ fn matching(printed: &str, language: &str, region: Option<&str>, letters: &str) 
         .collect();
     let has = |letter: char| ranges.iter().any(|range| range.contains(&u32::from(letter)));
     if !family.is_empty() && languages.split('|').any(is_for) && letters.chars().all(has) {
-        SystemFont::Font {
-            family: family.to_owned(),
-        }
+        Some(family.to_owned())
     } else {
-        SystemFont::Missing
+        None
     }
 }
 
@@ -63,18 +61,23 @@ fn find(writing: &Writing, letters: &str) -> Result<SystemFont, String> {
     let (language, region) = (&writing.language, writing.region.as_deref());
     // A language in several writings is known by its region, any other by its own name.
     let regional = region.map(|region| format!("{language}-{region}"));
-    for name in regional.iter().chain([language]) {
-        let output = std::process::Command::new("fc-match")
-            .args(["-f", FORMAT, &format!("sans-serif:lang={}", name.to_lowercase())])
-            .output()
-            .map_err(|error| format!("The fonts of this system cannot be read: {error}"))?;
-        let printed = String::from_utf8_lossy(&output.stdout);
-        let font = matching(&printed, language, region, letters);
-        if font != SystemFont::Missing {
-            return Ok(font);
+    let best = |generic: &str| -> Result<Option<String>, String> {
+        for name in regional.iter().chain([language]) {
+            let output = std::process::Command::new("fc-match")
+                .args(["-f", FORMAT, &format!("{generic}:lang={}", name.to_lowercase())])
+                .output()
+                .map_err(|error| format!("The fonts of this system cannot be read: {error}"))?;
+            let printed = String::from_utf8_lossy(&output.stdout);
+            if let Some(family) = matching(&printed, language, region, letters) {
+                return Ok(Some(family));
+            }
         }
-    }
-    Ok(SystemFont::Missing)
+        Ok(None)
+    };
+    Ok(match best("sans-serif")? {
+        Some(family) => SystemFont::Font { family, serif: best("serif")? },
+        None => SystemFont::Missing,
+    })
 }
 
 /// Looks through the fonts the system lists for the language, which are those its web view takes.
@@ -197,17 +200,15 @@ mod tests {
 
     #[test]
     fn a_match_counts_only_if_the_font_is_for_the_language_and_has_its_letters() {
-        let font = |family: &str| SystemFont::Font {
-            family: family.into(),
-        };
+        let font = |family: &str| Some(family.to_owned());
         let one = "Example Sans\nen|de|ja\n20-7e 3042 76f4-76f6";
         assert_eq!(matching(one, "ja", Some("JP"), "aあ直"), font("Example Sans"));
-        assert_eq!(matching(one, "ja", Some("JP"), "あ骨"), SystemFont::Missing);
-        assert_eq!(matching(one, "zh", Some("CN"), "直"), SystemFont::Missing);
+        assert_eq!(matching(one, "ja", Some("JP"), "あ骨"), None);
+        assert_eq!(matching(one, "zh", Some("CN"), "直"), None);
         let several = "Example Song\nzh-cn|zh-sg\n76f4";
         assert_eq!(matching(several, "zh", Some("CN"), "直"), font("Example Song"));
-        assert_eq!(matching(several, "zh", Some("TW"), "直"), SystemFont::Missing);
-        assert_eq!(matching("", "ja", None, ""), SystemFont::Missing);
+        assert_eq!(matching(several, "zh", Some("TW"), "直"), None);
+        assert_eq!(matching("", "ja", None, ""), None);
     }
 
     fn writing(tag: &str, script: Option<&str>, region: Option<&str>) -> Writing {
