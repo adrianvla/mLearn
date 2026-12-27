@@ -212,6 +212,27 @@ for (const [first, saved] of [[1, 2], [2, 1]]) {
   });
 }
 
+for (const [from, to] of [builtInThemes, [...builtInThemes].reverse()]) {
+  test(`Home is there after the theme was changed from ${from.name} to ${to.name} in Settings @home @plan @settings`, async ({ page, nativeCore }) => {
+    const client = createRuntimeBrowserClient(nativeCore);
+    await client.saveTheme(from, (await client.snapshot()).revision);
+    await page.goto('/');
+    const home = page.getByRole('heading', { name: 'Home', exact: true }), plan = page.getByRole('heading', { name: 'Plan', exact: true });
+    // A second view of the same navigator stays mounted behind Home.
+    await page.getByRole('button', { name: 'Plan', exact: true }).click();
+    await expect(plan).toBeVisible();
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(home).toBeVisible();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('combobox', { name: `Select theme: ${from.name}`, exact: true }).click();
+    await page.getByRole('option', { name: to.name, exact: true }).click();
+    await expect(page.getByRole('combobox', { name: `Select theme: ${to.name}`, exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Home', exact: true }).click();
+    await expect(home).toBeVisible();
+    await expect(plan).toBeHidden();
+  });
+}
+
 plain('without a runtime the app paints the system appearance, not always the light theme @home', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
