@@ -8,7 +8,7 @@
     },
     "windows": {
       "plain": [["ja", "Yu Gothic"], ["zh-Hans", "Microsoft YaHei"], ["zh-Hant", "Microsoft JhengHei"], ["ko", "Malgun Gothic"], ["ja", "MS PGothic"]],
-      "serif": [["zh-Hans", "SimSun"]]
+      "serif": [["zh-Hans", "SimSun"], ["zh-Hant", "PMingLiU"]]
     },
     "noto": {
       "plain": [["ja", "Noto Sans CJK JP"], ["zh-Hans", "Noto Sans CJK SC"], ["zh-Hant", "Noto Sans CJK TC"], ["ko", "Noto Sans CJK KR"]],

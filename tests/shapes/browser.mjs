@@ -7,6 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { chromium } from '@playwright/test';
 
 const [source, picture] = process.argv.slice(2);
 const browsers = [process.env.SHAPES_BROWSER, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', '/usr/bin/google-chrome'];
@@ -32,4 +33,28 @@ try {
     '--force-device-scale-factor=3', '--virtual-time-budget=20000', `--user-data-dir=${path.join(folder, 'profile')}`,
     `--screenshot=${path.resolve(picture)}`, url], { stdio: 'inherit', timeout: 120_000 });
   if (!existsSync(picture)) throw new Error('The browser took no picture');
+  if (!source.startsWith('references:')) await sayFonts();
 } finally { await rm(folder, { recursive: true, force: true, maxRetries: 5 }); }
+
+/** Prints which fonts the browser itself says it took, so that a wrong row can be traced. A canvas does not say it. */
+async function sayFonts() {
+  const instance = await chromium.launch({ executablePath: browser });
+  try {
+    const page = await instance.newPage();
+    await page.goto(source);
+    await page.getByTestId('letter-shapes-ready').waitFor();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[lang]:not(html, canvas)' });
+    const said = new Set();
+    for (const nodeId of nodeIds) {
+      const { attributes } = await cdp.send('DOM.getAttributes', { nodeId });
+      const { computedStyle } = await cdp.send('CSS.getComputedStyleForNode', { nodeId });
+      const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+      said.add(`  ${attributes[attributes.indexOf('lang') + 1]} · ${computedStyle.find(({ name }) => name === 'font-family').value}: ${fonts.map(({ familyName }) => familyName).join(', ')}`);
+    }
+    console.log(['Fonts the browser took', ...said].join('\n'));
+  } finally { await instance.close(); }
+}
