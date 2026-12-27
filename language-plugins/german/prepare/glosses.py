@@ -38,7 +38,7 @@ GRAMMAR = re.compile(r"^(?i:(transitif|intransitif|réfléchi|pronominal|imperso
 # Contraction de von dem: du. Contraction de in dem (« dans le »), sens spatial.
 CONTRACTION = re.compile(r"(?i)contraction de [^:(]+(?:\(«\s*([^»]+?)\s*»\)|:\s*(.+))")
 ONLY = re.compile(r"(?i)[\s,(]*\bau (pluriel|singulier) uniquement\b[\s:,)]*")
-NO_TRANSLATION = re.compile(r"(?i)^(?:(?:sans|autres?) traductions?\b|exemples? d['’]utilisation|ne se traduit|intraduisible|не переводится)")
+NO_TRANSLATION = re.compile(r"(?i)^(?:(?:sans|autres?) traductions?\b|autres? sens$|sens général d|définition manquante|exemples? d['’]utilisation|ne se traduit|intraduisible|не переводится)")
 SYNONYM = re.compile(r"(?i)^synonyme d(?:e |['’])([^\s,;(]+?)\.?$")
 TWICE = re.compile(r"\b(que|de|le|la|les|un|une|à|et) \1\b")
 # A sentence about the word instead of a word.

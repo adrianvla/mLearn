@@ -133,7 +133,9 @@ class Packs(unittest.TestCase):
         def words(text, lemma="Wort", tags=()):
             found = glosses.gloss(text, "fr", list(tags), lemma)
             return found and (found.words if not found.explains else None)
-        for text, lemma in (("Sans traduction en français.", "an"), ("in Ordnung: Correcte, acceptable.", "Ordnung"), ("Note d’usage", "baff"),
+        self.assertEqual(glosses.gloss("sens", "fr", []).words, ["sens"])
+        for text, lemma in (("Sans traduction en français.", "an"), ("Autres sens.", "um"), ("Définition manquante ou à compléter.", "Anbetracht"),
+                            ("in Ordnung: Correcte, acceptable.", "Ordnung"), ("Note d’usage", "baff"),
                             ("Indique un mouvement d’éloignement.", "hin"), ("Qui pèse trois livres.", "dreipfündig"), ("Le fait d’être élu.", "Wahl"), ("Introduit, pour certains verbes, la cause.", "an"), ("Nom de famille.", "Herz")):
             self.assertIsNone(words(text, lemma), text)
         self.assertEqual(words("Propre. → voir sauber", "rein"), ["Propre"])
