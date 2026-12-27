@@ -293,7 +293,7 @@ export function createRuntimeClient(transport: Transport) {
       return {ready,isCurrent:()=>epoch===sourceEpoch,cancel:()=>epoch===sourceEpoch?cancelSourceOpen():Promise.resolve()};
     },
     async recentSources(signal?:AbortSignal){ const r=await watch({type:'recent_sources'},false,signal); if(r.type!=='sources')throw new RuntimeError('protocol','Missing sources'); return r.sources; },
-    async availablePackages(){const r=await watch({type:'available_packages'});if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
+    async availablePackages(signal?:AbortSignal){const r=await watch({type:'available_packages'},false,signal);if(r.type!=='packages')throw new RuntimeError('protocol','Missing catalog');return r.plugins;},
     async openSource(path:string,packageId:string){const r=await watch({type:'open_source',path,packageId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async resumeSource(sourceId:string){const r=await watch({type:'resume_source',sourceId});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},
     async attachSubtitles(sourceId:string,path:string){const r=await watch({type:'attach_subtitles',sourceId,path});if(r.type!=='source')throw new RuntimeError('protocol','Missing source');return r.window;},

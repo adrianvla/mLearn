@@ -68,9 +68,23 @@ event. The command names the meeting both times, so it is saved once.
 ### Reviews from Anki
 
 Each past review is one answer, judged by another program. What the front of the card showed
-decides the link: text tests reading, a sound alone tests hearing, both together prove
-neither one alone, and a front that already held the answer proves nothing. If nobody knows
-what the front showed, the review is kept and claims no single link.
+decides the link: text tests reading, a sound alone tests hearing, the meaning alone tests finding
+the word, both together prove neither one alone, and a front that already held the answer proves
+nothing. Whatever else the front gave away is recorded as help: the sound beside the word wholly,
+a sentence around it in part. What a template writes on every card is no part of the note. If
+nobody knows what the front showed, the review is kept and claims no single link.
+
+A note that is certainly about a word of a package counts for the links of that word, and one that
+is not counts for its own card. If the word is certain and its meaning is not, the answer names the
+links of all its meanings together, so it proves none of them alone.
+
+**A review can be read anew**, because the learner sets a note type up in another way or a package
+arrives or changes. The answer keeps its name, its date, its rating and its card, and gets a new
+text. `read` in its origin says which reading it is: a number that grows, and a name for the setup and
+the package. The later reading counts on every device; if two devices read anew at the same time,
+the name decides, for all answers of a note alike. A review that a reading leaves out stays with its
+rating and counts as not judged. What Anki gave is kept as it was, so nothing has to be imported
+a second time.
 
 ### Identity
 
@@ -78,11 +92,11 @@ An ID is 128 bits made from the event's origin. The same origin always gives the
 ID, so these are each stored once:
 
 - a command that is tried again,
-- a review imported twice, or on two devices,
+- a review imported twice, from a file and from a running Anki, or on two devices,
 - a definition that two devices wrote.
 
 If two devices hold different texts under one ID, the text with the smaller hash counts
-on both.
+on both. Only a review from another program has an order before that: its later reading.
 
 ## How events are read
 
@@ -143,7 +157,7 @@ Its definition holds only the name of the item, so that erasing the item leaves 
 | `about` | no | Finds the events about a link, a dot, another event or a session |
 | `state` | no | The newest word and the newest clear answer for each link |
 | `last` | no | The latest moment anything counts for a link, needed to save the next event |
-| `answered`, `result` | no | Each answer given in mLearn and what it showed for each link, for Review and Progress |
+| `answered`, `result` | no | Each answer and what it showed for each link, for Review and Progress. Answers copied from another program are among them |
 | `copied` | no | Finds the answers another program brought for a saved item |
 | `alias` | from packages | Which names mean the same link |
 | `here` | one row | This installation's name, its next number, and which rules made the views |

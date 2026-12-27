@@ -90,6 +90,8 @@ export function SettingsScreen() {
   const [editing, setEditing] = useState(false);
   const [themeJson, setThemeJson] = useState(JSON.stringify(initialTheme, null, 2));
   const [search, setSearch] = useState('');
+  // Counts the files taken in, so that the notes from Anki that are here are read again.
+  const [taken, setTaken] = useState(0);
   const [previewTheme, setPreviewTheme] = useState(initialTheme);
   const packageInstall = usePackageInstall(host.available ? host.client : null,
     section === 'plugins' && snapshot?.codePolicy === 'desktop-downloaded', refresh);
@@ -280,7 +282,8 @@ export function SettingsScreen() {
           ? <Backup client={host.client} host={host.exchange} reload={host.reload} /> : null}
         <Section title="Import">
           {!host.available ? unavailable : host.exchange
-            ? <ExchangeImport client={host.client} host={host.exchange} packages={packageOptions(snapshot?.installedPlugins ?? [])} />
+            ? <ExchangeImport client={host.client} host={host.exchange} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null}
+              onImported={() => setTaken(value => value + 1)} />
             : <Text muted>Importing files isn’t available on this device.</Text>}
         </Section>
         <Section title="Export">
@@ -289,7 +292,7 @@ export function SettingsScreen() {
             : <Text muted>Exporting files isn’t available on this device.</Text>}
         </Section>
         <Section title="Anki">
-          {!host.available ? unavailable : <AnkiConnection client={host.client} packages={packageOptions(snapshot?.installedPlugins ?? [])} />}
+          {!host.available ? unavailable : <AnkiConnection client={host.client} taken={taken} packages={snapshot ? packageOptions(snapshot.installedPlugins) : null} />}
         </Section>
       </> : null}
       {section === 'developer' ? <>

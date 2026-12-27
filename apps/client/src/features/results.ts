@@ -14,6 +14,7 @@ export const verdict: Record<Got, { readonly label: string; readonly state: Badg
 const places: Record<string, string> = {
   review: 'Review', practice: 'Practice', calibration: 'Word Sync', assessment: 'Assessment', inspector: 'Inspector',
   reader: 'Reader', watch: 'Watch', messenger: 'Messenger',
+  anki: 'Anki',
 };
 
 /** Where in the app something happened. */

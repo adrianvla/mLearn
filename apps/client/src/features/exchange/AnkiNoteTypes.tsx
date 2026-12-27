@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { StyleSheet } from 'react-native-unistyles';
+import type { AnkiLayout, AnkiLayouts, AnkiSetup, ExchangeTally } from '@mlearn/contracts';
+import type { RuntimeClient } from '@mlearn/runtime-client';
+import { Badge } from '@mlearn/ui/badge';
+import { Button } from '@mlearn/ui/button';
+import { Text } from '@mlearn/ui/text';
+import { TextField } from '@mlearn/ui/text-field';
+import { Select } from '@mlearn/ui/select';
+import { Row, SettingActions, SettingRow } from '@mlearn/ui/layout';
+import { FailureNotice } from '@mlearn/ui/failure-notice';
+import type { Failure } from '../failure';
+import { IssueList } from './IssueList';
+import { exchangeFailure, tallyText, type PackageOption } from './copy';
+import { doubtOf, exampleOf, fieldPart, languageValue, layoutKey, layoutState, notes, partOptions, withPart } from './layouts';
+
+const OTHER = 'other';
+const LEFT_CHECK_MS = 2_000;
+
+function Doubt({ why }: { readonly why: string }) {
+  return <Row tight><Badge label="Check" state="warning" size="compact" /><Text variant="detail" muted>{why}</Text></Row>;
+}
+
+/** One note type: its language, and each field with a few real values and what it is. */
+function NoteType({ layout, packages, installable, busy, onChange }: {
+  readonly layout: AnkiLayout;
+  readonly packages: readonly PackageOption[];
+  readonly installable: readonly PackageOption[];
+  readonly busy: boolean;
+  readonly onChange: (setup: AnkiSetup) => void;
+}) {
+  const needsCheck = layout.state === 'unsure';
+  const [open, setOpen] = useState(needsCheck);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+  const { setup } = layout;
+  const title = [layout.noteTypeName, layout.deckName].filter(Boolean).join(' · ');
+  const state = layoutState(layout);
+  const missing = installable.filter(option => !packages.some(own => own.value === option.value));
+  const current = languageValue(setup, [...packages, ...missing]);
+  const languages = [...packages, ...missing, ...(current && !current.known ? [{ value: current.value, label: current.label }] : []),
+    { value: OTHER, label: 'Another language' }];
+  const doubt = doubtOf(layout, 'language');
+
+  function chooseLanguage(value: string) {
+    if (value === OTHER) { setNaming(true); return; }
+    setNaming(false);
+    const chosen = languages.find(option => option.value === value);
+    if (chosen && value !== current?.value) onChange({ ...setup, language: { packageId: value, name: chosen.label } });
+  }
+  function saveName() {
+    if (!name.trim()) return;
+    setNaming(false);
+    onChange({ ...setup, language: { packageId: null, name: name.trim() } });
+  }
+
+  return <View testID="anki-note-type" style={styles.type}>
+    <SettingRow label={title} description={<Text variant="detail" muted>{notes(layout.notes)}</Text>}>
+      <Row>
+        <View testID="anki-note-type-state"><Badge label={state.label} state={state.state} size="compact" /></View>
+        <Button label={open ? 'Hide' : 'Show'} accessibilityLabel={`${open ? 'Hide' : 'Show'} ${title}`} variant="disclosure" size="compact"
+          icon={open ? 'chevronDown' : 'chevronRight'} iconPosition="leading" accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(value => !value)} />
+      </Row>
+    </SettingRow>
+    {open ? <View style={styles.setup}>
+      {setup.leftOut ? null : <>
+        <SettingRow label="Language" description={doubt ? <Doubt why={doubt} /> : undefined}
+          notice={naming ? <View style={styles.naming}>
+            <TextField label="Name of the language" value={name} maxLength={64} onChangeText={setName} onSubmitEditing={saveName} />
+            <Button label="Use this language" variant="secondary" disabled={busy || !name.trim()} onPress={saveName} />
+          </View> : undefined}>
+          <Select label={`Language of ${title}`} value={naming ? OTHER : current?.value ?? ''} placeholder="Choose language"
+            options={languages} disabled={busy} onValueChange={chooseLanguage} />
+        </SettingRow>
+        {layout.fieldNames.map((field, index) => {
+          const part = fieldPart(setup, field);
+          const unsure = doubtOf(layout, part, field);
+          const examples = exampleOf(layout, index);
+          return <SettingRow key={`${field}-${index}`} label={field} description={<>
+            {examples ? <Text variant="detail" muted numberOfLines={2}>{examples}</Text> : <Text variant="detail" muted>Empty</Text>}
+            {unsure ? <Doubt why={unsure} /> : null}
+          </>}>
+            <Select label={`${field} is`} value={part ?? 'none'} options={partOptions} disabled={busy}
+              onValueChange={value => { if (value !== (part ?? 'none')) onChange(withPart(setup, field, value)); }} />
+          </SettingRow>;
+        })}
+      </>}
+      <SettingActions>
+        {needsCheck && setup.language ? <Button label="This is right" accessibilityLabel={`${title} is right`} variant="secondary"
+          disabled={busy} onPress={() => onChange(setup)} /> : null}
+        <Button label={setup.leftOut ? 'Include' : 'Leave out'} accessibilityLabel={`${setup.leftOut ? 'Include' : 'Leave out'} ${title}`}
+          variant="secondary" disabled={busy} onPress={() => onChange({ ...setup, leftOut: !setup.leftOut })} />
+      </SettingActions>
+    </View> : null}
+  </View>;
+}
+
+/**
+ * How the notes of Anki are read, from a file, from a running Anki or from what is already here.
+ * With a source the notes can be taken in; without one a change works out what is here anew.
+ */
+export function AnkiNoteTypes({ client, source, packages: loaded, onImported }: {
+  readonly client: RuntimeClient;
+  readonly source: string | null;
+  /** The installed languages. Missing while they are loading. */
+  readonly packages: readonly PackageOption[] | null;
+  readonly onImported?: () => void;
+}) {
+  const packages = loaded ?? [];
+  const [value, setValue] = useState<AnkiLayouts | null>(null);
+  const [installable, setInstallable] = useState<readonly PackageOption[]>([]);
+  const [busy, setBusy] = useState<'load' | 'save' | 'import' | null>('load');
+  const [error, setError] = useState<{ at: 'load' | 'save' | 'import'; failure: Failure } | null>(null);
+  const [progress, setProgress] = useState<{ processed: number; total: number; next: number | null; tally: ExchangeTally } | null>(null);
+  const alive = useRef(true);
+
+  async function load(signal?: AbortSignal) {
+    setBusy('load'); setError(null);
+    try {
+      const found = await client.ankiLayouts(source, signal);
+      if (alive.current && !signal?.aborted) setValue(found);
+    } catch (cause) {
+      if (alive.current && !signal?.aborted) setError({ at: 'load', failure: exchangeFailure(cause, 'The note types couldn’t be read.') });
+    } finally { if (alive.current && !signal?.aborted) setBusy(null); }
+  }
+  // What the installed languages can read decides what is recognized, so another set of them is asked again.
+  const readable = packages.map(option => option.value).sort().join(' ');
+  useEffect(() => {
+    const left = new AbortController();
+    alive.current = true;
+    void load(left.signal);
+    return () => { alive.current = false; left.abort(); };
+  }, [client, source, readable]);
+  useEffect(() => {
+    const left = new AbortController();
+    client.availablePackages(left.signal).then(found => {
+      if (!left.signal.aborted) setInstallable(found.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Language package' })));
+    }, () => { /* Without a catalog only installed languages and a typed name are offered. */ });
+    return () => left.abort();
+  }, [client]);
+  // The background tells nobody when it is done, so what is left is asked for while something is.
+  const left = value?.left ?? 0;
+  useEffect(() => {
+    if (!left || busy) return;
+    const gone = new AbortController();
+    const timer = setTimeout(() => {
+      client.ankiLayouts(source, gone.signal).then(found => { if (!gone.signal.aborted) setValue(found); }, () => undefined);
+    }, LEFT_CHECK_MS);
+    return () => { clearTimeout(timer); gone.abort(); };
+  }, [client, source, value, left, busy]);
+
+  async function change(layout: AnkiLayout, setup: AnkiSetup) {
+    if (busy) return;
+    setBusy('save'); setError(null);
+    try {
+      const found = await client.setUpAnki(source, layout.noteType, layout.deck, setup);
+      if (alive.current) { setValue(found); setProgress(null); }
+    } catch (cause) {
+      if (alive.current) setError({ at: 'save', failure: exchangeFailure(cause, 'This change wasn’t saved. Try again.') });
+    } finally { if (alive.current) setBusy(null); }
+  }
+
+  async function take() {
+    if (busy || source === null) return;
+    setBusy('import'); setError(null);
+    const resumed = progress?.next ?? null;
+    let offset: number | null = resumed ?? 0;
+    let tally: ExchangeTally = resumed !== null && progress ? progress.tally : { created: 0, reused: 0, updated: 0, reviews: 0, issues: [] };
+    try {
+      while (offset !== null) {
+        const step = await client.importAnki(source, offset);
+        tally = { created: tally.created + step.tally.created, reused: tally.reused + step.tally.reused,
+          updated: tally.updated + step.tally.updated, reviews: tally.reviews + step.tally.reviews,
+          issues: [...tally.issues, ...step.tally.issues].slice(0, 200) };
+        offset = step.next;
+        if (!alive.current) return;
+        setProgress({ processed: step.processed, total: step.total, next: step.next, tally });
+      }
+      onImported?.();
+    } catch (cause) {
+      if (alive.current) setError({ at: 'import', failure: exchangeFailure(cause, 'The import stopped. Notes already added are kept; retry to continue.') });
+    } finally { if (alive.current) setBusy(null); }
+  }
+
+  if (error?.at === 'load' && !value) return <FailureNotice message={error.failure.message} detail={error.failure.detail}>
+    <Button label="Retry" accessibilityLabel="Retry reading note types" variant="secondary" onPress={() => void load()} />
+  </FailureNotice>;
+  if (!value) return <Text variant="detail" muted accessibilityLiveRegion="polite">Reading note types…</Text>;
+  if (!value.layouts.length) return source === null ? null : <Text variant="detail" muted>There are no notes in it.</Text>;
+
+  const count = (which: (layout: AnkiLayout) => boolean) => value.layouts.filter(which).reduce((sum, layout) => sum + layout.notes, 0);
+  const ready = count(layout => layout.importable);
+  const open = count(layout => layout.state === 'unsure' && !layout.importable);
+  const done = !!progress && progress.next === null;
+  return <View style={styles.root} testID="anki-note-types">
+    {value.layouts.map(layout => <NoteType key={layoutKey(layout)} layout={layout} packages={packages} installable={installable}
+      busy={busy !== null} onChange={setup => void change(layout, setup)} />)}
+    {error?.at === 'save' ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null}
+    {source === null ? left ? <Text variant="detail" muted accessibilityLiveRegion="polite">{`Updating ${notes(left)}…`}</Text> : null : <View style={styles.actions}>
+      <Row>
+        <Button label={error?.at === 'import' ? 'Retry import' : done ? 'Import again' : `Import ${notes(ready)}`} busy={busy === 'import'}
+          disabled={busy !== null || !ready} accessibilityHint={ready ? undefined : 'Check a note type first.'} onPress={() => void take()} />
+        {open ? <Text variant="detail" muted>{`${notes(open)} wait until you check them.`}</Text> : null}
+      </Row>
+      {busy === 'import' && progress ? <Text variant="detail" accessibilityLiveRegion="polite">{`${progress.processed} of ${progress.total}…`}</Text> : null}
+      {progress && busy !== 'import' ? <Text variant="detail" tone={done ? 'success' : undefined} accessibilityLiveRegion="polite">{tallyText(progress.tally)}</Text> : null}
+      {progress ? <IssueList issues={progress.tally.issues} /> : null}
+      {error?.at === 'import' ? <FailureNotice message={error.failure.message} detail={error.failure.detail} /> : null}
+    </View>}
+  </View>;
+}
+
+const styles = StyleSheet.create(theme => ({
+  root: { gap: theme.spacing.small, minWidth: 0 },
+  type: { minWidth: 0 },
+  setup: { minWidth: 0, paddingLeft: theme.spacing.medium, paddingBottom: theme.spacing.medium },
+  naming: { gap: theme.spacing.small, minWidth: 0, alignItems: 'flex-start' },
+  actions: { gap: theme.spacing.small, minWidth: 0, paddingTop: theme.spacing.small },
+}));

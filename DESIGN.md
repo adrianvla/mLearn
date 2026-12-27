@@ -807,6 +807,20 @@ clears that selection before another durable save.
 - **Home and Plan** share one panel with the next step.
 - **Getting ready** is a muted line in the place of the answer, never a spinner and never an alert.
 
+## How notes from Anki are read, 2026-12-27
+
+- Settings, Data. One list serves a file, a running Anki and the notes that are already here
+  (`features/exchange/AnkiNoteTypes.tsx`). Each note type is a `SettingRow` with its count and a
+  `Badge`: Check this, Ready, Waits for a language, Left out. What has to be checked comes first and
+  is open; the rest is one line.
+- Open, it is the language and then every field of the note type with the values of up to three real
+  notes and one `Select`: Word, Reading, Meaning, Sound, Sentence or Not used. The learner judges
+  their own notes, not terms. Every change is saved at once.
+- A doubt stands at the row it is about, with one short reason. "This is right" accepts the row as
+  it is. There is no dialog and no step by step guide.
+- A language is an installed one, one the catalog offers, or a typed name. The last two wait.
+- "Import 259 notes" counts what is taken in now; what still has to be checked is named beside it.
+
 ## Measured foundation, 2026-10-20
 
 Reference revision: `1788f9c74dc73dd884b687ec80d9550c3ebf6c6b`.
