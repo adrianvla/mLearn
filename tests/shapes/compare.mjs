@@ -1,6 +1,6 @@
 // Says from the pixels alone in whose letter shapes a character was drawn. It compares each character with the same one
 // in known fonts of every language, after bringing both to one box, so that size, place and weight say nothing.
-//   node tests/shapes/compare.mjs <screenshot.png> <apple|windows|noto> [references.png]
+//   node tests/shapes/compare.mjs <screenshot.png> <apple|ios|windows|noto> [references.png]
 // The references stand in the screenshot, or in a picture of their own where an app cannot name the fonts.
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';

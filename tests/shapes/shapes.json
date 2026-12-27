@@ -6,6 +6,10 @@
       "plain": [["ja", "Hiragino Sans"], ["zh-Hans", "PingFang SC"], ["zh-Hant", "PingFang TC"], ["ko", "Apple SD Gothic Neo"]],
       "serif": [["ja", "Hiragino Mincho ProN"], ["zh-Hans", "Songti SC"], ["zh-Hant", "Songti TC"], ["ko", "AppleMyungjo"]]
     },
+    "ios": {
+      "plain": [["ja", "Hiragino Sans"], ["zh-Hans", "PingFang SC"], ["zh-Hant", "PingFang TC"], ["ko", "Apple SD Gothic Neo"]],
+      "serif": [["ja", "Hiragino Mincho ProN"]]
+    },
     "windows": {
       "plain": [["ja", "Yu Gothic"], ["zh-Hans", "Microsoft YaHei"], ["zh-Hant", "Microsoft JhengHei"], ["ko", "Malgun Gothic"], ["ja", "MS PGothic"]],
       "serif": [["zh-Hans", "SimSun"], ["zh-Hant", "PMingLiU"]]
