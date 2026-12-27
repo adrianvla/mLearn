@@ -187,6 +187,31 @@ plain('a control that is first drawn after the theme was applied has the colours
   await expect.poll(() => chosen.locator('div').first().evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(240, 240, 240, 0.08)');
 });
 
+for (const [first, saved] of [[1, 2], [2, 1]]) {
+  test(`text drawn before and after the saved theme arrives has the same size, from ${first} to ${saved} @settings`, async ({ page, nativeCore }) => {
+    const client = createRuntimeBrowserClient(nativeCore), theme = builtInThemes[1];
+    await client.saveTheme({ ...theme, textScale: saved }, (await client.snapshot()).revision);
+    await page.addInitScript(value => { Object.defineProperty(window, '__MLEARN_INITIAL_THEME__', { value }); }, { ...theme, textScale: first });
+    let arrive = () => {};
+    const arrived = new Promise<void>(resolve => { arrive = resolve; });
+    await page.route(`${nativeCore.url}/invoke`, async route => {
+      const request: unknown = route.request().postDataJSON()?.args?.request;
+      if (typeof request === 'string' && JSON.parse(request).type === 'snapshot') await arrived;
+      await route.fallback();
+    });
+    const size = (text: Locator) => text.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+    await page.goto('/settings');
+    const list = page.getByRole('combobox', { name: /^Select theme:/ }), before = list.locator('div', { hasText: /./ }).last();
+    await expect(before).toBeVisible();
+    const drawn = await size(before);
+    arrive();
+    await expect.poll(() => size(before)).toBe(drawn * saved / first);
+    await list.click();
+    const after = page.getByTestId('select-surface').getByRole('option').first().locator('div', { hasText: /./ }).last();
+    await expect.poll(() => size(after)).toBe(drawn * saved / first);
+  });
+}
+
 plain('without a runtime the app paints the system appearance, not always the light theme @home', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
