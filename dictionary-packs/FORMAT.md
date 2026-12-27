@@ -306,5 +306,13 @@ A pack needs names, so a language package publishes two things.
 **2. A list of names** for people and for its own next build: each item, each anchor, and the definition of that anchor in
 the language itself, so that you can see what `k7q2mx` stands for. A name that is in it is never given to something else.
 
-The first German dictionary has no `itemKeys` yet. The checker knows where its words are, but it has no anchors to
-compare. Until it does, give every German meaning an own name, and move it to its anchor later with `was`.
+**For German** the list is `language-plugins/german/names/words.tsv.xz`. This shows the anchors of *Tisch*, each with its
+definition:
+
+```sh
+xz -dc language-plugins/german/names/words.tsv.xz | grep '^item.Tisch/noun/der'
+```
+
+The word file is not in the repository, because it has 98 MB. `python3 -I tools/prepare-german.py acquire` fetches the pinned
+sources, and `python3 -I tools/prepare-german.py build` makes it. Without it the checker still checks everything but the
+names of words and anchors.
