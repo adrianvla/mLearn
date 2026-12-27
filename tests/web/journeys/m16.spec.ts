@@ -242,8 +242,8 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
   }
 });
 
-// The languages come with the answer to `snapshot`. A file can be chosen before that, and a language can
-// be installed while the list is open.
+// The languages come with the answer to `snapshot`. Requests wait for each other, so a slow answer also delays
+// the file. A failed one does not: the file is read, and the languages arrive when Settings are loaded again.
 test('M16 a chosen file follows languages that arrive late @settings @m16', async ({ page, nativeCore }) => {
   test.setTimeout(120_000);
   page.setDefaultTimeout(20_000);
@@ -255,20 +255,21 @@ test('M16 a chosen file follows languages that arrive late @settings @m16', asyn
         media: [], origins: [], reviews: [] }] })) }));
     await installPackage(page);
     await pickThrough(page, nativeCore.url, picks);
-    let release = () => {};
-    const held = new Promise<void>(resolve => { release = resolve; });
+    let answers = false;
     await page.route(`${nativeCore.url}/invoke`, async route => {
       const body = route.request().postDataJSON();
       const request = typeof body?.args?.request === 'string' ? JSON.parse(body.args.request) : body?.args?.request;
-      if (request?.type === 'snapshot') await held;
-      await route.fallback();
+      if (request?.type === 'snapshot' && !answers)
+        await route.fulfill({ status: 500, json: { error: { code: 'operation_failed', message: 'database is locked' } } });
+      else await route.fallback();
     });
     await page.goto('/settings?section=import');
     await page.getByRole('button', { name: 'Choose file to import', exact: true }).click();
     const preview = page.getByTestId('exchange-preview');
     await expect(preview.getByText('Loading languages…', { exact: true })).toBeVisible();
     await expect(preview.getByText(/^Install this language/)).toHaveCount(0);
-    release();
+    answers = true;
+    await page.getByRole('button', { name: 'Retry loading settings', exact: true }).click();
     await preview.getByRole('button', { name: /^Import English/ }).click();
     await expect(preview.getByText('1 added · 0 already here', { exact: true })).toBeVisible();
   } finally {
