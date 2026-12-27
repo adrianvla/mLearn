@@ -305,7 +305,10 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
               }
             }} /> : null;
   // The open conversation says it for its own language.
-  const listed = chats.map(value => value.packageId).filter(id => !wide || id !== chat?.packageId);
+  const listed = chats.filter(value => !wide || value.packageId !== chat?.packageId).map(value => {
+    const preview = messenger.previews.find(item => item.conversationId === value.id);
+    return { packageId: value.packageId, text: [value.title, value.purpose, preview ? conversationPreviewText(preview) : ''].join(' ') };
+  });
   return <View style={styles.screen(insets.top, insets.bottom)}><KeyboardAvoidingView style={styles.workspace}
     behavior={Platform.OS === 'ios' ? 'padding' : 'height'} enabled={Platform.OS !== 'web'}>
     {wide || rail ? <View style={styles.rail(wide, windowControlsWidth)}>

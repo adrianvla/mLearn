@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore, typ
 import type { TextColoring } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { Text } from '@mlearn/ui/text';
-import { WritingScope, useMissingFont, useWritingTag } from '@mlearn/ui/writing';
+import { WritingScope, hasQuotedLetters, useMissingFont, useWritingTag } from '@mlearn/ui/writing';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { ScopedTextColoring, useScopedTextColoring } from './textColoringContext';
 
@@ -13,11 +13,19 @@ const unknown: LanguageLook = { coloring: null, writing: null };
 // One description read per installed package, so the cache is bounded by installed
 // packages. Package installs, updates and removals clear it (forgetLanguages), and what
 // is on the screen reads it again. A failed read is tried again while a surface needs it, a
-// few times, and once more by each surface that comes later.
+// few times, and once more by each surface that comes later. A package that is not installed
+// is not described at all; a later surface looks again whether it is there.
 const reading = new Map<string, Promise<void>>();
+let lookingForInstalled: Promise<ReadonlySet<string>> | undefined;
 /** What is known now. It is replaced, never changed, because a component only sees a new value. */
-interface Known { readonly looks: ReadonlyMap<string, LanguageLook>; readonly failures: ReadonlyMap<string, number> }
-let known: Known = { looks: new Map(), failures: new Map() };
+interface Known {
+    readonly looks: ReadonlyMap<string, LanguageLook>;
+    readonly failures: ReadonlyMap<string, number>;
+    readonly absent: ReadonlySet<string>;
+    /** Counts the changes of the installed packages. */
+    readonly packages: number;
+}
+let known: Known = { looks: new Map(), failures: new Map(), absent: new Set(), packages: 0 };
 const retryAfterMs = [1000, 4000, 15_000];
 const listeners = new Set<() => void>();
 const subscribe = (changed: () => void) => { listeners.add(changed); return () => { listeners.delete(changed); }; };
@@ -26,14 +34,28 @@ function publish(next: Known) {
     listeners.forEach(changed => { changed(); });
 }
 
+/** The installed packages. What is asked for at the same time shares one answer. */
+function installedPackages(client: RuntimeClient) {
+    if (lookingForInstalled) return lookingForInstalled;
+    const looking: Promise<ReadonlySet<string>> = client.snapshot().then(({ installedPlugins }) => new Set(installedPlugins.map(({ id }) => id)))
+        .finally(() => { if (lookingForInstalled === looking) lookingForInstalled = undefined; });
+    lookingForInstalled = looking;
+    return looking;
+}
+
 function read(client: RuntimeClient, packageId: string) {
     if (known.looks.has(packageId) || reading.has(packageId)) return;
-    const asked: Promise<void> = client.describeLanguage(packageId).then(({ textColoring, writing }) => {
+    const asked: Promise<void> = installedPackages(client).then(async installed => {
+        const description = installed.has(packageId) ? await client.describeLanguage(packageId) : null;
         if (reading.get(packageId) !== asked) return;
         reading.delete(packageId);
-        const failures = new Map(known.failures);
+        const failures = new Map(known.failures), absent = new Set(known.absent), looks = new Map(known.looks);
         failures.delete(packageId);
-        publish({ failures, looks: new Map(known.looks).set(packageId, { coloring: textColoring ?? null, writing: writing ?? null }) });
+        if (description) {
+            absent.delete(packageId);
+            looks.set(packageId, { coloring: description.textColoring ?? null, writing: description.writing ?? null });
+        } else absent.add(packageId);
+        publish({ ...known, failures, absent, looks });
     }).catch(() => {
         // The look is a presentation layer over readable text; the same
         // description read reports its failure where the learner acts on it, and
@@ -50,6 +72,7 @@ export function useLanguageLook(packageId: string | null | undefined): LanguageL
     const host = useRuntime();
     const look = useSyncExternalStore(subscribe, () => packageId ? known.looks.get(packageId) : undefined, () => undefined);
     const failed = useSyncExternalStore(subscribe, () => packageId ? known.failures.get(packageId) ?? 0 : 0, () => 0);
+    const packages = useSyncExternalStore(subscribe, () => known.packages, () => 0);
     const asked = useRef<string>(undefined);
     useEffect(() => {
         if (!packageId || look || !host.available) return;
@@ -63,7 +86,8 @@ export function useLanguageLook(packageId: string | null | undefined): LanguageL
         if (wait === undefined) return;
         const retry = setTimeout(() => { read(client, packageId); }, wait);
         return () => { clearTimeout(retry); };
-    }, [host, packageId, look, failed]);
+        // A change of packages also drops an answer that is still on its way, and then nothing else here changes.
+    }, [host, packageId, look, failed, packages]);
     return look ?? unknown;
 }
 
@@ -76,7 +100,8 @@ export function useWritingOf(): (packageId: string) => string | null {
 }
 
 const isUnread = ({ looks, failures }: Known, packageId: string) => failures.has(packageId) && !looks.has(packageId);
-/** The language of this part of the screen could not be read, so nobody knows its writing. */
+const isUnknown = (now: Known, packageId: string) => isUnread(now, packageId) || now.absent.has(packageId);
+/** The language of this part of the screen could not be read or is not installed, so nobody knows its writing. */
 const UnreadLanguage = createContext(false);
 
 /** Says which package a part of the screen is about: its colours for annotated words, and its letter shapes for every
@@ -90,7 +115,7 @@ export function LanguageScope({ packageId, children }: PropsWithChildren<{
     const enclosing = useScopedTextColoring();
     const enclosingWriting = useWritingTag(true);
     const enclosingUnread = useContext(UnreadLanguage);
-    const unread = useSyncExternalStore(subscribe, () => !!packageId && isUnread(known, packageId), () => false);
+    const unread = useSyncExternalStore(subscribe, () => !!packageId && isUnknown(known, packageId), () => false);
     return <ScopedTextColoring.Provider value={packageId ? coloring : enclosing}>
         <WritingScope.Provider value={packageId ? writing : enclosingWriting}>
             <UnreadLanguage.Provider value={packageId ? unread : enclosingUnread}>{children}</UnreadLanguage.Provider>
@@ -98,19 +123,25 @@ export function LanguageScope({ packageId, children }: PropsWithChildren<{
     </ScopedTextColoring.Provider>;
 }
 
+/** A text of a list that mixes languages, with the package it belongs to. */
+export interface ListedText { readonly packageId: string; readonly text: string }
+
 /** Says beside the text that its letter shapes may be wrong: this device has no font for its language, or cannot tell, or
- * the language could not be read. A list that mixes languages names their packages in `of` and says it once. */
-export function WritingNotice({ tone = 'content', of }: { readonly tone?: 'content' | 'media'; readonly of?: readonly string[] }) {
+ * the language could not be read or is not installed. A list that mixes languages names its texts in `of` and says it once;
+ * there a package that is not installed only counts for a text with letters that can be wrong. */
+export function WritingNotice({ tone = 'content', of }: { readonly tone?: 'content' | 'media'; readonly of?: readonly ListedText[] }) {
     const listed = useKnown();
     const scope = useWritingTag(true);
     const scopeUnread = useContext(UnreadLanguage);
-    const missing = useMissingFont(of ? of.map(packageId => listed.looks.get(packageId)?.writing ?? null) : [scope]);
-    return missing || (of ? of.some(packageId => isUnread(listed, packageId)) : scopeUnread) ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
+    const missing = useMissingFont(of ? of.map(({ packageId }) => listed.looks.get(packageId)?.writing ?? null) : [scope]);
+    const unknownListed = of?.some(({ packageId, text }) => isUnread(listed, packageId) || listed.absent.has(packageId) && hasQuotedLetters(text));
+    return missing || (of ? unknownListed : scopeUnread) ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
         On this device, some characters may have the shapes of another language.</Text> : null;
 }
 
 /** Installed packages changed: each description is read again. */
 export function forgetLanguages() {
     reading.clear();
-    publish({ looks: new Map(), failures: new Map() });
+    lookingForInstalled = undefined;
+    publish({ looks: new Map(), failures: new Map(), absent: new Set(), packages: known.packages + 1 });
 }

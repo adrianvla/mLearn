@@ -13,7 +13,8 @@ const south = 'example.south', writing = 'zh-Hant';
 const sentence = '直骨令海。';
 const language = { package: south, name: 'south', label: 'South · 南', writing, words: [['直', 'straight'], ['骨', 'bone'], ['令', 'order'], ['海', 'sea']] };
 const north = { ...language, package: 'example.north', name: 'north', label: 'North · 北', writing: 'zh-Hans' };
-/** It names no writing, and its name has letters nobody knows the shapes of. */
+/** Two that name no writing: one with Latin letters, one with a name in letters nobody knows the shapes of. */
+const latin = { package: 'example.latin', name: 'latin', label: 'Latin', words: [['war', 'strife'], ['peace', 'calm']] };
 const bare = { package: 'example.bare', name: 'bare', label: 'Bare · 裸', words: [['wood', 'timber']] };
 
 /** Every text on the page in East Asian letters that the browser was not told the right language of: that of the stand-in,
@@ -310,6 +311,53 @@ test('without a font for the language the app says so beside the text, and the h
     await page.goto('/messenger');
     await expect(page.getByRole('button', { name: /海/ }).first()).toBeVisible();
     await expect(page.getByTestId('writing-notice')).toHaveCount(1);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+async function remove(page: Page, name: string) {
+  await page.goto('/settings?section=languages');
+  await page.getByRole('button', { name: new RegExp(`^Remove ${name}`) }).click();
+  await page.getByRole('dialog', { name: 'Remove language package', exact: true }).getByRole('button', { name: 'Remove package', exact: true }).click();
+  await expect(page.getByLabel(new RegExp(`^${name}.* installed$`))).toHaveCount(0);
+}
+
+test('Home warns of a removed package only if one of its titles has letters that can be wrong, and never asks for it @home', async ({ page, nativeCore }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const directory = await mkdtemp(path.join(tmpdir(), 'mlearn-writing-'));
+  try {
+    await install(page, nativeCore);
+    for (const other of [latin, north]) { await nativeCore.offerStandIn(other); await installPackage(page, new RegExp(other.label.split(' ')[0])); }
+    const client = createRuntimeBrowserClient(nativeCore);
+    const add = async (title: string, text: string, packageId: string) => {
+      const book = path.join(directory, `${title}.txt`);
+      await writeFile(book, text);
+      await client.openDocument(book, packageId);
+    };
+    await add('War and Peace', 'war peace', latin.package);
+    await add('骨', sentence, south);
+    await remove(page, 'Latin');
+    const asked: string[] = [];
+    page.on('request', request => {
+      const wanted = request.url() === `${nativeCore.url}/invoke` ? requested(request) : null;
+      if (wanted?.type === 'describe_language') asked.push(wanted.packageId);
+    });
+    const notice = page.getByTestId('writing-notice');
+    await page.clock.install();
+    await page.goto('/');
+    await expect(page.getByText('War and Peace', { exact: true }).first()).toBeVisible();
+    await given(page, '骨', writing, 'the title of the installed package');
+    for (let wait = 0; wait < 4; wait++) await page.clock.fastForward(20_000);
+    await expect(notice).toHaveCount(0);
+    expect(asked).not.toContain(latin.package);
+
+    await add('海直', '海直。', north.package);
+    await remove(page, 'North');
+    asked.length = 0;
+    await page.goto('/');
+    await given(page, '海直', 'nothing claimed', 'the title of the removed package');
+    await expect(notice).toHaveCount(1);
+    expect(asked).not.toContain(north.package);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

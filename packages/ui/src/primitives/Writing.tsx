@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { quotedParts } from './writingParts';
 
 /** What this device has for a writing. `family` gives the font that draws it, where naming the language is not enough. */
 export type WritingFont =
@@ -46,6 +47,9 @@ export function useWritingTag(writing: InWriting | undefined): string | null {
 export function useWritingFont(tag: string | null): WritingFont {
   return useSyncExternalStore(subscribe, () => tag ? fontOf(tag) : drawn, () => drawn);
 }
+
+/** Whether a text has letters that look different from language to language. */
+export const hasQuotedLetters = (text: string) => quotedParts(text).some(part => part.quoted);
 
 /** Whether this device may draw any of these writings in the shapes of another language. */
 export function useMissingFont(tags: readonly (string | null)[]): boolean {

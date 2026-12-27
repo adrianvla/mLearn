@@ -134,7 +134,9 @@ export function HomeScreen() {
     <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
   </>;
-  const titled = [...documents, ...sources, ...conversation ? [conversation.chat] : []].map(value => value.packageId);
+  const titled = [...[...documents, ...sources].map(({ packageId, title }) => ({ packageId, text: title })),
+    ...conversation ? [{ packageId: conversation.chat.packageId, text: [conversation.chat.title, conversation.chat.purpose,
+      conversation.preview ? conversationPreviewText(conversation.preview) : ''].join(' ') }] : []];
   return <LanguageScope packageId={selected}><AppShell capsule={touch ? <ControlCapsule label="Destinations">
     {/* The platform tab bar already carries Plan, Knowledge and Material. */}
     {nativeTabBar ? null : <>
