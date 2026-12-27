@@ -1,8 +1,8 @@
 //! Writes Anki collection files in the schema 11 layout, the layout every Anki version imports.
 use crate::StorageError;
 use mlearn_core::ImportedReview;
-use rusqlite::{params, Connection};
-use serde_json::{json, Value};
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 use std::path::Path;
 

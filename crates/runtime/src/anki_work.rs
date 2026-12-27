@@ -16,8 +16,7 @@ use mlearn_core::{
     package::{MAX_NOTE_BYTES, NoteMatch, NoteText},
 };
 use mlearn_storage::{
-    ANKI_NOTE, ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, ProfileStore, Reading,
-    anki_front,
+    ANKI_NOTE, ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading, anki_front,
     anki_source::{AnkiKind, SourceNote},
     anki_storage, anki_text,
 };
@@ -227,16 +226,9 @@ impl Worker<'_> {
     /// Saves the copied answers of some notes, each with what the note is called, and says how many
     /// were new. One that is refused does not cost the others.
     fn save(&self, readings: Vec<(String, Reading)>, issues: &mut Issues) -> Result<u32, Failure> {
-        if readings.is_empty() {
-            return Ok(0);
-        }
         let together = readings.iter().map(|(_, reading)| reading.clone());
-        let mut runtime = lock(self.runtime)?;
-        let profile = runtime.root.join("profile.sqlite3");
-        let store = &mut runtime.store;
+        let store = &mut lock(self.runtime)?.store;
         if let Ok(added) = store.import_readings(together.collect()) {
-            drop(runtime);
-            ProfileStore::write_back(&profile).map_err(stored)?;
             return Ok(added);
         }
         let mut added = 0;

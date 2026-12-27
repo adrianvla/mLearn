@@ -1,10 +1,10 @@
 //! Puts events in order, and works everything out again from where something changed.
-use crate::evidence::{read, Evidence};
+use crate::evidence::{Evidence, read};
 use crate::given::{Ask, Map};
 use crate::index::{Index, LinkId, UNHEARD};
 use crate::math::{chance, days, logit};
 use crate::meeting::Meetings;
-use crate::state::{State, LINKED, PERSONAL, PLAIN};
+use crate::state::{LINKED, PERSONAL, PLAIN, State};
 use crate::view::known;
 use mlearn_core::history::{Def, Event, EventId, LinkEnd, Record, Said};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -22,11 +22,10 @@ pub fn order(record: &Record) -> (i64, String, u64, EventId) {
     (record.event.moment(|_| true), by, count, record.id.clone())
 }
 
-/// Small, because an event that belongs earlier moves everything after it.
 struct Entry {
     key: Key,
-    record: Box<Record>,
-    evidence: Box<Evidence>,
+    record: Record,
+    evidence: Evidence,
 }
 
 /// The learner as mLearn sees them. It can always be thrown away and built again.
@@ -129,7 +128,7 @@ impl Brain {
                 self.meetings.change(&edit.of, edits);
                 let at = self.position(self.places.get(&edit.of)?).ok()?;
                 let edits = &self.edits[&edit.of];
-                *self.log[at].evidence = read(&self.log[at].record, edits, &mut self.index);
+                self.log[at].evidence = read(&self.log[at].record, edits, &mut self.index);
                 Some(self.take_back(at).unwrap_or(at))
             }
             Event::Def(def) => {
@@ -170,8 +169,8 @@ impl Brain {
         self.places.insert(record.id.clone(), key.clone());
         let entry = Entry {
             key,
-            record: Box::new(record.clone()),
-            evidence: Box::new(evidence),
+            record: record.clone(),
+            evidence,
         };
         self.log.insert(at, entry);
         Some(self.take_back(at).unwrap_or(at))

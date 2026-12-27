@@ -1,11 +1,11 @@
 //! Keeps what Anki gave, as it gave it, and how each note type is read. Cards and copied answers are
 //! worked out from here, so a new setup or a new package needs no second import.
 use crate::{
+    ANKI_NOTE, ProfileStore, StorageError,
     anki_collection::own_kind,
     anki_source::{AnkiCard, AnkiKind, AnkiReview, AnkiSource, SourceNote},
-    ProfileStore, StorageError, ANKI_NOTE,
 };
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 

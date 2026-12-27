@@ -6,7 +6,8 @@ use crate::{
     execution::Failure,
 };
 use mlearn_core::{
-    AnkiFields, AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart, AnkiReason, AnkiSetup,
+    AnkiFields, AnkiFinding, AnkiLanguage, AnkiLayout, AnkiLayoutState, AnkiPart, AnkiReason,
+    AnkiSetup,
 };
 use mlearn_storage::{
     LayoutKey, StorageError,

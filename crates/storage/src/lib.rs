@@ -61,18 +61,18 @@ pub use anki_mirror::LayoutKey;
 pub use backup::{check_copy, complete_copy};
 pub use brain_cache::BrainCache;
 pub use candidates::{Candidate, Planned};
-pub use devices::{device_messages, DeviceCursor, EntryKind, JournalEntry};
+pub use devices::{DeviceCursor, EntryKind, JournalEntry, device_messages};
 pub use events::{Clock, HistoryMark};
 pub use exchange::{
-    anki_storage, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
-    ANKI_NOTE,
+    ANKI_NOTE, ExchangeEntry, ExchangeLink, ExchangeOutcome, ExchangeRecord, ExchangeText,
+    anki_storage,
 };
-pub use imported::{review_key, Reading, OUTSIDE};
+pub use imported::{OUTSIDE, Reading, review_key};
 pub use material_media::PreparedAuthoredMedia;
 use mlearn_core::{PackageInstallCommand, PluginSummary, Response, ThemeDocument};
 pub use review_admission::FRESH;
 pub use review_choice::Chosen;
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 pub use watch::SourceReader;
@@ -123,8 +123,6 @@ impl ProfileStore {
         check_version(&connection, version)?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "FULL")?;
-        // Whoever saves much calls `write_back`, so that a save rarely has to do it.
-        connection.pragma_update(None, "wal_autocheckpoint", 4_000)?;
         connection.pragma_update(None, "foreign_keys", true)?;
         let transaction =
             connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -147,15 +145,6 @@ impl ProfileStore {
         store.preferences()?;
         store.view_preferences()?;
         Ok(store)
-    }
-
-    /// Moves what was saved from the log of the profile into its file, on a connection of its own.
-    /// It waits for the disk, and nobody who saves or reads meanwhile waits with it.
-    pub fn write_back(path: &Path) -> Result<(), StorageError> {
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let connection = Connection::open_with_flags(path, flags)?;
-        connection.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))?;
-        Ok(())
     }
 
     /// A second connection that only reads, so that it never keeps a save waiting. The profile
