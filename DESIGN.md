@@ -791,9 +791,9 @@ clears that selection before another durable save.
 
 Every text of a language that is learned is drawn in the letter shapes of that language, on every
 surface and also where an English sentence quotes it. Size, weight and colour stay those of the text
-role. Nothing on the screen says so, with one exception: a device without a font for the language
-says it in one muted line beside the text ("This device has no font for this language, so its
-characters may look different."), because the learner would otherwise learn a wrong shape. A page
+role. Nothing on the screen says so, with one exception: a device that has no font for the language,
+or cannot tell, says it in one muted line beside the text ("On this device, some characters may have
+the shapes of another language."), because the learner would otherwise learn a wrong shape. A page
 image keeps its own print, and nothing is said about it.
 
 ## What mLearn believes about the learner, 2026-12-26

@@ -1,10 +1,9 @@
 import type { AnalyzedToken, ConversationMessage, Cue, DocumentRecord, Candidate, Source, SourceAnchor, SourceRecord } from '@mlearn/contracts';
-import { drawnWriting } from '@mlearn/ui/writing';
 import type { Scene, SceneWord } from './recorder';
 
-/** The writing a package named for its texts. */
+/** The writing the device really draws a text in (`useDrawnWriting`). */
 type Writing = string | null;
-const drawnIn = (writing: Writing) => { const drawn = drawnWriting(writing); return drawn ? { writing: drawn } : {}; };
+const drawnIn = (writing: Writing) => writing ? { writing } : {};
 
 /** A text has one name, whether it is in view or a word in it is looked up from somewhere else. */
 const text = {

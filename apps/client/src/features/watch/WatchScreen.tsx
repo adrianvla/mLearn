@@ -1,4 +1,5 @@
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -136,7 +137,7 @@ function WatchWorkspace() {
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
     const meetings = useMeetings(host.available ? host.client : null);
-    const { writing } = useLanguageLook(window?.source.packageId);
+    const writing = useDrawnWriting(useLanguageLook(window?.source.packageId).writing);
     const [meanings, setMeanings] = useState<ReadonlySet<string>>(new Set());
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);

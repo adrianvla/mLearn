@@ -15,7 +15,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
 import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
-import { drawnWriting } from '@mlearn/ui/writing';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
@@ -265,7 +265,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         navigate(nextTargetId === inspection.words[index].item
             ? [] : [...history, nextTargetId].slice(-16));
     }
-    const drawn = drawnWriting(useLanguageLook(packageId).writing);
+    const drawn = useDrawnWriting(useLanguageLook(packageId).writing);
     const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said,
         [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }]));
     async function commit(change: Tap) {

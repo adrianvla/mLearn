@@ -39,6 +39,7 @@ import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { conversationPreviewText, languageOptions, messageStatusLabel, personName } from './conversationPreview';
 import { divider, surface } from '@mlearn/ui/surface';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 // The docked chat list's width in a wide window.
@@ -135,7 +136,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const visibleIds = useRef<string[]>([]);
   const [inView, setInView] = useState<readonly string[]>([]);
   const meetings = useMeetings(client);
-  const { writing } = useLanguageLook(messenger.conversation?.packageId);
+  const writing = useDrawnWriting(useLanguageLook(messenger.conversation?.packageId).writing);
   useEffect(() => {
     const { id, analysis, messages } = messenger;
     meetings.show(!focused || !id || analysis?.conversationId !== id ? [] : messages.flatMap(message => {

@@ -1,4 +1,5 @@
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -209,7 +210,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         reader.appearance({ ...source.appearance, ...change });
     }
     const meetings = useMeetings(host.available ? client : null);
-    const { writing } = useLanguageLook(source?.packageId);
+    const writing = useDrawnWriting(useLanguageLook(source?.packageId).writing);
     useEffect(() => {
         const window = reader.window;
         if (!focused || !window) { meetings.show([]); return; }

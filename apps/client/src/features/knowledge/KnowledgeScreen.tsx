@@ -15,6 +15,7 @@ import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { lookUpScene, useMeetings } from '../meeting';
 import { LinguisticWord, LanguageScope, WritingNotice, meaningLine, useLanguageLook } from '../linguistic';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
   useCollectionBulkActions, useCollectionSelection,
@@ -61,7 +62,7 @@ export function KnowledgeScreen() {
   const [reload, setReload] = useState(0);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const meetings = useMeetings(host.available ? host.client : null);
-  const { writing } = useLanguageLook(packageId);
+  const writing = useDrawnWriting(useLanguageLook(packageId).writing);
   const [practiceCapability, setPracticeCapability] = useState('');
   const [practicePending, setPracticePending] = useState(false);
   const [practiceError, setPracticeError] = useState<Failure | null>(null);

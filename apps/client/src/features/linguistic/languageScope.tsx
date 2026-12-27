@@ -69,11 +69,11 @@ export function LanguageScope({ packageId, children }: PropsWithChildren<{
     </ScopedTextColoring.Provider>;
 }
 
-/** Says beside the text that this device cannot draw it in the letter shapes of its language. */
+/** Says beside the text that its letter shapes may be wrong: this device has no font for its language, or cannot tell. */
 export function WritingNotice({ tone = 'content' }: { readonly tone?: 'content' | 'media' }) {
     const { state } = useWritingFont(useWritingTag(true));
     return state === 'missing' ? <Text testID="writing-notice" tone={tone} variant="caption" muted accessibilityLiveRegion="polite">
-        This device has no font for this language, so its characters may look different.</Text> : null;
+        On this device, some characters may have the shapes of another language.</Text> : null;
 }
 
 /** Installed packages changed: each description is read again. */

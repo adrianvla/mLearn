@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 /** What this device has for a writing. `family` gives the font that draws it, where naming the language is not enough. */
 export type WritingFont =
   | { readonly state: 'drawn'; readonly family?: (base: string) => string }
-  /** The system has no font for it, so its letters may have another shape. */
+  /** The system has no font for it, or cannot say whether it has one, so its letters may have another shape. */
   | { readonly state: 'missing' }
   | { readonly state: 'pending' };
 export type FindWritingFont = (tag: string) => WritingFont | Promise<WritingFont>;
@@ -76,7 +76,9 @@ export function useDocumentWriting(writing: InWriting | undefined, themeFamily: 
   return { ...(tag ? { lang: tag } : {}), serif: family('serif'), sans: family('sans-serif'), theme: family(themeFamily) };
 }
 
-/** The writings a question or a meeting may say it was shown in: only those that this device can draw. */
-export function drawnWriting(tag: string | null | undefined): string | undefined {
-  return tag && fontOf(tag).state === 'drawn' ? tag : undefined;
+/** The writing a question or a meeting may say it was shown in: only one that this device can draw. A system can answer
+ * after the text is there, and then the screen hears of it. */
+export function useDrawnWriting(tag: string | null | undefined): string | null {
+  const { state } = useWritingFont(tag || null);
+  return tag && state === 'drawn' ? tag : null;
 }

@@ -30,7 +30,7 @@ import { useAnswerTime } from './useAnswerTime';
 
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
-import { drawnWriting } from '@mlearn/ui/writing';
+import { useDrawnWriting } from '@mlearn/ui/writing';
 import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { failure, type Failure } from '../failure';
 import { verdict } from '../results';
@@ -445,8 +445,9 @@ function ReviewWorkspace({ client, media, speech }: {
     } catch (cause) { setError(failure(cause, 'Your answer couldn’t be checked.')); }
   }
   // What the history may say this question was shown in. A solution does not say its writing before it is shown.
-  const { writing } = useLanguageLook(encounter?.packageId);
-  const drawn = [...new Set([encounter?.cueWriting, writing].flatMap(tag => drawnWriting(tag) ?? []))];
+  const cueWriting = useDrawnWriting(encounter?.cueWriting);
+  const writing = useDrawnWriting(useLanguageLook(encounter?.packageId).writing);
+  const drawn = [...new Set([cueWriting, writing].flatMap(tag => tag ?? []))];
   function reveal() {
     if (actionable && canReveal && encounter && !encounter.conditions.revealed && !audioPlaying)
       void mutate({ kind: 'reveal', encounterId: encounter.id, ...(drawn.length ? { drawn } : {}) });
