@@ -326,6 +326,17 @@ def own(record: dict) -> list[dict]:
     return [one for one in record["meanings"] if "name" in one]
 
 
+def older(*meanings: dict, field: str = "was") -> list[str]:
+    """The names of these meanings, then the older ones that the real pack already gives them in this field."""
+    names = [one["name"] for one in meanings] + [name for one in meanings for name in one.get(field, [])]
+    return list(dict.fromkeys(names))[:16]
+
+
+def parted(*meanings: dict) -> list[str]:
+    """Every name that a divided or joined meaning comes from. None of them may stay in `was`."""
+    return list(dict.fromkeys([*older(*meanings), *older(*meanings, field="splitFrom")]))[:16]
+
+
 def second_version(wanted: set[str], anchors: dict[str, list[str]], rng: random.Random):
     """The next version by the rules: renamed, given an anchor, divided, joined, moved and removed."""
     done, moving = Counter(), []
@@ -344,17 +355,21 @@ def second_version(wanted: set[str], anchors: dict[str, list[str]], rng: random.
             return False
         one = rng.choice(mine) if mine else None
         if what == "renamed":
-            one["was"], one["name"] = [one["name"]], "v2-" + one["name"][:29]
+            one["was"], one["name"] = older(one), "v2-" + one["name"][:29]
         elif what == "given an anchor":
-            one["was"], one["anchor"] = [one.pop("name")], free[0]
+            one["was"], one["anchor"] = older(one), free[0]
+            del one["name"]
         elif what == "divided":
-            half = {**one, "name": "v2-b-" + one["name"][:27], "splitFrom": [one["name"]], "notes": ["second half"]}
-            one["splitFrom"], one["name"], one["notes"] = [one["name"]], "v2-a-" + one["name"][:27], ["first half"]
+            one["splitFrom"] = parted(one)
+            one.pop("was", None)
+            half = {**one, "name": "v2-b-" + one["name"][:27], "notes": ["second half"]}
+            one["name"], one["notes"] = "v2-a-" + one["name"][:27], ["first half"]
             meanings.insert(meanings.index(one) + 1, half)
             del meanings[24:]
         elif what == "joined":
             first, second = rng.sample(mine, 2)
-            first["splitFrom"] = [first["name"], second["name"]]
+            first["splitFrom"] = parted(first, second)
+            first.pop("was", None)
             first["name"] = "v2-j-" + first["name"][:27]
             first["texts"] = [*first["texts"], *(text for text in second["texts"] if text not in first["texts"])][:12]
             meanings.remove(second)
@@ -367,7 +382,8 @@ def second_version(wanted: set[str], anchors: dict[str, list[str]], rng: random.
             meanings.remove(one)
         elif what == "moved to another word" and len(meanings) > 1:
             meanings.remove(one)
-            moving.append(one)
+            # Older names belong to the word that gave them.
+            moving.append({field: value for field, value in one.items() if field not in ("was", "splitFrom")})
         else:
             return False
         if moving and what == "removed":
@@ -400,29 +416,29 @@ def breaking(wanted: set[str], anchors: dict[str, list[str]], limit: int = 60):
         if not (pair := two(record)):
             return False
         old = pair[0]["name"]
-        pair[0].update(name="v2-one", was=[old])
-        pair[1].update(name="v2-two", was=[old, pair[1]["name"]])
+        pair[0].update(name="v2-one", was=older(pair[0]))
+        pair[1].update(name="v2-two", was=[old, *older(pair[1])][:16])
         return True
 
     def was_and_split(item, record):
         if not (pair := two(record)):
             return False
         old = pair[0]["name"]
-        pair[0].update(name="v2-one", was=[old])
-        pair[1].update(name="v2-two", splitFrom=[old])
+        pair[0].update(name="v2-one", was=older(pair[0]))
+        pair[1].update(name="v2-two", splitFrom=[old, *pair[1].get("splitFrom", [])][:16])
         return True
 
     def was_of_today(item, record):
         if not (pair := two(record)):
             return False
-        pair[0]["was"] = [pair[1]["name"]]
+        pair[0]["was"] = [pair[1]["name"], *pair[0].get("was", [])][:16]
         return True
 
     def joined_with_was(item, record):
         if not (pair := two(record)):
             return False
         first, second = pair
-        first.update(was=[first["name"], second["name"]], name="v2-joined", texts=[*first["texts"], *(t for t in second["texts"] if t not in first["texts"])][:12])
+        first.update(was=older(first, second), name="v2-joined", texts=[*first["texts"], *(t for t in second["texts"] if t not in first["texts"])][:12])
         record["meanings"].remove(second)
         return True
 
@@ -430,8 +446,9 @@ def breaking(wanted: set[str], anchors: dict[str, list[str]], limit: int = 60):
         if not (mine := own(record)) or len(record["meanings"]) > 23:
             return False
         one = mine[0]
-        record["meanings"].append({**one, "name": "v2-rest", "notes": ["the other half"]})
-        one.update(was=[one["name"]], name="v2-half", notes=["one half"])
+        rest = {field: value for field, value in one.items() if field != "was"}
+        record["meanings"].append({**rest, "name": "v2-rest", "notes": ["the other half"]})
+        one.update(was=older(one), name="v2-half", notes=["one half"])
         return True
 
     def renamed_in_silence(item, record):
@@ -457,9 +474,9 @@ def breaking(wanted: set[str], anchors: dict[str, list[str]], limit: int = 60):
     def wrong_was(item, record):
         if not (pair := two(record)):
             return False
-        first, second = pair[0]["name"], pair[1]["name"]
-        pair[0].update(name="v2-one", was=[second])
-        pair[1].update(name="v2-two", was=[first])
+        first, second = older(pair[0]), older(pair[1])
+        pair[0].update(name="v2-one", was=second)
+        pair[1].update(name="v2-two", was=first)
         return True
 
     def anchors_changed_round(item, record):
@@ -611,8 +628,9 @@ def main() -> None:
             anchors[name] = opened(row[0]).get("anchors", []) if row else []
     check = HERE.parents[2] / "dictionary-packs/check.py"
 
-    def checker(pack: Path) -> str:
-        done = subprocess.run([sys.executable, "-I", "-B", str(check), str(pack), "--words", str(new.LEXICON)], capture_output=True, text=True)
+    def checker(pack: Path, before: Path = new.FRENCH) -> str:
+        done = subprocess.run([sys.executable, "-I", "-B", str(check), str(pack), "--words", str(new.LEXICON), "--before", str(before)],
+                              capture_output=True, text=True)
         lines = done.stdout.splitlines()
         return f"checker: exit {done.returncode}, {len(lines)} lines, first: {lines[0][:170]}"
 
@@ -640,7 +658,7 @@ def main() -> None:
     step("C4. French -> second version", c, after, judge, True, show=0)
     step(f"C5. -> a third version that gives {len(used_again)} old names to new meanings", c,
          look_up(new, names, new.packs(third)), judge, True, update=True)
-    print(f"  {checker(third)}")
+    print(f"  {checker(third, file)}")
 
     print("\n# Versions that break one rule each")
     table = []
