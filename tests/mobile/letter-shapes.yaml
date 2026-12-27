@@ -4,6 +4,13 @@ name: Letter shapes of each language
 - launchApp:
     clearState: false
     permissions: {}
+# The hosted launcher can stop responding during first boot; see watch.yaml.
+- runFlow:
+    when:
+      platform: Android
+      visible: "Pixel Launcher isn't responding"
+    commands:
+      - tapOn: Close app
 - extendedWaitUntil:
     visible:
       id: source-language-select

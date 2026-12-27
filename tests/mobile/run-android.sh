@@ -10,9 +10,6 @@ trap 'adb -s "$device" logcat -d -t 3000 > test-results/mobile/native.log 2>&1 |
   adb server-status
   "$ANDROID_HOME/emulator/emulator" -version
 } > test-results/mobile/host-adb-start.log 2>&1
-# "Pixel Launcher isn't responding" covered the app in run 52099902972. Nothing here looks at the dialogs of the system;
-# an app that crashes still fails its flow, and native.log keeps the reason.
-adb -s "$device" shell settings put global hide_error_dialogs 1
 adb -s "$device" install apps/client/android/app/build/outputs/apk/release/app-release.apk
 python3 tools/create-watch-fixture.py .mlearn/m01-ci-fixtures
 adb -s "$device" shell mkdir -p /sdcard/Download
