@@ -576,6 +576,19 @@ fn export(runtime: &RuntimeExecutor, path: &Path) -> Connection {
     Connection::open(file).unwrap()
 }
 
+/// Exports everything, lets the learner answer the river in Anki, and gives the file that comes back.
+fn answered_in_anki(runtime: &RuntimeExecutor, path: &Path) {
+    let db = export(runtime, path);
+    let sql = "INSERT INTO revlog SELECT 1700000200000,c.id,0,3,4,0,2500,5200,1 FROM cards c
+        JOIN notes n ON n.id=c.nid WHERE n.sfld='river'";
+    assert_eq!(db.execute(sql, []).unwrap(), 1);
+    drop(db);
+    let mut all = entries(path);
+    let collection = fs::read(path.with_extension("collection")).unwrap();
+    all.insert("collection.anki2".into(), collection);
+    pack(path, all.into_iter().collect());
+}
+
 #[test]
 fn an_item_made_here_does_not_come_twice_from_a_file() {
     let profile = tempfile::tempdir().unwrap();
@@ -586,20 +599,8 @@ fn an_item_made_here_does_not_come_twice_from_a_file() {
     let river = before.iter().find(|(_, content)| content.contains("river"));
     let river = river.unwrap().0.clone();
 
-    // Anki takes the file in, the learner answers there, and it comes back.
     let path = profile.path().join("written.apkg");
-    let db = export(&runtime, &path);
-    let sql = "INSERT INTO revlog SELECT 1700000100000,c.id,0,3,4,0,2500,5200,1 FROM cards c
-        JOIN notes n ON n.id=c.nid WHERE n.sfld='river'";
-    assert_eq!(db.execute(sql, []).unwrap(), 1);
-    drop(db);
-    let mut all = entries(&path);
-    all.insert(
-        "collection.anki2".into(),
-        fs::read(path.with_extension("collection")).unwrap(),
-    );
-    pack(&path, all.into_iter().collect());
-
+    answered_in_anki(&runtime, &path);
     for reviews in [1, 0] {
         let inspect = json!({"action": "inspect", "path": path});
         let source = exchange(&runtime, inspect)["preview"]["source"].clone();
@@ -638,9 +639,10 @@ fn an_item_sent_to_a_running_anki_does_not_come_twice_from_it() {
 
     // A file in between names the item by another number, and the one in the running Anki still counts.
     let path = profile.path().join("written.apkg");
-    drop(export(&runtime, &path));
+    answered_in_anki(&runtime, &path);
     let source = exchange(&runtime, json!({"action": "inspect", "path": path}))["preview"]["source"].clone();
-    assert_eq!(import(&runtime, &source)["created"], 0);
+    let said = import(&runtime, &source);
+    assert_eq!((&said["created"], &said["reviews"]), (&json!(0), &json!(1)));
 
     for reviews in [1, 0] {
         let (mut offset, mut source) = (json!(0), Value::Null);
@@ -661,7 +663,8 @@ fn an_item_sent_to_a_running_anki_does_not_come_twice_from_it() {
         settled(&runtime);
         let (after, answered) = items(profile.path());
         assert_eq!(before, after, "what the learner wrote stays");
-        assert_eq!(answered.len(), 1);
+        assert_eq!(answered.len(), 2, "one from the file and one from the running Anki");
+        assert!(answered.iter().all(|item| before.contains_key(item)));
     }
     // A running Anki does not tell the mark of a note, and Anki takes notes without one for the same.
     let db = export(&runtime, &profile.path().join("again.apkg"));
