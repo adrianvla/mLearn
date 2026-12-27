@@ -48,7 +48,7 @@ function bounded(limit, hash) {
 }
 /** Asks again when the server is busy or cannot be reached, because one refusal among many files is common. */
 async function answered(url) {
-  for (const wait of [5_000, 20_000, null]) {
+  for (const wait of [5_000, 20_000, 60_000, null]) {
     let failure, isFinal = wait === null;
     try {
       const response = await fetch(url, { signal: AbortSignal.any([cancellation.signal, AbortSignal.timeout(60000)]) });
