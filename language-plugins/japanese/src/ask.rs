@@ -1,5 +1,5 @@
 //! Questions about Japanese links.
-use super::{found_entries, hiragana, links};
+use super::{found_entries, hiragana, links, notes};
 use crate::Token;
 use mlearn_core::{
     history::{Dot, LinkEnd},
@@ -77,7 +77,15 @@ fn material(
     let seen = own
         .map(|own| links::form_dot(own.form.trim()))
         .transpose()?;
-    let mut item = links::inspect(target, seen.as_slice(), &[], lookup)?;
+    // The card says which of the word's meanings it is about.
+    let mut met = Vec::new();
+    if let Some(own) = own.filter(|own| !own.meaning.trim().is_empty()) {
+        if let (senses, true) = notes::senses(target, own.form.trim(), &own.meaning, lookup)? {
+            met.extend(senses.into_iter().next());
+        }
+    }
+    let with = |form: Option<Dot>| form.into_iter().chain(met.clone()).collect::<Vec<_>>();
+    let mut item = links::inspect(target, &with(seen.clone()), &[], lookup)?;
     let mut meant = item.links.clone();
     if let (Some(own), Some(seen)) = (own, &seen) {
         let known = |link: &ItemLink| link.ends.values().any(|end| end.dot == *seen);
@@ -87,7 +95,7 @@ fn material(
             let Some(form) = dictionary_form(phrase, target, analyze, lookup)? else {
                 return only_own();
             };
-            item = links::inspect(target, &[form], &[], lookup)?;
+            item = links::inspect(target, &with(Some(form)), &[], lookup)?;
             meant.clone_from(&item.links);
             links::show_form(&mut item.links, phrase)?;
         }

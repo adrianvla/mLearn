@@ -233,6 +233,15 @@ pub(super) fn meanings(
 }
 
 impl Meaning {
+    /// Its definition without the examples.
+    pub(super) fn plain(&self) -> &str {
+        plain(&self.definition)
+    }
+
+    pub(super) fn dot(&self) -> Result<Dot, String> {
+        shared::dot(NAME, &["sense", &self.id])
+    }
+
     /// Its meaning end in the link of the written word.
     pub(super) fn end(&self) -> Result<LinkEnd, String> {
         written(&self.form, &self.id)

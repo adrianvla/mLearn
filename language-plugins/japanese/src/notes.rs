@@ -1,0 +1,284 @@
+//! Somebody else's notes: what a field of them could be, and which entry one is about.
+use super::{hiragana, links, validate_entry, Candidate};
+use crate::Token;
+use mlearn_core::{
+    history::Dot,
+    package::{MatchPage, MatchRequest, NoteMatch, NoteText, SamplePage, SampleRequest},
+};
+use mlearn_language_sdk::{
+    notes::{fits, pieces},
+    serde_json::Value,
+};
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
+
+/// Words that lead an English gloss and say nothing.
+const IDLE: [&str; 5] = ["to", "a", "an", "the", "be"];
+/// More entries than this share no form and sound that anybody could tell apart.
+const SAME: usize = 16;
+
+fn is_kana(letter: char) -> bool {
+    matches!(letter, '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' | 'ー')
+}
+
+/// The sound a note writes, also as 食[た]べる. Nothing if it is not written in kana.
+fn sound(text: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = text.trim();
+    while let Some(start) = rest.find(['[', '［']) {
+        let (before, after) = rest.split_at(start);
+        let after = after.trim_start_matches(['[', '［']);
+        let (inside, after) = after.split_once([']', '］'])?;
+        // The brackets tell how the characters right before them sound.
+        out.push_str(before.trim_end_matches(|letter: char| !is_kana(letter) && letter != ' '));
+        out.push_str(inside.split([',', ';']).next().unwrap_or_default());
+        rest = after;
+    }
+    out.push_str(rest);
+    let is_quiet =
+        |letter: char| letter.is_whitespace() || "、。・．.！？!?,()（）「」-~〜".contains(letter);
+    let kana: String = out.chars().filter(|letter| !is_quiet(*letter)).collect();
+    (!kana.is_empty() && kana.chars().all(is_kana)).then(|| hiragana(&kana))
+}
+
+fn entries(
+    form: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<Vec<Candidate>, String> {
+    if form.is_empty() || form.len() + 5 > 256 {
+        return Ok(Vec::new());
+    }
+    let Some(found) = lookup(&format!("form/{form}"))? else {
+        return Ok(Vec::new());
+    };
+    Vec::<Candidate>::deserialize(found.as_ref()).map_err(|error| error.to_string())
+}
+
+pub(super) fn sample(
+    request: &SampleRequest,
+    analyze: &mut impl FnMut(&str) -> Result<Vec<Token>, String>,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<SamplePage, String> {
+    request.check().map_err(|error| error.to_string())?;
+    let mut page = SamplePage {
+        words: 0,
+        sounds: 0,
+        texts: 0,
+        own: 0,
+    };
+    for value in &request.values {
+        let value = value.trim();
+        page.sounds += u32::from(sound(value).is_some());
+        if !entries(value, lookup)?.is_empty() {
+            page.words += 1;
+            // Characters alone can be a word of another language too.
+            page.own += u32::from(value.chars().any(is_kana));
+            continue;
+        }
+        // Without a single hiragana it could as well be another language written with characters.
+        if !value
+            .chars()
+            .any(|letter| ('\u{3041}'..='\u{3096}').contains(&letter))
+        {
+            continue;
+        }
+        let tokens = analyze(value)?;
+        let is_word = |token: &&Token| {
+            token
+                .pos
+                .first()
+                .is_none_or(|class| !class.ends_with("記号"))
+        };
+        let (known, all) = tokens
+            .iter()
+            .filter(is_word)
+            .fold((0, 0), |(known, all), token| {
+                (known + usize::from(!token.oov), all + 1)
+            });
+        let is_text = u32::from(all >= 3 && known * 10 >= all * 8);
+        page.texts += is_text;
+        page.own += is_text;
+    }
+    Ok(page)
+}
+
+/// The meanings of an entry that a note's meaning fits, or the only one it has. Only those that are
+/// written with this form.
+pub(super) fn senses(
+    item: &Dot,
+    form: &str,
+    meaning: &str,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<(Vec<Dot>, bool), String> {
+    let number = item.as_str().trim_start_matches("jmdict:");
+    let Some(entry) = lookup(&format!("entry/{number}"))? else {
+        return Ok((Vec::new(), false));
+    };
+    let entry = validate_entry(item.as_str(), &entry)?;
+    let note = pieces(meaning, &IDLE);
+    let all = links::senses_of(&entry, form)?;
+    let fitting = all
+        .iter()
+        .filter(|(_, glosses)| fits(&note, glosses, &IDLE));
+    let fitting: Vec<_> = fitting.map(|(dot, _)| dot.clone()).collect();
+    let is_fitting = !fitting.is_empty();
+    let senses = match (is_fitting, all.as_slice()) {
+        (false, [(only, _)]) => vec![only.clone()],
+        _ => fitting,
+    };
+    Ok((senses, is_fitting))
+}
+
+fn note(
+    note: &NoteText,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<NoteMatch, String> {
+    let form = note.form.trim();
+    let found = entries(form, lookup)?;
+    let mut out = NoteMatch {
+        item: None,
+        senses: Vec::new(),
+        form: !found.is_empty(),
+        sound: None,
+        meaning: None,
+    };
+    let spoken = sound(&note.sound);
+    let has_sound = |found: &&Candidate| {
+        spoken
+            .as_ref()
+            .is_none_or(|sound| *sound == hiragana(&found.reading))
+    };
+    let same: BTreeSet<_> = found
+        .iter()
+        .filter(has_sound)
+        .map(|found| found.id.as_str())
+        .collect();
+    if out.form {
+        out.sound = spoken.is_some().then_some(!same.is_empty());
+    }
+    if same.is_empty() || same.len() > SAME {
+        return Ok(out);
+    }
+    let mut fitting = BTreeMap::new();
+    for id in &same {
+        let item = Dot::parse(id).map_err(|error| error.to_string())?;
+        fitting.insert(*id, senses(&item, form, &note.meaning, lookup)?);
+    }
+    // The dictionary explains in English, so a meaning in another script cannot be compared.
+    let is_comparable = note
+        .meaning
+        .chars()
+        .any(|letter| letter.is_ascii_alphabetic());
+    out.meaning = is_comparable.then(|| fitting.values().any(|(_, fits)| *fits));
+    if fitting.len() > 1 {
+        fitting.retain(|_, (_, fits)| *fits);
+    }
+    if fitting.len() == 1 {
+        if let Some((id, (senses, _))) = fitting.pop_first() {
+            out.item = Some(Dot::parse(id).map_err(|error| error.to_string())?);
+            out.senses = senses;
+        }
+    }
+    Ok(out)
+}
+
+pub(super) fn matched(
+    request: &MatchRequest,
+    lookup: &impl Fn(&str) -> Result<Option<Rc<Value>>, String>,
+) -> Result<MatchPage, String> {
+    request.check().map_err(|error| error.to_string())?;
+    let notes = request.notes.iter().map(|one| note(one, lookup));
+    Ok(MatchPage {
+        notes: notes.collect::<Result<_, _>>()?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mlearn_language_sdk::serde_json::json;
+
+    fn lookup(key: &str) -> Result<Option<Rc<Value>>, String> {
+        let entry = |id: u32, form: &str, reading: &str, senses: &[&str]| {
+            let senses: Vec<_> = senses
+                .iter()
+                .map(|gloss| json!({"pos": ["noun"], "glosses": [gloss]}))
+                .collect();
+            json!({"targetId": format!("jmdict:{id}"), "headword": form, "senses": senses,
+                "variants": [{"written": form, "reading": reading}]})
+        };
+        let found = |id: u32, reading: &str| json!({"id": format!("jmdict:{id}"), "reading": reading, "classes": ["名詞"]});
+        Ok(match key {
+            "form/橋" => Some(json!([found(1, "はし"), found(2, "きょう")])),
+            "form/バス" => Some(json!([found(3, "バス"), found(4, "バス")])),
+            "form/山" => Some(json!([found(5, "やま")])),
+            "entry/1" => Some(entry(1, "橋", "はし", &["bridge"])),
+            "entry/2" => Some(entry(2, "橋", "きょう", &["pons"])),
+            "entry/3" => Some(entry(3, "バス", "バス", &["bus"])),
+            "entry/4" => Some(entry(4, "バス", "バス", &["bath"])),
+            "entry/5" => Some(entry(5, "山", "やま", &["mountain", "mine"])),
+            _ => None,
+        }
+        .map(Rc::new))
+    }
+
+    fn told(
+        form: &str,
+        sound: &str,
+        meaning: &str,
+    ) -> (Option<String>, usize, Option<bool>, Option<bool>) {
+        let text = NoteText {
+            form: form.into(),
+            sound: sound.into(),
+            meaning: meaning.into(),
+        };
+        let found = note(&text, &lookup).unwrap();
+        (
+            found.item.map(|item| item.to_string()),
+            found.senses.len(),
+            found.sound,
+            found.meaning,
+        )
+    }
+
+    #[test]
+    fn a_note_is_certain_only_when_form_sound_and_meaning_leave_one_entry() {
+        let item = |number: u32| Some(format!("jmdict:{number}"));
+        assert_eq!(
+            told("橋", "はし", "bridge"),
+            (item(1), 1, Some(true), Some(true))
+        );
+        assert_eq!(told("橋", "ハシ", "다리"), (item(1), 1, Some(true), None));
+        assert_eq!(told("橋", "", "a bridge"), (item(1), 1, None, Some(true)));
+        assert_eq!(told("橋", "", "다리"), (None, 0, None, None));
+        assert_eq!(told("橋", "はな", "bridge"), (None, 0, Some(false), None));
+        assert_eq!(
+            told("バス", "バス", "bus"),
+            (item(3), 1, Some(true), Some(true))
+        );
+        assert_eq!(told("バス", "バス", "버스"), (None, 0, Some(true), None));
+        assert_eq!(
+            told("バス", "バス", "vehicle"),
+            (None, 0, Some(true), Some(false))
+        );
+        assert_eq!(told("山", "やま", "산"), (item(5), 0, Some(true), None));
+        assert_eq!(
+            told("山", "山[やま]", "mine"),
+            (item(5), 1, Some(true), Some(true))
+        );
+        assert_eq!(told("谷", "たに", "valley"), (None, 0, None, None));
+    }
+
+    #[test]
+    fn a_sound_is_read_from_kana_and_from_brackets_and_from_nothing_else() {
+        assert_eq!(sound("タベ る").as_deref(), Some("たべる"));
+        assert_eq!(sound(" 食[た]べ 物[もの]").as_deref(), Some("たべもの"));
+        assert_eq!(sound("コーヒー").as_deref(), Some("こーひー"));
+        for other in ["", "hashi", "橋", "xué", "たべる [0", "。"] {
+            assert_eq!(sound(other), None, "{other}");
+        }
+    }
+}

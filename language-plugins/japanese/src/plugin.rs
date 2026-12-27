@@ -21,6 +21,8 @@ mod catalog;
 mod characters;
 #[path = "links.rs"]
 mod links;
+#[path = "notes.rs"]
+mod notes;
 #[path = "ocr.rs"]
 mod ocr;
 #[path = "outcome.rs"]

@@ -307,6 +307,28 @@ pub(super) fn show_form(links: &mut [ItemLink], text: &str) -> Result<(), String
     Ok(())
 }
 
+/// The meanings an entry has in one of its spellings, with what the dictionary says about each.
+pub(super) fn senses_of(
+    entry: &DictionaryEntry,
+    form: &str,
+) -> Result<Vec<(Dot, Vec<String>)>, String> {
+    let is_sound = entry
+        .variants
+        .iter()
+        .any(|variant| variant.reading == form);
+    let owner = entry.target_id.trim_start_matches("jmdict:");
+    let written = entry
+        .senses
+        .iter()
+        .filter(|sense| written_with(sense, form, is_sound));
+    written
+        .map(|sense| {
+            let id = meaning_id(&sense.pos, &sense.glosses);
+            Ok((dot(&["sense", owner, &id])?, sense.glosses.clone()))
+        })
+        .collect()
+}
+
 /// "esp. 遭う when in kanji": this meaning is not written with the other spellings.
 fn only_form(sense: &DictionarySense) -> Option<&str> {
     sense

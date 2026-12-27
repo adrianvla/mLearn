@@ -1,4 +1,4 @@
-//! What a language package tells the app, through five calls. The core compares the names in
+//! What a language package tells the app, through seven calls. The core compares the names in
 //! it and never looks inside them: no script, no kind of link and no idea of a "word" is built in.
 //!
 //! | Call | Question | Input | Output |
@@ -8,14 +8,16 @@
 //! | `read` | What is in this content? | [`ReadRequest`] | [`ReadPage`] |
 //! | `ask` | How can these links be tested? | [`AskRequest`] | [`AskPage`] |
 //! | `check` | Was this answer right? | [`CheckRequest`] | [`CheckResult`] |
+//! | `sample` | What could these values be? | [`SampleRequest`] | [`SamplePage`] |
+//! | `match` | Which item is this note about? | [`MatchRequest`] | [`MatchPage`] |
 //!
 //! Every output has a `check` that the host runs before anything else sees it.
 use crate::{
+    CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
+    ResponseSpec, TextColoring,
     history::{
         Def, Dot, End, EndMeaning, Event, Got, Link, LinkEnd, Need, Refused, Response, Share, Shown,
     },
-    CollectionDescription, CollectionLevelMembership, LevelScale, LinguisticPresentation, Meaning,
-    ResponseSpec, TextColoring,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +27,11 @@ pub const MAX_LINKS: usize = 256;
 pub const MAX_GROUPS: usize = 5;
 pub const MAX_FACTS: usize = 16;
 pub const MAX_QUESTIONS: usize = 32;
+/// The bounds of a sample and of the notes that are matched in one call.
+pub const MAX_SAMPLE: usize = 24;
+pub const MAX_NOTES: usize = 8;
+pub const MAX_NOTE_BYTES: usize = 512;
+pub const MAX_SAMPLE_BYTES: usize = 6_144;
 
 macro_rules! record {
     ($(#[$doc:meta])* $name:ident { $($(#[$attr:meta])* $field:ident : $ty:ty),* $(,)? }) => {
@@ -626,6 +633,119 @@ impl CheckResult {
         rule(
             self.parts.iter().all(|part| part.reason.len() <= 256),
             "a reason is short",
+        )
+    }
+}
+
+// sample
+
+record!(
+    /// Values of one field of somebody else's notes, as plain text. Nobody knows what they are.
+    SampleRequest { values: Vec<String> }
+);
+record!(
+    /// How many of the values can be read in this language, and as what. One value can count as
+    /// several things.
+    SamplePage {
+        /// A word or a fixed expression and nothing else, in a form the package lists.
+        words: u32,
+        /// Only how something sounds, in the way this language writes that.
+        sounds: u32,
+        /// Running text.
+        texts: u32,
+        /// Those of the words and the texts that are written as hardly any other language would
+        /// write them. Words that two languages share prove neither of them.
+        own: u32,
+    }
+);
+
+impl SampleRequest {
+    pub fn check(&self) -> Result<(), Refused> {
+        let is_short = |value: &String| value.len() <= MAX_NOTE_BYTES;
+        rule(
+            self.values.len() <= MAX_SAMPLE && self.values.iter().all(is_short),
+            "a sample is small",
+        )?;
+        let bytes: usize = self.values.iter().map(String::len).sum();
+        rule(bytes <= MAX_SAMPLE_BYTES, "a sample is small")
+    }
+}
+
+impl SamplePage {
+    pub fn check(&self, request: &SampleRequest) -> Result<(), Refused> {
+        let most = request.values.len();
+        let counts = [self.words, self.sounds, self.texts];
+        rule(
+            counts.iter().all(|count| *count as usize <= most)
+                && self.own <= self.words + self.texts,
+            "no more values are read than there were",
+        )
+    }
+}
+
+// match
+
+record!(
+    /// What a note says about a word. An empty sound or meaning: it says nothing about that.
+    NoteText {
+        form: String,
+        sound: String,
+        meaning: String,
+    }
+);
+record!(MatchRequest {
+    notes: Vec<NoteText>
+});
+record!(
+    NoteMatch {
+        /// The one item the note is about. Missing unless that is certain: the package has the form
+        /// with this sound, and where several items share both, the meaning fits exactly one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<Dot>,
+        /// The meanings of the item that the meaning of the note fits. Empty: nobody can tell which
+        /// of its meanings the note is about.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        senses: Vec<Dot>,
+        /// The package has the form.
+        form: bool,
+        /// Whether the sound belongs to the form, and the meaning to an item with both. Missing: the
+        /// note says nothing about it, or it is written in a way the package cannot compare.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sound: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        meaning: Option<bool>,
+    }
+);
+record!(MatchPage {
+    notes: Vec<NoteMatch>
+});
+
+impl MatchRequest {
+    pub fn check(&self) -> Result<(), Refused> {
+        let is_short = |note: &NoteText| {
+            let parts = [&note.form, &note.sound, &note.meaning];
+            parts.iter().all(|part| part.len() <= MAX_NOTE_BYTES)
+        };
+        rule(
+            self.notes.len() <= MAX_NOTES && self.notes.iter().all(is_short),
+            "a few short notes are matched at once",
+        )
+    }
+}
+
+impl MatchPage {
+    pub fn check(&self, request: &MatchRequest) -> Result<(), Refused> {
+        rule(
+            self.notes.len() == request.notes.len(),
+            "every note has its own result",
+        )?;
+        rule(
+            self.notes.iter().all(|note| {
+                let is_certain = note.form && note.sound != Some(false);
+                (note.item.is_none() || is_certain)
+                    && (note.item.is_some() || note.senses.is_empty())
+            }),
+            "only a note with a known form and sound is certain",
         )
     }
 }
