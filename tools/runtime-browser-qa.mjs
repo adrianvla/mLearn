@@ -1,10 +1,10 @@
-import { createPrivateKey, sign } from 'node:crypto';
+import { createHash, createPrivateKey, sign } from 'node:crypto';
 // UI acceptance adapter: real Rust/SQLite/language execution; only the external
 // text provider/catalog availability is controlled. Native window/media/clipboard claims require
 // the separate consuming-platform harness and are never fabricated here.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { appendFile, cp, readFile, mkdir, rm } from 'node:fs/promises';
+import { appendFile, cp, readFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { rmSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { EventEmitter, once } from 'node:events';
@@ -140,14 +140,15 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
   const trust = JSON.parse(await readFile('.mlearn/dev-trust.json', 'utf8'));
   if (template) await cp(await template, profile, { recursive: true, errorOnExist: true, force: false });
   await mkdir(profile, { recursive: true });
-  let catalogMode = 'complete', heldCatalog = null, release = null;
+  let catalogMode = 'complete', heldCatalog = null, release = null, standIns = [];
   const catalogEvents = new EventEmitter();
   const catalog = await startCatalog(path.resolve('target/plugin-cdn'), 0, async (request, response, byteLength) => {
-    if (release && request.url?.endsWith('catalog.json') && catalogMode !== 'fail') {
-      // A newer release of the same artifacts, signed with the development key the profile trusts.
+    if ((release || standIns.length) && request.url?.endsWith('catalog.json') && catalogMode !== 'fail') {
+      // A newer release of the same artifacts, or a stand-in beside them, signed with the development key the profile trusts.
       const envelope = JSON.parse(await readFile(path.resolve('target/plugin-cdn/catalog.json'), 'utf8'));
       const payload = JSON.parse(Buffer.from(envelope.payload, 'base64'));
-      for (const manifest of payload.plugins) if (manifest.id === release.pluginId) manifest.version = release.version;
+      for (const manifest of payload.plugins) if (manifest.id === release?.pluginId) manifest.version = release.version;
+      payload.plugins.push(...standIns);
       const bytes = Buffer.from(JSON.stringify(payload));
       const key = createPrivateKey(await readFile('.mlearn/dev-publisher.pem'));
       const body = JSON.stringify({ payload: bytes.toString('base64'), signature: sign(null, bytes, key).toString('base64') });
@@ -197,7 +198,10 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
   let nextPick = null;
   const releasedPicks = [];
   // The desktop host's part of authored media: the runtime names the file, the host reads its bytes.
+  let writingFont = { state: 'by_language' };
   const hostMedia = {
+    // The desktop host asks the fonts of its system; here the browser finds them by the language.
+    async writing_font() { return writingFont; },
     async authored_media_uri({ id }) {
       const reply = JSON.parse(await invoke('runtime_execute', { request: JSON.stringify({ type: 'material_media', id }) }));
       if (reply.type !== 'material_media') throw new Error(reply.message ?? 'Authored media is unavailable');
@@ -286,6 +290,23 @@ export async function startRuntimeBrowserQa({ profile, template = null, binary =
     /** What the external provider fixture answers from now on. */
     providerText(value) { responseText = value; },
     catalogRelease(pluginId, version) { release = { pluginId, version }; },
+    /** What the host answers when it is asked for the font of a writing. */
+    setWritingFont(font) { writingFont = font; },
+    /** Offers an invented written language beside the real packages: `language` is the asset of language-plugins/standin. */
+    async offerStandIn(language) {
+      const directory = path.resolve('target/plugin-cdn');
+      const artifact = async (bytes, folder, extension) => {
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        const relative = `${folder}/${sha256}.${extension}`;
+        // Only a catalog makes a file a package, and no catalog on disk names this one.
+        await writeFile(path.join(directory, relative), bytes);
+        return { path: relative, sha256, byteLength: bytes.length };
+      };
+      standIns.push({ id: language.package, displayName: language.label, writing: language.writing, version: '1', abiVersion: 1,
+        capabilities: ['describe', 'links', 'read', 'ask', 'check'],
+        code: await artifact(await readFile('target/wasm32-unknown-unknown/release/mlearn_example_standin.wasm'), 'modules', 'wasm'),
+        assets: { 'language.json': await artifact(Buffer.from(JSON.stringify(language)), 'data', 'json') } });
+    },
     pickNext(file) { nextPick = path.resolve(file); },
     releasedPicks,
     pluginCalls: () => core.calls,

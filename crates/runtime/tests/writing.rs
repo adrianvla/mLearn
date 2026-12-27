@@ -1,5 +1,6 @@
 //! In which letter shapes a text was shown, with two stand-in packages that share a character and
 //! nothing else: one language in two writings, as two packages.
+use mlearn_core::history::WritingTag;
 use mlearn_language_host::CodePolicy;
 use mlearn_runtime::{BundledPlugin, Runtime, RuntimeExecutor};
 use serde_json::{Value, json};
@@ -132,6 +133,25 @@ fn knowing_a_character_in_one_language_says_nothing_about_it_in_another() {
     let app = open(folder.path());
     assert_eq!(look_up(&app, NORTH)["states"], json!([{"link": known, "state": "known"}]));
     assert_eq!(look_up(&app, SOUTH)["states"], json!([]));
+}
+
+#[test]
+fn a_host_learns_which_letters_the_font_of_a_writing_must_have() {
+    let mut north = package(NORTH, Some("zh-Hans"), Some("zh-Hans"));
+    for bad in ["", "直 骨", "直\n", &"直".repeat(65)] {
+        north.manifest.letters = Some(bad.to_owned());
+        assert!(north.manifest.validate().is_err(), "{bad:?}");
+    }
+    north.manifest.letters = Some("直骨".into());
+    let mut nameless = north.manifest.clone();
+    nameless.writing = None;
+    assert!(nameless.validate().is_err());
+
+    let folder = tempfile::tempdir().unwrap();
+    let runtime = Runtime::open(folder.path(), CodePolicy::MobileBundled, None, vec![north]);
+    let app = RuntimeExecutor::new(runtime.unwrap());
+    let letters = |tag: &str| app.letters_of(&WritingTag::parse(tag).unwrap()).unwrap();
+    assert_eq!((letters("zh-Hans"), letters("zh-Hant")), ("直骨".into(), String::new()));
 }
 
 fn meeting(command: &str, writing: Option<&str>) -> Value {

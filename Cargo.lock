@@ -3371,7 +3371,9 @@ dependencies = [
  "mlearn-language-host",
  "mlearn-runtime",
  "mlearn-storage",
+ "objc2-core-foundation",
  "objc2-core-graphics",
+ "objc2-core-text",
  "rfd",
  "serde",
  "serde_json",
@@ -3383,6 +3385,7 @@ dependencies = [
  "tokio",
  "uuid",
  "window-vibrancy",
+ "windows",
  "windows-sys 0.61.2",
  "windows-version",
 ]

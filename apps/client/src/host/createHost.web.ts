@@ -12,6 +12,7 @@ import { createOcrModelsHost } from './ocrModels';
 import { nativeControlFailure } from './nativeControlFailure';
 import { createBrowserSpeech } from './speechCapture';
 import { parseExternalCapture } from './externalCapture';
+import { desktopWritingFont, likelyWriting, type SystemFont } from './writingFont';
 
 declare global {
   interface Window {
@@ -38,6 +39,7 @@ export function createHost(): Host {
     },
     ...(__DEV__ ? { reportReady:()=>invoke<void>('report_dev_ready') } : {}),
     initialTheme: window.__MLEARN_INITIAL_THEME__,
+    writingFont: tag => invoke<SystemFont>('writing_font', { writing: likelyWriting(tag) }).then(desktopWritingFont),
     documents:{
       supportsFolders:true,
       async pickImages(folder,signal){

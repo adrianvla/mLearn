@@ -174,6 +174,18 @@ impl RuntimeExecutor {
     pub fn cancellation_handle(&self) -> Arc<AtomicU64> {
         self.cancellation.clone()
     }
+    /// The sample letters of every installed package in this writing, for a host that looks for its font.
+    ///
+    /// # Errors
+    /// The runtime stopped in the middle of another request.
+    pub fn letters_of(&self, writing: &mlearn_core::history::WritingTag) -> Result<String, String> {
+        let runtime = self.runtime.lock().map_err(|_| "The runtime has stopped")?;
+        let manifests = runtime.installed.values().map(|package| &package.manifest);
+        Ok(manifests
+            .filter(|manifest| manifest.writing.as_ref() == Some(writing))
+            .filter_map(|manifest| manifest.letters.as_deref())
+            .collect())
+    }
     /// Canonical source cancellation also wakes queued scoped reads.
     pub fn cancel_source_open(&self) {
         self.cancellation.fetch_add(1, Ordering::Relaxed);

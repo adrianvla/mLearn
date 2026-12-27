@@ -34,6 +34,9 @@ pub struct Manifest {
     /// the package describes must agree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writing: Option<mlearn_core::history::WritingTag>,
+    /// A few letters of that writing. A system has a font for it only if the font has all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letters: Option<String>,
     pub version: String,
     pub abi_version: u32,
     pub capabilities: Vec<String>,
@@ -62,6 +65,13 @@ impl Manifest {
             name.trim().is_empty() || name.len() > 256 || name.chars().any(char::is_control)
         }) {
             return Err("Invalid package display name".into());
+        }
+        if self.letters.as_ref().is_some_and(|letters| {
+            self.writing.is_none()
+                || !(1..=64).contains(&letters.chars().count())
+                || letters.chars().any(|letter| letter.is_control() || letter.is_whitespace())
+        }) {
+            return Err("Invalid sample letters".into());
         }
         if self.version.is_empty() || self.version.len() > 128 || self.abi_version != 1 {
             return Err("Unsupported plugin version/ABI".into());

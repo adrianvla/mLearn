@@ -13,6 +13,7 @@ mod ocr;
 pub mod ocr_probe;
 mod startup;
 mod window_material;
+mod writing_font;
 
 struct NativeState {
     clipboard: Mutex<Option<arboard::Clipboard>>,
@@ -414,6 +415,7 @@ pub fn run() {
             execute_review_validation,
             cancel_review_validation,
             window_material_active,
+            writing_font::writing_font,
             pick_local_file,
             pick_exchange_source,
             pick_exchange_destination,
