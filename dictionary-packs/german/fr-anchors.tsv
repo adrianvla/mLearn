@@ -9,7 +9,9 @@ de:word/Betrachtung/noun/die	oc65go	considération	looking at it, not taking int
 de:word/Dartscheibe/noun/die	tnwozj	cible	the board for darts, not any target
 de:word/Ding/noun/das	6h6glz	donzelle	a matter, not a girl
 de:word/Dispositionskredit/noun/der	hkxp7a	ouverture de crédit	an account that may be overdrawn, not any credit line
+de:word/Enterich/noun/der	q3zwsp	canard	only the male duck, not any duck
 de:word/Essen/noun/das	fbgb3d	repas	a dish, not a meal
+de:word/Fahndung/noun/die	nibsl2	poursuite	the search for a person, not a chase or a prosecution
 de:word/Fußende/noun/das	bb2dft	chemin de lit	the foot of the bed, not the cloth on it
 de:word/Gericlown/noun/der	yzpu7b	clown d’accompagnement	a clown for old people, not for anybody
 de:word/Gewese/noun/das	4yp2b6	chiqué	a fuss, not a sham
@@ -19,19 +21,25 @@ de:word/Gutenachtkuss/noun/der	2uspa6	bisou	a kiss at bedtime, not any kiss
 de:word/Gängelei/noun/die	vj4fh2	emprise	treating like a child, not a hold over somebody
 de:word/Humor/noun/der	iir6dd	humeur	a sense of humour, not a mood
 de:word/Kette/noun/die	jdat7k	anneau	an ordered set, not a ring
+de:word/Kiebitz/noun/der/~szp7fm	szp7fm	mateur	an onlooker at a game, not a voyeur
 de:word/Kindergartenkind/noun/das	zcriep	préscolaire	the child, not an adjective about the school
 de:word/Kosten/noun/pl	th4nad	frais	at the expense of, not the price
 de:word/Kraftfahrzeugkennzeichen/noun/das	l27rwi	enregistrement de véhicule	the number on the plate, not the act of registering
+de:word/Kunstreiter/noun/der	yabhbo	écuyer	an acrobat in the circus, not any rider
 de:word/Kuskus/noun/der	5dw2sy	couscous	the animal, not the dish
 de:word/Lauf/noun/der	4sb456	tempo	a run of notes, not a tempo
+de:word/Lieferantin/noun/die	7xpuuk	fournisseuse	who brings the goods, not who sells them
 de:word/Markstein/noun/der	ndkgnp	évènement marquant	a stone at a border, not an event
 de:word/Mucke/noun/die/~dmmqjv	dmmqjv	gigue	a gig, not the dance
+de:word/Nille/noun/die	cebulv	nœud	a penis; the word alone is read as a knot
+de:word/Purpur/noun/der	n6evsg	pourpre	a colour between red and blue; the French one is a dark red
 de:word/Runde/noun/die	v6zhsl	ronde	a small circle of people, not a patrol
 de:word/Schlafmütze/noun/die	rxu2fj	bâilleur	somebody who sleeps long, not who yawns
 de:word/Schluss/noun/der	k3sx4t	court-jus	the seam of a loaf, not a short circuit
 de:word/Schuld/noun/die	t4et7h	culpabilité	a duty, not guilt
 de:word/Seele/noun/die	ezdafq	pâte	a kind person, not dough
 de:word/Sinn/noun/der	nmwjnw	sens	a feeling for something, not its meaning
+de:word/Sinn/noun/der	uxd4kf	sens	a state of mind, not a meaning
 de:word/Sinn/noun/der	xrodrx	sens	a sense such as sight, not a meaning
 de:word/Stand/noun/der	dyy3y2	situation	a profession, not a situation
 de:word/Stift/noun/der/~rhudnw	rhudnw	crayon	any small rod, not a pencil
@@ -118,10 +126,12 @@ de:word/strohblond/adjective	yjpd3c	blondasse	the colour of straw, not an unkind
 de:word/umgehen/verb/sep	64ly6l	brasser	to be able to handle, not to stir
 de:word/unentschieden/adjective	prtgre	indécis	a draw in a match, not undecided
 de:word/vergattern/verb/insep	bd2i54	rassembler	to bind to the rules, not to gather
+de:word/verlassen/adjective	lnf5k6	isolé	empty of people, not far away
 de:word/verstehen/verb/insep	iolqzr	entendre	to be able to do it, not to hear
 de:word/verstehen/verb/insep	nnyign	entendre	to have learnt it, not to hear
 de:word/verstehen/verb/insep	qrr2ai	entendre	how a price is meant, not to hear
 de:word/verstehen/verb/insep	wq7nvc	entendre	to know a subject, not to hear
+de:word/winken/verb	w5g7ni	faire signe d'adieu (zum Abschied)	to wave for any reason, not only to say goodbye
 de:word/zunächst/adverb	ywpv3s	pour le moment	first of all, not for the moment
 de:word/überfahren/verb/insep	mdbdbs	brûler un signal	to drive past, not to jump a red light
 de:word/überlassen/verb/insep	72cuav	laisser	to give up a claim, not any leaving

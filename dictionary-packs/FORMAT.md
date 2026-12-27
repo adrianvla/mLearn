@@ -7,13 +7,14 @@ changed or removed without a new language package, and one language can have man
 This document is all you need to make a pack. Check it before you pass it on:
 
 ```sh
-python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version of the pack>]
+python3 -I -B dictionary-packs/check.py <pack> [--words <lexicon.sqlite>] [--before <older version of the pack>] [--names <folder>]
 ```
 
 Exit code 0 means valid. Exit code 1 comes with one sentence for each fault. `--words` takes the word file of the
 language package and also compares the names: an anchor that it does not have is a fault, a word that it does not have is
 only counted. **Use `--before` for every new version:** a name that moved to another meaning, or that is gone although its text
-is still there, cannot be seen in one file alone, and learners would keep the damage. The tests of the checker:
+is still there, cannot be seen in one file alone, and learners would keep the damage. It also refuses a file that has other content
+under the same `version`. `--names` is only for the packs that follow an older dictionary (see "Names stay"). The tests of the checker:
 
 ```sh
 python3 -I -B -m unittest discover -s dictionary-packs/tests
@@ -89,6 +90,7 @@ CREATE TABLE resource_entries(key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT
 | `item/<name of an item>` | what this item means | one for each item |
 | `texts` | labels and rule texts in the language of the meanings | optional |
 | `form/<form in small letters>` | list of names of the pack's own words | only for own words |
+| `older/<older name of an own word>` | list with the one name it has now | only for own words that were renamed |
 
 Any other key is a fault. A value other than `metadata` may be packed with zlib. A reader knows it by its first byte,
 `x` (0x78), which every zlib library writes by default. Pack only what is longer than about 300 bytes: unpacking costs
@@ -103,6 +105,12 @@ more than reading.
 | a key | 256 bytes, so the name of an item has at most 251 |
 | a stored value | 64 KiB |
 | a value once it is unpacked | 16 KiB (16,384 bytes) |
+| the names of an item | 128: every meaning and each of its older names, times the word and each of its older names |
+
+**The length of a text is counted in bytes of UTF-8**, here and below. A letter of French has 1 or 2 bytes, one of Russian 2, one of Japanese 3, and none has more than 4.
+
+**The names of an item** are counted because a learner's history is looked for under all of them, and one call has a limit.
+A word with 24 meanings can have 104 older names of meanings. An own word with 3 older names and 2 meanings can have 30, because (1 + 3) x (2 + 30) = 128.
 
 ## `metadata`
 
@@ -111,16 +119,16 @@ Every field is needed.
 | Field | |
 |---|---|
 | `schema` | `org.mlearn.dictionary-pack` |
-| `schemaVersion` | `1` |
+| `schemaVersion` | `1`, a whole number: not `1.0`, not `true` |
 | `id` | the pack's own name for ever: 3 to 64 small letters, digits, dots and hyphens, with a letter or digit at both ends. Begin with a domain or a name that is yours |
-| `version` | 1 to 64 letters, digits and `. _ + -`; another one for every file you pass on |
-| `name` | what a learner sees when choosing, at most 200 characters |
+| `version` | 1 to 64 letters, digits and `. _ + -`; another one for every file with other content that you pass on, so that a teacher can tell which one a learner has |
+| `name` | what a learner sees when choosing, at most 800 bytes |
 | `language` | the language of the words, as a tag: `de`, `ja` |
 | `meaningLanguage` | the language of the meanings: `fr`. Not the same as `language` |
-| `meaningLanguageName` | that language in its own words: `français`, at most 60 characters |
-| `words` | `{"package": ..., "release": ...}`: the language package whose names you used, and the release of its names |
+| `meaningLanguageName` | that language in its own words: `français`, at most 240 bytes |
+| `words` | `{"package": ..., "release": ...}`: the language package whose names you used, and the release of its names. Another package does not use the pack |
 | `license` | the licence of the whole pack, if possible as an SPDX name: `CC-BY-SA-4.0` |
-| `attribution` | whom to name for the whole pack, at most 500 characters |
+| `attribution` | whom to name for the whole pack, at most 2000 bytes |
 | `sources` | 1 to 16 sources |
 | `items` | how many keys begin with `item/`. A file that lost some is found out by it |
 
@@ -141,7 +149,7 @@ The value is an object:
 | Field | |
 |---|---|
 | `meanings` | needed: 1 to 24 meanings, **in the order a learner should see them**. The most usual one is first |
-| `falseFriends` | 1 to 8 of `{"word": ..., "means": ...}`: a word of the meaning language that looks like this one, and what it means there, also said in the meaning language |
+| `falseFriends` | 1 to 8 of `{"word": ..., "means": ...}`: a word of the meaning language that looks like this one, and what it means there, also said in the meaning language. The word has at most 100 bytes, where each sign `/ % > #` counts as three; what it means has at most 800 |
 | `word`, `was` | only for the pack's own words, see below |
 
 False friends belong to a pair of languages, so they stand in the pack: *Figur* misleads a French speaker, *Gift* an
@@ -153,20 +161,20 @@ English one.
 |---|---|
 | `anchor` **or** `name` | needed, exactly one of them: 1 to 32 small letters `a` to `z`, digits and hyphens |
 | `texts` | needed: 1 to 12 words that say this one meaning, the best first |
-| `source` | needed: the `id` of the source it comes from |
+| `source` | needed: the `id` of the source it comes from. A meaning whose source `metadata` does not have is not shown |
 | `labels` | how it is used, from the list below |
 | `regions` | where it is said, if not everywhere: `CH`, `AT`, or a part of a country such as `DE-S`. Two capital letters, and if needed a hyphen and 1 to 3 capital letters or digits |
 | `asks` | the patterns in which the word has this meaning: 1 to 8 codes from the README of the language package, such as `auf+acc`. Codes and not words, because a learner sees them in the language of the pack |
-| `notes` | 1 to 4 short texts of at most 300 characters that keep it apart from the others |
+| `notes` | 1 to 4 short texts of at most 1200 bytes that keep it apart from the others |
 | `was`, `splitFrom` | older names of this meaning, see "Names stay" |
 
 **A text** is an object, so that a list a teacher wrote can be compared with the bare word:
 
 | Field | |
 |---|---|
-| `text` | needed: `table`, at most 200 characters, without article |
-| `article` | if the source tells it: `la`, `l'` |
-| `gender` | if the article does not show it: `f`, in the usual short form of the meaning language |
+| `text` | needed: `table`, at most 800 bytes, without article |
+| `article` | if the source tells it: `la`, `l'`; at most 64 bytes, as `gender` |
+| `gender` | if the article does not show it: `f`, in the usual short form of the meaning language. With `pl` as one of its words (`pl`, `f pl`) it is a plural; an article in the plural shows such a text first |
 
 It is shown as *la table* and *l'école (f)*: no blank after an apostrophe.
 
@@ -211,12 +219,17 @@ one meaning, and never in `splitFrom` as well. You cannot name anchors or the na
 the entries in every later version. Start each version from the one before it, not from the source, so that no name is lost.
 
 An entry such as `=1f2e3d4c5b6a` (an equals sign and 12 hexadecimal digits) is a name from the time before packs, when meanings were
-named by their text. Only the packs that follow such a built-in dictionary need it.
+named by their text. It does not say which pack gave it, so a wrong one would give a learner's history to another meaning. **Only the pack that
+followed a built-in dictionary may use such names, and the language package says which pack that is.** For German it is
+`org.mlearn.de-en` and no other. The language package keeps the list, `names/de-en.tsv.xz`, and the checker accepts such a name only if
+that list leads it from this item to this very meaning. It finds the list beside this folder, or in the folder that `--names` gives. The reader in the
+app knows the pack only by its `id`, because the list is too long for it: in any other pack it ignores these names. So
+nobody else may give a pack that `id`.
 
 ## Texts and labels: `texts`
 
 One object from the name of a text to the text: `{"rule.dative.name": "datif", "region.CH": "Suisse"}`. It holds what
-mLearn says **about** the words: names of links, cases, rules and regions. Every text has 1 to 300 characters. All of
+mLearn says **about** the words: names of links, cases, rules and regions. Every text has 1 to 1200 bytes. All of
 them together have at most 16 KiB.
 
 - `label.<label>` and `region.<region>` for the labels and regions above.
@@ -234,12 +247,15 @@ later language package may have the word.
 
 - The item is named `pack:<id of this pack>/<word>`, such as `pack:ch.school.2a/Znüni`.
 - It has `"word": {"title": "Znüni", "facts": [{"label": "Pluriel", "value": "Znüni"}]}`. `title` is needed and has at
-  most 100 characters; there are 1 to 8 `facts`, whose `label` has at most 60 characters and whose `value` 200. They are
+  most 400 bytes, where each sign `/ % > #` counts as three; there are 1 to 8 `facts`, whose `label` has at most 240 bytes and whose `value` 800. They are
   shown and never asked.
 - `form/<form>` lists the names of the own words that are written like this: `form/znüni` has `["pack:ch.school.2a/Znüni"]`, at most 16 names. The
   form is in small letters. If the language package folds more than that, such as *ß* to *ss*, its README says so.
   Every own word needs at least one form, and every form only names own words. Only single words are found in a text, not phrases.
-- If an own word is renamed, `"was": ["pack:ch.school.2a/Znueni"]` stands beside `meanings`.
+- If an own word is renamed, `"was": ["pack:ch.school.2a/Znueni"]` stands beside `meanings`, 1 to 16 names, and the key `older/pack:ch.school.2a/Znueni` has
+  `["pack:ch.school.2a/Znüni"]`. The two must agree, and so the app can see with one look that no second word claims the old name.
+  An older name is an own word of this pack, it is no word of the pack any more, and it leads to one word only.
+  If a word was divided, its parts have no `was`: who knew it does not know each of them.
 
 A school's file is an ordinary pack: its own words, and beside them ordinary items such as `de:word/Tisch/noun/der`
 where the teacher's French is not in the big pack. It has its own `id`, and its `source` is the list. It has a place of its own (see below), so the
@@ -286,7 +302,10 @@ Nothing is copied, converted or deleted at any step. The names in the pack decid
 |---|---|
 | `schemaVersion` is higher than the reader knows | the pack is not used, as if it were not there, and mLearn says that it needs a newer version |
 | the file is no pack, is for another language, or is damaged | not used, and mLearn says so. The language works on without it |
-| one value is damaged | this word counts as missing in this pack, and mLearn says that its entry cannot be read |
+| made for the words of another language package | not used, and mLearn says so |
+| one value is damaged, or breaks a rule about names | this word counts as missing in this pack, and mLearn says that its entry cannot be read |
+| a false friend, a label, a region, a note, a fact or an article breaks a rule | only this part is left out, and mLearn says that some of the entry cannot be read |
+| a meaning names no source, or one that `metadata` does not have | the same: this meaning is left out |
 | made for another release of the word names | used. The language package knows the older names of its words and anchors |
 | an anchor that the package does not know | shown, but it can match only a pack with the same anchor |
 

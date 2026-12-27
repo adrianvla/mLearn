@@ -189,6 +189,7 @@
   "value.pack-damaged": "Un dictionnaire choisi est illisible",
   "value.pack-item-damaged": "L’article de {} est illisible",
   "value.pack-new": "Un dictionnaire choisi demande une version plus récente de mLearn",
+  "value.pack-other": "Un dictionnaire choisi est fait pour d’autres mots",
   "variant.old": "ancienne orthographe",
   "variant.other": "autre forme",
   "variant.spoken": "langue parlée",

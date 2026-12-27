@@ -189,6 +189,7 @@
   "value.pack-damaged": "Выбранный словарь не читается",
   "value.pack-item-damaged": "Статья в словаре {} не читается",
   "value.pack-new": "Выбранному словарю нужна более новая версия mLearn",
+  "value.pack-other": "Выбранный словарь сделан для других слов",
   "variant.old": "старое написание",
   "variant.other": "другая форма",
   "variant.spoken": "разговорная форма",
