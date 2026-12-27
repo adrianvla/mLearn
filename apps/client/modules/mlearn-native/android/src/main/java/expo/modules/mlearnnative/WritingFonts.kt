@@ -18,34 +18,58 @@ import java.util.Locale
  */
 internal object WritingFonts {
   private val weights = intArrayOf(400, 500, 600, 700)
-  private val known = mutableMapOf<String, Boolean>()
+  private val known = mutableMapOf<String, Shapes>()
 
-  /** The name that asks React Native for the base font with the letter shapes of a writing, or null without a font for it. */
+  internal enum class Shapes { BASE, FOUND, UNKNOWN }
+
+  /** The name that asks React Native for the base font with the letter shapes of a writing, or null if nobody can say
+   * in whose shapes this system draws it. */
   @Synchronized fun family(base: String, tag: String): String? {
     val name = "mlearn-writing/$tag/$base"
-    // Before Android 12 a system does not tell which font it takes for a language.
-    val isDrawn = known.getOrPut(name) {
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@getOrPut false
-      val typeface = typeface(base, tag) ?: return@getOrPut false
-      ReactFontManager.getInstance().addCustomFont(name, typeface)
-      true
+    val shapes = known.getOrPut(name) {
+      shapes(letters(tag), { isOwn(it, base) }) {
+        // Before Android 12 a system does not tell which font it takes for a language.
+        val typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) typeface(base, tag) else null
+        typeface?.let { ReactFontManager.getInstance().addCustomFont(name, it) }
+        typeface != null
+      }
     }
-    return if (isDrawn) name else null
+    return when (shapes) {
+      Shapes.BASE -> base
+      Shapes.FOUND -> name
+      Shapes.UNKNOWN -> null
+    }
+  }
+
+  /** Letters the base font has itself look the same in every language, so there is no other font to find. */
+  internal fun shapes(letters: List<String>, isOwn: (String) -> Boolean, find: () -> Boolean): Shapes = when {
+    letters.isEmpty() -> Shapes.UNKNOWN
+    letters.all(isOwn) -> Shapes.BASE
+    find() -> Shapes.FOUND
+    else -> Shapes.UNKNOWN
+  }
+
+  /** `Paint.hasGlyph` counts the fonts the system falls back to. Those are the same for every base font, so a letter that
+   * is as wide in a base font of another design comes from them. */
+  private fun isOwn(letter: String, base: String): Boolean {
+    fun width(family: String) = Paint().apply {
+      textSize = 1000f
+      typeface = Typeface.create(family, Typeface.NORMAL)
+    }.measureText(letter)
+    return width(base) != width("monospace")
   }
 
   @RequiresApi(Build.VERSION_CODES.S)
   private fun typeface(base: String, tag: String): Typeface? {
     val locale = Locale.forLanguageTag(tag)
-    val letters = letters(tag)
-    if (letters.isEmpty()) return null
     val latin = weights.map { font("a", paint(base, it, locale)) }
     val shapes = mutableListOf<List<Font>>()
-    for (letter in letters) {
+    for (letter in letters(tag)) {
       val fonts = weights.map { font(letter, paint(base, it, locale)) }
       val regular = fonts.first() ?: return null
-      if (regular.file == latin.first()?.file) continue
+      if (isSame(regular, latin.first())) continue
       if (!isFor(regular, locale)) return null
-      if (shapes.none { it.first().file == regular.file && it.first().ttcIndex == regular.ttcIndex }) {
+      if (shapes.none { isSame(it.first(), regular) }) {
         shapes += fonts.filterNotNull()
       }
     }
@@ -69,12 +93,22 @@ internal object WritingFonts {
     return if (glyphs.glyphCount() > 0 && glyphs.getGlyphId(0) != 0) glyphs.getFont(0) else null
   }
 
-  /** The system falls back to any font that has the letter, so the font itself must be for the language. */
+  /** A font without a file is only the same as itself. */
+  @RequiresApi(Build.VERSION_CODES.S)
+  private fun isSame(one: Font, other: Font?): Boolean =
+    one == other || one.file != null && one.file == other?.file && one.ttcIndex == other?.ttcIndex
+
+  /** The system falls back to any font that has the letter, so the font itself must say that it is for the language, or
+   * for every language in this script. */
   @RequiresApi(Build.VERSION_CODES.S)
   private fun isFor(font: Font, locale: Locale): Boolean {
-    fun written(one: Locale) = ULocale.addLikelySubtags(ULocale.forLocale(one)).let { it.language to it.script }
+    fun likely(one: Locale) = ULocale.addLikelySubtags(ULocale.forLocale(one))
+    val wanted = likely(locale)
     val locales = font.localeList
-    return locales.isEmpty || (0 until locales.size()).any { written(locales[it]) == written(locale) }
+    return (0 until locales.size()).map { locales[it] }.any {
+      it.script == wanted.script && it.language.isEmpty() ||
+        likely(it).run { language == wanted.language && script == wanted.script }
+    }
   }
 
   /** A typical letter of each script the language is written in. A language the system does not know has none. */
