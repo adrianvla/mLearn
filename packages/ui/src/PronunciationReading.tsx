@@ -1,10 +1,11 @@
 import { useId } from 'react';
-import { Text as NativeText, View } from 'react-native';
+import { View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { PronunciationContour } from '@mlearn/contracts';
 import { Icon } from './Icon';
 import { pill as pillMaterial } from './primitives/Surface';
+import { Words } from './primitives/Text';
 
 type Role = 'subtitleRuby' | 'bodyRuby' | 'inspectionRuby' | 'inspectionBodyRuby' | 'inspectionReading' | 'inspectionBody' | 'pronunciationPill' | 'compactPill' | 'subtitle' | 'body' | 'listTitle' | 'entryTitle';
 
@@ -25,7 +26,7 @@ export function PronunciationReading({ contour, variant = 'inspectionReading', p
         accessibilityLabel={`${contour.reading}. ${contour.label}`}>
         {contour.units.map((unit, index) => <View key={index} style={styles.unit}>
             <HeightLine variant={textVariant} pill={pill} height={unit.height} previous={contour.units[index - 1]?.height ?? unit.height} />
-            <NativeText style={[styles.text(textVariant), { color: foreground }]}>{unit.text}</NativeText>
+            <Words writing style={[styles.text(textVariant), { color: foreground }]}>{unit.text}</Words>
         </View>)}
         {/* The following particle's height spans one whole mora over the next glyph without taking
             layout space, and fades only near its end so it does not run into the next word's contour. */}

@@ -27,6 +27,6 @@ export function personName(id: string, known: readonly Pick<Contact, 'id' | 'nam
 
 /** The languages to choose from by name; a conversation keeps its place when its own language is gone. */
 export function languageOptions(languages: readonly PluginSummary[], kept?: string) {
-  return [...languages.map(language => ({ value: language.id, label: language.displayName ?? 'Unnamed language' })),
+  return [...languages.map(language => ({ value: language.id, quotes: language.writing, label: language.displayName ?? 'Unnamed language' })),
     ...(kept && !languages.some(language => language.id === kept) ? [{ value: kept, label: 'Language not installed' }] : [])];
 }

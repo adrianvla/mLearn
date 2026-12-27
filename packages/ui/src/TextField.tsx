@@ -11,12 +11,15 @@ import { TextFieldAccessory } from './TextFieldAccessory';
 import { Icon } from './Icon';
 import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
+import { useShapes, type InWriting } from './primitives/Writing';
 import { pointerLayout } from './primitives/PointerLayout';
 import { useFormFactor } from './primitives/FormFactor';
 
 type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string; variant?: 'default' | 'search' | 'composer' | 'setting'; trailing?: ReactNode;
   multilineSize?: 'default' | 'compact';
+  /** What is typed may be in this language. Left out: that of the screen. */
+  writing?: InWriting;
   /** What to enter, shown on hovering the mark beside the label and read with the field. */
   help?: string;
 };
@@ -36,8 +39,9 @@ export function SettingField({ help, ...props }: Omit<Props, 'variant' | 'multil
   </SettingRow>;
 }
 
-export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, ...props }: Props) {
+export function TextField({ label, multiline = false, variant = 'default', multilineSize = 'default', trailing, help, writing = true, ...props }: Props) {
   const { theme } = useUnistyles();
+  const { named, font } = useShapes(writing);
   const media = useContext(ControlGround) === 'media';
   const window = useWindowDimensions();
   // A touch device is laid out as narrow for control heights, whatever its width.
@@ -68,7 +72,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     setContentHeight(height);
   }, [growing, compact, minimumHeight, maximumHeight, props.value, width, theme.typography.body.fontSize, theme.typography.body.lineHeight]);
   const accessory = `${id}-keyboard`;
-  const input = <TextInput {...props} ref={inputRef} multiline={multiline}
+  const input = <TextInput {...props} {...named} ref={inputRef} multiline={multiline}
     numberOfLines={props.numberOfLines ?? (variant === 'composer' ? 1 : undefined)}
     onContentSizeChange={growing && Platform.OS !== 'web' ? event => {
       setContentHeight(Math.min(maximumHeight, event.nativeEvent.contentSize.height + (compact ? 2 : 0)));
@@ -81,7 +85,7 @@ export function TextField({ label, multiline = false, variant = 'default', multi
     accessibilityHint={props.accessibilityHint ?? help}
     placeholderTextColor={media ? theme.media.muted : theme.colors.muted}
     style={[styles.input(multiline, variant === 'search', variant === 'composer', compact, contentHeight, width < 720, media),
-      boxed && look, boxed && focused && styles.focus]} />;
+      font(theme.typography.body), boxed && look, boxed && focused && styles.focus]} />;
   return <View style={[styles.field, variant === 'setting' && styles.setting]}
     onPointerEnter={event => { if (event.nativeEvent.pointerType !== 'touch') interaction.handlers.onHoverIn(); }}
     onPointerLeave={() => { interaction.handlers.onHoverOut(); interaction.handlers.onPressOut(); }}

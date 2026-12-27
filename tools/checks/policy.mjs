@@ -48,7 +48,9 @@ export function checkSource(filename, source) {
       fail(node, 'Document surfaces may consume only static document tokens.');
     if (isolatedDocument && !new Set(['react', '@mlearn/contracts', './InlineWord.types',
       './InlineWordDocument', './InlineWordElement.web', './readingSegments', './wordColor', './levelFor', './SourceImage',
-      './LevelStars.web', './LevelStars.types', './primitives/InteractionState', './primitives/DocumentSurface']).has(specifier))
+      './LevelStars.web', './LevelStars.types', './primitives/InteractionState', './primitives/DocumentSurface']).has(specifier)
+      // The shape of its display data. The module itself needs the native runtime.
+      && !(specifier === './primitives/Writing' && ts.isImportDeclaration(node) && node.importClause?.isTypeOnly))
       fail(node, 'Isolated document controls consume display data without booting a native theme registry.');
     if (sourceCanvas && specifier === '@mlearn/ui/inline-word')
       fail(node, 'Use the theme-free shared document entry inside the native DOM runtime.');
@@ -106,12 +108,6 @@ export function checkSource(filename, source) {
           && object.properties.every(property => ts.isPropertyAssignment(property)
             && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
             && appearanceFields.has(property.name.text));
-        const acceptedDisplay = (file === 'apps/client/src/features/reader/DocumentViewport.tsx'
-          || file === 'apps/client/src/features/reader/ImageViewport.tsx')
-          && name.text === 'fontFamily' && ts.isPropertyAssignment(node)
-          && node.initializer.getText(ast) === 'theme.typography.body._web.fontFamily'
-          && ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)
-          && parent.parent.name.getText(ast) === 'display';
         const imageStyle = imageCanvas && ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)
           && parent.parent.name.getText(ast) === 'style' ? parent.parent.parent.parent : null;
         const sourceRegion = imageStyle && (ts.isJsxOpeningElement(imageStyle) || ts.isJsxSelfClosingElement(imageStyle))
@@ -121,9 +117,9 @@ export function checkSource(filename, source) {
           && ts.isBlock(parent.parent) && ts.isFunctionDeclaration(parent.parent.parent)
           && parent.parent.parent.name?.text === 'textStyle';
         const acceptedImageGeometry = measuredSourceSize || imageStyle && ts.isPropertyAssignment(node)
-          && (name.text === 'fontFamily' && node.initializer.getText(ast) === 'display.fontFamily'
+          && (name.text === 'fontFamily' && node.initializer.getText(ast) === 'display.writing.theme'
             || name.text === 'lineHeight' && node.initializer.getText(ast) === '1' && sourceRegion);
-        if (!acceptedAppearance && !acceptedDisplay && !acceptedImageGeometry)
+        if (!acceptedAppearance && !acceptedImageGeometry)
           fail(node, 'Feature typography belongs in shared theme/Text roles.');
       }
       if ((ts.isIdentifier(name) || ts.isStringLiteral(name)) && name.text === 'unstable_useExpoModulesBridge'

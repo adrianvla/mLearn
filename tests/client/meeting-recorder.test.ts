@@ -41,6 +41,18 @@ test('a text is one meeting with every word that came into view and what was don
     assert.deepEqual(meeting.things.map(met => [met.place[0], met.soundShown]), [[2, false], [4, true], [6, false]]);
     assert.deepEqual(meeting.acts, [{ open: { ms: 800, entry: 1 } }, { replay: { ms: 800, source: [100, 1800] } }]);
 });
+test('a meeting says in which writing its text was drawn, also if that is known a moment later', () => {
+    const { sent, kept, clock, pass, value } = recorder();
+    value.show([scene('a')]);
+    pass(1000);
+    assert.equal('writing' in kept[0], false);
+    value.show([{ ...scene('a'), writing: 'zh-Hant' }]);
+    pass(1000);
+    assert.equal(kept.at(-1)?.writing, 'zh-Hant');
+    clock.now += 100;
+    value.show([]);
+    assert.equal(sent[0].writing, 'zh-Hant');
+});
 test('a text that only flew past or has no words is not met', () => {
     const { sent, clock, value } = recorder();
     value.show([scene('a')]);

@@ -6,6 +6,7 @@ import type { DocumentAnalysisBatch, DocumentAppearance, DocumentBlock, Document
 import { DocumentFigure, DocumentWord, InlineDocumentBlock, InlineWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
 import { blockKey, byteLength, documentSegments, type VisiblePassage } from './documentFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
+import type { DocumentWriting } from '@mlearn/ui/writing';
 
 export type DocumentCanvasRef = {
     measure: DOMImperativeFactory[string];
@@ -15,7 +16,7 @@ export type DocumentDisplay = InlineDocumentFlow & {
     readonly background: string;
     readonly muted: string;
     readonly selection: string;
-    readonly fontFamily: string;
+    readonly writing: DocumentWriting;
     readonly textScale: number;
     readonly caption: Parameters<typeof DocumentFigure>[0]['caption'];
 };
@@ -176,7 +177,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
         container.scrollLeft += firstFlow === 'vertical-rl'
             ? rect.right - box.right + 24 : rect.left - box.left - 24;
     }
-    const layoutKey = JSON.stringify([identity, blocks.map(block => [block.resource, block.id]), appearance, display.textScale,
+    const layoutKey = JSON.stringify([identity, blocks.map(block => [block.resource, block.id]), appearance, display.textScale, display.writing,
         batch?.blocks.map(block => [block.resource, block.blockId, block.start, byteLength(block.text)])]);
     useLayoutEffect(() => {
         lastPosition.current = target;
@@ -234,7 +235,7 @@ export default function DocumentCanvas({ ref, identity, parserRevision, blocks, 
             {block.image ? (() => {
                 const image = images.find(item => item.resourceId === block.image?.resourceId);
                 return <DocumentFigure uri={image?.uri ?? null} alt={block.image.alt} error={image?.error ?? ''}
-                    caption={display.caption} muted={display.muted}
+                    caption={display.caption} writing={display.writing} muted={display.muted}
                     onLoad={() => { restore(lastPosition.current); report(true); }}
                     onError={() => { if (block.image) void onImageError(identity, block.image.resourceId); }}
                     onThumbnail={thumbnail => { if (block.image) void onThumbnail(identity, block.image.resourceId, thumbnail); }} />;

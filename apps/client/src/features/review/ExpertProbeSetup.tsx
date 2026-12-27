@@ -10,6 +10,7 @@ import { Text } from '@mlearn/ui/text';
 
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { LanguageScope } from '../linguistic';
 
 /** Material owns authored input; the package owns every displayed probe. */
 export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit }: {
@@ -74,10 +75,10 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
       if (!await onStart(preview) && owner.current === scope) setPreview(null);
     } finally { flight.current = false; }
   }
-  return <Stack>
+  return <LanguageScope packageId={material?.content.packageId}><Stack>
     {loading ? <Text accessibilityLiveRegion="polite">Loading saved Material...</Text> : null}
     {material ? <>
-      <Text variant="entryTitle" selectable>{material.content.phrase}</Text>
+      <Text variant="entryTitle" selectable writing>{material.content.phrase}</Text>
       <Text selectable>{material.content.meaning}</Text>
     </> : null}
     <Row><Badge label="Self-rated" variant="label" /><Badge label="Source-assisted" variant="label" /></Row>
@@ -97,8 +98,8 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
       <Button label="Practice authored probes" disabled={disabled || pending} onPress={() => void start()} />
       {preview.probes.map(probe => <Panel key={probe.id} inset="compact">
         <Text variant="section" accessibilityRole="header">{probe.direction} recall</Text>
-        <Text variant="caption" muted>Cue</Text><Text selectable>{probe.cue}</Text>
-        <Text variant="caption" muted>Expected answer</Text><Text selectable>{probe.answer}</Text>
+        <Text variant="caption" muted>Cue</Text><Text selectable writing={probe.cueWriting}>{probe.cue}</Text>
+        <Text variant="caption" muted>Expected answer</Text><Text selectable written={probe.answerWriting}>{probe.answer}</Text>
         <Text variant="caption" muted>Recall targets</Text>
         {probe.targets.map(target => <Text key={target.id} selectable>{target.label}
           {!target.ability ? ' · no Knowledge measurement' : ''}</Text>)}
@@ -122,5 +123,5 @@ export function ExpertProbeSetup({ client, materialId, disabled, onStart, onEdit
         <Text variant="caption" muted selectable>Language package: {material.content.packageId}</Text>
       </> : null}
     </> : null}
-  </Stack>;
+  </Stack></LanguageScope>;
 }

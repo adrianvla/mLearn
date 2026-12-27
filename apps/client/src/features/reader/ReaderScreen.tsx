@@ -1,4 +1,4 @@
-import { TextColoringScope } from '../linguistic';
+import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -209,6 +209,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         reader.appearance({ ...source.appearance, ...change });
     }
     const meetings = useMeetings(host.available ? client : null);
+    const { writing } = useLanguageLook(source?.packageId);
     useEffect(() => {
         const window = reader.window;
         if (!focused || !window) { meetings.show([]); return; }
@@ -220,11 +221,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 const same = (block: { resource: string; blockId: string }) => block.resource === passage.resource && block.blockId === passage.blockId;
                 const tokens = reader.batch?.blocks.filter(same).flatMap(block => block.tokens) ?? [];
                 const authored = window.blocks.find(block => block.resource === passage.resource && block.id === passage.blockId)?.readings ?? [];
-                return tokens.length ? [passageScene(source, source.packageId, passage, tokens, authored, annotations)] : [];
+                return tokens.length ? [passageScene(source, source.packageId, writing, passage, tokens, authored, annotations)] : [];
             }));
-    }, [meetings, focused, imageMode, reader.window, reader.batch, reader.inView, imageReader.pages, imageReader.settings, annotations]);
+    }, [meetings, focused, imageMode, reader.window, reader.batch, reader.inView, imageReader.pages, imageReader.settings, annotations, writing]);
     function inspect(value: Inspection) {
-        if (source) meetings.opened(lookUpScene('reader', source.packageId, value));
+        if (source) meetings.opened(lookUpScene('reader', source.packageId, writing, value));
         // The Inspector stays over the page, beside the page rail and any open side panel.
         // Only the wide layout docks the rail and panel; narrow layouts overlay them.
         const left = wide && showRail ? 160 : 0;
@@ -396,10 +397,11 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
         engine: developerMode && imageMode ? [...new Set(imageReader.pages.flatMap(item => item.page ? [item.page.provider.label] : []))].join(' · ') || null : null,
         controlsDisabled, notice: strip,
     };
-    return <TextColoringScope packageId={source?.packageId}>
+    return <LanguageScope packageId={source?.packageId}>
         <View style={[styles.screen(insets.top, touch ? 0 : insets.bottom), touch && styles.page(imageMode)]}>
         {touch ? <View style={styles.touchTitle}><Text variant="detail" tone={imageMode ? 'media' : 'content'} muted numberOfLines={1}
             accessibilityRole="header" testID="reader-title">{title}</Text></View> : <ReaderToolbar {...toolbar} />}
+        {imageMode ? null : <WritingNotice />}
         <View style={[styles.workspace, touch && { paddingBottom: clearance }]}>
             {showRail && sourceWindow ? <PageRail entries={railEntries} docked={wide} clearance={touch ? clearance : 0}
                 disabled={reader.pending || imageMode && imageReader.pending} /> : null}
@@ -466,7 +468,7 @@ function ReaderWorkspace({ client, id, materialId, proposalId, reviewSessionId, 
                 if (imageMode) await imageReader.refreshKnowledge();
                 else await reader.refreshKnowledge();
             }} onClose={() => setInspection(null)} /> : null}
-    </View></TextColoringScope>;
+    </View></LanguageScope>;
 }
 const styles = StyleSheet.create(theme => ({
     screen: (top: number, bottom: number) => ({ flex: 1, paddingTop: top, paddingBottom: bottom,

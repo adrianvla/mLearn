@@ -83,9 +83,10 @@ test('package-colored labels remain readable on content and media surfaces in bo
           contents: args.path === 'react-native' ? `
             import React from 'react';
             function flatten(style) {
-              const { _web, ...native } = Object.assign({}, ...(Array.isArray(style) ? style : [style]));
+              const { _web, ...native } = Object.assign({}, ...[style].flat(Infinity));
               return {...native, ..._web};
             }
+            export const Platform = {OS:'web'};
             export const View = ({children,style}) => <div style={flatten(style)}>{children}</div>;
             export const Text = ({children,style}) => <span style={flatten(style)}>{children}</span>;
           ` : `

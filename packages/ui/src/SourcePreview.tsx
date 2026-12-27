@@ -30,7 +30,7 @@ export function SourcePreview({ text, thumbnail, page, ordinal = null, selected,
     style={[styles.preview, selected && styles.selected, styles.interaction(selected, hovered, pressed, focused, blocked)]}>
     {thumbnail ? <View style={styles.frame}><Image source={{ uri: thumbnail.uri }} resizeMode="contain"
       style={styles.image(thumbnail.width / thumbnail.height)} accessibilityLabel={text} accessibilityIgnoresInvertColors /></View>
-      : <View style={styles.copy}><Text variant="detail" numberOfLines={9}>{text}</Text></View>}
+      : <View style={styles.copy}><Text variant="detail" writing numberOfLines={9}>{text}</Text></View>}
     {counter !== null ? <View style={styles.counter}>
       {Platform.OS === 'web' ? <View pointerEvents="none" style={styles.counterMaterial} /> : null}
       <Text variant="detail" tone="media">{counter + 1}</Text></View> : null}

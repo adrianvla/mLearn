@@ -20,6 +20,7 @@ import { useSourceImport } from '../source-entry';
 import { NextStep } from '../learner';
 import { conversationPreviewText } from '../messenger';
 import { useLearningLanguage } from './learningLanguage';
+import { LanguageScope } from '../linguistic';
 
 export function HomeScreen() {
   const host = useRuntime();
@@ -109,18 +110,18 @@ export function HomeScreen() {
   const opener = (label: string, onPress: () => void, disabled = false, testID?: string) => <Button testID={testID} label={label}
     icon="chevronRight" iconOnly variant="quiet" size="compact" disabled={disabled} onPress={onPress} />;
   function documentRow(source: DocumentRecord) {
-    return <SourceRow key={source.id} title={source.title} icon="book" disabled={busy}
+    return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="book" disabled={busy}
       detail={`${source.format.toUpperCase()} · ${languages.find(language => language.id === source.packageId)?.displayName ?? 'Language package unavailable'}`}
-      onPress={() => router.push({ pathname: '/reader', params: { id: source.id } })} />;
+      onPress={() => router.push({ pathname: '/reader', params: { id: source.id } })} /></LanguageScope>;
   }
   function videoRow(source: SourceRecord) {
     const seconds = Math.floor(source.positionMs / 1000);
     const language = languages.find(plugin => plugin.id === source.packageId);
-    return <SourceRow key={source.id} title={source.title} icon="video" disabled={busy}
+    return <LanguageScope key={source.id} packageId={source.packageId}><SourceRow title={source.title} icon="video" disabled={busy}
       detail={`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · ${language?.displayName ?? 'Language package unavailable'}`}
       {...(source.subtitlePath ? { meta: 'Subtitles' } : {})}
       progress={source.durationMs > 0 ? source.positionMs / source.durationMs * 100 : undefined}
-      onPress={() => resume(source)} />;
+      onPress={() => resume(source)} /></LanguageScope>;
   }
 
   const needsPackages = !!snapshot && !busy && !languages.length;
@@ -128,7 +129,7 @@ export function HomeScreen() {
   const languageReason = snapshot && !selected ? <Text variant="caption" muted>Needs a language package.</Text> : null;
   const sourceTools = <>
     {!needsPackages ? <View key="language" style={touch ? styles.touchLanguages : styles.languages}><Select label="Source language" testID="source-language-select" value={selected}
-      options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
+      options={languages.map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? plugin.id, testID: `language-${plugin.id}` }))}
       onValueChange={choose} disabled={busy} placeholder="Source language" /></View> : null}
     <Button key="packages" label="Get language packages" icon="package" iconOnly={!needsPackages} size="compact" variant={needsPackages ? 'primary' : 'quiet'}
       onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} />
@@ -197,11 +198,11 @@ export function HomeScreen() {
         <View style={styles.activity(columns)}>
           <ActivityCard title="Messenger" icon="conversation" onPress={() => router.push('/messenger')} dense={touch}
             action={touch ? opener('Conversation', () => router.push('/messenger'), false, 'home-open-conversation') : undefined}>
-            {conversation ? <Button testID="home-continue-conversation" label={conversation.chat.title}
+            {conversation ? <LanguageScope packageId={conversation.chat.packageId}><Button testID="home-continue-conversation" label={conversation.chat.title}
               accessibilityLabel={`Continue ${conversation.chat.title}`} variant="navigation" size="row"
               description={conversation.chat.purpose || undefined}
               detail={conversation.preview ? conversationPreviewText(conversation.preview) : undefined}
-              onPress={() => router.push({ pathname: '/messenger', params: { id: conversation.chat.id } })} />
+              onPress={() => router.push({ pathname: '/messenger', params: { id: conversation.chat.id } })} /></LanguageScope>
               : host.available && !conversationPending && !conversationError ? <Text muted>No conversations.</Text> : null}
             {host.available && conversationPending ? <Text muted accessibilityLiveRegion="polite">Loading conversations…</Text> : null}
             {conversationError ? <FailureNotice message={conversationError.message} detail={conversationError.detail}>

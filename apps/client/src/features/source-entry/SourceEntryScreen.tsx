@@ -74,7 +74,7 @@ export function SourceEntryScreen({ kind, preferredPackage }: {
         {!host.available ? <Text accessibilityRole="alert">{host.reason}</Text> : null}
         {pending && host.available ? <Text accessibilityLiveRegion="polite" muted>Loading source languages…</Text> : null}
         {chooseLanguage && languages.length ? <Select label="Source language" value={selected}
-          options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id }))}
+          options={languages.map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? plugin.id }))}
           onValueChange={setSelected} disabled={pending || sourceImport.busy} /> : null}
         {!pending && snapshot && preferredPackage && !selected && languages.length
           ? <Text accessibilityRole="alert">The selected source language is unavailable. Choose an installed package.</Text> : null}

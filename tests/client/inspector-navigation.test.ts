@@ -134,7 +134,9 @@ test('Inspector graph navigation keeps source identity separate from active targ
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             export { emptyMaterial } from './apps/client/src/features/material/content';
             export const useRuntime = () => ({ available: false });
-            export const Pronunciation = () => null;
+            export const Pronunciation = () => null, WritingNotice = () => null;
+            export const LanguageScope = ({ children }) => children;
+            export const useLanguageLook = () => ({ coloring: null, writing: null });
             export const MaterialEditor = () => null, UnavailableFlashcard = () => null, CardPanel = () => null, sameCard = () => false;
             export * from './apps/client/src/features/linguistic/meaning';
             export const CaptureList = ({ candidates, renderMenu, leading }) =>
@@ -154,6 +156,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
         builder.onLoad({ filter: /.*/, namespace: 'learner' }, () => ({ contents: `
           export const useLearnerRead = () => ({ value: null, gettingReady: true, problem: null, retry() {} });
           export const chanceLine = () => '';` }));
+        builder.onResolve({ filter: /^@mlearn\/ui\/writing$/ }, () => ({ path: resolve('packages/ui/src/primitives/Writing.tsx') }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|expo-router|@mlearn\/ui\/.*)$/ }, args =>
           ({ path: args.path, namespace: 'presentation' }));
         builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
@@ -162,6 +165,7 @@ test('Inspector graph navigation keeps source identity separate from active targ
             import { initialTheme, resolveTheme } from './packages/theme/src/theme';
             export * from './packages/ui/src/primitives/Surface';
             export const View = React.forwardRef(({ children, testID }, ref) => <div ref={ref} data-testid={testID}>{children}</div>);
+            export const Platform = { OS: 'web' };
             export const useWindowDimensions = () => ({ width: window.innerWidth, height: window.innerHeight, scale: 1, fontScale: 1 });
             export const Row = View;
             ${failureNoticeStub}

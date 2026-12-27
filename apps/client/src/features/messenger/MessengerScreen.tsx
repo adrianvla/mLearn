@@ -38,6 +38,7 @@ import { IntegrateDialog, MemoryDialog, SceneDialog } from './RoomDialogs';
 import type { SpeechHost } from '../../bootstrap/RuntimeProvider';
 import { conversationPreviewText, languageOptions, messageStatusLabel, personName } from './conversationPreview';
 import { divider, surface } from '@mlearn/ui/surface';
+import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 
 /** Return-to-message hook: /messenger?id=<conversationId>&messageId=<messageId>. */
 // The docked chat list's width in a wide window.
@@ -134,15 +135,16 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
   const visibleIds = useRef<string[]>([]);
   const [inView, setInView] = useState<readonly string[]>([]);
   const meetings = useMeetings(client);
+  const { writing } = useLanguageLook(messenger.conversation?.packageId);
   useEffect(() => {
     const { id, analysis, messages } = messenger;
     meetings.show(!focused || !id || analysis?.conversationId !== id ? [] : messages.flatMap(message => {
       // What the learner wrote themselves was not put in front of them.
       if (message.role === 'user' || message.status !== 'complete' || !inView.includes(message.id)) return [];
       const found = analysis.messages.find(value => value.messageId === message.id && value.messageRevision === message.revision);
-      return found ? [messageScene(message, id, analysis.packageId, found.tokens, shownAnalysis.has(message.id))] : [];
+      return found ? [messageScene(message, id, analysis.packageId, writing, found.tokens, shownAnalysis.has(message.id))] : [];
     }));
-  }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis]);
+  }, [meetings, focused, messenger.id, messenger.analysis, messenger.messages, inView, shownAnalysis, writing]);
   const chat = messenger.conversation;
   const pictureIds = new Map([...messenger.pictures.map(item => [item.contactId, item.picture] as const),
     ...[...messenger.contacts, ...messenger.participants].map(contact => [contact.id, contact.picture] as const)]);
@@ -332,13 +334,13 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {tab === 'chats' ? <>
           {chats.map(value => {
             const preview = messenger.previews.find(item => item.conversationId === value.id);
-            return <Button key={value.id} label={value.title}
+            return <LanguageScope key={value.id} packageId={value.packageId}><Button label={value.title}
               leading={<Avatar pictures={value.participants.map(pictureOf)} />}
               description={conversationSubtitle(value)}
               detail={preview ? conversationPreviewText(preview) : undefined}
               meta={preview ? new Date(preview.createdAtMs).toLocaleDateString([], { month: 'short', day: 'numeric' }) : undefined}
               variant="navigation" size="row" accessibilityState={{ selected: messenger.id === value.id }} disabled={messenger.busy}
-              onPress={() => select(value.id)} />;
+              onPress={() => select(value.id)} /></LanguageScope>;
           })}
           {messenger.listsReady && !chats.length
             ? <View style={styles.listEmpty}><Text muted variant="caption">{filtered ? 'No matching conversations.' : 'No conversations.'}</Text>
@@ -387,7 +389,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         <Button label="Contacts" variant="capsule" size="compact" accessibilityState={{ selected: tab === 'contacts' }} onPress={() => setTab('contacts')} />
       </ControlCapsule> : null}
     </View> : null}
-    {wide || !rail ? <View style={styles.main}>
+    {wide || !rail ? <LanguageScope packageId={chat?.packageId}><View style={styles.main}>
       <View style={styles.header(wide ? 0 : windowControlsWidth)}>
         {!wide ? <Button label="Chats and contacts" icon="arrowLeft" iconOnly variant="quiet" size="compact" onPress={() => setRail(true)} /> : null}
         {chat ? <Avatar pictures={chat.participants.map(pictureOf)} size={32} /> : null}
@@ -492,7 +494,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
                   onInspect={(token, anchor) => {
                     if (!messenger.analysis || !analyzed) return;
                     const sourceAnchor = messageAnchor(message, messenger.analysis.packageId, messenger.analysis.packageVersion, token);
-                    meetings.opened(lookUpScene('messenger', messenger.analysis.packageId,
+                    meetings.opened(lookUpScene('messenger', messenger.analysis.packageId, writing,
                       { sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor }));
                     // A wide window keeps the Inspector in the conversation pane, beside the docked chat list.
                     setInspection({ sourceForm: token.displayText ?? token.text, words: token.candidates, sourceAnchor,
@@ -546,6 +548,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
             <Button label="Cancel reply" variant="quiet" size="compact" onPress={() => messenger.changeDraft(messenger.draft?.text ?? '', null)} /></Row> : null}
           {composerField}
           <ActionFeedback actions={actions} origin="composer" />
+          <WritingNotice />
           <View style={styles.belowField(wide)}>
             <View style={styles.shrink}><Text muted variant="caption">This is AI and can make mistakes. Please double-check responses.</Text></View>
             {chat.participants.length > 1 ? <Select label="Responding participant" variant="status" value={participantId} onValueChange={setParticipantId}
@@ -558,7 +561,7 @@ export function MessengerWorkspace({ client, initialId = '', focusMessageId, foc
         {messenger.lost.conversation ? <LoadFailure failure={messenger.lost.conversation} retry="Reload conversation"
           onRetry={() => messenger.reload('conversation')} /> : null}
       </View> : null}
-    </View> : null}
+    </View></LanguageScope> : null}
     {inspection && chat ? <Inspector inspection={inspection} packageId={chat.packageId} client={client}
       onBeforeNavigate={messenger.persistDraft} onProviderChanged={messenger.providerChanged}
       onChanged={async () => { messenger.retryAnalysis(); }} onClose={() => setInspection(null)} /> : null}

@@ -9,7 +9,7 @@ import { Panel, Row } from '@mlearn/ui/layout';
 import { Menu } from '@mlearn/ui/menu';
 import { dialogSidebarBreakpoint } from '@mlearn/ui/dialog';
 import type { TextAnchor } from '@mlearn/ui/inline-word';
-import { LinguisticWord, Pronunciation, meaningLine } from '../linguistic';
+import { LanguageScope, LinguisticWord, Pronunciation, meaningLine } from '../linguistic';
 import { sameCard, type SavedCard } from './CardPanel';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
@@ -265,7 +265,7 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
         {onInspect ? <LinguisticWord text={candidate.headword?.text ?? candidate.surface ?? candidate.content.phrase}
           presentation={candidate.headword ? candidate.headword.presentation : candidate.presentation} variant="listTitle" labelled
           activation={{ status: candidate.knowledgeStatus ?? 'pending', onActivate: anchor => onInspect(candidate, anchor) }} />
-          : <Text tone={tone} selectable>{candidate.content.phrase}</Text>}
+          : <Text tone={tone} selectable writing>{candidate.content.phrase}</Text>}
         <View style={styles.meaning}><Text variant="caption" muted align="right" numberOfLines={1}>{meaningLine(candidate.content.meaning)}</Text></View></View>
         {candidate.headword ? <Text variant="caption" muted>Encountered as {candidate.content.phrase}</Text> : null}
         {checking}
@@ -308,8 +308,8 @@ export function CaptureList({ client, candidates, onOpenMaterial, refreshKey = 0
           </View>
         </View> : null}
       </View>;
-      return actions ? <View key={candidate.key}>{content}</View> : <Panel key={candidate.key} inset="compact" material="card"
-        onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={`Locate ${candidate.content.phrase}`}>{content}</Panel>;
+      return <LanguageScope key={candidate.key} packageId={candidate.content.packageId}>{actions ? <View>{content}</View> : <Panel inset="compact" material="card"
+        onPress={onLocate ? () => onLocate(candidate) : undefined} accessibilityLabel={`Locate ${candidate.content.phrase}`}>{content}</Panel>}</LanguageScope>;
     })}
     {/* A footer capture reports its failure beside the word's action above. */}
     {error && !(actions && failed.length) ? <FailureNotice tone={tone} message={error.message} detail={error.detail}>

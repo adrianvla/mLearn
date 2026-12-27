@@ -48,8 +48,8 @@ export function CardPanel({ client, card, disabled, onOpen }: {
     </FailureNotice> : null}
     {shown ? <>
       <View style={styles.word}><View style={styles.facts}><Facts tone="media" facts={[
-        { label: 'Word', value: shown.content.phrase, testID: 'card-word' },
-        ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: 'Reading', value: shown.content.sound, testID: 'card-reading' }] : [],
+        { label: 'Word', value: shown.content.phrase, writing: true, testID: 'card-word' },
+        ...shown.content.sound && shown.content.sound !== shown.content.phrase ? [{ label: 'Reading', value: shown.content.sound, writing: true, testID: 'card-reading' }] : [],
         ...shown.content.meaning ? [{ label: 'Meaning', value: meaningLine(shown.content.meaning), testID: 'card-meaning' }] : [],
       ]} /></View>
       {card.storage ? null : <Button label="Open" accessibilityLabel={`Open saved ${shown.content.phrase}`} size="compact" variant="media"

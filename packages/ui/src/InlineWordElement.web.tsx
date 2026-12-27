@@ -46,7 +46,9 @@ export function DocumentWordContent(props: InlineWordContentProps) {
 }
 
 export function InlineWordElement({ text, children, accessibilityLabel, status, onActivate, inspectionMode = 'click',
-    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', running = false, material, page }: InlineWordProps & { readonly color: string; readonly knownColor: string; readonly material: WordMaterial;
+    documentFlow, color, knownColor, level, starCollapse, layout = 'inline', running = false, material, page, lang }: InlineWordProps & {
+        /** Its writing, where the text around it does not say so already. */
+        readonly lang?: string; readonly color: string; readonly knownColor: string; readonly material: WordMaterial;
         /** The colour behind the word, which its level ink reads against. */
         readonly page: string }) {
     const ref = useRef<HTMLButtonElement>(null);
@@ -105,6 +107,7 @@ export function InlineWordElement({ text, children, accessibilityLabel, status, 
     }
     const word = <button
       ref={ref}
+      lang={lang}
       type="button"
       aria-label={accessibilityLabel ?? `${text}: ${spokenState(status)}`}
       onPointerEnter={event => {

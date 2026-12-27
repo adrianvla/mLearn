@@ -30,12 +30,14 @@ async function mount(contents: string) {
       name: 'presentation-stand-ins',
       setup(builder) {
         builder.onResolve({ filter: /^\.\.\/linguistic$/ }, () => ({ path: 'linguistic', namespace: 'linguistic' }));
-        builder.onLoad({ filter: /.*/, namespace: 'linguistic' }, () => ({ contents: 'export const forgetTextColoring = () => {};' }));
+        builder.onLoad({ filter: /.*/, namespace: 'linguistic' }, () => ({ contents: 'export const forgetLanguages = () => {};' }));
+        builder.onResolve({ filter: /^@mlearn\/ui\/writing$/ }, () => ({ path: resolve('packages/ui/src/primitives/Writing.tsx') }));
         builder.onResolve({ filter: /^(react-native(-unistyles)?|@mlearn\/ui\/.*)$/ }, args => ({ path: args.path, namespace: 'presentation' }));
         builder.onLoad({ filter: /.*/, namespace: 'presentation' }, () => ({
           loader: 'tsx', resolveDir: resolve('.'), contents: `
             import React from 'react';
             export const View = ({ children }) => <div>{children}</div>;
+            export const Platform = { OS: 'web' };
             export const StyleSheet = { create: () => ({}) };
             ${failureNoticeStub}
             export const Text = ({ children, accessibilityRole, testID }) => <span role={accessibilityRole} data-testid={testID}>{children}</span>;

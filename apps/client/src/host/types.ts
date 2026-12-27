@@ -4,6 +4,7 @@ import type { ImageOcrHost } from './imageOcr';
 import type { OcrModelsHost } from './ocrModels';
 import type { SpeechHost } from './speechCapture';
 import type { ExternalCaptureHost } from './externalCapture';
+import type { FindWritingFont } from '@mlearn/ui/writing';
 export type PickedImageCollection = {
   readonly paths: string[];
   readonly title: string;
@@ -31,6 +32,8 @@ export type Host = { available: true; exchange?: ExchangeHost; client: RuntimeCl
   externalCapture?: ExternalCaptureHost;
   initialTheme?: import('@mlearn/contracts').ThemeDocument;
   subscribeWindowMaterial?:(handler:(active:boolean)=>void)=>Promise<()=>void>;
+  /** How this system draws a writing in its own letter shapes. Missing: naming the language is enough. */
+  writingFont?: FindWritingFont;
   /** Development builds: tells the host the first screen is usable, for launch tooling. */
   reportReady?:()=>Promise<void>;
 } | { available: false; label: string; reason: string };

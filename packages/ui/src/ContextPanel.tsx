@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import { Platform, View, ScrollView, useWindowDimensions, type Text as NativeText } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Primitive from '@rn-primitives/dialog';
@@ -13,6 +13,7 @@ import { divider, fadeInto, surface } from './primitives/Surface';
 import { SheetGrabber } from './primitives/SheetGrabber';
 import { HintLayer, type Kept } from './primitives/Tooltip';
 import { useFormFactor } from './primitives/FormFactor';
+import { WritingScope } from './primitives/Writing';
 import { useSourceLift } from './Provider';
 import type { TextAnchor } from './InlineWord';
 import type { TextBounds } from './InlineWord.types';
@@ -122,6 +123,8 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
     // Body content past the visible edge: a fade above the footer says there is more to scroll to.
     const [bodyExtent, setBodyExtent] = useState({ viewport: 0, content: 0, offset: 0 });
     const moreBelow = bodyExtent.content - bodyExtent.viewport - bodyExtent.offset > 4;
+    // The panel is drawn outside its screen, but is about the same language.
+    const writing = useContext(WritingScope);
     const [portal, setPortal] = useState<HTMLElement | null>(null);
     // Opening moves focus to the word title, not to Close, so Close is not drawn as the primary control.
     const titleTarget = useRef<NativeText>(null);
@@ -218,7 +221,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                         const { width, height } = event.nativeEvent.layout;
                         setViewport(current => current?.width === width && current.height === height ? current : { width, height });
                     }}>
-                        <HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
+                        <WritingScope.Provider value={writing}><HintLayer within={panel} footer={footer ? footerHeight : 0} kept={kept}><Primitive.Content asChild {...(floating ? { 'aria-describedby': undefined,
                             // The source beside the panel stays in use; only its own controls and Escape close it.
                             onInteractOutside: (event: { preventDefault: () => void }) => event.preventDefault() } : {})} onOpenAutoFocus={event => {
                             event.preventDefault(); titleTarget.current?.focus();
@@ -280,7 +283,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                         setBodyExtent({ viewport: layoutMeasurement.height, content: contentSize.height, offset: contentOffset.y });
                                     }}>
                                     {/* Beside the word, or under the raised screens, the source is in view and is not said again. */}
-                                    {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable>{sourceContext}</Text> : null}
+                                    {(!(anchored || trayBelow || trayAbove || drawer) || alwaysShowContext) && sourceContext && sourceContext !== title ? <Text ref={sourceLine} tone="media" variant="caption" selectable writing>{sourceContext}</Text> : null}
                                     {children}
                                 </ScrollView>
                                 {moreBelow ? <BackdropLayer testID={`${id}-more-below`} style={[styles.moreBelow, { bottom: footer ? footerHeight : 0 }]} /> : null}
@@ -299,7 +302,7 @@ export function ContextPanel({ title, anchor, onClose, children, headerAction, f
                                     {popover}
                                 </ScrollView> : null}
                             </View>
-                        </Primitive.Content></HintLayer>
+                        </Primitive.Content></HintLayer></WritingScope.Provider>
                     </View>;
     return (
         <DialogPortalContext.Provider value={portal}><ControlGround.Provider value={floating ? 'media' : 'content'}>

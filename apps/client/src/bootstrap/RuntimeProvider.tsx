@@ -9,6 +9,7 @@ export type { ExternalCaptureKind } from '../host/externalCapture';
 export type { ExchangeHost } from '../host/types';
 import { WindowChrome, subscribeWindowControls, windowControlsWidth } from '../host/WindowChrome';
 import { UIProvider } from '@mlearn/ui/provider';
+import { findWritingFontsWith } from '@mlearn/ui/writing';
 import type { ViewPreferences } from '@mlearn/contracts';
 import { ViewPreferencesContext } from './ViewPreferences';
 
@@ -17,6 +18,8 @@ const WindowControlsContext = createContext(0);
 export function RuntimeProvider({ children }: PropsWithChildren) {
   const host = useMemo(() => {
     const created = createHost();
+    // Before the first text is drawn.
+    if (created.available && created.writingFont) findWritingFontsWith(created.writingFont);
     // Before any screen asks for anything, because what was met decides what is asked.
     if (created.available) created.client.saveKeptMeetings()
       .catch(() => { /* They stay kept and are saved at the next start. */ });

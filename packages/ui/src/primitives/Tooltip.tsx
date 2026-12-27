@@ -4,6 +4,7 @@ import { Portal, PortalHost } from '@rn-primitives/portal';
 import { StyleSheet } from 'react-native-unistyles';
 import { surface } from './Surface';
 import { Text } from './Text';
+import { useWritingTag, type InWriting } from './Writing';
 
 type Bounds = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 /** Where a hint may go: beside its control, inside `area` (the window when null), around what is kept clear. */
@@ -51,9 +52,11 @@ const measured = (target: Kept['target']) => new Promise<Bounds | null>(resolve 
  * unavailable, says why, to a touch as well. Screen readers get the same text through the
  * control's accessibility label and hint.
  */
-export function useTooltip(target: RefObject<View | null>, title: string | undefined, detail?: string) {
+export function useTooltip(target: RefObject<View | null>, title: string | undefined, detail?: string, quotes: InWriting = true) {
   const id = useId();
   const layer = useContext(HintLayerContext);
+  // The hint is drawn elsewhere, where the language of the screen is not known.
+  const writing = useWritingTag(quotes);
   const [surroundings, setSurroundings] = useState<Surroundings | null>(null);
   const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,7 +115,7 @@ export function useTooltip(target: RefObject<View | null>, title: string | undef
         timer.current = setTimeout(hide, touchDuration);
       },
     },
-    tooltip: surroundings ? <Portal name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} surroundings={surroundings} /></Portal> : null,
+    tooltip: surroundings ? <Portal name={`tooltip${id}`} hostName={layer.host}><Bubble title={title} detail={detail} quotes={writing} surroundings={surroundings} /></Portal> : null,
   };
 }
 
@@ -142,7 +145,7 @@ function place(size: { readonly width: number; readonly height: number }, { cont
     .reduce((best, next) => (cost(next) - cost(best) || distance(next) - distance(best)) < 0 ? next : best);
 }
 
-function Bubble({ title, detail, surroundings }: { readonly title: string; readonly detail?: string; readonly surroundings: Surroundings }) {
+function Bubble({ title, detail, quotes, surroundings }: { readonly title: string; readonly detail?: string; readonly quotes: InWriting; readonly surroundings: Surroundings }) {
   const window = useWindowDimensions();
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const { x: left, y: top } = size ? place(size, surroundings, window) : surroundings.control;
@@ -151,8 +154,8 @@ function Bubble({ title, detail, surroundings }: { readonly title: string; reado
       const { width, height } = event.nativeEvent.layout;
       setSize(current => current?.width === width && current.height === height ? current : { width, height });
     }}>
-    <Text variant="detail" tone="media">{title}</Text>
-    {detail ? <Text variant="detail" tone="media" muted>{detail}</Text> : null}
+    <Text variant="detail" tone="media" quotes={quotes}>{title}</Text>
+    {detail ? <Text variant="detail" tone="media" muted quotes={quotes}>{detail}</Text> : null}
   </View>;
 }
 

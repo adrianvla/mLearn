@@ -7,6 +7,7 @@ import { readingSegments } from './readingSegments';
 import { spokenState, wordColor } from './wordColor';
 import { levelFor } from './levelFor';
 import { LEVEL_STARS } from './LevelStars.types';
+import type { DocumentWriting } from './primitives/Writing';
 
 export type SourceThumbnail = {
     readonly uri: string;
@@ -42,18 +43,19 @@ export function DocumentWord({ text, label, presentation, display, status, sourc
     </InlineWordElement>;
 }
 
-export function DocumentFigure({ uri, alt, error, caption, muted, onLoad, onError, onThumbnail }: {
+export function DocumentFigure({ uri, alt, error, caption, writing, muted, onLoad, onError, onThumbnail }: {
     readonly uri: string | null;
     readonly alt: string;
     readonly error: string;
     readonly caption: { readonly fontSize: number; readonly lineHeight: number; readonly fontWeight: CSSProperties['fontWeight']; readonly _web: { readonly fontFamily: string } };
+    readonly writing: DocumentWriting;
     readonly muted: string;
     readonly onLoad: () => void;
     readonly onError: () => void;
     readonly onThumbnail: (thumbnail: SourceThumbnail) => void;
 }) {
-    return <figure style={{ margin: 0, writingMode: 'horizontal-tb', color: muted,
-        fontFamily: caption._web.fontFamily, fontSize: caption.fontSize,
+    return <figure lang={writing.lang} style={{ margin: 0, writingMode: 'horizontal-tb', color: muted,
+        fontFamily: writing.theme, fontSize: caption.fontSize,
         lineHeight: `${caption.lineHeight}px`, fontWeight: caption.fontWeight }}>
         {uri ? <img src={uri} alt={alt} crossOrigin="anonymous"
             onLoad={event => {
@@ -82,17 +84,17 @@ export function DocumentFigure({ uri, alt, error, caption, muted, onLoad, onErro
 export function InlineDocumentBlock({ children, appearance, flow, display, kind, page }: PropsWithChildren<{
     readonly appearance: DocumentAppearance;
     readonly flow: DocumentFlow;
-    readonly display: InlineDocumentFlow & { readonly fontFamily: string; readonly textScale: number;
+    readonly display: InlineDocumentFlow & { readonly writing: DocumentWriting; readonly textScale: number;
         readonly caption: Parameters<typeof DocumentFigure>[0]['caption']; readonly muted: string };
     readonly kind: string;
     readonly page: number | null;
 }>) {
     const heading = /^h[1-6]$/.test(kind) ? Number(kind.slice(1)) : null;
-    return <section role={heading ? 'heading' : kind === 'li' ? 'listitem' : undefined}
+    return <section lang={display.writing.lang} role={heading ? 'heading' : kind === 'li' ? 'listitem' : undefined}
         aria-level={heading ?? undefined}
         style={{
             writingMode: flow, textOrientation: 'mixed', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
-            fontFamily: appearance.font === 'serif' ? 'serif' : appearance.font === 'sans' ? 'sans-serif' : display.fontFamily,
+            fontFamily: display.writing[appearance.font === 'serif' ? 'serif' : appearance.font === 'sans' ? 'sans' : 'theme'],
             fontSize: appearance.fontSize * display.textScale,
             // Between two columns stand a word's stars and the next column's readings (0.45em): the columns keep room for both.
             lineHeight: flow === 'horizontal-tb' || display.inlineLevelScale === null ? appearance.lineHeight
@@ -102,7 +104,7 @@ export function InlineDocumentBlock({ children, appearance, flow, display, kind,
             fontWeight: heading ? 600 : 400, color: display.color,
             margin: 0, padding: 0, maxWidth: '100%',
             height: flow === 'horizontal-tb' ? undefined : '100%',
-        }}>{page !== null ? <header aria-label={`Original PDF page ${page + 1}`}
+        }}>{page !== null ? <header lang="" aria-label={`Original PDF page ${page + 1}`}
             style={{ writingMode: 'horizontal-tb', marginBlockEnd: 12, color: display.muted,
                 fontFamily: display.caption._web.fontFamily, fontSize: display.caption.fontSize,
                 lineHeight: `${display.caption.lineHeight}px`, fontWeight: display.caption.fontWeight }}>

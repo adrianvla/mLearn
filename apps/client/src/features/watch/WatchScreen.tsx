@@ -1,4 +1,4 @@
-import { TextColoringScope } from '../linguistic';
+import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -131,11 +131,12 @@ function WatchWorkspace() {
     const withRegion = (value: Inspection): Inspection => ({ ...value, anchor: { ...value.anchor, region: { x: 0, width: viewport.width - sidebarInset } } });
     function inspect(value: Inspection) {
         setInspection(withRegion(value));
-        if (window) meetings.opened(lookUpScene('watch', window.source.packageId, value));
+        if (window) meetings.opened(lookUpScene('watch', window.source.packageId, writing, value));
         setHovered(previous => value.words.every(word => previous.has(word.item)) ? previous
             : new Set([...previous, ...value.words.map(word => word.item)]));
     }
     const meetings = useMeetings(host.available ? host.client : null);
+    const { writing } = useLanguageLook(window?.source.packageId);
     const [meanings, setMeanings] = useState<ReadonlySet<string>>(new Set());
     const [returnedSelection, setReturnedSelection] = useState<VideoSelection | null>(null);
     const returnedCue = useRef<View>(null);
@@ -375,9 +376,9 @@ function WatchWorkspace() {
             && batch.subtitleRevision === source.subtitleRevision && batch.packageId === source.packageId ? cues : [];
         meetings.show(inView.flatMap(cue => {
             const tokens = batch?.cues.find(value => value.cue.index === cue.index)?.tokens;
-            return source && tokens ? [cueScene(source, source.packageId, cue, tokens, meanings)] : [];
+            return source && tokens ? [cueScene(source, source.packageId, writing, cue, tokens, meanings)] : [];
         }));
-    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings]);
+    }, [meetings, window?.source, batch, cueKey, sourceCovered, routeFocused, meanings, writing]);
     useEffect(() => {
         if (!host.available || !ready || !window || !subtitleRevision || sourceCovered)
             return;
@@ -859,7 +860,7 @@ function WatchWorkspace() {
                             onPress={() => void changeSource(client => client.setPlaybackRate(id, rate))} />)}</Row></> : null}
                         <Text>Source language</Text>
                         <Select label="Source language" value={window.source.packageId} disabled={busy}
-                          options={(languages ?? []).map(plugin => ({ value: plugin.id, label: plugin.displayName ?? plugin.id, testID: plugin.id }))}
+                          options={(languages ?? []).map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? plugin.id, testID: plugin.id }))}
                           onValueChange={id => {
                             const plugin = languages?.find(value => value.id === id);
                             if (plugin && (window.source.packageId !== plugin.id || window.source.packageVersion !== plugin.version)) {
@@ -952,7 +953,7 @@ function WatchWorkspace() {
         || !!window && !!error || !!subtitleError || !!analysisNotice;
     const statusShown = !window?.source.subtitlePath || (analysisPending && !batch && !sourceCovered) || !!momentFailure;
     return (
-        <TextColoringScope packageId={window?.source.packageId}>
+        <LanguageScope packageId={window?.source.packageId}>
         <View style={[styles.screen(insets.top, insets.bottom), { paddingRight: sidebarInset }]}>
             <View testID="watch-toolbar" style={[styles.toolbar, stripUsed ? { paddingLeft: Math.max(16, windowControls) } : styles.emptyToolbar]}
                 onLayout={event => setToolbarHeight(event.nativeEvent.layout.height)}>
@@ -981,6 +982,7 @@ function WatchWorkspace() {
                     <Button label="Reselect subtitles" variant="secondary" disabled={busy} onPress={() => void attach()} />
                 </FailureNotice> : null}
                 {analysisNotice}
+                <WritingNotice tone="media" />
             </View>
             {showLiveWords || sourceSynchronization || togetherPanel ? <View testID="watch-source-overlays"
                 onLayout={event => setOverlayHeight(event.nativeEvent.layout.height)}
@@ -1066,7 +1068,7 @@ function WatchWorkspace() {
             </View> : <View style={[styles.status(0), styles.feedback, { top: insets.top + toolbarHeight + 8 }]}>
                 <Text tone="media" accessibilityLiveRegion="polite">Opening source…</Text>
             </View>}
-        </View></TextColoringScope>
+        </View></LanguageScope>
     );
 }
 const styles = StyleSheet.create(theme => ({

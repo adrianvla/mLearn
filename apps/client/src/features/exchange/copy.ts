@@ -69,7 +69,7 @@ export type PackageOption = { readonly value: string; readonly label: string };
 
 export function packageOptions(plugins: readonly PluginSummary[]): PackageOption[] {
   return plugins.filter(plugin => plugin.capabilities.includes('read'))
-    .map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Language package' }));
+    .map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? 'Language package' }));
 }
 
 export function groupLabel(group: ExchangeGroup, packages: readonly PackageOption[]): string {

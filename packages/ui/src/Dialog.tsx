@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, View, useWindowDimensions, type Text as NativeText } from 'react-native';
 import * as Primitive from '@rn-primitives/dialog';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -9,6 +9,7 @@ import { Text } from './primitives/Text';
 import { KeyboardAvoidingView } from './KeyboardAvoidingView';
 import { revealScrollFocus } from './scrollFocus';
 import { HintLayer } from './primitives/Tooltip';
+import { WritingScope } from './primitives/Writing';
 
 type Props = PropsWithChildren<{
   open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; presentation?: 'dialog' | 'sidebar';
@@ -27,6 +28,8 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
   const webSidebar = presentation === 'sidebar' && Platform.OS === 'web';
   const sidebar = webSidebar && width >= dialogSidebarBreakpoint;
   const { theme } = useUnistyles();
+  // A dialog is drawn outside its screen, but is about the same language.
+  const writing = useContext(WritingScope);
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const closeTarget = useRef<View>(null);
   const titleTarget = useRef<NativeText>(null);
@@ -54,7 +57,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
   // Keep the same nonmodal content owner across the drawer breakpoint so
   // resizing cannot discard pending capture receipts inside the sidebar.
   const frame = <View pointerEvents={sidebar ? 'box-none' : 'auto'} style={[styles.overlay, sidebar && styles.sidebarOverlay]}>
-          <HintLayer><KeyboardAvoidingView enabled={Platform.OS !== 'web'}
+          <WritingScope.Provider value={writing}><HintLayer><KeyboardAvoidingView enabled={Platform.OS !== 'web'}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardFrame(sidebar)}>
           <View style={[styles.bounds(size === 'wide'), sidebar && styles.sidebarBounds]}>
@@ -93,7 +96,7 @@ export function Dialog({ open, onOpenChange, title, description, trigger, focusT
               </View>
             </Primitive.Content>
           </View>
-          </KeyboardAvoidingView></HintLayer>
+          </KeyboardAvoidingView></HintLayer></WritingScope.Provider>
         </View>;
   return <DialogPortalContext.Provider value={portal}><Primitive.Root open={open} onOpenChange={onOpenChange}
     {...(Platform.OS === 'web' ? { modal } : {})}>

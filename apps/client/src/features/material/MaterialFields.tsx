@@ -7,6 +7,7 @@ import { Button } from '@mlearn/ui/button';
 import { Row } from '@mlearn/ui/layout';
 import { Text } from '@mlearn/ui/text';
 import { TextField } from '@mlearn/ui/text-field';
+import { LanguageScope, WritingNotice } from '../linguistic';
 
 export type MaterialTextField = 'phrase' | 'sound' | 'meaning' | 'context' | 'notes' | 'examples';
 
@@ -24,7 +25,8 @@ export function MaterialFields({ value, disabled, onChange }: {
         attachments: key === 'phrase' ? previous.attachments.map(item => ({ ...item, audioBinding: null })) : previous.attachments,
       }), key)} />;
   }
-  return <View style={styles.fields}>
+  return <LanguageScope packageId={value.packageId}><View style={styles.fields}>
+    <WritingNotice />
     <View style={styles.related}>
       <View style={styles.field}>{field('phrase', 'Phrase', 2048)}</View>
       <View style={styles.field}>{field('meaning', 'Meaning', 32768, true)}</View>
@@ -49,7 +51,7 @@ export function MaterialFields({ value, disabled, onChange }: {
       onPress={() => onChange(previous => ({ ...previous, examples: [...previous.examples, ''] }), 'examples')} /></Row>
     {value.source ? <View style={styles.reference}>
       <Text variant="caption" muted>Original context</Text>
-      <Text selectable>{value.source.text}</Text>
+      <Text selectable writing>{value.source.text}</Text>
     </View> : null}
     {value.sense ? <View style={styles.reference}>
       <Badge label="Selected dictionary sense" />
@@ -70,7 +72,7 @@ export function MaterialFields({ value, disabled, onChange }: {
         : `cue ${value.source.locator.cueIndex + 1}`}</Text> : null}
       {sourceDetails && value.sense ? <Text variant="caption" muted selectable>Package revision: {value.packageRevision}</Text> : null}
     </View> : null}
-  </View>;
+  </View></LanguageScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

@@ -9,7 +9,8 @@ import { Row, Stack, SettingRow } from '@mlearn/ui/layout';
 import type { usePackageInstall } from './usePackageInstall';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
-import { forgetTextColoring } from '../linguistic';
+import { forgetLanguages } from '../linguistic';
+import { WritingScope } from '@mlearn/ui/writing';
 
 /** The release part of a package version; data-build metadata is not shown to learners. */
 export function releaseVersion(version: string) {
@@ -37,7 +38,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
     setRemoval({ id, busy: true, error: null });
     try {
       await client.removePackage(id);
-      forgetTextColoring();
+      forgetLanguages();
       await onRemoved();
       setRemoval(null);
     } catch (cause: unknown) {
@@ -122,7 +123,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
       // An installed package is offered again only when the catalog has a different release.
       const retrying = retryIn === plugin.id;
       const offered = available !== undefined && (!current || available.version !== current.version) && !retrying;
-      return <SettingRow key={plugin.id} label={plugin.displayName ?? 'Unnamed language package'} description={
+      return <WritingScope.Provider key={plugin.id} value={plugin.writing ?? null}><SettingRow label={plugin.displayName ?? 'Unnamed language package'} description={
           <>
           <Text variant="detail" muted>Version {releaseVersion(plugin.version)}</Text>
           {retrying && failedHere ? <FailureNotice message="This language package wasn’t installed." detail={status.message} /> : null}
@@ -149,7 +150,7 @@ export function LanguagePackageInstall({ client, snapshot, install, onRemoved }:
             <Button label="Remove package" tone="negative" onPress={() => void remove(plugin.id)} />
           </Dialog> : null}
         </Row>
-      </SettingRow>;
+      </SettingRow></WritingScope.Provider>;
     })}
   </Stack>;
 }

@@ -124,7 +124,7 @@ export function CalibrationSetup({ client, initialPackageId, disabled, saving = 
   return <Stack>
     <SettingRow label="Language">
     <Select label="Word Sync language" value={packageId} disabled={loading} size="compact"
-      options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))}
+      options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))}
       onValueChange={value => {
         changed(); setPackageId(value); setCapability(''); setText('');
         setFilter({ kind: 'all', filters: [] });

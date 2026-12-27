@@ -1,4 +1,5 @@
-import { useTextColoring } from '../linguistic';
+import { useLanguageLook } from '../linguistic';
+import { useDocumentWriting } from '@mlearn/ui/writing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -38,9 +39,10 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
         tokens: block.tokens.map(token => token.presentation ? { ...token, presentation: { ...token.presentation, readings: [] } } : token) })) },
         [analysis, annotations]);
     const inlineLevelScale = useInlineLevelScale();
-    const coloring = useTextColoring(window.source.packageId);
+    const { coloring } = useLanguageLook(window.source.packageId);
     const starCollapse = useStarCollapse();
     const { theme } = useUnistyles();
+    const writing = useDocumentWriting(true, theme.typography.body._web.fontFamily);
     const container = useRef<View>(null);
     const canvas = useRef<DocumentCanvasRef>(null);
     const handlers = useRef({ onPosition, onInspect, onThumbnail, onNavigate });
@@ -96,7 +98,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
                 inlineLevelScale, starCollapse, inspectionMode,
                 word: wordMaterial(theme, 'content'), selectionColor: theme.source.selection,
                 muted: theme.colors.muted, selection: theme.controls.selected,
-                fontFamily: theme.typography.body._web.fontFamily, textScale: theme.textScale, caption: theme.typography.detail }}
+                writing, textScale: theme.textScale, caption: theme.typography.detail }}
             dom={{ useExpoDOMWebView: true, unstable_useExpoModulesBridge: false, scrollEnabled: false,
                 style: { flex: 1 }, contentInsetAdjustmentBehavior: 'never' }}
             onPosition={async (key, point, checkpoint, passages) => {
@@ -122,7 +124,7 @@ export function DocumentViewport({ window: projection, batch: analysis, annotati
             }}
             onNavigate={async (key, direction) => { if (key === active.current) handlers.current.onNavigate(direction); }} />,
         [identity, window, batch, imageState, inspecting, inlineLevelScale, starCollapse, inspectionMode, theme.shell.canvas, theme.colors.text, theme.colors.accent, theme.radius, theme.feedback.success,
-            theme.colors.muted, theme.controls.selected, theme.typography.body._web.fontFamily, theme.textScale]);
+            theme.colors.muted, theme.controls.selected, writing.lang, writing.theme, theme.textScale]);
     return <View ref={container} style={styles.viewport}
         testID={renderedIdentity === identity ? 'reader-document-ready' : 'reader-document-loading'}
         accessibilityState={{ busy: renderedIdentity !== identity }}

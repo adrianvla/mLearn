@@ -16,6 +16,7 @@ import { MaterialGenerationControls } from './MaterialGenerationControls';
 import { emptyMaterial } from './content';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { LanguageScope } from '../linguistic';
 
 /** Unsubmitted fields live here; proposal identity, review and receipts stay native-owned. */
 export function MaterialProposalReview({ client, open, onOpenChange, focusTarget, seed, source, onChanged, onOpenMaterial, onReturnToSource }: {
@@ -214,8 +215,8 @@ export function MaterialProposalReview({ client, open, onOpenChange, focusTarget
       </FailureNotice> : null}
       {error ? <FailureNotice message={error.message} detail={error.detail} /> : null}
       {!loading && page?.items.length === 0 ? <Text>No proposals in this view.</Text> : null}
-      {page?.items.map(item => <Button key={item.id} label={item.content.phrase} detail={`${item.state.state} · ${item.content.meaning}`}
-        variant="secondary" disabled={busy || loading} onPress={() => void show(item.id)} />)}
+      {page?.items.map(item => <LanguageScope key={item.id} packageId={item.content.packageId}><Button label={item.content.phrase} detail={`${item.state.state} · ${item.content.meaning}`}
+        variant="secondary" disabled={busy || loading} onPress={() => void show(item.id)} /></LanguageScope>)}
       <Row><Button label="First proposals page" variant="secondary" disabled={loading || after === null} onPress={() => setAfter(null)} />
         <Button label="Next proposals page" variant="secondary" disabled={loading || !page?.next}
           onPress={() => setAfter(page?.next ?? null)} /></Row>

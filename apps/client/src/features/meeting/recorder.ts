@@ -11,6 +11,8 @@ export interface Scene {
     readonly packageId: string;
     readonly at: 'watch' | 'reader' | 'messenger' | 'knowledge';
     readonly source: Source;
+    /** The writing it is drawn in, if this device has the letter shapes for it. A page image names none. */
+    readonly writing?: string;
     /** The stretch of the film it belongs to, in milliseconds. */
     readonly played: [number, number] | null;
     readonly words: readonly SceneWord[];
@@ -18,7 +20,7 @@ export interface Scene {
 export type PreparedMeeting = Omit<Meeting, 'commandId' | 'minutesEast'>;
 
 interface Open {
-    readonly scene: Scene;
+    scene: Scene;
     readonly began: number;
     readonly words: Map<number, SceneWord>;
     readonly opened: { ms: number; start: number }[];
@@ -69,6 +71,8 @@ export class MeetingRecorder {
                 open = { scene, began: this.now(), words: new Map(), opened: [], replays: [], commands: [], changed: true };
                 this.open.set(key, open);
             }
+            // The language of a text can become known a moment after the text is there.
+            if (scene.writing !== open.scene.writing) { open.scene = scene; open.changed = true; }
             for (const word of scene.words) {
                 const before = open.words.get(word.token.start);
                 const soundShown = before?.soundShown || word.soundShown;
@@ -151,7 +155,8 @@ export class MeetingRecorder {
                 return entry < 0 ? [] : [{ open: { ms, entry } }];
             });
             const at = from / WORDS;
-            commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source, began, shownMs, played: scene.played,
+            commands[at] = this.send({ packageId: scene.packageId, at: scene.at, source: scene.source,
+                ...(scene.writing ? { writing: scene.writing } : {}), began, shownMs, played: scene.played,
                 things: part.map(({ token, soundShown, meaningShown }) => ({
                     place: [token.start, token.end], candidates: token.candidates, soundShown, meaningShown,
                 })),

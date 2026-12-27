@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import { useUnistyles } from 'react-native-unistyles';
 import { wordMaterial } from '@mlearn/ui/surface';
+import { useDocumentWriting } from '@mlearn/ui/writing';
 import { stagedOnMedia } from '../src/variants';
 
 type DocumentDisplay = ReturnType<typeof useDocumentDisplay>;
@@ -8,8 +9,9 @@ type DocumentDisplay = ReturnType<typeof useDocumentDisplay>;
 /** The display values Reader gives its document (DocumentViewport), from the active theme. */
 function useDocumentDisplay() {
   const { theme } = useUnistyles();
+  const writing = useDocumentWriting(null, theme.typography.body._web.fontFamily);
   return { background: theme.surfaceRoles.page.background, color: theme.colors.text, knownColor: theme.feedback.success,
-    word: wordMaterial(theme, 'content'), selectionColor: theme.source.selection, muted: theme.colors.muted, fontFamily: theme.typography.body._web.fontFamily,
+    word: wordMaterial(theme, 'content'), selectionColor: theme.source.selection, muted: theme.colors.muted, writing,
     textScale: theme.textScale, caption: theme.typography.detail };
 }
 

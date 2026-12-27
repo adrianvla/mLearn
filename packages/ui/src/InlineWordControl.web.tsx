@@ -5,6 +5,7 @@ import { PronunciationReading } from './PronunciationReading';
 import { isKnown, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars.web';
 import { markedWord, wordMaterial } from './primitives/Surface';
+import { useShapes } from './primitives/Writing';
 import { rubyRole } from './readingSegments';
 
 export function InlineWordContent(props: InlineWordContentProps) {
@@ -14,6 +15,7 @@ export function InlineWordContent(props: InlineWordContentProps) {
 
 function ThemedWordContent({ segments, variant = 'body', status, coloring, presentation, level, starCollapse, marked = false }: InlineWordContentProps) {
     const { theme } = useUnistyles();
+    const { named, font } = useShapes(true);
     const { _web: sourceWeb, ...source } = theme.typography[variant];
     const { _web: rubyWeb, ...ruby } = theme.typography[rubyRole(variant)];
     // A reading has its word's colour whether or not it carries a pitch contour.
@@ -26,9 +28,9 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
     // A word with a reading brings its own line box, as a word in its button does; else its letters sink to the bottom of the text's.
     const running = variant === 'body' || variant === 'subtitle' || variant === 'inspectionBody';
     const box = !!level || segments.some(segment => segment.reading || running && segment.contour);
-    const word = <span data-marked={marked || undefined} style={{
+    const word = <span {...named} data-marked={marked || undefined} style={{
         display: box ? 'inline-block' : undefined, position: level ? 'relative' : undefined,
-        ...source, ...sourceWeb, lineHeight: `${source.lineHeight}px`,
+        ...source, ...sourceWeb, ...font(theme.typography[variant]), lineHeight: `${source.lineHeight}px`,
         color,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
         ...(marked ? markedWord(theme, content ? 'content' : 'media') : {}),
@@ -39,7 +41,7 @@ function ThemedWordContent({ segments, variant = 'body', status, coloring, prese
         display: 'inline-flex', flexDirection: 'column-reverse', alignItems: 'center', maxWidth: '100%', verticalAlign: 'bottom',
     }}>
         <span style={{ minWidth: 0, width: '100%', maxWidth: '100%', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{segment.reading.base ?? segment.text}</span><rp>(</rp><rt style={{
-            ...ruby, ...rubyWeb, display: 'block', maxWidth: '100%', lineHeight: `${ruby.lineHeight}px`,
+            ...ruby, ...rubyWeb, ...font(theme.typography[rubyRole(variant)]), display: 'block', maxWidth: '100%', lineHeight: `${ruby.lineHeight}px`,
         }}>
             {segment.contour ? <PronunciationReading contour={segment.contour} color={color}
                 variant={rubyRole(variant)} /> : segment.reading.text}
@@ -58,8 +60,9 @@ export function InlineWordControl(props: InlineWordProps) {
 }
 function ThemedWordControl(props: InlineWordProps) {
     const { theme } = useUnistyles();
+    const { named } = useShapes(true);
     const content = props.variant === 'body';
-    return <InlineWordElement {...props} color={content ? theme.colors.text : theme.media.text}
+    return <InlineWordElement {...props} lang={named.lang} color={content ? theme.colors.text : theme.media.text}
         knownColor={content ? theme.feedback.success : theme.media.success}
         material={wordMaterial(theme, content ? 'content' : 'media')} page={content ? theme.colors.surface : theme.media.panel} />;
 }

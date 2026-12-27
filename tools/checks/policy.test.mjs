@@ -69,6 +69,8 @@ test('permits document markup only in the actual specialist renderer and shared 
   assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', 'const A = () => <button>Read</button>;').length);
   assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { wordColor } from './wordColor';"), []);
   assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { useUnistyles } from 'react-native-unistyles';").length);
+  assert.deepEqual(checkSource('packages/ui/src/InlineWordDocument.tsx', "import type { DocumentWriting } from './primitives/Writing';"), []);
+  assert.ok(checkSource('packages/ui/src/InlineWordDocument.tsx', "import { useDocumentWriting } from './primitives/Writing';").length);
   assert.ok(checkSource('apps/client/src/features/reader/ReaderScreen.tsx', markup).length);
   assert.ok(checkSource('apps/client/src/features/reader/CanvasEscape.tsx', markup).length);
   assert.ok(checkSource('packages/reader-dom/src/Document.tsx', markup).length);
@@ -127,19 +129,20 @@ test('accepted document appearance payloads do not authorize feature-local typog
   assert.ok(checkSource(feature, 'onChange({ fontSize: 24 });').length);
 });
 
-test('only accepted shared-font display data crosses the document WebView boundary', () => {
-  const file = 'apps/client/src/features/reader/DocumentViewport.tsx';
-  assert.deepEqual(checkSource(file, 'const A = () => <DocumentCanvas display={{ fontFamily: theme.typography.body._web.fontFamily }} />;'), []);
-  assert.ok(checkSource(file, 'const A = () => <DocumentCanvas display={{ fontFamily: "custom" }} />;').length);
-  assert.ok(checkSource(file, 'const styles = { fontFamily: theme.typography.body._web.fontFamily };').length);
-  assert.ok(checkSource(feature, 'const A = () => <DocumentCanvas display={{ fontFamily: theme.typography.body._web.fontFamily }} />;').length);
+test('the fonts of a source cross the WebView boundary only as the writing its owner gives', () => {
+  for (const [file, canvas] of [['DocumentViewport', 'DocumentCanvas'], ['ImageViewport', 'ImageCanvas']]) {
+    const at = `apps/client/src/features/reader/${file}.tsx`;
+    assert.deepEqual(checkSource(at, `const A = () => <${canvas} display={{ writing }} />;`), []);
+    assert.ok(checkSource(at, `const A = () => <${canvas} display={{ fontFamily: theme.typography.body._web.fontFamily }} />;`).length);
+    assert.ok(checkSource(at, `const A = () => <${canvas} display={{ fontFamily: "custom" }} />;`).length);
+  }
 });
 
 test('image source permits measured geometry and crop gestures without becoming a control or host owner', () => {
   const file = 'apps/client/src/features/reader/ImageCanvas.tsx';
   assert.deepEqual(checkSource(file, `
     function textStyle(region, width, height) { return { fontSize: Math.min(width, height) }; }
-    const A = () => <div role="document" style={{ fontFamily: display.fontFamily }}>
+    const A = () => <div role="document" style={{ fontFamily: display.writing.theme }}>
       <div data-source-image={resource} onPointerDown={beginCrop}><img src={uri}/></div>
       <div data-ocr-region={region.id} style={{ lineHeight: 1 }} />
     </div>;
@@ -159,13 +162,6 @@ test('image source permits measured geometry and crop gestures without becoming 
   ]) assert.ok(checkSource(file, source).length, source);
   assert.ok(checkSource('apps/client/src/features/reader/ImageCanvasEscape.tsx',
     'const A = () => <div data-source-image={resource} onPointerDown={beginCrop}/>;').length);
-});
-
-test('image viewport forwards only the shared source text role', () => {
-  const file = 'apps/client/src/features/reader/ImageViewport.tsx';
-  assert.deepEqual(checkSource(file,
-    'const A = () => <ImageCanvas display={{ fontFamily: theme.typography.body._web.fontFamily }} />;'), []);
-  assert.ok(checkSource(file, 'const A = () => <ImageCanvas display={{ fontFamily: "custom" }} />;').length);
 });
 
 test('only the actual media and inline-control rendering boundaries admit specialist DOM',()=>{

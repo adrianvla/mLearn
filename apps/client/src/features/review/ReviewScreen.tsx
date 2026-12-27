@@ -30,6 +30,8 @@ import { useAnswerTime } from './useAnswerTime';
 
 type MutationAction = Parameters<RuntimeClient['prepareReviewMutation']>[1];
 import { FailureNotice } from '@mlearn/ui/failure-notice';
+import { drawnWriting } from '@mlearn/ui/writing';
+import { LanguageScope, WritingNotice, useLanguageLook } from '../linguistic';
 import { failure, type Failure } from '../failure';
 import { verdict } from '../results';
 import { divider, surface } from '@mlearn/ui/surface';
@@ -442,9 +444,12 @@ function ReviewWorkspace({ client, media, speech }: {
       void mutate({ kind: 'capture_response', encounterId: encounter.id, response: input });
     } catch (cause) { setError(failure(cause, 'Your answer couldn’t be checked.')); }
   }
+  // What the history may say this question was shown in. A solution does not say its writing before it is shown.
+  const { writing } = useLanguageLook(encounter?.packageId);
+  const drawn = [...new Set([encounter?.cueWriting, writing].flatMap(tag => drawnWriting(tag) ?? []))];
   function reveal() {
     if (actionable && canReveal && encounter && !encounter.conditions.revealed && !audioPlaying)
-      void mutate({ kind: 'reveal', encounterId: encounter.id });
+      void mutate({ kind: 'reveal', encounterId: encounter.id, ...(drawn.length ? { drawn } : {}) });
   }
   useReviewKeys(focused && !blocked, (key, _at, alt) => {
     if (alt) return false;
@@ -475,7 +480,7 @@ function ReviewWorkspace({ client, media, speech }: {
     const ms = answerTime(encounter.id);
     await advance(await mutate({ kind: encounter.correction ? 'correct' : 'submit', response: {
       encounterId: encounter.id, grades, ...(encounter.capture ? { captureId: encounter.capture.id } : {}),
-      ...(ms ? { ms } : {}),
+      ...(ms ? { ms } : {}), ...(drawn.length ? { drawn } : {}),
     } }));
   }
   const finiteValid = /^[1-9]\d{0,2}$/.test(limit) && Number(limit) <= 128;
@@ -637,14 +642,15 @@ function ReviewWorkspace({ client, media, speech }: {
           : session.state === 'stopped' || session.state === 'complete' ? <SessionEnd client={client} session={session}
             purpose={purpose} onDone={leaveSession} />
           : session.state === 'unavailable' ? <Panel><Text>The next words need preparing first.</Text>{nextItem}</Panel>
-          : encounter ? <>
+          : encounter ? <LanguageScope packageId={encounter.packageId}>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
-              <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'}>{encounter.cue}</Text>
+              <Text selectable align="center" variant={encounter.direction === 'focused' ? tablet ? 'reviewFocusedTablet' : 'reviewFocused' : tablet ? 'reviewCueTablet' : 'reviewCue'} writing={encounter.cueWriting}>{encounter.cue}</Text>
               {encounter.requiredMedia ? <ReviewAudio ref={audio} key={encounter.id} encounter={encounter} media={media}
                 disabled={blocked} onDelivery={delivery} /> : null}
               {answered && cardSettled && encounter.answer !== null ?
                 <Text testID="review-answer" selectable align="center" variant={encounter.answer.length > longAnswer
-                  ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'}>{encounter.answer}</Text> : null}
+                  ? 'reviewFocused' : tablet ? 'reviewExampleTablet' : 'reviewExample'} written={encounter.answerWriting}>{encounter.answer}</Text> : null}
+              <WritingNotice />
               {!speech || !answered || !spokenForm ? null : spokenForm.text ? <PronunciationPlayback key={spokenForm.id} client={client} speech={speech} text={spokenForm.text} tone="content"
                 onOpenVoiceSettings={() => router.navigate({ pathname: '/settings', params: { section: 'voice' } })} />
                 : spokenForm.text === null ? <FailureNotice message="The pronunciation couldn’t be prepared.">
@@ -657,7 +663,7 @@ function ReviewWorkspace({ client, media, speech }: {
               editable={!blocked && !encounter.capture} multiline multilineSize="compact" maxLength={responseSpec.maxBytes}
               onChangeText={text => setDraft({ encounterId: encounter.id, response: { kind: 'typed_text', text } })} /> : null}
             {responseSpec?.kind === 'choice_id' ? <Stack>
-              {responseSpec.options.map(option => <Button key={option.id} label={option.label} variant="secondary"
+              {responseSpec.options.map(option => <Button key={option.id} label={option.label} writing={option.writing} variant="secondary"
                 accessibilityState={{ selected: response?.kind === 'choice_id' && response.id === option.id }}
                 disabled={blocked || !!encounter.capture}
                 onPress={() => setDraft({ encounterId: encounter.id, response: { kind: 'choice_id', id: option.id } })} />)}
@@ -702,9 +708,9 @@ function ReviewWorkspace({ client, media, speech }: {
               <Button label="Retry" accessibilityLabel="Retry returning to source" variant="quiet" disabled={blocked || !!audioPlaying}
                 onPress={() => void returnSource()} />
             </FailureNotice> : null}
-          </> : session.mixUp ? <>
+          </LanguageScope> : session.mixUp ? <>
             <View style={styles.face(tablet, viewport.height)} testID="review-cue">
-              <Text selectable align="center" variant={tablet ? 'reviewCueTablet' : 'reviewCue'}>{session.mixUp.cue}</Text>
+              <Text selectable align="center" variant={tablet ? 'reviewCueTablet' : 'reviewCue'} writing={session.mixUp.writing}>{session.mixUp.cue}</Text>
             </View>
             <MixUp key={session.mixUp.encounterId} question={session.mixUp} disabled={blocked}
               onAnswer={answer => void answerMixUp(answer)} />

@@ -1,12 +1,13 @@
-import { View, Text as NativeText } from 'react-native';
+import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import { hueInk, pill as pillMaterial } from './primitives/Surface';
+import { Words, type Learned } from './primitives/Text';
 
 export type BadgeState = 'neutral' | 'info' | 'positive' | 'negative' | 'warning';
 
 /** Static metadata or a state, distinct from actionable Knowledge pills. A state takes its theme pill color. */
-export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'content', selectable = false, size = 'default' }: {
+export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'content', selectable = false, size = 'default', writing, quotes }: Learned & {
   readonly label: string;
   readonly color?: string | null;
   readonly state?: BadgeState;
@@ -25,7 +26,7 @@ export function Badge({ label, color, state, variant = 'partOfSpeech', tone = 'c
   const foreground = color ? hueInk(theme, color, tone) : (pill ? pill.text
     : variant === 'label' && tone === 'content' ? theme.colors.text : theme.media.text);
   return <View style={[styles.root(variant, size === 'compact'), styles.material(material)]}>
-    <NativeText selectable={selectable} style={[styles.label(variant, size === 'compact'), { color: foreground }]}>{label}</NativeText>
+    <Words writing={writing} quotes={quotes} selectable={selectable} style={[styles.label(variant, size === 'compact'), { color: foreground }]}>{label}</Words>
   </View>;
 }
 const styles = StyleSheet.create(theme => ({

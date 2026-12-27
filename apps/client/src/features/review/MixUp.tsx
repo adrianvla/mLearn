@@ -10,7 +10,7 @@ import { keyCapWidth } from './rating';
 import { useReviewKeys } from './useReviewKeys';
 
 /** What a missed part was taken for. It stands where the ratings stood, and any way on is one press. */
-export function MixUp({ question: { guesses }, disabled, onAnswer }: {
+export function MixUp({ question: { guesses, writing }, disabled, onAnswer }: {
   readonly question: MixUpQuestion;
   readonly disabled: boolean;
   readonly onAnswer: (answer: MixUpAnswer) => void;
@@ -31,11 +31,11 @@ export function MixUp({ question: { guesses }, disabled, onAnswer }: {
     <Text variant="groupTitle">What did you think it was?</Text>
     <View style={styles.guesses}>
       {guesses.map((guess, at) => <View key={guess.link} style={styles.guess}>
-        <Button label={guess.shown} shortcut={showsKeys ? String(at + 1) : undefined} variant="secondary" disabled={disabled}
+        <Button label={guess.shown} writing={writing} shortcut={showsKeys ? String(at + 1) : undefined} variant="secondary" disabled={disabled}
           onPress={() => onAnswer({ kind: 'guess', link: guess.link })} />
       </View>)}
     </View>
-    <TextField label="Something else" value={text} onChangeText={setText} editable={!disabled} maxLength={128}
+    <TextField label="Something else" value={text} writing={writing} onChangeText={setText} editable={!disabled} maxLength={128}
       onSubmitEditing={say} onKeyPress={event => { if (event.nativeEvent.key === 'Escape' && !disabled) skip(); }} />
     <Row>
       {other ? <Button label="Save" size="compact" disabled={disabled} onPress={say} /> : null}

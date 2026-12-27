@@ -787,6 +787,15 @@ or introducing a feature-local pill. Material's explicit listening selection is
 a shared selected Button beside each actual audio attachment; editing the phrase
 clears that selection before another durable save.
 
+## Letter shapes, 2026-12-26
+
+Every text of a language that is learned is drawn in the letter shapes of that language, on every
+surface and also where an English sentence quotes it. Size, weight and colour stay those of the text
+role. Nothing on the screen says so, with one exception: a device without a font for the language
+says it in one muted line beside the text ("This device has no font for this language, so its
+characters may look different."), because the learner would otherwise learn a wrong shape. A page
+image keeps its own print, and nothing is said about it.
+
 ## What mLearn believes about the learner, 2026-12-26
 
 - **Review** goes on until the learner presses End Review or nothing is left to ask. The end is one line:

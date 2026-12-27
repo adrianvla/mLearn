@@ -4,6 +4,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { DocumentRecord, ImageReaderSettings, OcrRect, SourceAnchor } from '@mlearn/contracts';
 import type { InspectionMode, TextAnchor } from '@mlearn/ui/inline-word';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
+import { useDocumentWriting } from '@mlearn/ui/writing';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
 import { useFormFactor } from '@mlearn/ui/form-factor';
@@ -45,6 +46,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
     readonly onUnshown: (unshown: boolean) => void;
 }) {
     const { theme } = useUnistyles();
+    const writing = useDocumentWriting(true, theme.typography.body._web.fontFamily);
     const touched = useFormFactor() !== 'desktop' || useWindowDimensions().width < 720;
     const container = useRef<View>(null);
     const canvas = useRef<ImageCanvasRef>(null);
@@ -77,7 +79,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             page: item.page, batch: item.batch ? { regions: item.batch.regions, annotations: item.batch.annotations } : null }))}
         settings={settings} cropMode={cropMode} magnifier={magnifier} selection={selected}
         display={{ background: theme.surfaceRoles.stage.background, color: theme.colors.text, knownColor: theme.feedback.success, inspectionMode,
-            word: wordMaterial(theme, 'image'), selectionColor: theme.source.selection, fontFamily: theme.typography.body._web.fontFamily, pageRadius: theme.radius, inset,
+            word: wordMaterial(theme, 'image'), selectionColor: theme.source.selection, writing, pageRadius: theme.radius, inset,
             lens: { color: theme.media.text, background: theme.surfaceRoles.popover.background, border: theme.surfaceRoles.popover.border,
                 caption: theme.typography.detail },
             debug: debug ? { outlines: (['negative', 'info', 'warning', 'positive'] as const).map(tone => theme.media.pills[tone].text),
@@ -119,7 +121,7 @@ export function ImageViewport({ source, pages, settings, returned, cropMode, mag
             if (key === anchors.active.current) handlers.current.onNavigate(direction);
         }} />, [identity, pixelIdentity, pictures, pages, settings, cropMode, magnifier, returned, inspectionMode, debug, inset, theme.radius, theme.colors.accent, theme.media.background, theme.colors.text,
         theme.media.text, theme.media.chrome, theme.media.border, theme.typography.detail,
-        theme.feedback.success, theme.source.selection, theme.typography.body._web.fontFamily]);
+        theme.feedback.success, theme.source.selection, writing.lang, writing.theme]);
     // A page's state stands in its outer lower corner, or below that corner where the canvas has room for all of it.
     const seen = settings.direction === 'rtl' ? [...pages].reverse() : pages;
     const measured = size.width > 0 && pages.every(item => aspects[item.descriptor.resourceId] !== undefined);

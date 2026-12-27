@@ -1,15 +1,48 @@
-import { forwardRef } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import { Platform, Text as NativeText, type TextProps as NativeTextProps } from 'react-native';
-import { StyleSheet } from 'react-native-unistyles';
+import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
 import type { ResolvedTheme } from '@mlearn/theme';
+import type { Written } from '@mlearn/contracts';
+import { useShapes, type InWriting } from './Writing';
+import { quotedParts, writtenParts } from './writingParts';
 
 type TextRole = keyof ResolvedTheme['typography'];
 /** `translation`, `meaning` and `grammar` name a part of an AI explanation in that part's colour. */
 type Tone = 'content' | 'media' | 'success' | keyof ResolvedTheme['media']['explanation'];
-type Props = Omit<NativeTextProps, 'style' | 'onPress' | 'onLongPress'> & { variant?: TextRole; muted?: boolean; tone?: Tone; align?: 'left' | 'center' | 'right'; tabIndex?: -1 | 0 };
+/** Which part of a text is in a language that is learned: `true` for that of the screen, or a writing tag. */
+export type Learned = {
+  /** The whole text. */
+  readonly writing?: InWriting;
+  /** What a text of the interface quotes. Left out: the language of the screen. */
+  readonly quotes?: InWriting;
+  /** Where a text, given as one string, is in a named writing. */
+  readonly written?: readonly Written[];
+};
+/** Letters in the shapes of their language. Every text a control draws goes through here. */
+export const Words = forwardRef<NativeText, NativeTextProps & Learned>(function DrawnWords({ writing, quotes = true, written, style, children, ...props }, ref) {
+  const { theme } = useUnistyles();
+  const whole = useShapes(writing);
+  const quoted = useShapes(quotes);
+  const text = writing ? null : plainText(children);
+  const stretches = text && written?.length ? writtenParts(text, written) : null;
+  const parts = text && !stretches ? quotedParts(text) : null;
+  return <NativeText {...props} {...whole.named} ref={ref} style={[style, whole.font(theme.typography.body)]}>
+    {stretches ? stretches.map((part, index) => part.writing ? <Words key={index} writing={part.writing}>{part.text}</Words> : part.text)
+      : parts?.some(part => part.quoted) ? parts.map((part, index) => part.quoted
+      ? <NativeText key={index} {...quoted.named} style={quoted.font(theme.typography.body)}>{part.text}</NativeText> : part.text) : children}
+  </NativeText>;
+});
+function plainText(children: ReactNode): string | null {
+  if (typeof children === 'string') return children;
+  const all: unknown[] = Array.isArray(children) ? children : [];
+  const isPart = (part: unknown) => part === null || part === undefined || typeof part === 'boolean';
+  return all.length && all.every(part => isPart(part) || typeof part === 'string' || typeof part === 'number')
+    ? all.map(part => isPart(part) ? '' : String(part)).join('') : null;
+}
+type Props = Omit<NativeTextProps, 'style' | 'onPress' | 'onLongPress'> & Learned & { variant?: TextRole; muted?: boolean; tone?: Tone; align?: 'left' | 'center' | 'right'; tabIndex?: -1 | 0 };
 export const Text = forwardRef<NativeText, Props>(function Text({ variant = 'body', muted = false, tone = 'content', align = 'left', tabIndex, ...props }, ref) {
-  return <NativeText {...props} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
+  return <Words {...props} {...(Platform.OS === 'web' && tabIndex !== undefined ? { tabIndex } : {})} ref={ref}
     style={[styles.text(variant, muted, tone, align), tabIndex === -1 && styles.focusTarget]} />;
 });
 /** The roles drawn on media, a subtitle and the Inspector's: they take the media inks in every theme. */

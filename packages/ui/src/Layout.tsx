@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, View, useWindowDimensions, type Gestur
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native-unistyles';
 import type {} from '@mlearn/theme/runtime';
-import { Text } from './primitives/Text';
+import { Text, type Learned } from './primitives/Text';
 import { useWindowMaterial } from './Provider';
 import { useInteractionState } from './primitives/InteractionState';
 import { BackdropLayer } from './primitives/BackdropLayer';
@@ -116,7 +116,7 @@ export function Grid({ children, testID }: PropsWithChildren<{ readonly testID?:
     {Children.toArray(children).map((child, index) => <View key={index} style={styles.tile}>{child}</View>)}
   </View>;
 }
-export interface Fact { readonly label: string; readonly value: ReactNode; readonly testID?: string }
+export interface Fact extends Learned { readonly label: string; readonly value: ReactNode; readonly testID?: string }
 /** Facts as a bordered label/value table, so a set of conditions scans instead of reading as prose. In a panel on
  * media, which is a surface of its own, they are bare rows. */
 export function Facts({ facts, testID, tone = 'content' }: { readonly facts: readonly Fact[]; readonly testID?: string; readonly tone?: 'content' | 'media' }) {
@@ -125,7 +125,7 @@ export function Facts({ facts, testID, tone = 'content' }: { readonly facts: rea
     {facts.map((fact, index) => <View key={`${fact.label}-${index}`} style={bare ? styles.bareFact : [styles.fact, index ? styles.factDivided : null]}>
       <View style={bare ? styles.bareFactLabel : styles.factLabel}><Text tone={tone} variant="caption" muted>{fact.label}</Text></View>
       <View style={bare ? styles.bareFactValue : styles.factValue}>{typeof fact.value === 'string'
-        ? <Text tone={tone} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
+        ? <Text writing={fact.writing} quotes={fact.quotes} tone={tone} variant="caption" selectable testID={fact.testID}>{fact.value}</Text> : fact.value}</View>
     </View>)}
   </View>;
 }

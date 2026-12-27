@@ -14,7 +14,8 @@ import { useRouter } from 'expo-router';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import type { Description, Candidate, Meaning, ReviewCommand, SourceAnchor, Tap, TapKind, KnownItem, MetItem } from '@mlearn/contracts';
 import type { RuntimeClient } from '@mlearn/runtime-client';
-import { Pronunciation, meaningLine, readable } from '../linguistic';
+import { LanguageScope, Pronunciation, WritingNotice, meaningLine, readable, useLanguageLook } from '../linguistic';
+import { drawnWriting } from '@mlearn/ui/writing';
 import { CaptureList, CardPanel, MaterialEditor, UnavailableFlashcard, emptyMaterial, sameCard, type SavedCard } from '../material';
 import { ExplanationPanel, SourceActions, useExplanation } from '../explanation';
 import { knowledgeState, type KnowledgeLabel } from './knowledgeState';
@@ -60,9 +61,9 @@ export function Inspector(props: InspectorProps) {
     const { inspection, packageId } = props;
     // Source/package replacement ends the navigation and pending request lifetime,
     // including callers that do not key Inspector themselves.
-    return <InspectorSession key={JSON.stringify([packageId, inspection.packageRevision,
+    return <LanguageScope packageId={packageId}><InspectorSession key={JSON.stringify([packageId, inspection.packageRevision,
         inspection.sourceAnchor, inspection.sourceForm, inspection.context, inspection.words,
-        inspection.initialTargetId])} {...props} />;
+        inspection.initialTargetId])} {...props} /></LanguageScope>;
 }
 function InspectorSession({ inspection, packageId, client, onChanged, onClose, onBeforeNavigate, onExplaining, readOnlySourceReason, onProviderChanged }: InspectorProps) {
     const router = useRouter();
@@ -264,8 +265,9 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
         navigate(nextTargetId === inspection.words[index].item
             ? [] : [...history, nextTargetId].slice(-16));
     }
+    const drawn = drawnWriting(useLanguageLook(packageId).writing);
     const say = (link: string, said: TapKind) => void commit(client.prepareTap(query, link, said,
-        [{ ch: 'text', v: inspection.sourceForm }]));
+        [{ ch: 'text', v: inspection.sourceForm, ...(drawn ? { writing: drawn } : {}) }]));
     async function commit(change: Tap) {
         const owner = scope.current;
         setBusy(true);
@@ -442,6 +444,7 @@ function InspectorSession({ inspection, packageId, client, onChanged, onClose, o
                     <Button size="compact" variant="media" label="Retry claim" disabled={busy} onPress={() => void commit(retry)} />
                 </FailureNotice> : null}
             </>}>
+            <WritingNotice tone="media" />
             {history.length ? <Row>
                 <Button ref={returnTrigger} label={`Back to ${inspection.sourceForm}`} size="compact" variant="media"
                     disabled={busy} onPress={() => navigate([])} />

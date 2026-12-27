@@ -26,6 +26,7 @@ import { useFormFactor } from '@mlearn/ui/form-factor';
 import { MaterialOrigins } from '../exchange';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { LanguageScope, WritingNotice, useWritingOf } from '../linguistic';
 import { MissingSource, isSourceMissing } from '../source-entry';
 
 const orders = [
@@ -81,9 +82,9 @@ export function MaterialScreen() {
   const [packages, setPackages] = useState<PluginSummary[]>([]);
   const [packageId, setPackageId] = useState('');
   const [editor, setEditor] = useState<{ key: string; content: MaterialContent; material?: Material; trigger: string | null;
-    items: readonly { value: string; label: string }[]; window: MaterialWindow | null; returnToOrigin: boolean } | null>(null);
+    items: readonly { value: string; language: string; label: string }[]; window: MaterialWindow | null; returnToOrigin: boolean } | null>(null);
   const editorActions = useRef<MaterialEditorHandle>(null);
-  const currentItems = useRef<readonly { value: string; label: string }[]>([]);
+  const currentItems = useRef<readonly { value: string; language: string; label: string }[]>([]);
   const currentWindow = useRef<MaterialWindow | null>(null);
   const [error, setError] = useState<Failure | null>(null);
   const [pending, setPending] = useState(false);
@@ -116,13 +117,14 @@ export function MaterialScreen() {
     if (sourceOnly && sourceId) filters.push({ kind: 'source', sourceId });
     return { packageId: collectionPackageId, surface: 'material', filter: { kind: 'all', filters }, sort, after: null };
   }, [filter, query, includeExcluded, assigned, sourceOnly, sourceId, collectionPackageId, sort]);
+  const writingOf = useWritingOf();
   const visibleItems = useMemo<CollectionItemId[]>(() => page?.items.flatMap(item => item.kind === 'material'
     ? [{ kind: 'material' as const, id: item.material.id }] : []) ?? [], [page]);
   const selection = useCollectionSelection(host.available ? host.client : null, collectionQuery, visibleItems);
   const bulk = useCollectionBulkActions({ client: host.available ? host.client : null, selection: selection.selection,
     blocked: selection.blocked, onChanged: () => { setAfter(null); setReload(value => value + 1); } });
   currentItems.current = page?.items.flatMap(item => item.kind === 'material'
-    ? [{ value: item.material.id, label: item.material.content.phrase || item.material.id }] : []) ?? [];
+    ? [{ value: item.material.id, language: item.material.content.packageId, label: item.material.content.phrase || item.material.id }] : []) ?? [];
   currentWindow.current = page && loadedQuery.current === queryKey
     ? { query: { ...collectionQuery, after }, next: page.next, previous: page.previous } : null;
   useLayoutEffect(() => {
@@ -164,7 +166,7 @@ export function MaterialScreen() {
     setOpening({ id, trigger, returnToOrigin, step, pending: true, error: null });
     try {
       let window: MaterialWindow | null = null;
-      let items: readonly { value: string; label: string }[] | null = null;
+      let items: readonly { value: string; language: string; label: string }[] | null = null;
       let material: Material;
       if (step) {
         // The editor keeps one bounded window, independent of the originating
@@ -178,7 +180,7 @@ export function MaterialScreen() {
             const selected = step.backwards ? materials.at(-1) : materials[0];
             if (!selected) throw new Error('No Material remains in this collection window.');
             material = selected;
-            items = materials.map(item => ({ value: item.id, label: item.content.phrase || item.id }));
+            items = materials.map(item => ({ value: item.id, language: item.content.packageId, label: item.content.phrase || item.id }));
             window = { query: step.query, next: value.page.next, previous: value.page.previous };
             break;
           }
@@ -273,7 +275,7 @@ export function MaterialScreen() {
     </> : null;
   }
   const editorItems = editor?.material && !editor.items.some(item => item.value === editor.material?.id)
-    ? [...editor.items, { value: editor.material.id, label: editor.material.content.phrase || editor.material.id }]
+    ? [...editor.items, { value: editor.material.id, language: editor.material.content.packageId, label: editor.material.content.phrase || editor.material.id }]
     : editor?.items ?? [];
   const editorIndex = editorItems.findIndex(item => item.value === editor?.material?.id);
   function stepEditor(backwards: boolean) {
@@ -298,7 +300,7 @@ export function MaterialScreen() {
     {result?.state === 'unavailable' ? <Text accessibilityRole="alert">{result.message}</Text> : null}
   </View> : null;
   const collectionLanguage = <Select label="Material collection language" value={collectionPackageId ?? '*'} size="compact"
-    options={[{ value: '*', label: 'All languages' }, ...packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))]}
+    options={[{ value: '*', label: 'All languages' }, ...packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))]}
     onValueChange={value => {
       setAfter(null); setFilter({ kind: 'all', filters: [] }); setCollectionPackageId(value === '*' ? null : value);
     }} />;
@@ -353,7 +355,7 @@ export function MaterialScreen() {
     {host.available ? <>
       <View style={styles.headerSpace} />
       {packages.length > 1 ? <Select label="New Material language" value={packageId} size="compact"
-        options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))}
+        options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))}
         onValueChange={setPackageId} /> : null}
       <CollectionSelectionToggle state={selection} />
       {!compact ? addMaterial : null}
@@ -406,7 +408,7 @@ export function MaterialScreen() {
                 onPress={() => stepEditor(false)} />
               <View style={styles.editorSelection}>
                 <Select label="Current Material selection" size="compact" value={editor.material?.id ?? ''}
-                  placeholder="New Material" options={editorItems} disabled={blocked || !!opening?.pending}
+                  placeholder="New Material" options={editorItems.map(({ language, ...item }) => ({ ...item, quotes: writingOf(language) }))} disabled={blocked || !!opening?.pending}
                   onValueChange={id => { if (id !== editor.material?.id) requestOpen(id, editor.trigger); }} />
               </View>
               <Menu label="Material destinations" icon="more" variant="quiet" actions={[
@@ -442,15 +444,15 @@ export function MaterialScreen() {
       <View style={styles.grid} onLayout={event => setGridWidth(event.nativeEvent.layout.width)}>
         {page?.items.map(item => item.kind === 'material' ? <View key={item.material.id}
           testID={`material-card-${item.material.id}`} style={{ width: cardWidth ?? '100%', minWidth: 0 }}>
-        <Panel inset="spacious">
+        <LanguageScope packageId={item.material.content.packageId}><Panel inset="spacious">
           {assignments.has(item.material.id) ? <Row>
             <Badge label={`Managed by ${assignments.get(item.material.id)?.institution}`} variant="label" state="info" />
             <Text variant="caption">{assignments.get(item.material.id)?.title}</Text>
             {assignments.get(item.material.id)?.completed ? <Badge label="Complete" variant="label" state="positive" /> : null}
           </Row> : null}
           <View style={styles.copy}>
-          {item.material.content.sound ? <Text selectable variant="detail" muted>{item.material.content.sound}</Text> : null}
-          <Text selectable variant="entryTitle">{item.material.content.phrase}</Text>
+          {item.material.content.sound ? <Text selectable variant="detail" muted writing>{item.material.content.sound}</Text> : null}
+          <Text selectable variant="entryTitle" writing>{item.material.content.phrase}</Text>
           </View>
           <Text selectable variant="caption" muted>{item.material.content.meaning}</Text>
           {item.material.content.context ? <Text selectable muted>{item.material.content.context}</Text> : null}
@@ -476,7 +478,8 @@ export function MaterialScreen() {
               variant="quiet" onPress={() => void returnSource(item.material, item.material.id)} /> : null}</Row></View>
           {!editor && opening?.trigger === item.material.id ? openStatus(item.material.id) : null}
           {returnStatus(item.material.id)}
-        </Panel></View> : null)}
+          <WritingNotice />
+        </Panel></LanguageScope></View> : null)}
       </View>
       </View>
       <View style={styles.notice}>

@@ -6,13 +6,14 @@ import type { ImageReaderSettings, OcrAnalysisBatch, OcrPage, OcrRect, OcrRegion
 import { DocumentImageLens, DocumentReadingCover, DocumentWord, InlineWordContent, type InlineDocumentFlow, type TextAnchor, type TextBounds } from '@mlearn/ui/document';
 import { imageCrop, layoutSpread } from './imageFlow';
 import type { SourceThumbnail } from '@mlearn/ui/source-preview';
+import type { DocumentWriting } from '@mlearn/ui/writing';
 
 export type ImageCanvasRef = { measure: DOMImperativeFactory[string]; restoreFocus: () => void };
 export type ImageCanvasPage = { readonly resourceId: string; readonly index: number;
     readonly page: OcrPage | null; readonly batch: Pick<OcrAnalysisBatch, 'regions' | 'annotations'> | null };
 export type ImageSelection = { readonly resourceId: string; readonly ocrRevision: number; readonly regionId: string;
     readonly start: number; readonly end: number };
-type Display = InlineDocumentFlow & { readonly background: string; readonly fontFamily: string; readonly pageRadius: number;
+type Display = InlineDocumentFlow & { readonly background: string; readonly writing: DocumentWriting; readonly pageRadius: number;
     /** Free space between the pages and the edge of the canvas. */
     readonly inset: number;
     readonly lens: Parameters<typeof DocumentImageLens>[0]['display'];
@@ -135,10 +136,9 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
         const count = Math.max(1, Array.from(region.text).length);
         let fontSize = vertical ? Math.min(width, height / count) : height;
         if (!vertical) {
-            measurement.current ??= document.createElement('canvas');
-            const context = measurement.current.getContext('2d');
+            const context = measurement.current?.getContext('2d');
             if (context) {
-                context.font = `${fontSize}px ${display.fontFamily}`;
+                context.font = `${fontSize}px ${display.writing.theme}`;
                 const measured = context.measureText(region.text).width;
                 if (measured > width) fontSize *= width / measured;
             }
@@ -171,7 +171,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
         const end = !spread.joined || index === ordered.length - 1 ? display.pageRadius : 0;
         return `${start}px ${end}px ${end}px ${start}px`;
     };
-    return <div ref={root} role="document" aria-label="Image pages" tabIndex={0}
+    return <div ref={root} lang={display.writing.lang} role="document" aria-label="Image pages" tabIndex={0}
         onKeyDown={event => {
             if (event.target instanceof Element && event.target.closest('button,input,select,textarea')) return;
             const next = event.key === 'PageDown' || event.key === (settings.direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight');
@@ -179,7 +179,10 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
             if (next || previous) { event.preventDefault(); void onNavigate(identity, next ? 'next' : 'previous'); }
         }}
         style={{ position: 'absolute', inset: 0, overflow: 'auto', background: display.background,
-            color: display.color, fontFamily: display.fontFamily, overscrollBehavior: 'contain' }}>
+            color: display.color, fontFamily: display.writing.theme, overscrollBehavior: 'contain' }}>
+        {/* A canvas measures in the letter shapes of a language only while it stands in the page. */}
+        <canvas ref={measurement} aria-hidden="true" width={1} height={1}
+            style={{ position: 'absolute', width: 1, height: 1, visibility: 'hidden', pointerEvents: 'none' }} />
         <div style={{ position: 'relative', width: spread.width, height: spread.height }}>
             {ordered.map((page, index) => {
                 const frame = spread.frames[index];
@@ -264,7 +267,7 @@ export default function ImageCanvas({ ref, identity, sourceIdentity, pictures, p
                             </div> : null;
                         }) : null}
                     {display.debug && shown.natural[page.resourceId] && !cropMode && page.page ? <RegionOutlines regions={page.page.regions}
-                        width={frame.width} height={frame.height} colors={display.debug} fontFamily={display.fontFamily} /> : null}
+                        width={frame.width} height={frame.height} colors={display.debug} fontFamily={display.writing.theme} /> : null}
                     {crop?.resourceId === page.resourceId ? <div aria-hidden="true" style={{
                         position: 'absolute', pointerEvents: 'none', left: `${crop.rect.x * 100}%`, top: `${crop.rect.y * 100}%`,
                         width: `${crop.rect.width * 100}%`, height: `${crop.rect.height * 100}%`,

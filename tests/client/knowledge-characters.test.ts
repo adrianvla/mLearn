@@ -26,6 +26,7 @@ function bundleKnowledgeScreen() {
       plugins: [{
         name: 'knowledge-host',
         setup(builder) {
+          builder.onResolve({ filter: /^@mlearn\/ui\/writing$/ }, () => ({ path: resolve('packages/ui/src/primitives/Writing.tsx') }));
           builder.onResolve({ filter: /^react-native$|^react-native-unistyles$|^expo-router$|^@mlearn\/ui\/|RuntimeProvider$|^\.\.\/(inspector|linguistic|collection|learner)$/ },
             args => ({ path: args.path, namespace: 'knowledge-host' }));
           builder.onLoad({ filter: /.*/, namespace: 'knowledge-host' }, args => {
@@ -154,7 +155,9 @@ function bundleKnowledgeScreen() {
                 `; break;
               case '../linguistic':
                 contents = `${common}
-                  export const TextColoringScope = ({ children }) => <>{children}</>;
+                  export const LanguageScope = ({ children }) => <>{children}</>;
+                  export const WritingNotice = () => null;
+                  export const useLanguageLook = () => ({ coloring: null, writing: null });
                   export { meaningLine } from './apps/client/src/features/linguistic/meaning';
                   export const LinguisticWord = ({ text, activation }) =>
                     <button data-status={activation.status} onClick={event => {

@@ -20,7 +20,7 @@ export function DictionaryCard({ meaning, reading, contours = [], onActivate, fo
     const contour = matching.length === 1 ? matching[0] : null;
     const measure = (publish: (bounds: TextBounds) => void) =>
         ref.current?.measureInWindow((x, y, width, height) => publish({ x, y, width, height }));
-    const card = <Button ref={ref} label={meaning} detail={contour ? undefined : reading} variant="dictionary" size="compact"
+    const card = <Button ref={ref} label={meaning} detail={contour ? undefined : reading} detailWriting variant="dictionary" size="compact"
         accessibilityLabel={`${meaning} · ${reading}`}
         onPress={() => measure(bounds => onActivate({
             ...bounds, measure, restoreFocus: () => {

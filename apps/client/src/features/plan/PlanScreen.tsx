@@ -153,7 +153,7 @@ export function PlanScreen() {
           onPress={() => router.push({ pathname: '/settings', params: { section: 'languages' } })} /></Row>
       </Panel> : null}
       {packages && packages.length > 1 ? <Select label="Language" value={packageId} onValueChange={setPackageId}
-        options={packages.map(item => ({ value: item.id, label: item.displayName ?? item.id }))} /> : null}
+        options={packages.map(item => ({ value: item.id, quotes: item.writing, label: item.displayName ?? item.id }))} /> : null}
       {client && packageId && !result ? <NextStep key={`${packageId}/${outcome?.id ?? ''}`} origin="plan"
         client={client} packageId={packageId} outcomeId={outcome?.id ?? null} goalRevision={saved?.revision ?? 0} /> : null}
       {packageId && description?.packageId === packageId && !outcomes.length

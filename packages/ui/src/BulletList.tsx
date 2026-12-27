@@ -1,9 +1,10 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { ResolvedTheme } from '@mlearn/theme';
+import { Words, type Learned } from './primitives/Text';
 
 /** Short lines under each other, each behind its bullet; a line that wraps stays clear of the bullet. */
-export function BulletList({ items, variant = 'body', tone = 'content', color, selectable = true }: {
+export function BulletList({ items, variant = 'body', tone = 'content', color, selectable = true, writing, quotes }: Learned & {
   readonly items: readonly string[];
   readonly variant?: keyof ResolvedTheme['typography'];
   readonly tone?: 'content' | 'media';
@@ -14,8 +15,8 @@ export function BulletList({ items, variant = 'body', tone = 'content', color, s
   const { theme } = useUnistyles();
   const ink = { color: color ?? (tone === 'media' ? theme.media.text : theme.colors.text) };
   return <View style={styles.list}>{items.map((item, index) => <View key={index} style={styles.item}>
-    <Text aria-hidden style={[styles.text(variant), ink]}>•</Text>
-    <Text selectable={selectable} style={[styles.text(variant), styles.line, ink]}>{item}</Text>
+    <Words aria-hidden style={[styles.text(variant), ink]}>•</Words>
+    <Words writing={writing} quotes={quotes} selectable={selectable} style={[styles.text(variant), styles.line, ink]}>{item}</Words>
   </View>)}</View>;
 }
 

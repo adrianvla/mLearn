@@ -8,6 +8,7 @@ import { MaterialFields } from './MaterialFields';
 import { mediaImportOf, releaseStaged, type MaterialMediaHost, type StagedMedia } from './media';
 import { FailureNotice } from '@mlearn/ui/failure-notice';
 import { failure, type Failure } from '../failure';
+import { LanguageScope } from '../linguistic';
 import { Text } from '@mlearn/ui/text';
 import { Button } from '@mlearn/ui/button';
 import { Panel, Row } from '@mlearn/ui/layout';
@@ -205,7 +206,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
       : <Button label="Retry save" disabled={pending} onPress={() => void save(retry, stagedRef.current)} />}
     <Button label="Continue editing" variant="secondary" disabled={pending} onPress={() => { setRetry(null); setError(null); }} />
   </> : null;
-  const body = <View style={styles.editor}>
+  const body = <LanguageScope packageId={draft.packageId}><View style={styles.editor}>
     {departing ? <Panel>
       <Text accessibilityRole="alert">Save changes before leaving this Material?</Text>
       {pending ? <Text accessibilityLiveRegion="polite">Waiting for the current save…</Text> : null}
@@ -274,7 +275,7 @@ export const MaterialEditor = forwardRef<MaterialEditorHandle, {
     {base && onAuthor ? <Button label="Create practice questions" variant="secondary"
       disabled={dirty || pending || mediaPending || navigationPending || base.excluded}
       onPress={() => onAuthor(base)} /> : null}
-  </View>;
+  </View></LanguageScope>;
   return renderFrame ? renderFrame(body, pending || mediaPending || navigationPending || departing) : body;
 });
 

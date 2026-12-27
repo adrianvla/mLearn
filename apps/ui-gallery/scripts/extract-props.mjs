@@ -2,7 +2,7 @@
 // writes src/generated/props.json: each exported component, its own props
 // (union literals, booleans, and the kind of every required prop) and whether it
 // owns interaction states. `--watch` rewrites the file when the package changes.
-import { Project, ts } from 'ts-morph';
+import { Node, Project, ts } from 'ts-morph';
 import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +72,8 @@ function extract() {
     const components = {};
     for (const [name, [declaration]] of source.getExportedDeclarations()) {
       if (!componentName.test(name) || !declaration) continue;
+      // The type of a function is not a component.
+      if (Node.isTypeAliasDeclaration(declaration)) continue;
       const type = declaration.getType();
       // React 19 contexts are callable providers; they are not gallery components.
       if (type.getProperty('Consumer')) continue;

@@ -14,7 +14,7 @@ import { RuntimeError } from '@mlearn/runtime-client';
 import { useRuntime } from '../../bootstrap/RuntimeProvider';
 import { Inspector, knowledgeState, type Inspection } from '../inspector';
 import { lookUpScene, useMeetings } from '../meeting';
-import { LinguisticWord, TextColoringScope, meaningLine } from '../linguistic';
+import { LinguisticWord, LanguageScope, WritingNotice, meaningLine, useLanguageLook } from '../linguistic';
 import {
   CollectionFilters, CollectionSelectionBar, CollectionSelectionStatus, CollectionSelectionToggle,
   useCollectionBulkActions, useCollectionSelection,
@@ -61,6 +61,7 @@ export function KnowledgeScreen() {
   const [reload, setReload] = useState(0);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const meetings = useMeetings(host.available ? host.client : null);
+  const { writing } = useLanguageLook(packageId);
   const [practiceCapability, setPracticeCapability] = useState('');
   const [practicePending, setPracticePending] = useState(false);
   const [practiceError, setPracticeError] = useState<Failure | null>(null);
@@ -229,7 +230,7 @@ export function KnowledgeScreen() {
   const progress = view === 'progress';
   const languageControl = !packages.length ? null : <Select label="Knowledge language" size="compact"
     value={progress && everyLanguage ? '*' : packageId}
-    options={[...progress ? [{ value: '*', label: 'All languages' }] : [], ...packages.map(item => ({ value: item.id,
+    options={[...progress ? [{ value: '*', label: 'All languages' }] : [], ...packages.map(item => ({ value: item.id, quotes: item.writing,
       label: `${item.displayName ?? item.id}${progress && narrowed && item.id === packageId ? ' · matching words' : ''}` }))]}
     onValueChange={value => {
       setEveryLanguage(value === '*');
@@ -309,7 +310,7 @@ export function KnowledgeScreen() {
       </Row> : null}
     </View> : null}
   </>;
-  return <TextColoringScope packageId={packageId}><AppShell contentInset="none"
+  return <LanguageScope packageId={packageId}><AppShell contentInset="none"
     capsule={touch ? <ActivityCapsule active="knowledge" packageId={packageId} /> : undefined} header={<>
     <Row>
       <ActivityNavigation active="knowledge" packageId={packageId}>
@@ -353,6 +354,7 @@ export function KnowledgeScreen() {
       <View style={styles.results} accessibilityLiveRegion="polite">
         <View style={styles.notice}>
           {page ? <Text variant="caption">{page.count.toLocaleString()} {page.count === 1 ? 'entry' : 'entries'}</Text> : null}
+          <WritingNotice />
           <CollectionSelectionStatus state={selection} bulk={bulk} />
         </View>
         {pending ? <View style={styles.notice}><Text>Loading Knowledge…</Text></View> : null}
@@ -378,7 +380,7 @@ export function KnowledgeScreen() {
                 variant={layout === 'grid' ? 'entryTitle' : 'listTitle'}
                 activation={{ layout: layout === 'grid' ? 'tile' : 'inline', status: link ? state ?? 'untracked' : 'unavailable', inspectionMode: 'click', onActivate: anchor => {
                   inspectionChanged.current = false;
-                  meetings.opened(lookUpScene('knowledge', packageId, { sourceForm: target.summary.title,
+                  meetings.opened(lookUpScene('knowledge', packageId, writing, { sourceForm: target.summary.title,
                     words: [{ item: target.summary.targetId, seen: [], link: null }], sourceAnchor: null }));
                   setInspection({
                   sourceForm: target.summary.title, context: '', words: [{ item: target.summary.targetId, seen: [], link: null }],
@@ -392,7 +394,7 @@ export function KnowledgeScreen() {
                   } }, sourceAnchor: null, packageRevision: page.packageRevision ?? undefined,
                 }); } }} />
                 {layout === 'list' && target.summary.sound && !target.summary.presentation?.readings.length
-                  ? <Text variant="caption" muted>{target.summary.sound}</Text> : null}
+                  ? <Text variant="caption" muted writing>{target.summary.sound}</Text> : null}
               </View>
               {layout === 'list' ? <>
                 <View style={styles.meaning(compact)}><Text numberOfLines={compact ? 3 : 2}>{target.summary.summary === null ? null : meaningLine(target.summary.summary)}</Text></View>
@@ -429,7 +431,7 @@ export function KnowledgeScreen() {
           if (inspectionChanged.current) { setAfter(null); setReload(value => value + 1); }
         }} onChanged={async () => { inspectionChanged.current = true; }} /> : null}
     </>}
-  </AppShell></TextColoringScope>;
+  </AppShell></LanguageScope>;
 }
 
 const styles = StyleSheet.create(theme => ({

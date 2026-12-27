@@ -2,12 +2,12 @@ import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon, type IconName } from './Icon';
 import { Progress } from './Progress';
-import { Text } from './primitives/Text';
+import { Text, type Learned } from './primitives/Text';
 import { useInteractionState } from './primitives/InteractionState';
 import { surface } from './primitives/Surface';
 
 /** One source continuation target; unavailable progress stays explicitly unknown. */
-export function SourceRow({ title, detail, meta, icon, progress, disabled = false, onPress }: {
+export function SourceRow({ title, detail, meta, icon, progress, disabled = false, quotes, onPress }: Pick<Learned, 'quotes'> & {
   readonly title: string;
   readonly detail: string;
   readonly meta?: string;
@@ -29,9 +29,9 @@ export function SourceRow({ title, detail, meta, icon, progress, disabled = fals
       focused && styles.focus, blocked && styles.disabled]}>
     <Icon name={icon} size={24} color={theme.colors.muted} />
     <View style={styles.info}>
-      <Text variant="sourceTitle" numberOfLines={1}>{title}</Text>
+      <Text variant="sourceTitle" quotes={quotes} numberOfLines={1}>{title}</Text>
       <View style={styles.metadata}>
-        <Text variant="detail" muted numberOfLines={2}>{detail}</Text>
+        <Text variant="detail" muted quotes={quotes} numberOfLines={2}>{detail}</Text>
         {meta ? <Text variant="detail" muted>{meta}</Text> : null}
       </View>
       {progress !== undefined ? <Progress label={`${title} progress`} value={progress} /> : null}

@@ -1,5 +1,5 @@
 import { forwardRef, useContext, useImperativeHandle, useRef, type ReactNode } from 'react';
-import { Platform, Pressable, Text, View, useWindowDimensions, type PressableProps } from 'react-native';
+import { Platform, Pressable, View, useWindowDimensions, type PressableProps } from 'react-native';
 import { useUnistyles } from 'react-native-unistyles';
 import styles, { buttonForeground, extendsHit, layersBackdrop, type ButtonVariant, type ButtonTone, type ButtonSize, type ButtonSurface } from './Button.styles';
 import { BulletList } from './BulletList';
@@ -11,9 +11,14 @@ import { useTooltip } from './primitives/Tooltip';
 import { useInteractionState } from './primitives/InteractionState';
 import { chainHandlers, tooltipContent } from './primitives/Capability';
 import { useFormFactor } from './primitives/FormFactor';
+import { Words, type Learned } from './primitives/Text';
+import type { InWriting } from './primitives/Writing';
 
-export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
+/** `writing` is about the label, `quotes` about every text of the button. */
+export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & Learned & {
   label: string;
+  /** The same as `writing`, for the detail. */
+  detailWriting?: InWriting;
   /** An `option` that stands for several short lines shows them as a list that lines up with the text around it;
    * the label still names it. */
   items?: readonly string[];
@@ -40,7 +45,7 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   recessive?: boolean;
 };
 
-export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
+export const Button = forwardRef<View, ButtonProps>(function Button({ label, items, detail, shortcut, description, meta, busy = false, disabled = false, variant = 'primary', size = 'default', tone = 'neutral', surface: ownSurface, icon: ownIcon, leading, iconOnly = false, iconPosition, tooltip, joined, recessive = false, writing, quotes, detailWriting, accessibilityValue, accessibilityRole = 'button', onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur, ...props }, ref) {
   const { theme } = useUnistyles();
   const ground = useContext(ControlGround);
   const surface = ownSurface ?? ground;
@@ -67,7 +72,7 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
   const foreground = buttonForeground(theme, variant, tone, { selected, surface, muted });
   const checked = selected && !icon && variant !== 'mediaSelect' && variant !== 'navigation' && variant !== 'segment' && variant !== 'status' && variant !== 'capsule';
   const tip = tooltipContent(interaction.state, { name, tooltip, iconOnly, hint: props.accessibilityHint });
-  const hint = useTooltip(target, tip.title, tip.detail);
+  const hint = useTooltip(target, tip.title, tip.detail, quotes);
   const handlers = chainHandlers(interaction.handlers, { onHoverIn, onHoverOut, onPressIn, onPressOut, onFocus, onBlur });
   return (<>
     <Pressable {...props} {...hint.handlers}
@@ -89,17 +94,17 @@ export const Button = forwardRef<View, ButtonProps>(function Button({ label, ite
       {icon && resolvedIconPosition === 'leading' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}
       {row ? <>
         <View style={styles.rowCopy}>
-          <Text numberOfLines={1} style={styles.rowTitle}>{label}</Text>
-          {description ? <Text numberOfLines={1} style={styles.rowDetail}>{description}</Text> : null}
-          {detail ? <Text numberOfLines={1} style={styles.rowDetail}>{detail}</Text> : null}
+          <Words writing={writing} quotes={quotes} numberOfLines={1} style={styles.rowTitle}>{label}</Words>
+          {description ? <Words quotes={quotes} numberOfLines={1} style={styles.rowDetail}>{description}</Words> : null}
+          {detail ? <Words writing={detailWriting} quotes={quotes} numberOfLines={1} style={styles.rowDetail}>{detail}</Words> : null}
         </View>
-        {meta ? <Text numberOfLines={1} style={styles.rowMeta}>{meta}</Text> : null}
+        {meta ? <Words quotes={quotes} numberOfLines={1} style={styles.rowMeta}>{meta}</Words> : null}
       </> : <>
-        {items ? <><View style={styles.items}><BulletList items={items} color={foreground} selectable={false}
+        {items ? <><View style={styles.items}><BulletList writing={writing} quotes={quotes} items={items} color={foreground} selectable={false}
           variant={surface === 'media' ? 'inspectionBody' : 'action'} /></View>
           {checked ? <Icon name="check" size={iconSize} color={foreground} /> : null}</>
-          : !iconOnly ? <Text numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Text> : null}
-        {detail ? <Text numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Text> : null}
+          : !iconOnly ? <Words writing={writing} quotes={quotes} numberOfLines={variant === 'dictionary' || variant === 'select' || variant === 'mediaSelect' || variant === 'segment' ? 1 : undefined} style={[styles.label(variant, size, tone, selected, surface), { color: foreground }]}>{busy ? `${label}…` : label}</Words> : null}
+        {detail ? <Words writing={detailWriting} quotes={quotes} numberOfLines={1} style={styles.detail(variant, surface)}>{detail}</Words> : null}
         {shortcut ? <Key label={shortcut} ink={foreground} /> : null}
       </>}
       {icon && resolvedIconPosition === 'trailing' ? <Icon name={icon} size={iconSize} color={foreground} /> : null}

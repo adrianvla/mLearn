@@ -5,6 +5,7 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { Snapshot, ThemeDocument } from '@mlearn/contracts';
 import { Button } from '@mlearn/ui/button';
 import { Text } from '@mlearn/ui/text';
+import { WritingScope } from '@mlearn/ui/writing';
 import { AppShell, Section, Row, SettingRow } from '@mlearn/ui/layout';
 import { ControlCapsule } from '@mlearn/ui/control-capsule';
 import { useFormFactor } from '@mlearn/ui/form-factor';
@@ -217,7 +218,7 @@ export function SettingsScreen() {
             : <View style={styles.learning}>
               <Select label="Learning Language" value={learning?.id ?? ''} disabled={!learning}
                 placeholder={host.available && !loadError ? 'Loading…' : 'Unavailable'}
-                options={languages.map(plugin => ({ value: plugin.id, label: plugin.displayName ?? 'Unnamed language' }))}
+                options={languages.map(plugin => ({ value: plugin.id, quotes: plugin.writing, label: plugin.displayName ?? 'Unnamed language' }))}
                 onValueChange={choose} />
               {learningReady ? <Text variant="detail" tone="success" selectable={false}>Language data installed</Text> : null}
             </View>}
@@ -256,11 +257,11 @@ export function SettingsScreen() {
               <FailureNotice message="This language package can’t be used." detail={developerMode
                 ? `${issue.packageId}: ${issue.message}` : issue.message} />} />)}
           {snapshot?.codePolicy !== 'desktop-downloaded' ? snapshot?.installedPlugins.filter(plugin => plugin.capabilities.includes('read')).map(plugin =>
-            <SettingRow key={plugin.id} label={plugin.displayName ?? 'Language package'} description={
+            <WritingScope.Provider key={plugin.id} value={plugin.writing ?? null}><SettingRow label={plugin.displayName ?? 'Language package'} description={
                 <Text variant="detail" muted>Version {releaseVersion(plugin.version)}</Text>
             }>
               <Text variant="detail" tone="success">Installed</Text>
-            </SettingRow>) : null}
+            </SettingRow></WritingScope.Provider>) : null}
           {snapshot?.codePolicy === 'desktop-downloaded'
             ? <LanguagePackageInstall client={host.client} snapshot={snapshot} install={packageInstall} onRemoved={refresh} />
             : snapshot ? <Text muted>{snapshot.codePolicy === 'mobile-bundled'

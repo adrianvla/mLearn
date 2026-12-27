@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Pressable, Text as NativeText, View, AccessibilityInfo, findNodeHandle } from 'react-native';
+import { Pressable, View, AccessibilityInfo, findNodeHandle } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import type { InlineWordContentProps, InlineWordProps, TextBounds } from './InlineWord.types';
 import { PronunciationReading } from './PronunciationReading';
 import { isKnown, isUnknown, spokenState, wordColor } from './wordColor';
 import { LevelStars } from './LevelStars';
 import { divider, surface, surfaceState } from './primitives/Surface';
+import { Words } from './primitives/Text';
 import { rubyRole } from './readingSegments';
 import { useInteractionState } from './primitives/InteractionState';
 import type { ResolvedTheme } from '@mlearn/theme';
@@ -26,13 +27,13 @@ export function InlineWordContent({ segments, variant = 'body', status, coloring
                     color={computed ?? (isKnown(status) ? content ? theme.feedback.success : theme.media.success
                         : neutral)}
                     variant={rubyRole(variant)} /> :
-                    <NativeText style={[contentStyles.reading(variant, status), tint]}>{segment.reading.text}</NativeText>}
-                <NativeText style={[contentStyles.source(variant, status), tint]}>{segment.reading.base ?? segment.text}</NativeText>
+                    <Words writing style={[contentStyles.reading(variant, status), tint]}>{segment.reading.text}</Words>}
+                <Words writing style={[contentStyles.source(variant, status), tint]}>{segment.reading.base ?? segment.text}</Words>
             </View> :
             segment.contour ? <PronunciationReading key={index} contour={segment.contour}
                 color={computed ?? (isKnown(status) ? content ? theme.feedback.success : theme.media.success : undefined)}
                 variant={variant === 'inspectionTitle' ? 'inspectionReading' : variant} /> :
-                <NativeText key={index} style={[contentStyles.source(variant, status), tint]}>{segment.text}</NativeText>
+                <Words writing key={index} style={[contentStyles.source(variant, status), tint]}>{segment.text}</Words>
         )}
         {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </View>;
@@ -66,7 +67,7 @@ function wordInk(theme: ResolvedTheme,
 }
 
 /** A real inline view keeps each word independently reachable by TalkBack/VoiceOver.
- * Nested NativeText onPress works by touch but collapses into its parent's AX node.
+ * Nested Text onPress works by touch but collapses into its parent's AX node.
  */
 export function InlineWordControl({ text, children, accessibilityLabel, status, onActivate, variant = 'subtitle', level, starCollapse, layout = 'inline' }: InlineWordProps) {
     const { theme } = useUnistyles();
@@ -98,10 +99,10 @@ export function InlineWordControl({ text, children, accessibilityLabel, status, 
       style={[styles.target, layout === 'tile' ? styles.tile : undefined,
         inspections > 0 ? styles.mark('selected', media) : interaction.state.hovered || interaction.state.pressed ? styles.mark('hover', media) : undefined]}>
     {layout === 'tile' ? <View style={styles.tileWord}>
-      {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
+      {children ?? <Words writing style={styles.word(status, variant)}>{text}</Words>}
       {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </View> : <>
-      {children ?? <NativeText style={styles.word(status, variant)}>{text}</NativeText>}
+      {children ?? <Words writing style={styles.word(status, variant)}>{text}</Words>}
       {level ? <LevelStars rank={level.rank} page={page} collapse={starCollapse} label={level.label} /> : null}
     </>}</Pressable>;
 }

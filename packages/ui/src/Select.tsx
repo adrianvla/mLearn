@@ -4,14 +4,15 @@ import * as Primitive from '@rn-primitives/select';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { Icon } from './Icon';
 import { Button } from './Button';
-import { Text } from './primitives/Text';
+import { Text, type Learned } from './primitives/Text';
 import { DialogPortalContext } from './Dialog';
 import { inlineSurface, shape, surface, surfaceState } from './primitives/Surface';
 import { useInteractionState } from './primitives/InteractionState';
+import { WritingScope } from './primitives/Writing';
 import { useFormFactor } from './primitives/FormFactor';
 import { pointerLayout } from './primitives/PointerLayout';
 
-type Option = { readonly value: string; readonly label: string; readonly testID?: string };
+type Option = Learned & { readonly value: string; readonly label: string; readonly testID?: string };
 
 /** One option: the list moves focus to the option under the pointer or the arrow keys, and that option
  * shows the control role's hover surface in place of the browser's own outline. */
@@ -25,7 +26,7 @@ function SelectItem({ option, chosen, media }: { readonly option: Option; readon
   return <Primitive.Item value={option.value} label={option.label} aria-label={option.label}
     onFocus={interaction.handlers.onHoverIn} onBlur={interaction.handlers.onHoverOut} style={{ outlineStyle: 'solid', outlineWidth: 0 }}>
     <View testID={option.testID} style={[styles.item(dense), chosen && styles.selected(media), interaction.state.hovered && !chosen && styles.highlighted(media)]}>
-      <Text variant="caption" tone={media ? 'media' : undefined}>{option.label}</Text>
+      <Text writing={option.writing} quotes={option.quotes} variant="caption" tone={media ? 'media' : undefined}>{option.label}</Text>
       <Primitive.ItemIndicator><View style={styles.indicator}>
         <Icon name="check" size={16} color={media ? theme.media.text : theme.colors.text} />
       </View></Primitive.ItemIndicator>
@@ -48,6 +49,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
 }) {
   const { theme } = useUnistyles();
   const portal = useContext(DialogPortalContext);
+  const writing = useContext(WritingScope);
   const { height, width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value);
@@ -58,7 +60,7 @@ export function Select({ label, value, options, onValueChange, disabled = false,
     if (option) onValueChange(option.value);
   }}>
     <Primitive.Trigger asChild disabled={disabled || !options.length}>
-      <Button testID={testID} label={selected?.label ?? placeholder} accessibilityLabel={label}
+      <Button testID={testID} writing={selected?.writing} quotes={selected?.quotes} label={selected?.label ?? placeholder} accessibilityLabel={label}
         role="combobox" accessibilityRole="combobox"
         accessibilityValue={{ text: selected?.label ?? placeholder }} accessibilityState={{ expanded: open }}
         variant={media ? 'mediaSelect' : variant === 'status' ? 'status' : 'select'} size={media ? 'compact' : size}
@@ -73,9 +75,9 @@ export function Select({ label, value, options, onValueChange, disabled = false,
           <View testID="select-surface" style={[styles.content(media), inlineSurface(theme, 'raised', { media }), {
           maxHeight: Math.min(320, height - 40), maxWidth: width - 24,
         }]}>
-          {Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
+          <WritingScope.Provider value={writing}>{Platform.OS === 'web' ? <Primitive.Viewport>{items}</Primitive.Viewport>
             : <ScrollView style={{ maxHeight: Math.min(310, height - 50) }}
-                keyboardShouldPersistTaps="handled">{items}</ScrollView>}
+                keyboardShouldPersistTaps="handled">{items}</ScrollView>}</WritingScope.Provider>
           </View>
         </Primitive.Content>
       </Primitive.Overlay>
