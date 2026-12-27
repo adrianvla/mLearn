@@ -1,32 +1,156 @@
 # item	meaning that comes first (a source gives it)	reason
+de:word/Ahnung/noun/die	idée	« keine Ahnung » est l’emploi courant
+de:word/Auto/noun/das	voiture	mot courant ; automobile est vieilli
+de:word/Bahnhof/noun/der	gare	gare suffit
+de:word/Beziehung/noun/die	relation	entre des personnes, avant le rapport
+de:word/Boden/noun/der	sol	ce sur quoi on marche, avant le terrain
+de:word/Boot/noun/das	bateau	mot général ; la barque est à rames
 de:word/Botschaft/noun/die	message	plus fréquent que l’ambassade
+de:word/Decke/noun/die	couverture	objet courant avant la couche
+de:word/Droge/noun/die	drogue	sens courant aujourd’hui
+de:word/Dummheit/noun/die	bêtise	plus courant qu’imbécilité
+de:word/Dummkopf/noun/der	imbécile	andouille est familier
+de:word/Erinnerung/noun/die	souvenir	un souvenir avant la mémoire
+de:word/Fahrrad/noun/das	vélo	plus courant que bicyclette
 de:word/Fall/noun/der	cas	plus fréquent que la chute
 de:word/Figur/noun/die	silhouette	« figure » se lit comme visage
+de:word/Firma/noun/die	entreprise	mot courant ; la raison sociale est un terme de droit
+de:word/Fräulein/noun/das	mademoiselle	le titre avant demoiselle
+de:word/Gast/noun/der	invité	hôte est aussi celui qui invite
+de:word/Gate/noun/das	porte d'embarquement	l’autre texte a une faute d’orthographe
+de:word/Gebet/noun/das	prière	oraison est littéraire
 de:word/Glas/noun/das/Gläser	verre	la matière et le récipient avant la vitre
 de:word/Grund/noun/der	raison	plus fréquent que le fond
+de:word/Humor/noun/der	humour	humeur traduit Laune
+de:word/Knast/noun/der/~uv6x35	prison	les autres mots sont de l’argot
+de:word/Krebs/noun/der	cancer	la maladie est plus fréquente que l’animal
+de:word/Nachricht/noun/die	nouvelle	plus courant qu’information
+de:word/Opfer/noun/das	victime	plus fréquent que le sacrifice
+de:word/Pistole/noun/die	pistolet	la pistole est une monnaie
+de:word/Raum/noun/der	pièce	la pièce d’une maison avant l’espace
+de:word/Rechnung/noun/die	addition	au restaurant ; compte est trop large
 de:word/Regal/noun/das	étagère	mot courant pour un meuble
 de:word/Schloss/noun/das	château	premier sens enseigné, plus fréquent que la serrure
+de:word/Sendung/noun/die	émission	à la télévision, avant l’envoi
+de:word/Spaß/noun/der	plaisir	plus courant que divertissement
+de:word/Sprache/noun/die	langue	une langue avant le langage
+de:word/Stand/noun/der	état	plus fréquent que la position debout
 de:word/Uhr/noun/die	montre	objet le plus courant
+de:word/Verzeihung/interjection	pardon	le nom à côté a le même sens
 de:word/Wagen/noun/der	voiture	sens courant aujourd’hui
+de:word/Wiedersehen/noun/das	Au revoir	« auf Wiedersehen » est l’emploi courant
+de:word/Wille/noun/der	volonté	plus courant que le gré
+de:word/Zufall/noun/der	hasard	plus courant que coïncidence
+de:word/abnehmen/verb/sep	maigrir	« ich habe abgenommen » est l’emploi courant
+de:word/ach/interjection	ah	hélas n’est qu’un des emplois
+de:word/alle/determiner	tous	le pluriel est l’emploi courant
+de:word/angehen/verb/sep	concerner	« das geht dich nichts an » est l’emploi courant
+de:word/antun/verb/sep	faire	« jemandem etwas antun » ; vêtir est littéraire
+de:word/aufnehmen/verb/sep	enregistrer	le son et l’image, emploi courant
+de:word/ausdrücken/verb/sep	exprimer	une idée, avant presser un fruit
+de:word/aussehen/verb/sep	avoir l'air	ressembler à traduit ähneln
+de:word/ausziehen/verb/sep	enlever	un vêtement ; se tirer est familier
+de:word/bei/preposition	chez	« bei mir », premier sens enseigné
+de:word/bescheißen/verb/insep	arnaquer	mot moins grossier et plus clair qu’enfler
+de:word/beschützen/verb/insep	protéger	défendre traduit verteidigen
+de:word/bilden/verb	former	« sich bilden » vient après
+de:word/bisschen/adverb	un peu	« ein bisschen » ; peu dit le contraire
+de:word/cool/adjective	cool	le sens des jeunes avant « calme »
+de:word/dabei/adverb	en le faisant	l’action en cours ; à côté est plus rare
+de:word/damit/adverb	avec ça	sens propre du mot ; ainsi est secondaire
 de:word/daran/adverb	à cela	sens courant
 de:word/darauf/adverb	dessus	lieu avant temps
+de:word/darum/adverb	c’est pourquoi	aussi se lit comme auch
+de:word/darüber/adverb	là-dessus	« darüber reden » est l’emploi courant
+de:word/dazu/adverb	à cela	« was sagst du dazu? » est l’emploi courant
+de:word/der/pronoun/dem	celui-là	le pronom démonstratif
+de:word/deshalb/adverb	c’est pourquoi	aussi se lit comme auch
+de:word/doch/adverb	quand même	sens courant à l’oral ; cependant est écrit
 de:word/drauf/adverb	dessus	lieu avant temps
+de:word/drin/adverb	dedans	l’adverbe seul, sans complément
 de:word/eben/adverb	justement	sens courant
+de:word/echt/adjective	vrai	plus courant qu’authentique
+de:word/egal/adverb	égal	« das ist mir egal » ; l’adverbe est régional
+de:word/eher/adverb	plutôt	sens le plus courant ; plus tôt est plus rare
 de:word/einfach/adverb	simplement	sens courant de l’adverbe
+de:word/entgehen/verb/insep	échapper	« entgehen » se dit avec le datif, comme échapper à
+de:word/ergreifen/verb/insep	saisir	plus précis que prendre
+de:word/erinnern/verb	se souvenir	« sich erinnern » est l’emploi courant
+de:word/erledigen/verb	régler	plus courant qu’accomplir
+de:word/erleichtern/verb/insep	faciliter	plus courant qu’adoucir
 de:word/erschrecken/verb/insep/~52kwl3	faire peur	« jemanden erschrecken », avec haben
+de:word/erschöpfen/verb/insep	épuiser	lessiver est familier
+de:word/erst/adverb	seulement	« erst morgen » est l’emploi courant
+de:word/erwischen/verb/insep	attraper	choper est familier
 de:word/faul/adjective	paresseux	se dit le plus souvent d’une personne
+de:word/feuern/verb	tirer	plus courant que chauffer
 de:word/früh/adjective	tôt	sens courant du mot seul
+de:word/gar/adverb	du tout	se dit surtout dans « gar nicht »
 de:word/genau/adjective	précis	adjectif avant l’adverbe
+de:word/genauso/adverb	de même	exactement traduit genau
+de:word/genießen/verb/insep	savourer	vaut aussi pour autre chose qu’un repas
+de:word/gerade/adverb	en ce moment	« ich esse gerade » est l’emploi courant
+de:word/gering/adjective	petit	plus général qu’insignifiant
+de:word/heiraten/verb	se marier	épouser demande un complément
 de:word/heiß/adjective	très chaud	sens général ; torride ne vaut que pour le temps
+de:word/heraus/adverb	dehors	seul mot que donne la page
+de:word/herkommen/verb/sep	venir	sens courant du verbe
+de:word/hilfreich/adjective	utile	plus courant que secourable
+de:word/hinsetzen/verb/sep	s’asseoir	« setz dich hin » est l’emploi courant
 de:word/holen/verb	aller chercher	sens général du mot
+de:word/in/preposition	dans	sens de lieu, premier sens enseigné
+de:word/jeder/determiner	chaque	devant un nom, comme déterminant
+de:word/jemals/adverb	jamais	dans les questions ; jadis est faux aujourd’hui
+de:word/klappen/verb	marcher	« es klappt » est l’emploi courant
+de:word/klug/adjective	intelligent	sens général ; avisé est plus rare
+de:word/komisch/adjective	bizarre	sens courant ; comique est un sens plus rare
+de:word/kürzlich/adverb	récemment	plus courant que dernièrement
 de:word/landen/verb	atterrir	plus fréquent qu’aborder
+de:word/leisten/verb	se permettre	« sich etwas leisten » est l’emploi courant
+de:word/locken/verb	attirer	boucler ne vaut que pour les cheveux
+de:word/mehr/adverb	plus	« mehr als » ; davantage est plus rare
+de:word/nennen/verb	appeler	premier sens enseigné ; nommer est plus étroit
 de:word/paar/adjective	quelques	« ein paar » ; « géminé » est rare
-de:word/passieren/verb	se produire	« was ist passiert? » est l’emploi courant
+de:word/passieren/verb	arriver	« was ist passiert? » est l’emploi courant
+de:word/rauf/adverb	en haut	par ici ne dit pas la direction
 de:word/reichen/verb	suffire	« das reicht » ; « donner » est littéraire
+de:word/rein/adjective	pur	propre traduit sauber
+de:word/reiten/verb	aller à cheval	monter seul se lit comme steigen
+de:word/richten/verb	adresser	« eine Frage richten an » avant juger
+de:word/sauer/adjective	acide	« sur » se lit comme la préposition
+de:word/scheinbar/adverb	apparemment	ostensif n’est pas un adverbe
 de:word/scheinen/verb	sembler	plus fréquent que briller
+de:word/selber/pronoun	moi-même	plus courant que personnellement
+de:word/setzen/verb	s’asseoir	« setz dich » est l’emploi courant
+de:word/sonst/adverb	sinon	premier sens enseigné
 de:word/sorgen/verb	s’occuper de	« sorgen für » est l’emploi courant
+de:word/stecken/verb	mettre	plus courant qu’insérer
+de:word/stellen/verb	poser	« eine Frage stellen », et mettre debout
+de:word/still/adverb	silencieux	« sei still! » : sans bruit
 de:word/stimmen/verb	être correct	« das stimmt » est l’emploi le plus courant
+de:word/stoßen/verb	heurter	plus large que cogner
+de:word/süß/adjective	sucré	le goût ; doux est plus large
+de:word/treten/verb	marcher sur	fouler aux pieds est littéraire
+de:word/tschüs/interjection	salut	mot courant pour partir
+de:word/um/preposition	autour de	la préposition entière, avant l’heure
+de:word/umgehen/verb/sep	traiter	« mit jemandem umgehen » ; brasser est rare
+de:word/verbessern/verb/insep	améliorer	sens général, avant corriger
+de:word/verbieten/verb/insep	interdire	défendre a aussi un autre sens
 de:word/verbinden/verb/insep	associer	sens général ; bander ne vaut que pour une plaie
+de:word/vergeben/verb/insep	pardonner	sens courant ; accorder est plus rare
+de:word/verhaften/verb/insep	arrêter	appréhender est rare
+de:word/vermutlich/adjective	probablement	dans une phrase, presque toujours adverbe
+de:word/vernünftig/adjective	raisonnable	se dit d’une personne ; raisonné est rare
+de:word/versagen/verb/insep	échouer	plus courant que faillir
+de:word/verschwenden/verb/insep	gaspiller	plus courant que dilapider
+de:word/verstecken/verb/insep	cacher	« sich verstecken » vient après
+de:word/versuchen/verb/insep	essayer	plus courant que tenter
+de:word/verwandeln/verb/insep	transformer	« sich verwandeln » vient après
 de:word/vorstellen/verb/sep	présenter	sens courant ; avancer se dit d’une montre
-de:word/weit/adjective	lointain	distance avant largeur
+de:word/was/pronoun	quoi	mot courant pour la question
+de:word/weit/adjective	loin	« wie weit », « weit weg » ; la distance avant la largeur
+de:word/wunderbar/adjective	merveilleux	miraculeux est le sens étroit
 de:word/zu/preposition	à	sens le plus courant ; « chez » seulement devant une personne
+de:word/Ärztin/noun/die	la médecin	doctoresse est vieilli
+de:word/überhaupt/adverb	du tout	« überhaupt nicht » est l’emploi courant
+de:word/überprüfen/verb/insep	vérifier	plus courant que revérifier

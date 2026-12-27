@@ -49,7 +49,7 @@ EXPLAINS = {"fr": re.compile(r"(?i)^(?:l[ea] |l['’]|une? )?(?:qui |que |(?:suf
                              r"mot (?:qui|pour|utilisé|servant)|particule (?:qui|verbale|séparable|modale|indiqu|de |d['’])|pronom (?:qui|utilisé|pour|de )|verbe (?:qui|pour|utilisé)|"
                              r"(?:première|deuxième|troisième) personne|(?:variante|féminin|pluriel|abréviation|contraction|modalité|possesseur|habitante?s?|synonyme|comparatif|superlatif|racine) "
                              r"(?:ortho|rég|des? |du |d['’])|celui |celle |ce qui |quelque chose |quelqu['’]un (?:qui|de |d['’])|au subjonctif|en subjonctif|(?:en )?parlant d|"
-                             r"invariable |bitransitif|avec (?:l['’]|le |un )(?:accusatif|datif|génitif|infinitif|complément|verbe)|dans (?:le sens|l['’]expression|la locution|les expressions))"),
+                             r"invariable |bitransitif|avec (?:l['’]|le |un )(?:accusatif|datif|génitif|infinitif|complément|verbe)|dans (?:le sens|l['’]expression|la locution|les expressions)|avec (?:zu|würde|aus|mit|um|von|haben|sein)\b|verbe de |expression (?:polie|de )|pour exprimer |forme exclamative|possesseur|dans un contexte|on dit$|juron$|conjugué|au sens |sens (?:temporel|spatial|figuré)|parfois$|(?:surtout|souvent) (?:en|dans|avec|pour) |par opposition )"),
             "ru": re.compile(r"(?i)^(?:безличн|употр|указывает|выражает|обозначает|образует|служит |частица|относящ|сокр|форма |см\. |то же)"),
             "en": re.compile(r"(?i)^(?:used |indicates|expresses|forms |a (?:particle|word|term) )")}
 
@@ -84,7 +84,7 @@ def pieces(text: str) -> list[str]:
 
 def is_whole(text: str) -> bool:
     """Not one half of a bracket, and no phonetic writing."""
-    return not re.search(r"[()\[\]{}<>|~=\\]", text)
+    return not re.search(r"[()\[\]{}<>|~=\\]| \+ |^zu | (?:transitif|intransitif)$", text)
 
 
 class Gloss:
@@ -112,7 +112,7 @@ def gloss(text: str, language: str, tags: list[str], lemma: str = "") -> Gloss |
         labels += [LABELS["ru"][found[1]]] if found[1] in LABELS["ru"] else []
         regions += [REGIONS[found[1]]] if found[1] in REGIONS else []
         text = text[found.end():]
-    text = LEFTOVER.sub("", re.sub(r"\([^()]*→[^()]*\)", " ", text))
+    text = re.sub(r"(?i)^(?:ou|et) (?=\w)", "", LEFTOVER.sub("", re.sub(r"\([^()]*→[^()]*\)", " ", text)))
     if language == "fr" and (found := CONTRACTION.match(text)):
         text = found[1] or found[2]
     if language == "fr" and (found := ONLY.search(text)):
@@ -130,7 +130,7 @@ def gloss(text: str, language: str, tags: list[str], lemma: str = "") -> Gloss |
     if language == "fr" and (found := re.match(r"^([^:]{1,50}?) ?: (.+)$", head)) and len(found[1].split()) <= WORDS["fr"]:
         if is_german(found[1], lemma) or lemma in found[1].split()[1:]:
             return None
-        if EXPLAINS["fr"].match(found[1]) or re.match(r"(?i)(?:avec|souvent) ", found[1]):
+        if EXPLAINS["fr"].match(found[1]) or re.match(r"(?i)(?:avec|souvent) |(?:concrètement|globalement|extérieurement|plus généralement|personnification)$", found[1]):
             head = clean(found[2])
         else:
             notes.append(clean(found[2]))
@@ -164,6 +164,11 @@ class Pages:
         # Foreign word -> its first explanation, the German words for it, and how it is written.
         self.own = {}
         self.written = set()
+        # Foreign words that are familiar, slang or vulgar in their first living meaning (flic), with that label, and those that
+        # are vulgar only in their second (baiser, boule), without one.
+        self.coarse = {}
+        # Those with an entry that begins without such a label: boule is a ball, whatever its homograph means.
+        self.plain = set()
 
     def read(self, path) -> "Pages":
         with gzip.open(path, "rt", encoding="utf-8") as lines:
@@ -205,6 +210,15 @@ class Pages:
             if "h aspiré" in ipa or "h muet" in ipa:
                 self.breaks[word] = "h aspiré" in ipa
         glosses = [sense["glosses"][-1] for sense in row.get("senses", []) if sense.get("glosses")]
+        said = [set(sense_tags(sense.get("tags", []))) | {LABELS.get(self.language, {}).get(tag) for tag in sense.get("tags", [])} for sense in row.get("senses", [])]
+        living = [labels for labels in said if not labels & {"dated", "obsolete", "archaic", "historical"}][:2]
+        if living:
+            one, label = key(word, self.language), next((label for label in ("vulgar", "slang", "colloquial") if label in living[0]), "")
+            if label or "vulgar" in living[-1]:
+                self.coarse[one] = "" if one in self.plain else self.coarse.get(one, label)
+            if not label:
+                self.plain.add(one)
+                self.coarse.update({one: ""} if one in self.coarse else {})
         german = []
         senses: dict[str, int] = {}
         for translation in row.get("translations", []):

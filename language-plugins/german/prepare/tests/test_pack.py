@@ -1,3 +1,5 @@
+import json
+import re
 import sys
 import tempfile
 import unittest
@@ -153,7 +155,7 @@ class Packs(unittest.TestCase):
     def test_an_explanation_is_a_note_of_a_translation_and_no_meaning_alone(self):
         page = {"word": "hin", "pos": "adv", "lang_code": "de", "senses": [{"glosses": ["Indique un mouvement d’éloignement."]}]}
         self.assertEqual(self.build("fr", [entry("hin/adverb", ["in Richtung"])], [page]).records, {})
-        turned = {"word": "vers", "pos": "adv", "lang_code": "fr", "translations": [{"lang_code": "de", "word": "hin"}]}
+        turned = {"word": "vers", "pos": "adv", "lang_code": "fr", "translations": [{"lang_code": "de", "word": word} for word in ("hin", "nach", "gegen")]}
         record = self.build("fr", [entry("hin/adverb", ["in Richtung"])], [page, turned]).records["de:word/hin/adverb"][0].record()
         self.assertEqual((record["texts"], record["notes"]), ([{"text": "vers"}], ["Indique un mouvement d’éloignement"]))
 
@@ -251,6 +253,84 @@ class Packs(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.build("fr", [word])
 
+    @staticmethod
+    def page(word, pos, *senses, tags=()):
+        """A page of the French Wiktionary about a German word. A sense: its text, or (text, tag, ...)."""
+        rows = [(one, ()) if isinstance(one, str) else (one[0], one[1:]) for one in senses]
+        return {"word": word, "pos": pos, "lang_code": "de", "tags": list(tags), "senses": [{"glosses": [text], "tags": list(said)} for text, said in rows]}
+
+    def test_a_note_stays_only_with_a_word_that_the_page_uses_once(self):
+        fall, sink = "sich nach unten bewegen", "eine Klinge ziehen"
+        word = entry("fallen/verb", [fall, sink], [("1", fall, "fr", "tomber"), ("2", sink, "fr", "dégainer")])
+        records = self.build("fr", [word], [self.page("fallen", "verb", "Tomber.", "Tomber (mourir au combat).", "Dégainer (une arme).")]).records["de:word/fallen/verb"]
+        self.assertEqual({m.texts[0]: m.notes for m in records}, {"tomber": [], "dégainer": ["une arme"]})
+
+    def test_a_label_of_one_use_is_no_label_of_the_word(self):
+        word = entry("Stein/noun/der", ["Material", "Körper"], [("1", "Material", "fr", "pierre"), ("2", "Körper", "fr", "pierre")])
+        word[1]["meant"][0]["tags"] = ["singular-only"]
+        self.assertEqual([m.labels for m in self.build("fr", [word]).records["de:word/Stein/noun/der"]], [[]])
+
+    def test_one_source_alone_does_not_make_a_widely_translated_meaning_colloquial(self):
+        def labels(languages, english=()):
+            word = entry("Auto/noun/das", ["Automobil"], [("1", "Automobil", "fr", "voiture")], senses=[{"glosses": ["car"], "source": "en", "tags": list(english)}])
+            word[1]["meant"][0].update(tags=["colloquial"], languages=languages)
+            return self.build("fr", [word], [self.page("Auto", "noun", "Voiture.")]).records["de:word/Auto/noun/das"][0].labels
+        self.assertEqual((labels(90), labels(3), labels(90, ["colloquial"])), ([], ["colloquial"], ["colloquial"]))
+
+    def test_a_reflexive_verb_keeps_se_and_a_transitive_one_never_gets_it(self):
+        sit, scare = "in eine sitzende Position bringen", "jemandem Angst machen"
+        words = [entry("setzen/verb", [sit, "sich hinsetzen"], [("1", sit, "fr", "asseoir"), ("2", "sich hinsetzen", "fr", "asseoir")]),
+                 entry("erschrecken/verb", [scare], [("1", scare, "fr", "effrayer")])]
+        words[0][1]["meant"][1]["tags"], words[1][1]["meant"][0]["tags"] = ["reflexive"], ["transitive"]
+        turned = {"word": "effrayer", "pos": "verb", "lang_code": "fr", "translations": [{"lang_code": "de", "word": "erschrecken"}]}
+        built = self.build("fr", words, [self.page("setzen", "verb", "Asseoir.", ("S’asseoir.", "reflexive")), self.page("erschrecken", "verb", "S’effrayer."), turned])
+        self.assertEqual([(m.texts, m.labels) for m in built.records["de:word/setzen/verb"]], [(["asseoir"], []), (["s’asseoir"], ["reflexive"])])
+        self.assertIn(["effrayer"], [m.texts for m in built.records["de:word/erschrecken/verb"]])
+
+    def test_a_word_turned_round_fills_only_if_the_link_is_strong(self):
+        def turned(word, *targets):
+            return {"word": word, "pos": "noun", "lang_code": "fr", "translations": [{"lang_code": "de", "word": target, "sense": str(at)} for at, target in enumerate(targets)]}
+        rows = [turned("hiérarque", "Boss"), turned("lord", "Lord"), turned("maison", "Haus", "Heim", "Hütte"), turned("déjà", "schon", "bereits", "längst", "noch", "eben", "nochmal")]
+        built = self.build("fr", [entry(f"{word}/noun/der", ["a"]) for word in ("Boss", "Lord", "Heim", "nochmal")], rows)
+        self.assertEqual({item.split("/")[1]: m[0].texts for item, m in built.records.items()}, {"Lord": ["lord"], "Heim": ["maison"]})
+
+    def test_a_word_that_page_and_dictionary_both_give_is_added_behind(self):
+        news = "Mitteilung"
+        turned = {"word": "nouvelle", "pos": "noun", "lang_code": "fr", "translations": [{"lang_code": "de", "word": "Nachricht"}]}
+        word = entry("Nachricht/noun/die", [news], [("1", news, "fr", "information")])
+        self.assertEqual(self.build("fr", [word], [self.page("Nachricht", "noun", "Nouvelle, renseignement, information."), turned]).records["de:word/Nachricht/noun/die"][0].texts,
+                         ["information", "nouvelle"])
+
+    def test_a_coarse_word_stands_behind_and_has_its_label(self):
+        def french(word, *labels):
+            return {"word": word, "pos": "verb", "lang_code": "fr", "senses": [{"glosses": ["a"], "tags": list(labels)}], "translations": []}
+        words = [entry("fassen/verb", ["a"], [("1", "a", "fr", "choper"), ("1", "a", "fr", "attraper")]), entry("klauen/verb", ["b"], [("1", "b", "fr", "choper")])]
+        built = self.build("fr", words, [french("choper", "slang"), french("attraper")])
+        self.assertEqual([(m.texts, m.labels) for item in ("fassen", "klauen") for m in built.records[f"de:word/{item}/verb"]],
+                         [(["attraper", "choper"], []), (["choper"], ["slang"])])
+
+    def test_a_french_noun_for_both_takes_the_gender_of_a_german_man(self):
+        both = {"word": "partenaire", "pos": "noun", "lang_code": "fr", "tags": ["masculine", "feminine"], "translations": []}
+        built = self.build("fr", [], [both])
+        self.assertEqual(built.french("partenaire", set(), ["der"]), {"text": "partenaire", "article": "le"})
+        self.assertEqual(built.french("partenaire", set(), ["die"]), {"text": "partenaire"})
+
+    def test_a_row_of_a_reader_means_its_very_text(self):
+        turned = {"word": "du tout", "pos": "adv", "lang_code": "fr", "translations": [{"lang_code": "de", "word": "gar"}]}
+        (self.folder / "fr-order.tsv").write_text("de:word/gar/adverb\tdu tout\tgar nicht\n", encoding="utf-8")
+        built = self.build("fr", [entry("gar/adverb", ["a"], [("1", "a", "fr", "tout")])], [turned])
+        self.assertEqual(self.texts(built, "gar/adverb"), ["du tout", "tout"])
+
+    def test_a_reader_reaches_every_meaning_of_a_source_also_behind_the_limit(self):
+        many = [f"Sinn {at}" for at in range(30)]
+        word = entry("abnehmen/verb", many, [(str(at), text, "fr", f"mot{at}") for at, text in enumerate(many, 1)])
+        turned = {"word": "maigrir", "pos": "verb", "lang_code": "fr", "translations": [{"lang_code": "de", "word": "abnehmen"}]}
+        order = self.folder / "fr-order.tsv"
+        for wanted in ("mot29", "maigrir"):
+            order.write_text(f"de:word/abnehmen/verb\t{wanted}\tcourant\n", encoding="utf-8")
+            texts = self.texts(self.build("fr", [word], [turned]), "abnehmen/verb")
+            self.assertEqual((texts[0], len(texts)), (wanted, pack.MAX_MEANINGS))
+
     def test_the_file_is_a_valid_pack_and_the_same_every_time(self):
         texts = self.folder / "fr-texts.json"
         texts.write_text('{"case.dat": "datif"}', encoding="utf-8")
@@ -262,6 +342,18 @@ class Packs(unittest.TestCase):
         lines, valid = check.run(files[0], None)
         self.assertTrue(valid, lines)
         self.assertEqual(*(file.read_bytes() for file in files))
+
+
+class Texts(unittest.TestCase):
+    def test_a_translation_has_every_text_of_the_package(self):
+        root = Path(__file__).resolve().parents[4]
+        source = (root / "language-plugins/german/src/texts.rs").read_text(encoding="utf-8")
+        count, rows = re.search(r"pub const ENGLISH: \[\(&str, &str\); (\d+)\] = \[(.*?)\n\];", source, re.DOTALL).groups()
+        names = set(re.findall(r'\(\s*"([^"]+)",\s*"', rows))
+        self.assertEqual(len(names), int(count))
+        for language in ("fr", "ru"):
+            texts = json.loads((root / f"dictionary-packs/german/{language}-texts.json").read_text(encoding="utf-8"))
+            self.assertEqual(names - texts.keys(), set(), language)
 
 
 class FrenchFriends(unittest.TestCase):
