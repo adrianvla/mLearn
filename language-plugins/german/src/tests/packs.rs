@@ -576,6 +576,11 @@ fn an_expression_without_a_meaning_shows_the_one_its_verb_has_with_sich() {
         .collect();
     assert_eq!(senses, [("freuen", "se réjouir")]);
     assert!(borrowed.links.is_empty());
+    // A pack that does not say which meanings go with *sich* still has those of the verb.
+    let plain = FREUEN.replace(",\"labels\":[\"reflexive\"]", "");
+    let key = "item/de:word/freuen/verb".to_owned();
+    fixture.first().insert(key, plain.into_bytes());
+    assert_eq!(item(&fixture, name).senses.len(), 2);
     // With a noun of its own the verb alone says nothing.
     let trap = r#"[{"name":"sich ein Bein freuen","words":[{"text":"sich","gap":"reflexive"},
         {"text":"ein","lemma":"ein","id":"ein/article"},{"text":"Bein","lemma":"Bein","id":"Bein/noun/das"},
@@ -583,7 +588,82 @@ fn an_expression_without_a_meaning_shows_the_one_its_verb_has_with_sich() {
     let fixture = with_words(fixture, &[("expression/bein", trap)]);
     let idiom = item(&fixture, "de:expression/sich ein Bein freuen");
     assert!(idiom.senses.is_empty());
-    assert_eq!(fact(&idiom, "Sens").unwrap(), ["Absent des dictionnaires"]);
+    // Its words have their meanings, so that is no failure.
+    assert_eq!(
+        fact(&idiom, "Made of").unwrap(),
+        ["sich + ein + Bein + freuen"]
+    );
+    assert!(fact(&idiom, "Sens").is_none());
+}
+
+#[test]
+fn an_expression_whose_words_can_mean_what_they_say_is_only_possible() {
+    let fixture = Fixture::with(FRENCH);
+    for (text, name, possible) in [
+        (
+            "Sie trifft eine Entscheidung.",
+            "eine Entscheidung treffen",
+            true,
+        ),
+        ("Du hast recht.", "Recht haben", false),
+        ("Ich warte auf dich.", "auf jemanden warten", false),
+    ] {
+        let found = read_with(&fixture, text);
+        let whole = format!("de:expression/{name}");
+        let at = found.iter().position(|one| names(one) == [whole.as_str()]);
+        let at = at.unwrap();
+        let words = found.iter().rposition(|one| one.places.len() == 1);
+        assert!(words.unwrap() < at, "the words of {text} stand first");
+        assert_eq!(found[at].content, !possible, "{text}");
+        let hints = &found[at].items[0].hints;
+        let ask = json!({"of": "items", "items": [whole], "seen": [], "hints": hints});
+        let page = links(&fixture, ask);
+        let said = fact(&page.items[0], "Possible in this sentence");
+        assert_eq!(said.is_some(), possible, "{text}");
+    }
+}
+
+#[test]
+fn halb_acht_says_the_time_in_figures() {
+    let words = [
+        ("form/halb", "halb/adverb\thalb\t-\t90"),
+        ("form/acht", "acht/numeral\tacht\t-\t90"),
+        ("form/eins", "eins/numeral\teins\t-\t90"),
+        ("form/drei", "drei/numeral\tdrei\t-\t90"),
+        ("form/zehn", "zehn/numeral\tzehn\t-\t90"),
+        ("form/um", "um/preposition\tum\t-\t90"),
+        ("form/ab", "ab/preposition\tab\t-\t90"),
+        ("form/vor", "vor/preposition\tvor\t-\t90"),
+        ("form/viertel", "Viertel/noun/das\tViertel\tns ds as\t90"),
+        ("form/jahren", "Jahr/noun/das\tJahren\tdp\t90"),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    for (text, piece, time) in [
+        ("Wir kommen um halb acht.", "halb", "7:30"),
+        ("Wir kommen um halb acht.", "acht", "7:30"),
+        ("Wir kommen um halb eins.", "eins", "12:30"),
+        ("Wir kommen um halb 8.", "halb", "7:30"),
+        ("Wir kommen um Viertel vor acht.", "Viertel", "7:45"),
+        ("Wir kommen um Viertel vor eins.", "Viertel", "12:45"),
+        ("Wir kommen um Viertel ab acht.", "acht", "8:15"),
+        ("Wir kommen um drei Viertel acht.", "drei", "7:45"),
+        ("Wir kommen um Viertel acht.", "acht", "7:15"),
+        ("Wir kommen um zehn vor halb acht.", "zehn", "7:20"),
+        ("Wir kommen um acht.", "acht", ""),
+        ("Das Viertel vor acht Jahren.", "Viertel", ""),
+        ("Das Viertel ab acht ist alt.", "Viertel", ""),
+        ("Das ist halb, acht sind da.", "halb", ""),
+    ] {
+        let found = read_with(&fixture, text);
+        let word = at(&found, &[place(text, piece, 0)])[0];
+        let mut hints = word.items[0].hints.iter();
+        let said = hints.find_map(|hint| hint.strip_prefix("said/")?.rsplit('/').next());
+        assert_eq!(said.unwrap_or_default(), time, "{piece} in {text}");
+    }
+    let acht = json!({"of": "items", "items": ["de:word/Tisch/noun/der"], "seen": [],
+        "hints": ["said/Tisch/noun/der/7:30"]});
+    let page = links(&fixture, acht);
+    assert_eq!(fact(&page.items[0], "In this sentence").unwrap(), ["7:30"]);
 }
 
 #[test]

@@ -2,10 +2,12 @@
 //! the rules and fixed expressions it uses.
 use crate::{
     analyses::{self, Class, Reading},
-    choose, clauses,
+    choose,
+    clauses::{self, Clause},
+    clock,
     compounds::{self, Part},
     expressions, forms,
-    lexicon::{Lexicon, Line, TOO_MUCH, fold, work},
+    lexicon::{Lexicon, Line, TOO_MUCH, Vocabulary, fold, work},
     links, proper, verbs,
     words::{self, Kind, Token},
 };
@@ -58,13 +60,15 @@ pub struct Word {
     /// The article of a noun.
     pub leads: bool,
     pub allowed: forms::Allowed,
+    /// What it says together with others, in figures or in German: *7:30*, *kein … mehr*.
+    pub said: Option<String>,
 }
 
 /// What the words before a noun say about it.
 #[derive(Clone, Copy, Debug)]
 pub struct InPhrase {
-    pub case: u8,
-    pub number: u8,
+    /// Case and number, as [`analyses::cells`] has them.
+    pub cells: u8,
     /// After a preposition.
     pub governed: bool,
     /// With an article, also with one inside a preposition: *im*.
@@ -93,6 +97,7 @@ impl Word {
             phrase: None,
             leads: false,
             allowed: forms::Allowed::default(),
+            said: None,
         }
     }
 
@@ -154,7 +159,7 @@ pub fn read(request: &ReadRequest, lexicon: &Lexicon<'_>) -> Result<ReadPage, St
         return Err("German is read from text".into());
     }
     let mut words = 0;
-    let mut found = Vec::with_capacity(request.content.len());
+    let mut pieces = Vec::with_capacity(request.content.len());
     for piece in &request.content {
         let tokens = words::split(&piece.v);
         words += tokens.len();
@@ -162,12 +167,37 @@ pub fn read(request: &ReadRequest, lexicon: &Lexicon<'_>) -> Result<ReadPage, St
             return Err(TOO_MUCH.into());
         }
         lexicon.work(work::TOKEN * tokens.len())?;
-        found.push(read_piece(&piece.v, &tokens, lexicon)?);
+        pieces.push(read_piece(&piece.v, &tokens, lexicon)?);
     }
-    Ok(ReadPage { found })
+    // Expressions come last, when every word of the call is known: most of them have one that is not there.
+    let mut there = Vocabulary::default();
+    let names: Vec<Vec<Vec<&str>>> = pieces
+        .iter()
+        .map(|piece| piece.words.iter().map(expressions::names).collect())
+        .collect();
+    let every = names.iter().flatten().flatten();
+    every.for_each(|name| there.add(name));
+    lexicon.expect(there);
+    let found = pieces.iter().zip(&names).map(|(piece, names)| {
+        let mut extras = piece.extras.clone();
+        let expressions = expressions::find(&piece.words, names, &piece.clauses, lexicon)?;
+        extras.extend(expressions);
+        build(&piece.words, &piece.names, extras)
+    });
+    Ok(ReadPage {
+        found: found.collect::<Result<_, String>>()?,
+    })
 }
 
-fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec<Found>, String> {
+/// A piece of the text before its expressions are looked for.
+struct Piece {
+    words: Vec<Word>,
+    clauses: Vec<Clause>,
+    names: Vec<proper::Whole>,
+    extras: Vec<Extra>,
+}
+
+fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Piece, String> {
     let mut words: Vec<Word> = Vec::new();
     let mut names: Vec<proper::Whole> = Vec::new();
     let mut sentence = 0;
@@ -228,8 +258,13 @@ fn read_piece(text: &str, tokens: &[Token], lexicon: &Lexicon<'_>) -> Result<Vec
     choose::rare_twins(&mut words);
     proper::choose(&mut words, &clauses);
     forms::narrow(&mut words, &clauses, &extras);
-    extras.extend(expressions::find(&words, &clauses, lexicon)?);
-    build(&words, &names, extras)
+    clock::tell(&mut words, tokens);
+    Ok(Piece {
+        words,
+        clauses,
+        names,
+        extras,
+    })
 }
 
 fn apostrophe_len(text: &str, at: usize) -> usize {
@@ -526,8 +561,12 @@ fn content(reading: &Reading) -> bool {
 
 /// The items of a word: one for each word it can be, the likeliest first. `allowed`: what the sentence
 /// says about its form. It says nothing about a part that only stands before another: *Kaffee* in
-/// *Kaffeetasse*.
-fn items(readings: &[Reading], allowed: Option<forms::Allowed>) -> Result<Vec<FoundItem>, String> {
+/// *Kaffeetasse*. `said`: what the word says together with others, and then its own form says nothing more.
+fn items(
+    readings: &[Reading],
+    allowed: Option<forms::Allowed>,
+    said: Option<&str>,
+) -> Result<Vec<FoundItem>, String> {
     let mut ids: Vec<(&str, Vec<&Reading>)> = Vec::new();
     for reading in readings {
         match ids.iter_mut().find(|(id, _)| *id == reading.line.id) {
@@ -545,7 +584,9 @@ fn items(readings: &[Reading], allowed: Option<forms::Allowed>) -> Result<Vec<Fo
                 codes.extend(said.flat_map(|r| allowed.codes(r)));
                 codes.dedup();
             }
-            let hints = if !codes.is_empty() {
+            let hints = if let Some(said) = said {
+                vec![links::said_hint(id, said)]
+            } else if !codes.is_empty() {
                 vec![links::seen_hint(id, &codes.join(" "))]
             } else {
                 Vec::new()
@@ -588,7 +629,8 @@ fn build(
         if !word.readings.is_empty() || !word.names.is_empty() {
             let name = word.names.iter().map(|line| named(line));
             let mut can_be = name.collect::<Result<Vec<_>, _>>()?;
-            can_be.extend(items(&word.readings, Some(word.allowed))?);
+            let said = word.said.as_deref();
+            can_be.extend(items(&word.readings, Some(word.allowed), said)?);
             out.push(Found {
                 items: can_be,
                 places,
@@ -604,7 +646,7 @@ fn build(
             let last = n + 1 == word.parts.len() && !word.token.cut;
             of.push(u32::try_from(out.len()).map_err(|error| error.to_string())?);
             out.push(Found {
-                items: items(&part.readings, last.then_some(word.allowed))?,
+                items: items(&part.readings, last.then_some(word.allowed), None)?,
                 places: vec![place((part.from, part.to))?],
                 of: Vec::new(),
                 clean: None,
@@ -634,6 +676,8 @@ fn build(
         });
     }
     for extra in extras {
+        // What is only possible stands after the words, which are sure, and is not worth showing by itself.
+        let sure = !extra.hints.iter().any(|hint| links::is_doubt(hint));
         out.push(Found {
             items: vec![FoundItem {
                 dots: vec![extra.item.clone()],
@@ -647,7 +691,7 @@ fn build(
                 .collect::<Result<_, _>>()?,
             of: Vec::new(),
             clean: None,
-            content: true,
+            content: sure,
             presentation: None,
         });
     }

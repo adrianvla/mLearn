@@ -14,6 +14,13 @@ pub const MASC: u8 = 1;
 pub const FEM: u8 = 2;
 pub const NEUT: u8 = 4;
 
+/// Case and number together, a bit for each pair: *der Kellner* is nominative singular or genitive plural,
+/// and never nominative plural.
+pub fn cells(case: u8, number: u8) -> u8 {
+    let of = |one: u8, cells: u8| if number & one != 0 { cells } else { 0 };
+    of(SING, case) | of(PLUR, case << 4)
+}
+
 /// How the text differs from the spelling of the dictionary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How {
@@ -44,6 +51,25 @@ pub struct Form {
     pub imperative: bool,
 }
 
+impl Form {
+    pub fn cells(&self) -> u8 {
+        cells(self.case, self.number)
+    }
+
+    /// What is left of the form in these cells.
+    pub fn within(self, cells: u8) -> impl Iterator<Item = Self> {
+        let own = self.cells() & cells;
+        let halves = [(own & ANY_CASE, SING), (own >> 4, PLUR)].into_iter();
+        halves
+            .filter(|(case, _)| *case != 0)
+            .map(move |(case, number)| Self {
+                case,
+                number,
+                ..self
+            })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Reading {
     pub line: Rc<Line>,
@@ -52,7 +78,12 @@ pub struct Reading {
 
 impl Reading {
     pub fn forms(&self) -> &[Form] {
-        &self.line.forms
+        self.line.forms()
+    }
+
+    /// *zwei*, *acht*, and not *zweite*: a number that never changes its form.
+    pub fn counts(&self) -> bool {
+        self.class().starts_with("num") && self.line.codes == "-"
     }
 
     pub fn class(&self) -> &str {

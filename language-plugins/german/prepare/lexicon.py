@@ -640,9 +640,10 @@ class Build:
             entry = json.loads(data)
             self.by_lower[entry["lemma"].lower()].append(name)
             if entry["class"] == "noun":
-                self.noun_facts[name] = {"gender": entry.get("gender", []), "plural": entry.get("plural", [])}
+                plural = merge.usual_plurals(entry)
+                self.noun_facts[name] = {"gender": entry.get("gender", []), "plural": plural}
                 if len(entry.get("gender", [])) == 1 and not entry.get("variantOf"):
-                    nouns.append((entry["lemma"], entry["gender"][0], (entry.get("plural") or [None])[0]))
+                    nouns.append((entry["lemma"], entry["gender"][0], (plural or [None])[0]))
             if entry["class"] == "verb":
                 self.verb_facts[name] = {k: entry.get(k) for k in ("prefix", "baseLemma", "separable", "lemma", "heading")}
         self.endings = derive.ending_table(nouns)
@@ -735,6 +736,8 @@ class Build:
     def finish(self, entry: dict, name: str) -> dict:
         cls = entry["class"]
         entry.pop("parts", None)
+        if cls == "noun":
+            entry["plural"] = merge.usual_plurals(entry)
         if cls in ("noun", "adjective", "verb", "adverb") and not entry.get("variantOf"):
             if not (cls == "verb" and entry.get("baseLemma")) and (entry.get("compound") or cls == "noun"):
                 parts = self.parts(entry)

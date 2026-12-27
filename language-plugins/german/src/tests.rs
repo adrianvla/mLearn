@@ -1268,6 +1268,7 @@ fn an_expression_is_named_only_where_its_words_belong_together() {
         ("Du hast recht.", &["Recht haben"]),
         ("Er hat Recht.", &["Recht haben"]),
         ("Er hat ein Recht.", &[]),
+        ("Er hat drei Recht.", &[]),
         ("Sie trifft auf eine Entscheidung.", &[]),
         (
             "Sie trifft eine gute Entscheidung.",
@@ -1598,6 +1599,59 @@ fn only_the_forms_that_the_sentence_allows_are_noted() {
         let noted = hint.and_then(|hint| hint.rsplit('/').next());
         assert_eq!(noted.unwrap_or_default(), forms, "{piece} in {text}");
     }
+    // Case and number go together, *ein* is no plural, and an infinitive at the end has no subject.
+    let words = [
+        (
+            "form/kellner",
+            "Kellner/noun/der\tKellner\tns ds as np gp ap\t90",
+        ),
+        (
+            "form/ein",
+            "ein/article\tein\tm-ns n-ns n-as\t900\nein/adverb\tein\t-\t90",
+        ),
+        (
+            "form/brötchen",
+            "Brötchen/noun/das\tBrötchen\tns ds as np gp dp ap\t90",
+        ),
+        ("form/nicht", "nicht/particle\tnicht\t-\t900"),
+        (
+            "form/rauchen",
+            "rauchen/verb\trauchen\tinf pi1p pi3p pk1p pk3p\t90\nRauchen/noun/das\tRauchen\tns ds as\t90",
+        ),
+        (
+            "form/verboten",
+            "verbieten/verb/insep\tverboten\tpp ti1p ti3p\t90",
+        ),
+        ("form/eintritt", "Eintritt/noun/der\tEintritt\tns ds as\t90"),
+        ("form/zwei", "zwei/numeral\tzwei\t-\t900"),
+        ("form/uhr", "Uhr/noun/die\tUhr\tns gs ds as\t90"),
+        ("form/erlaubt", "erlauben/verb/insep\terlaubt\tpp pi3s\t90"),
+        ("form/ertönt", "ertönen/verb/insep\tertönt\tpp pi3s\t90"),
+    ];
+    let fixture = with_words(fixture, &words);
+    for (text, piece, forms) in [
+        ("Der Kellner sieht den Tisch.", "Kellner", "ns"),
+        // After a noun it can be a genitive.
+        ("Der Tisch der Kellner ist alt.", "Kellner", "ns gp"),
+        ("Wir sehen ein Brötchen.", "Brötchen", "as"),
+        ("Nicht rauchen!", "rauchen", "inf"),
+        ("Kellner rauchen.", "rauchen", "pi3p"),
+        ("Und dem Kellner zu rauchen.", "rauchen", "inf"),
+        ("Rauchen verboten!", "Rauchen", "ns"),
+        ("Rauchen verboten!", "verboten", "pp"),
+        ("Eintritt verboten!", "verboten", "pp"),
+        ("Rauchen erlaubt!", "erlaubt", "pp"),
+        ("Rauchen ertönt.", "ertönt", "pi3s"),
+        ("Kellner verboten.", "verboten", "ti3p"),
+        ("Wir sehen zwei Brötchen.", "Brötchen", "dp ap"),
+        ("Wir sehen um zwei Uhr den Tisch.", "Uhr", "as"),
+    ] {
+        let found = read_with(&fixture, text);
+        let word = at(&found, &[place(text, piece, 0)])[0];
+        let hint = word.items[0].hints.iter().find(|h| h.starts_with("seen/"));
+        let noted = hint.and_then(|hint| hint.rsplit('/').next());
+        assert_eq!(noted.unwrap_or_default(), forms, "{piece} in {text}");
+    }
     let text = "Mach den Tisch aus.";
     let found = read_with(&fixture, text);
     let hints = found
@@ -1662,6 +1716,95 @@ fn right_before_the_finite_verb_an_infinitive_is_a_noun() {
             first,
             "{text}"
         );
+    }
+}
+
+#[test]
+fn a_word_with_a_meaning_of_its_own_is_not_named_by_the_one_it_came_from() {
+    let words = [
+        (
+            "form/bitte",
+            "Bitte/noun/die\tBitte\tns gs ds as\t236962\nbitte/particle\tbitte\t-\t7687\nbitten/verb\tbitte\timp-s pi1s\t4984",
+        ),
+        ("form/ist", "sein/verb\tist\tpi3s\t900"),
+        ("form/war", "sein/verb\twar\tti3s\t900"),
+        ("form/nimm", "nehmen/verb\tnimm\timp-s\t900"),
+        (
+            "form/später",
+            "spät/adjective\tspäter\tcmp- pos-er\t44296\nspäter/adverb\tspäter\t-\t12",
+        ),
+        (
+            "form/lauter",
+            "laut/adjective\tlauter\tcmp- pos-er\t5050\nlauter/adverb\tlauter\t-\t210",
+        ),
+        (
+            "form/lieber",
+            "lieb/adjective\tlieber\tcmp- pos-er\t25266\nlieber/adverb\tlieber\t-\t23834",
+        ),
+        ("form/ein", "ein/article\tein\tm-ns n-ns n-as\t900"),
+        ("form/liebsten", "lieb/adjective\tliebsten\tsup- sup-en\t90"),
+        ("form/am", "am/contraction\tam\t-\t900"),
+        ("form/gern", "gern/adverb\tgern\t-\t900"),
+        (
+            "form/parken",
+            "Park/noun/der\tParken\tdp\t900\nparken/verb\tparken\tinf pi1p pi3p\t90\nParken/noun/das\tParken\tns ds as\t9",
+        ),
+        (
+            "form/betreten",
+            "betreten/verb/insep\tbetreten\tinf pp pi1p pi3p\t1443\nBetreten/noun/das\tBetreten\tns ds as\t1334",
+        ),
+        (
+            "form/verboten",
+            "verbieten/verb/insep\tverboten\tpp ti1p ti3p\t900",
+        ),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    for (text, piece, first) in [
+        ("Bitte nimm den Tisch!", "Bitte", "bitte/particle"),
+        ("Bitte!", "Bitte", "bitte/particle"),
+        ("Er kommt, bitte!", "bitte", "bitte/particle"),
+        ("Die Bitte ist alt.", "Bitte", "Bitte/noun/die"),
+        ("Bitte ist ein Wort.", "Bitte", "Bitte/noun/die"),
+        ("Er kommt später.", "später", "später/adverb"),
+        ("Später war er alt.", "Später", "später/adverb"),
+        ("Ein später Baum.", "später", "spät/adjective"),
+        ("Er kommt lauter.", "lauter", "laut/adjective"),
+        ("Der Tisch ist mir lieber.", "lieber", "lieber/adverb"),
+        ("Lieber Blorbax!", "Lieber", "lieb/adjective"),
+        ("Er kommt am liebsten.", "liebsten", "gern/adverb"),
+        ("Betreten verboten!", "Betreten", "Betreten/noun/das"),
+        ("Parken verboten!", "Parken", "Parken/noun/das"),
+        ("Betreten wir das Haus?", "Betreten", "betreten/verb/insep"),
+    ] {
+        let found = read_with(&fixture, text);
+        let named = words_at(&found, &[place(text, piece, 0)]);
+        assert_eq!(named[0], format!("de:word/{first}"), "{text}");
+    }
+}
+
+#[test]
+fn kein_and_mehr_say_that_they_belong_together() {
+    let words = [
+        (
+            "form/keinen",
+            "kein/determiner\tkeinen\tm-as\t900\nkein/pronoun\tkeinen\tm-as\t90",
+        ),
+        ("form/mehr", "mehr/adverb\tmehr\t-\t900"),
+        ("form/nicht", "nicht/particle\tnicht\t-\t900"),
+        ("form/als", "als/conjunction\tals\t-\t900"),
+    ];
+    let fixture = with_words(Fixture::load(), &words);
+    for (text, said) in [
+        ("Ich sehe keinen Baum mehr.", "kein … mehr"),
+        ("Er kommt nicht mehr.", "nicht … mehr"),
+        ("Er sieht nicht mehr als den Baum.", ""),
+        ("Ich sehe mehr.", ""),
+    ] {
+        let found = read_with(&fixture, text);
+        let mehr = at(&found, &[place(text, "mehr", 0)])[0];
+        let mut hints = mehr.items[0].hints.iter();
+        let own = hints.find_map(|hint| hint.strip_prefix("said/mehr/adverb/"));
+        assert_eq!(own.unwrap_or_default(), said, "{text}");
     }
 }
 

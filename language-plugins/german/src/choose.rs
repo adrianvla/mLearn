@@ -5,9 +5,9 @@
 //! [`choose`] is the one entry point, so that a small trained part can later stand in its place.
 //! [`prepare`] comes before the text is divided into clauses and looks at single words only.
 use crate::{
-    analyses::{self, ACC, Class, DAT, Form, GEN, NOM, Reading, agree, keep},
+    analyses::{self, ACC, Class, DAT, Form, GEN, How, NOM, Reading, agree, keep},
     clauses::{COORDINATORS, Clause, can_command, finite_verb, subordinator, text_of},
-    lexicon::Lexicon,
+    lexicon::{Lexicon, Line},
     links,
     read::{Extra, InPhrase, Word, places_of},
     verbs::MODALS,
@@ -159,6 +159,16 @@ fn weight(readings: &[Reading], pass: impl Fn(&Reading) -> bool) -> u32 {
     weights.max().unwrap_or(0)
 }
 
+/// Whether `one` is a word that began as the comparative `other` and has a meaning of its own: *später* is *plus
+/// tard* and no form of *tard* to a learner. *lauter Leute* has nothing to do with *laut*.
+fn own_adverb(one: &Reading, other: &Reading) -> bool {
+    one.class() == "adverb"
+        && one.line.lemma() == other.line.spelling
+        && one.line.lemma() != "lauter"
+        && other.is(Class::Adjective)
+        && other.line.codes().any(|code| code == "cmp-")
+}
+
 /// Drops what is far rarer than the first. Two words of one spelling and class are kept: *die Bank*.
 /// So is the pronoun beside its article: what follows decides between them, not how usual they are.
 fn rare(readings: &mut Vec<Reading>, spare: impl Fn(&Reading) -> bool) {
@@ -170,6 +180,7 @@ fn rare(readings: &mut Vec<Reading>, spare: impl Fn(&Reading) -> bool) {
     let twin = |r: &Reading| {
         r.line.lemma() == first.line.lemma()
             && (r.class() == first.class() || leads(r) && leads(&first))
+            || own_adverb(r, &first)
     };
     keep(readings, |r| r.line.weight >= least || twin(r) || spare(r));
 }
@@ -240,7 +251,14 @@ pub fn choose(
     let mut extras = Vec::new();
     let mut phrases = Vec::new();
     for clause in clauses {
+        without_a_verb(words, clause);
         written_together(words, clause);
+        // *Komm, bitte!*: alone it is no command of *bitten*.
+        if let [only] = clause.words[..]
+            && text_of(&words[only]) == "bitte"
+        {
+            keep(&mut words[only].readings, |r| !r.is(Class::Verb));
+        }
         let verb = finite_verb(words, clause);
         one_finite_verb(words, clause, verb);
         for &at in clause.words.iter().skip(1).filter(|&&at| Some(at) != verb) {
@@ -255,16 +273,19 @@ pub fn choose(
             rare(&mut words[first].readings, |_| false);
         }
         small_words(words, clause);
+        let command =
+            clause.words.len() == 1 && clause.exclaimed && can_command(&words[clause.words[0]]);
         noun_at_start(words, clause, verb);
         phrases.push(noun_phrases(words, clause, &mut extras)?);
         one_class(words, clause, verb);
         // *Halt!*, *Lauf!*: alone it is a command, though it may be a noun.
-        if let [only] = clause.words[..]
-            && clause.exclaimed
-            && can_command(&words[only])
-        {
-            words[only].readings.sort_by_key(|r| !r.is(Class::Verb));
+        if command {
+            words[clause.words[0]]
+                .readings
+                .sort_by_key(|r| !r.is(Class::Verb));
         }
+        rather(words, clause, lexicon)?;
+        no_more(words, clause);
     }
     for (clause, phrases) in clauses.iter().zip(&phrases) {
         relative_or_pointing(words, clause);
@@ -272,6 +293,132 @@ pub fn choose(
         extras.extend(dropped_subject(words, clause, phrases, lexicon)?);
     }
     Ok(extras)
+}
+
+/// What signs say with a participle that is also a present: *Parken erlaubt*.
+const ALLOWING: [&str; 3] = ["erlauben", "gestatten", "untersagen"];
+
+/// *Betreten verboten!*, *Parken nicht erlaubt!*: what is done, as a noun, and a participle that says something
+/// about it. Nobody does anything here, so the first word is no verb.
+fn without_a_verb(words: &mut [Word], clause: &Clause) {
+    let [first, .., last] = clause.words[..] else {
+        return;
+    };
+    let done = |r: &Reading| r.is(Class::Verb) && r.forms().iter().any(|f| f.participle);
+    let helps = |r: &Reading| {
+        let lemma = r.line.lemma();
+        lemma == "haben" || COPULAS.contains(&lemma) || MODALS.contains(&lemma)
+    };
+    let somebody = |&at: &usize| {
+        let mut forms = words[at].readings.iter().filter(|r| r.is(Class::Pronoun));
+        forms.any(|r| r.forms().iter().any(|f| f.case == NOM))
+    };
+    // *verboten* is also a form of *wir verboten*.
+    let only_tells = |&at: &usize| {
+        let mut readings = words[at].readings.iter();
+        words[at].readings.iter().any(Reading::finite) && !readings.any(done)
+    };
+    // *Eintritt verboten!*: one thing, and *verboten* tells only of several.
+    let one_thing = |word: &Word, last: &Word| {
+        let mut nouns = word.readings.iter().filter(|r| r.is(Class::Noun));
+        let mut forms = last.readings.iter().flat_map(|r| r.forms());
+        nouns.all(|r| r.forms().iter().all(|f| f.number == analyses::SING))
+            && !forms.any(|f| f.infinitive || f.finite && f.number & analyses::SING != 0)
+    };
+    let start = &words[first];
+    let done_here = start.readings.iter().any(infinitive);
+    if start.token.free
+        && start.token.text.starts_with(char::is_uppercase)
+        && start.has(Class::Noun)
+        && (done_here || one_thing(start, &words[last]))
+        && !start.readings.iter().any(helps)
+        && !words[last].capital()
+        && words[last].readings.iter().any(done)
+        && !clause.question
+        && !clause.sub
+        && !clause.words[1..].iter().any(somebody)
+        && !clause.words[1..].iter().any(only_tells)
+    {
+        if done_here {
+            // *Parken* is also a form of *der Park*, which cannot stand here.
+            keep(&mut words[first].readings, |r| {
+                r.is(Class::Noun) && r.line.codes().any(|code| code == "ns")
+            });
+            only_form(&mut words[first], Class::Noun, "ns");
+        }
+        // *Keuchen ertönt*: what is spelled like the present is a participle only where something is allowed or not.
+        let present = |r: &Reading| {
+            r.forms()
+                .iter()
+                .any(|f| f.finite && f.number & analyses::SING != 0)
+        };
+        let mut told = words[last].readings.iter().filter(|r| r.is(Class::Verb));
+        if told.all(|r| !present(r) || ALLOWING.contains(&r.line.lemma())) {
+            only_form(&mut words[last], Class::Verb, "pp");
+        }
+    }
+}
+
+/// Leaves one form to the readings of this class that have it.
+fn only_form(word: &mut Word, class: Class, code: &str) {
+    for reading in word.readings.iter_mut().filter(|r| r.is(class)) {
+        let line = &reading.line;
+        if line.codes().any(|own| own == code) {
+            let one = Line::new(&line.id, &line.spelling, code.into(), line.weight);
+            reading.line = one.into();
+        }
+    }
+}
+
+/// *am liebsten* belongs to *gern*, the one adverb whose superlative has another stem.
+fn rather(words: &mut [Word], clause: &Clause, lexicon: &Lexicon<'_>) -> Result<(), String> {
+    for pair in clause.words.windows(2) {
+        let (am, most) = (pair[0], pair[1]);
+        if text_of(&words[most]) != "liebsten" || text_of(&words[am]) != "am" {
+            continue;
+        }
+        let known = lexicon.lines("gern")?;
+        let Some(gern) = known.iter().find(|line| line.class() == "adverb") else {
+            continue;
+        };
+        let text = words[most].token.text.clone();
+        let line = Line::new(&gern.id, &text, "sup-".into(), gern.weight);
+        words[most].readings = vec![Reading {
+            line: line.into(),
+            how: How::Exact,
+        }];
+    }
+    Ok(())
+}
+
+/// *Wir haben keine Milch mehr*: the two words say one thing together, and each of them says so.
+fn no_more(words: &mut [Word], clause: &Clause) {
+    for (place, &at) in clause.words.iter().enumerate() {
+        if text_of(&words[at]) != "mehr" {
+            continue;
+        }
+        // *nicht mehr als drei*, *nicht mehr Geld*
+        let compares = next_in(words, clause, place)
+            .is_some_and(|next| words[next].capital() || text_of(&words[next]) == "als");
+        let negation = |&&at: &&usize| {
+            let mut readings = words[at].readings.iter();
+            matches!(text_of(&words[at]), "nicht" | "nichts" | "nie" | "niemand")
+                || readings.any(|r| r.line.lemma() == "kein")
+        };
+        let negation = clause.words[..place].iter().rev().find(negation);
+        let Some(&no) = negation.filter(|_| !compares) else {
+            continue;
+        };
+        let no_text = text_of(&words[no]);
+        let no_text = if no_text.starts_with("kein") {
+            "kein"
+        } else {
+            no_text
+        };
+        let said = format!("{no_text} … mehr");
+        words[no].said = Some(said.clone());
+        words[at].said = Some(said);
+    }
 }
 
 /// A clause has one finite verb: that word is a verb, and no other word is only a finite one.
@@ -465,12 +612,25 @@ fn noun_at_start(words: &mut [Word], clause: &Clause, verb: Option<usize>) {
                 || before.has(Class::Preposition)
                 || contraction(before).is_some()
         };
-        if !word.token.free
-            || led
-            || Some(at) == verb
-            || clause.words.len() == 1
-            || !word.has(Class::Noun)
+        if !word.token.free || led || !word.has(Class::Noun) {
+            continue;
+        }
+        // *Bitte steig aus!*, *Bitte!*: said to somebody. The noun would have its article, or say what something is.
+        let next = next_in(words, clause, place);
+        let is = next.is_some_and(|next| {
+            let mut readings = words[next].readings.iter();
+            Some(next) == verb && readings.any(|r| COPULAS.contains(&r.line.lemma()))
+        });
+        let article = |r: &Reading| r.forms().iter().any(|f| f.number == analyses::SING);
+        if word.readings.iter().any(|r| r.class() == "particle")
+            && word.readings.iter().filter(|r| noun(r)).all(article)
+            && (Some(at) != verb || clause.words.len() == 1)
+            && !is
         {
+            keep(&mut words[at].readings, |r| !noun(r));
+            continue;
+        }
+        if Some(at) == verb || clause.words.len() == 1 {
             continue;
         }
         let subject = |at: usize| {
@@ -522,6 +682,35 @@ fn class_here(words: &mut [Word], clause: &Clause, place: usize, copula: bool) {
                 .iter()
                 .any(|r| r.forms().iter().any(|f| f.participle))
     });
+    let led = noun_after(words, at).is_some();
+    let named = next.is_some_and(|next| words[next].capital());
+    let readings = &words[at].readings;
+    let base = readings.iter().find(|r| {
+        let mut others = readings.iter();
+        others.any(|own| own_adverb(own, r))
+    });
+    if let Some(base) = base.cloned() {
+        // *ein später Zug*, *zu später Stunde*, but *Ich trinke lieber Tee*.
+        let before = place.checked_sub(1).map(|b| &words[clause.words[b]]);
+        let describes = led
+            && before.is_some_and(|word| {
+                [Class::Article, Class::Preposition, Class::Adjective]
+                    .iter()
+                    .any(|&class| word.has(class))
+            });
+        // *Früher war alles besser*: before the verb it says when.
+        let opens =
+            place == 0 && next.is_some_and(|next| words[next].readings.iter().any(Reading::finite));
+        let readings = &mut words[at].readings;
+        if !describes && (!copula || opens) && !(place == 0 && named) {
+            keep(readings, |r| own_adverb(r, &base));
+        } else {
+            let least = base.line.weight / RARE;
+            keep(readings, |r| {
+                !own_adverb(r, &base) || !describes && r.line.weight >= least
+            });
+        }
+    }
     let alone = clause.words.len() == 1;
     let rank = |r: &Reading| {
         let class = r.class();
@@ -552,13 +741,20 @@ fn class_here(words: &mut [Word], clause: &Clause, place: usize, copula: bool) {
             best.push((lemma.into(), first.class().into()));
         }
     }
-    // *lange warten*, *lieber gehen*: with an ending an adjective stands before its noun.
-    let led = noun_after(words, at).is_some();
+    // *lange warten*, *Tee ist mir lieber*: with an ending an adjective stands before its noun. *lauter sprechen* has
+    // none, and no adverb of its own.
     let readings = &mut words[at].readings;
-    let adverb = readings.iter().any(|r| r.class() == "adverb");
-    if adverb && !led {
+    let adverbs: Vec<Reading> = readings
+        .iter()
+        .filter(|r| r.class() == "adverb")
+        .cloned()
+        .collect();
+    // *Lieber Paul*: a name takes the place of the noun.
+    if !adverbs.is_empty() && !led && !(place == 0 && named) {
         keep(readings, |r| {
-            !r.is(Class::Adjective) || r.line.codes().any(|code: &str| code == "pos-")
+            let compares = !adverbs.iter().any(|own| own_adverb(own, r));
+            let stands = |code: &str| code == "pos-" || code == "cmp-" && compares;
+            !r.is(Class::Adjective) || r.line.codes().any(stands)
         });
     }
     // *einige* and *alle* are listed as number, article and pronoun.
@@ -692,6 +888,11 @@ fn noun_phrase(
     let noun = clause.words[place];
     let mut before = place;
     while before > 0 && place - before < 3 && describes(&words[clause.words[before - 1]]) {
+        // *ein* is also listed as an adverb and a number: it describes only after another article, *das eine Brot*.
+        let article = |at: usize| words[clause.words[at]].has(Class::Article);
+        if article(before - 1) && !(before > 1 && article(before - 2)) {
+            break;
+        }
         before -= 1;
     }
     let candidate = before.checked_sub(1).map(|at| clause.words[at]);
@@ -740,6 +941,7 @@ fn noun_phrase(
     let head = words[noun].head().to_vec();
     let mut case = 0;
     let mut number = 0;
+    let mut cells = 0;
     let mut fits = vec![false; head.len()];
     let mut leads = vec![false; lead_forms.len()];
     for (n, reading) in head.iter().enumerate() {
@@ -754,13 +956,19 @@ fn noun_phrase(
                 fits[n] = true;
                 case |= noun_form.case & allowed;
                 number |= noun_form.number;
+                cells |= analyses::cells(noun_form.case & allowed, noun_form.number);
             }
             for (l, forms) in lead_forms.iter().enumerate() {
                 for lead in forms.iter().filter(|lead| agree(lead, noun_form)) {
                     fits[n] = true;
                     leads[l] = true;
-                    case |= lead.case & noun_form.case & allowed;
-                    number |= lead.number & noun_form.number;
+                    let both = (
+                        lead.case & noun_form.case & allowed,
+                        lead.number & noun_form.number,
+                    );
+                    case |= both.0;
+                    number |= both.1;
+                    cells |= analyses::cells(both.0, both.1);
                 }
             }
         }
@@ -822,8 +1030,7 @@ fn noun_phrase(
         words[article].leads = true;
     }
     words[noun].phrase = Some(InPhrase {
-        case,
-        number,
+        cells,
         governed: allowed != analyses::ANY_CASE,
         article: article.is_some() || shrunk.is_some(),
     });

@@ -60,9 +60,20 @@ of its own. When a form needs a word and a rule, such as *den Tisch*, both are n
   sentences. `measure/meaning.py` counts this again for another pack.
 - **The form** is what the sentence allows (`src/forms.rs`): article, preposition, subject and the rules found leave out the rest.
   One form is *In this sentence*, several are *Possible in this sentence*. If none fits, nothing is said.
+  After a number a noun is plural (*zwei Brötchen*), if it has one there. An infinitive at the end is a request to everybody (*Bitte nicht
+  rauchen!*), and a sign without a verb names a thing and a participle (*Betreten verboten!*, *Eintritt verboten!*).
+- **The time of day** (`src/clock.rs`) is said in figures at each of its words: *halb acht* is 7:30. The rule knows *halb*, *Viertel* and
+  *drei viertel*, with *vor*, *nach* and the Swiss *ab*, and *fünf* or *zehn* before or after *halb*. *kein … mehr* is said at both its words.
+- **A comparative with an adverb of its own** (*später, früher, lieber, besser*) is that adverb. Before a noun, a name or after *sein* the
+  adjective can stand first or alone (*ein später Zug, lieber Paul*). *lauter* is the one exception, by hand. *am liebsten* is *gern*.
+- **The plural** is the usual one. One that English Wiktionary marks as colloquial, regional, dated or rare (*Mädchens*) is still found in a
+  text, but not taught, unless it is the only one. The names of words are made with all plurals, so a mark never changes a name.
 - **A contraction** says what it is made of (*in + das*). Without a meaning of its own it shows those of its preposition.
-- **An expression with *sich*** and nothing else but a verb and a preposition, such as *sich auf etwas freuen*, shows the
-  meanings that its verb has with *sich*, if the pack has none for the expression. Any other says that the meaning is missing.
+- **An expression without a meaning** is no failure, because its words have theirs. If it is only a verb with *sich* or a preposition
+  (*sich auf etwas freuen*, *nach etwas schmecken*), it shows the meanings of the verb, first those the pack marks as going with *sich*. Any
+  other says what it is made of (*an + der + Ecke*).
+- **An expression whose words can also mean what they say** (*ein Auge zudrücken*: a verb and a noun with an article, a preposition or a
+  describing word) stands after the words, is *Possible in this sentence*, and `read` does not call it content. Grammar cannot tell the two apart.
 - **A separable verb** without a meaning says what it is made of (*mit + gehen*).
 - What is borrowed has the word it comes from as its heading, and no link: it is known under the name of that word.
 

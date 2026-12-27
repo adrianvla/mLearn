@@ -172,6 +172,22 @@ pub fn seen_hint(id: &str, codes: &str) -> String {
     ["seen/", id, "/", codes].concat()
 }
 
+/// What a word says together with others of its sentence: *7:30*, *kein … mehr*.
+pub fn said_hint(id: &str, said: &str) -> String {
+    ["said/", id, "/", said].concat()
+}
+
+const DOUBT: &str = "possible/";
+
+/// The words of this expression can also mean just what they say.
+pub fn doubt_hint(name: &str) -> String {
+    [DOUBT, name].concat()
+}
+
+pub fn is_doubt(hint: &str) -> bool {
+    hint.starts_with(DOUBT)
+}
+
 /// Where the dictionary keeps an expression: under its rarest word.
 pub fn expression_hint(name: &str, key: &str) -> String {
     format!("expression/{key}/{name}")
@@ -621,8 +637,9 @@ fn group_of(meaning: &PackMeaning, texts: &Texts) -> String {
 }
 
 /// Says that no dictionary is chosen, that a meaning is missing or that a pack could not be used, never
-/// one for the other.
-fn say_about_packs(told: Told<'_>, out: &mut Built, packs: &Packs) {
+/// one for the other. `parts`: what an expression is made of. Its words have their meanings, so it says that
+/// instead of missing one.
+fn say_about_packs(told: Told<'_>, parts: Option<String>, out: &mut Built, packs: &Packs) {
     let texts = &packs.texts;
     let source = || texts.say("source.read");
     if !out.senses.is_empty() {
@@ -639,6 +656,11 @@ fn say_about_packs(told: Told<'_>, out: &mut Built, packs: &Packs) {
         told.said
     } else if none {
         vec![texts.say("value.no-pack")]
+    } else if let Some(parts) = parts {
+        let source = texts.say("source.parts");
+        out.facts
+            .push(fact("fact.made-of", vec![parts], source, texts));
+        return;
     } else {
         vec![texts.say("value.missing")]
     };
@@ -749,15 +771,22 @@ fn word_facts(
     Ok(())
 }
 
-/// What the text said about a word, as `read` gave it back.
-fn seen_forms(ids: [&str; 2], hints: &[String], texts: &Texts) -> Vec<String> {
-    let codes = hints.iter().filter_map(|hint| {
-        let rest = hint.strip_prefix("seen/")?;
+/// What the text said about a word, as `read` gave it back in hints of this kind.
+fn noted<'a>(
+    kind: &'a str,
+    ids: [&'a str; 2],
+    hints: &'a [String],
+) -> impl Iterator<Item = &'a str> {
+    hints.iter().filter_map(move |hint| {
+        let rest = hint.strip_prefix(kind)?;
         ids.iter()
             .find_map(|id| rest.strip_prefix(id)?.strip_prefix('/'))
-    });
+    })
+}
+
+fn seen_forms(ids: [&str; 2], hints: &[String], texts: &Texts) -> Vec<String> {
     let mut forms: Vec<String> = Vec::new();
-    for form in codes
+    for form in noted("seen/", ids, hints)
         .flat_map(|codes| codes.split(' '))
         .filter_map(|code| describe_code(code, texts))
     {
@@ -927,6 +956,14 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
         built.facts.push(friends);
     }
     let asked = word_id(item.as_str()).unwrap_or_default();
+    let said = noted("said/", [&id, &asked], met.hints);
+    let said: Vec<String> = said.map(String::from).collect();
+    if !said.is_empty() {
+        let source = texts.say("source.read");
+        built
+            .facts
+            .push(fact("fact.in-sentence", said, source, texts));
+    }
     let forms = seen_forms([&id, &asked], met.hints, texts);
     if !forms.is_empty() {
         let label = if forms.len() > 1 {
@@ -939,7 +976,7 @@ fn word_item(item: &Dot, met: Met<'_>, brief: bool, lexicon: &Lexicon<'_>) -> Re
             .push(fact(label, forms, texts.say("source.read"), texts));
     }
     let attribution = attribution(&told, texts);
-    say_about_packs(told, &mut built, lexicon.packs);
+    say_about_packs(told, None, &mut built, lexicon.packs);
     finish(&mut built);
     let main = main_links(&built.links, met.seen, texts)?;
     let mut title = shown(TEXT, &lemma);
@@ -1002,15 +1039,23 @@ fn rule_item(item: &Dot, name: &str, met: Met<'_>, texts: &Texts) -> Result<Item
     })
 }
 
-/// The verb whose meanings with *sich* say what an expression means: *sich auf etwas freuen* has no word
-/// of its own beside *freuen*. *sich in die Hosen machen* has some, and then the verb alone says nothing.
-fn verb_with_sich(pattern: &Pattern, lexicon: &Lexicon<'_>) -> Result<Option<String>, String> {
+/// A verb that an expression only adds small words to.
+struct Verb {
+    id: String,
+    sich: bool,
+}
+
+/// The verb whose meanings say what an expression means: *sich auf etwas freuen* and *nach etwas schmecken* have
+/// no word of their own beside it. *sich in die Hosen machen* has some, and then the verb alone says nothing.
+fn verb_of(pattern: &Pattern, lexicon: &Lexicon<'_>) -> Result<Option<Verb>, String> {
     let small = |piece: &Piece| {
         let verb = matches!(piece, Piece::Word { class, .. } if *class == Class::Verb);
         verb || piece.preposition() || matches!(piece, Piece::Reflexive | Piece::Open { .. })
     };
     let sich = |piece: &Piece| matches!(piece, Piece::Reflexive);
-    if !pattern.pieces.iter().any(sich) || !pattern.pieces.iter().all(small) {
+    let sich = pattern.pieces.iter().any(sich);
+    let open = |piece: &Piece| matches!(piece, Piece::Open { .. });
+    if !sich && !pattern.pieces.iter().any(open) || !pattern.pieces.iter().all(small) {
         return Ok(None);
     }
     let Some((_, _, lemma)) = pattern.verb() else {
@@ -1021,7 +1066,22 @@ fn verb_with_sich(pattern: &Pattern, lexicon: &Lexicon<'_>) -> Result<Option<Str
     let ids = verbs.filter(|line| line.folded_lemma() == lemma);
     let ids: BTreeSet<&str> = ids.map(|line| line.id.as_str()).collect();
     let only = ids.first().filter(|_| ids.len() == 1);
-    Ok(only.map(|id| (*id).to_owned()))
+    Ok(only.map(|id| Verb {
+        id: (*id).to_owned(),
+        sich,
+    }))
+}
+
+/// The words of an expression without its gaps: *an + der + Ecke*.
+fn made_of(pattern: &Pattern) -> Option<String> {
+    let words: Vec<&str> = pattern.name.split(' ').collect();
+    let said = |piece: &Piece| !matches!(piece, Piece::Open { .. } | Piece::Words);
+    let pieces = words.iter().zip(&pattern.pieces);
+    let own: Vec<&str> = pieces
+        .filter(|(_, piece)| said(piece))
+        .map(|(word, _)| *word)
+        .collect();
+    (words.len() == pattern.pieces.len() && own.len() > 1).then(|| own.join(" + "))
 }
 
 /// The word that the expression with this name is kept under: the basic form of one of its words, which the name
@@ -1076,8 +1136,10 @@ struct Plain<'a> {
     title: &'a str,
     owners: Owners,
     facts: Vec<Fact>,
-    /// The verb whose meanings with *sich* are shown if no pack has one of its own.
-    verb: Option<String>,
+    /// The verb whose meanings are shown if no pack has one of its own.
+    verb: Option<Verb>,
+    /// What it is made of, said if it has no meaning at all.
+    parts: Option<String>,
 }
 
 impl Plain<'_> {
@@ -1102,18 +1164,20 @@ impl Plain<'_> {
             brief: false,
         };
         meanings.build(&told, lexicon, &mut built)?;
-        let told = match &self.verb {
-            Some(verb) if built.senses.is_empty() => {
-                let with_sich = |meaning: &PackMeaning| {
-                    let has = |label: &str| meaning.labels.iter().any(|own| own == label);
-                    has("reflexive") && !has("transitive")
-                };
-                borrow(verb, with_sich, false, lexicon, &mut built)?
+        let mut told = told;
+        if let Some(Verb { id, sich }) = self.verb.filter(|_| built.senses.is_empty()) {
+            let fits = |meaning: &PackMeaning| {
+                let has = |label: &str| meaning.labels.iter().any(|own| own == label);
+                has("reflexive") == sich && !(sich && has("transitive"))
+            };
+            told = borrow(&id, fits, false, lexicon, &mut built)?;
+            // Not every pack says which meanings go with *sich*.
+            if built.senses.is_empty() {
+                told = borrow(&id, |_| true, false, lexicon, &mut built)?;
             }
-            _ => told,
-        };
+        }
         let attribution = attribution(&told, texts);
-        say_about_packs(told, &mut built, lexicon.packs);
+        say_about_packs(told, self.parts, &mut built, lexicon.packs);
         finish(&mut built);
         let main = main_links(&built.links, met.seen, texts)?;
         Ok(Item {
@@ -1153,17 +1217,27 @@ fn expression_item(
     let key = key.ok_or("This dictionary has no such expression")?;
     let patterns = lexicon.patterns(&key)?;
     let pattern = patterns.iter().find(|one| one.name == name);
-    let verb = pattern
-        .map(|one| verb_with_sich(one, lexicon))
-        .transpose()?;
+    let verb = pattern.map(|one| verb_of(one, lexicon)).transpose()?;
+    let possible = met.hints.contains(&doubt_hint(asked));
+    let possible = possible.then(|| {
+        let texts = &lexicon.packs.texts;
+        let source = texts.say("source.read");
+        fact(
+            "fact.possible-in-sentence",
+            vec![name.clone()],
+            source,
+            texts,
+        )
+    });
     let older = (name != asked).then(|| (Owner::expression(asked), divided));
     let plain = Plain {
         kind: "expression",
         label: "class.expression",
         title: &name,
         owners: Owners::new(Owner::expression(&name), older.into_iter().collect()),
-        facts: Vec::new(),
+        facts: possible.into_iter().collect(),
         verb: verb.flatten(),
+        parts: pattern.and_then(made_of),
     };
     let told = told(&[expression_dot(&name)?.as_str()], lexicon)?;
     plain.item(item, told, met, lexicon)
@@ -1236,6 +1310,7 @@ fn added_item(item: &Dot, met: Met<'_>, lexicon: &Lexicon<'_>) -> Result<Item, S
         owners: Owners::new(Owner::added(id, &unescape(word)), older.collect()),
         facts: facts.collect(),
         verb: None,
+        parts: None,
     };
     plain.item(item, told, met, lexicon)
 }

@@ -6,7 +6,8 @@ KIND is names, expressions, starts, compounds, class or friends. What counts as 
 
 names        a name is named first at exactly its place, with the right sort. Beside a word that looks like a
              name, the word stands first. "both" counts those where the other one is named too.
-expressions  meant: the expression is found at one of its words. Not meant: it is not found there.
+expressions  meant: the expression is found at one of its words. Not meant: it is not found there. One that is only
+             called possible is counted apart: found where it is meant, and not right where it is not.
 starts       the right word stands first. "both" as above.
 compounds    the parts are `parts` or a list of `parts_also`. A word of the dictionary has them in its entry.
 class        basic form, class and gender stand first. The first meaning of the French pack is compared with
@@ -30,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import host  # noqa: E402
 import meaning  # noqa: E402
 
-RIGHT, BOTH = "right", "right, both named"
+RIGHT, BOTH, POSSIBLE = "right", "right, both named", "right, called possible"
 SAME_CLASS = [{"adjective", "adverb"}, {"adverb", "particle"}, {"numeral", "number"}, {"determiner", "pronoun"}]
 # Words of an expression that dictionaries write in different ways or leave out.
 LOOSE = re.compile(r"^(jemand\w*|jmdn?\.|jmdm\.|etwas|etw\.|sich|der|die|das|den|dem|ein|eine|einen|einem|einer|es|haben|sein)$")
@@ -97,12 +98,16 @@ def expressions(rows: list[dict], found: list) -> list[tuple]:
         inside = lambda place: any(place[0] < end and start < place[1] for start, end in here)
         there = [plain(name) for entry in entries or [] if any(map(inside, entry.places))
                  for name in entry.names if ":expression/" in name]
+        doubtful = {tuple(plain(name)) for entry in entries or [] if entry.possible for name in entry.names}
         same = [parts for parts in there if core(parts[1]) == core(row["expression"])]
         near = [parts for parts in there if parts not in same and len(core(parts[1]) & core(row["expression"])) > 0]
         if row["meant"]:
-            result = RIGHT if same else "only a part or a longer one" if near else "nothing found"
+            found_it = RIGHT if any(tuple(parts) not in doubtful for parts in same) else POSSIBLE
+            result = found_it if same else "only a part or a longer one" if near else "nothing found"
         else:
-            result = "found, but not meant" if same or any(core(row["expression"]) >= core(p[1]) and len(core(p[1])) > 1 for p in near) else RIGHT
+            wrong = same + [p for p in near if core(row["expression"]) >= core(p[1]) and len(core(p[1])) > 1]
+            sure = any(tuple(parts) not in doubtful for parts in wrong)
+            result = "found, but not meant" if sure else "not meant, called possible" if wrong else RIGHT
         out.append(("meant" if row["meant"] else "not meant", result, row, row["expression"], there))
     return out
 
@@ -200,10 +205,10 @@ def main(kind: str, file: Path, each: bool) -> None:
     print(f"{kind}: {len(rows)} sentences", *errors, sep="\n")
     for group in dict.fromkeys(line[0] for line in scored):
         results = Counter(line[1] for line in scored if line[0] == group)
-        right = results[RIGHT] + results[BOTH]
+        right = results[RIGHT] + results[BOTH] + results[POSSIBLE]
         print(f"{group:28}{right:>4} of {results.total():<4}", "; ".join(f"{name} {n}" for name, n in results.most_common()))
     for group, result, row, text, said in scored:
-        if each or result != RIGHT:
+        if each or result not in (RIGHT, POSSIBLE):
             answer = [part if isinstance(part, str) else "/".join(part) for part in said]
             print(f"  {row['id']} [{result}] {row['text']} | {text}: {'; '.join(answer) or '–'}")
 

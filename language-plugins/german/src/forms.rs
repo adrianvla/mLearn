@@ -3,7 +3,7 @@
 //! leave out the forms that cannot stand there. What nothing decides stays open, and the learner reads
 //! that it is open.
 use crate::{
-    analyses::{ANY_CASE, Class, Form, GEN, NOM, PLUR, Reading, SING},
+    analyses::{ANY_CASE, Class, Form, GEN, NOM, PLUR, Reading, SING, cells},
     choose::{COPULAS, preposition},
     clauses::{COORDINATORS, Clause, finite_verb, text_of},
     read::{Extra, Word},
@@ -17,10 +17,11 @@ const PARTICIPLE: u8 = 8;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Allowed {
-    pub case: u8,
-    pub number: u8,
+    /// Of any other word: case and number, as [`cells`] has them.
+    cells: u8,
     /// Of a verb: who does it.
     person: u8,
+    number: u8,
     /// Of a verb: whether it says something, commands, or stands beside another verb.
     verb: u8,
 }
@@ -28,9 +29,9 @@ pub struct Allowed {
 impl Default for Allowed {
     fn default() -> Self {
         Self {
-            case: ANY_CASE,
-            number: SING | PLUR,
+            cells: cells(ANY_CASE, SING | PLUR),
             person: 7,
+            number: SING | PLUR,
             verb: TELLS | COMMANDS | INFINITIVE | PARTICIPLE,
         }
     }
@@ -39,7 +40,7 @@ impl Default for Allowed {
 impl Allowed {
     fn fits(self, class: Class, form: &Form) -> bool {
         if class != Class::Verb {
-            return form.case & self.case != 0 && form.number & self.number != 0;
+            return form.cells() & self.cells != 0;
         }
         let kind = match form {
             Form {
@@ -119,6 +120,17 @@ fn compared(words: &[Word], clause: &Clause, place: usize) -> bool {
     })
 }
 
+/// Whether the phrase of the noun at `place` stands right after another noun or a name: *die Tür der Kellner*.
+fn after_noun(words: &[Word], clause: &Clause, place: usize) -> bool {
+    let mut before = clause.words[..place].iter().rev().map(|&at| &words[at]);
+    let lead = before.find(|word| !word.leads && !word.has(Class::Adjective));
+    lead.is_some_and(|word| {
+        let head = word.head();
+        word.goes_on
+            && (head.is_empty() || !word.names.is_empty() || head.iter().any(|r| r.is(Class::Noun)))
+    })
+}
+
 /// *Er kocht am liebsten Fisch*: the *am* belongs to the superlative, as far as one can see.
 fn after_superlative(words: &[Word], clause: &Clause, place: usize) -> bool {
     let Some([am, most]) = place.checked_sub(2).map(|from| &clause.words[from..place]) else {
@@ -129,6 +141,15 @@ fn after_superlative(words: &[Word], clause: &Clause, place: usize) -> bool {
         && readings.any(|r| r.line.codes().any(|code| code.starts_with("sup")))
 }
 
+/// *zwei frische Brötchen*: a number stands before the noun, alone or with what describes it.
+fn counted(words: &[Word], clause: &Clause, place: usize) -> bool {
+    let before = clause.words[..place].iter().rev().map(|&at| &words[at]);
+    let mut before = before.take_while(|word| word.goes_on);
+    let number = |word: &Word| word.readings.first().is_some_and(Reading::counts);
+    let lead = before.find(|word| number(word) || !word.has(Class::Adjective));
+    lead.is_some_and(|word| number(word) && !matches!(text_of(word), "eins" | "null"))
+}
+
 fn part(words: &[Word], clause: &Clause, place: usize) -> Option<Part> {
     let at = clause.words[place];
     let word = &words[at];
@@ -137,16 +158,12 @@ fn part(words: &[Word], clause: &Clause, place: usize) -> Option<Part> {
         readings.flat_map(|r| r.forms().iter().copied())
     };
     if let Some(phrase) = word.phrase {
-        let fits = |mut form: Form| {
-            form.case &= phrase.case;
-            form.number &= phrase.number;
-            (form.case != 0 && form.number != 0).then_some(form)
-        };
         let apart = after_superlative(words, clause, place);
         let mut forms: Vec<Form> = if apart {
             of(Class::Noun).collect()
         } else {
-            of(Class::Noun).filter_map(fits).collect()
+            let fits = |form: Form| form.within(phrase.cells);
+            of(Class::Noun).flat_map(fits).collect()
         };
         let governed = phrase.governed && !apart;
         let bare = !governed && (apart || !phrase.article);
@@ -154,6 +171,19 @@ fn part(words: &[Word], clause: &Clause, place: usize) -> Option<Part> {
         // *der Preis frischer Milch*: without a word that shows it, a genitive cannot stand alone.
         if bare && !described && forms.iter().any(|form| form.case != GEN) {
             forms.retain(|form| form.case != GEN);
+        }
+        // *Der Kellner bringt*: a genitive plural follows the noun it belongs to.
+        if !governed
+            && phrase.article
+            && forms.iter().any(|form| form.case & NOM != 0)
+            && !after_noun(words, clause, place)
+        {
+            forms.retain(|form| form.case != GEN);
+        }
+        // *zwei Brötchen*, but *acht Uhr*: a measure may have no plural here.
+        if counted(words, clause, place) && forms.iter().any(|form| form.number & PLUR != 0) {
+            forms.retain(|form| form.number & PLUR != 0);
+            forms.iter_mut().for_each(|form| form.number = PLUR);
         }
         return Some(Part {
             at,
@@ -247,10 +277,8 @@ pub fn narrow(words: &mut [Word], clauses: &[Clause], extras: &[Extra]) {
             .filter_map(|place| part(words, clause, place))
             .collect();
         for part in &parts {
-            let cases = part.forms.iter().fold(0, |all, form| all | form.case);
-            let numbers = part.forms.iter().fold(0, |all, form| all | form.number);
-            words[part.at].allowed.case = cases;
-            words[part.at].allowed.number = numbers;
+            let own = part.forms.iter().fold(0, |all, form| all | form.cells());
+            words[part.at].allowed.cells = own;
         }
         if let Some(verb) = verb {
             subject(words, clause, verb, &parts, extras);
@@ -273,6 +301,28 @@ fn commands(words: &[Word], clause: &Clause, verb: usize, parts: &[Part], tells:
         && !parts.iter().any(subject)
 }
 
+/// *Bitte nicht rauchen!*: an infinitive at the end tells everybody what to do. `opens`: no clause before it can
+/// have the subject.
+fn tells_everybody(words: &[Word], clause: &Clause, verb: usize, opens: bool) -> bool {
+    let somebody = |word: &Word| {
+        let mut readings = word.readings.iter();
+        !word.names.is_empty()
+            || word.has(Class::Pronoun)
+            || word.has(Class::Article) && !word.leads
+            || word.capital() && word.head().is_empty()
+            || readings.any(|r| r.class().starts_with("num"))
+    };
+    let mut forms = words[verb].readings.iter().flat_map(|r| r.forms());
+    opens
+        && !clause.sub
+        && clause.words.len() > 1
+        && clause.words.last() == Some(&verb)
+        // *Der Lehrer und der Schüler kommen*: two make a plural.
+        && !clause.words.iter().any(|&at| COORDINATORS.contains(&text_of(&words[at])))
+        && forms.any(|form| form.infinitive)
+        && !clause.words.iter().any(|&at| somebody(&words[at]))
+}
+
 /// The verb and its subject agree, and nothing else in the clause is a subject.
 fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], extras: &[Extra]) {
     let tells = telling(&words[verb]);
@@ -289,9 +339,15 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
     let subjects = if sure.is_empty() { &all } else { &sure };
     let opens = clause.words[0].checked_sub(1);
     let opens = opens.is_none_or(|before| words[before].sentence != words[verb].sentence);
+    let everybody =
+        !told && !dropped && all.is_empty() && tells_everybody(words, clause, verb, opens);
+    let mut pairs = clause.words.windows(2);
+    let after_zu = pairs.any(|pair| pair[1] == verb && text_of(&words[pair[0]]) == "zu");
     let allowed = &mut words[verb].allowed;
     allowed.verb = if told {
         COMMANDS
+    } else if everybody || after_zu {
+        INFINITIVE
     } else if dropped || !subjects.is_empty() || clause.sub {
         TELLS
     } else {
@@ -321,9 +377,13 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
         let is_subject = sure.iter().any(|one| one.at == part.at);
         let fits = part.can_be_subject(&tells);
         let other = found && !is_subject || !fits && !joined && !tells.is_empty();
+        let agreeing = part.subject_of(&tells);
+        let numbers = agreeing.fold(0, |all, (own, v)| all | own.number & v.number);
         let allowed = &mut words[part.at].allowed;
         if other && !copula {
-            allowed.case &= !NOM;
+            allowed.cells &= !cells(NOM, SING | PLUR);
+        } else if fits && !joined && !copula {
+            allowed.cells &= !cells(NOM, !numbers);
         }
     }
     // *Dass er lügt, ärgert sie*, *Jeder weiß das*: the subject can also be a clause, a word that is
@@ -340,7 +400,6 @@ fn subject(words: &mut [Word], clause: &Clause, verb: usize, parts: &[Part], ext
     {
         let numbers = only.subject_of(&tells);
         let numbers = numbers.fold(0, |all, (own, v)| all | own.number & v.number);
-        let allowed = &mut words[only.at].allowed;
-        (allowed.case, allowed.number) = (NOM, numbers);
+        words[only.at].allowed.cells = cells(NOM, numbers);
     }
 }

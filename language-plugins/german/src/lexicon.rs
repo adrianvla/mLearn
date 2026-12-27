@@ -40,7 +40,8 @@ pub mod work {
     // For each block of bytes.
     pub const FIND: usize = 33;
     pub const LINES: usize = 45;
-    pub const EXPRESSIONS: usize = 5;
+    /// With leaving out the expressions that cannot be there.
+    pub const EXPRESSIONS: usize = 24;
     pub const JOINS: usize = 17;
     /// For 64 comparisons of an expression with a word.
     pub const MATCH: usize = 58;
@@ -97,7 +98,7 @@ pub struct Line {
     pub codes: String,
     pub weight: u32,
     pub kind: Class,
-    pub forms: Vec<Form>,
+    forms: OnceCell<Vec<Form>>,
     /// Where the basic form and the class end in `id`.
     ends: (usize, usize),
     folded: OnceCell<String>,
@@ -122,13 +123,12 @@ impl Line {
             codes,
             weight,
             kind: Class::Other,
-            forms: Vec::new(),
+            forms: OnceCell::new(),
             ends: (lemma, class),
             folded: OnceCell::new(),
             names: OnceCell::new(),
         };
         line.kind = analyses::class_of(line.class());
-        line.forms = analyses::forms(&line);
         line
     }
 
@@ -143,6 +143,11 @@ impl Line {
 
     pub fn lemma(&self) -> &str {
         &self.id[..self.ends.0]
+    }
+
+    /// Worked out only for a line that fits the text.
+    pub fn forms(&self) -> &[Form] {
+        self.forms.get_or_init(|| analyses::forms(self))
     }
 
     pub fn folded_lemma(&self) -> &str {
@@ -379,6 +384,16 @@ impl Pattern {
         })
     }
 
+    /// Whether its words can also mean just what they say: *ein Auge zudrücken*, *auf dem Schlauch stehen*. The grammar
+    /// is the same then. A bare noun hardly ever does: *Pech haben*.
+    pub fn can_be_literal(&self) -> bool {
+        self.verb().is_some_and(|(at, ..)| {
+            let phrases = self.phrases(at);
+            let mut things = phrases.iter().filter(|p| p.iter().any(Piece::noun));
+            things.any(|phrase| phrase.len() > 1 || phrase[0].preposition())
+        })
+    }
+
     /// The pieces without the verb at `verb`, cut into phrases that stay whole in a sentence.
     pub fn phrases(&self, verb: usize) -> Vec<&[Piece]> {
         let mut out = Vec::new();
@@ -456,6 +471,19 @@ impl<S: AsRef<str>> PatternPiece<S> {
         }
     }
 
+    /// Whether a text with these words can have it. A gap or an article can be filled by many words.
+    fn may_be_in(&self, there: &Vocabulary) -> bool {
+        let has = |word: &Option<S>| word.as_ref().is_some_and(|word| there.has(word.as_ref()));
+        let open = |text: &str| is_article(text) || GAPS.contains(&text);
+        self.gap.is_some()
+            || has(&self.lemma)
+            || has(&self.text)
+            || self
+                .text
+                .as_ref()
+                .is_none_or(|text| open(&fold(text.as_ref())))
+    }
+
     fn has_class(&self, classes: &[&str]) -> bool {
         let id = self.id.as_ref().map_or("", AsRef::as_ref);
         id.split('/')
@@ -493,15 +521,12 @@ fn any_rows(text: &str) -> Result<Rc<[Pattern]>, String> {
 #[inline(never)]
 fn quoted(text: &str, from: usize) -> Option<(&str, usize)> {
     let bytes = text.as_bytes();
-    let mut start = from;
-    while *bytes.get(start)? != b'"' {
-        start += 1;
-    }
-    start += 1;
-    let mut end = start;
-    while *bytes.get(end)? != b'"' {
-        end += 1;
-    }
+    let sign = |from: usize| {
+        let mut rest = bytes.get(from..)?.iter();
+        Some(from + rest.position(|&byte| byte == b'"')?)
+    };
+    let start = sign(from)? + 1;
+    let end = sign(start)?;
     Some((text.get(start..end)?, end + 1))
 }
 
@@ -558,11 +583,51 @@ fn plain_rows(text: &str) -> Option<Vec<PatternRow<&str>>> {
     rows.iter().all(|row| !row.name.is_empty()).then_some(rows)
 }
 
+/// Every expression of a list, or only those that a text with the words `there` can have.
 #[inline(never)]
-fn patterns(text: &str) -> Result<Rc<[Pattern]>, String> {
-    match plain_rows(text) {
-        Some(rows) => Ok(rows.into_iter().map(PatternRow::pattern).collect()),
-        None => any_rows(text),
+fn patterns(text: &str, there: Option<&Vocabulary>) -> Result<Rc<[Pattern]>, String> {
+    let Some(rows) = plain_rows(text) else {
+        return any_rows(text);
+    };
+    let can_be = |row: &PatternRow<&str>| {
+        there.is_none_or(|there| row.words.iter().all(|piece| piece.may_be_in(there)))
+    };
+    let rows = rows.into_iter().filter(can_be);
+    Ok(rows.map(PatternRow::pattern).collect())
+}
+
+/// The words of a text, as one bit for each. Another word can have the same bit, so it only says for sure what is
+/// not there.
+pub struct Vocabulary([u64; 128]);
+
+impl Default for Vocabulary {
+    fn default() -> Self {
+        Self([0; 128])
+    }
+}
+
+impl Vocabulary {
+    fn bit(text: &str) -> (usize, u64) {
+        let mix = |hash: u32, byte: u8| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193);
+        let start = 0x811c_9dc5;
+        let hash = if text.is_ascii() {
+            let small = text.bytes().map(|byte| byte.to_ascii_lowercase());
+            small.fold(start, mix)
+        } else {
+            fold_letters(text).bytes().fold(start, mix)
+        };
+        let hash = hash ^ hash >> 15;
+        ((hash >> 6) as usize % 128, 1 << (hash % 64))
+    }
+
+    pub fn add(&mut self, text: &str) {
+        let (at, bit) = Self::bit(text);
+        self.0[at] |= bit;
+    }
+
+    fn has(&self, text: &str) -> bool {
+        let (at, bit) = Self::bit(text);
+        self.0[at] & bit != 0
     }
 }
 
@@ -575,14 +640,22 @@ pub struct Metadata {
     pub entries: u32,
 }
 
-/// Unpacks a value in one go. With a vector that grows, every step costs as much as the first.
+/// How many times longer nearly every value is once it is unpacked, at most.
+const UNPACKED: usize = 8;
+
+/// Unpacks a value in one go. With a vector that grows, every step costs as much as the first, and clearing
+/// the most room a value can need costs more than unpacking a short one.
 #[inline(never)]
 pub fn unpack(packed: &[u8], limit: usize) -> Vec<u8> {
-    let mut out = vec![0; limit];
-    let whole = std::iter::once(packed);
-    let size = decompress_slice_iter_to_slice(&mut out, whole, true, false).unwrap_or(0);
-    out.truncate(size);
-    out
+    for room in [limit.min(packed.len() * UNPACKED), limit] {
+        let mut out = vec![0; room];
+        let whole = std::iter::once(packed);
+        if let Ok(size) = decompress_slice_iter_to_slice(&mut out, whole, true, false) {
+            out.truncate(size);
+            return out;
+        }
+    }
+    Vec::new()
 }
 
 /// Every field of an entry that can be decoded by itself.
@@ -637,6 +710,8 @@ pub struct Lexicon<'a> {
     lines: RefCell<BTreeMap<String, Rc<Known>>>,
     entries: RefCell<BTreeMap<String, Option<Rc<Entry>>>>,
     patterns: RefCell<BTreeMap<String, Rc<[Pattern]>>>,
+    /// The words of the text that expressions are looked for in.
+    there: OnceCell<Vocabulary>,
     used: Cell<usize>,
     worked: Cell<usize>,
 }
@@ -650,6 +725,7 @@ impl<'a> Lexicon<'a> {
             lines: RefCell::default(),
             entries: RefCell::default(),
             patterns: RefCell::default(),
+            there: OnceCell::new(),
             used: Cell::new(0),
             worked: Cell::new(0),
         }
@@ -724,7 +800,7 @@ impl<'a> Lexicon<'a> {
         }
         let text = std::str::from_utf8(&value).map_err(|_| DAMAGED)?;
         // An infinitive with *zu* is one word only when written together: *aufzustehen*, never *zu*.
-        let alone = |line: &Line| folded == "zu" && line.forms.iter().any(|form| form.zu);
+        let alone = |line: &Line| folded == "zu" && line.forms().iter().any(|form| form.zu);
         let (mut words, mut names, mut firsts) = (Vec::new(), Vec::new(), Vec::new());
         for line in text.split('\n').filter(|line| !line.is_empty()) {
             let line = Line::parse(line).ok_or(DAMAGED)?;
@@ -795,6 +871,11 @@ impl<'a> Lexicon<'a> {
         Ok(ids.collect())
     }
 
+    /// From now on [`Self::patterns`] leaves out what a text with only these words cannot have.
+    pub fn expect(&self, there: Vocabulary) {
+        self.there.get_or_init(|| there);
+    }
+
     /// The fixed expressions kept under this word, as patterns to find in a text, prepared once in a
     /// call.
     pub fn patterns(&self, word: &str) -> Result<Rc<[Pattern]>, String> {
@@ -805,7 +886,8 @@ impl<'a> Lexicon<'a> {
         if let Some(text) = &text {
             self.work(work::EXPRESSIONS * blocks(text.len()))?;
         }
-        let list = text.map_or_else(|| Ok(Rc::default()), |text| patterns(&text))?;
+        let there = self.there.get();
+        let list = text.map_or_else(|| Ok(Rc::default()), |text| patterns(&text, there))?;
         self.patterns.borrow_mut().insert(word.into(), list.clone());
         Ok(list)
     }

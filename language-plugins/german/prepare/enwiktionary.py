@@ -20,6 +20,8 @@ ALT_KINDS = (("switzerland", "swiss"), ("swiss", "swiss"), ("formerly standard",
              ("superseded", "old"), ("archaic", "old"), ("dated", "old"), ("pronunciation spelling", "spoken"),
              ("eye dialect", "spoken"), ("apocopic", "spoken"), ("nonstandard", "other"),
              ("alternative", "other"), ("rare", "other"), ("uncommon", "other"))
+# Die Pärke is the usual plural in Switzerland, where a class may learn with this.
+UNUSUAL = (ODD_FORM | {"uncommon"}) - {"alternative", "regional", "Switzerland", "Liechtenstein"}
 SKIPPED_ALT = ("abbreviation", "initialism", "acronym", "clipping", "ellipsis", "misspelling", "symbol",
                "contraction", "letter-case", "short for")
 SHORTENED = re.compile(r"(?i)\b(?:clipping|contraction|ellipsis|short) (?:of|for) ([\wäöüß]+)(?=[.,;]|$)")
@@ -58,6 +60,12 @@ def plurals_of(row: dict) -> list[str]:
             if form["form"] not in plurals and form["form"] not in ("-", "—"):
                 plurals.append(form["form"])
     return plurals
+
+
+def marked_plurals_of(row: dict) -> list[str]:
+    """The plurals that are not the usual one: die Mädchens is nonstandard, die Jungs colloquial."""
+    marked = [form["form"] for form in row.get("forms", []) if "plural" in form.get("tags", []) and UNUSUAL & set(form["tags"])]
+    return list(dict.fromkeys(marked))
 
 
 def verb_facts(row: dict) -> dict:
@@ -158,7 +166,7 @@ def parse(row: dict) -> list[tuple]:
     # Internet slang from English (haten) must not own a form of a living word (hat) either.
     entry["faded"] = every_sense(senses, FADED) or bool(senses) and all("Internet" in s.get("tags", []) for s in row["senses"])
     if cls == "noun":
-        entry["gender"], entry["plural"] = gender_of(row), plurals_of(row)
+        entry["gender"], entry["plural"], entry["markedPlural"] = gender_of(row), plurals_of(row), marked_plurals_of(row)
     if cls == "verb":
         entry.update(facts)
     entry["parts"], entry["compound"] = parts_of(row)

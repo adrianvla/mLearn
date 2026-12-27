@@ -2,7 +2,7 @@
 //! auf*. An expression is named only if its words belong together as they do in the dictionary. The
 //! single words are right anyway, and a line beside them that is false does harm.
 use crate::{
-    analyses::{ACC, Class, DAT, GEN, NOM, PLUR, SING},
+    analyses::{ACC, Class, DAT, GEN, NOM, PLUR, Reading, SING},
     choose::{governs, holds_article},
     clauses::{Clause, finite_verb, text_of},
     lexicon::{Lexicon, Pattern, Piece, fold, work},
@@ -76,7 +76,7 @@ pub fn preposition_in(text: &str) -> Option<&str> {
 }
 
 /// Every folded name a word can be found by in an expression.
-fn names(word: &Word) -> Vec<&str> {
+pub fn names(word: &Word) -> Vec<&str> {
     let text = text_of(word);
     let mut names: Vec<&str> = Vec::new();
     names.extend(preposition_in(text));
@@ -97,7 +97,7 @@ fn names(word: &Word) -> Vec<&str> {
 struct View<'a> {
     words: &'a [Word],
     clause: &'a Clause,
-    names: Vec<Vec<&'a str>>,
+    names: Vec<&'a [&'a str]>,
     finite: Option<usize>,
     /// The number of those who are told to do something: *Lass dich nicht so gehen*.
     told: u8,
@@ -106,7 +106,7 @@ struct View<'a> {
 }
 
 impl<'a> View<'a> {
-    fn new(words: &'a [Word], clause: &'a Clause) -> Self {
+    fn new(words: &'a [Word], names: &'a [Vec<&'a str>], clause: &'a Clause) -> Self {
         let finite = finite_verb(words, clause);
         let finite = finite.and_then(|verb| clause.words.iter().position(|&at| at == verb));
         let first = finite.filter(|&place| place == 0 && !clause.sub);
@@ -118,7 +118,7 @@ impl<'a> View<'a> {
         Self {
             words,
             clause,
-            names: clause.words.iter().map(|&at| names(&words[at])).collect(),
+            names: clause.words.iter().map(|&at| &names[at][..]).collect(),
             finite,
             told,
             cases: (0..clause.words.len())
@@ -305,6 +305,10 @@ impl<'a> View<'a> {
             if word.has(Class::Preposition) || holds_article(text_of(word)) {
                 return false;
             }
+            // *acht Eier haben* is meant as it is said.
+            if bare && word.readings.first().is_some_and(Reading::counts) {
+                return false;
+            }
             if led || !word.has(Class::Article) && !word.has(Class::Adjective) {
                 break;
             }
@@ -485,8 +489,10 @@ struct Match {
     extra: Extra,
 }
 
+/// `names`: what [`names`] says of each word.
 pub fn find(
     words: &[Word],
+    names: &[Vec<&str>],
     clauses: &[Clause],
     lexicon: &Lexicon<'_>,
 ) -> Result<Vec<Extra>, String> {
@@ -506,7 +512,7 @@ pub fn find(
                 if patterns.is_empty() {
                     continue;
                 }
-                let view = view.get_or_insert_with(|| View::new(words, clause));
+                let view = view.get_or_insert_with(|| View::new(words, names, clause));
                 for pattern in patterns.iter() {
                     if !pattern.several() || !view.has_words(pattern) {
                         continue;
@@ -517,9 +523,13 @@ pub fn find(
                     };
                     used.sort_unstable();
                     let places: Vec<usize> = used.iter().map(|&p| clause.words[p]).collect();
+                    let mut hints = vec![links::expression_hint(&pattern.name, lemma)];
+                    if pattern.can_be_literal() {
+                        hints.push(links::doubt_hint(&pattern.name));
+                    }
                     let extra = Extra {
                         item: links::expression_dot(&pattern.name)?,
-                        hints: vec![links::expression_hint(&pattern.name, lemma)],
+                        hints,
                         places: places_of(words, &places),
                     };
                     let said = |word: &str| {

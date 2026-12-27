@@ -173,6 +173,20 @@ class Names(unittest.TestCase):
         self.assertEqual(entry["senses"][0]["glosses"], ["yogurt"])
         self.assertEqual(stats.counts["pluralDisagree"], 1)
 
+    def test_a_plural_that_a_source_marks_is_not_taught_unless_it_is_the_only_one(self):
+        def english(word, *plurals):
+            forms = [{"form": form, "tags": ["plural", *tags]} for form, *tags in plurals]
+            return {"word": word, "pos": "noun", "lang_code": "de", "senses": [{"glosses": [word]}], "forms": forms}
+        two = {"forms": [{"form": form, "tags": ["nominative", "plural"]} for form in ("Mädchen", "Mädchens")]}
+        parks = {"forms": [{"form": form, "tags": ["nominative", "plural"]} for form in ("Parks", "Parke", "Pärke")]}
+        entries, _ = built([noun("Mädchen", "neuter", "", extra=two), noun("Bub", "masculine", "Buben"), noun("Park", "masculine", "", extra=parks)],
+                           [english("Mädchen", ("Mädchen",), ("Mädchens", "nonstandard", "uncommon")), english("Bub", ("Buben", "dated")),
+                            english("Park", ("Parks",), ("Parke", "rare"), ("Pärke", "Switzerland"))])
+        self.assertEqual(merge.usual_plurals(entries["Park/noun/der"]), ["Parks", "Pärke"])
+        girl, boy = entries["Mädchen/noun/das"], entries["Bub/noun/der"]
+        self.assertEqual((girl["plural"], merge.usual_plurals(girl)), (["Mädchen", "Mädchens"], ["Mädchen"]))
+        self.assertEqual(merge.usual_plurals(boy), ["Buben"])
+
     def test_obsolete_english_word_without_german_partner_is_dropped(self):
         english = {"word": "Gift", "pos": "noun", "lang_code": "de", "senses": [{"glosses": ["gift"], "tags": ["obsolete"]}],
                    "head_templates": [{"expansion": "Gift f (genitive Gift, plural Giften)"}]}

@@ -21,11 +21,12 @@ HOSTS = 4
 
 @dataclass
 class Found:
-    """One thing the package found, with its places in UTF-8 bytes."""
+    """One thing the package found, with its places in UTF-8 bytes. `possible`: it says itself that it is not sure."""
 
     names: list[str]
     places: list[tuple[int, int]]
     parts: list[int] = field(default_factory=list)
+    possible: bool = False
 
     def words(self) -> list[tuple[str, str, str]]:
         """Basic form, class and mark of every word it can be, the likeliest first."""
@@ -91,6 +92,7 @@ def parse(piece: list[dict]) -> list[Found]:
             [item["item"] for item in found["items"]],
             [(start, end) for start, end in found["places"]],
             found.get("of", []),
+            any(hint.startswith("possible/") for item in found["items"] for hint in item.get("hints", [])),
         )
         for found in piece
     ]

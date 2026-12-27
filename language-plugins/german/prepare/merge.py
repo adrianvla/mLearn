@@ -9,7 +9,7 @@ from labels import AGED, settled
 from names import Names
 
 INTERNAL = ("source", "label", "regionsBySense", "obsolete", "compound", "etymology", "partCandidates", "seqs",
-            "faded", "origin", "numbers", "rank", "living", "translations", "heading", "meant", "title")
+            "faded", "origin", "numbers", "rank", "living", "translations", "heading", "meant", "title", "markedPlural")
 ASKS_NOTHING = ("adverb", "conjunction", "interjection", "particle", "pronoun")
 NOT_LIVING = {"obsolete", "archaic", "dated", "historical", "rare", "dialectal", "regional"}
 
@@ -119,6 +119,7 @@ def compare(german: dict, english: dict, stats: Stats) -> None:
     elif english.get("gender") and not german.get("gender"):
         german["gender"] = english["gender"]
         stats.counts["genderFromEnglish"] += 1
+    german["markedPlural"] = german.get("markedPlural", []) + english.get("markedPlural", [])
     if german.get("plural") and english.get("plural"):
         stats.counts["pluralCompared"] += 1
         if set(german["plural"]) != set(english["plural"]):
@@ -127,6 +128,13 @@ def compare(german: dict, english: dict, stats: Stats) -> None:
     elif english.get("plural") and not german.get("plural"):
         german["plural"] = english["plural"]
         stats.counts["pluralFromEnglish"] += 1
+
+
+def usual_plurals(entry: dict) -> list[str]:
+    """What is taught: without a plural that a source marks, unless there is no other. The names of words are made with
+    all of them, so that a mark never changes a name."""
+    plurals = entry.get("plural", [])
+    return [plural for plural in plurals if plural not in entry.get("markedPlural", [])] or plurals
 
 
 def verb_mark(entry: dict, verb_lemmas: set[str], participles: list[str]) -> None:
@@ -237,6 +245,7 @@ def absorb(target: dict, other: dict) -> None:
     for field in ("ipa", "gender", "auxiliary"):
         if not target.get(field) and other.get(field):
             target[field] = other[field]
+    target["markedPlural"] = target.get("markedPlural", []) + other.get("markedPlural", [])
     if other.get("plural"):
         target["plural"] = list(dict.fromkeys(target.get("plural", []) + other["plural"]))
 
