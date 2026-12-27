@@ -44,6 +44,8 @@ public class MlearnNativeModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("MlearnNative")
+    OnCreate { MlearnInstallWritingFonts() }
+    Function("writingFamily") { (base: String, tag: String) -> String? in WritingFonts.family(base: base, tag: tag) }
     AsyncFunction("copyText") { (text: String) throws in
       guard text.utf8.count <= 32_768, !text.contains("\0") else {
         throw MediaProviderError.failed("Clipboard text exceeds its supported size.")

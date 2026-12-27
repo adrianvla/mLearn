@@ -72,6 +72,7 @@ class MlearnNativeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("MlearnNative")
+    Function("writingFamily") { base: String, tag: String -> WritingFonts.family(base, tag) }
     AsyncFunction("copyText") { text: String ->
       require(text.toByteArray(Charsets.UTF_8).size <= 32_768 && !text.contains('\u0000')) {
         "Clipboard text exceeds its supported size."

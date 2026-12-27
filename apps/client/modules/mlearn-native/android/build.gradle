@@ -18,6 +18,7 @@ android {
 }
 
 dependencies {
+  implementation 'com.facebook.react:react-android'
   implementation 'net.java.dev.jna:jna:5.17.0@aar'
   // These artifacts include the executable models; do not replace with the
   // downloadable com.google.android.gms:play-services-mlkit variants.

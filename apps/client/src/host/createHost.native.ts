@@ -15,6 +15,8 @@ export function createHost(): Host {
   const module = requireOptionalNativeModule<{
     execute(request: string): Promise<string>;
     copyText(text:string):Promise<void>;
+    /** The name of a font that draws the base font's letters, and those of a writing in its shapes. Nothing: no font for it. */
+    writingFamily(base:string,tag:string):string|null;
     cancelSourceOpen():Promise<void>;
     beginBoundedRead():Promise<string>;
     executeBoundedRead(id:string,request:string):Promise<string>;
@@ -53,6 +55,7 @@ export function createHost(): Host {
     return {path,name:asset.name,kind,release:()=>module.releaseMediaCapture(path)};
   };
   return { available: true, label: 'Expo native', copyText:text=>module.copyText(text),
+    writingFont:tag=>module.writingFamily('',tag)===null?{state:'missing'}:{state:'drawn',family:base=>module.writingFamily(base,tag)??base},
     reload:()=>reloadAppAsync('Profile restored'), documents:{
     supportsFolders:false,
     async pickImages(folder,signal){

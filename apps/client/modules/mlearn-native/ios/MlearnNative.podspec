@@ -11,16 +11,18 @@ Pod::Spec.new do |s|
   s.swift_version = '5.9'
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = '*.swift', 'generated/*.swift'
+  s.source_files = '*.{h,mm,swift}', 'generated/*.swift'
+  # React Native names fonts by family only; WritingFonts.mm answers for the names it does not know.
+  install_modules_dependencies(s)
   s.frameworks = 'AVFoundation', 'ImageIO', 'UniformTypeIdentifiers'
   s.vendored_frameworks = 'generated/MlearnRust.xcframework'
   # CocoaPods links the static XCFramework but does not automatically expose
   # UniFFI's separately named Clang module to the Swift compiler.
   # Keep this target-local; do not change module search paths for other pods.
   s.preserve_paths = 'generated/headers/*'
-  s.pod_target_xcconfig = {
+  s.pod_target_xcconfig = (s.attributes_hash['pod_target_xcconfig'] || {}).merge({
     'DEFINES_MODULE' => 'YES',
     'SWIFT_INCLUDE_PATHS' => '$(inherited) "$(PODS_TARGET_SRCROOT)/generated/headers"',
     'OTHER_SWIFT_FLAGS' => '$(inherited) -Xcc -fmodule-map-file="$(PODS_TARGET_SRCROOT)/generated/headers/module.modulemap"'
-  }
+  })
 end
