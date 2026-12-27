@@ -191,10 +191,10 @@ try {
         if ($null -eq $remove.ExitCode) { throw 'Uninstaller returned no exit code' }
         if ($remove.ExitCode -ne 0) { throw "Uninstaller exited $($remove.ExitCode)" }
         Wait-State 'Removal incomplete' {
-            !(Test-Path $exe) -and !(Test-Path $key) -and !(Test-Path "$app\uninstall.exe")
+            !(Test-Path $app) -and !(Test-Path $key)
         }
         if ((Get-FileHash $db).Hash -ne $before) { throw 'Profile changed on removal' }
-        Pass uninstall "EXE and registration gone; database unchanged $before; folder remains: $(Test-Path $app)"
+        Pass uninstall "Folder $app and registration gone; database unchanged $before"
     }
 } catch {
     "$_ $($_.ScriptStackTrace)" | Set-Content evidence\failure.txt -Encoding utf8

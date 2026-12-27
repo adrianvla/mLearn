@@ -29,6 +29,7 @@ async function install(version) {
     run('hdiutil', 'detach', mount);
   }
 }
+let saved;
 async function launch(stage, expected) {
   const server = createServer();
   server.listen(7781, '127.0.0.1');
@@ -45,7 +46,15 @@ async function launch(stage, expected) {
     response.writeHead(204).end();
     const value = decodeURIComponent(request.url.slice(1));
     run('screencapture', '-x', `evidence/${stage}.png`);
-    assert.equal(value, expected);
+    // An error arrives as plain text.
+    const found = value.startsWith('{') ? JSON.parse(value) : { state: value };
+    assert.equal(found.state, expected);
+    if (expected === 'saved') {
+      saved = found.card;
+      await writeFile('evidence/card.json', JSON.stringify(saved));
+    } else {
+      assert.deepEqual(found.card, saved);
+    }
     const pid = run('pgrep', '-f', `^${dest}/Contents/MacOS/`);
     assert.match(pid, /^\d+$/);
     process.kill(Number(pid), 'SIGTERM');
@@ -53,7 +62,7 @@ async function launch(stage, expected) {
       throw new Error('Application did not exit');
     })]);
     assert.equal(code, 0);
-    await pass(stage, `${value}, PID ${pid}`);
+    await pass(stage, `${found.state} card ${found.card.id} "${found.card.meaning}", PID ${pid}`);
   } finally {
     server.close();
   }

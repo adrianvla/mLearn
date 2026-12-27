@@ -27,7 +27,7 @@ if (mac) {
       const img = new Image();
       img.src = 'http://127.0.0.1:7781/' + encodeURIComponent(value);
     }
-    (${readCard})('/tmp/mlearn-school/continuity.txt').then(report, error => report(String(error)));
+    (${readCard})('/tmp/mlearn-school/continuity.txt').then(found => report(JSON.stringify(found)), error => report(String(error)));
   `);
 }
 for (const version of ['3.0.1', '3.0.2']) {

@@ -110,11 +110,9 @@ try {
     if (!$student.WaitForExit(540000)) { throw 'Student test timed out' }
     if ($null -eq $student.ExitCode) { throw 'Student test returned no exit code' }
     if ($student.ExitCode -ne 0) { throw "Student test exited $($student.ExitCode)" }
-    if ($missing) {
-        if ($left.Count) { throw "Cannot prove absence: $left" }
-    } else {
-        @{status='PASS'; detail=$proof} | ConvertTo-Json | Set-Content "$out\offline.json"
-    }
+    if ($missing -and $left.Count) { throw "Cannot prove absence: $left" }
+    if ($missing) { $proof += '. Only the programs of the student were blocked' }
+    @{status='PASS'; detail=$proof} | ConvertTo-Json | Set-Content "$out\offline.json"
 } catch {
     "$_ $($_.ScriptStackTrace)" | Add-Content "$out\failure.txt"
     if ($missing) {

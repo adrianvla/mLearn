@@ -1,8 +1,8 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 
 const cases = {
   classroom: ['standard-user', 'accent', 'offline', 'silent', 'twice', 'upgrade', 'uninstall'],
-  missing: ['webview2'],
+  missing: ['offline', 'webview2'],
   dmg: ['mount', 'install', 'read-save', 'restart', 'upgrade'],
 };
 await mkdir('evidence', { recursive: true });
@@ -23,3 +23,8 @@ for (const name of cases[process.env.SCENARIO]) {
     process.exitCode = 1;
   }
 }
+// The installers are kept for a shorter time than the evidence.
+const sizes = {};
+for (const name of await readdir('installers')) sizes[name] = (await stat(`installers/${name}`)).size;
+console.log('installer bytes', sizes);
+await writeFile('evidence/sizes.json', JSON.stringify(sizes));

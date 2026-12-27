@@ -75,8 +75,12 @@ try {
     const result = await command('Runtime.evaluate', {
       expression: `(${readCard})(${JSON.stringify(file)})`, awaitPromise: true, returnByValue: true,
     });
-    assert.equal(result.result.value, stage === 'first' ? 'saved' : 'reopened', JSON.stringify(result));
-    console.log(stage, result.result.value);
+    const found = result.result.value;
+    assert.equal(found?.state, stage === 'first' ? 'saved' : 'reopened', JSON.stringify(result));
+    if (stage === 'first') await writeFile('evidence/card.json', JSON.stringify(found.card));
+    else assert.deepEqual(found.card, JSON.parse(await readFile('evidence/card.json', 'utf8')));
+    console.log('Card', JSON.stringify(found.card));
+    console.log(stage, found.state);
   } finally {
     try {
       const { data } = await command('Page.captureScreenshot', { format: 'png' });

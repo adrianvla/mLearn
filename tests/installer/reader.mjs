@@ -1,4 +1,5 @@
 // Runs inside the installed webview. Only the file picker is replaced by a path.
+// Returns the stored card, so that a later launch can be compared with the first.
 export async function readCard(path) {
   async function native(request, expected) {
     const raw = await window.__TAURI_INTERNALS__.invoke('runtime_execute', { request: JSON.stringify(request) });
@@ -41,6 +42,18 @@ export async function readCard(path) {
   const action = label => visible(label, `${footer} ${control(label)}`);
   if (first) (await action('Capture Children')).click();
   await action('mLearn card');
+  const { page: stored } = await native({ type: 'materials',
+    query: { after: null, query: '', sourceId: null, includeExcluded: false } }, 'materials');
+  if (stored.items.length !== 1) throw new Error(`Expected one card, found ${stored.items.length}`);
+  const { id, content } = stored.items[0];
+  const text = content.sense?.definitions[0] ?? content.meaning;
+  if (!id || !/^child/i.test(content.phrase) || !text?.trim() || !content.source?.text.includes('Children walked home.')) {
+    throw new Error(`The card is not the captured word: ${JSON.stringify(stored.items[0]).slice(0, 400)}`);
+  }
+  const plain = value => value.replace(/\s+/g, ' ').trim();
+  await visible(`the definition "${text}"`, '[data-testid="inspector-panel"]',
+    node => plain(node.innerText).includes(plain(text)));
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  return first ? 'saved' : 'reopened';
+  return { state: first ? 'saved' : 'reopened',
+    card: { id, phrase: content.phrase, meaning: content.meaning, sentence: content.source.text } };
 }
