@@ -5,6 +5,7 @@ use crate::{
     anki_collection::own_kind,
     anki_source::{AnkiCard, AnkiKind, AnkiReview, AnkiSource, SourceNote},
 };
+use mlearn_core::MaterialId;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -206,18 +207,21 @@ impl ProfileStore {
         Ok(counts.collect::<Result<_, _>>()?)
     }
 
-    /// The package of the items that these notes are, if each of them is here and they agree.
-    pub fn anki_package(
+    /// The package of the items that these notes are, if each of them is here and they agree. With
+    /// each note comes the item it was written from, if that is known.
+    pub fn anki_package<'a>(
         &self,
-        notes: impl IntoIterator<Item = i64>,
+        notes: impl IntoIterator<Item = (i64, Option<&'a MaterialId>)>,
     ) -> Result<Option<String>, StorageError> {
         let mut statement = self.connection.prepare_cached(
-            "SELECT m.package_id FROM exchange_origins o JOIN materials m ON m.id=o.material_id
-             WHERE o.origin=?1",
+            "SELECT package_id FROM materials
+             WHERE id=coalesce((SELECT material_id FROM exchange_origins WHERE origin=?1),?2)",
         )?;
         let mut one: Option<String> = None;
-        for note in notes {
-            let found = statement.query_row([format!("{ANKI_NOTE}{note}")], |row| row.get(0));
+        for (note, item) in notes {
+            let item = item.map(|item| item.0.as_str());
+            let known = params![format!("{ANKI_NOTE}{note}"), item];
+            let found = statement.query_row(known, |row| row.get(0));
             let found: Option<String> = found.optional()?;
             if found.is_none() || one.is_some() && one != found {
                 return Ok(None);

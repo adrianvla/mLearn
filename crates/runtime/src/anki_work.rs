@@ -5,23 +5,27 @@ use crate::{
     Runtime,
     anki_layouts::{self, Layout, Layouts, Samples, lock, stored},
     anki_recognize::{Reader, Readers, cut},
+    exchange_export::Written,
     exchange_source::{Issues, StagedMedia},
     exchange_write::{card_of, now_ms},
     execution::Failure,
 };
 use mlearn_core::{
     ExchangeFormat, ExchangeIssueReason, ExchangeTally, ImportedReview, MaterialAudioBinding,
-    MaterialContent, MaterialMediaImport, MaterialMediaKind,
+    MaterialContent, MaterialId, MaterialMediaImport, MaterialMediaKind,
     history::Understood,
     package::{MAX_NOTE_BYTES, NoteMatch, NoteText},
 };
 use mlearn_storage::{
-    ANKI_NOTE, ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading, anki_front,
+    ANKI_NOTE, ExchangeOutcome, ExchangeRecord, ExchangeText, LayoutKey, Reading,
+    anki_collection::own_kind,
+    anki_front,
     anki_source::{AnkiKind, SourceNote},
     anki_storage, anki_text,
 };
 use serde_json::{Map, Value};
 use std::{
+    cell::OnceCell,
     sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread::JoinHandle,
 };
@@ -124,9 +128,37 @@ pub(crate) fn reviews(
 pub(crate) struct Worker<'a> {
     pub runtime: &'a Mutex<Runtime>,
     pub readers: &'a Readers,
+    written: OnceCell<Written>,
 }
 
-impl Worker<'_> {
+impl<'a> Worker<'a> {
+    pub fn new(runtime: &'a Mutex<Runtime>, readers: &'a Readers) -> Self {
+        Self {
+            runtime,
+            readers,
+            written: OnceCell::new(),
+        }
+    }
+
+    /// The item here that a new note was written from.
+    fn written_from(&self, note: &SourceNote, origin: &str) -> Result<Option<MaterialId>, Failure> {
+        if !Written::is_possible(note) {
+            return Ok(None);
+        }
+        let link = lock(self.runtime)?.store.exchange_link(origin);
+        if link.map_err(stored)?.is_some() {
+            return Ok(None);
+        }
+        let written = match self.written.get() {
+            Some(written) => written,
+            None => {
+                let read = Written::read(self.runtime)?;
+                self.written.get_or_init(|| read)
+            }
+        };
+        Ok(written.item(note).cloned())
+    }
+
     /// Which word each note is about. Only a note with a word is matched.
     fn matched(
         &self,
@@ -380,10 +412,15 @@ impl Made<'_> {
             target_id: target,
             ..card_of(&said.text, package)
         };
+        let origin = format!("{ANKI_NOTE}{}", note.id);
+        // A file that mLearn wrote proves nothing about Anki, unless the note was answered there.
+        let is_there = note.kind != own_kind()
+            || note.guid.is_empty()
+            || note.cards.iter().any(|card| !card.reviews.is_empty());
         let record = ExchangeRecord {
-            origin: format!("{ANKI_NOTE}{}", note.id),
+            material_id: self.worker.written_from(note, &origin)?,
+            origin,
             format: ExchangeFormat::Anki,
-            material_id: None,
             content,
             text: said.text,
             media_imports,
@@ -395,7 +432,7 @@ impl Made<'_> {
                 format!("{}{WITHOUT_FILES}", self.mark)
             },
             linked: Vec::new(),
-            membership: Some((anki_storage(), note.id.to_string())),
+            membership: is_there.then(|| (anki_storage(), note.id.to_string())),
             excluded: false,
             now_ms: now_ms(),
         };
@@ -415,7 +452,7 @@ impl Made<'_> {
     fn copied(
         &self,
         note: &SourceNote,
-        id: mlearn_core::MaterialId,
+        id: MaterialId,
         is_vague: bool,
     ) -> Result<Option<Reading>, Failure> {
         let (material, latest) = {
@@ -436,9 +473,13 @@ impl Made<'_> {
         let reader = self.worker.readers.get(package).unwrap_or(self.reader);
         let (answers, meant) = {
             let _slot = self.worker.readers.turn()?;
-            reader
-                .work
-                .copied_answers(&material, &reviews, Some(&read), is_vague)?
+            reader.work.copied_answers(
+                &material,
+                &reviews,
+                Some(&read),
+                // An item from here can say itself which sense it is about.
+                is_vague && material.content.sense.is_none(),
+            )?
         };
         Ok(Some(Reading {
             item: id,
@@ -579,10 +620,7 @@ fn step(runtime: &Arc<Mutex<Runtime>>) -> Result<bool, Failure> {
     let readers = Readers::new(&installed, &gate)?;
     let layouts = current(runtime, &readers)?;
     let source = lock(runtime)?.store.anki_names().map_err(stored)?;
-    let worker = Worker {
-        runtime,
-        readers: &readers,
-    };
+    let worker = Worker::new(runtime, &readers);
     let Some((key, mark)) = next(&worker, &layouts, &source.kinds)? else {
         return Ok(false);
     };

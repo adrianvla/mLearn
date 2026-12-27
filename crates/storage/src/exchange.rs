@@ -411,6 +411,8 @@ fn write_membership(
     Ok(())
 }
 
+/// The first number stays: the note in the running Anki is found by it, and a file that was written
+/// from the same item has another one, which its origin keeps.
 pub(crate) fn membership(
     db: &Connection,
     material_id: &str,
@@ -422,7 +424,7 @@ pub(crate) fn membership(
     bounded(remote_id, 128)?;
     db.execute(
         "INSERT INTO external_memberships(material_id,provider_id,label,remote_id) VALUES(?1,?2,?3,?4)
-         ON CONFLICT(material_id,provider_id) DO UPDATE SET label=excluded.label,remote_id=excluded.remote_id",
+         ON CONFLICT(material_id,provider_id) DO UPDATE SET label=excluded.label",
         params![material_id, provider.provider_id, provider.label, remote_id],
     )?;
     Ok(())

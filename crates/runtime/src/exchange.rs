@@ -8,6 +8,7 @@ use crate::{
     anki_work::{Background, Worker, current, left},
     exchange_anki::{self, StagedAnki},
     exchange_archive,
+    exchange_export::Written,
     exchange_source::{Issues, Source, StagedItem, io, rejected, source_id},
     exchange_write::{import_items, now_ms, record},
     execution::Failure,
@@ -137,6 +138,7 @@ impl StagedAnki {
         readers: &Readers,
         mut layouts: Layouts,
     ) -> Result<Layouts, Failure> {
+        let written = Written::read(runtime)?;
         for (key, layout) in &mut layouts {
             if key.kind != own_kind() || layout.setup.left_out || layout.is_importable(readers) {
                 continue;
@@ -144,7 +146,9 @@ impl StagedAnki {
             let mine = self.source.notes.iter().filter(|note| {
                 note.kind == key.kind && key.deck.is_none_or(|deck| deck == note.deck())
             });
-            let package = lock(runtime)?.store.anki_package(mine.map(|note| note.id));
+            let package = lock(runtime)?
+                .store
+                .anki_package(mine.map(|note| (note.id, written.item(note))));
             if let Some(package) = package.map_err(stored)?
                 && let Some(own) = anki_layouts::own(readers, &package)?
             {
@@ -390,10 +394,7 @@ impl ExchangeOwner {
         let names = lock(runtime)?.store.anki_names().map_err(stored)?;
         let layouts = current(runtime, &readers)?;
         let samples = Samples::kept(runtime)?;
-        let worker = Worker {
-            runtime,
-            readers: &readers,
-        };
+        let worker = Worker::new(runtime, &readers);
         Ok(AnkiLayouts {
             source,
             left: left(&worker, &layouts, &names.kinds)?,
@@ -475,10 +476,7 @@ impl ExchangeOwner {
                 parts.entry(key).or_default().push(note);
             }
         }
-        let worker = Worker {
-            runtime,
-            readers: &readers,
-        };
+        let worker = Worker::new(runtime, &readers);
         for (key, notes) in parts {
             let layout: &Layout = &layouts[&key];
             let kind = anki

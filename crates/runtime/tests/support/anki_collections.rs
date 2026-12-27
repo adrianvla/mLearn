@@ -1068,6 +1068,19 @@ fn answer(live: &mut Value, request: &Value) -> String {
             live["added"] = json!([]);
         }
         live["added"].as_array_mut().unwrap().push(note.clone());
+        let (kind, deck) = (&note["modelName"], &note["deckName"]);
+        let names = listed(live, "kinds").find(|one| one["name"] == *kind).unwrap()["fields"].clone();
+        let fields = names.as_array().unwrap().iter().enumerate().map(|(order, name)| {
+            let name = name.as_str().unwrap();
+            let value = note["fields"].get(name).cloned().unwrap_or(json!(""));
+            (name.to_owned(), json!({"value": value, "order": order}))
+        });
+        let made = json!({"noteId": id, "modelName": kind, "tags": note["tags"], "mod": id / 1000,
+            "fields": Value::Object(fields.collect()), "cards": [id]});
+        let card = json!({"cardId": id, "note": id, "ord": 0, "modelName": kind, "deckName": deck,
+            "home": deck, "reviews": []});
+        live["notes"].as_array_mut().unwrap().push(made);
+        live["cards"].as_array_mut().unwrap().push(card);
         return json!({"result": id, "error": null}).to_string();
     }
     let live = &*live;

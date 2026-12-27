@@ -545,6 +545,130 @@ fn what_mlearn_wrote_and_still_has_comes_back_without_a_question() {
     assert_eq!(layouts(&elsewhere, &source)[0]["importable"], false);
 }
 
+/// An item made here, with more than a note of Anki has room for.
+fn create(runtime: &RuntimeExecutor, phrase: &str, meaning: &str) {
+    let content = json!({"packageId": ENGLISH, "targetId": null, "packageRevision": null, "sense": null,
+        "phrase": phrase, "sound": "", "meaning": meaning, "context": "Seen on a walk.", "notes": "Mine.",
+        "examples": [], "source": null, "attachments": []});
+    let command = json!({"commandId": phrase, "distinct": true, "content": content});
+    let made = reply(runtime, &json!({"type": "create_material", "command": command}));
+    assert_eq!(made["type"], "material_written", "{made}");
+}
+
+/// Every item with all that it says, and the items that copied answers belong to.
+fn items(profile: &Path) -> (BTreeMap<String, String>, Vec<String>) {
+    let db = database(profile);
+    let mut items = db.prepare("SELECT id,content FROM materials").unwrap();
+    let items = items.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+    let mut answered = db.prepare("SELECT item FROM copied ORDER BY id").unwrap();
+    let answered = answered.query_map([], |row| row.get(0));
+    (
+        items.unwrap().map(Result::unwrap).collect(),
+        answered.unwrap().map(Result::unwrap).collect(),
+    )
+}
+
+fn export(runtime: &RuntimeExecutor, path: &Path) -> Connection {
+    let command = json!({"action": "export", "path": path, "format": "anki_package"});
+    exchange(runtime, command);
+    let file = path.with_extension("collection");
+    fs::write(&file, &entries(path)["collection.anki2"]).unwrap();
+    Connection::open(file).unwrap()
+}
+
+#[test]
+fn an_item_made_here_does_not_come_twice_from_a_file() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    create(&runtime, "river", "a large stream of water");
+    create(&runtime, "bridge", "something built over water");
+    let (before, _) = items(profile.path());
+    let river = before.iter().find(|(_, content)| content.contains("river"));
+    let river = river.unwrap().0.clone();
+
+    // Anki takes the file in, the learner answers there, and it comes back.
+    let path = profile.path().join("written.apkg");
+    let db = export(&runtime, &path);
+    let sql = "INSERT INTO revlog SELECT 1700000100000,c.id,0,3,4,0,2500,5200,1 FROM cards c
+        JOIN notes n ON n.id=c.nid WHERE n.sfld='river'";
+    assert_eq!(db.execute(sql, []).unwrap(), 1);
+    drop(db);
+    let mut all = entries(&path);
+    all.insert(
+        "collection.anki2".into(),
+        fs::read(path.with_extension("collection")).unwrap(),
+    );
+    pack(&path, all.into_iter().collect());
+
+    for reviews in [1, 0] {
+        let inspect = json!({"action": "inspect", "path": path});
+        let source = exchange(&runtime, inspect)["preview"]["source"].clone();
+        assert_eq!(layouts(&runtime, &source)[0]["state"], "ready");
+        let said = import(&runtime, &source);
+        assert_eq!(said["created"], 0, "{said}");
+        assert_eq!((&said["reused"], &said["reviews"]), (&json!(2), &json!(reviews)));
+        settled(&runtime);
+        let (after, answered) = items(profile.path());
+        assert_eq!(before, after, "what the learner wrote stays");
+        assert_eq!(answered, [river.as_str()]);
+        // The other one was only in a file, and nobody knows whether Anki ever took it in.
+        let sql = "SELECT group_concat(material_id) FROM external_memberships";
+        let stored = database(profile.path()).query_row(sql, [], |row| row.get(0));
+        assert_eq!(stored, Ok(river.clone()));
+    }
+}
+
+#[test]
+fn an_item_sent_to_a_running_anki_does_not_come_twice_from_it() {
+    let profile = tempfile::tempdir().unwrap();
+    let runtime = open(profile.path(), &BOTH);
+    create(&runtime, "river", "a large stream of water");
+    let (before, _) = items(profile.path());
+    let anki = deck(vec!["Front", "Back"], Vec::new()).live();
+    let (home, kind) = (anki["decks"][0]["name"].clone(), anki["kinds"][0]["name"].clone());
+    let (address, live) = serve(anki);
+    let port = address.rsplit(':').next().unwrap();
+    let command = json!({"action": "save_anki", "commandId": "one", "expectedRevision": 0,
+        "endpoint": format!("http://0.0.0.0:{port}"), "deck": home, "noteType": kind});
+    exchange(&runtime, command);
+    let sent = exchange(&runtime, json!({"action": "send_to_anki", "after": null}));
+    assert_eq!(sent["sent"]["sent"], 1, "{sent}");
+    let answer = json!({"id": 1_700_000_100_000_i64, "ease": 3, "ivl": 4, "time": 5200, "type": 1});
+    live.lock().unwrap()["cards"][0]["reviews"] = json!([answer]);
+
+    // A file in between names the item by another number, and the one in the running Anki still counts.
+    let path = profile.path().join("written.apkg");
+    drop(export(&runtime, &path));
+    let source = exchange(&runtime, json!({"action": "inspect", "path": path}))["preview"]["source"].clone();
+    assert_eq!(import(&runtime, &source)["created"], 0);
+
+    for reviews in [1, 0] {
+        let (mut offset, mut source) = (json!(0), Value::Null);
+        while !offset.is_null() {
+            let step = exchange(&runtime, json!({"action": "pull_anki", "offset": offset}));
+            offset = step["progress"]["next"].clone();
+            source = step["progress"]["source"].clone();
+        }
+        for _ in 0..2 {
+            confirm(&runtime, &source, |_| {
+                json!({"leftOut": false, "language": {"packageId": ENGLISH, "name": "English"},
+                    "fields": {"word": "Front", "reading": null, "meaning": "Back", "sound": null, "sentence": null}})
+            });
+        }
+        let said = import(&runtime, &source);
+        assert_eq!(said["created"], 0, "{said}");
+        assert_eq!((&said["reused"], &said["reviews"]), (&json!(1), &json!(reviews)));
+        settled(&runtime);
+        let (after, answered) = items(profile.path());
+        assert_eq!(before, after, "what the learner wrote stays");
+        assert_eq!(answered.len(), 1);
+    }
+    // A running Anki does not tell the mark of a note, and Anki takes notes without one for the same.
+    let db = export(&runtime, &profile.path().join("again.apkg"));
+    let unmarked = db.query_row("SELECT count(*) FROM notes WHERE guid=''", [], |row| row.get(0));
+    assert_eq!(unmarked, Ok(0));
+}
+
 /// The first notes of this collection are words and the others are not, so whoever looks only at
 /// what is here already would be sure about notes that the learner was asked to check.
 #[test]

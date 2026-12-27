@@ -213,9 +213,11 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     await expect(cloze.getByTestId('anki-note-type-state')).toHaveText('Left out');
     await live.getByRole('button', { name: 'Import 1 note', exact: true }).click();
     await expect(live.getByText('1 added · 0 already here · 1 past reviews kept', { exact: true })).toBeVisible({ timeout: 60_000 });
+    // Only what was made here is sent. What came from Anki would be there twice.
+    await client.createMaterial(client.prepareMaterial({ ...emptyMaterial('org.mlearn.english'), phrase: 'pebble', meaning: 'a small round stone' }));
     await page.getByRole('button', { name: 'Send to Anki', exact: true }).click();
-    await expect(page.getByText('2 sent', { exact: true })).toBeVisible({ timeout: 60_000 });
-    expect(anki.added.map(fields => (fields as { Front: string }).Front).sort()).toEqual(['river', 'walk home']);
+    await expect(page.getByText('1 sent', { exact: true })).toBeVisible({ timeout: 60_000 });
+    expect(anki.added.map(fields => (fields as { Front: string }).Front)).toEqual(['pebble']);
     await get.click();
     await live.getByRole('button', { name: 'Import 1 note', exact: true }).click();
     await expect(live.getByText('0 added · 1 already here', { exact: true })).toBeVisible({ timeout: 60_000 });
@@ -227,10 +229,10 @@ test('M16 Anki package and archive exchange keeps identity, provenance and the s
     // Why, and what stays usable, is visible without hover (touch has none), with the recovery beside it.
     const status = page.getByTestId('anki-status');
     await expect(status).toContainText('Anki isn’t reachable. Open Anki with AnkiConnect, then check again.');
-    await expect(status).toContainText('3 items stay available here while Anki is closed.');
+    await expect(status).toContainText('4 items stay available here while Anki is closed.');
     await expect(status.getByRole('button', { name: 'Check again', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check connection', exact: true })).toHaveCount(0);
-    expect((await all()).items).toHaveLength(3);
+    expect((await all()).items).toHaveLength(4);
     await page.screenshot({ path: info.outputPath('m16-peer-missing.png') });
 
     expect((await readFile(source)).equals(await readFile(original))).toBe(true);
