@@ -177,6 +177,16 @@ test('an Inspector with more below its visible edge says so until the learner re
   }
 });
 
+plain('a control that is first drawn after the theme was applied has the colours of that theme @settings', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/settings');
+  await page.getByRole('combobox', { name: /^Select theme:/ }).click();
+  const chosen = page.getByTestId('select-surface').getByRole('option', { selected: true });
+  await expect(chosen).toBeVisible();
+  // The chosen row of Dark Quartz; the light theme's is almost white, under the same almost white text.
+  await expect.poll(() => chosen.locator('div').first().evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(240, 240, 240, 0.08)');
+});
+
 plain('without a runtime the app paints the system appearance, not always the light theme @home', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
