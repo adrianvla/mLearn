@@ -168,7 +168,7 @@ fn material_exists(db: &Connection, id: &str) -> Result<bool, StorageError> {
 }
 
 fn link(db: &Connection, origin: &str) -> Result<Option<ExchangeLink>, StorageError> {
-    let row: Option<(String, u32, Option<i64>, (u32, String))> = db
+    let row: Option<(String, u32, _, _)> = db
         .query_row(
             "SELECT material_id,imported_revision,peer_modified,read_n,read_by FROM exchange_origins WHERE origin=?1",
             [origin],

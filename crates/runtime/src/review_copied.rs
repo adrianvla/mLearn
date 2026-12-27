@@ -26,11 +26,13 @@ fn link(question: &Asked) -> Option<&LinkEnd> {
     question.probe.targets.first().map(|target| &target.link)
 }
 
+type Alike = BTreeMap<LinkEnd, Vec<LinkEnd>>;
+
 /// What a question asks about: its link, or every link it could be about if nobody can tell which
 /// meaning of the word the card is for.
 struct Questions<'a> {
     all: &'a [Asked],
-    alike: BTreeMap<LinkEnd, Vec<LinkEnd>>,
+    alike: Alike,
 }
 
 impl Questions<'_> {
@@ -171,7 +173,7 @@ impl LanguageWork {
         &self,
         material: &Material,
         questions: &[Asked],
-    ) -> Result<(BTreeMap<LinkEnd, Vec<LinkEnd>>, Vec<Event>), Failure> {
+    ) -> Result<(Alike, Vec<Event>), Failure> {
         let Some(target) = &material.content.target_id else {
             return Ok((BTreeMap::new(), Vec::new()));
         };

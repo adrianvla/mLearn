@@ -104,11 +104,11 @@ impl Layout {
 }
 
 /// The layout a note belongs to.
-pub(crate) fn layout_of<'a, T>(
-    layouts: &'a BTreeMap<LayoutKey, T>,
+pub(crate) fn layout_of<T>(
+    layouts: &BTreeMap<LayoutKey, T>,
     kind: i64,
     deck: i64,
-) -> Option<(LayoutKey, &'a T)> {
+) -> Option<(LayoutKey, &T)> {
     let own = LayoutKey {
         kind,
         deck: Some(deck),
@@ -384,7 +384,7 @@ pub(crate) fn view(
     Ok(views)
 }
 
-fn field<'a>(setup: &'a AnkiSetup, part: AnkiPart) -> Option<&'a Option<String>> {
+fn field(setup: &AnkiSetup, part: AnkiPart) -> Option<&Option<String>> {
     let fields = &setup.fields;
     match part {
         AnkiPart::Language => None,

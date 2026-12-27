@@ -144,7 +144,7 @@ fn history(seed: usize) -> Vec<(i64, i64, i64, i64)> {
     let first = i64::from(seed as u32 % 40) * DAY + i64::from(seed as u32 % 50) * MINUTE;
     let mut found = Vec::new();
     // A new card comes back after one minute and after ten, on the same evening.
-    if seed % 3 == 0 {
+    if seed.is_multiple_of(3) {
         found.push((first, 1, -60, ms(0)));
     }
     found.push((first + MINUTE, 3, -600, ms(1)));
@@ -162,7 +162,7 @@ fn history(seed: usize) -> Vec<(i64, i64, i64, i64)> {
         } else {
             found.push((
                 at,
-                if (seed + step) % 5 == 0 { 2 } else { 3 },
+                if (seed + step).is_multiple_of(5) { 2 } else { 3 },
                 pause,
                 ms(step + 3),
             ));
