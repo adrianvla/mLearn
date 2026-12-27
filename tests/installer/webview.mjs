@@ -45,6 +45,7 @@ try {
     }
   }
   try {
+    await command('Page.bringToFront', {});
     const file = resolve('tests/fixtures/reader/continuity.txt');
     const result = await command('Runtime.evaluate', {
       expression: `(${readCard})(${JSON.stringify(file)})`, awaitPromise: true, returnByValue: true,

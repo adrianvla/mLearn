@@ -15,15 +15,18 @@ function Runtime-State {
     }
     foreach ($hive in @('HKLM:\SOFTWARE\WOW6432Node','HKLM:\SOFTWARE','HKCU:\SOFTWARE')) {
         Get-ItemProperty "$hive\Microsoft\EdgeUpdate\Clients\*" -ErrorAction SilentlyContinue |
-            Where-Object { $_.name -like '*WebView2*' -and $_.pv -and $_.pv -ne '0.0.0.0' } |
+            Where-Object { $_.PSChildName -eq '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -and $_.pv -and $_.pv -ne '0.0.0.0' } |
             ForEach-Object { "$($_.PSPath) $($_.pv)" }
     }
 }
 function Probe {
-    $socket = [Net.Sockets.TcpClient]::new()
-    try { return $socket.ConnectAsync($ip,443).Wait(4000) -and $socket.Connected }
-    catch [System.Management.Automation.MethodInvocationException] { return $false }
-    finally { $socket.Dispose() }
+    $original = $start.Arguments
+    $start.Arguments += " $ip"
+    try {
+        $test = [Diagnostics.Process]::Start($start)
+        if (!$test.WaitForExit(20000) -or $test.ExitCode -notin 0,42) { throw "Probe failed: $($test.ExitCode)" }
+        return $test.ExitCode -eq 0
+    } finally { $start.Arguments = $original }
 }
 try {
     foreach ($path in @('tests/installer','tests/fixtures/reader','tools','fixture','installers')) {
@@ -71,8 +74,12 @@ try {
     }
     $ip = [Net.Dns]::GetHostAddresses('github.com').Where({$_.AddressFamily -eq 'InterNetwork'})[0]
     if (!(Probe)) { throw "No baseline TCP connection to ${ip}:443" }
+    # A full runtime install can outlast the runner heartbeat. Keep the control account online
+    # there, but block all student programs, including the embedded setup and its children.
+    $scope = @{}
+    if ($missing) { $scope.LocalUser = "D:(A;;CC;;;$($user.SID))" }
     try {
-        New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Profile Any `
+        New-NetFirewallRule @scope -DisplayName $rule -Direction Outbound -Action Block -Profile Any `
             -RemoteAddress '0.0.0.1-126.255.255.255','128.0.0.0-255.255.255.254','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff' | Out-Null
         if (Probe) { throw 'Firewall did not block baseline' }
         $student = [Diagnostics.Process]::Start($start)

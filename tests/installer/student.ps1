@@ -1,4 +1,14 @@
 $ErrorActionPreference = 'Stop'
+if ($args.Count) {
+    $socket = [Net.Sockets.TcpClient]::new()
+    try {
+        if ($socket.ConnectAsync([Net.IPAddress]::Parse($args[0]),443).Wait(4000) -and $socket.Connected) { exit 0 }
+        exit 42
+    } catch [System.Management.Automation.MethodInvocationException] {
+        if ($_.Exception.GetBaseException() -isnot [Net.Sockets.SocketException]) { throw }
+        exit 42
+    } finally { $socket.Dispose() }
+}
 Set-Location C:\School
 Start-Transcript evidence\student.log
 $env:SSL_CERT_FILE = 'C:\School\fixture\ca.pem'
@@ -24,18 +34,21 @@ function Install($version) {
     if ($registered -ne $version -or !(Test-Path $exe)) { throw "Expected $version in user registry and $exe" }
 }
 function Launch($stage, $port) {
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows"
     $p = Start-Process $exe -PassThru
     try {
         $limit = [datetime]::UtcNow.AddSeconds(45)
-        while (!$p.MainWindowHandle -and !$p.HasExited -and [datetime]::UtcNow -lt $limit) {
+        while ($p.MainWindowHandle -eq [IntPtr]::Zero -and !$p.HasExited -and [datetime]::UtcNow -lt $limit) {
             Start-Sleep -Milliseconds 150
             $p.Refresh()
         }
-        if (!$p.MainWindowHandle) { throw "$stage has no window: $($p.ExitCode)" }
+        if ($p.MainWindowHandle -eq [IntPtr]::Zero) { throw "$stage has no window: $($p.ExitCode)" }
         Write-Host "$stage PID $($p.Id) window $($p.MainWindowHandle)"
-        & C:\School\node.exe tests/installer/webview.mjs $stage $port 2>&1 | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "$stage Reader failed. See student.log" }
+        $driver = Start-Process C:\School\node.exe -NoNewWindow -ArgumentList "tests/installer/webview.mjs $stage $port" `
+            -RedirectStandardError "evidence\$stage.log" -RedirectStandardOutput "evidence\$stage.txt" -PassThru
+        if (!$driver.WaitForExit(110000) -or $driver.ExitCode -ne 0) {
+            throw "$stage Reader failed: $(Get-Content "evidence\$stage.log" -Raw)"
+        }
         return $p
     } catch {
         if (!$p.HasExited) { $p.Kill() }
@@ -55,6 +68,10 @@ try {
     Write-Host "$($me.Name) profile $env:USERPROFILE, non-admin"
     if ([Environment]::UserName -ne $name -or (Split-Path $env:USERPROFILE -Leaf) -ne $name) { throw 'Wrong account or profile' }
     if ((Test-Path $db) -or (Test-Path $exe)) { throw 'Not clean' }
+    $runtime = 'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    if ((Test-Path evidence\missing-test) -and ((Test-Path $runtime) -or (Test-Path "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe"))) {
+        throw 'Student already has WebView2'
+    }
     Install '3.0.1'
     New-Item evidence\installed -ItemType File | Out-Null
     $one = Launch first 9341
@@ -63,7 +80,11 @@ try {
     if (!(Test-Path $db)) { throw "Missing $db" }
     if (Test-Path evidence\missing-test) {
         Close-App $two
-        Pass webview2 'Installed, captured and reopened after missing runtime check'
+        $installed = (Get-ItemProperty $runtime).pv
+        if (!(Test-Path "$env:LOCALAPPDATA\Microsoft\EdgeWebView\Application\$installed\msedgewebview2.exe")) {
+            throw 'No matching student WebView2 binary after setup'
+        }
+        Pass webview2 "Installed WebView2 $installed, captured and reopened"
     } else {
         Pass standard-user "$($me.Name) non-admin; $exe"
         Pass accent "$db"
