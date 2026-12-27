@@ -2,7 +2,7 @@ name: v3 real desktop integration
 on:
   push:
     branches: ['agent/**', rewrite/v3]
-    paths: ['.github/workflows/v3-desktop-e2e.yml', 'apps/client/**', 'apps/desktop/**', 'tests/desktop/**', 'crates/**', 'packages/**', 'tools/**', 'language-plugins/**', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json', 'resources/**', 'rust-toolchain.toml']
+    paths: ['.github/workflows/v3-desktop-e2e.yml', 'apps/client/**', 'apps/desktop/**', 'tests/desktop/**', 'tests/shapes/**', 'crates/**', 'packages/**', 'tools/**', 'language-plugins/**', 'Cargo.toml', 'Cargo.lock', 'package.json', 'package-lock.json', 'resources/**', 'rust-toolchain.toml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,6 +58,8 @@ jobs:
           for element in qtdemux h264parse avdec_h264; do gst-inspect-1.0 "$element"; done > verification/gstreamer-chain.txt
           gst-launch-1.0 -q filesrc location=.mlearn/m01-ci-fixtures/watch-fixture.mp4 ! qtdemux name=d d.video_0 ! h264parse ! avdec_h264 ! fakesink
       - run: npm run build:plugin
+      - name: Place the page of the letter shape test in this build
+        run: node tests/shapes/place.mjs
       - run: npm run tauri -w @mlearn/desktop -- build --debug --no-bundle
       - run: cargo install tauri-driver --locked
       - name: Exercise real IPC, plugin download and restart
@@ -65,6 +67,23 @@ jobs:
         run: |
           set -o pipefail
           dbus-run-session -- xvfb-run -a node tests/desktop/native-smoke.mjs 2>&1 | tee test-results/desktop/run.log
+      - name: Compare the letter shapes of each language in the real app
+        if: always()
+        timeout-minutes: 4
+        shell: bash
+        env:
+          GDK_SCALE: '2'
+        run: |
+          set -o pipefail
+          mkdir -p test-results/letter-shapes
+          fc-match -f '%{family[0]} %{file}\n' 'sans-serif:lang=zh-tw' | tee test-results/letter-shapes/fonts.txt
+          dbus-run-session -- xvfb-run -a -s '-screen 0 2400x1800x24' node tests/desktop/letter-shapes.mjs test-results/letter-shapes/linux.png 2>&1 | tee test-results/letter-shapes/linux.log
+          node tests/shapes/compare.mjs test-results/letter-shapes/linux.png noto 2>&1 | tee -a test-results/letter-shapes/linux.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: letter-shapes-linux
+          path: test-results/letter-shapes
       - name: Ensure native acceptance did not modify tracked source
         if: always()
         run: git diff --exit-code HEAD

@@ -1,0 +1,26 @@
+appId: net.kikan.mlearn.v3dev
+name: Letter shapes of each language
+---
+- launchApp:
+    clearState: false
+    permissions: {}
+- extendedWaitUntil:
+    visible:
+      id: source-language-select
+    timeout: 60000
+- openLink: mlearn-v3-dev:///letter-shapes?fonts=${FONTS}
+# iOS asks before a link opens an app.
+- runFlow:
+    when:
+      platform: iOS
+      visible: "Open"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible:
+      id: letter-shapes-ready
+    timeout: 60000
+# The document is a web page of its own and says nothing here once it is drawn.
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: ${PICTURE}

@@ -59,7 +59,19 @@ run_flow() {
   set -e
   return "$status"
 }
-run_flow 1 && exit 0
+# The letter shapes come first and do not stop the flow after them. An Android app cannot name the fonts of its system,
+# so the known ones are drawn by the browser of this machine: Android has the same design.
+shapes() {
+  mkdir -p test-results/letter-shapes
+  node tests/shapes/browser.mjs references:noto test-results/letter-shapes/references.png &&
+    maestro --device "$device" test -e FONTS=none -e PICTURE=test-results/letter-shapes/android \
+      --debug-output test-results/letter-shapes tests/mobile/letter-shapes.yaml &&
+    node tests/shapes/compare.mjs test-results/letter-shapes/android.png noto test-results/letter-shapes/references.png
+}
+settle 0
+letters=0
+(set +e; shapes; exit $?) 2>&1 | tee test-results/mobile/letter-shapes.log || letters=1
+run_flow 1 && exit "$letters"
 # Only a lost device transport earns one rerun, from cleared app data; any product or
 # assertion failure stands. Both attempts' evidence stays in test-results/mobile.
 grep -q 'DeviceServerDiedException' test-results/mobile/junit1.xml || exit 1
@@ -70,3 +82,4 @@ adb -s "$device" shell pm clear net.kikan.mlearn.v3dev
 # Runs 51275241029 and 51288174856 restarted 15 s after the loss into the same starved guest
 # and lost the transport again; run_flow settles the device before attempt 2 as well.
 run_flow 2
+exit "$letters"

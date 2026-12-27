@@ -295,6 +295,30 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
       - run: npm ci
+      # The same engine as the web view of the app: WebKit of the system on macOS, Edge on Windows.
+      - name: Compare the letter shapes of each language
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/letter-shapes
+          system=${{ runner.os == 'macOS' && 'apple' || 'windows' }}
+          picture="test-results/letter-shapes/$system.png"
+          node tests/shapes/place.mjs
+          npm run build:web
+          node tests/shapes/place.mjs --remove
+          node tools/serve-web.mjs > test-results/letter-shapes/server.log &
+          server=$!
+          trap 'kill $server' EXIT
+          curl --silent --fail --retry 20 --retry-delay 1 --retry-connrefused --output /dev/null http://127.0.0.1:4173/
+          page="http://127.0.0.1:4173/letter-shapes?fonts=$system&check=1"
+          if [ "$system" = apple ]; then swift tests/shapes/webview.swift "$page" "$picture"; else node tests/shapes/browser.mjs "$page" "$picture"; fi
+          node tests/shapes/compare.mjs "$picture" "$system" 2>&1 | tee "test-results/letter-shapes/$system.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: letter-shapes-${{ matrix.os }}
+          path: test-results/letter-shapes
       - run: npm run build:web
       - run: npm run tauri -w @mlearn/desktop -- build --debug --no-bundle
       - name: Retain source-bound macOS app for resource-bounded UI verification

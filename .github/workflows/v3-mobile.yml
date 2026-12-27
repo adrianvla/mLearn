@@ -2,7 +2,7 @@ name: v3 native mobile integration
 on:
   push:
     branches: ['agent/**', rewrite/v3]
-    paths: ['.github/workflows/v3-mobile.yml', 'crates/**', 'tools/build-mobile.mjs', 'tools/create-watch-fixture.*', 'tools/bindgen/**', 'tools/prepare-plugins.mjs', 'tools/prepare-documents.mjs', 'tools/prepare-wordnet.py', 'language-plugins/**', 'apps/client/**', 'tests/mobile/**', '!tests/mobile/ocr/**', '.github/actions/setup-maestro/**', 'packages/**', 'package-lock.json', 'Cargo.lock', 'resources/**', 'Cargo.toml', 'rust-toolchain.toml', 'package.json']
+    paths: ['.github/workflows/v3-mobile.yml', 'crates/**', 'tools/build-mobile.mjs', 'tools/create-watch-fixture.*', 'tools/bindgen/**', 'tools/prepare-plugins.mjs', 'tools/prepare-documents.mjs', 'tools/prepare-wordnet.py', 'language-plugins/**', 'apps/client/**', 'tests/mobile/**', 'tests/shapes/**', '!tests/mobile/ocr/**', '.github/actions/setup-maestro/**', 'packages/**', 'package-lock.json', 'Cargo.lock', 'resources/**', 'Cargo.toml', 'rust-toolchain.toml', 'package.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,8 @@ jobs:
         env: { CI: '1' }
         run: |
           set -o pipefail
+          # Only this build gets the page of the letter shape test.
+          node ../../tests/shapes/place.mjs
           npx expo prebuild --platform ios --no-install 2>&1 | tee ../../verification/prebuild-ios.log
           cd ios
           pod install 2>&1 | tee ../../../verification/pod-install.log
@@ -70,7 +72,8 @@ jobs:
             verification/source.txt
       - uses: ./.github/actions/setup-maestro
       - name: Exercise actual iOS UI and Rust persistence
-        timeout-minutes: 20
+        # 20 minutes for the flow it always had, 4 for the letter shapes.
+        timeout-minutes: 24
         shell: bash
         run: |
           set -euo pipefail
@@ -99,7 +102,16 @@ jobs:
           cp "$fixtures/watch-fixture.srt" "$target/m01-watch.srt"
           cp "$fixtures/watch-japanese.mp4" "$target/m01-japanese.mp4"
           cp "$fixtures/watch-japanese.srt" "$target/m01-japanese.srt"
+          # The letter shapes come first and do not stop the flow after them.
+          letters=0
+          bash tests/mobile/letter-shapes-ios.sh "$device" || letters=1
           bash tests/mobile/run-ios.sh "$device"
+          exit "$letters"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: letter-shapes-ios
+          path: test-results/letter-shapes
       - name: Ensure build did not modify tracked source
         if: always()
         run: git diff --exit-code HEAD
@@ -147,7 +159,7 @@ jobs:
         run: |
           set -o pipefail
           npm run prepare:language-data 2>&1 | tee verification/prepare-language-data.log
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - run: cargo install cargo-ndk --locked
       - name: Select installed Android NDK
         run: |
@@ -166,6 +178,7 @@ jobs:
         env: { CI: '1' }
         run: |
           set -o pipefail
+          node ../../tests/shapes/place.mjs
           npx expo prebuild --platform android --no-install 2>&1 | tee ../../verification/prebuild-android.log
           cd android
           grep -qx 'reactNativeArchitectures=arm64-v8a,x86_64' gradle.properties
@@ -202,7 +215,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Exercise actual Android UI and Rust persistence
-        timeout-minutes: 20
+        timeout-minutes: 24
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -222,6 +235,11 @@ jobs:
       - name: Ensure build did not modify tracked source
         if: always()
         run: git diff --exit-code HEAD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: letter-shapes-android
+          path: test-results/letter-shapes
       - name: Preserve host ADB transport diagnostics
         if: always()
         run: |

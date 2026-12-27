@@ -1,0 +1,18 @@
+{
+  "characters": "直骨角令海門誤述雪化刃羽",
+  "tags": ["ja", "zh-Hans", "zh-Hant", "ko"],
+  "fonts": {
+    "apple": {
+      "plain": [["ja", "Hiragino Sans"], ["zh-Hans", "PingFang SC"], ["zh-Hant", "PingFang TC"], ["ko", "Apple SD Gothic Neo"]],
+      "serif": [["ja", "Hiragino Mincho ProN"], ["zh-Hans", "Songti SC"], ["zh-Hant", "Songti TC"], ["ko", "AppleMyungjo"]]
+    },
+    "windows": {
+      "plain": [["ja", "Yu Gothic"], ["zh-Hans", "Microsoft YaHei"], ["zh-Hant", "Microsoft JhengHei"], ["ko", "Malgun Gothic"], ["ja", "MS PGothic"]],
+      "serif": [["zh-Hans", "SimSun"]]
+    },
+    "noto": {
+      "plain": [["ja", "Noto Sans CJK JP"], ["zh-Hans", "Noto Sans CJK SC"], ["zh-Hant", "Noto Sans CJK TC"], ["ko", "Noto Sans CJK KR"]],
+      "serif": [["ja", "Noto Serif CJK JP"], ["zh-Hans", "Noto Serif CJK SC"], ["zh-Hant", "Noto Serif CJK TC"], ["ko", "Noto Serif CJK KR"]]
+    }
+  }
+}
