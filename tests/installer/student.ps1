@@ -92,10 +92,28 @@ function Launch($stage, $port) {
         }
         if ($p.MainWindowHandle -eq [IntPtr]::Zero) { throw "$stage has no window: $($p.ExitCode)" }
         Write-Host "$stage PID $($p.Id) window $($p.MainWindowHandle)"
-        $driver = Start-Process C:\School\node.exe -NoNewWindow -ArgumentList "tests/installer/webview.mjs $stage $port" `
-            -RedirectStandardError "evidence\$stage.log" -RedirectStandardOutput "evidence\$stage.txt" -PassThru
-        if (!$driver.WaitForExit(110000) -or $driver.ExitCode -ne 0) {
-            throw "$stage Reader failed: $(Get-Content "evidence\$stage.log" -Raw)"
+        # Keep the original process handle through exit. Windows PowerShell's redirected
+        # Start-Process can return a wrapper with no ExitCode after WaitForExit.
+        $info = [Diagnostics.ProcessStartInfo]::new('C:\School\node.exe', "tests/installer/webview.mjs $stage $port")
+        $info.WorkingDirectory = 'C:\School'
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $driver = [Diagnostics.Process]::Start($info)
+        $stdout = $driver.StandardOutput.ReadToEndAsync()
+        $stderr = $driver.StandardError.ReadToEndAsync()
+        try {
+            if (!$driver.WaitForExit(110000)) { $driver.Kill(); throw "$stage Reader timed out" }
+            $code = $driver.ExitCode
+            $stdout.Result | Set-Content "evidence\$stage.txt" -Encoding utf8
+            $stderr.Result | Set-Content "evidence\$stage.log" -Encoding utf8
+            Write-Host "$stage driver exit $code : $($stdout.Result)"
+            if ($code -ne 0) { throw "$stage Reader exit $code : $($stderr.Result)" }
+            $receipt = if ($stage -eq 'first') { 'saved' } else { 'reopened' }
+            if (!$stdout.Result.TrimEnd().EndsWith("$stage $receipt")) { throw "Missing $stage $receipt" }
+        } finally {
+            $driver.Dispose()
         }
         Check-Capture $stage $p.MainWindowHandle
         return $p
